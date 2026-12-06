@@ -47,7 +47,8 @@ SERVER_NAME=your-domain.example.com docker compose -f compose.yaml -f compose.pr
 - **GeolocatableObject** - Represents objects that can be geolocated via HTTP APIs
 - **Coordinates** - Latitude/longitude data container
 - **TimeRangeContainer** - Manages visibility time windows with first-match-wins priority logic
-- **TimeRange** - Individual time range rule with day matchers and time constraints
+- **TimeRange** - Individual time range rule with day matchers and one or more time slots
+- **TimeSlot** - One start/end time pair (bounds included); a rule is open when the time falls in one of its slots
 - **DayMatcher** - Flexible day matching (weekdays, dates, holiday keywords)
 - **FrenchHoliday** (enum) - All 11 French public holidays with keyword mapping
 - **FrenchHolidayCalculator** - Calculates holiday dates including mobile holidays (Easter-based)
@@ -88,6 +89,7 @@ Maps are configured via the `GEOLOC_OBJECTS` environment variable containing JSO
   - `"closed"`: Force closure (objects hidden)
   - `"open"`: Force opening 24/7
 - Mobile holiday calculation: Easter-based holidays (Easter Monday, Ascension, Whit Monday) calculated using Computus algorithm
+- Several time slots per rule: `"timeSlots": [{"startTime": "08:00", "endTime": "12:00"}, {"startTime": "14:00", "endTime": "18:00"}]` replaces `startTime`/`endTime`; slots cannot overlap or cross midnight, an invalid slot is skipped with a warning
 - Outside time ranges, maps show default coordinates
 - MapLive component (`src/Twig/Components/MapLive.php:97`) checks time ranges before fetching geolocation
 
@@ -109,7 +111,8 @@ Maps are configured via the `GEOLOC_OBJECTS` environment variable containing JSO
 - **TimeRange model** (`src/Model/TimeRange.php`):
   - Holds array of DayMatchers instead of raw day strings
   - Two-step evaluation: `appliesTo()` checks if day matches, `isOpen()` checks if time is allowed
-  - Supports `"open"` and `"closed"` special keywords
+  - Holds one or more `TimeSlot` objects; `isOpen()` is true when the time falls in one of them
+  - Supports `"open"` and `"closed"` special keywords (rule-level `startTime` only, not inside a slot)
 - **TimeRangeContainer** (`src/Model/TimeRangeContainer.php`):
   - Requires `FrenchHolidayCalculator` in constructor
   - Method `matches(DatePoint)` implements first-match-wins logic
@@ -130,6 +133,7 @@ Maps are configured via the `GEOLOC_OBJECTS` environment variable containing JSO
 - **Controllers**: Single-action controllers using `__invoke()`
 - **Models**: Immutable value objects with readonly properties
   - `src/Model/TimeRange.php` - Time range with day matchers
+  - `src/Model/TimeSlot.php` - Start/end time pair
   - `src/Model/TimeRangeContainer.php` - Container with first-match-wins logic
   - `src/Model/DayMatcher.php` - Polymorphic day matching
   - `src/Model/DayMatcherType.php` - Enum for matcher types

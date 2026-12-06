@@ -144,6 +144,14 @@ class MapConfigBuilderTest extends TestCase
         $this->assertFalse($timeRangeContainer->matches(new DatePoint('2025-06-15 10:00')), 'Sunday');
     }
 
+    public function testCompanyFleetExampleClosesAtLunchTimeOnWeekdays(): void
+    {
+        $timeRangeContainer = $this->buildExampleMapConfig('GEOLOC_OBJECTS.example.json', 'company_fleet')->timeRangeContainer;
+
+        $this->assertFalse($timeRangeContainer->matches(new DatePoint('2025-06-09 13:00')), 'Monday at lunch time');
+        $this->assertTrue($timeRangeContainer->matches(new DatePoint('2025-06-09 14:30')), 'Monday afternoon');
+    }
+
     public function testPersonalCarExampleOpensAtSixInTheMorning(): void
     {
         $timeRangeContainer = $this->buildExampleMapConfig('GEOLOC_OBJECTS.example.json', 'my_personal_car')->timeRangeContainer;

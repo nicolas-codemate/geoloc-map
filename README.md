@@ -247,6 +247,10 @@ docker run -d \
             * `"closed"`: Force closure (objects hidden)
             * `"open"`: Force opening (objects shown 24/7)
         * `endTime`: The end time in HH:MM format (e.g., `"18:00"`). Ignored if `startTime` is `"closed"` or `"open"`.
+        * `timeSlots`: An array of time slots, used instead of `startTime` and `endTime` when the same days have several opening periods. Each slot has a `startTime` and an `endTime` in HH:MM format. The rule is open when the current time is in one of its slots (bounds included).
+            * Slots cannot overlap, and a slot cannot cross midnight. Two slots that share a bound, such as `"08:00"-"12:00"` and `"12:00"-"14:00"`, overlap.
+            * An invalid or overlapping slot is skipped with a warning in the logs. If no valid slot is left, the whole rule is skipped.
+            * If `timeSlots` is set together with `startTime` or `endTime`, only `timeSlots` is used. `"open"` and `"closed"` are not valid in a slot.
     * **French Holiday Keywords** (automatically calculated):
         * `new_year` - January 1st
         * `easter_monday` - Monday after Easter (mobile date)
@@ -278,8 +282,10 @@ docker run -d \
             },
             {
                 "days": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
-                "startTime": "08:00",
-                "endTime": "18:00"
+                "timeSlots": [
+                    { "startTime": "08:00", "endTime": "12:00" },
+                    { "startTime": "14:00", "endTime": "18:00" }
+                ]
             },
             {
                 "days": ["Saturday", "Sunday"],
@@ -291,7 +297,7 @@ docker run -d \
         1. Bastille Day and Assumption: open 10am-2pm (exception to general holiday closure)
         2. All other French holidays: completely closed
         3. December 24, 2025: open 8am-12pm (special Christmas Eve hours)
-        4. Weekdays: open 8am-6pm
+        4. Weekdays: open 8am-12pm and 2pm-6pm (closed at lunch time)
         5. Weekends: closed
 * Optional `custom_message`: A custom message to display when no geolocation data is available (outside time ranges or when objects cannot be fetched). Default: `"Aucune donnée de géolocalisation"`.
     * **Example**: `"Service momentanément indisponible"` or `"Véhicule non disponible"`
