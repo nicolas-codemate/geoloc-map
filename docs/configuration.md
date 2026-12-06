@@ -655,7 +655,7 @@ Otherwise, the result gives the cause:
 | `La source est injoignable` | Host not found, connection refused or no answer within 5 seconds. Check the address, and that it can be reached from the container, not only from your browser. |
 | `Le certificat TLS de la source n'a pas pu être vérifié` | Often a server that does not send its full certificate chain. See `frankenphp/trusted-ca-certificates/README.md`. |
 | `La source a répondu avec le statut HTTP 404` | Any HTTP error status. After a `401` or a `403`, the message adds `Vérifiez la clé d'API.` |
-| `La réponse de la source est vide` | The source answered without any content, for example with a status `204`. The status is shown. |
+| `La réponse de la source est vide` | The source answered without any content, for example with a status `204`. The status and the content type received are shown. |
 | `La réponse n'est pas du JSON` | Shows the content type received (`aucun` when the response has none), for example `text/html` for a login page. |
 | `La réponse est du JSON, mais ni un objet ni une liste` | The response is a single JSON value (`null`, a text, a number, `true` or `false`): no position can be read in it. |
 | `Le segment « lat » du chemin de la latitude … est introuvable` | A segment of the path does not exist. The message lists the keys present at that level, or says that the value before it is neither an object nor a list. |

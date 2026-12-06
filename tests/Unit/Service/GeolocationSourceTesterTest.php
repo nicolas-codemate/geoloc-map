@@ -271,7 +271,7 @@ class GeolocationSourceTesterTest extends TestCase
 
         $this->assertSame(GeolocationSourceTestFailure::EmptyBody, $result->failure);
         $this->assertSame(
-            sprintf('La réponse de la source est vide (statut HTTP %d).', $httpStatusCode),
+            sprintf('La réponse de la source est vide (statut HTTP %d, type de contenu reçu : application/json).', $httpStatusCode),
             $result->describeInFrench(),
         );
     }

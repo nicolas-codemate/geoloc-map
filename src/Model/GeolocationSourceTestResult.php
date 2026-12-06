@@ -104,7 +104,11 @@ final readonly class GeolocationSourceTestResult
             GeolocationSourceTestFailure::Unreachable => 'La source est injoignable (hôte introuvable, connexion refusée ou délai de 5 secondes dépassé). Vérifiez l\'adresse et qu\'elle est accessible depuis le conteneur.',
             GeolocationSourceTestFailure::TlsCertificate => 'Le certificat TLS de la source n\'a pas pu être vérifié, souvent parce que le serveur n\'envoie pas sa chaîne de certificats complète. Voir frankenphp/trusted-ca-certificates/README.md.',
             GeolocationSourceTestFailure::HttpStatus => $this->describeHttpStatusInFrench(),
-            GeolocationSourceTestFailure::EmptyBody => sprintf('La réponse de la source est vide (statut HTTP %d).', $this->httpStatusCode),
+            GeolocationSourceTestFailure::EmptyBody => sprintf(
+                'La réponse de la source est vide (statut HTTP %d, type de contenu reçu : %s).',
+                $this->httpStatusCode,
+                $this->receivedContentType ?? 'aucun',
+            ),
             GeolocationSourceTestFailure::NotJson => sprintf(
                 'La réponse n\'est pas du JSON (type de contenu reçu : %s).',
                 $this->receivedContentType ?? 'aucun',
