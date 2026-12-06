@@ -11,6 +11,7 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [La durée de vie du cache des positions ne suit pas une baisse de `refresh_interval`](la-duree-de-vie-du-cache-des-positions-ne-suit-pas-une-baiss.md) | bug | #19 |
 | [Partager la mise en place des tests d'intégration et fonctionnels de `MapLive`](partager-la-mise-en-place-des-tests-d-integration-et-fonctio.md) | technical_debt | #19 |
 | [Retirer ou signaler le marqueur d'un objet dont la source configurée ne répond plus](retirer-ou-signaler-le-marqueur-d-un-objet-dont-la-source-co.md) | product | #19 |
+| [Séparer les deux modes de construction de TimeRange et valider TimeSlot à la construction](separer-les-modes-de-construction-de-timerange.md) | technical_debt | #20 |
 | [Signaler toute clé inconnue dans une plage horaire](signaler-toute-cle-inconnue-dans-une-plage-horaire.md) | technical_debt | #18 |
 | [Un `refresh_interval` qui n'est pas un multiple de 1000 casse l'affichage de la carte](un-refresh-interval-qui-n-est-pas-un-multiple-de-1000-casse.md) | bug | #19 |
 | [Une entrée de configuration au type invalide provoque une erreur serveur à chaque rafraîchissement](une-entree-de-configuration-au-type-invalide-provoque-une-er.md) | bug | #19 |

@@ -14,8 +14,16 @@
           "Thursday",
           "Friday"
         ],
-        "startTime": "08:00",
-        "endTime": "18:00"
+        "timeSlots": [
+          {
+            "startTime": "08:00",
+            "endTime": "12:00"
+          },
+          {
+            "startTime": "14:00",
+            "endTime": "18:00"
+          }
+        ]
       },
       {
         "days": [

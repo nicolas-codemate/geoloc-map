@@ -138,10 +138,36 @@ When the response has a top-level key equal to the whole path (for example `"dat
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `days` | array | ❌ | Days when object is visible (Monday-Sunday). If omitted, applies to all days. |
-| `startTime` | string | ✅ | Start time (HH:MM format, 24h) |
-| `endTime` | string | ✅ | End time (HH:MM format, 24h) |
+| `startTime` | string | ❌ | Start time (HH:MM format, 24h), or `open` / `closed`. Use it with `endTime` for a single time slot. |
+| `endTime` | string | ❌ | End time (HH:MM format, 24h) |
+| `timeSlots` | array | ❌ | Several time slots for the same days. Each item has a `startTime` and an `endTime`. |
 
 **Note:** Outside time ranges, the map shows default coordinates instead of object positions.
+
+#### Several time slots in one rule
+
+Use `timeSlots` when the same days have more than one opening period, for example a lunch break:
+
+```json
+{
+    "days": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
+    "timeSlots": [
+        { "startTime": "08:00", "endTime": "12:00" },
+        { "startTime": "14:00", "endTime": "18:00" }
+    ]
+}
+```
+
+The rule is open when the current time is in one of its slots. The rules for slots are:
+
+- Each slot is written as `HH:MM` (24h). The start must be before the end, and both bounds are included.
+- A slot cannot cross midnight. To cover an evening and the morning after, write one rule for each day.
+- Two slots of the same rule cannot overlap. Slots that share a bound, such as `08:00-12:00` and `12:00-14:00`, overlap.
+- An invalid slot, or a slot that overlaps an earlier one, is skipped and a warning is logged. The other slots of the rule still apply.
+- A rule whose `timeSlots` is not an array, or has no valid slot left, is skipped and a warning is logged. The next rules then decide.
+- When a rule has both `timeSlots` and `startTime` / `endTime`, only `timeSlots` is used and a warning is logged.
+- `open` and `closed` are not valid in a slot. Use them as the `startTime` of the rule, without `timeSlots`.
+- A rule with `startTime` and `endTime` and no `timeSlots` works as before.
 
 ## Modifying Configuration at Runtime
 
