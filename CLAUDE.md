@@ -37,6 +37,7 @@ SERVER_NAME=your-domain.example.com docker compose -f compose.yaml -f compose.pr
 
 ### Core Components
 - **MapController** (`src/Controller/MapController.php`) - Main route handler for `/{mapName}`
+- **MapConfigurationSourceInterface** (`src/Service/MapConfigurationSourceInterface.php`) - Where map configurations are read from; `JsonMapConfigurationSource` wraps the `GEOLOC_OBJECTS` JSON and stays frozen until restart
 - **MapConfigBuilder** (`src/Service/MapConfigBuilder.php`) - Builds map configurations from environment JSON
 - **MapLive** (`src/Twig/Components/MapLive.php`) - Live component handling real-time map updates
 - **GeolocatableObject** (`src/Model/GeolocatableObject.php`) - Fetches geolocation data from external APIs
@@ -66,6 +67,7 @@ Maps are configured via the `GEOLOC_OBJECTS` environment variable containing JSO
 }]
 ```
 - `custom_message` (optional): Message displayed when no data is available (outside time ranges or when objects cannot be fetched). Default: "Aucune donnée de géolocalisation"
+- Open pages follow the current configuration at each refresh (objects, time ranges, custom message, deleted map); default center, zoom and refresh interval apply on reload only
 
 ## Important Technical Details
 

@@ -175,6 +175,18 @@ If using `GEOLOC_OBJECTS` environment variable:
    docker compose -f compose.yaml -f compose.prod.yaml restart
    ```
 
+### Open pages
+
+An open map page asks the server for fresh data at each refresh interval. On that refresh it applies the current configuration:
+
+- objects that were added, removed or moved to another URL,
+- time ranges,
+- the custom message.
+
+If the map was deleted or renamed, the page shows the "no data" state with the default message.
+
+The default center, the default zoom level and the refresh interval apply only after the page is reloaded.
+
 ## Development vs Production
 
 ### Development (compose.yaml)

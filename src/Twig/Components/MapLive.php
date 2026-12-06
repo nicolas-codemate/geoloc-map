@@ -7,6 +7,7 @@ namespace App\Twig\Components;
 
 use App\Exception\InvalidCoordinateException;
 use App\Exception\InvalidCoordinatePathException;
+use App\Exception\MapConfigNotFoundException;
 use App\Model\Coordinates;
 use App\Model\GeolocatableObjectInterface;
 use App\Model\MapConfig;
@@ -97,13 +98,41 @@ final class MapLive
     public function refreshMap(): void
     {
         assert($this->mapName !== null, 'mapName must be set');
-        $mapConfig = $this->mapConfigBuilder->buildMapConfig($this->mapName);
+        $map = $this->getMap();
 
-        $this->fetchGeolocationData($this->getMap(), $mapConfig);
+        try {
+            $mapConfig = $this->mapConfigBuilder->buildMapConfig($this->mapName);
+        } catch (MapConfigNotFoundException) {
+            $this->logger->info(sprintf('Map config "%s" not found on refresh, showing no data.', $this->mapName));
+            $map->removeAllMarkers();
+            $this->hasMarkers = false;
+            $this->customMessage = MapConfig::DEFAULT_CUSTOM_MESSAGE;
+
+            return;
+        }
+
+        $this->customMessage = $mapConfig->customMessage;
+        $this->fetchGeolocationData($map, $mapConfig);
+    }
+
+    private function removeMarkersOfUnconfiguredObjects(Map $map, MapConfigInterface $mapConfig): void
+    {
+        $configuredObjectNames = array_map(
+            static fn(GeolocatableObjectInterface $geolocatableObject): string => $geolocatableObject->name,
+            $mapConfig->geolocatableObjects,
+        );
+
+        foreach ($map->toArray()['markers'] as $marker) {
+            if (!in_array($marker['id'], $configuredObjectNames, true)) {
+                $map->removeMarker($marker['id']);
+            }
+        }
     }
 
     private function fetchGeolocationData(Map $map, MapConfigInterface $mapConfig): void
     {
+        $this->removeMarkersOfUnconfiguredObjects($map, $mapConfig);
+
         $now = new DatePoint($this->now()->format(\DateTimeInterface::ATOM));
         if (false === $mapConfig->timeRangeContainer->matches($now)) {
             $this->hasMarkers = false;
