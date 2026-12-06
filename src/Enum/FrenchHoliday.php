@@ -63,6 +63,23 @@ enum FrenchHoliday: string
         };
     }
 
+    public function getFrenchName(): string
+    {
+        return match ($this) {
+            self::NewYear => 'Jour de l\'an',
+            self::EasterMonday => 'Lundi de Pâques',
+            self::LaborDay => 'Fête du Travail',
+            self::VictoryDay => 'Victoire 1945',
+            self::Ascension => 'Ascension',
+            self::WhitMonday => 'Lundi de Pentecôte',
+            self::BastilleDay => 'Fête nationale',
+            self::Assumption => 'Assomption',
+            self::AllSaints => 'Toussaint',
+            self::Armistice => 'Armistice 1918',
+            self::Christmas => 'Noël',
+        };
+    }
+
     public static function fromKeyword(string $keyword): ?self
     {
         return self::tryFrom(strtolower($keyword));

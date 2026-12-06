@@ -12,6 +12,10 @@ use Stringable;
 
 readonly class DayMatcher implements Stringable
 {
+    public const string FIXED_MONTH_DAY_PATTERN = '/^\d{2}-\d{2}$/';
+
+    public const string FULL_DATE_PATTERN = '/^\d{4}-\d{2}-\d{2}$/';
+
     private function __construct(
         private DayMatcherType $type,
         private ?string $dayOfWeek = null,
@@ -29,11 +33,11 @@ readonly class DayMatcher implements Stringable
             return new self(DayMatcherType::AllFrenchHolidays);
         }
 
-        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $day)) {
+        if (preg_match(self::FULL_DATE_PATTERN, $day)) {
             return new self(DayMatcherType::FullDate, fullDate: $day);
         }
 
-        if (preg_match('/^\d{2}-\d{2}$/', $day)) {
+        if (preg_match(self::FIXED_MONTH_DAY_PATTERN, $day)) {
             return new self(DayMatcherType::FixedMonthDay, fixedMonthDay: $day);
         }
 
@@ -53,6 +57,20 @@ readonly class DayMatcher implements Stringable
         );
     }
 
+    public function getType(): DayMatcherType
+    {
+        return $this->type;
+    }
+
+    public function designatesAnExistingDate(): bool
+    {
+        return match ($this->type) {
+            DayMatcherType::FixedMonthDay => $this->isExistingMonthDay((string) $this->fixedMonthDay),
+            DayMatcherType::FullDate => $this->isExistingFullDate((string) $this->fullDate),
+            DayMatcherType::DayOfWeek, DayMatcherType::Holiday, DayMatcherType::AllFrenchHolidays => true,
+        };
+    }
+
     public function matches(DatePoint $date, FrenchHolidayCalculator $calculator): bool
     {
         return match ($this->type) {
@@ -62,6 +80,21 @@ readonly class DayMatcher implements Stringable
             DayMatcherType::Holiday => $this->matchesHoliday($date, $calculator),
             DayMatcherType::AllFrenchHolidays => $this->matchesAnyHoliday($date, $calculator),
         };
+    }
+
+    private function isExistingMonthDay(string $monthDay): bool
+    {
+        [$month, $day] = explode('-', $monthDay);
+
+        // 2000 is a leap year, so 02-29 is accepted as an annual date
+        return checkdate((int) $month, (int) $day, 2000);
+    }
+
+    private function isExistingFullDate(string $fullDate): bool
+    {
+        [$year, $month, $day] = explode('-', $fullDate);
+
+        return checkdate((int) $month, (int) $day, (int) $year);
     }
 
     private function matchesAnyHoliday(DatePoint $date, FrenchHolidayCalculator $calculator): bool

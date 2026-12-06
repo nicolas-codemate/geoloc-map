@@ -17,10 +17,15 @@ final readonly class TimeSlot implements Stringable
     ) {
     }
 
+    public static function isValidTime(string $time): bool
+    {
+        return 1 === preg_match(self::TIME_FORMAT_PATTERN, $time);
+    }
+
     public function assertValid(): void
     {
         foreach ([$this->startTime, $this->endTime] as $time) {
-            if (1 !== preg_match(self::TIME_FORMAT_PATTERN, $time)) {
+            if (!self::isValidTime($time)) {
                 throw new InvalidTimeRangeException(sprintf('Invalid time "%s" in time slot, expected HH:MM', $time));
             }
         }
