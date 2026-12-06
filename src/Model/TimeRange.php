@@ -92,18 +92,11 @@ class TimeRange implements Stringable
             throw new InvalidTimeRangeException('A time range needs at least one time slot');
         }
 
-        foreach ($timeSlots as $position => $timeSlot) {
-            $timeSlot->assertValid();
+        $acceptedTimeSlots = [];
 
-            foreach (array_slice($timeSlots, 0, $position) as $earlierTimeSlot) {
-                if ($earlierTimeSlot->overlaps($timeSlot)) {
-                    throw new InvalidTimeRangeException(sprintf(
-                        'Time slots "%s" and "%s" overlap',
-                        $earlierTimeSlot,
-                        $timeSlot,
-                    ));
-                }
-            }
+        foreach ($timeSlots as $timeSlot) {
+            $timeSlot->assertValidAlongside($acceptedTimeSlots);
+            $acceptedTimeSlots[] = $timeSlot;
         }
     }
 }

@@ -156,24 +156,14 @@ readonly class MapConfigBuilder
             $timeSlot = new TimeSlot($rawTimeSlot['startTime'], $rawTimeSlot['endTime']);
 
             try {
-                $timeSlot->assertValid();
+                $timeSlot->assertValidAlongside($keptTimeSlots);
             } catch (InvalidTimeRangeException $e) {
-                $this->logger->warning("Time range at index {$index} has an invalid time slot, skipping it", [
+                $this->logger->warning("Time range at index {$index} has an invalid or overlapping time slot, skipping it", [
                     'map_name' => $mapName,
                     'time_slot' => $rawTimeSlot,
                     'exception' => $e->getMessage(),
                 ]);
                 continue;
-            }
-
-            foreach ($keptTimeSlots as $keptTimeSlot) {
-                if ($keptTimeSlot->overlaps($timeSlot)) {
-                    $this->logger->warning("Time range at index {$index} has a time slot overlapping an earlier one, skipping it", [
-                        'map_name' => $mapName,
-                        'time_slot' => $rawTimeSlot,
-                    ]);
-                    continue 2;
-                }
             }
 
             $keptTimeSlots[] = $timeSlot;

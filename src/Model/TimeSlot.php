@@ -34,6 +34,24 @@ final readonly class TimeSlot implements Stringable
         }
     }
 
+    /**
+     * @param list<TimeSlot> $acceptedTimeSlots
+     */
+    public function assertValidAlongside(array $acceptedTimeSlots): void
+    {
+        $this->assertValid();
+
+        foreach ($acceptedTimeSlots as $acceptedTimeSlot) {
+            if ($acceptedTimeSlot->overlaps($this)) {
+                throw new InvalidTimeRangeException(sprintf(
+                    'Time slots "%s" and "%s" overlap',
+                    $acceptedTimeSlot,
+                    $this,
+                ));
+            }
+        }
+    }
+
     public function contains(string $currentTime): bool
     {
         return $currentTime >= $this->startTime && $currentTime <= $this->endTime;
