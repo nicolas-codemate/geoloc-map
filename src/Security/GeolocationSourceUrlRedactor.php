@@ -6,8 +6,6 @@ namespace App\Security;
 
 final class GeolocationSourceUrlRedactor
 {
-    private const int MAXIMUM_DISPLAYED_VALUE_LENGTH = 100;
-
     private const string MASKED_SECRET_VALUE = '[masqué]';
 
     // HttpClient sends the user name and password written before the host as basic authentication.
@@ -49,7 +47,7 @@ final class GeolocationSourceUrlRedactor
             $key = (string) $key;
             $displayedValue = SecretQueryParameterKey::isSecretParameter($key, $value)
                 ? self::MASKED_SECRET_VALUE
-                : self::truncateDisplayedValue(self::convertValueToText($value));
+                : DisplayedValueFormatter::truncate(is_string($value) ? $value : DisplayedValueFormatter::encodeAsJsonText($value));
             $displayedParameters[] = $key . '=' . $displayedValue;
         }
 
@@ -129,25 +127,5 @@ final class GeolocationSourceUrlRedactor
         $jsonText = json_encode($text, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
         return false === $jsonText ? $text : substr($jsonText, 1, -1);
-    }
-
-    private static function convertValueToText(mixed $value): string
-    {
-        if (is_string($value)) {
-            return $value;
-        }
-
-        $encodedValue = json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR);
-
-        return false === $encodedValue ? '' : $encodedValue;
-    }
-
-    private static function truncateDisplayedValue(string $text): string
-    {
-        if (mb_strlen($text) <= self::MAXIMUM_DISPLAYED_VALUE_LENGTH) {
-            return $text;
-        }
-
-        return mb_substr($text, 0, self::MAXIMUM_DISPLAYED_VALUE_LENGTH) . '…';
     }
 }

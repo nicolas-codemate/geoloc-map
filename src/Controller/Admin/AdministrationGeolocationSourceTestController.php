@@ -10,8 +10,6 @@ use App\Form\GeolocatedObjectType;
 use App\Form\Model\GeolocatedObjectSettings;
 use App\Repository\MapDefinitionRepository;
 use App\Service\GeolocationSourceTester;
-use App\Validator\CoordinateJsonPathRequirements;
-use App\Validator\GeolocatedObjectUrlRequirements;
 use Doctrine\DBAL\Types\Exception\ValueNotConvertible;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\Attribute\Target;
@@ -20,11 +18,12 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\KeyManagement\Exception\ExceptionInterface as KeyManagementExceptionInterface;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Constraint;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 class AdministrationGeolocationSourceTestController extends AbstractController
 {
+    private const string FRAGMENT_MARKER_HEADER = 'X-Geolocation-Source-Test-Fragment';
+
     private const string FORM_NAME = 'geolocated_object';
 
     public function __construct(
@@ -70,17 +69,16 @@ class AdministrationGeolocationSourceTestController extends AbstractController
             return $this->renderRateLimitRefusal($rateLimit->getRetryAfter());
         }
 
-        $this->createForm(GeolocatedObjectType::class, $geolocatedObjectSettings)->handleRequest($request);
+        $this->createForm(GeolocatedObjectType::class, $geolocatedObjectSettings, ['validation_groups' => false])->handleRequest($request);
 
-        if (true === $geolocatedObjectSettings->sourceType?->isSandboxEnabled()) {
+        if ($geolocatedObjectSettings->isSandboxEnabled()) {
             return $this->renderErrorMessages(['La simulation n\'appelle aucune source : il n\'y a rien à tester.'], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        $violationMessages = [
-            ...$this->listViolationMessages($geolocatedObjectSettings->url, new GeolocatedObjectUrlRequirements()),
-            ...$this->listViolationMessages($geolocatedObjectSettings->latitudeJsonPath, new CoordinateJsonPathRequirements()),
-            ...$this->listViolationMessages($geolocatedObjectSettings->longitudeJsonPath, new CoordinateJsonPathRequirements()),
-        ];
+        $violationMessages = [];
+        foreach ($this->validator->validate($geolocatedObjectSettings, groups: [GeolocatedObjectSettings::SOURCE_TEST_VALIDATION_GROUP]) as $violation) {
+            $violationMessages[] = (string) $violation->getMessage();
+        }
         if ([] !== $violationMessages) {
             return $this->renderErrorMessages(array_values(array_unique($violationMessages)), Response::HTTP_UNPROCESSABLE_ENTITY);
         }
@@ -88,13 +86,13 @@ class AdministrationGeolocationSourceTestController extends AbstractController
         $result = $this->geolocationSourceTester->testSource(
             $mapDefinition->getName(),
             $storedGeolocatedObject?->getName(),
-            (string) $geolocatedObjectSettings->url,
+            (string) $geolocatedObjectSettings->getUrlOrNull(),
             $geolocatedObjectSettings->toQueryParameterValues($storedGeolocatedObject?->getQueryParameters()) ?? [],
-            (string) $geolocatedObjectSettings->latitudeJsonPath,
-            (string) $geolocatedObjectSettings->longitudeJsonPath,
+            (string) $geolocatedObjectSettings->getLatitudeJsonPathOrNull(),
+            (string) $geolocatedObjectSettings->getLongitudeJsonPathOrNull(),
         );
 
-        return $this->render('admin/geolocated_object/_source_test_result.html.twig', ['result' => $result, 'errorMessages' => []]);
+        return $this->renderFragment(['result' => $result], Response::HTTP_OK);
     }
 
     private function readSubmittedCsrfToken(Request $request): ?string
@@ -107,19 +105,6 @@ class AdministrationGeolocationSourceTestController extends AbstractController
         $submittedToken = $submittedForm['_token'] ?? null;
 
         return is_string($submittedToken) ? $submittedToken : null;
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function listViolationMessages(mixed $value, Constraint $constraint): array
-    {
-        $messages = [];
-        foreach ($this->validator->validate($value, $constraint) as $violation) {
-            $messages[] = (string) $violation->getMessage();
-        }
-
-        return $messages;
     }
 
     private function renderRateLimitRefusal(\DateTimeImmutable $retryAfter): Response
@@ -138,10 +123,21 @@ class AdministrationGeolocationSourceTestController extends AbstractController
      */
     private function renderErrorMessages(array $errorMessages, int $statusCode): Response
     {
-        return $this->render(
+        return $this->renderFragment(['errorMessages' => $errorMessages], $statusCode);
+    }
+
+    /**
+     * @param array<string, mixed> $templateParameters
+     */
+    private function renderFragment(array $templateParameters, int $statusCode): Response
+    {
+        $response = $this->render(
             'admin/geolocated_object/_source_test_result.html.twig',
-            ['result' => null, 'errorMessages' => $errorMessages],
+            $templateParameters,
             new Response(status: $statusCode),
         );
+        $response->headers->set(self::FRAGMENT_MARKER_HEADER, '1');
+
+        return $response;
     }
 }

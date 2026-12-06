@@ -111,11 +111,13 @@ class GeolocationSourceTesterTest extends TestCase
 
     public function testTlsCertificateFailureOnAHostContainingSslIsRecognized(): void
     {
-        $httpClient = new MockHttpClient(new MockResponse('', [
-            'error' => 'SSL: no alternative certificate subject name matches target host name \'ssl-tracker.example.test\' for "https://ssl-tracker.example.test/position".',
-        ]));
-
-        $result = $this->createTester($httpClient)->testSource('my_car', 'Car', 'https://ssl-tracker.example.test/position', [], 'latitude', 'longitude');
+        $result = $this->testSourceAnswering(
+            new MockResponse('', [
+                'error' => 'SSL: no alternative certificate subject name matches target host name \'ssl-tracker.example.test\' for "https://ssl-tracker.example.test/position".',
+            ]),
+            url: 'https://ssl-tracker.example.test/position',
+            queryParameters: [],
+        );
 
         $this->assertSame(GeolocationSourceTestFailure::TlsCertificate, $result->failure);
     }
@@ -161,36 +163,46 @@ class GeolocationSourceTesterTest extends TestCase
         array $queryParameters,
         string $transportMessage,
     ): void {
-        $httpClient = new MockHttpClient(new MockResponse('', ['error' => $transportMessage]));
-
-        $result = $this->createTester($httpClient)->testSource('my_car', 'Car', $url, $queryParameters, 'latitude', 'longitude');
+        $result = $this->testSourceAnswering(
+            new MockResponse('', ['error' => $transportMessage]),
+            url: $url,
+            queryParameters: $queryParameters,
+        );
 
         $this->assertSame(GeolocationSourceTestFailure::Unreachable, $result->failure, $result->describeInFrench());
     }
 
     public function testUrlRefusedByTheHttpClientIsReportedAsUnreachableWhateverItsPath(): void
     {
-        $httpClient = new MockHttpClient(new MockResponse('{"latitude": 1, "longitude": 2}'));
-
-        $result = $this->createTester($httpClient)->testSource('my_car', 'Car', 'http://tracker.example.test:99999/certificates', [], 'latitude', 'longitude');
+        $result = $this->testSourceAnswering(
+            new MockResponse('{"latitude": 1, "longitude": 2}'),
+            url: 'http://tracker.example.test:99999/certificates',
+            queryParameters: [],
+        );
 
         $this->assertSame(GeolocationSourceTestFailure::Unreachable, $result->failure, $result->describeInFrench());
     }
 
-    public function testUnauthorizedStatusAddsTheApiKeyHint(): void
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function statusAskingForTheApiKeyProvider(): iterable
     {
-        $result = $this->testSourceAnswering(new MockResponse('{}', ['http_code' => 401]));
-
-        $this->assertSame(GeolocationSourceTestFailure::HttpStatus, $result->failure);
-        $this->assertSame(401, $result->httpStatusCode);
-        $this->assertSame('La source a répondu avec le statut HTTP 401. Vérifiez la clé d\'API.', $result->describeInFrench());
+        yield 'unauthorized' => [401];
+        yield 'forbidden' => [403];
     }
 
-    public function testForbiddenStatusAddsTheApiKeyHint(): void
+    #[DataProvider('statusAskingForTheApiKeyProvider')]
+    public function testUnauthorizedOrForbiddenStatusAddsTheApiKeyHint(int $httpStatusCode): void
     {
-        $result = $this->testSourceAnswering(new MockResponse('{}', ['http_code' => 403]));
+        $result = $this->testSourceAnswering(new MockResponse('{}', ['http_code' => $httpStatusCode]));
 
-        $this->assertSame('La source a répondu avec le statut HTTP 403. Vérifiez la clé d\'API.', $result->describeInFrench());
+        $this->assertSame(GeolocationSourceTestFailure::HttpStatus, $result->failure);
+        $this->assertSame($httpStatusCode, $result->httpStatusCode);
+        $this->assertSame(
+            sprintf('La source a répondu avec le statut HTTP %d. Vérifiez la clé d\'API.', $httpStatusCode),
+            $result->describeInFrench(),
+        );
     }
 
     public function testServerErrorStatusHasNoApiKeyHint(): void
@@ -394,16 +406,7 @@ class GeolocationSourceTesterTest extends TestCase
     #[DataProvider('responsesCarryingTheSecretInTheirMessages')]
     public function testSecretQueryParameterNeverReachesTheResultNorTheLogs(MockResponse $response): void
     {
-        $httpClient = new MockHttpClient($response);
-
-        $result = $this->createTester($httpClient)->testSource(
-            'my_car',
-            'Car',
-            self::SOURCE_URL,
-            ['device' => 'abc', 'apikey' => self::SECRET_VALUE],
-            'latitude',
-            'longitude',
-        );
+        $result = $this->testSourceAnswering($response, queryParameters: ['device' => 'abc', 'apikey' => self::SECRET_VALUE]);
 
         $this->assertStringNotContainsString(self::SECRET_VALUE, $result->describeInFrench());
         $this->assertStringNotContainsString(self::SECRET_VALUE, $result->requestedUrlDescription);
@@ -448,13 +451,10 @@ class GeolocationSourceTesterTest extends TestCase
         string $latitudeJsonPath,
         string $expectedDescription,
     ): void {
-        $result = $this->createTester(new MockHttpClient($response))->testSource(
-            'my_car',
-            'Car',
-            self::SOURCE_URL,
-            ['device' => 'abc', 'apikey' => self::SECRET_VALUE],
-            $latitudeJsonPath,
-            'longitude',
+        $result = $this->testSourceAnswering(
+            $response,
+            latitudeJsonPath: $latitudeJsonPath,
+            queryParameters: ['device' => 'abc', 'apikey' => self::SECRET_VALUE],
         );
 
         $this->assertSame($expectedDescription, $result->describeInFrench());
@@ -464,15 +464,10 @@ class GeolocationSourceTesterTest extends TestCase
 
     public function testSecretWrittenInTheUrlAndEchoedByTheSourceIsMasked(): void
     {
-        $httpClient = new MockHttpClient(self::createJsonResponse(['latitude' => self::SECRET_VALUE, 'longitude' => 2]));
-
-        $result = $this->createTester($httpClient)->testSource(
-            'my_car',
-            'Car',
-            self::SOURCE_URL . '?format=json&access_token=' . self::SECRET_VALUE,
-            [],
-            'latitude',
-            'longitude',
+        $result = $this->testSourceAnswering(
+            self::createJsonResponse(['latitude' => self::SECRET_VALUE, 'longitude' => 2]),
+            url: self::SOURCE_URL . '?format=json&access_token=' . self::SECRET_VALUE,
+            queryParameters: [],
         );
 
         $this->assertSame('La latitude reçue n\'est pas un nombre : "[masqué]".', $result->describeInFrench());
@@ -482,15 +477,14 @@ class GeolocationSourceTesterTest extends TestCase
     public function testEchoedSecretLongerThanTheDisplayedLengthIsMaskedBeforeBeingCut(): void
     {
         $longSecretValue = 'LONG-SECRET-' . str_repeat('x9', 100);
-        $httpClient = new MockHttpClient(static fn (): MockResponse => self::createJsonResponse([
+        $createEchoingResponse = static fn (): MockResponse => self::createJsonResponse([
             'latitude' => $longSecretValue,
             'devices' => [$longSecretValue => ['lat' => 48.1]],
             'longitude' => 2,
-        ]));
-        $tester = $this->createTester($httpClient);
+        ]);
 
-        $valueResult = $tester->testSource('my_car', 'Car', self::SOURCE_URL, ['apikey' => $longSecretValue], 'latitude', 'longitude');
-        $keyResult = $tester->testSource('my_car', 'Car', self::SOURCE_URL, ['apikey' => $longSecretValue], 'devices.lat', 'longitude');
+        $valueResult = $this->testSourceAnswering($createEchoingResponse(), queryParameters: ['apikey' => $longSecretValue]);
+        $keyResult = $this->testSourceAnswering($createEchoingResponse(), latitudeJsonPath: 'devices.lat', queryParameters: ['apikey' => $longSecretValue]);
 
         $this->assertSame('La latitude reçue n\'est pas un nombre : "[masqué]".', $valueResult->describeInFrench());
         $this->assertSame(['[masqué]'], $keyResult->availableKeys);
@@ -500,18 +494,12 @@ class GeolocationSourceTesterTest extends TestCase
     public function testEchoedSecretIsMaskedAsItReadsInsideTheJsonTextOfTheValue(): void
     {
         $secretValueWithAQuoteAndABackslash = 'pa"ss\\word-4f9a';
-        $httpClient = new MockHttpClient(self::createJsonResponse([
-            'latitude' => ['echo' => $secretValueWithAQuoteAndABackslash],
-            'longitude' => 2,
-        ]));
-
-        $result = $this->createTester($httpClient)->testSource(
-            'my_car',
-            'Car',
-            self::SOURCE_URL,
-            ['password' => $secretValueWithAQuoteAndABackslash],
-            'latitude',
-            'longitude',
+        $result = $this->testSourceAnswering(
+            self::createJsonResponse([
+                'latitude' => ['echo' => $secretValueWithAQuoteAndABackslash],
+                'longitude' => 2,
+            ]),
+            queryParameters: ['password' => $secretValueWithAQuoteAndABackslash],
         );
 
         $this->assertSame('La latitude reçue n\'est pas un nombre : {"echo":"[masqué]"}.', $result->describeInFrench());
@@ -587,8 +575,7 @@ class GeolocationSourceTesterTest extends TestCase
 
     public function testNewObjectIsLoggedWithPlaceholderName(): void
     {
-        $this->createTester(new MockHttpClient(new MockResponse('{"latitude": 1, "longitude": 2}')))
-            ->testSource('my_car', null, self::SOURCE_URL, [], 'latitude', 'longitude');
+        $this->testSourceAnswering(new MockResponse('{"latitude": 1, "longitude": 2}'), objectName: null, queryParameters: []);
 
         $this->assertSame(
             'Geolocation source test of object "(nouvel objet)" on map "my_car": success',
@@ -604,16 +591,22 @@ class GeolocationSourceTesterTest extends TestCase
         return new MockResponse(json_encode($responseBody, JSON_THROW_ON_ERROR));
     }
 
+    /**
+     * @param array<string, mixed> $queryParameters
+     */
     private function testSourceAnswering(
         MockResponse $response,
         string $latitudeJsonPath = 'latitude',
         string $longitudeJsonPath = 'longitude',
+        string $url = self::SOURCE_URL,
+        array $queryParameters = ['device' => 'abc'],
+        ?string $objectName = 'Car',
     ): GeolocationSourceTestResult {
         return $this->createTester(new MockHttpClient($response))->testSource(
             'my_car',
-            'Car',
-            self::SOURCE_URL,
-            ['device' => 'abc'],
+            $objectName,
+            $url,
+            $queryParameters,
             $latitudeJsonPath,
             $longitudeJsonPath,
         );

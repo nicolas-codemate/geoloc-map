@@ -23,9 +23,20 @@ class GeolocationSourceTesterCacheTest extends KernelTestCase
 
     private CacheItemPoolInterface $geolocatedObjectsPool;
 
+    private MockHttpClient $countingHttpClient;
+
+    private int $sourceCallsCount = 0;
+
     protected function setUp(): void
     {
         self::bootKernel();
+
+        $this->sourceCallsCount = 0;
+        $this->countingHttpClient = new MockHttpClient(function (): MockResponse {
+            ++$this->sourceCallsCount;
+
+            return new MockResponse('{"lat": 48.1, "lng": 2.1}');
+        });
 
         $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
         $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
@@ -42,40 +53,27 @@ class GeolocationSourceTesterCacheTest extends KernelTestCase
 
     public function testATestWritesNothingInThePositionCacheSoThePublicPageStillCallsTheSource(): void
     {
-        $sourceCallsCount = 0;
-        $countingHttpClient = new MockHttpClient(static function () use (&$sourceCallsCount): MockResponse {
-            ++$sourceCallsCount;
-
-            return new MockResponse('{"lat": 48.1, "lng": 2.1}');
-        });
-
-        $geolocationSourceTester = new GeolocationSourceTester($countingHttpClient, new NullLogger());
+        $geolocationSourceTester = new GeolocationSourceTester($this->countingHttpClient, new NullLogger());
         $testResult = $geolocationSourceTester->testSource(self::MAP_NAME, 'Cache Test Object', self::SOURCE_URL, [], 'lat', 'lng');
         $this->assertTrue($testResult->isSuccessful());
-        $this->assertSame(1, $sourceCallsCount);
+        $this->assertSame(1, $this->sourceCallsCount);
 
-        $mapLive = $this->buildMapLive($countingHttpClient);
+        $mapLive = $this->buildMapLive($this->countingHttpClient);
         $mapLive->getMap();
 
-        $this->assertSame(2, $sourceCallsCount);
+        $this->assertSame(2, $this->sourceCallsCount);
         $this->assertTrue($mapLive->hasMarkers);
     }
 
     public function testATestIgnoresAPositionAlreadyCachedByThePublicPage(): void
     {
-        $sourceCallsCount = 0;
-        $countingHttpClient = new MockHttpClient(static function () use (&$sourceCallsCount): MockResponse {
-            ++$sourceCallsCount;
+        $this->buildMapLive($this->countingHttpClient)->getMap();
+        $this->assertSame(1, $this->sourceCallsCount);
 
-            return new MockResponse('{"lat": 48.1, "lng": 2.1}');
-        });
-        $this->buildMapLive($countingHttpClient)->getMap();
-        $this->assertSame(1, $sourceCallsCount);
-
-        $geolocationSourceTester = new GeolocationSourceTester($countingHttpClient, new NullLogger());
+        $geolocationSourceTester = new GeolocationSourceTester($this->countingHttpClient, new NullLogger());
         $geolocationSourceTester->testSource(self::MAP_NAME, 'Cache Test Object', self::SOURCE_URL, [], 'lat', 'lng');
 
-        $this->assertSame(2, $sourceCallsCount);
+        $this->assertSame(2, $this->sourceCallsCount);
     }
 
     private function buildMapLive(MockHttpClient $httpClient): MapLive

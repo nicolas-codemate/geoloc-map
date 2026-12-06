@@ -44,7 +44,7 @@ interface GeolocatableObjectInterface
         get;
     }
 
-    public function fetchGeolocationData(): ?Coordinates;
+    public function fetchGeolocationData(): Coordinates;
 
     public function mockCoordinates(Coordinates $baseCoordinates): Coordinates;
 }

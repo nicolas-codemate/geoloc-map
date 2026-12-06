@@ -242,42 +242,44 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
         $this->assertStringNotContainsString(self::URL_PASSWORD, (string) $client->getResponse()->getContent());
     }
 
-    public function testUrlWithAnotherSchemeIsRefusedAndTheSourceIsNeverCalled(): void
+    /**
+     * @return iterable<string, array{array<string, string>, string}>
+     */
+    public static function refusedSourceFieldsProvider(): iterable
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
-        $this->programSource($client, static fn (): MockResponse => new MockResponse('{"lat": 1, "lng": 2}'));
-        $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
-
-        $fragmentCrawler = $this->postSourceTest($client, $crawler, self::CREATE_BUTTON_LABEL, [...$this->validHttpSourceFields(), 'url' => 'ftp://files.example.com/position']);
-
-        self::assertResponseStatusCodeSame(422);
-        $this->assertStringContainsString('Saisissez une adresse absolue commençant par http:// ou https://.', $fragmentCrawler->filter('[role="alert"]')->text());
-        $this->assertSame([], $this->requestedUrls);
+        yield 'url with another scheme' => [
+            ['url' => 'ftp://files.example.com/position'],
+            'Saisissez une adresse absolue commençant par http:// ou https://.',
+        ];
+        yield 'empty path' => [
+            ['longitudeJsonPath' => ''],
+            'Le chemin est obligatoire pour une source HTTP.',
+        ];
+        yield 'missing source type' => [
+            ['sourceType' => ''],
+            'Choisissez un type de source.',
+        ];
+        yield 'simulation' => [
+            ['sourceType' => 'sandbox'],
+            'La simulation n\'appelle aucune source : il n\'y a rien à tester.',
+        ];
     }
 
-    public function testEmptyPathIsRefusedAndTheSourceIsNeverCalled(): void
+    /**
+     * @param array<string, string> $refusedFieldValues
+     */
+    #[DataProvider('refusedSourceFieldsProvider')]
+    public function testRefusedSourceFieldsAnswer422AndTheSourceIsNeverCalled(array $refusedFieldValues, string $expectedMessage): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
         $this->programSource($client, static fn (): MockResponse => new MockResponse('{"lat": 1, "lng": 2}'));
         $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
 
-        $fragmentCrawler = $this->postSourceTest($client, $crawler, self::CREATE_BUTTON_LABEL, [...$this->validHttpSourceFields(), 'longitudeJsonPath' => '']);
+        $fragmentCrawler = $this->postSourceTest($client, $crawler, self::CREATE_BUTTON_LABEL, [...$this->validHttpSourceFields(), ...$refusedFieldValues]);
 
         self::assertResponseStatusCodeSame(422);
-        $this->assertStringContainsString('Le chemin est obligatoire pour une source HTTP.', $fragmentCrawler->filter('[role="alert"]')->text());
-        $this->assertSame([], $this->requestedUrls);
-    }
-
-    public function testSimulationHasNothingToTest(): void
-    {
-        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
-        $this->programSource($client, static fn (): MockResponse => new MockResponse('{"lat": 1, "lng": 2}'));
-        $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
-
-        $fragmentCrawler = $this->postSourceTest($client, $crawler, self::CREATE_BUTTON_LABEL, [...$this->validHttpSourceFields(), 'sourceType' => 'sandbox']);
-
-        self::assertResponseStatusCodeSame(422);
-        $this->assertStringContainsString('La simulation n\'appelle aucune source : il n\'y a rien à tester.', $fragmentCrawler->filter('[role="alert"]')->text());
+        self::assertResponseHasHeader('X-Geolocation-Source-Test-Fragment');
+        $this->assertStringContainsString($expectedMessage, $fragmentCrawler->filter('[role="alert"]')->text());
         $this->assertSame([], $this->requestedUrls);
     }
 
@@ -299,28 +301,29 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
         $this->assertCount(10, $this->requestedUrls);
     }
 
-    public function testMissingCsrfTokenIsRefusedAndTheSourceIsNeverCalled(): void
+    /**
+     * @return iterable<string, array{bool, array<string, string>}>
+     */
+    public static function invalidCsrfTokenProvider(): iterable
+    {
+        yield 'missing token' => [false, []];
+        yield 'wrong token' => [true, ['_token' => 'not-the-token']];
+    }
+
+    /**
+     * @param array<string, string> $tokenFieldValues
+     */
+    #[DataProvider('invalidCsrfTokenProvider')]
+    public function testInvalidCsrfTokenIsRefusedAndTheSourceIsNeverCalled(bool $withCsrfToken, array $tokenFieldValues): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
         $this->programSource($client, static fn (): MockResponse => new MockResponse('{"lat": 1, "lng": 2}'));
         $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
 
-        $fragmentCrawler = $this->postSourceTest($client, $crawler, self::CREATE_BUTTON_LABEL, $this->validHttpSourceFields(), withCsrfToken: false);
+        $fragmentCrawler = $this->postSourceTest($client, $crawler, self::CREATE_BUTTON_LABEL, [...$this->validHttpSourceFields(), ...$tokenFieldValues], withCsrfToken: $withCsrfToken);
 
         self::assertResponseStatusCodeSame(403);
         $this->assertStringContainsString('Le formulaire a expiré. Rechargez la page et recommencez.', $fragmentCrawler->filter('[role="alert"]')->text());
-        $this->assertSame([], $this->requestedUrls);
-    }
-
-    public function testWrongCsrfTokenIsRefusedAndTheSourceIsNeverCalled(): void
-    {
-        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
-        $this->programSource($client, static fn (): MockResponse => new MockResponse('{"lat": 1, "lng": 2}'));
-        $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
-
-        $this->postSourceTest($client, $crawler, self::CREATE_BUTTON_LABEL, [...$this->validHttpSourceFields(), '_token' => 'not-the-token']);
-
-        self::assertResponseStatusCodeSame(403);
         $this->assertSame([], $this->requestedUrls);
     }
 

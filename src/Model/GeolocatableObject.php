@@ -9,6 +9,7 @@ use App\Exception\InvalidCoordinateException;
 use App\Exception\InvalidCoordinatePathException;
 use Symfony\Component\Clock\DatePoint;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Symfony\Contracts\HttpClient\ResponseInterface;
 
 class GeolocatableObject implements GeolocatableObjectInterface
 {
@@ -27,15 +28,23 @@ class GeolocatableObject implements GeolocatableObjectInterface
     ) {
     }
 
-    public function fetchGeolocationData(): ?Coordinates
+    public function fetchGeolocationData(): Coordinates
     {
-        $response = $this->httpClient->request($this->method, $this->url, [
+        return $this->extractCoordinates($this->requestGeolocationSource());
+    }
+
+    public function requestGeolocationSource(): ResponseInterface
+    {
+        return $this->httpClient->request($this->method, $this->url, [
             'headers' => [
                 'ngrok-skip-browser-warning' => 0, // to ease testing
             ],
             'query' => $this->queryParams,
         ]);
+    }
 
+    public function extractCoordinates(ResponseInterface $response): Coordinates
+    {
         $data = $response->toArray();
 
         $latitude = $this->extractValueAtPath($data, $this->latitudeJsonPath);

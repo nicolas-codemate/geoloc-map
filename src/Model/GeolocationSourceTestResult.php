@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Model;
 
 use App\Enum\GeolocationSourceTestFailure;
+use App\Security\DisplayedValueFormatter;
 use App\Security\GeolocationSourceUrlRedactor;
 
 final readonly class GeolocationSourceTestResult
@@ -12,10 +13,6 @@ final readonly class GeolocationSourceTestResult
     private const int MAXIMUM_LISTED_KEYS = 50;
 
     private const int MAXIMUM_KEY_LENGTH = 64;
-
-    private const int MAXIMUM_DISPLAYED_VALUE_LENGTH = 100;
-
-    private const string TRUNCATION_MARK = '…';
 
     /**
      * @param list<string>|null $availableKeys null when the value before the missing segment is not an object or a list
@@ -83,7 +80,7 @@ final readonly class GeolocationSourceTestResult
             durationInMilliseconds: $durationInMilliseconds,
             latitude: null,
             longitude: null,
-            receivedContentType: null === $receivedContentType ? null : self::maskSecretValuesThenTruncate($receivedContentType, self::MAXIMUM_DISPLAYED_VALUE_LENGTH, $secretValuesToMask),
+            receivedContentType: null === $receivedContentType ? null : self::maskSecretValuesThenTruncate($receivedContentType, DisplayedValueFormatter::MAXIMUM_DISPLAYED_VALUE_LENGTH, $secretValuesToMask),
             failedCoordinateLabel: $failedCoordinateLabel,
             failedJsonPath: $failedJsonPath,
             missingSegment: $missingSegment,
@@ -197,9 +194,7 @@ final readonly class GeolocationSourceTestResult
             return null;
         }
 
-        $encodedValue = json_encode($receivedValue, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR);
-
-        return self::maskSecretValuesThenTruncate(false === $encodedValue ? '' : $encodedValue, self::MAXIMUM_DISPLAYED_VALUE_LENGTH, $secretValuesToMask);
+        return self::maskSecretValuesThenTruncate(DisplayedValueFormatter::encodeAsJsonText($receivedValue), DisplayedValueFormatter::MAXIMUM_DISPLAYED_VALUE_LENGTH, $secretValuesToMask);
     }
 
     /**
@@ -210,10 +205,6 @@ final readonly class GeolocationSourceTestResult
         // Masked first: a secret cut by the truncation would no longer be recognized.
         $maskedText = GeolocationSourceUrlRedactor::maskSecretValues($text, $secretValuesToMask);
 
-        if (mb_strlen($maskedText) <= $maximumLength) {
-            return $maskedText;
-        }
-
-        return mb_substr($maskedText, 0, $maximumLength) . self::TRUNCATION_MARK;
+        return DisplayedValueFormatter::truncate($maskedText, $maximumLength);
     }
 }

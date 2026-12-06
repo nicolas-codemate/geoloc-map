@@ -20,11 +20,11 @@ class InvalidCoordinatePathException extends \Exception
     }
 
     /**
-     * @param array<int, int|string> $availableKeys
+     * @param list<int|string> $availableKeys
      */
     public static function segmentNotFound(string $missingSegment, string $jsonPath, array $availableKeys): self
     {
-        $availableKeys = array_map(strval(...), array_values($availableKeys));
+        $availableKeys = array_map(strval(...), $availableKeys);
         $availableKeysAsText = '"' . implode('", "', $availableKeys) . '"';
 
         return new self(
