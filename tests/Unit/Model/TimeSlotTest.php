@@ -69,4 +69,24 @@ class TimeSlotTest extends TestCase
         $this->assertSame($expectedOverlap, $first->overlaps($second));
         $this->assertSame($expectedOverlap, $second->overlaps($first));
     }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function timeProvider(): iterable
+    {
+        yield 'midnight' => ['00:00', true];
+        yield 'last minute of the day' => ['23:59', true];
+        yield 'hour 24' => ['24:00', false];
+        yield 'minutes 60' => ['12:60', false];
+        yield 'hour without leading zero' => ['8:00', false];
+        yield 'empty' => ['', false];
+        yield 'seconds' => ['08:00:00', false];
+    }
+
+    #[DataProvider('timeProvider')]
+    public function testIsValidTime(string $time, bool $expectedValid): void
+    {
+        $this->assertSame($expectedValid, TimeSlot::isValidTime($time));
+    }
 }

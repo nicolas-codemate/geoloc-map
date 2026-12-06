@@ -72,4 +72,16 @@ class FrenchHolidayTest extends TestCase
         $this->assertCount(11, $holidays);
         $this->assertContainsOnlyInstancesOf(FrenchHoliday::class, $holidays);
     }
+
+    public function testEveryHolidayHasADistinctNonEmptyFrenchName(): void
+    {
+        $frenchNames = array_map(static fn (FrenchHoliday $holiday): string => $holiday->getFrenchName(), FrenchHoliday::cases());
+
+        $this->assertCount(11, array_unique($frenchNames));
+        foreach ($frenchNames as $frenchName) {
+            $this->assertNotSame('', $frenchName);
+        }
+        $this->assertSame('Lundi de Pâques', FrenchHoliday::EasterMonday->getFrenchName());
+        $this->assertSame('Noël', FrenchHoliday::Christmas->getFrenchName());
+    }
 }

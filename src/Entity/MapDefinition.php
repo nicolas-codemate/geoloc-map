@@ -109,6 +109,20 @@ class MapDefinition
     }
 
     /**
+     * @param list<array{days: list<string>, mode: TimeRuleMode, timeSlots: list<array{startTime: string, endTime: string}>}> $timeRuleValues
+     */
+    public function replaceTimeRules(array $timeRuleValues, DateTimeImmutable $updatedAt): void
+    {
+        $this->timeRules->clear();
+
+        foreach ($timeRuleValues as $timeRuleValue) {
+            $this->appendTimeRule($timeRuleValue['days'], $timeRuleValue['mode'], $timeRuleValue['timeSlots']);
+        }
+
+        $this->updatedAt = $updatedAt;
+    }
+
+    /**
      * @param array<mixed>|null $queryParameters
      */
     public function appendGeolocatedObject(

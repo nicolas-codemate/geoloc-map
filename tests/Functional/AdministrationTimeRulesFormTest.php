@@ -1,0 +1,498 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional;
+
+use App\Service\DatabaseMapConfigurationSource;
+use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Psr\Cache\CacheItemPoolInterface;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\Security\Core\User\InMemoryUser;
+use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
+
+class AdministrationTimeRulesFormTest extends WebTestCase
+{
+    use ClockSensitiveTrait;
+    use InteractsWithLiveComponents;
+    use TemporarySqliteDatabaseTrait;
+
+    private const string SAVE_BUTTON_LABEL = 'Enregistrer les plages horaires';
+
+    private const string FIXTURE_PATH = __DIR__ . '/../Fixtures/geoloc_test.json';
+
+    private const array MAP_WITH_A_SANDBOX_OBJECT = [
+        'mapName' => 'fleet',
+        'objects' => [
+            ['name' => 'Truck', 'url' => 'https://api.example.com/truck', 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lng', 'enable_sandbox' => true],
+        ],
+    ];
+
+    protected function tearDown(): void
+    {
+        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
+        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
+        $geolocatedObjectsPool->clear();
+
+        parent::tearDown();
+
+        $this->removeTemporarySqliteDatabase();
+    }
+
+    public function testPageShowsTheStoredRulesInOrderWithTheirSummary(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            [
+                'mapName' => 'fleet',
+                'time_ranges' => [
+                    ['days' => ['christmas'], 'startTime' => 'closed'],
+                    ['days' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'], 'timeSlots' => [['startTime' => '08:00', 'endTime' => '12:00'], ['startTime' => '14:00', 'endTime' => '18:00']]],
+                ],
+            ],
+        ]);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        self::assertResponseIsSuccessful();
+        $this->assertStringContainsString('Plages horaires de la carte « fleet »', $crawler->filter('h1')->text());
+        $rules = $crawler->filter('ol[data-time-rule-list] > li[data-time-rule]');
+        $this->assertCount(2, $rules);
+        $this->assertSame('Priorité 1', $rules->eq(0)->filter('legend')->first()->text());
+        $this->assertStringContainsString('Résumé : Noël : fermé', $rules->eq(0)->text());
+        $this->assertSame('Priorité 2', $rules->eq(1)->filter('legend')->first()->text());
+        $this->assertStringContainsString('Résumé : Du lundi au vendredi : 08:00 à 12:00 et 14:00 à 18:00', $rules->eq(1)->text());
+        $this->assertStringContainsString('Fuseau horaire :', $crawler->filter('main')->text());
+        $this->assertStringContainsString('Un créneau ne peut pas passer minuit', $rules->eq(1)->filter('[data-time-slots-section]')->text());
+        $this->assertTrue($crawler->filter('[data-empty-time-rules]')->getNode(0)->hasAttribute('hidden'));
+    }
+
+    public function testMapWithoutRuleShowsThatItIsAlwaysOpen(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame('Aucune règle : la carte est toujours ouverte', $crawler->filter('[data-empty-time-rules]')->text());
+        $this->assertFalse($crawler->filter('[data-empty-time-rules]')->getNode(0)->hasAttribute('hidden'));
+        $this->assertCount(0, $crawler->filter('ol[data-time-rule-list] > li'));
+    }
+
+    public function testSavingRulesInANewOrderStoresThemInThatOrder(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            [
+                'mapName' => 'fleet',
+                'time_ranges' => [
+                    ['days' => ['Monday'], 'timeSlots' => [['startTime' => '08:00', 'endTime' => '12:00']]],
+                    ['days' => ['christmas'], 'startTime' => 'closed'],
+                ],
+            ],
+        ]);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+        $submittedRules = $this->readSubmittedRules($crawler);
+        $this->submitRules($client, $crawler, [$submittedRules[1], $submittedRules[0]]);
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame($this->timeRulesUrl('fleet'), $client->getResponse()->headers->get('Location'));
+        $this->assertSame(
+            [['days' => ['christmas'], 'startTime' => 'closed'], ['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '12:00']],
+            $this->fetchStoredTimeRanges('fleet'),
+        );
+        $this->assertSame([0, 1], $this->fetchStoredPositions());
+
+        $reopenedCrawler = $client->followRedirect();
+        $this->assertStringContainsString('Les plages horaires de la carte « fleet » ont été enregistrées.', $reopenedCrawler->filter('[role="status"]')->text());
+        $reopenedRules = $reopenedCrawler->filter('ol[data-time-rule-list] > li[data-time-rule]');
+        $this->assertStringContainsString('Résumé : Noël : fermé', $reopenedRules->eq(0)->text());
+        $this->assertStringContainsString('Résumé : Lundi : 08:00 à 12:00', $reopenedRules->eq(1)->text());
+    }
+
+    public function testEveryKindOfDayAndEveryModeIsSavedAndShownAgain(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $this->submitRules($client, $crawler, [
+            [
+                'weekdays' => ['Wednesday'],
+                'allFrenchHolidays' => '1',
+                'holidays' => ['easter_monday'],
+                'annualDates' => '02-29',
+                'fullDates' => '2025-12-24',
+                'mode' => 'time_slots',
+                'timeSlots' => [['startTime' => '08:00', 'endTime' => '12:00'], ['startTime' => '14:00', 'endTime' => '18:00']],
+            ],
+            ['weekdays' => ['Sunday'], 'mode' => 'open_all_day'],
+            ['weekdays' => ['Saturday'], 'mode' => 'closed_all_day'],
+        ]);
+
+        self::assertResponseStatusCodeSame(303);
+        $expectedTimeRanges = [
+            [
+                'days' => ['Wednesday', 'french_holidays', 'easter_monday', '02-29', '2025-12-24'],
+                'timeSlots' => [['startTime' => '08:00', 'endTime' => '12:00'], ['startTime' => '14:00', 'endTime' => '18:00']],
+            ],
+            ['days' => ['Sunday'], 'startTime' => 'open'],
+            ['days' => ['Saturday'], 'startTime' => 'closed'],
+        ];
+        $this->assertSame($expectedTimeRanges, $this->fetchStoredTimeRanges('fleet'));
+
+        $reopenedCrawler = $client->followRedirect();
+        $this->assertSame(
+            [
+                [
+                    'weekdays' => ['Wednesday'],
+                    'allFrenchHolidays' => '1',
+                    'holidays' => ['easter_monday'],
+                    'annualDates' => '02-29',
+                    'fullDates' => '2025-12-24',
+                    'mode' => 'time_slots',
+                    'timeSlots' => [['startTime' => '08:00', 'endTime' => '12:00'], ['startTime' => '14:00', 'endTime' => '18:00']],
+                ],
+                ['weekdays' => ['Sunday'], 'mode' => 'open_all_day'],
+                ['weekdays' => ['Saturday'], 'mode' => 'closed_all_day'],
+            ],
+            $this->normalizeSubmittedRules($this->readSubmittedRules($reopenedCrawler)),
+        );
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function refusedRulesProvider(): iterable
+    {
+        $slot = static fn (string $startTime, string $endTime): array => ['startTime' => $startTime, 'endTime' => $endTime];
+
+        yield 'no day' => [['mode' => 'open_all_day'], 'Choisissez au moins un jour pour cette règle.'];
+        yield 'time slots mode without slot' => [['weekdays' => ['Monday'], 'mode' => 'time_slots'], 'Ajoutez au moins un créneau horaire.'];
+        yield 'slot without end' => [['weekdays' => ['Monday'], 'mode' => 'time_slots', 'timeSlots' => [$slot('08:00', '')]], "Chaque créneau a besoin d'un début et d'une fin."];
+        yield 'time 24:00' => [['weekdays' => ['Monday'], 'mode' => 'time_slots', 'timeSlots' => [$slot('08:00', '24:00')]], "L'heure « 24:00 » doit être au format HH:MM, de 00:00 à 23:59."];
+        yield 'start equals end' => [['weekdays' => ['Monday'], 'mode' => 'time_slots', 'timeSlots' => [$slot('08:00', '08:00')]], 'Le créneau de 08:00 à 08:00 doit finir après son début.'];
+        yield 'slot crossing midnight' => [['weekdays' => ['Monday'], 'mode' => 'time_slots', 'timeSlots' => [$slot('22:00', '06:00')]], 'Le créneau de 22:00 à 06:00 passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de 22:00 à 23:59 et de 00:00 à 06:00.'];
+        yield 'overlapping slots' => [['weekdays' => ['Monday'], 'mode' => 'time_slots', 'timeSlots' => [$slot('08:00', '12:00'), $slot('12:00', '18:00')]], 'Les créneaux de 08:00 à 12:00 et de 12:00 à 18:00 se chevauchent'];
+        yield 'annual date that does not exist' => [['annualDates' => '02-30', 'mode' => 'open_all_day'], 'La date annuelle « 02-30 » n\'existe pas.'];
+        yield 'full date that does not exist' => [['fullDates' => '2025-02-29', 'mode' => 'open_all_day'], 'La date « 2025-02-29 » n\'existe pas.'];
+        yield 'annual date with a wrong format' => [['weekdays' => ['Monday'], 'annualDates' => 'abc', 'mode' => 'open_all_day'], 'Saisissez des dates annuelles au format MM-JJ, séparées par des virgules.'];
+        yield 'full date with a wrong format' => [['weekdays' => ['Monday'], 'fullDates' => '24/12/2025', 'mode' => 'open_all_day'], 'Saisissez des dates au format AAAA-MM-JJ, séparées par des virgules.'];
+    }
+
+    /**
+     * @param array<string, mixed> $refusedRule
+     */
+    #[DataProvider('refusedRulesProvider')]
+    public function testARefusedRuleAnswers422WithItsMessageAndStoresNothing(array $refusedRule, string $expectedMessage): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            ['mapName' => 'fleet', 'time_ranges' => [['days' => ['Monday'], 'startTime' => 'closed']]],
+        ]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $submittedCrawler = $this->submitRules($client, $crawler, [$refusedRule]);
+
+        self::assertResponseStatusCodeSame(422);
+        $ruleOnPage = $submittedCrawler->filter('ol[data-time-rule-list] > li[data-time-rule]')->first();
+        $this->assertStringContainsString($expectedMessage, $ruleOnPage->text());
+        $this->assertCount(0, $submittedCrawler->filter('form > ul'));
+        $this->assertSame([['days' => ['Monday'], 'startTime' => 'closed']], $this->fetchStoredTimeRanges('fleet'));
+    }
+
+    public function testAnInvalidSubmissionShowsTheRulesInTheSubmittedOrder(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $submittedCrawler = $this->submitRules($client, $crawler, [
+            ['weekdays' => ['Sunday'], 'mode' => 'closed_all_day'],
+            ['mode' => 'open_all_day'],
+        ]);
+
+        self::assertResponseStatusCodeSame(422);
+        $rules = $submittedCrawler->filter('ol[data-time-rule-list] > li[data-time-rule]');
+        $this->assertCount(2, $rules);
+        $this->assertStringNotContainsString('Choisissez au moins un jour', $rules->eq(0)->text());
+        $this->assertStringContainsString('Choisissez au moins un jour pour cette règle.', $rules->eq(1)->text());
+    }
+
+    public function testARuleCoveredByThePreviousRulesIsReportedAndStillSaved(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $this->submitRules($client, $crawler, [
+            ['weekdays' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], 'mode' => 'open_all_day'],
+            ['weekdays' => ['Monday'], 'mode' => 'closed_all_day'],
+        ]);
+
+        self::assertResponseStatusCodeSame(303);
+        $reopenedCrawler = $client->followRedirect();
+        $rules = $reopenedCrawler->filter('ol[data-time-rule-list] > li[data-time-rule]');
+        $this->assertCount(0, $rules->eq(0)->filter('.warning'));
+        $this->assertStringContainsString("Cette règle ne s'appliquera jamais", $rules->eq(1)->filter('.warning')->text());
+        $this->assertCount(2, $this->fetchStoredTimeRanges('fleet'));
+    }
+
+    public function testAnOpenPageSeesTheMapClosedByARuleAtItsNextRefresh(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            [...self::MAP_WITH_A_SANDBOX_OBJECT, 'custom_message' => 'Véhicule non disponible'],
+        ]);
+        $visitorClient = new KernelBrowser($client->getKernel());
+        $openPage = $this->createLiveComponent('MapLive', ['mapName' => 'fleet'], $visitorClient);
+        $this->assertTrue($openPage->call('refreshMap')->component()->hasMarkers);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+        $this->submitRules($client, $crawler, [
+            ['weekdays' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], 'mode' => 'closed_all_day'],
+        ]);
+        self::assertResponseStatusCodeSame(303);
+
+        $refreshedComponent = $openPage->call('refreshMap')->component();
+        $this->assertFalse($refreshedComponent->hasMarkers);
+        $this->assertSame('Véhicule non disponible', $refreshedComponent->customMessage);
+    }
+
+    public function testTwoSlotsAreSavedShownAgainAndOpenTheMapOutsideTheLunchBreakOnly(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITH_A_SANDBOX_OBJECT]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+        $everyDay = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+        $twoSlots = [['startTime' => '08:00', 'endTime' => '12:00'], ['startTime' => '14:00', 'endTime' => '18:00']];
+
+        $this->submitRules($client, $crawler, [['weekdays' => $everyDay, 'mode' => 'time_slots', 'timeSlots' => $twoSlots]]);
+
+        self::assertResponseStatusCodeSame(303);
+        $reopenedCrawler = $client->followRedirect();
+        $this->assertSame(
+            [['weekdays' => $everyDay, 'mode' => 'time_slots', 'timeSlots' => $twoSlots]],
+            $this->normalizeSubmittedRules($this->readSubmittedRules($reopenedCrawler)),
+        );
+
+        $visitorClient = new KernelBrowser($client->getKernel());
+        static::mockTime(new DateTimeImmutable('2025-06-10 13:00:00'));
+        $publicPage = $this->createLiveComponent('MapLive', ['mapName' => 'fleet'], $visitorClient);
+        $this->assertFalse($publicPage->call('refreshMap')->component()->hasMarkers);
+
+        static::mockTime(new DateTimeImmutable('2025-06-10 15:00:00'));
+        $this->assertTrue($publicPage->call('refreshMap')->component()->hasMarkers);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function fixtureMapNamesProvider(): iterable
+    {
+        $fixtureMapConfigurations = json_decode((string) file_get_contents(self::FIXTURE_PATH), true, flags: JSON_THROW_ON_ERROR);
+
+        foreach ($fixtureMapConfigurations as $fixtureMapConfiguration) {
+            yield $fixtureMapConfiguration['mapName'] => [$fixtureMapConfiguration['mapName']];
+        }
+    }
+
+    #[DataProvider('fixtureMapNamesProvider')]
+    public function testSavingTheFormUnchangedKeepsTheTimeRulesOfTheFixtureMap(string $mapName): void
+    {
+        $fixtureMapConfiguration = $this->findFixtureMapConfiguration($mapName);
+        $client = $this->createLoggedInAdministrationClientWithMaps([$fixtureMapConfiguration]);
+        $crawler = $client->request('GET', $this->timeRulesUrl($mapName));
+        self::assertResponseIsSuccessful();
+
+        $this->submitRules($client, $crawler, $this->readSubmittedRules($crawler));
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame($fixtureMapConfiguration['time_ranges'] ?? [], $this->fetchStoredTimeRanges($mapName));
+    }
+
+    public function testSavingNoRuleEmptiesTheMap(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            ['mapName' => 'fleet', 'time_ranges' => [['days' => ['Monday'], 'startTime' => 'closed']]],
+        ]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $this->submitRules($client, $crawler, []);
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame(0, $this->countRows('time_rule_definition'));
+    }
+
+    public function testSavingKeepsTheGeolocatedObjects(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            [
+                'mapName' => 'fleet',
+                'objects' => [['name' => 'Truck', 'url' => 'https://api.example.com/truck', 'query_params' => ['api_key' => 'secret']]],
+            ],
+        ]);
+        $this->alterStoredQueryParameters('Truck');
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+        self::assertResponseIsSuccessful();
+
+        $this->submitRules($client, $crawler, [['weekdays' => ['Monday'], 'mode' => 'open_all_day']]);
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame(1, $this->countRows('geolocated_object_definition'));
+    }
+
+    public function testUnknownMapAnswersNotFound(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+
+        $client->request('GET', '/admin/maps/999/time-rules');
+
+        self::assertResponseStatusCodeSame(404);
+    }
+
+    public function testPageRequiresAuthentication(): void
+    {
+        $this->useTemporarySqliteDatabase('database');
+        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
+        $client = static::createClient();
+
+        $client->request('GET', '/admin/maps/1/time-rules');
+
+        self::assertResponseRedirects('/admin/login');
+    }
+
+    public function testSubmissionWithoutCsrfTokenIsRefused(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            ['mapName' => 'fleet', 'time_ranges' => [['days' => ['Monday'], 'startTime' => 'closed']]],
+        ]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+        $phpValues = $crawler->selectButton(self::SAVE_BUTTON_LABEL)->form()->getPhpValues();
+        $phpValues['time_rules']['timeRules'] = [['weekdays' => ['Tuesday'], 'mode' => 'open_all_day']];
+        unset($phpValues['time_rules']['_token']);
+
+        $client->request('POST', $this->timeRulesUrl('fleet'), $phpValues);
+
+        self::assertResponseStatusCodeSame(422);
+        $this->assertSame([['days' => ['Monday'], 'startTime' => 'closed']], $this->fetchStoredTimeRanges('fleet'));
+    }
+
+    public function testListAndEditPagesLinkToTheTimeRulesPage(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+        $mapId = $this->fetchMapId('fleet');
+
+        $listCrawler = $client->request('GET', '/admin');
+        $editCrawler = $client->request('GET', '/admin/maps/' . $mapId . '/edit');
+
+        $expectedUrl = '/admin/maps/' . $mapId . '/time-rules';
+        $this->assertSame($expectedUrl, $listCrawler->filter('tbody a[href$="/time-rules"]')->attr('href'));
+        $this->assertStringContainsString('Plages horaires de la carte fleet', $listCrawler->filter('tbody a[href$="/time-rules"]')->text());
+        $this->assertSame($expectedUrl, $editCrawler->selectLink('Gérer les plages horaires')->attr('href'));
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rules
+     */
+    private function submitRules(KernelBrowser $client, Crawler $crawler, array $rules): Crawler
+    {
+        $form = $crawler->selectButton(self::SAVE_BUTTON_LABEL)->form();
+        $phpValues = $form->getPhpValues();
+        $phpValues['time_rules']['timeRules'] = $rules;
+
+        return $client->request('POST', $form->getUri(), $phpValues);
+    }
+
+    /**
+     * @return array<int|string, array<string, mixed>>
+     */
+    private function readSubmittedRules(Crawler $crawler): array
+    {
+        $phpValues = $crawler->selectButton(self::SAVE_BUTTON_LABEL)->form()->getPhpValues();
+
+        return array_filter(
+            $phpValues['time_rules']['timeRules'] ?? [],
+            static fn (int|string $ruleKey): bool => '__rule__' !== $ruleKey,
+            ARRAY_FILTER_USE_KEY,
+        );
+    }
+
+    /**
+     * @param array<int|string, array<string, mixed>> $submittedRules
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function normalizeSubmittedRules(array $submittedRules): array
+    {
+        return array_values(array_map(
+            static fn (array $submittedRule): array => array_map(
+                static fn (mixed $value): mixed => is_array($value) && !is_array(reset($value)) ? array_values($value) : $value,
+                array_filter($submittedRule, static fn (mixed $value): bool => '' !== $value && [] !== $value),
+            ),
+            $submittedRules,
+        ));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function findFixtureMapConfiguration(string $mapName): array
+    {
+        $fixtureMapConfigurations = json_decode((string) file_get_contents(self::FIXTURE_PATH), true, flags: JSON_THROW_ON_ERROR);
+        $fixtureMapConfiguration = array_find(
+            $fixtureMapConfigurations,
+            static fn (array $candidate): bool => $candidate['mapName'] === $mapName,
+        );
+        $this->assertIsArray($fixtureMapConfiguration);
+
+        return $fixtureMapConfiguration;
+    }
+
+    private function timeRulesUrl(string $mapName): string
+    {
+        return '/admin/maps/' . $this->fetchMapId($mapName) . '/time-rules';
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function fetchStoredTimeRanges(string $mapName): array
+    {
+        $mapConfiguration = static::getContainer()->get(DatabaseMapConfigurationSource::class)->findByMapName($mapName);
+        $this->assertIsArray($mapConfiguration);
+
+        return $mapConfiguration['time_ranges'] ?? [];
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function fetchStoredPositions(): array
+    {
+        $positions = $this->getDatabaseConnection()->fetchFirstColumn('SELECT position FROM time_rule_definition ORDER BY position');
+
+        return array_map(intval(...), $positions);
+    }
+
+    private function fetchMapId(string $mapName): int
+    {
+        return (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM map_definition WHERE name = ?', [$mapName]);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $pivotMapConfigurations
+     */
+    private function createLoggedInAdministrationClientWithMaps(array $pivotMapConfigurations): KernelBrowser
+    {
+        $this->useTemporarySqliteDatabase('database');
+        $adminPasswordHash = self::hashAdminPassword();
+        $this->replaceAdminPasswordHashEnvironmentValue($adminPasswordHash);
+        $this->createDatabaseSchema(self::bootKernel());
+        $this->storeMapConfigurations($pivotMapConfigurations);
+        self::ensureKernelShutdown();
+
+        $client = static::createClient();
+        $client->loginUser(new InMemoryUser('admin', $adminPasswordHash, ['ROLE_ADMIN']), 'admin');
+
+        return $client;
+    }
+}

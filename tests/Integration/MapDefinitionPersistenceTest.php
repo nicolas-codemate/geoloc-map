@@ -139,6 +139,35 @@ class MapDefinitionPersistenceTest extends KernelTestCase
         }
     }
 
+    public function testReplacingTimeRulesDeletesTheOldRowsAndKeepsTheGeolocatedObjects(): void
+    {
+        $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
+        $this->entityManager->clear();
+        $mapDefinition = $this->mapDefinitionRepository->find($this->fetchMapId('delivery_van'));
+        $this->assertInstanceOf(MapDefinition::class, $mapDefinition);
+
+        $mapDefinition->replaceTimeRules(
+            [
+                ['days' => ['Sunday'], 'mode' => TimeRuleMode::OpenAllDay, 'timeSlots' => []],
+                ['days' => ['labor_day'], 'mode' => TimeRuleMode::ClosedAllDay, 'timeSlots' => []],
+                ['days' => ['Monday'], 'mode' => TimeRuleMode::TimeSlots, 'timeSlots' => [['startTime' => '09:00', 'endTime' => '10:00']]],
+            ],
+            new DateTimeImmutable('2026-12-07 08:00:00'),
+        );
+        $this->entityManager->flush();
+        $this->entityManager->clear();
+
+        $reloadedMapDefinition = $this->mapDefinitionRepository->findOneWithTimeRulesAndGeolocatedObjectsByName('delivery_van');
+        $this->assertInstanceOf(MapDefinition::class, $reloadedMapDefinition);
+        $timeRules = $reloadedMapDefinition->getTimeRules()->getValues();
+        $this->assertSame([['Sunday'], ['labor_day'], ['Monday']], array_map(static fn (TimeRuleDefinition $timeRule): array => $timeRule->getDays(), $timeRules));
+        $this->assertSame([0, 1, 2], array_map(static fn (TimeRuleDefinition $timeRule): int => $timeRule->getPosition(), $timeRules));
+        $this->assertSame(3, $this->countRows('time_rule_definition'));
+        $this->assertSame(2, $this->countRows('geolocated_object_definition'));
+        $this->assertSame('2026-12-07 08:00:00', $reloadedMapDefinition->getUpdatedAt()->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-06 10:30:00', $reloadedMapDefinition->getCreatedAt()->format('Y-m-d H:i:s'));
+    }
+
     public function testDeletingAMapRowDeletesItsTimeRulesAndGeolocatedObjects(): void
     {
         $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
@@ -156,6 +185,11 @@ class MapDefinitionPersistenceTest extends KernelTestCase
         $this->expectException(UniqueConstraintViolationException::class);
 
         $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
+    }
+
+    private function fetchMapId(string $mapName): int
+    {
+        return (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM map_definition WHERE name = ?', [$mapName]);
     }
 
     private function persistMapWithTwoTimeRulesAndTwoGeolocatedObjects(string $mapName): void

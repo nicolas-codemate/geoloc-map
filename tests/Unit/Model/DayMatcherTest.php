@@ -7,6 +7,8 @@ namespace App\Tests\Unit\Model;
 use App\Enum\FrenchHoliday;
 use App\Exception\InvalidDayMatcherException;
 use App\Model\DayMatcher;
+use App\Model\DayMatcherType;
+use PHPUnit\Framework\Attributes\DataProvider;
 use App\Service\FrenchHolidayCalculator;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\DatePoint;
@@ -117,5 +119,37 @@ class DayMatcherTest extends TestCase
 
         $allHolidaysMatcher = DayMatcher::fromString('french_holidays');
         $this->assertEquals('french_holidays', (string) $allHolidaysMatcher);
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function existingDateProvider(): iterable
+    {
+        yield 'weekday' => ['Monday', true];
+        yield 'holiday keyword' => ['labor_day', true];
+        yield 'all holidays' => ['french_holidays', true];
+        yield 'annual leap day' => ['02-29', true];
+        yield 'annual regular date' => ['12-24', true];
+        yield 'annual 30 February' => ['02-30', false];
+        yield 'annual month 13' => ['13-01', false];
+        yield 'full leap day' => ['2024-02-29', true];
+        yield 'full 29 February of a regular year' => ['2025-02-29', false];
+        yield 'full 30 February' => ['2025-02-30', false];
+    }
+
+    #[DataProvider('existingDateProvider')]
+    public function testDesignatesAnExistingDate(string $day, bool $expectedExisting): void
+    {
+        $this->assertSame($expectedExisting, DayMatcher::fromString($day)->designatesAnExistingDate());
+    }
+
+    public function testGetTypeTellsTheKindOfDay(): void
+    {
+        $this->assertSame(DayMatcherType::DayOfWeek, DayMatcher::fromString('monday')->getType());
+        $this->assertSame(DayMatcherType::FixedMonthDay, DayMatcher::fromString('05-01')->getType());
+        $this->assertSame(DayMatcherType::FullDate, DayMatcher::fromString('2025-12-24')->getType());
+        $this->assertSame(DayMatcherType::Holiday, DayMatcher::fromString('LABOR_DAY')->getType());
+        $this->assertSame(DayMatcherType::AllFrenchHolidays, DayMatcher::fromString('french_holidays')->getType());
     }
 }

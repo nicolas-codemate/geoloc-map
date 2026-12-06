@@ -158,6 +158,14 @@ button:hover {
     border-color: #0842a0;
 }
 
+button:disabled,
+button:disabled:hover {
+    color: #59636e;
+    background-color: #eaeef2;
+    border-color: #d0d7de;
+    cursor: not-allowed;
+}
+
 button.danger {
     background-color: #b3261e;
     border-color: #b3261e;
@@ -220,7 +228,8 @@ main form ul {
     color: #8c1d18;
 }
 
-input[type="checkbox"] {
+input[type="checkbox"],
+input[type="radio"] {
     align-self: flex-start;
     width: 1.5rem;
     height: 1.5rem;
@@ -232,4 +241,128 @@ input[type="number"] {
 
 textarea {
     resize: vertical;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+[data-time-rule-list],
+[data-time-slot-list] {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+[data-time-slot-list] {
+    gap: 0.5rem;
+}
+
+main form fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 0.75rem 1rem 1rem;
+    border: 1px solid #d0d7de;
+    border-radius: 4px;
+}
+
+[data-time-rule] fieldset {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+    width: 100%;
+}
+
+[data-time-rule] fieldset > fieldset {
+    padding-top: 0.5rem;
+}
+
+legend {
+    padding-inline: 0.5rem;
+    font-weight: 600;
+}
+
+[data-time-rule] p {
+    margin: 0;
+}
+
+[data-time-rule] fieldset > div {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+    width: 100%;
+}
+
+[data-time-rule] div:has(> input:first-child + label) {
+    display: grid;
+    grid-template-columns: repeat(3, auto 1fr);
+    align-items: center;
+    column-gap: 0.25rem;
+}
+
+[data-time-rule] div:has(> label:first-child + input[type="checkbox"]) {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+[data-time-rule] div:has(> input[type="checkbox"], > input[type="radio"]) > label {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-inline-end: 0.75rem;
+    font-weight: 400;
+}
+
+@media (max-width: 30rem) {
+    [data-time-rule] div:has(> input:first-child + label) {
+        grid-template-columns: auto 1fr;
+    }
+}
+
+[data-time-rule] input[type="checkbox"],
+[data-time-rule] input[type="radio"] {
+    align-self: center;
+    margin: 0 0.25rem 0 0;
+}
+
+[data-time-rule] button {
+    margin-top: 0;
+}
+
+[data-time-rule] div:has(> button[data-time-rule-action="move-up"]) {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+[data-time-slot] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.5rem 1rem;
+}
+
+[data-time-slot] > div {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+[data-time-slot] input[type="text"] {
+    width: 8rem;
+}
+
+.warning {
+    padding: 0.5rem 0.75rem;
+    color: #663c00;
+    background-color: #fff4d6;
+    border: 1px solid #b07a00;
+    border-radius: 4px;
 }
