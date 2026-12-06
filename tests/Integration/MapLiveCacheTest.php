@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Service\FrenchHolidayCalculator;
+use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
 use App\Twig\Components\MapLive;
 use Psr\Cache\CacheItemPoolInterface;
@@ -113,7 +114,7 @@ class MapLiveCacheTest extends KernelTestCase
         });
 
         $mapConfigBuilder = new MapConfigBuilder(
-            [
+            new JsonMapConfigurationSource([
                 [
                     'mapName' => $mapName,
                     'default_latitude' => 48.8575,
@@ -131,7 +132,7 @@ class MapLiveCacheTest extends KernelTestCase
                         ],
                     ],
                 ],
-            ],
+            ]),
             $countingHttpClient,
             new FrenchHolidayCalculator(),
             new NullLogger(),

@@ -7,4 +7,10 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | Entry | Category | Origin |
 |---|---|---|
 | [Calculer l'empreinte de cache d'un objet à un seul endroit](calculer-l-empreinte-de-cache-d-un-objet-a-un-seul-endroit.md) | technical_debt | #18 |
+| [La commande `cache:clear` ne recharge pas la configuration en mode worker FrankenPHP](la-commande-cache-clear-ne-recharge-pas-la-configuration-en.md) | bug | #19 |
+| [La durée de vie du cache des positions ne suit pas une baisse de `refresh_interval`](la-duree-de-vie-du-cache-des-positions-ne-suit-pas-une-baiss.md) | bug | #19 |
+| [Partager la mise en place des tests d'intégration et fonctionnels de `MapLive`](partager-la-mise-en-place-des-tests-d-integration-et-fonctio.md) | technical_debt | #19 |
+| [Retirer ou signaler le marqueur d'un objet dont la source configurée ne répond plus](retirer-ou-signaler-le-marqueur-d-un-objet-dont-la-source-co.md) | product | #19 |
 | [Signaler toute clé inconnue dans une plage horaire](signaler-toute-cle-inconnue-dans-une-plage-horaire.md) | technical_debt | #18 |
+| [Un `refresh_interval` qui n'est pas un multiple de 1000 casse l'affichage de la carte](un-refresh-interval-qui-n-est-pas-un-multiple-de-1000-casse.md) | bug | #19 |
+| [Une entrée de configuration au type invalide provoque une erreur serveur à chaque rafraîchissement](une-entree-de-configuration-au-type-invalide-provoque-une-er.md) | bug | #19 |
