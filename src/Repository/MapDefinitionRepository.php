@@ -8,6 +8,7 @@ use App\Entity\MapDefinition;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
+use SortDirection;
 
 /**
  * @extends ServiceEntityRepository<MapDefinition>
@@ -25,8 +26,8 @@ class MapDefinitionRepository extends ServiceEntityRepository
         $mapDefinition = $this->createQueryBuilderWithTimeRulesAndGeolocatedObjects()
             ->where('mapDefinition.name = :mapName')
             ->setParameter('mapName', $mapName)
-            ->orderBy('timeRule.position', 'ASC')
-            ->addOrderBy('geolocatedObject.position', 'ASC')
+            ->orderBy('timeRule.position', SortDirection::Ascending)
+            ->addOrderBy('geolocatedObject.position', SortDirection::Ascending)
             ->getQuery()
             ->getOneOrNullResult();
 
@@ -40,9 +41,9 @@ class MapDefinitionRepository extends ServiceEntityRepository
     {
         /** @var list<MapDefinition> $mapDefinitions */
         $mapDefinitions = $this->createQueryBuilderWithTimeRulesAndGeolocatedObjects()
-            ->orderBy('mapDefinition.id', 'ASC')
-            ->addOrderBy('timeRule.position', 'ASC')
-            ->addOrderBy('geolocatedObject.position', 'ASC')
+            ->orderBy('mapDefinition.id', SortDirection::Ascending)
+            ->addOrderBy('timeRule.position', SortDirection::Ascending)
+            ->addOrderBy('geolocatedObject.position', SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 

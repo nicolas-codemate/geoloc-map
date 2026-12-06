@@ -15,6 +15,9 @@
         <ini name="error_reporting" value="-1" />
         <server name="APP_ENV" value="test" force="true" />
         <server name="SHELL_VERBOSITY" value="-1" />
+        <server name="DOCTRINE_DEPRECATIONS" value="trigger" />
+        <!-- Doctrine reports each deprecation once per process, so the first call would hide the others. "0", not "false": PHPUnit turns "false" into a boolean that Doctrine ignores. -->
+        <server name="DOCTRINE_DEPRECATIONS_DEDUPLICATION" value="0" />
     </php>
 
     <testsuites>
@@ -23,8 +26,8 @@
         </testsuite>
     </testsuites>
 
+    <!-- Indirect deprecations stay reported: Doctrine triggers them from its own helpers (QueryBuilder, ClassMetadata), so a deprecated call from src/ looks indirect. -->
     <source ignoreSuppressionOfDeprecations="true"
-            ignoreIndirectDeprecations="true"
             restrictNotices="true"
             restrictWarnings="true"
     >

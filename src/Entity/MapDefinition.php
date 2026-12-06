@@ -11,6 +11,7 @@ use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
+use SortDirection;
 
 #[ORM\Entity(repositoryClass: MapDefinitionRepository::class)]
 #[ORM\Table(name: 'map_definition')]
@@ -47,12 +48,12 @@ class MapDefinition
 
     /** @var Collection<int, TimeRuleDefinition> */
     #[ORM\OneToMany(targetEntity: TimeRuleDefinition::class, mappedBy: 'mapDefinition', cascade: ['persist', 'remove'], orphanRemoval: true)]
-    #[ORM\OrderBy(['position' => 'ASC'])]
+    #[ORM\OrderBy(['position' => SortDirection::Ascending])]
     private Collection $timeRules;
 
     /** @var Collection<int, GeolocatedObjectDefinition> */
     #[ORM\OneToMany(targetEntity: GeolocatedObjectDefinition::class, mappedBy: 'mapDefinition', cascade: ['persist', 'remove'], orphanRemoval: true)]
-    #[ORM\OrderBy(['position' => 'ASC'])]
+    #[ORM\OrderBy(['position' => SortDirection::Ascending])]
     private Collection $geolocatedObjects;
 
     public function __construct(
