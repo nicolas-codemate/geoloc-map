@@ -10,9 +10,6 @@ use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Closure;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Filesystem\Filesystem;
-use Symfony\Component\KeyManagement\EnvelopeDecrypterInterface;
-use Symfony\Component\KeyManagement\EnvelopeEncrypterInterface;
 
 class FileEncrypterTest extends KernelTestCase
 {
@@ -167,18 +164,12 @@ class FileEncrypterTest extends KernelTestCase
         $this->assertFileDoesNotExist($decryptedFilePath);
     }
 
-    /**
-     * Built from the key client of the container: the container removes FileEncrypter while no service uses it.
-     */
     private function getFileEncrypter(): FileEncrypter
     {
-        $container = static::getContainer();
-        $envelopeEncrypter = $container->get(EnvelopeEncrypterInterface::class);
-        $this->assertInstanceOf(EnvelopeEncrypterInterface::class, $envelopeEncrypter);
-        $envelopeDecrypter = $container->get(EnvelopeDecrypterInterface::class);
-        $this->assertInstanceOf(EnvelopeDecrypterInterface::class, $envelopeDecrypter);
+        $fileEncrypter = static::getContainer()->get(FileEncrypter::class);
+        $this->assertInstanceOf(FileEncrypter::class, $fileEncrypter);
 
-        return new FileEncrypter($envelopeEncrypter, $envelopeDecrypter, new Filesystem());
+        return $fileEncrypter;
     }
 
     private function writeWorkingFile(string $fileName, string $contents): string
