@@ -8,6 +8,8 @@ use App\Entity\MapDefinition;
 use App\Form\Model\TimeRulesSettings;
 use App\Form\TimeRulesType;
 use App\Repository\MapDefinitionRepository;
+use App\Service\MapScheduleStateCalculator;
+use App\Service\MapScheduleStateDescriber;
 use App\Service\ShadowedTimeRuleDetector;
 use App\Service\TimeRuleSummaryFormatter;
 use Doctrine\ORM\EntityManagerInterface;
@@ -26,6 +28,8 @@ class AdministrationMapTimeRulesController extends AbstractController
         private readonly ClockInterface $clock,
         private readonly TimeRuleSummaryFormatter $timeRuleSummaryFormatter,
         private readonly ShadowedTimeRuleDetector $shadowedTimeRuleDetector,
+        private readonly MapScheduleStateCalculator $mapScheduleStateCalculator,
+        private readonly MapScheduleStateDescriber $mapScheduleStateDescriber,
     ) {
     }
 
@@ -58,10 +62,12 @@ class AdministrationMapTimeRulesController extends AbstractController
     {
         $ruleSummaries = [];
         $shadowedRuleKeys = [];
+        $scheduleStateDescription = null;
 
         if (!$form->isSubmitted()) {
             $ruleSummaries = $this->summarizeRules($mapDefinition);
             $shadowedRuleKeys = $this->findShadowedRuleKeys($timeRulesSettings);
+            $scheduleStateDescription = $this->describeScheduleState($mapDefinition, $ruleSummaries);
         }
 
         return $this->render('admin/map/time_rules.html.twig', [
@@ -71,7 +77,19 @@ class AdministrationMapTimeRulesController extends AbstractController
             'timeZoneName' => $this->clock->now()->getTimezone()->getName(),
             'ruleSummaries' => $ruleSummaries,
             'shadowedRuleKeys' => $shadowedRuleKeys,
+            'scheduleStateDescription' => $scheduleStateDescription,
         ]);
+    }
+
+    /**
+     * @param array<int, string> $ruleSummaries
+     */
+    private function describeScheduleState(MapDefinition $mapDefinition, array $ruleSummaries): string
+    {
+        $now = $this->clock->now();
+        $mapScheduleState = $this->mapScheduleStateCalculator->calculateForMapDefinition($mapDefinition, $now);
+
+        return $this->mapScheduleStateDescriber->describe($mapScheduleState, array_values($ruleSummaries), $now);
     }
 
     /**

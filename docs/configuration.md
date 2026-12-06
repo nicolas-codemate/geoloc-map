@@ -553,7 +553,7 @@ The password is never written in the logs.
 
 ### Manage maps
 
-The home page of the administration, `/admin`, lists the maps in `database` mode, by name. Each row shows the public address, the number of geolocated objects and of time rules, and the iframe code to embed the map in a website, with a button to copy it. Without any map, the page offers to create the first one.
+The home page of the administration, `/admin`, lists the maps in `database` mode, by name. Each row shows the current state of the map (`Ouverte` or `Fermée`, computed from its time rules when the page is displayed), the public address, the number of geolocated objects and of time rules, and the iframe code to embed the map in a website, with a button to copy it. Without any map, the page offers to create the first one.
 
 The create and edit pages change the settings of a map: name, default latitude and longitude, default zoom level, refresh interval and custom message. Geolocated objects are not edited in the administration yet. Time rules have their own page, described in [Manage time rules](#manage-time-rules). Every value is checked when the form is sent:
 
@@ -599,6 +599,8 @@ Modes of a rule:
 - `Fermé toute la journée`: the map is closed on these days.
 
 Each rule shows its summary (for example `Du lundi au vendredi : 08:00 à 12:00 et 14:00 à 18:00`) when the page is displayed. A rule that no day can reach, because the rules above it already cover all its days, shows `Cette règle ne s'appliquera jamais`. It is a warning: the rules are saved anyway.
+
+Above the rules, a sentence gives the state of the map when the page is displayed: `Actuellement ouverte` or `fermée`, the rule that decides it (`règle n° 2`, the same number as `Priorité 2`) or the reason there is none, then the next change, searched within one year (`Prochaine ouverture : lundi à 08:00.`). A closing is shown with the last open minute (`Prochaine fermeture : aujourd'hui après 18:00.`), since the end of a slot is included. The sentence is not updated while the page stays open: like the rule summaries, it disappears as soon as the rules are changed on the page, until they are saved. It is not shown after a refused save.
 
 Every value is checked when the form is sent. Nothing is saved while one rule is refused, and the message appears in the rule concerned:
 

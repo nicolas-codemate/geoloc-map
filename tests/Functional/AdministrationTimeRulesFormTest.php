@@ -83,6 +83,61 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertCount(0, $crawler->filter('ol[data-time-rule-list] > li'));
     }
 
+    public function testPageShowsTheCurrentStateTheDecidingRuleAndTheNextChange(): void
+    {
+        static::mockTime(new DateTimeImmutable('2025-06-13 17:00:00'));
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            [
+                'mapName' => 'fleet',
+                'time_ranges' => [
+                    ['days' => ['french_holidays'], 'startTime' => 'closed'],
+                    ['days' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'], 'startTime' => '08:00', 'endTime' => '18:00'],
+                ],
+            ],
+        ]);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame(
+            "Actuellement ouverte, règle n° 2 (Du lundi au vendredi : 08:00 à 18:00). Prochaine fermeture : aujourd'hui après 18:00.",
+            $crawler->filter('[data-schedule-state]')->text(),
+        );
+    }
+
+    public function testScheduleStateIsHiddenLikeTheOtherSavedRulesFeedbackOnceTheRulesAreEdited(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $this->assertCount(1, $crawler->filter('[data-schedule-state][data-saved-rules-feedback]'));
+    }
+
+    public function testPageOfAMapWithoutRuleShowsThatNothingWillChange(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame(
+            "Actuellement ouverte, la carte n'a aucune règle. Aucun changement prévu.",
+            $crawler->filter('[data-schedule-state]')->text(),
+        );
+    }
+
+    public function testARefusedSubmissionShowsNoScheduleState(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $submittedCrawler = $this->submitRules($client, $crawler, [['mode' => 'open_all_day']]);
+
+        self::assertResponseStatusCodeSame(422);
+        $this->assertCount(0, $submittedCrawler->filter('[data-schedule-state]'));
+    }
+
     public function testSavingRulesInANewOrderStoresThemInThatOrder(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([

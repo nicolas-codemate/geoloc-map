@@ -6,7 +6,9 @@ namespace App\Tests\Unit\Model;
 
 use App\Model\DayMatcher;
 use App\Model\TimeRange;
+use App\Model\TimeSlot;
 use App\Service\FrenchHolidayCalculator;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\DatePoint;
 
@@ -98,5 +100,64 @@ class TimeRangeTest extends TestCase
         $this->assertTrue($range->isOpen($exactEnd));
         $this->assertFalse($range->isOpen($beforeStart));
         $this->assertFalse($range->isOpen($afterEnd));
+    }
+
+    public function testStateChangeTimesOfASingleSlotAreItsStartAndTheMinuteAfterItsEnd(): void
+    {
+        $range = new TimeRange([DayMatcher::fromString('Monday')], '08:00', '18:00');
+
+        $this->assertSame(['08:00', '18:01'], $range->getStateChangeTimesOfDay());
+    }
+
+    public function testStateChangeTimesOfSeveralSlotsListEachSlot(): void
+    {
+        $range = new TimeRange(
+            [DayMatcher::fromString('Monday')],
+            timeSlots: [new TimeSlot('08:00', '12:00'), new TimeSlot('14:00', '18:00')],
+        );
+
+        $this->assertSame(['08:00', '12:01', '14:00', '18:01'], $range->getStateChangeTimesOfDay());
+    }
+
+    public function testStateChangeTimesOfASlotEndingAtTheLastMinuteOfTheDayHaveNoClosingTime(): void
+    {
+        $range = new TimeRange([DayMatcher::fromString('Monday')], '10:00', '23:59');
+
+        $this->assertSame(['10:00'], $range->getStateChangeTimesOfDay());
+    }
+
+    public function testStateChangeTimesOfLegacyKeywordsAreEmpty(): void
+    {
+        $this->assertSame([], (new TimeRange([DayMatcher::fromString('Monday')], 'open'))->getStateChangeTimesOfDay());
+        $this->assertSame([], (new TimeRange([DayMatcher::fromString('Monday')], 'closed'))->getStateChangeTimesOfDay());
+    }
+
+    /**
+     * @return iterable<string, array{string, string, list<string>}>
+     */
+    public static function importedBoundsNotInHoursAndMinutesProvider(): iterable
+    {
+        yield 'end 24:00 never closes within the day' => ['08:00', '24:00', ['08:00']];
+        yield 'end 18h00 closes once every 18:xx minute has passed' => ['08:00', '18h00', ['08:00', '19:00']];
+        yield 'bounds with seconds flip one minute late' => ['08:00:00', '18:00:00', ['08:01', '18:01']];
+    }
+
+    /**
+     * @param list<string> $expectedStateChangeTimes
+     */
+    #[DataProvider('importedBoundsNotInHoursAndMinutesProvider')]
+    public function testStateChangeTimesOfImportedBoundsAreTheMinutesWhereIsOpenFlips(
+        string $startTime,
+        string $endTime,
+        array $expectedStateChangeTimes,
+    ): void {
+        $range = new TimeRange([DayMatcher::fromString('Monday')], $startTime, $endTime);
+
+        $this->assertSame($expectedStateChangeTimes, $range->getStateChangeTimesOfDay());
+
+        foreach ($expectedStateChangeTimes as $stateChangeTime) {
+            $minuteBefore = new DatePoint('2025-06-16 ' . $stateChangeTime)->modify('-1 minute');
+            $this->assertNotSame($range->isOpen($minuteBefore), $range->isOpen(new DatePoint('2025-06-16 ' . $stateChangeTime)));
+        }
     }
 }

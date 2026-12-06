@@ -161,6 +161,7 @@ Maps are configured via the `GEOLOC_OBJECTS` environment variable containing JSO
 - **Services**: Readonly services with dependency injection
   - `src/Service/MapConfigBuilder.php` - Parses JSON config
   - `src/Service/FrenchHolidayCalculator.php` - Holiday date calculation
+  - `src/Service/MapScheduleStateCalculator.php` - State, deciding rule and next change within one year, through `MapConfigBuilder::buildTimeRanges()` and `TimeRangeContainer`
   - `src/Service/InitialMapConfigurationImporter.php` - Initial import of `GEOLOC_OBJECTS` into an empty base
   - `src/Service/GeolocDataDirectory.php` - `GEOLOC_DATA_DIR` resolved to an absolute path, for database mode only
 - **Enums**: Backed enums with methods

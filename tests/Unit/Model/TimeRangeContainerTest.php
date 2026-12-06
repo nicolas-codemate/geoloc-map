@@ -168,4 +168,23 @@ class TimeRangeContainerTest extends TestCase
         $saturdayMidnight = new DatePoint('2025-05-03 00:00:00');
         $this->assertTrue($container->matches($saturdayMidnight));
     }
+
+    public function testFindDecidingTimeRangeReturnsTheFirstRangeThatAppliesEvenWhenItIsClosed(): void
+    {
+        $bastilleDayRange = new TimeRange([DayMatcher::fromString('bastille_day')], '10:00', '14:00');
+        $allHolidaysClosed = new TimeRange([DayMatcher::fromString('french_holidays')], 'closed');
+        $container = new TimeRangeContainer($this->calculator, $bastilleDayRange, $allHolidaysClosed);
+
+        $this->assertSame($bastilleDayRange, $container->findDecidingTimeRange(new DatePoint('2025-07-14 18:00:00')));
+        $this->assertSame($allHolidaysClosed, $container->findDecidingTimeRange(new DatePoint('2025-05-01 10:00:00')));
+    }
+
+    public function testFindDecidingTimeRangeReturnsNullWhenNoRangeApplies(): void
+    {
+        $mondayRange = new TimeRange([DayMatcher::fromString('Monday')], '09:00', '17:00');
+        $container = new TimeRangeContainer($this->calculator, $mondayRange);
+
+        $this->assertNull($container->findDecidingTimeRange(new DatePoint('2025-05-06 10:00:00')));
+        $this->assertNull((new TimeRangeContainer($this->calculator))->findDecidingTimeRange(new DatePoint('2025-05-06 10:00:00')));
+    }
 }

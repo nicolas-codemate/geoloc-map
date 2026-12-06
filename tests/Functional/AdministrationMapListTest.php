@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use DateTimeImmutable;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\Security\Core\User\InMemoryUser;
 
 class AdministrationMapListTest extends WebTestCase
 {
+    use ClockSensitiveTrait;
     use TemporarySqliteDatabaseTrait;
 
     protected function tearDown(): void
@@ -117,6 +120,30 @@ class AdministrationMapListTest extends WebTestCase
             'title="Carte a&quot;b&amp;c"></iframe>',
             $crawler->filter('input[readonly]')->attr('value'),
         );
+    }
+
+    public function testEachMapShowsWhetherItIsOpenOrClosedAtThisMoment(): void
+    {
+        static::mockTime(new DateTimeImmutable('2025-06-13 17:00:00'));
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            [
+                'mapName' => 'open_map',
+                'time_ranges' => [['days' => ['Friday'], 'startTime' => '08:00', 'endTime' => '18:00']],
+            ],
+            [
+                'mapName' => 'closed_map',
+                'time_ranges' => [['days' => ['Friday'], 'startTime' => 'closed']],
+            ],
+            ['mapName' => 'no_rule_map'],
+        ]);
+
+        $crawler = $client->request('GET', '/admin');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame('État', $crawler->filter('thead th')->eq(1)->text());
+        $this->assertSame('Ouverte', $this->findMapRow($crawler, 'open_map')->filter('.schedule-state-open')->text());
+        $this->assertSame('Fermée', $this->findMapRow($crawler, 'closed_map')->filter('.schedule-state-closed')->text());
+        $this->assertSame('Ouverte', $this->findMapRow($crawler, 'no_rule_map')->filter('.schedule-state-open')->text());
     }
 
     public function testNavigationMarksTheMapListAsTheCurrentPage(): void
