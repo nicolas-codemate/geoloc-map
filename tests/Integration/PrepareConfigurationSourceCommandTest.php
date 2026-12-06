@@ -161,7 +161,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
     public function testDatabaseSourceAcceptsARecognizedAdministratorPasswordHash(): void
     {
         $this->useMissingDataDirectory('database');
-        $this->replaceAdminPasswordHashEnvironmentValue(password_hash('administrator password', PASSWORD_BCRYPT, ['cost' => 4]));
+        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
 
         $commandTester = $this->runPrepareCommand();
 

@@ -25,6 +25,8 @@ trait TemporarySqliteDatabaseTrait
 {
     private const array OVERRIDDEN_ENVIRONMENT_VARIABLES = ['GEOLOC_DATA_DIR', 'GEOLOC_CONFIG_SOURCE', 'GEOLOC_OBJECTS', 'GEOLOC_ENCRYPTION_KEY', 'ADMIN_PASSWORD_HASH', 'TRUSTED_PROXIES', 'SYMFONY_TRUSTED_PROXIES'];
 
+    private const string ADMIN_PASSWORD = 'correct horse battery staple';
+
     private ?string $temporarySqliteDirectory = null;
 
     /** @var array<string, array{env: mixed, server: mixed, process: string|false}> */
@@ -106,6 +108,11 @@ trait TemporarySqliteDatabaseTrait
     {
         unset($_ENV['GEOLOC_ENCRYPTION_KEY'], $_SERVER['GEOLOC_ENCRYPTION_KEY']);
         putenv('GEOLOC_ENCRYPTION_KEY');
+    }
+
+    protected static function hashAdminPassword(): string
+    {
+        return password_hash(self::ADMIN_PASSWORD, PASSWORD_BCRYPT, ['cost' => 4]);
     }
 
     protected function createDatabaseSchema(KernelInterface $kernel): void

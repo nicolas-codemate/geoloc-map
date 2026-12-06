@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Security;
 
+use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
@@ -23,13 +24,18 @@ final readonly class AdministrationSecurityHeadersListener
         'X-Robots-Tag' => 'noindex',
     ];
 
+    public function __construct(
+        private Security $security,
+    ) {
+    }
+
     public function __invoke(ResponseEvent $event): void
     {
         if (!$event->isMainRequest()) {
             return;
         }
 
-        if (!AdministrationArea::containsRequest($event->getRequest())) {
+        if ('admin' !== $this->security->getFirewallConfig($event->getRequest())?->getName()) {
             return;
         }
 

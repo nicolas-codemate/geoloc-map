@@ -36,7 +36,7 @@ class AdministrationActivationTest extends WebTestCase
      */
     public static function disabledAdministrationPathProvider(): iterable
     {
-        $recognizedHash = password_hash('administrator password', PASSWORD_BCRYPT, ['cost' => 4]);
+        $recognizedHash = self::hashAdminPassword();
         $disabledAdministrationSettings = [
             'json mode with a recognized hash' => ['json', $recognizedHash],
             'database mode without hash' => ['database', ''],

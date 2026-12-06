@@ -47,14 +47,7 @@ class PublicPagesIsolationTest extends WebTestCase
         $this->assertCount(0, $crawler->filter('link[rel="stylesheet"][href^="/assets/styles/admin-"]'));
         $this->assertCount(0, $crawler->filter('link[rel="modulepreload"][href^="/assets/admin-"]'));
         $this->assertStringNotContainsString("import 'admin';", $crawler->filter('script[type="module"]')->text());
-    }
 
-    public function testMapPageImportmapNamesNoAdministrationAsset(): void
-    {
-        $client = static::createClient();
-        $crawler = $client->request('GET', '/test_map_always_open');
-
-        self::assertResponseIsSuccessful();
         $importmap = json_decode($crawler->filter('script[type="importmap"]')->text(null, false), true, flags: JSON_THROW_ON_ERROR);
         $this->assertIsArray($importmap);
         $this->assertIsArray($importmap['imports']);
@@ -77,7 +70,6 @@ class PublicPagesIsolationTest extends WebTestCase
             ->response();
 
         $this->assertSame(200, $refreshResponse->getStatusCode());
-        $this->assertSame([], $refreshResponse->headers->getCookies());
         $this->assertFalse($refreshResponse->headers->has('Set-Cookie'));
         $this->assertSame([], $client->getCookieJar()->all());
     }
@@ -85,7 +77,7 @@ class PublicPagesIsolationTest extends WebTestCase
     public function testMapPageSendsNoCookieToALoggedInAdministrator(): void
     {
         $this->useTemporarySqliteDatabase('database');
-        $adminPasswordHash = password_hash('administrator password', PASSWORD_BCRYPT, ['cost' => 4]);
+        $adminPasswordHash = self::hashAdminPassword();
         $this->replaceAdminPasswordHashEnvironmentValue($adminPasswordHash);
         $this->createDatabaseSchema(self::bootKernel());
         $this->storeMapConfigurations([

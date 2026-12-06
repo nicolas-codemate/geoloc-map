@@ -12,7 +12,7 @@ security:
 
     firewalls:
         admin:
-            # Must stay equal to App\Security\AdministrationArea::PATH_PATTERN.
+            # "\z" and not "$", which also matches before a final new line. A map named "administrator" stays outside.
             pattern: ^/admin(?:/|\z)
             lazy: true
             provider: administrator
@@ -29,6 +29,7 @@ security:
             login_throttling:
                 limiter: App\Security\AdministratorLoginRateLimiter
 
+    # The last rule mirrors the pattern of the admin firewall.
     access_control:
         - { path: ^/admin/login\z, roles: PUBLIC_ACCESS }
         - { path: ^/admin(?:/|\z), roles: ROLE_ADMIN }

@@ -17,8 +17,6 @@ class AdministrationAuthenticationTest extends WebTestCase
     use AdministrationSecurityHeadersAssertionsTrait;
     use TemporarySqliteDatabaseTrait;
 
-    private const string ADMIN_PASSWORD = 'correct horse battery staple';
-
     private const string WRONG_PASSWORD_MESSAGE = 'Mot de passe incorrect.';
 
     private const string TOO_MANY_ATTEMPTS_MESSAGE = 'Trop de tentatives de connexion. Réessayez dans quelques minutes.';
@@ -195,27 +193,28 @@ class AdministrationAuthenticationTest extends WebTestCase
         $this->assertAdministrationIsClosed($client);
     }
 
-    public function testLoginIsBlockedAfterFiveWrongPasswords(): void
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function wrongPasswordAttemptsProvider(): iterable
     {
-        $client = $this->createAdministrationClient();
-        for ($attemptNumber = 1; $attemptNumber <= 5; ++$attemptNumber) {
-            $this->submitLoginForm($client, 'wrong password ' . $attemptNumber);
-        }
-
-        $this->submitLoginForm($client, self::ADMIN_PASSWORD);
-        self::assertResponseRedirects('/admin/login');
-
-        $client->followRedirect();
-        self::assertSelectorTextContains('[role="alert"]', self::TOO_MANY_ATTEMPTS_MESSAGE);
-        $this->assertAdministrationIsClosed($client);
+        yield 'same username' => [false];
+        yield 'distinct usernames' => [true];
     }
 
-    public function testLoginIsBlockedAfterFiveWrongPasswordsWhateverTheUsername(): void
+    #[DataProvider('wrongPasswordAttemptsProvider')]
+    public function testLoginIsBlockedAfterFiveWrongPasswords(bool $changeUsernameAtEachAttempt): void
     {
         $client = $this->createAdministrationClient();
         for ($attemptNumber = 1; $attemptNumber <= 5; ++$attemptNumber) {
-            $client->request('GET', '/admin/login');
-            $client->submitForm('Se connecter', ['_username' => 'username ' . $attemptNumber, '_password' => 'wrong password']);
+            if ($changeUsernameAtEachAttempt) {
+                $client->request('GET', '/admin/login');
+                $client->submitForm('Se connecter', ['_username' => 'username ' . $attemptNumber, '_password' => 'wrong password']);
+
+                continue;
+            }
+
+            $this->submitLoginForm($client, 'wrong password ' . $attemptNumber);
         }
 
         $this->submitLoginForm($client, self::ADMIN_PASSWORD);
@@ -267,11 +266,6 @@ class AdministrationAuthenticationTest extends WebTestCase
         $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
 
         return static::createClient();
-    }
-
-    private static function hashAdminPassword(): string
-    {
-        return password_hash(self::ADMIN_PASSWORD, PASSWORD_BCRYPT, ['cost' => 4]);
     }
 
     private function submitLoginForm(KernelBrowser $client, string $password): void

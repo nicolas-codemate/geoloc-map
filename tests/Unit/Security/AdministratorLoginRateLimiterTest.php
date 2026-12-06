@@ -18,7 +18,6 @@ class AdministratorLoginRateLimiterTest extends TestCase
     private const string CLIENT_ADDRESS = '198.51.100.33';
     private const int MAXIMUM_ATTEMPTS = 5;
 
-    private RateLimiterFactoryInterface $limiterFactory;
     private AdministratorLoginRateLimiter $administratorLoginRateLimiter;
 
     /** @var list<string|null> */
@@ -26,11 +25,11 @@ class AdministratorLoginRateLimiterTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->limiterFactory = new RateLimiterFactory(
+        $limiterFactory = new RateLimiterFactory(
             ['id' => 'administrator_login', 'policy' => 'fixed_window', 'limit' => self::MAXIMUM_ATTEMPTS, 'interval' => '15 minutes'],
             new InMemoryStorage(),
         );
-        $this->administratorLoginRateLimiter = new AdministratorLoginRateLimiter($this->createKeyRecordingLimiterFactory());
+        $this->administratorLoginRateLimiter = new AdministratorLoginRateLimiter($this->createKeyRecordingLimiterFactory($limiterFactory));
     }
 
     public function testDistinctUsernamesFromOneAddressShareOneLimit(): void
@@ -106,18 +105,16 @@ class AdministratorLoginRateLimiterTest extends TestCase
         $loginRequest->attributes->set(SecurityRequestAttributes::LAST_USERNAME, $username);
         if (null === $clientAddress) {
             $loginRequest->server->remove('REMOTE_ADDR');
-
-            return $loginRequest;
+        } else {
+            $loginRequest->server->set('REMOTE_ADDR', $clientAddress);
         }
-
-        $loginRequest->server->set('REMOTE_ADDR', $clientAddress);
 
         return $loginRequest;
     }
 
-    private function createKeyRecordingLimiterFactory(): RateLimiterFactoryInterface
+    private function createKeyRecordingLimiterFactory(RateLimiterFactoryInterface $limiterFactory): RateLimiterFactoryInterface
     {
-        return new class ($this->limiterFactory, $this->createdLimiterKeys) implements RateLimiterFactoryInterface {
+        return new class ($limiterFactory, $this->createdLimiterKeys) implements RateLimiterFactoryInterface {
             /**
              * @param list<string|null> $createdLimiterKeys
              */

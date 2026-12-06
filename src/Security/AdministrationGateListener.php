@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Security;
 
+use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -17,6 +18,7 @@ final readonly class AdministrationGateListener
 {
     public function __construct(
         private AdministrationAvailability $administrationAvailability,
+        private Security $security,
     ) {
     }
 
@@ -26,7 +28,7 @@ final readonly class AdministrationGateListener
             return;
         }
 
-        if (!AdministrationArea::containsRequest($event->getRequest())) {
+        if ('admin' !== $this->security->getFirewallConfig($event->getRequest())?->getName()) {
             return;
         }
 

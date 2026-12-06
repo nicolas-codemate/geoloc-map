@@ -23,8 +23,7 @@ final readonly class AdministrationAvailability
     {
         return match (ConfigurationSource::fromEnvironmentValue($this->configuredSourceValue)) {
             ConfigurationSource::Json => false,
-            ConfigurationSource::Database => $this->administratorPasswordHash->isConfigured()
-                && $this->administratorPasswordHash->isRecognized(),
+            ConfigurationSource::Database => $this->administratorPasswordHash->isRecognized(),
         };
     }
 }
