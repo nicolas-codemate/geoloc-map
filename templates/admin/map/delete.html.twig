@@ -1,0 +1,19 @@
+{% extends 'admin/layout.html.twig' %}
+
+{% block title %}Supprimer la carte « {{ mapSummary.name }} »{% endblock %}
+
+{% block body %}
+    <h1>Supprimer la carte « {{ mapSummary.name }} » ?</h1>
+
+    <p>
+        Ses {{ mapSummary.geolocatedObjectCount }} {{ mapSummary.geolocatedObjectCount > 1 ? 'objets géolocalisés' : 'objet géolocalisé' }}
+        et {{ mapSummary.timeRuleCount }} {{ mapSummary.timeRuleCount > 1 ? 'règles horaires' : 'règle horaire' }}
+        seront supprimés avec elle. Son adresse publique /{{ mapSummary.name }} répondra 404.
+    </p>
+
+    <form method="post" action="{{ path('admin_map_delete', {id: mapSummary.id}) }}">
+        <input type="hidden" name="_token" value="{{ csrf_token('delete-map-' ~ mapSummary.id) }}">
+        <button type="submit" class="danger">Supprimer définitivement</button>
+        <a href="{{ path('admin_home') }}">Annuler</a>
+    </form>
+{% endblock %}

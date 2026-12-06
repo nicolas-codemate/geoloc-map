@@ -163,6 +163,19 @@ class MapDefinitionRepository extends ServiceEntityRepository
         return $this->castMapSummaryCounts($rawSummary);
     }
 
+    /**
+     * Deletes by id without loading the map, so the encrypted columns of its objects are never read; the database cascades to its rules and objects.
+     */
+    public function deleteMapDefinition(int $mapDefinitionId): void
+    {
+        $this->getEntityManager()->createQueryBuilder()
+            ->delete(MapDefinition::class, 'mapDefinition')
+            ->where('mapDefinition.id = :mapDefinitionId')
+            ->setParameter('mapDefinitionId', $mapDefinitionId)
+            ->getQuery()
+            ->execute();
+    }
+
     private function createMapSummaryQueryBuilder(): QueryBuilder
     {
         $entityManager = $this->getEntityManager();

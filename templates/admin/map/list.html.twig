@@ -49,6 +49,7 @@
                         </td>
                         <td>
                             <a href="{{ path('admin_map_edit', {id: summary.id}) }}">Modifier<span class="visually-hidden"> la carte {{ summary.name }}</span></a>
+                            <a href="{{ path('admin_map_delete', {id: summary.id}) }}">Supprimer<span class="visually-hidden"> la carte {{ summary.name }}</span></a>
                         </td>
                     </tr>
                 {% endfor %}
