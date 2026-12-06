@@ -67,7 +67,7 @@ Maps are configured via the `GEOLOC_OBJECTS` environment variable containing JSO
 }]
 ```
 - `custom_message` (optional): Message displayed when no data is available (outside time ranges or when objects cannot be fetched). Default: "Aucune donnée de géolocalisation"
-- Open pages follow the current configuration at each refresh (objects, time ranges, custom message, deleted map); default center, zoom and refresh interval apply on reload only
+- Open pages follow the current configuration at each refresh (objects, time ranges, custom message, deleted map); default center, zoom and polling frequency apply on reload only, while the position cache lifetime follows `refresh_interval` from the next fetch
 
 ## Important Technical Details
 

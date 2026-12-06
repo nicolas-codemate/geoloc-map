@@ -185,7 +185,9 @@ An open map page asks the server for fresh data at each refresh interval. On tha
 
 If the map was deleted or renamed, the page shows the "no data" state with the default message.
 
-The default center, the default zoom level and the refresh interval apply only after the page is reloaded.
+The default center, the default zoom level and how often the page asks the server apply only after the page is reloaded.
+
+The refresh interval also sets how long a fetched position stays in the server cache. A new interval changes that lifetime from the next fetch on; a position already cached keeps the lifetime it was stored with.
 
 ## Development vs Production
 
