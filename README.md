@@ -23,6 +23,8 @@ Geoloc-Map uses JSON configuration to define maps and their geolocatable objects
 1. **External JSON file** (recommended) - `geoloc.json`
 2. **Environment variable** - `GEOLOC_OBJECTS`
 
+By default, the maps are read from `GEOLOC_OBJECTS` at each start. With `GEOLOC_CONFIG_SOURCE=database`, `GEOLOC_OBJECTS` is imported once into a SQLite base, and the maps are then read from the base. See [Configuration source](docs/configuration.md#configuration-source).
+
 **Quick example:**
 ```json
 [
@@ -128,6 +130,25 @@ docker run -d \
   nicolascodemate/geoloc-map:latest
 ```
 
+**With the configuration stored in a SQLite base:**
+```bash
+docker run -d \
+  --name geoloc-map \
+  -p 80:80 \
+  -p 443:443 \
+  -v caddy_data:/data \
+  -v caddy_config:/config \
+  -v geoloc_data:/app/var/data \
+  -v $(pwd)/geoloc.json:/app/geoloc.json:ro \
+  -e SERVER_NAME="your-domain.example.com" \
+  -e APP_SECRET="$(openssl rand -hex 32)" \
+  -e GEOLOC_CONFIG_SOURCE=database \
+  -e GEOLOC_OBJECTS="/app/geoloc.json" \
+  nicolascodemate/geoloc-map:latest
+```
+
+At the first start, the maps of `GEOLOC_OBJECTS` are imported into the base. At the next starts, the base already holds maps, so `GEOLOC_OBJECTS` is ignored. Keep the `-v geoloc_data:/app/var/data` volume: without it, the base is stored in the anonymous volume of `/app/var`, it is lost when the container is replaced, and the import runs again from `GEOLOC_OBJECTS`. See [Configuration source](docs/configuration.md#configuration-source).
+
 **Required Environment Variables:**
 - `SERVER_NAME`: Your domain name or `:80` for HTTP-only
 - `APP_SECRET`: Generate with `openssl rand -hex 32`
@@ -135,6 +156,8 @@ docker run -d \
 
 **Optional:**
 - `CADDY_SERVER_EXTRA_DIRECTIVES`: For custom SSL certificates
+- `GEOLOC_CONFIG_SOURCE`: `json` (default) reads `GEOLOC_OBJECTS` at each start; `database` imports `GEOLOC_OBJECTS` once into a SQLite base and then reads the maps from the base. Any other value stops the container at startup.
+- `GEOLOC_DATA_DIR`: Directory of the SQLite base, `var/data` by default (`/app/var/data` in the image). Keep it under `/app/var` and mount the volume on it.
 
 **Configuration Examples:**
 - `geoloc.example.json`: Template file with examples
@@ -154,6 +177,7 @@ Then deploy the container:
 5. **Volumes**:
    - Host path: `caddy_data` → Container path: `/data`
    - Host path: `caddy_config` → Container path: `/config`
+   - With `GEOLOC_CONFIG_SOURCE=database`, also: Host path: `geoloc_data` → Container path: `/app/var/data`
 6. **Environment variables**:
    ```
    SERVER_NAME=localhost
@@ -186,6 +210,9 @@ Then create the container:
 5. **Volumes** (required for certificate persistence):
    - `caddy_data:/data`
    - `caddy_config:/config`
+
+   With `GEOLOC_CONFIG_SOURCE=database` (keeps the SQLite base when the container is replaced):
+   - `geoloc_data:/app/var/data`
 
    Optional (if using custom certificates):
    - `/host/path/to/certs:/etc/caddy/certs:ro`

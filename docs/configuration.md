@@ -6,6 +6,8 @@ This guide explains how to configure geolocation objects for your maps using eit
 
  **Environment Variable** (GEOLOC_OBJECTS) - Simple, inline JSON or path to json file
 
+By default, the application reads `GEOLOC_OBJECTS` at each start. With `GEOLOC_CONFIG_SOURCE=database`, it imports `GEOLOC_OBJECTS` once into a SQLite base and then reads the maps from that base. See [Configuration source](#configuration-source).
+
 ## Option 1: Environment Variable (Inline JSON)
 
 ### Usage
@@ -171,6 +173,8 @@ The rule is open when the current time is in one of its slots. The rules for slo
 
 ## Modifying Configuration at Runtime
 
+This section applies to the `json` source, which is the default. With the `database` source, a change to `geoloc.json` or `GEOLOC_OBJECTS` has no effect once the base holds maps: see [Configuration source](#configuration-source).
+
 ### For External JSON File Users
 
 After editing `geoloc.json`, you have **two options** to apply changes:
@@ -214,6 +218,119 @@ If the map was deleted or renamed, the page shows the "no data" state with the d
 The default center, the default zoom level and how often the page asks the server apply only after the page is reloaded.
 
 The refresh interval also sets how long a fetched position stays in the server cache. A new interval changes that lifetime from the next fetch on; a position already cached keeps the lifetime it was stored with.
+
+## Configuration source
+
+Two environment variables decide where the application reads the maps:
+
+| Variable | Values | Default | Role |
+|----------|--------|---------|------|
+| `GEOLOC_CONFIG_SOURCE` | `json`, `database` | `json` | `json` reads `GEOLOC_OBJECTS` at each start. `database` reads the maps from a SQLite base. |
+| `GEOLOC_DATA_DIR` | path | `var/data` | Directory of the SQLite base, `geoloc-map.sqlite`. A relative path starts from the project directory, `/app` in the Docker image, so the default is `/app/var/data`. |
+
+Without `GEOLOC_CONFIG_SOURCE`, the source is `json` and the application works as before: it runs no migration and creates no database file.
+
+Any other value stops the container at startup, with a message that lists the accepted values:
+
+```
+Invalid value "sqlite" for GEOLOC_CONFIG_SOURCE. Accepted values: json, database.
+```
+
+The application does not read `DATABASE_URL`. A `DATABASE_URL` line left in an older `.env`, `.env.local` or `.env.prod.local` has no effect, and you can remove it.
+
+### Startup in `database` mode
+
+At each start, the container entrypoint runs three steps:
+
+1. `app:configuration-source:prepare` checks `GEOLOC_CONFIG_SOURCE` and creates the data directory when it is missing.
+2. The Doctrine migrations create or update the tables of the base.
+3. `app:configuration:import-initial` runs the initial import.
+
+During the migrations only, the entrypoint sets `GEOLOC_SCHEMA_MIGRATION=1`, which turns off the SQLite foreign keys. A migration that rebuilds a table then cannot delete the time ranges and objects of the maps. Do not set `GEOLOC_SCHEMA_MIGRATION` in your environment.
+
+### Initial import
+
+The initial import copies the maps of `GEOLOC_OBJECTS` into the base, once:
+
+- When the base already holds at least one map, the import does nothing and `GEOLOC_OBJECTS` is ignored. The changes made in the base are kept across restarts.
+- When the base is empty, the import checks every map first. If one value is refused (see the list below), no map is written and the base stays empty. Otherwise, all maps are written in one transaction.
+- When `GEOLOC_OBJECTS` cannot be read (variable missing, file missing, invalid JSON), no map is written and the base stays empty.
+- The container starts in every case. A map that is not in the base answers 404. While the base is empty, every start runs the import again.
+
+The import writes one of these lines in the container logs. The warnings and errors about single values are logged just before it.
+
+| Log line | Base after the import |
+|----------|-----------------------|
+| `Initial import done: the maps of GEOLOC_OBJECTS are now stored in the database.` | Holds the maps of `GEOLOC_OBJECTS` |
+| `Initial import skipped: the database already holds maps, GEOLOC_OBJECTS is ignored.` | Unchanged |
+| `Initial import skipped: GEOLOC_OBJECTS holds no map to import.` | Empty |
+| `Initial import aborted: GEOLOC_OBJECTS holds invalid values, no map was imported. The errors are logged above.` | Empty |
+| `Initial import aborted: GEOLOC_OBJECTS cannot be read, no map was imported. The error is logged above.` | Empty |
+
+Once the base holds maps, it is the reference: the application serves the maps of the base, and a change in the base is visible at the next request, without a restart. An import on demand is planned in [#29](https://github.com/nicolas-codemate/geoloc-map/issues/29). Until then, to load a new `GEOLOC_OBJECTS` into the base, redo the initial import (see below).
+
+#### Values that refuse the whole import
+
+The `json` mode crashes on these values, or rejects them. The import logs one error line for each value, and writes no map:
+
+- `default_latitude` or `default_longitude` is not a number.
+- `default_zoom_level` or `refresh_interval` is not an integer (`12.5` is refused).
+- `objects` is not an array.
+- In an object, `name`, `url`, `latitude_json_path` or `longitude_json_path` is not a string, or `query_params` is not an object.
+- In a time range, `days` is not a list, a day is not a string, or a day has an unknown format (for example `"Mondy"`). The `json` mode skips such a day with a warning; the import refuses it.
+- In a time range with `timeSlots`: `timeSlots` is not a list, a slot has no string `startTime` or `endTime`, or a slot breaks the [rules for slots](#several-time-slots-in-one-rule) (format, start not before the end, overlap, `open` or `closed` in a slot, no slot at all). The `json` mode skips such a slot or rule with a warning; the import refuses it.
+- In a time range without `timeSlots`, `startTime` or `endTime` is not a string.
+
+A value set to `null` counts as a missing value.
+
+#### Values that are skipped or changed with a warning
+
+The `json` mode skips or ignores these values. The import treats them the same way, logs a warning, and the map is served as in `json` mode:
+
+- An entry of `GEOLOC_OBJECTS` that is not an object is skipped (without a warning).
+- A map without a `mapName` string is skipped.
+- When two maps have the same `mapName`, the first one is imported and the next ones are skipped.
+- A `custom_message` that is not a string is ignored: the map shows the default message.
+- A `time_ranges` that is not an array is ignored: the map has no time range, so it is always open.
+- A time range that is not an object, or that has no day, is skipped.
+- The `start` and `end` keys of a time range are ignored. Use `startTime` and `endTime`.
+- When a time range has both `timeSlots` and `startTime` / `endTime`, only `timeSlots` is kept.
+- An `enable_sandbox` that is not a boolean is stored as `true` or `false`, the way the `json` mode reads it.
+- An object entry that is not an object is stored as an object with default values.
+
+A missing map field is stored with the default of the `json` mode: `default_latitude` and `default_longitude` `0`, `default_zoom_level` `12`, `refresh_interval` `5000`.
+
+### Redo the initial import
+
+Deleting the base loses every change made in it. Back it up first (see the [Deployment Guide](deployment.md#backup-and-restore)).
+
+1. Stop and remove the container.
+2. Delete the base: the whole `geoloc_data` volume, or the files `geoloc-map.sqlite`, `geoloc-map.sqlite-wal` and `geoloc-map.sqlite-shm` in the data directory.
+3. Start the container. The base is empty, so the import runs again from `GEOLOC_OBJECTS`.
+
+With Docker Compose, Compose adds the project name in front of the volume name (`docker volume ls` shows it):
+
+```bash
+docker compose -f compose.yaml -f compose.prod.yaml down
+docker volume rm geoloc-map_geoloc_data
+docker compose -f compose.yaml -f compose.prod.yaml up -d
+```
+
+With `docker run`:
+
+```bash
+docker rm -f geoloc-map
+docker volume rm geoloc_data
+# then run the same `docker run` command again
+```
+
+### Data directory
+
+- SQLite writes two files next to the base, `geoloc-map.sqlite-wal` and `geoloc-map.sqlite-shm`. The whole directory must persist and stay writable, not only the `.sqlite` file.
+- Mount a named volume on the data directory. `compose.prod.yaml` mounts the volume `geoloc_data` on `/app/var/data`. With `docker run`, add `-v geoloc_data:/app/var/data`. Without this volume, the base is stored in the anonymous volume of `/app/var`: it is lost when the container is replaced, and the initial import runs again from `GEOLOC_OBJECTS`.
+- Keep `GEOLOC_DATA_DIR` under `/app/var`. At startup, the entrypoint gives the web server write access to `/app/var` only (`setfacl`). Do not use `/data`: it is the Caddy volume that stores the certificates.
+- If you change `GEOLOC_DATA_DIR`, mount the volume on the new path.
+- In development (`compose.yaml`), `/app/var` is an anonymous volume: the base survives `docker compose restart`, but not `docker compose down` followed by `up`.
 
 ## Development vs Production
 

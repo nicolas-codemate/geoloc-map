@@ -97,7 +97,12 @@ APP_SECRET=$(openssl rand -hex 32)
 
 # Geolocation configuration (path to external JSON file)
 GEOLOC_OBJECTS=/app/geoloc.json
+
+# Optional: import GEOLOC_OBJECTS once into a SQLite base and read the maps from it
+# GEOLOC_CONFIG_SOURCE=database
 ```
+
+With `GEOLOC_CONFIG_SOURCE=database`, see [Configuration stored in the database](#configuration-stored-in-the-database).
 
 ### Step 4: Configure Geolocation Objects
 
@@ -214,6 +219,16 @@ docker compose -f compose.yaml -f compose.prod.yaml restart
 
 Changes are visible immediately after cache clear!
 
+### Configuration stored in the database
+
+With `GEOLOC_CONFIG_SOURCE=database`, the first start imports `GEOLOC_OBJECTS` into the SQLite base `geoloc-map.sqlite`. After that, the maps are read from the base and a change to `geoloc.json` has no effect. The [Configuration Guide](configuration.md#configuration-source) explains the import rules and how to redo the import.
+
+`compose.prod.yaml` mounts the named volume `geoloc_data` on `/app/var/data`, the data directory. Compose creates this volume at the first `up` and adds the project name in front of it, for example `geoloc-map_geoloc_data` (`docker volume ls` shows it). You do not need to create it.
+
+- `docker compose ... down`, `pull` and `up -d` keep the volume and the base.
+- `docker compose ... down -v` deletes the volume and the base. At the next start, the import runs again from `GEOLOC_OBJECTS`, and every change made in the base is lost.
+- Keep `GEOLOC_DATA_DIR` unset: its default, `/app/var/data`, is where the volume is mounted.
+
 ### Environment Variables
 
 If you need to change environment variables in `.env.prod.local`:
@@ -288,6 +303,22 @@ docker run --rm \
   alpine tar czf /backup/caddy-certs-$(date +%Y%m%d).tar.gz -C /source .
 ```
 
+With `GEOLOC_CONFIG_SOURCE=database`, also back up the SQLite base. A plain copy of `geoloc-map.sqlite` while the application runs can miss the changes that are still in `geoloc-map.sqlite-wal`. `VACUUM INTO` writes a complete copy while the application runs:
+
+```bash
+# Write a copy of the base in the data directory
+docker compose -f compose.yaml -f compose.prod.yaml exec php \
+  bin/console dbal:run-sql "VACUUM INTO '/app/var/data/geoloc-map-backup.sqlite'"
+
+# Copy it to the host, then delete it from the data directory
+docker compose -f compose.yaml -f compose.prod.yaml cp \
+  php:/app/var/data/geoloc-map-backup.sqlite ./geoloc-map-$(date +%Y%m%d).sqlite
+docker compose -f compose.yaml -f compose.prod.yaml exec php \
+  rm /app/var/data/geoloc-map-backup.sqlite
+```
+
+`VACUUM INTO` fails when the target file already exists, so delete the copy after each backup.
+
 ### Restore
 
 ```bash
@@ -299,6 +330,18 @@ docker run --rm \
   -v caddy_data:/target \
   -v $(pwd):/backup \
   alpine tar xzf /backup/caddy-certs-YYYYMMDD.tar.gz -C /target
+```
+
+Restore the SQLite base with the application stopped. Delete the `-wal` and `-shm` files, which belong to the old base:
+
+```bash
+docker compose -f compose.yaml -f compose.prod.yaml down
+docker run --rm \
+  -v geoloc-map_geoloc_data:/target \
+  -v $(pwd):/backup \
+  alpine sh -c 'rm -f /target/geoloc-map.sqlite-wal /target/geoloc-map.sqlite-shm \
+    && cp /backup/geoloc-map-YYYYMMDD.sqlite /target/geoloc-map.sqlite'
+docker compose -f compose.yaml -f compose.prod.yaml up -d
 ```
 
 ---
@@ -426,6 +469,7 @@ sudo systemctl stop apache2  # or nginx, etc.
 - [ ] External volumes created (`caddy_data`, `caddy_config`)
 - [ ] `.env.prod.local` created with `SERVER_NAME` and `APP_SECRET`
 - [ ] `geoloc.json` configured with your maps
+- [ ] With `GEOLOC_CONFIG_SOURCE=database`: the import line in the logs says `Initial import done`, and a backup of the SQLite base is planned
 - [ ] Sensitive files have restricted permissions (600)
 - [ ] Image pulled from DockerHub
 - [ ] Containers started successfully
