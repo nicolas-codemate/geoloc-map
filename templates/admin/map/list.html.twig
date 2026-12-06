@@ -1,0 +1,59 @@
+{% extends 'admin/layout.html.twig' %}
+
+{% block title %}Cartes{% endblock %}
+
+{% block body %}
+    <h1>Cartes</h1>
+
+    {% if mapListEntries is empty %}
+        <p>Aucune carte pour l'instant.</p>
+        <p><a href="{{ path('admin_map_new') }}">Créer la première carte</a></p>
+    {% else %}
+        <p><a href="{{ path('admin_map_new') }}">Créer une carte</a></p>
+        <table>
+            <caption class="visually-hidden">Cartes configurées</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Nom</th>
+                    <th scope="col">Adresse publique</th>
+                    <th scope="col">Contenu</th>
+                    <th scope="col">Code d'intégration</th>
+                    <th scope="col">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for mapListEntry in mapListEntries %}
+                    {% set summary = mapListEntry.summary %}
+                    {% set publicUrl = mapListEntry.publicUrl %}
+                    <tr>
+                        <th scope="row">{{ summary.name }}</th>
+                        <td>
+                            {% if publicUrl is null %}
+                                Adresse indisponible
+                            {% else %}
+                                <a href="{{ publicUrl }}" target="_blank" rel="noopener noreferrer">{{ publicUrl }}</a>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {{ summary.geolocatedObjectCount }} {{ summary.geolocatedObjectCount > 1 ? 'objets géolocalisés' : 'objet géolocalisé' }},
+                            {{ summary.timeRuleCount }} {{ summary.timeRuleCount > 1 ? 'règles horaires' : 'règle horaire' }}
+                        </td>
+                        <td>
+                            {% if publicUrl is not null %}
+                                {% set embedCodeInputId = 'embed-code-' ~ summary.id %}
+                                {% set embedCode = '<iframe src="' ~ publicUrl ~ '" width="100%" height="400" style="border:0" loading="lazy" title="Carte ' ~ summary.name|e('html_attr') ~ '"></iframe>' %}
+                                <label for="{{ embedCodeInputId }}">Code d'intégration de la carte {{ summary.name }}</label>
+                                <input type="text" id="{{ embedCodeInputId }}" class="embed-code" value="{{ embedCode }}" readonly>
+                                <button type="button" data-copy-target="{{ embedCodeInputId }}">Copier le code d'intégration</button>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <a href="{{ path('admin_map_edit', {id: summary.id}) }}">Modifier<span class="visually-hidden"> la carte {{ summary.name }}</span></a>
+                            <a href="{{ path('admin_map_delete', {id: summary.id}) }}">Supprimer<span class="visually-hidden"> la carte {{ summary.name }}</span></a>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
+{% endblock %}

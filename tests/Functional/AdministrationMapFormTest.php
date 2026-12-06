@@ -1,0 +1,523 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional;
+
+use App\Model\MapConfig;
+use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Psr\Cache\CacheItemPoolInterface;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\Security\Core\User\InMemoryUser;
+use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
+
+class AdministrationMapFormTest extends WebTestCase
+{
+    use InteractsWithLiveComponents;
+    use TemporarySqliteDatabaseTrait;
+
+    private const array VALID_VALUES = [
+        'name' => 'new_map',
+        'defaultLatitude' => '48.8575',
+        'defaultLongitude' => '2.3514',
+        'defaultZoomLevel' => '12',
+        'refreshIntervalInSeconds' => '5',
+        'customMessage' => '',
+    ];
+
+    protected function tearDown(): void
+    {
+        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
+        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
+        $geolocatedObjectsPool->clear();
+
+        parent::tearDown();
+
+        $this->removeTemporarySqliteDatabase();
+    }
+
+    public function testCreatingAMapMakesItAvailableOnItsPublicAddressAndInTheList(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+
+        $this->submitCreateForm($client, []);
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame('/admin', $client->getResponse()->headers->get('Location'));
+        $crawler = $client->followRedirect();
+        $this->assertStringContainsString('La carte « new_map » a été créée.', $crawler->filter('[role="status"]')->text());
+        $this->assertSame('new_map', $crawler->filter('tbody th')->text());
+
+        $client->request('GET', '/new_map');
+        self::assertResponseIsSuccessful();
+        $this->assertSame(
+            [48.8575, 2.3514, 12, 5000, null],
+            $this->fetchStoredSettings('new_map'),
+        );
+    }
+
+    public function testCreateFormIsPrefilledWithTheDefaultZoomAndInterval(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+
+        $crawler = $client->request('GET', '/admin/maps/new');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame('12', $crawler->filter('#map_settings_defaultZoomLevel')->attr('value'));
+        $this->assertSame('5', $crawler->filter('#map_settings_refreshIntervalInSeconds')->attr('value'));
+        $this->assertCount(0, $crawler->filter('#map_settings_renameConfirmed'));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, string>, string, string}>
+     */
+    public static function refusedValuesProvider(): iterable
+    {
+        yield 'latitude below -90' => [['defaultLatitude' => '-90.5'], 'defaultLatitude', 'La latitude doit être comprise entre -90 et 90.'];
+        yield 'latitude above 90' => [['defaultLatitude' => '90.5'], 'defaultLatitude', 'La latitude doit être comprise entre -90 et 90.'];
+        yield 'latitude not a number' => [['defaultLatitude' => 'abc'], 'defaultLatitude', 'La latitude doit être un nombre.'];
+        yield 'latitude empty' => [['defaultLatitude' => ''], 'defaultLatitude', 'La latitude est obligatoire.'];
+        yield 'longitude below -180' => [['defaultLongitude' => '-180.5'], 'defaultLongitude', 'La longitude doit être comprise entre -180 et 180.'];
+        yield 'longitude above 180' => [['defaultLongitude' => '180.5'], 'defaultLongitude', 'La longitude doit être comprise entre -180 et 180.'];
+        yield 'longitude not a number' => [['defaultLongitude' => 'abc'], 'defaultLongitude', 'La longitude doit être un nombre.'];
+        yield 'zoom below 0' => [['defaultZoomLevel' => '-1'], 'defaultZoomLevel', 'Le niveau de zoom doit être compris entre 0 et 19.'];
+        yield 'zoom above 19' => [['defaultZoomLevel' => '20'], 'defaultZoomLevel', 'Le niveau de zoom doit être compris entre 0 et 19.'];
+        yield 'zoom not an integer' => [['defaultZoomLevel' => '1.5'], 'defaultZoomLevel', 'Le niveau de zoom doit être un nombre entier.'];
+        yield 'interval 0 seconds' => [['refreshIntervalInSeconds' => '0'], 'refreshIntervalInSeconds', "L'intervalle de rafraîchissement doit être compris entre 1 et 86400 secondes."];
+        yield 'interval above one day' => [['refreshIntervalInSeconds' => '86401'], 'refreshIntervalInSeconds', "L'intervalle de rafraîchissement doit être compris entre 1 et 86400 secondes."];
+        yield 'interval overflowing milliseconds' => [['refreshIntervalInSeconds' => '9223372036854775807'], 'refreshIntervalInSeconds', "L'intervalle de rafraîchissement doit être compris entre 1 et 86400 secondes."];
+        yield 'interval not an integer' => [['refreshIntervalInSeconds' => '2.5'], 'refreshIntervalInSeconds', "L'intervalle de rafraîchissement doit être un nombre entier de secondes."];
+        yield 'message above 500 characters' => [['customMessage' => str_repeat('a', 501)], 'customMessage', 'Le message ne peut pas dépasser 500 caractères.'];
+        yield 'name empty' => [['name' => ''], 'name', 'Le nom de la carte est obligatoire.'];
+        yield 'name above 255 characters' => [['name' => str_repeat('a', 256)], 'name', 'Le nom ne peut pas dépasser 255 caractères.'];
+        yield 'name with a dot' => [['name' => 'a.b'], 'name', 'Le nom ne peut contenir que des lettres, des chiffres, « _ » et « - ».'];
+        yield 'name with a space' => [['name' => 'a b'], 'name', 'Le nom ne peut contenir que des lettres, des chiffres, « _ » et « - ».'];
+        yield 'name admin' => [['name' => 'admin'], 'name', 'Ce nom est réservé : choisissez-en un autre.'];
+        yield 'name Admin' => [['name' => 'Admin'], 'name', 'Ce nom est réservé : choisissez-en un autre.'];
+        yield 'name starting with underscore' => [['name' => '_wdt'], 'name', 'Ce nom est réservé : choisissez-en un autre.'];
+    }
+
+    /**
+     * @param array<string, string> $overriddenValues
+     */
+    #[DataProvider('refusedValuesProvider')]
+    public function testRefusedValueShowsAFrenchErrorOnItsFieldAndStoresNothing(array $overriddenValues, string $fieldName, string $expectedMessage): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+
+        $crawler = $this->submitCreateForm($client, $overriddenValues);
+
+        self::assertResponseStatusCodeSame(422);
+        $this->assertSame([$expectedMessage], $this->collectFieldErrors($crawler, $fieldName));
+        $this->assertSame(0, $this->countRows('map_definition'));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, string>, array{float, float, int, int, string|null}}>
+     */
+    public static function acceptedLimitsProvider(): iterable
+    {
+        yield 'lowest values' => [
+            ['defaultLatitude' => '-90', 'defaultLongitude' => '-180', 'defaultZoomLevel' => '0', 'refreshIntervalInSeconds' => '1'],
+            [-90.0, -180.0, 0, 1000, null],
+        ];
+        yield 'highest values' => [
+            ['defaultLatitude' => '90', 'defaultLongitude' => '180', 'defaultZoomLevel' => '19', 'refreshIntervalInSeconds' => '86400', 'customMessage' => str_repeat('a', 500)],
+            [90.0, 180.0, 19, 86_400_000, str_repeat('a', 500)],
+        ];
+    }
+
+    /**
+     * @param array<string, string>                          $overriddenValues
+     * @param array{float, float, int, int, string|null} $expectedStoredSettings
+     */
+    #[DataProvider('acceptedLimitsProvider')]
+    public function testAcceptedLimitsAreStored(array $overriddenValues, array $expectedStoredSettings): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+
+        $this->submitCreateForm($client, $overriddenValues);
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame($expectedStoredSettings, $this->fetchStoredSettings('new_map'));
+    }
+
+    public function testNameOf255CharactersIsAccepted(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+
+        $this->submitCreateForm($client, ['name' => str_repeat('a', 255)]);
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame(1, $this->countRows('map_definition'));
+    }
+
+    public function testDuplicateNameIsRefusedWhateverItsCase(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+
+        foreach (['fleet', 'Fleet'] as $duplicateName) {
+            $crawler = $this->submitCreateForm($client, ['name' => $duplicateName]);
+
+            self::assertResponseStatusCodeSame(422);
+            $this->assertSame(['Une carte porte déjà ce nom.'], $this->collectFieldErrors($crawler, 'name'));
+        }
+        $this->assertSame(1, $this->countRows('map_definition'));
+    }
+
+    public function testEmptyCustomMessageIsStoredAsNullAndThePublicPageShowsTheDefaultMessage(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+
+        $this->submitCreateForm($client, ['customMessage' => "  \n "]);
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertNull($this->getDatabaseConnection()->fetchOne('SELECT custom_message FROM map_definition WHERE name = ?', ['new_map']));
+        $crawler = $client->request('GET', '/new_map');
+        $this->assertSame(MapConfig::DEFAULT_CUSTOM_MESSAGE, $this->extractLiveProps($crawler)['customMessage']);
+    }
+
+    public function testHtmlInCustomMessageIsEscapedInTheFormAndOnThePublicPage(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+        $htmlMessage = '<script>alert(1)</script>';
+
+        $this->submitCreateForm($client, ['customMessage' => $htmlMessage]);
+        self::assertResponseStatusCodeSame(303);
+
+        $editCrawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('new_map') . '/edit');
+        self::assertResponseIsSuccessful();
+        $this->assertStringNotContainsString($htmlMessage, (string) $client->getResponse()->getContent());
+        $this->assertSame($htmlMessage, $editCrawler->filter('#map_settings_customMessage')->text());
+
+        $publicCrawler = $client->request('GET', '/new_map');
+        self::assertResponseIsSuccessful();
+        $this->assertStringNotContainsString($htmlMessage, (string) $client->getResponse()->getContent());
+        $this->assertSame($htmlMessage, $this->extractLiveProps($publicCrawler)['customMessage']);
+    }
+
+    public function testSubmissionWithoutTheSessionCsrfTokenIsRefused(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+        $crawler = $client->request('GET', '/admin/maps/new');
+        $form = $crawler->selectButton('Créer la carte')->form();
+        $form['map_settings[name]'] = 'new_map';
+        $form['map_settings[defaultLatitude]'] = '1';
+        $form['map_settings[defaultLongitude]'] = '1';
+
+        $crawler = $client->submit($form, ['map_settings[_token]' => 'forged']);
+
+        self::assertResponseStatusCodeSame(422);
+        $this->assertStringContainsString('Le formulaire a expiré', $crawler->filter('main')->text());
+        $this->assertSame(0, $this->countRows('map_definition'));
+    }
+
+    public function testCreateFormCarriesAHiddenSessionToken(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+
+        $crawler = $client->request('GET', '/admin/maps/new');
+
+        $token = $crawler->filter('input[type="hidden"][name="map_settings[_token]"]');
+        $this->assertCount(1, $token);
+        $this->assertGreaterThan(20, strlen((string) $token->attr('value')));
+        $this->assertCount(0, $crawler->filter('main form[data-controller], main form[data-turbo="false"]'));
+    }
+
+    public function testEditShowsTheStoredSettingsAndSavesTheChanges(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            [
+                'mapName' => 'fleet',
+                'default_latitude' => 10.5,
+                'default_longitude' => 20.5,
+                'default_zoom_level' => 8,
+                'refresh_interval' => 7000,
+                'custom_message' => 'Hors service',
+            ],
+        ]);
+        $mapId = $this->fetchMapId('fleet');
+
+        $crawler = $client->request('GET', '/admin/maps/' . $mapId . '/edit');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame('fleet', $crawler->filter('#map_settings_name')->attr('value'));
+        $this->assertSame('7', $crawler->filter('#map_settings_refreshIntervalInSeconds')->attr('value'));
+        $this->assertCount(0, $crawler->filter('main p:contains("Valeur enregistrée")'));
+
+        $this->submitEditForm($client, $mapId, ['name' => 'fleet', 'refreshIntervalInSeconds' => '9', 'customMessage' => 'Retour demain']);
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame([10.5, 20.5, 8, 9000, 'Retour demain'], $this->fetchStoredSettings('fleet'));
+        $listCrawler = $client->followRedirect();
+        $this->assertStringContainsString('La carte « fleet » a été modifiée.', $listCrawler->filter('[role="status"]')->text());
+    }
+
+    public function testStoredIntervalThatIsNotAWholeNumberOfSecondsIsShownRoundedUpWithAHelpText(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet', 'refresh_interval' => 1500]]);
+        $mapId = $this->fetchMapId('fleet');
+
+        $crawler = $client->request('GET', '/admin/maps/' . $mapId . '/edit');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame('2', $crawler->filter('#map_settings_refreshIntervalInSeconds')->attr('value'));
+        $this->assertStringContainsString(
+            'Valeur enregistrée : 1500 ms, affichée arrondie à 2 s. Elle sera enregistrée à 2 s si vous validez.',
+            $crawler->filter('main')->text(),
+        );
+        $this->assertSame(1500, (int) $this->getDatabaseConnection()->fetchOne('SELECT refresh_interval FROM map_definition'));
+
+        $this->submitEditForm($client, $mapId, []);
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame(2000, (int) $this->getDatabaseConnection()->fetchOne('SELECT refresh_interval FROM map_definition'));
+    }
+
+    public function testRenameWithoutConfirmationIsRefusedAndKeepsTheName(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+        $mapId = $this->fetchMapId('fleet');
+
+        $crawler = $this->submitEditForm($client, $mapId, ['name' => 'renamed']);
+
+        self::assertResponseStatusCodeSame(422);
+        $renameErrors = $this->collectFieldErrors($crawler, 'renameConfirmed');
+        $this->assertCount(1, $renameErrors);
+        $this->assertStringContainsString('/fleet ne répondra plus', $renameErrors[0]);
+        $this->assertSame(1, (int) $this->getDatabaseConnection()->fetchOne("SELECT COUNT(*) FROM map_definition WHERE name = 'fleet'"));
+    }
+
+    public function testRenameWithConfirmationMovesThePublicAddress(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+        $mapId = $this->fetchMapId('fleet');
+
+        $this->submitEditForm($client, $mapId, ['name' => 'renamed'], confirmRename: true);
+
+        self::assertResponseStatusCodeSame(303);
+        $client->request('GET', '/fleet');
+        self::assertResponseStatusCodeSame(404);
+        $client->request('GET', '/renamed');
+        self::assertResponseIsSuccessful();
+    }
+
+    public function testRenameToAnotherMapNameIsRefusedEvenWhenConfirmed(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet'], ['mapName' => 'trucks']]);
+        $mapId = $this->fetchMapId('fleet');
+
+        $crawler = $this->submitEditForm($client, $mapId, ['name' => 'TRUCKS'], confirmRename: true);
+
+        self::assertResponseStatusCodeSame(422);
+        $this->assertSame(['Une carte porte déjà ce nom.'], $this->collectFieldErrors($crawler, 'name'));
+    }
+
+    public function testCaseOnlyChangeOfTheOwnNameIsNotAUniquenessConflict(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+        $mapId = $this->fetchMapId('fleet');
+
+        $this->submitEditForm($client, $mapId, ['name' => 'Fleet'], confirmRename: true);
+
+        self::assertResponseStatusCodeSame(303);
+    }
+
+    public function testAnOpenPageSeesTheMessageEditedThroughTheForm(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            [
+                'mapName' => 'fleet',
+                'custom_message' => 'Message A',
+                'time_ranges' => [
+                    ['days' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], 'startTime' => 'closed'],
+                ],
+            ],
+        ]);
+        $mapId = $this->fetchMapId('fleet');
+        $visitorClient = new KernelBrowser($client->getKernel());
+        $openPage = $this->createLiveComponent('MapLive', ['mapName' => 'fleet'], $visitorClient);
+        $this->assertSame('Message A', $openPage->call('refreshMap')->component()->customMessage);
+
+        $this->submitEditForm($client, $mapId, ['customMessage' => 'Message B']);
+        self::assertResponseStatusCodeSame(303);
+
+        $refreshedComponent = $openPage->call('refreshMap')->component();
+        $this->assertSame('Message B', $refreshedComponent->customMessage);
+    }
+
+    public function testEditKeepsAMapWhoseObjectsCannotBeDecrypted(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            [
+                'mapName' => 'fleet',
+                'objects' => [['name' => 'Truck', 'url' => 'https://api.example.com/truck', 'query_params' => ['api_key' => 'secret']]],
+            ],
+        ]);
+        $this->alterStoredQueryParameters('Truck');
+        $mapId = $this->fetchMapId('fleet');
+
+        $client->request('GET', '/admin/maps/' . $mapId . '/edit');
+        self::assertResponseIsSuccessful();
+        $this->submitEditForm($client, $mapId, ['customMessage' => 'Message modifié']);
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame(1, $this->countRows('geolocated_object_definition'));
+        $this->assertSame('Message modifié', $this->fetchStoredSettings('fleet')[4]);
+    }
+
+    public function testEditOfAnUnknownMapAnswersNotFound(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+
+        $client->request('GET', '/admin/maps/999/edit');
+
+        self::assertResponseStatusCodeSame(404);
+    }
+
+    public function testFormPagesRequireAuthentication(): void
+    {
+        $this->useTemporarySqliteDatabase('database');
+        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
+        $client = static::createClient();
+
+        $client->request('GET', '/admin/maps/new');
+        self::assertResponseRedirects('/admin/login');
+
+        $client->request('GET', '/admin/maps/1/edit');
+        self::assertResponseRedirects('/admin/login');
+    }
+
+    public function testListLinksToTheFormPages(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+        $mapId = $this->fetchMapId('fleet');
+
+        $crawler = $client->request('GET', '/admin');
+
+        $this->assertSame('/admin/maps/new', $crawler->selectLink('Créer une carte')->attr('href'));
+        $this->assertSame('/admin/maps/' . $mapId . '/edit', $crawler->filter('tbody a[href$="/edit"]')->attr('href'));
+    }
+
+    public function testEmptyListLinksToTheCreationOfTheFirstMap(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+
+        $crawler = $client->request('GET', '/admin');
+
+        $this->assertSame('/admin/maps/new', $crawler->selectLink('Créer la première carte')->attr('href'));
+    }
+
+    /**
+     * @param array<string, string> $overriddenValues
+     */
+    private function submitCreateForm(KernelBrowser $client, array $overriddenValues): Crawler
+    {
+        $crawler = $client->request('GET', '/admin/maps/new');
+        self::assertResponseIsSuccessful();
+
+        return $client->submit($crawler->selectButton('Créer la carte')->form(), $this->prefixFieldNames([...self::VALID_VALUES, ...$overriddenValues]));
+    }
+
+    /**
+     * @param array<string, string> $overriddenValues
+     */
+    private function submitEditForm(KernelBrowser $client, int $mapId, array $overriddenValues, bool $confirmRename = false): Crawler
+    {
+        $crawler = $client->request('GET', '/admin/maps/' . $mapId . '/edit');
+        self::assertResponseIsSuccessful();
+
+        $form = $crawler->selectButton('Enregistrer')->form($this->prefixFieldNames($overriddenValues));
+        if ($confirmRename) {
+            $form['map_settings[renameConfirmed]']->tick();
+        }
+
+        return $client->submit($form);
+    }
+
+    /**
+     * @param array<string, string> $values
+     *
+     * @return array<string, string>
+     */
+    private function prefixFieldNames(array $values): array
+    {
+        $prefixedValues = [];
+        foreach ($values as $fieldName => $value) {
+            $prefixedValues['map_settings[' . $fieldName . ']'] = $value;
+        }
+
+        return $prefixedValues;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function collectFieldErrors(Crawler $crawler, string $fieldName): array
+    {
+        $fieldRow = $crawler->filter('#map_settings_' . $fieldName)->ancestors()->filter('div')->first();
+        $errorMessages = $fieldRow->filter('ul > li')->each(static fn (Crawler $item): string => trim($item->text()));
+
+        return array_values($errorMessages);
+    }
+
+    /**
+     * @return array{float, float, int, int, string|null}
+     */
+    private function fetchStoredSettings(string $mapName): array
+    {
+        $row = $this->getDatabaseConnection()->fetchAssociative(
+            'SELECT default_latitude, default_longitude, default_zoom_level, refresh_interval, custom_message FROM map_definition WHERE name = ?',
+            [$mapName],
+        );
+        $this->assertIsArray($row);
+
+        return [
+            (float) $row['default_latitude'],
+            (float) $row['default_longitude'],
+            (int) $row['default_zoom_level'],
+            (int) $row['refresh_interval'],
+            $row['custom_message'],
+        ];
+    }
+
+    private function fetchMapId(string $mapName): int
+    {
+        return (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM map_definition WHERE name = ?', [$mapName]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function extractLiveProps(Crawler $crawler): array
+    {
+        $liveComponent = $crawler->filter('[data-live-props-value]');
+        $this->assertCount(1, $liveComponent);
+
+        $props = json_decode((string) $liveComponent->attr('data-live-props-value'), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertIsArray($props);
+
+        return $props;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $pivotMapConfigurations
+     */
+    private function createLoggedInAdministrationClientWithMaps(array $pivotMapConfigurations): KernelBrowser
+    {
+        $this->useTemporarySqliteDatabase('database');
+        $adminPasswordHash = self::hashAdminPassword();
+        $this->replaceAdminPasswordHashEnvironmentValue($adminPasswordHash);
+        $this->createDatabaseSchema(self::bootKernel());
+        $this->storeMapConfigurations($pivotMapConfigurations);
+        self::ensureKernelShutdown();
+
+        $client = static::createClient();
+        $client->loginUser(new InMemoryUser('admin', $adminPasswordHash, ['ROLE_ADMIN']), 'admin');
+
+        return $client;
+    }
+}

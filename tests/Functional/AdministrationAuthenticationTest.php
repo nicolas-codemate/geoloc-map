@@ -91,7 +91,7 @@ class AdministrationAuthenticationTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('nav[aria-label="Administration"] a[aria-current="page"]', 'Cartes');
         self::assertSelectorTextContains('nav[aria-label="Administration"]', 'Sauvegardes');
-        self::assertSelectorTextContains('h1', 'Administration');
+        self::assertSelectorTextContains('h1', 'Cartes');
         self::assertResponseHasAdministrationSecurityHeaders($client);
     }
 
@@ -264,6 +264,8 @@ class AdministrationAuthenticationTest extends WebTestCase
     {
         $this->useTemporarySqliteDatabase('database');
         $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
+        $this->createDatabaseSchema(self::bootKernel());
+        self::ensureKernelShutdown();
 
         return static::createClient();
     }

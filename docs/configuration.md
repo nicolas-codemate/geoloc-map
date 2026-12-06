@@ -104,7 +104,7 @@ GEOLOC_OBJECTS='[{"mapName":"my_car","default_latitude":48.8575,"default_longitu
 | `mapName` | string | ✅ | Unique identifier for the map (used in URL) |
 | `default_latitude` | float | ✅ | Default map center latitude |
 | `default_longitude` | float | ✅ | Default map center longitude |
-| `default_zoom_level` | integer | ✅ | Default zoom level (1-20) |
+| `default_zoom_level` | integer | ✅ | Default zoom level (0-19) |
 | `refresh_interval` | integer | ✅ | Refresh interval in milliseconds |
 | `custom_message` | string | ❌ | Message displayed when no data is available (default: "Aucune donnée de géolocalisation") |
 | `time_ranges` | array | ❌ | Visibility time windows (see below) |
@@ -550,6 +550,29 @@ Each login and each refused login writes one JSON line on the error output of th
 - `Administrator login refused.`, level `WARNING`, with `client_ip` and `reason` (for example `Invalid credentials.`, `Invalid CSRF token.` or `Too many failed login attempts, please try again in %minutes% minutes.`).
 
 The password is never written in the logs.
+
+### Manage maps
+
+The home page of the administration, `/admin`, lists the maps in `database` mode, by name. Each row shows the public address, the number of geolocated objects and of time rules, and the iframe code to embed the map in a website, with a button to copy it. Without any map, the page offers to create the first one.
+
+The create and edit pages change the settings of a map: name, default latitude and longitude, default zoom level, refresh interval and custom message. Time rules and geolocated objects are not edited in the administration yet. Every value is checked when the form is sent:
+
+| Field | Rule |
+|-------|------|
+| Name | 1 to 255 characters among letters, digits, `_` and `-`. It is part of the public address. `admin` (in any case) and any name starting with `_` are refused. Two names that differ only by case (`fleet` and `Fleet`) are the same name. |
+| Latitude | A number from -90 to 90. |
+| Longitude | A number from -180 to 180. |
+| Zoom level | A whole number from 0 to 19. |
+| Refresh interval | A whole number of seconds from 1 to 86400. It is stored in milliseconds, as `refresh_interval` of `GEOLOC_OBJECTS`. |
+| Custom message | 500 characters at most. Left empty, the map shows `Aucune donnée de géolocalisation`. |
+
+A map imported with a refresh interval that is not a whole number of seconds (for example 1500 ms) is shown rounded up (2 s) in the edit form, with the stored value named under the field. Nothing changes until the form is saved, and rounding up never polls the source faster than configured.
+
+Open map pages follow a saved change at their next refresh, except the default center, zoom level and refresh interval, which apply when the page is reloaded.
+
+Renaming a map changes its public address: `/old_name` answers 404 and the iframes that use it show an error. The edit form refuses a new name until the box confirming the rename is checked.
+
+Deleting a map shows a confirmation page with the number of objects and time rules deleted with it. The deletion needs that page: a request without its token is refused and deletes nothing. It cannot be undone, and its public address answers 404 at once.
 
 ### Behind a reverse proxy
 

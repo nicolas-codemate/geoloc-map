@@ -189,6 +189,25 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         base_urls?: Param|string|list<scalar|Param|null>,
  *     }>,
  * }
+ * @psalm-type ValidationConfig = bool|array{
+ *     enabled?: bool|Param, // Resolved at compile time // Default: true
+ *     enable_attributes?: bool|Param, // Resolved at compile time // Default: true
+ *     static_method?: Param|string|list<scalar|Param|null>,
+ *     translation_domain?: scalar|Param|null, // Default: "validators"
+ *     email_validation_mode?: "html5"|"html5-allow-no-tld"|"strict"|Param, // Default: "html5"
+ *     mapping?: array{
+ *         paths?: list<scalar|Param|null>,
+ *     },
+ *     not_compromised_password?: bool|array{
+ *         enabled?: bool|Param|null, // When disabled, compromised passwords will be accepted as valid. Defaults to false when "framework.test" is enabled, to true otherwise. // Resolved at compile time // Default: null
+ *         endpoint?: scalar|Param|null, // API endpoint for the NotCompromisedPassword Validator. // Default: null
+ *     },
+ *     disable_translation?: bool|Param, // Resolved at compile time // Default: false
+ *     property_metadata_existence_check?: bool|Param, // When enabled, validateProperty() and validatePropertyValue() throw an exception if no metadata is found for the given property. // Resolved at compile time // Default: false
+ *     auto_mapping?: array<string, array{ // Default: []
+ *         services?: list<scalar|Param|null>,
+ *     }>,
+ * }
  * @psalm-type WebLinkConfig = bool|array{ // Web links configuration
  *     enabled?: bool|Param, // Resolved at compile time // Default: true
  * }
@@ -407,7 +426,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         cookie_name?: scalar|Param|null, // The name of the cookie to use when using stateless protection. // Default: "csrf-token"
  *     },
  *     form?: bool|array{ // Form configuration
- *         enabled?: bool|Param, // Resolved at compile time // Default: false
+ *         enabled?: bool|Param, // Resolved at compile time // Default: true
  *         csrf_protection?: bool|array{
  *             enabled?: scalar|Param|null, // Resolved at compile time // Default: null
  *             token_id?: scalar|Param|null, // Default: null
@@ -461,7 +480,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     assets?: AssetConfig,
  *     asset_mapper?: AssetMapperConfig,
  *     translator?: mixed,
- *     validation?: mixed,
+ *     validation?: ValidationConfig,
  *     serializer?: mixed,
  *     property_access?: PropertyAccessConfig,
  *     type_info?: TypeInfoConfig,
@@ -1683,6 +1702,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     router?: RouterConfig,
  *     cache?: CacheConfig,
  *     asset?: AssetConfig,
+ *     validation?: ValidationConfig,
  *     web_link?: WebLinkConfig,
  *     lock?: LockConfig,
  *     type_info?: TypeInfoConfig,
@@ -1712,6 +1732,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         router?: RouterConfig,
  *         cache?: CacheConfig,
  *         asset?: AssetConfig,
+ *         validation?: ValidationConfig,
  *         web_link?: WebLinkConfig,
  *         lock?: LockConfig,
  *         type_info?: TypeInfoConfig,
@@ -1744,6 +1765,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         router?: RouterConfig,
  *         cache?: CacheConfig,
  *         asset?: AssetConfig,
+ *         validation?: ValidationConfig,
  *         web_link?: WebLinkConfig,
  *         lock?: LockConfig,
  *         type_info?: TypeInfoConfig,
@@ -1774,6 +1796,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         router?: RouterConfig,
  *         cache?: CacheConfig,
  *         asset?: AssetConfig,
+ *         validation?: ValidationConfig,
  *         web_link?: WebLinkConfig,
  *         lock?: LockConfig,
  *         type_info?: TypeInfoConfig,

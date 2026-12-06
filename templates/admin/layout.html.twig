@@ -14,7 +14,8 @@
     <header>
         <nav aria-label="Administration">
             <ul>
-                <li><a href="{{ path('admin_home') }}" aria-current="page">Cartes</a></li>
+                {% set currentRoute = app.current_route|default('') %}
+                <li><a href="{{ path('admin_home') }}"{% if currentRoute == 'admin_home' or currentRoute starts with 'admin_map_' %} aria-current="page"{% endif %}>Cartes</a></li>
                 <li>Sauvegardes</li>
             </ul>
             <form method="post" action="{{ path('_logout_admin') }}" data-turbo="false">
