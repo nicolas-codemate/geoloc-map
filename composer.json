@@ -4,30 +4,30 @@
     "minimum-stability": "stable",
     "prefer-stable": true,
     "require": {
-        "php": ">=8.4",
+        "php": ">=8.4.1",
         "ext-ctype": "*",
         "ext-iconv": "*",
-        "symfony/asset": "8.0.*",
-        "symfony/asset-mapper": "8.0.*",
-        "symfony/cache": "8.0.*",
-        "symfony/clock": "8.0.*",
-        "symfony/console": "8.0.*",
-        "symfony/dotenv": "8.0.*",
-        "symfony/flex": "^2.10.0",
-        "symfony/framework-bundle": "8.0.*",
-        "symfony/http-client": "8.0.*",
-        "symfony/monolog-bundle": "^4.0",
-        "symfony/runtime": "8.0.*",
-        "symfony/stimulus-bundle": "^2.31.0",
-        "symfony/twig-bundle": "8.0.*",
-        "symfony/ux-leaflet-map": "^2.31.0",
-        "symfony/ux-live-component": "^2.31.0",
-        "symfony/ux-map": "^2.31.0",
-        "symfony/ux-turbo": "^2.31.0",
-        "symfony/web-link": "8.0.*",
-        "symfony/yaml": "8.0.*",
-        "twig/extra-bundle": "^2.12|^3.22.1",
-        "twig/twig": "^2.12|^3.22.0"
+        "symfony/asset": "8.2.*",
+        "symfony/asset-mapper": "8.2.*",
+        "symfony/cache": "8.2.*",
+        "symfony/clock": "8.2.*",
+        "symfony/console": "8.2.*",
+        "symfony/dotenv": "8.2.*",
+        "symfony/flex": "^2.12",
+        "symfony/framework-bundle": "8.2.*",
+        "symfony/http-client": "8.2.*",
+        "symfony/monolog-bundle": "^4.1",
+        "symfony/runtime": "8.2.*",
+        "symfony/stimulus-bundle": "^3.8",
+        "symfony/twig-bundle": "8.2.*",
+        "symfony/ux-leaflet-map": "^3.8",
+        "symfony/ux-live-component": "^3.8.1",
+        "symfony/ux-map": "^3.8",
+        "symfony/ux-turbo": "^3.8",
+        "symfony/web-link": "8.2.*",
+        "symfony/yaml": "8.2.*",
+        "twig/extra-bundle": "^3.31",
+        "twig/twig": "^3.31.1"
     },
     "config": {
         "allow-plugins": {
@@ -78,18 +78,18 @@
     "extra": {
         "symfony": {
             "allow-contrib": false,
-            "require": "8.0.*",
+            "require": "8.2.*",
             "docker": true
         }
     },
     "require-dev": {
-        "phpstan/extension-installer": "^1.4.3",
-        "phpstan/phpstan": "^2.1.32",
-        "phpunit/phpunit": "^12.4.4",
-        "symfony/browser-kit": "8.0.*",
-        "symfony/css-selector": "8.0.*",
-        "symfony/debug-bundle": "8.0.*",
-        "symfony/stopwatch": "8.0.*",
-        "symfony/web-profiler-bundle": "8.0.*"
+        "phpstan/extension-installer": "^1.4.4",
+        "phpstan/phpstan": "^2.4",
+        "phpunit/phpunit": "^13.5.1",
+        "symfony/browser-kit": "8.2.*",
+        "symfony/css-selector": "8.2.*",
+        "symfony/debug-bundle": "8.2.*",
+        "symfony/stopwatch": "8.2.*",
+        "symfony/web-profiler-bundle": "8.2.*"
     }
 }
