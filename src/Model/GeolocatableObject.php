@@ -77,10 +77,7 @@ class GeolocatableObject implements GeolocatableObjectInterface
             }
 
             if (!array_key_exists($segment, $currentValue)) {
-                $availableKeys = implode(', ', array_map(
-                    static fn (int|string $key): string => sprintf('"%s"', $key),
-                    array_keys($currentValue),
-                ));
+                $availableKeys = '"' . implode('", "', array_keys($currentValue)) . '"';
 
                 throw new InvalidCoordinatePathException(
                     sprintf('Segment "%s" of path "%s" not found. Available keys at this level: %s', $segment, $jsonPath, $availableKeys)

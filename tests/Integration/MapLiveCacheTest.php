@@ -16,9 +16,11 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 class MapLiveCacheTest extends KernelTestCase
 {
     private const MAP_NAME = 'cache_test_map';
-    private const OBJECT_NAME = 'Cache Test Object';
     private const FIRST_SOURCE_URL = 'https://a.test/position';
+    private const FIRST_SOURCE_LATITUDE = 48.1;
     private const SECOND_SOURCE_URL = 'https://b.test/position';
+    private const SECOND_SOURCE_LATITUDE = 45.7;
+    private const LATITUDE_TOLERANCE = 0.0001;
 
     private CacheItemPoolInterface $geolocatedObjectsPool;
     private int $sourceCallsCount = 0;
@@ -73,17 +75,17 @@ class MapLiveCacheTest extends KernelTestCase
         $secondMapPosition = $this->getFirstMarkerPosition($secondMapLive);
 
         $this->assertSame(2, $this->sourceCallsCount);
-        $this->assertEqualsWithDelta(48.1, $firstMapPosition['lat'], 0.0001);
-        $this->assertEqualsWithDelta(45.7, $secondMapPosition['lat'], 0.0001);
+        $this->assertEqualsWithDelta(self::FIRST_SOURCE_LATITUDE, $firstMapPosition['lat'], self::LATITUDE_TOLERANCE);
+        $this->assertEqualsWithDelta(self::SECOND_SOURCE_LATITUDE, $secondMapPosition['lat'], self::LATITUDE_TOLERANCE);
     }
 
     public function testChangingTheSourceUrlOfAnObjectCallsTheSourceAgain(): void
     {
-        $this->getFirstMarkerPosition($this->buildMapLive(self::MAP_NAME, self::FIRST_SOURCE_URL));
+        $this->getFirstMarkerPosition($this->mapLive);
         $positionAfterUrlChange = $this->getFirstMarkerPosition($this->buildMapLive(self::MAP_NAME, self::SECOND_SOURCE_URL));
 
         $this->assertSame(2, $this->sourceCallsCount);
-        $this->assertEqualsWithDelta(45.7, $positionAfterUrlChange['lat'], 0.0001);
+        $this->assertEqualsWithDelta(self::SECOND_SOURCE_LATITUDE, $positionAfterUrlChange['lat'], self::LATITUDE_TOLERANCE);
     }
 
     public function testDisablingTheSandboxOfAnObjectCallsTheSourceInsteadOfReturningTheMockedPosition(): void
@@ -92,11 +94,10 @@ class MapLiveCacheTest extends KernelTestCase
         $this->getFirstMarkerPosition($sandboxedMapLive);
         $this->assertSame(0, $this->sourceCallsCount);
 
-        $realMapLive = $this->buildMapLive(self::MAP_NAME, self::FIRST_SOURCE_URL);
-        $realPosition = $this->getFirstMarkerPosition($realMapLive);
+        $realPosition = $this->getFirstMarkerPosition($this->mapLive);
 
         $this->assertSame(1, $this->sourceCallsCount);
-        $this->assertEqualsWithDelta(48.1, $realPosition['lat'], 0.0001);
+        $this->assertEqualsWithDelta(self::FIRST_SOURCE_LATITUDE, $realPosition['lat'], self::LATITUDE_TOLERANCE);
     }
 
     private function buildMapLive(string $mapName, string $sourceUrl, bool $isSandboxed = false): MapLive
@@ -105,8 +106,8 @@ class MapLiveCacheTest extends KernelTestCase
             ++$this->sourceCallsCount;
 
             $position = self::SECOND_SOURCE_URL === $url
-                ? ['lat' => 45.7, 'lng' => 4.8]
-                : ['lat' => 48.1, 'lng' => 2.1];
+                ? ['lat' => self::SECOND_SOURCE_LATITUDE, 'lng' => 4.8]
+                : ['lat' => self::FIRST_SOURCE_LATITUDE, 'lng' => 2.1];
 
             return new MockResponse(json_encode($position, JSON_THROW_ON_ERROR));
         });
@@ -122,7 +123,7 @@ class MapLiveCacheTest extends KernelTestCase
                     'time_ranges' => [],
                     'objects' => [
                         [
-                            'name' => self::OBJECT_NAME,
+                            'name' => 'Cache Test Object',
                             'url' => $sourceUrl,
                             'latitude_json_path' => 'lat',
                             'longitude_json_path' => 'lng',

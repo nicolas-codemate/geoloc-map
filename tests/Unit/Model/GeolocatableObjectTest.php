@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Model;
 use App\Exception\InvalidCoordinateException;
 use App\Exception\InvalidCoordinatePathException;
 use App\Model\GeolocatableObject;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -34,70 +35,42 @@ class GeolocatableObjectTest extends TestCase
         );
     }
 
-    public function testReadsCoordinatesFromTopLevelKeys(): void
+    /**
+     * @return iterable<string, array{array<mixed>, string, string, float, float}>
+     */
+    public static function readablePathProvider(): iterable
     {
-        $geolocatableObject = $this->buildObjectAnswering(['lat' => 48.1, 'lng' => 2.2], 'lat', 'lng');
-
-        $coordinates = $geolocatableObject->fetchGeolocationData();
-
-        $this->assertSame(48.1, $coordinates->latitude);
-        $this->assertSame(2.2, $coordinates->longitude);
-    }
-
-    public function testReadsCoordinatesFromNestedPath(): void
-    {
-        $geolocatableObject = $this->buildObjectAnswering(
-            ['data' => ['latitude' => 48.1, 'longitude' => 2.2]],
+        yield 'top-level keys' => [['lat' => 48.1, 'lng' => 2.2], 'lat', 'lng', 48.1, 2.2];
+        yield 'nested path' => [['data' => ['latitude' => 48.1, 'longitude' => 2.2]], 'data.latitude', 'data.longitude', 48.1, 2.2];
+        yield 'numeric top-level keys' => [['779' => '48.1', '780' => '2.2'], '779', '780', 48.1, 2.2];
+        yield 'top-level key containing a dot wins over nested path' => [
+            ['data.latitude' => 1.0, 'data.longitude' => 3.0, 'data' => ['latitude' => 2.0, 'longitude' => 4.0]],
             'data.latitude',
             'data.longitude',
-        );
-
-        $coordinates = $geolocatableObject->fetchGeolocationData();
-
-        $this->assertSame(48.1, $coordinates->latitude);
-        $this->assertSame(2.2, $coordinates->longitude);
+            1.0,
+            3.0,
+        ];
+        yield 'item of a list' => [['positions' => [['lat' => 48.1, 'lng' => 2.2]]], 'positions.0.lat', 'positions.0.lng', 48.1, 2.2];
     }
 
-    public function testReadsCoordinatesFromNumericTopLevelKeys(): void
-    {
-        $geolocatableObject = $this->buildObjectAnswering(['779' => '48.1', '780' => '2.2'], '779', '780');
+    /**
+     * @param array<mixed> $responseBody
+     */
+    #[DataProvider('readablePathProvider')]
+    public function testReadsCoordinatesAtPath(
+        array $responseBody,
+        string $latitudeJsonPath,
+        string $longitudeJsonPath,
+        float $expectedLatitude,
+        float $expectedLongitude,
+    ): void {
+        $geolocatableObject = $this->buildObjectAnswering($responseBody, $latitudeJsonPath, $longitudeJsonPath);
 
         $coordinates = $geolocatableObject->fetchGeolocationData();
 
-        $this->assertSame(48.1, $coordinates->latitude);
-        $this->assertSame(2.2, $coordinates->longitude);
-    }
-
-    public function testTopLevelKeyContainingADotWinsOverNestedPath(): void
-    {
-        $geolocatableObject = $this->buildObjectAnswering(
-            [
-                'data.latitude' => 1.0,
-                'data.longitude' => 3.0,
-                'data' => ['latitude' => 2.0, 'longitude' => 4.0],
-            ],
-            'data.latitude',
-            'data.longitude',
-        );
-
-        $coordinates = $geolocatableObject->fetchGeolocationData();
-
-        $this->assertSame(1.0, $coordinates->latitude);
-        $this->assertSame(3.0, $coordinates->longitude);
-    }
-
-    public function testReadsCoordinatesFromAnItemOfAList(): void
-    {
-        $geolocatableObject = $this->buildObjectAnswering(
-            ['positions' => [['lat' => 48.1, 'lng' => 2.2]]],
-            'positions.0.lat',
-            'positions.0.lng',
-        );
-
-        $coordinates = $geolocatableObject->fetchGeolocationData();
-
-        $this->assertSame(48.1, $coordinates->latitude);
-        $this->assertSame(2.2, $coordinates->longitude);
+        $this->assertNotNull($coordinates);
+        $this->assertSame($expectedLatitude, $coordinates->latitude);
+        $this->assertSame($expectedLongitude, $coordinates->longitude);
     }
 
     public function testMissingNestedSegmentNamesTheSegmentAndTheAvailableKeys(): void

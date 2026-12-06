@@ -10,6 +10,7 @@ use App\Service\FrenchHolidayCalculator;
 use App\Service\MapConfigBuilder;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\Clock\DatePoint;
 use Symfony\Component\ErrorHandler\BufferingLogger;
@@ -132,7 +133,7 @@ class MapConfigBuilderTest extends TestCase
 
     public function testCompanyFleetExampleAppliesItsWeekdayAndSaturdayRanges(): void
     {
-        $timeRangeContainer = $this->buildExampleMapConfig('GEOLOC_OBJECTS.example.json', 'company_fleet', new BufferingLogger())->timeRangeContainer;
+        $timeRangeContainer = $this->buildExampleMapConfig('GEOLOC_OBJECTS.example.json', 'company_fleet')->timeRangeContainer;
 
         $this->assertFalse($timeRangeContainer->matches(new DatePoint('2025-06-09 07:30')), 'Monday before opening');
         $this->assertTrue($timeRangeContainer->matches(new DatePoint('2025-06-09 09:00')), 'Monday during the day');
@@ -144,7 +145,7 @@ class MapConfigBuilderTest extends TestCase
 
     public function testPersonalCarExampleOpensAtSixInTheMorning(): void
     {
-        $timeRangeContainer = $this->buildExampleMapConfig('GEOLOC_OBJECTS.example.json', 'my_personal_car', new BufferingLogger())->timeRangeContainer;
+        $timeRangeContainer = $this->buildExampleMapConfig('GEOLOC_OBJECTS.example.json', 'my_personal_car')->timeRangeContainer;
 
         $this->assertFalse($timeRangeContainer->matches(new DatePoint('2025-06-09 05:00')));
         $this->assertTrue($timeRangeContainer->matches(new DatePoint('2025-06-09 07:00')));
@@ -152,7 +153,7 @@ class MapConfigBuilderTest extends TestCase
 
     public function testDemoSandboxExampleIsAlwaysOpen(): void
     {
-        $timeRangeContainer = $this->buildExampleMapConfig('GEOLOC_OBJECTS.example.json', 'demo_sandbox', new BufferingLogger())->timeRangeContainer;
+        $timeRangeContainer = $this->buildExampleMapConfig('GEOLOC_OBJECTS.example.json', 'demo_sandbox')->timeRangeContainer;
 
         $this->assertTrue($timeRangeContainer->matches(new DatePoint('2025-06-09 03:00')));
         $this->assertTrue($timeRangeContainer->matches(new DatePoint('2025-06-15 23:00')));
@@ -160,7 +161,7 @@ class MapConfigBuilderTest extends TestCase
 
     public function testMyCarExampleAppliesItsWeekdayRange(): void
     {
-        $timeRangeContainer = $this->buildExampleMapConfig('geoloc.example.json', 'my_car', new BufferingLogger())->timeRangeContainer;
+        $timeRangeContainer = $this->buildExampleMapConfig('geoloc.example.json', 'my_car')->timeRangeContainer;
 
         $this->assertTrue($timeRangeContainer->matches(new DatePoint('2025-06-10 09:00')), 'Tuesday during the day');
         $this->assertFalse($timeRangeContainer->matches(new DatePoint('2025-06-10 19:00')), 'Tuesday evening');
@@ -211,7 +212,7 @@ class MapConfigBuilderTest extends TestCase
         $this->assertStringContainsString('start', $message);
     }
 
-    private function buildExampleMapConfig(string $exampleFileName, string $mapName, BufferingLogger $logger): MapConfigInterface
+    private function buildExampleMapConfig(string $exampleFileName, string $mapName, LoggerInterface $logger = new NullLogger()): MapConfigInterface
     {
         $exampleFilePath = dirname(__DIR__, 3) . '/' . $exampleFileName;
         $exampleFileContent = file_get_contents($exampleFilePath);
