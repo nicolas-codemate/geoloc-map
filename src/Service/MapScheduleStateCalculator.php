@@ -41,9 +41,8 @@ final readonly class MapScheduleStateCalculator
     {
         $pivotMapConfiguration = $this->mapDefinitionConverter->toPivot($mapDefinition, []);
         $timeRanges = $this->mapConfigBuilder->buildTimeRanges($pivotMapConfiguration['time_ranges'], $mapDefinition->getName());
-        $timeRangeContainer = new TimeRangeContainer($this->frenchHolidayCalculator, ...array_values($timeRanges));
 
-        return $timeRangeContainer->matches(DatePoint::createFromInterface($this->moveToNamedTimeZone($now)));
+        return $this->buildTimeRangeContainer($timeRanges)->matches(DatePoint::createFromInterface($this->moveToNamedTimeZone($now)));
     }
 
     /**
@@ -55,7 +54,7 @@ final readonly class MapScheduleStateCalculator
     {
         $now = $this->moveToNamedTimeZone($now);
         $timeRanges = $this->mapConfigBuilder->buildTimeRanges($pivotTimeRanges, $mapName);
-        $timeRangeContainer = new TimeRangeContainer($this->frenchHolidayCalculator, ...array_values($timeRanges));
+        $timeRangeContainer = $this->buildTimeRangeContainer($timeRanges);
 
         $nowPoint = DatePoint::createFromInterface($now);
         $isOpen = $timeRangeContainer->matches($nowPoint);
@@ -74,6 +73,14 @@ final readonly class MapScheduleStateCalculator
         $decidingRulePosition = array_search($decidingTimeRange, $timeRanges, true);
 
         return new MapScheduleState($isOpen, ScheduleStateReason::DecidingTimeRule, (int) $decidingRulePosition, $nextChange);
+    }
+
+    /**
+     * @param array<int, TimeRange> $timeRanges
+     */
+    private function buildTimeRangeContainer(array $timeRanges): TimeRangeContainer
+    {
+        return new TimeRangeContainer($this->frenchHolidayCalculator, ...array_values($timeRanges));
     }
 
     /**

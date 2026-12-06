@@ -78,7 +78,8 @@ class TimeRange implements Stringable
     }
 
     /**
-     * isOpen() compares raw strings, so an imported bound such as "24:00" or "18h00" flips the range at the first minute that compares past it.
+     * Scanning TimeSlot::contains() minute by minute keeps the result true to isOpen(), imported bounds such as
+     * "24:00" or "18h00" included.
      *
      * @return list<string> times of day (H:i) at which this range may switch between open and closed
      */
@@ -91,17 +92,16 @@ class TimeRange implements Stringable
         $stateChangeTimes = [];
 
         foreach ($this->timeSlots as $timeSlot) {
-            $firstMinuteInsideSlot = self::findFirstMinuteOfDay(
-                static fn (string $minuteOfDay): bool => $minuteOfDay >= $timeSlot->startTime,
-            );
-            $firstMinuteAfterSlot = self::findFirstMinuteOfDay(
-                static fn (string $minuteOfDay): bool => $minuteOfDay > $timeSlot->endTime,
-            );
+            $previousMinuteWasInsideSlot = false;
 
-            foreach ([$firstMinuteInsideSlot, $firstMinuteAfterSlot] as $stateChangeTime) {
-                if (null !== $stateChangeTime) {
-                    $stateChangeTimes[] = $stateChangeTime;
+            foreach (self::listMinutesOfDay() as $minuteOfDay) {
+                $minuteIsInsideSlot = $timeSlot->contains($minuteOfDay);
+
+                if ($minuteIsInsideSlot !== $previousMinuteWasInsideSlot) {
+                    $stateChangeTimes[] = $minuteOfDay;
                 }
+
+                $previousMinuteWasInsideSlot = $minuteIsInsideSlot;
             }
         }
 
@@ -122,19 +122,17 @@ class TimeRange implements Stringable
     }
 
     /**
-     * @param callable(string): bool $isReached
+     * @return list<string> every minute of a day (H:i), in order
      */
-    private static function findFirstMinuteOfDay(callable $isReached): ?string
+    private static function listMinutesOfDay(): array
     {
-        for ($minuteIndex = 0; $minuteIndex < self::MINUTES_PER_DAY; ++$minuteIndex) {
-            $minuteOfDay = sprintf('%02d:%02d', intdiv($minuteIndex, 60), $minuteIndex % 60);
+        $minutesOfDay = [];
 
-            if ($isReached($minuteOfDay)) {
-                return $minuteOfDay;
-            }
+        for ($minuteIndex = 0; $minuteIndex < self::MINUTES_PER_DAY; ++$minuteIndex) {
+            $minutesOfDay[] = sprintf('%02d:%02d', intdiv($minuteIndex, 60), $minuteIndex % 60);
         }
 
-        return null;
+        return $minutesOfDay;
     }
 
     /**
