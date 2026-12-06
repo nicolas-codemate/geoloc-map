@@ -14,11 +14,11 @@ use Symfony\Component\HttpKernel\KernelInterface;
  */
 trait TemporarySqliteDatabaseTrait
 {
-    private const array OVERRIDDEN_ENVIRONMENT_VARIABLES = ['GEOLOC_DATA_DIR', 'GEOLOC_CONFIG_SOURCE', 'GEOLOC_SCHEMA_MIGRATION'];
+    private const array OVERRIDDEN_ENVIRONMENT_VARIABLES = ['GEOLOC_DATA_DIR', 'GEOLOC_CONFIG_SOURCE', 'GEOLOC_SCHEMA_MIGRATION', 'GEOLOC_OBJECTS'];
 
     private ?string $temporarySqliteDirectory = null;
 
-    /** @var array<string, array{env: mixed, server: mixed}> */
+    /** @var array<string, array{env: mixed, server: mixed, process: string|false}> */
     private array $environmentValuesBeforeTemporaryDatabase = [];
 
     protected function useTemporarySqliteDatabase(string $configurationSource = 'json'): string
@@ -31,6 +31,7 @@ trait TemporarySqliteDatabaseTrait
             $this->environmentValuesBeforeTemporaryDatabase[$variableName] = [
                 'env' => $_ENV[$variableName] ?? null,
                 'server' => $_SERVER[$variableName] ?? null,
+                'process' => getenv($variableName),
             ];
         }
 
@@ -46,6 +47,23 @@ trait TemporarySqliteDatabaseTrait
     protected function setSchemaMigrationFlag(bool $schemaMigrationRunning): void
     {
         $this->setTestEnvironmentVariable('GEOLOC_SCHEMA_MIGRATION', $schemaMigrationRunning ? '1' : '0');
+    }
+
+    /**
+     * Takes effect on the next kernel boot. Call it after useTemporarySqliteDatabase(), which restores the previous value.
+     */
+    protected function replaceGeolocObjectsEnvironmentValue(string $geolocObjectsValue): void
+    {
+        $this->setTestEnvironmentVariable('GEOLOC_OBJECTS', $geolocObjectsValue);
+    }
+
+    /**
+     * Takes effect on the next kernel boot. Call it after useTemporarySqliteDatabase(), which restores the previous value.
+     */
+    protected function removeGeolocObjectsEnvironmentValue(): void
+    {
+        unset($_ENV['GEOLOC_OBJECTS'], $_SERVER['GEOLOC_OBJECTS']);
+        putenv('GEOLOC_OBJECTS');
     }
 
     protected function createDatabaseSchema(KernelInterface $kernel): void
@@ -67,6 +85,7 @@ trait TemporarySqliteDatabaseTrait
         foreach ($this->environmentValuesBeforeTemporaryDatabase as $variableName => $previousValues) {
             $this->restoreEnvironmentValue($_ENV, $variableName, $previousValues['env']);
             $this->restoreEnvironmentValue($_SERVER, $variableName, $previousValues['server']);
+            putenv(false === $previousValues['process'] ? $variableName : $variableName . '=' . $previousValues['process']);
         }
         $this->environmentValuesBeforeTemporaryDatabase = [];
 
