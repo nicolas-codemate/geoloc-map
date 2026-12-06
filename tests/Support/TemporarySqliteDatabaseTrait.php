@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace App\Tests\Support;
 
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\HttpKernel\KernelInterface;
+
 /**
  * Points GEOLOC_DATA_DIR to a fresh directory for one test. Call it before booting the kernel.
  */
 trait TemporarySqliteDatabaseTrait
 {
-    private const array OVERRIDDEN_ENVIRONMENT_VARIABLES = ['GEOLOC_DATA_DIR', 'GEOLOC_CONFIG_SOURCE'];
+    private const array OVERRIDDEN_ENVIRONMENT_VARIABLES = ['GEOLOC_DATA_DIR', 'GEOLOC_CONFIG_SOURCE', 'GEOLOC_SCHEMA_MIGRATION'];
 
     private ?string $temporarySqliteDirectory = null;
 
@@ -33,6 +38,28 @@ trait TemporarySqliteDatabaseTrait
         $this->setTestEnvironmentVariable('GEOLOC_CONFIG_SOURCE', $configurationSource);
 
         return $temporarySqliteDirectory;
+    }
+
+    /**
+     * Takes effect on the next kernel boot.
+     */
+    protected function setSchemaMigrationFlag(bool $schemaMigrationRunning): void
+    {
+        $this->setTestEnvironmentVariable('GEOLOC_SCHEMA_MIGRATION', $schemaMigrationRunning ? '1' : '0');
+    }
+
+    protected function createDatabaseSchema(KernelInterface $kernel): void
+    {
+        $application = new Application($kernel);
+        $application->setAutoExit(false);
+
+        $migrationOutput = new BufferedOutput();
+        $exitCode = $application->run(
+            new ArrayInput(['command' => 'doctrine:migrations:migrate', '--no-interaction' => true]),
+            $migrationOutput,
+        );
+
+        $this->assertSame(0, $exitCode, $migrationOutput->fetch());
     }
 
     protected function removeTemporarySqliteDatabase(): void

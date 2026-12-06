@@ -12,8 +12,6 @@ class SqliteConnectionSettingsTest extends KernelTestCase
 {
     use TemporarySqliteDatabaseTrait;
 
-    private const string SCHEMA_MIGRATION_VARIABLE = 'GEOLOC_SCHEMA_MIGRATION';
-
     private string $dataDirectory;
 
     protected function setUp(): void
@@ -25,7 +23,6 @@ class SqliteConnectionSettingsTest extends KernelTestCase
     {
         parent::tearDown();
 
-        unset($_ENV[self::SCHEMA_MIGRATION_VARIABLE], $_SERVER[self::SCHEMA_MIGRATION_VARIABLE]);
         $this->removeTemporarySqliteDatabase();
     }
 
@@ -53,8 +50,7 @@ class SqliteConnectionSettingsTest extends KernelTestCase
         $this->assertSame('1', $this->fetchPragma('foreign_keys'));
         self::ensureKernelShutdown();
 
-        $_ENV[self::SCHEMA_MIGRATION_VARIABLE] = '1';
-        $_SERVER[self::SCHEMA_MIGRATION_VARIABLE] = '1';
+        $this->setSchemaMigrationFlag(true);
         self::bootKernel();
 
         $this->assertSame('0', $this->fetchPragma('foreign_keys'));
