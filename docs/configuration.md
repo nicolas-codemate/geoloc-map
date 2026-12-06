@@ -487,6 +487,8 @@ docker compose exec php bin/console security:hash-password
 
 The command asks for the password without showing it, and prints the hash on the `Password hash` line. Do not give the password as an argument of the command: it would stay in the shell history.
 
+Generate the hash with this command, not with another tool (`htpasswd`, PHP `password_hash()`...): for a password longer than 72 bytes, the bcrypt hash of another tool is accepted at startup, then every login is refused.
+
 When the container does not run, for example because it refuses to start with a malformed hash, run the command without the container entrypoint. The entrypoint checks the hash before any command, so it would stop the hash command too:
 
 ```bash
@@ -536,7 +538,8 @@ ADMIN_PASSWORD_HASH is not a password hash: PHP does not recognize its format. A
 
 The login page is `/admin/login`. It asks for the password only. Every other path under `/admin` redirects to the login page until the administrator is logged in. The `Déconnexion` button of the administration pages logs the administrator out.
 
-- After 5 failed attempts from the same client IP address, the login page refuses that address until 15 minutes have passed since its first attempt. The page then shows `Trop de tentatives de connexion. Réessayez dans quelques minutes.` The limit applies per IP address, not to the account: attempts from another address cannot lock the administrator out.
+- After 5 failed attempts from the same client IP address, the login page refuses that address until 15 minutes have passed since its first attempt. The page then shows `Trop de tentatives de connexion. Réessayez dans quelques minutes.` The limit applies per IP address, not to the account: attempts from another address cannot lock the administrator out. IPv6 addresses of the same /64 network count as one address.
+- A request that does not come from the login page (no valid CSRF token) is refused and does not count as an attempt: another website cannot use up the attempts of the administrator through their browser.
 - Behind a reverse proxy, every client has the IP address of the proxy unless `TRUSTED_PROXIES` is set (see [Behind a reverse proxy](#behind-a-reverse-proxy)).
 - The session is stored in the container. Recreating the container (`up -d` after a change, a new image) logs the administrator out. A login page left open during the recreation shows `Votre session a expiré. Rechargez la page et réessayez.`: reload the page and log in again.
 - The session cookie is `HttpOnly` and `SameSite=Lax`. It is `Secure` when the request reaches the application over HTTPS.

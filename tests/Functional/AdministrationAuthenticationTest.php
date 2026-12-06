@@ -21,6 +21,8 @@ class AdministrationAuthenticationTest extends WebTestCase
 
     private const string WRONG_PASSWORD_MESSAGE = 'Mot de passe incorrect.';
 
+    private const string TOO_MANY_ATTEMPTS_MESSAGE = 'Trop de tentatives de connexion. Réessayez dans quelques minutes.';
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -204,8 +206,43 @@ class AdministrationAuthenticationTest extends WebTestCase
         self::assertResponseRedirects('/admin/login');
 
         $client->followRedirect();
-        self::assertSelectorTextContains('[role="alert"]', 'Trop de tentatives de connexion. Réessayez dans quelques minutes.');
+        self::assertSelectorTextContains('[role="alert"]', self::TOO_MANY_ATTEMPTS_MESSAGE);
         $this->assertAdministrationIsClosed($client);
+    }
+
+    public function testLoginIsBlockedAfterFiveWrongPasswordsWhateverTheUsername(): void
+    {
+        $client = $this->createAdministrationClient();
+        for ($attemptNumber = 1; $attemptNumber <= 5; ++$attemptNumber) {
+            $client->request('GET', '/admin/login');
+            $client->submitForm('Se connecter', ['_username' => 'username ' . $attemptNumber, '_password' => 'wrong password']);
+        }
+
+        $this->submitLoginForm($client, self::ADMIN_PASSWORD);
+        self::assertResponseRedirects('/admin/login');
+
+        $client->followRedirect();
+        self::assertSelectorTextContains('[role="alert"]', self::TOO_MANY_ATTEMPTS_MESSAGE);
+        $this->assertAdministrationIsClosed($client);
+    }
+
+    /**
+     * Any third-party page can make the browser of the administrator send such requests, without cookie nor token.
+     */
+    public function testRequestsRefusedForTheirCsrfTokenCostNoLoginAttempt(): void
+    {
+        $client = $this->createAdministrationClient();
+        for ($requestNumber = 1; $requestNumber <= 5; ++$requestNumber) {
+            $client->getCookieJar()->clear();
+            $client->request('POST', '/admin/login', ['_username' => 'admin', '_password' => 'wrong password']);
+            self::assertResponseRedirects('/admin/login');
+        }
+
+        $client->getCookieJar()->clear();
+        $this->submitLoginForm($client, self::ADMIN_PASSWORD);
+
+        self::assertResponseRedirects('/admin');
+        $this->assertAdministrationIsOpen($client);
     }
 
     public function testAdminPathServesTheAdministrationEvenWithAStoredMapNamedAdmin(): void

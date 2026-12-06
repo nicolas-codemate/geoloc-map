@@ -49,6 +49,25 @@ class PublicPagesIsolationTest extends WebTestCase
         $this->assertStringNotContainsString("import 'admin';", $crawler->filter('script[type="module"]')->text());
     }
 
+    public function testMapPageImportmapNamesNoAdministrationAsset(): void
+    {
+        $client = static::createClient();
+        $crawler = $client->request('GET', '/test_map_always_open');
+
+        self::assertResponseIsSuccessful();
+        $importmap = json_decode($crawler->filter('script[type="importmap"]')->text(null, false), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertIsArray($importmap);
+        $this->assertIsArray($importmap['imports']);
+        $this->assertArrayHasKey('app', $importmap['imports']);
+
+        $administrationImports = array_filter(
+            $importmap['imports'],
+            static fn (string $assetUrl, string $importName): bool => str_contains($importName, 'admin') || str_contains($assetUrl, 'admin'),
+            ARRAY_FILTER_USE_BOTH,
+        );
+        $this->assertSame([], $administrationImports);
+    }
+
     public function testLiveComponentRefreshSendsNoCookie(): void
     {
         $client = static::createClient();

@@ -25,9 +25,9 @@ security:
                 path: /admin/logout
                 target: admin_login
                 enable_csrf: true
-            # 5 attempts (the default). With a single username, the limit applies per client IP address.
+            # The limit (5 attempts per 15 minutes and per client IP address) is in config/packages/rate_limiter.yaml.
             login_throttling:
-                interval: '15 minutes'
+                limiter: App\Security\AdministratorLoginRateLimiter
 
     access_control:
         - { path: ^/admin/login\z, roles: PUBLIC_ACCESS }
