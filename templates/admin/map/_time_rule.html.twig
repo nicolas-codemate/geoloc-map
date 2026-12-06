@@ -1,0 +1,44 @@
+<li data-time-rule>
+    <fieldset>
+        <legend>Priorité <span data-time-rule-priority>{{ priority }}</span></legend>
+
+        {% if summary is not null %}
+            <p>Résumé : {{ summary }}</p>
+        {% endif %}
+        {% if isShadowed %}
+            <p class="warning">Cette règle ne s'appliquera jamais : les règles précédentes couvrent déjà tous ses jours.</p>
+        {% endif %}
+        {{ form_errors(rule) }}
+
+        <fieldset>
+            <legend>Jours</legend>
+            {{ form_row(rule.weekdays) }}
+            {{ form_row(rule.allFrenchHolidays) }}
+            {{ form_row(rule.holidays) }}
+            {{ form_row(rule.annualDates) }}
+            {{ form_row(rule.fullDates) }}
+        </fieldset>
+
+        {{ form_row(rule.mode) }}
+
+        <div data-time-slots-section{% if rule.mode.vars.value != 'time_slots' %} hidden{% endif %}>
+            {{ form_label(rule.timeSlots) }}
+            {{ form_errors(rule.timeSlots) }}
+            <ol data-time-slot-list>
+                {% for slot in rule.timeSlots %}
+                    {{ include('admin/map/_time_slot.html.twig', {slot: slot}, with_context = false) }}
+                {% endfor %}
+            </ol>
+            <template data-time-slot-prototype>
+                {{ include('admin/map/_time_slot.html.twig', {slot: rule.timeSlots.vars.prototype}, with_context = false) }}
+            </template>
+            <button type="button" data-time-rule-action="add-slot">Ajouter un créneau</button>
+        </div>
+
+        <div>
+            <button type="button" data-time-rule-action="move-up">Monter<span class="visually-hidden"> la règle de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
+            <button type="button" data-time-rule-action="move-down">Descendre<span class="visually-hidden"> la règle de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
+            <button type="button" data-time-rule-action="remove-rule">Supprimer la règle<span class="visually-hidden"> de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
+        </div>
+    </fieldset>
+</li>

@@ -1,0 +1,44 @@
+{% extends 'admin/layout.html.twig' %}
+
+{% block title %}Plages horaires de la carte « {{ mapName }} »{% endblock %}
+
+{% block body %}
+    <h1>Plages horaires de la carte « {{ mapName }} »</h1>
+    <p><a href="{{ path('admin_map_edit', {id: mapId}) }}">Modifier la carte</a></p>
+
+    <p>Fuseau horaire : {{ timeZoneName }}. Les heures saisies sont celles de ce fuseau.</p>
+    <p>Les règles sont évaluées dans l'ordre : la première règle dont un des jours correspond à la date décide seule. Si aucune règle ne correspond, la carte est fermée. Placez par exemple la règle « Jours fériés : fermé » avant la règle « Du lundi au vendredi » : sinon, un jour férié tombant en semaine suit les horaires de la semaine.</p>
+
+    {{ form_start(form) }}
+        {{ form_errors(form) }}
+
+        <p data-empty-time-rules{% if form.timeRules|length > 0 %} hidden{% endif %}>Aucune règle : la carte est toujours ouverte</p>
+
+        <ol data-time-rule-list>
+            {% for ruleKey, rule in form.timeRules %}
+                {{ include('admin/map/_time_rule.html.twig', {
+                    rule: rule,
+                    priority: loop.index,
+                    summary: ruleSummaries[ruleKey] ?? null,
+                    isShadowed: ruleKey in shadowedRuleKeys,
+                }, with_context = false) }}
+            {% endfor %}
+        </ol>
+
+        <template data-time-rule-prototype>
+            {{ include('admin/map/_time_rule.html.twig', {
+                rule: form.timeRules.vars.prototype,
+                priority: 'N',
+                summary: null,
+                isShadowed: false,
+            }, with_context = false) }}
+        </template>
+
+        <button type="button" data-time-rule-action="add-rule">Ajouter une règle</button>
+
+        {% do form.timeRules.setRendered %}
+
+        <button type="submit">Enregistrer les plages horaires</button>
+        <a href="{{ path('admin_home') }}">Annuler</a>
+    {{ form_end(form) }}
+{% endblock %}

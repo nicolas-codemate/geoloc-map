@@ -30,4 +30,8 @@
         <button type="submit">{{ isEdit ? 'Enregistrer' : 'Créer la carte' }}</button>
         <a href="{{ path('admin_home') }}">Annuler</a>
     {{ form_end(form) }}
+
+    {% if isEdit %}
+        <p><a href="{{ path('admin_map_time_rules', {id: mapSettings.mapDefinitionId}) }}">Gérer les plages horaires</a></p>
+    {% endif %}
 {% endblock %}

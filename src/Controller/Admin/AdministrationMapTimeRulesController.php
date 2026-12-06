@@ -1,0 +1,106 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controller\Admin;
+
+use App\Entity\MapDefinition;
+use App\Form\Model\TimeRulesSettings;
+use App\Form\TimeRulesType;
+use App\Repository\MapDefinitionRepository;
+use App\Service\ShadowedTimeRuleDetector;
+use App\Service\TimeRuleSummaryFormatter;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\Clock\ClockInterface;
+use Symfony\Component\Form\FormInterface;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+
+class AdministrationMapTimeRulesController extends AbstractController
+{
+    public function __construct(
+        private readonly MapDefinitionRepository $mapDefinitionRepository,
+        private readonly EntityManagerInterface $entityManager,
+        private readonly ClockInterface $clock,
+        private readonly TimeRuleSummaryFormatter $timeRuleSummaryFormatter,
+        private readonly ShadowedTimeRuleDetector $shadowedTimeRuleDetector,
+    ) {
+    }
+
+    #[Route('/admin/maps/{id}/time-rules', name: 'admin_map_time_rules', requirements: ['id' => '\d+'], methods: ['GET', 'POST'], priority: 1)]
+    public function __invoke(int $id, Request $request): Response
+    {
+        $mapDefinition = $this->mapDefinitionRepository->find($id);
+        if (!$mapDefinition instanceof MapDefinition) {
+            throw $this->createNotFoundException();
+        }
+
+        $timeRulesSettings = TimeRulesSettings::fromMapDefinition($mapDefinition);
+
+        $form = $this->createForm(TimeRulesType::class, $timeRulesSettings);
+        $form->handleRequest($request);
+
+        if ($form->isSubmitted() && $form->isValid()) {
+            $mapDefinition->replaceTimeRules($timeRulesSettings->toTimeRuleValues(), $this->clock->now());
+            $this->entityManager->flush();
+
+            $this->addFlash('success', sprintf('Les plages horaires de la carte « %s » ont été enregistrées.', $mapDefinition->getName()));
+
+            return $this->redirectToRoute('admin_map_time_rules', ['id' => $id], Response::HTTP_SEE_OTHER);
+        }
+
+        return $this->renderTimeRulesPage($form, $mapDefinition, $timeRulesSettings);
+    }
+
+    private function renderTimeRulesPage(FormInterface $form, MapDefinition $mapDefinition, TimeRulesSettings $timeRulesSettings): Response
+    {
+        $ruleSummaries = [];
+        $shadowedRuleKeys = [];
+
+        if (!$form->isSubmitted()) {
+            $ruleSummaries = $this->summarizeRules($mapDefinition);
+            $shadowedRuleKeys = $this->findShadowedRuleKeys($timeRulesSettings);
+        }
+
+        return $this->render('admin/map/time_rules.html.twig', [
+            'form' => $form,
+            'mapId' => $mapDefinition->getId(),
+            'mapName' => $mapDefinition->getName(),
+            'timeZoneName' => $this->clock->now()->getTimezone()->getName(),
+            'ruleSummaries' => $ruleSummaries,
+            'shadowedRuleKeys' => $shadowedRuleKeys,
+        ]);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function summarizeRules(MapDefinition $mapDefinition): array
+    {
+        $ruleSummaries = [];
+
+        foreach ($mapDefinition->getTimeRules() as $ruleKey => $timeRuleDefinition) {
+            $ruleSummaries[$ruleKey] = $this->timeRuleSummaryFormatter->summarize(
+                $timeRuleDefinition->getDays(),
+                $timeRuleDefinition->getMode(),
+                $timeRuleDefinition->getTimeSlots(),
+            );
+        }
+
+        return $ruleSummaries;
+    }
+
+    /**
+     * @return list<int|string>
+     */
+    private function findShadowedRuleKeys(TimeRulesSettings $timeRulesSettings): array
+    {
+        $pivotDaysOfEachRule = $timeRulesSettings->getPivotDaysOfEachRule();
+        $ruleKeys = array_keys($pivotDaysOfEachRule);
+        $shadowedRuleIndexes = $this->shadowedTimeRuleDetector->findShadowedRuleIndexes(array_values($pivotDaysOfEachRule));
+
+        return array_map(static fn (int $ruleIndex): int|string => $ruleKeys[$ruleIndex], $shadowedRuleIndexes);
+    }
+}

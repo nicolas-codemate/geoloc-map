@@ -1,0 +1,88 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Form;
+
+use App\Enum\FrenchHoliday;
+use App\Enum\TimeRuleMode;
+use App\Enum\Weekday;
+use App\Form\DataTransformer\DayListTransformer;
+use App\Form\Model\TimeRuleSettings;
+use App\Form\Model\TimeSlotSettings;
+use App\Model\DayMatcher;
+use Symfony\Component\Form\AbstractType;
+use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
+use Symfony\Component\Form\Extension\Core\Type\CollectionType;
+use Symfony\Component\Form\Extension\Core\Type\EnumType;
+use Symfony\Component\Form\Extension\Core\Type\TextType;
+use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\OptionsResolver\OptionsResolver;
+
+final class TimeRuleType extends AbstractType
+{
+    public function buildForm(FormBuilderInterface $builder, array $options): void
+    {
+        $builder
+            ->add('weekdays', EnumType::class, [
+                'class' => Weekday::class,
+                'label' => 'Jours de la semaine',
+                'multiple' => true,
+                'expanded' => true,
+                'required' => false,
+                'choice_label' => static fn (Weekday $weekday): string => $weekday->getFrenchLabel(),
+            ])
+            ->add('allFrenchHolidays', CheckboxType::class, [
+                'label' => 'Tous les jours fériés',
+                'required' => false,
+            ])
+            ->add('holidays', EnumType::class, [
+                'class' => FrenchHoliday::class,
+                'label' => 'Jours fériés précis',
+                'multiple' => true,
+                'expanded' => true,
+                'required' => false,
+                'choice_label' => static fn (FrenchHoliday $holiday): string => $holiday->getFrenchName(),
+            ])
+            ->add('annualDates', TextType::class, [
+                'label' => 'Dates annuelles',
+                'required' => false,
+                'help' => 'Format MM-JJ, séparées par des virgules, par exemple 05-01, 12-24. Le 29 février (02-29) est accepté.',
+                'invalid_message' => 'Saisissez des dates annuelles au format MM-JJ, séparées par des virgules.',
+            ])
+            ->add('fullDates', TextType::class, [
+                'label' => 'Dates précises',
+                'required' => false,
+                'help' => 'Format AAAA-MM-JJ, séparées par des virgules, par exemple 2025-12-24.',
+                'invalid_message' => 'Saisissez des dates au format AAAA-MM-JJ, séparées par des virgules.',
+            ])
+            ->add('mode', EnumType::class, [
+                'class' => TimeRuleMode::class,
+                'label' => 'Mode',
+                'expanded' => true,
+                'choice_label' => static fn (TimeRuleMode $mode): string => $mode->getFrenchLabel(),
+            ])
+            ->add('timeSlots', CollectionType::class, [
+                'label' => 'Créneaux horaires',
+                'entry_type' => TimeSlotType::class,
+                'entry_options' => ['label' => false],
+                'allow_add' => true,
+                'allow_delete' => true,
+                'error_bubbling' => false,
+                'prototype_name' => '__slot__',
+                'prototype_data' => new TimeSlotSettings(),
+            ]);
+
+        $builder->get('annualDates')->addViewTransformer(new DayListTransformer(DayMatcher::FIXED_MONTH_DAY_PATTERN));
+        $builder->get('fullDates')->addViewTransformer(new DayListTransformer(DayMatcher::FULL_DATE_PATTERN));
+    }
+
+    public function configureOptions(OptionsResolver $resolver): void
+    {
+        $resolver->setDefaults([
+            'data_class' => TimeRuleSettings::class,
+            'error_bubbling' => false,
+            'error_mapping' => ['pivotTimeSlots' => 'timeSlots'],
+        ]);
+    }
+}
