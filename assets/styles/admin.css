@@ -1,0 +1,145 @@
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding-inline: 1rem;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 1rem;
+    line-height: 1.5;
+    color: #1f2328;
+    background-color: #ffffff;
+    overflow-wrap: break-word;
+}
+
+header,
+main,
+body > [role="status"],
+body > [role="alert"] {
+    max-width: 40rem;
+    margin-inline: auto;
+}
+
+h1 {
+    margin-block: 1.5rem 1rem;
+    font-size: 1.5rem;
+    line-height: 1.25;
+}
+
+a {
+    color: #0b57d0;
+}
+
+:focus-visible {
+    outline: 3px solid #0b57d0;
+    outline-offset: 2px;
+}
+
+nav[aria-label="Administration"] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    padding-block: 0.5rem;
+    border-bottom: 1px solid #d0d7de;
+}
+
+nav[aria-label="Administration"] ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+nav[aria-label="Administration"] li {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    color: #59636e;
+}
+
+nav[aria-label="Administration"] a[aria-current="page"] {
+    font-weight: 600;
+}
+
+form {
+    margin: 0;
+}
+
+main form {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+}
+
+label {
+    font-weight: 600;
+}
+
+input[type="password"] {
+    width: 100%;
+    min-height: 44px;
+    padding: 0.5rem 0.75rem;
+    font: inherit;
+    color: inherit;
+    background-color: #ffffff;
+    border: 1px solid #6e7781;
+    border-radius: 4px;
+}
+
+button {
+    min-height: 44px;
+    padding: 0.5rem 1rem;
+    font: inherit;
+    color: #ffffff;
+    background-color: #0b57d0;
+    border: 1px solid #0b57d0;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+button:hover {
+    background-color: #0842a0;
+    border-color: #0842a0;
+}
+
+main form button {
+    margin-top: 0.5rem;
+}
+
+nav[aria-label="Administration"] button {
+    color: #0b57d0;
+    background-color: #ffffff;
+}
+
+nav[aria-label="Administration"] button:hover {
+    color: #ffffff;
+    background-color: #0842a0;
+}
+
+[role="alert"],
+[role="status"] {
+    margin-block: 1rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid;
+    border-radius: 4px;
+}
+
+[role="alert"] {
+    color: #8c1d18;
+    background-color: #fdecea;
+    border-color: #f1aeb5;
+}
+
+[role="status"] {
+    color: #1a5e2a;
+    background-color: #e8f5e9;
+    border-color: #a5d6a7;
+}

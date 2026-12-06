@@ -7,7 +7,7 @@
     <meta name="turbo-prefetch" content="false">
     <meta name="turbo-cache-control" content="no-cache">
     <title>{% block title %}Administration{% endblock %}</title>
-    {% block importmap %}{% endblock %}
+    {% block importmap %}{{ importmap('admin') }}{% endblock %}
 </head>
 <body>
 {% if app.user %}

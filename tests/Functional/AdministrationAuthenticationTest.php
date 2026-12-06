@@ -95,6 +95,18 @@ class AdministrationAuthenticationTest extends WebTestCase
         self::assertResponseHasAdministrationSecurityHeaders($client);
     }
 
+    public function testLoginPageLoadsTheAdministrationAssetsInsteadOfThePublicOnes(): void
+    {
+        $client = $this->createAdministrationClient();
+        $crawler = $client->request('GET', '/admin/login');
+
+        self::assertResponseIsSuccessful();
+        $this->assertCount(1, $crawler->filter('link[rel="stylesheet"][href^="/assets/styles/admin-"]'));
+        $this->assertCount(1, $crawler->filter('link[rel="modulepreload"][href^="/assets/admin-"]'));
+        $this->assertCount(0, $crawler->filter('link[rel="stylesheet"][href^="/assets/styles/app-"]'));
+        $this->assertStringContainsString("import 'admin';", $crawler->filter('script[type="module"]')->text());
+    }
+
     public function testWrongPasswordIsRefusedWithoutGivingTheCause(): void
     {
         $client = $this->createAdministrationClient();

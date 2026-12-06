@@ -38,6 +38,17 @@ class PublicPagesIsolationTest extends WebTestCase
         $this->assertSame([], $client->getCookieJar()->all());
     }
 
+    public function testMapPageLoadsNoAdministrationAsset(): void
+    {
+        $client = static::createClient();
+        $crawler = $client->request('GET', '/test_map_always_open');
+
+        self::assertResponseIsSuccessful();
+        $this->assertCount(0, $crawler->filter('link[rel="stylesheet"][href^="/assets/styles/admin-"]'));
+        $this->assertCount(0, $crawler->filter('link[rel="modulepreload"][href^="/assets/admin-"]'));
+        $this->assertStringNotContainsString("import 'admin';", $crawler->filter('script[type="module"]')->text());
+    }
+
     public function testLiveComponentRefreshSendsNoCookie(): void
     {
         $client = static::createClient();
