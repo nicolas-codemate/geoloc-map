@@ -8,6 +8,7 @@ use App\Service\MapDefinitionConverter;
 use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\Migrations\Event\MigrationsEventArgs;
 use Doctrine\Migrations\Events;
 use Doctrine\ORM\EntityManagerInterface;
@@ -145,6 +146,24 @@ trait TemporarySqliteDatabaseTrait
         $this->assertInstanceOf(Connection::class, $connection);
 
         return $connection;
+    }
+
+    protected function alterStoredQueryParameters(string $geolocatedObjectName): void
+    {
+        $connection = $this->getDatabaseConnection();
+        $rawQueryParameters = $connection->fetchOne(
+            'SELECT query_parameters FROM geolocated_object_definition WHERE name = ?',
+            [$geolocatedObjectName],
+        );
+        $this->assertIsString($rawQueryParameters);
+
+        $lastByteFlipped = chr(ord($rawQueryParameters[-1]) ^ 0x01);
+        $alteredQueryParameters = substr($rawQueryParameters, 0, -1) . $lastByteFlipped;
+        $connection->executeStatement(
+            'UPDATE geolocated_object_definition SET query_parameters = ? WHERE name = ?',
+            [$alteredQueryParameters, $geolocatedObjectName],
+            [ParameterType::BINARY, ParameterType::STRING],
+        );
     }
 
     protected function countRows(string $tableName): int

@@ -49,9 +49,10 @@ final readonly class MapDefinitionConverter
     }
 
     /**
+     * @param list<GeolocatedObjectDefinition> $geolocatedObjects
      * @return array<string, mixed> map configuration in pivot format (one entry of GEOLOC_OBJECTS)
      */
-    public function toPivot(MapDefinition $mapDefinition): array
+    public function toPivot(MapDefinition $mapDefinition, array $geolocatedObjects): array
     {
         $pivotMapConfiguration = [
             'mapName' => $mapDefinition->getName(),
@@ -71,7 +72,7 @@ final readonly class MapDefinitionConverter
         );
         $pivotMapConfiguration['objects'] = array_map(
             $this->geolocatedObjectToPivot(...),
-            $mapDefinition->getGeolocatedObjects()->getValues(),
+            $geolocatedObjects,
         );
 
         return $pivotMapConfiguration;

@@ -7,7 +7,6 @@ namespace App\Tests\Integration;
 use App\Entity\MapDefinition;
 use App\Repository\MapDefinitionRepository;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
-use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -80,14 +79,7 @@ class QueryParametersEncryptionTest extends KernelTestCase
         $this->createDatabaseSchema(self::bootKernel());
         $this->storeMapWithOneGeolocatedObject(self::QUERY_PARAMETERS_WITH_SECRETS);
 
-        $rawQueryParameters = $this->fetchRawQueryParameters('Van');
-        $lastByteFlipped = chr(ord($rawQueryParameters[-1]) ^ 0x01);
-        $alteredQueryParameters = substr($rawQueryParameters, 0, -1) . $lastByteFlipped;
-        $this->getDatabaseConnection()->executeStatement(
-            'UPDATE geolocated_object_definition SET query_parameters = ? WHERE name = ?',
-            [$alteredQueryParameters, 'Van'],
-            [ParameterType::BINARY, ParameterType::STRING],
-        );
+        $this->alterStoredQueryParameters('Van');
 
         $this->expectException(DecryptionFailedException::class);
 

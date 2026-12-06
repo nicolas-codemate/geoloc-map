@@ -260,7 +260,7 @@ class MapDefinitionConverterTest extends TestCase
     {
         $mapDefinition = $this->converter->toMapDefinition($pivotMapConfiguration, new DateTimeImmutable('2026-12-06 10:00:00'));
 
-        return $this->converter->toPivot($mapDefinition);
+        return $this->converter->toPivot($mapDefinition, $mapDefinition->getGeolocatedObjects()->getValues());
     }
 
     /**
