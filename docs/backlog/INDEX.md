@@ -8,8 +8,11 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 |---|---|---|
 | [Calculer l'empreinte de cache d'un objet à un seul endroit](calculer-l-empreinte-de-cache-d-un-objet-a-un-seul-endroit.md) | technical_debt | #18 |
 | [Corriger la doc des plages horaires : une règle sans `days` est ignorée, pas appliquée à tous les jours](corriger-la-doc-des-plages-horaires-une-regle-sans-days-est.md) | bug | #21 |
+| [Corriger les consignes qui appliquent une variable d'environnement avec `docker compose restart`](corriger-les-consignes-qui-appliquent-une-variable-d-environ.md) | bug | #23 |
+| [En mode worker, le drapeau `Secure` du cookie de session passe d'une requête HTTPS aux requêtes HTTP suivantes](en-mode-worker-le-drapeau-secure-du-cookie-de-session-passe.md) | bug | #23 |
 | [La commande `cache:clear` ne recharge pas la configuration en mode worker FrankenPHP](la-commande-cache-clear-ne-recharge-pas-la-configuration-en.md) | bug | #19 |
 | [La durée de vie du cache des positions ne suit pas une baisse de `refresh_interval`](la-duree-de-vie-du-cache-des-positions-ne-suit-pas-une-baiss.md) | bug | #19 |
+| [Les verrous `flock` du limiteur de connexion et les entrées expirées du pool `cache.rate_limiter` ne sont jamais supprimés](les-verrous-flock-du-limiteur-de-connexion-et-les-entrees-ex.md) | bug | #23 |
 | [Partager la mise en place des tests d'intégration et fonctionnels de `MapLive`](partager-la-mise-en-place-des-tests-d-integration-et-fonctio.md) | technical_debt | #19 |
 | [Retirer ou signaler le marqueur d'un objet dont la source configurée ne répond plus](retirer-ou-signaler-le-marqueur-d-un-objet-dont-la-source-co.md) | product | #19 |
 | [Séparer les deux modes de construction de TimeRange et valider TimeSlot à la construction](separer-les-modes-de-construction-de-timerange.md) | technical_debt | #20 |
