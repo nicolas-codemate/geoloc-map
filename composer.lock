@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "bb99f98d786bbacb040da9ba6b9e2c2b",
+    "content-hash": "6bff16037b01538d493c0e5256efc094",
     "packages": [
         {
             "name": "composer/semver",
@@ -2538,6 +2538,179 @@
             "published-time": "2026-11-28T12:11:56+00:00"
         },
         {
+            "name": "symfony/doctrine-dbal-key-management",
+            "version": "v8.2.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/symfony/doctrine-dbal-key-management.git",
+                "reference": "91d4f6e93c71747d450ee9f4c0daca894628f7bc"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/symfony/doctrine-dbal-key-management/zipball/91d4f6e93c71747d450ee9f4c0daca894628f7bc",
+                "reference": "91d4f6e93c71747d450ee9f4c0daca894628f7bc",
+                "shasum": ""
+            },
+            "require": {
+                "doctrine/dbal": "^4.6",
+                "php": ">=8.4.1",
+                "psr/container": "^1.1|^2.0",
+                "symfony/key-management": "^8.2",
+                "symfony/uid": "^7.4.20|^8.1.8"
+            },
+            "conflict": {
+                "doctrine/doctrine-bundle": "<3.4",
+                "doctrine/orm": "<3.8"
+            },
+            "require-dev": {
+                "symfony/clock": "^7.4|^8.0",
+                "symfony/dependency-injection": "^7.4|^8.0"
+            },
+            "type": "symfony-key-management-bridge",
+            "autoload": {
+                "psr-4": {
+                    "Symfony\\Component\\KeyManagement\\Bridge\\DoctrineDbal\\": ""
+                },
+                "exclude-from-classmap": [
+                    "/Tests/"
+                ]
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Jérôme Tamarelle",
+                    "email": "jerome@tamarelle.net"
+                },
+                {
+                    "name": "Florent Morselli",
+                    "email": "florent.morselli@spomky-labs.com"
+                },
+                {
+                    "name": "Symfony Community",
+                    "homepage": "https://symfony.com/contributors"
+                }
+            ],
+            "description": "Symfony Doctrine DBAL Key Management Bridge",
+            "homepage": "https://symfony.com",
+            "keywords": [
+                "dbal",
+                "doctrine",
+                "encryption",
+                "kms"
+            ],
+            "support": {
+                "source": "https://github.com/symfony/doctrine-dbal-key-management/tree/v8.2.0"
+            },
+            "funding": [
+                {
+                    "url": "https://symfony.com/sponsor",
+                    "type": "custom"
+                },
+                {
+                    "url": "https://github.com/fabpot",
+                    "type": "github"
+                },
+                {
+                    "url": "https://github.com/nicolas-grekas",
+                    "type": "github"
+                },
+                {
+                    "url": "https://tidelift.com/funding/github/packagist/symfony/symfony",
+                    "type": "tidelift"
+                }
+            ],
+            "time": "2026-11-23T13:32:45+00:00",
+            "published-time": "2026-11-28T12:11:22+00:00"
+        },
+        {
+            "name": "symfony/doctrine-orm-key-management",
+            "version": "v8.2.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/symfony/doctrine-orm-key-management.git",
+                "reference": "f87025d34e5721df0239c897878fc872784a0541"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/symfony/doctrine-orm-key-management/zipball/f87025d34e5721df0239c897878fc872784a0541",
+                "reference": "f87025d34e5721df0239c897878fc872784a0541",
+                "shasum": ""
+            },
+            "require": {
+                "doctrine/orm": "^3.8",
+                "php": ">=8.4.1",
+                "psr/cache": "^1.0|^2.0|^3.0",
+                "psr/container": "^1.1|^2.0",
+                "symfony/doctrine-bridge": "^7.4.10|^8.0.10",
+                "symfony/doctrine-dbal-key-management": "^8.2",
+                "symfony/key-management": "^8.2"
+            },
+            "conflict": {
+                "doctrine/doctrine-bundle": "<3.4"
+            },
+            "require-dev": {
+                "symfony/cache": "^7.4|^8.0",
+                "symfony/dependency-injection": "^7.4|^8.0"
+            },
+            "type": "symfony-key-management-bridge",
+            "autoload": {
+                "psr-4": {
+                    "Symfony\\Component\\KeyManagement\\Bridge\\DoctrineOrm\\": ""
+                },
+                "exclude-from-classmap": [
+                    "/Tests/"
+                ]
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Florent Morselli",
+                    "email": "florent.morselli@spomky-labs.com"
+                },
+                {
+                    "name": "Symfony Community",
+                    "homepage": "https://symfony.com/contributors"
+                }
+            ],
+            "description": "Symfony Doctrine ORM Key Management Bridge",
+            "homepage": "https://symfony.com",
+            "keywords": [
+                "doctrine",
+                "encryption",
+                "kms",
+                "orm"
+            ],
+            "support": {
+                "source": "https://github.com/symfony/doctrine-orm-key-management/tree/v8.2.0"
+            },
+            "funding": [
+                {
+                    "url": "https://symfony.com/sponsor",
+                    "type": "custom"
+                },
+                {
+                    "url": "https://github.com/fabpot",
+                    "type": "github"
+                },
+                {
+                    "url": "https://github.com/nicolas-grekas",
+                    "type": "github"
+                },
+                {
+                    "url": "https://tidelift.com/funding/github/packagist/symfony/symfony",
+                    "type": "tidelift"
+                }
+            ],
+            "time": "2026-11-16T12:20:15+00:00",
+            "published-time": "2026-11-28T12:13:07+00:00"
+        },
+        {
             "name": "symfony/dotenv",
             "version": "v8.2.0",
             "source": {
@@ -3641,6 +3814,112 @@
             ],
             "time": "2026-11-28T12:09:59+00:00",
             "published-time": "2026-11-28T12:13:18+00:00"
+        },
+        {
+            "name": "symfony/key-management",
+            "version": "v8.2.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/symfony/key-management.git",
+                "reference": "065791717889494c310df936f1397d0a8cdf94d5"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/symfony/key-management/zipball/065791717889494c310df936f1397d0a8cdf94d5",
+                "reference": "065791717889494c310df936f1397d0a8cdf94d5",
+                "shasum": ""
+            },
+            "require": {
+                "php": ">=8.4.1",
+                "symfony/polyfill-intl-idn": "^1.18",
+                "symfony/polyfill-mbstring": "^1.0"
+            },
+            "conflict": {
+                "symfony/config": "<8.2",
+                "symfony/console": "<8.2",
+                "symfony/dependency-injection": "<8.2",
+                "symfony/serializer": "<7.4",
+                "symfony/service-contracts": "<2.5",
+                "symfony/web-profiler-bundle": "<8.2"
+            },
+            "require-dev": {
+                "doctrine/dbal": "^4.6",
+                "doctrine/doctrine-bundle": "^3.4",
+                "doctrine/orm": "^3.8",
+                "psr/container": "^1.1|^2.0",
+                "psr/log": "^1|^2|^3",
+                "symfony/clock": "^7.4|^8.0",
+                "symfony/config": "^8.2",
+                "symfony/console": "^8.2",
+                "symfony/dependency-injection": "^8.2",
+                "symfony/doctrine-bridge": "^8.0.10",
+                "symfony/filesystem": "^7.4|^8.0",
+                "symfony/http-kernel": "^7.4|^8.0",
+                "symfony/process": "^7.4|^8.0",
+                "symfony/serializer": "^7.4|^8.0",
+                "symfony/service-contracts": "^2.5|^3.0",
+                "symfony/uid": "^7.4|^8.0",
+                "symfony/var-dumper": "^7.4|^8.0"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "Symfony\\Component\\KeyManagement\\": ""
+                },
+                "exclude-from-classmap": [
+                    "/Tests/"
+                ]
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Jérôme Tamarelle",
+                    "email": "jerome@tamarelle.net"
+                },
+                {
+                    "name": "Florent Morselli",
+                    "email": "florent.morselli@spomky-labs.com"
+                },
+                {
+                    "name": "Symfony Community",
+                    "homepage": "https://symfony.com/contributors"
+                }
+            ],
+            "description": "Abstracts Key Management Systems (AWS KMS, Azure Key Vault, Google Cloud KMS, HashiCorp Vault Transit, Scaleway Key Manager, KMIP, ...) behind a single interface",
+            "homepage": "https://symfony.com",
+            "keywords": [
+                "encryption",
+                "key management",
+                "kms",
+                "secrets",
+                "vault"
+            ],
+            "support": {
+                "source": "https://github.com/symfony/key-management/tree/v8.2.0"
+            },
+            "funding": [
+                {
+                    "url": "https://symfony.com/sponsor",
+                    "type": "custom"
+                },
+                {
+                    "url": "https://github.com/fabpot",
+                    "type": "github"
+                },
+                {
+                    "url": "https://github.com/nicolas-grekas",
+                    "type": "github"
+                },
+                {
+                    "url": "https://tidelift.com/funding/github/packagist/symfony/symfony",
+                    "type": "tidelift"
+                }
+            ],
+            "time": "2026-11-26T07:35:06+00:00",
+            "published-time": "2026-11-28T12:11:11+00:00"
         },
         {
             "name": "symfony/mime",
@@ -5623,6 +5902,91 @@
             ],
             "time": "2026-11-16T12:56:42+00:00",
             "published-time": "2026-11-28T12:11:50+00:00"
+        },
+        {
+            "name": "symfony/uid",
+            "version": "v8.2.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/symfony/uid.git",
+                "reference": "99e23541e3c9f3ef266be02ff7556671bbdd4544"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/symfony/uid/zipball/99e23541e3c9f3ef266be02ff7556671bbdd4544",
+                "reference": "99e23541e3c9f3ef266be02ff7556671bbdd4544",
+                "shasum": ""
+            },
+            "require": {
+                "php": ">=8.4.1"
+            },
+            "conflict": {
+                "symfony/console": "<8.2",
+                "symfony/dependency-injection": "<8.1"
+            },
+            "require-dev": {
+                "symfony/config": "^7.4|^8.0",
+                "symfony/console": "^8.2",
+                "symfony/dependency-injection": "^8.1",
+                "symfony/http-kernel": "^7.4|^8.0"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "Symfony\\Component\\Uid\\": ""
+                },
+                "exclude-from-classmap": [
+                    "/Tests/"
+                ]
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Grégoire Pineau",
+                    "email": "lyrixx@lyrixx.info"
+                },
+                {
+                    "name": "Nicolas Grekas",
+                    "email": "p@tchwork.com"
+                },
+                {
+                    "name": "Symfony Community",
+                    "homepage": "https://symfony.com/contributors"
+                }
+            ],
+            "description": "Provides an object-oriented API to generate and represent UIDs",
+            "homepage": "https://symfony.com",
+            "keywords": [
+                "UID",
+                "ulid",
+                "uuid"
+            ],
+            "support": {
+                "source": "https://github.com/symfony/uid/tree/v8.2.0"
+            },
+            "funding": [
+                {
+                    "url": "https://symfony.com/sponsor",
+                    "type": "custom"
+                },
+                {
+                    "url": "https://github.com/fabpot",
+                    "type": "github"
+                },
+                {
+                    "url": "https://github.com/nicolas-grekas",
+                    "type": "github"
+                },
+                {
+                    "url": "https://tidelift.com/funding/github/packagist/symfony/symfony",
+                    "type": "tidelift"
+                }
+            ],
+            "time": "2026-10-22T16:53:57+00:00",
+            "published-time": "2026-11-28T12:13:01+00:00"
         },
         {
             "name": "symfony/ux-leaflet-map",
@@ -9198,7 +9562,9 @@
     "platform": {
         "php": ">=8.4.1",
         "ext-ctype": "*",
-        "ext-iconv": "*"
+        "ext-iconv": "*",
+        "ext-openssl": "*",
+        "ext-sodium": "*"
     },
     "platform-dev": {},
     "plugin-api-version": "2.11.0"

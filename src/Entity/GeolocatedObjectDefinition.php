@@ -6,6 +6,7 @@ namespace App\Entity;
 
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
+use Symfony\Component\KeyManagement\Bridge\DoctrineOrm\Attribute\Encrypted;
 
 #[ORM\Entity]
 #[ORM\Table(name: 'geolocated_object_definition')]
@@ -32,6 +33,7 @@ class GeolocatedObjectDefinition
 
     /** @var array<mixed>|null */
     #[ORM\Column(type: Types::JSON, nullable: true)]
+    #[Encrypted(key: 'geoloc_master')]
     private ?array $queryParameters;
 
     #[ORM\Column(length: 255, nullable: true)]

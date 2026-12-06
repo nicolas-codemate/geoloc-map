@@ -4,21 +4,29 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Repository\MapDefinitionRepository;
 use App\Service\DatabaseMapConfigurationSource;
 use App\Service\FrenchHolidayCalculator;
+use App\Service\GeolocatedObjectDefinitionLoader;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
 use App\Service\MapConfigurationSourceInterface;
+use App\Service\MapDefinitionConverter;
 use App\Service\PivotMapConfigurationValidator;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 class DatabaseMapConfigurationSourceTest extends KernelTestCase
 {
     use TemporarySqliteDatabaseTrait;
+
+    private const string FLEET_MAP_NAME = 'delivery_fleet';
+
+    private const string SECRET_API_KEY = 'secret-api-key-4f9c2b';
 
     private DatabaseMapConfigurationSource $databaseSource;
 
@@ -83,6 +91,49 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
         $this->assertSame([], $this->databaseSource->findAll());
     }
 
+    public function testFindByMapNameSkipsAnObjectThatCannotBeDecryptedAndLogsAnError(): void
+    {
+        $this->storeFleetMaps();
+        $this->alterStoredQueryParameters('Truck');
+        $bufferingLogger = new BufferingLogger();
+
+        $mapConfiguration = $this->createDatabaseSourceLoggingTo($bufferingLogger)->findByMapName(self::FLEET_MAP_NAME);
+
+        $this->assertNotNull($mapConfiguration);
+        $this->assertSame([$this->buildFleetObject('Van'), $this->buildFleetObject('Bike')], $mapConfiguration['objects']);
+        $this->assertOneDecryptionErrorNamesTheTruckWithoutAnySecret($bufferingLogger->cleanLogs());
+    }
+
+    public function testFindByMapNameSkipsAnObjectWhoseParametersWereLeftInClear(): void
+    {
+        $this->storeFleetMaps();
+        $this->getDatabaseConnection()->executeStatement(
+            'UPDATE geolocated_object_definition SET query_parameters = ? WHERE name = ?',
+            [json_encode(['api_key' => self::SECRET_API_KEY], JSON_THROW_ON_ERROR), 'Truck'],
+        );
+        $bufferingLogger = new BufferingLogger();
+
+        $mapConfiguration = $this->createDatabaseSourceLoggingTo($bufferingLogger)->findByMapName(self::FLEET_MAP_NAME);
+
+        $this->assertNotNull($mapConfiguration);
+        $this->assertSame([$this->buildFleetObject('Van'), $this->buildFleetObject('Bike')], $mapConfiguration['objects']);
+        $this->assertOneDecryptionErrorNamesTheTruckWithoutAnySecret($bufferingLogger->cleanLogs());
+    }
+
+    public function testFindAllSkipsAnObjectThatCannotBeDecryptedAndLogsAnError(): void
+    {
+        $this->storeFleetMaps();
+        $this->alterStoredQueryParameters('Truck');
+        $bufferingLogger = new BufferingLogger();
+
+        $mapConfigurations = $this->createDatabaseSourceLoggingTo($bufferingLogger)->findAll();
+
+        $this->assertSame([self::FLEET_MAP_NAME, 'parked_map'], $this->extractMapNames($mapConfigurations));
+        $this->assertSame([$this->buildFleetObject('Van'), $this->buildFleetObject('Bike')], $mapConfigurations[0]['objects']);
+        $this->assertSame([$this->buildFleetObject('Scooter')], $mapConfigurations[1]['objects']);
+        $this->assertOneDecryptionErrorNamesTheTruckWithoutAnySecret($bufferingLogger->cleanLogs());
+    }
+
     /**
      * @return iterable<string, array{string}>
      */
@@ -119,6 +170,68 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
         $this->storeMapConfigurations($exportedMapConfigurations);
 
         $this->assertSame($exportedMapConfigurations, $this->databaseSource->findAll());
+    }
+
+    private function storeFleetMaps(): void
+    {
+        $this->storeMapConfigurations([
+            [
+                'mapName' => self::FLEET_MAP_NAME,
+                'objects' => [$this->buildFleetObject('Van'), $this->buildFleetObject('Truck'), $this->buildFleetObject('Bike')],
+            ],
+            [
+                'mapName' => 'parked_map',
+                'objects' => [$this->buildFleetObject('Scooter')],
+            ],
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildFleetObject(string $geolocatedObjectName): array
+    {
+        return [
+            'name' => $geolocatedObjectName,
+            'url' => 'https://api.example.com/' . strtolower($geolocatedObjectName),
+            'query_params' => ['api_key' => self::SECRET_API_KEY],
+            'enable_sandbox' => false,
+        ];
+    }
+
+    private function createDatabaseSourceLoggingTo(BufferingLogger $bufferingLogger): DatabaseMapConfigurationSource
+    {
+        $container = static::getContainer();
+
+        return new DatabaseMapConfigurationSource(
+            $container->get(MapDefinitionRepository::class),
+            $container->get(MapDefinitionConverter::class),
+            $container->get(GeolocatedObjectDefinitionLoader::class),
+            $bufferingLogger,
+        );
+    }
+
+    /**
+     * @param array<mixed> $logs BufferingLogger entries: level, message, context
+     */
+    private function assertOneDecryptionErrorNamesTheTruckWithoutAnySecret(array $logs): void
+    {
+        $errorLogs = array_values(array_filter($logs, static fn(array $log): bool => 'error' === $log[0]));
+        $this->assertCount(1, $errorLogs);
+        $this->assertStringStartsWith(
+            sprintf('Geolocated object "Truck" (position 1) of map "%s" cannot be decrypted and is skipped: ', self::FLEET_MAP_NAME),
+            $errorLogs[0][1],
+        );
+        $this->assertStringEndsWith(' Check GEOLOC_ENCRYPTION_KEY.', $errorLogs[0][1]);
+
+        $encryptionKey = $_SERVER['GEOLOC_ENCRYPTION_KEY'];
+        $this->assertIsString($encryptionKey);
+        $this->assertNotSame('', $encryptionKey);
+        foreach ($logs as [, $logMessage, $logContext]) {
+            $loggedText = $logMessage . json_encode($logContext, JSON_THROW_ON_ERROR);
+            $this->assertStringNotContainsString(self::SECRET_API_KEY, $loggedText);
+            $this->assertStringNotContainsString($encryptionKey, $loggedText);
+        }
     }
 
     private function deleteEveryMap(): void

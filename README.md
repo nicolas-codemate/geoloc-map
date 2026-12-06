@@ -143,8 +143,15 @@ docker run -d \
   -e SERVER_NAME="your-domain.example.com" \
   -e APP_SECRET="$(openssl rand -hex 32)" \
   -e GEOLOC_CONFIG_SOURCE=database \
+  -e GEOLOC_ENCRYPTION_KEY="your-generated-key" \
   -e GEOLOC_OBJECTS="/app/geoloc.json" \
   nicolascodemate/geoloc-map:latest
+```
+
+The base stores the query parameters of the objects encrypted with `GEOLOC_ENCRYPTION_KEY`. Generate the key once, keep a copy outside the server, and do not change it afterwards:
+
+```bash
+docker run --rm --entrypoint php nicolascodemate/geoloc-map:latest bin/console app:encryption-key:generate
 ```
 
 At the first start, the maps of `GEOLOC_OBJECTS` are imported into the base. At the next starts, the base already holds maps, so `GEOLOC_OBJECTS` is ignored. Keep the `-v geoloc_data:/app/var/data` volume: without it, the base is stored in the anonymous volume of `/app/var`, it is lost when the container is replaced, and the import runs again from `GEOLOC_OBJECTS`. See [Configuration source](docs/configuration.md#configuration-source).
@@ -158,6 +165,7 @@ At the first start, the maps of `GEOLOC_OBJECTS` are imported into the base. At 
 - `CADDY_SERVER_EXTRA_DIRECTIVES`: For custom SSL certificates
 - `GEOLOC_CONFIG_SOURCE`: `json` (default) reads `GEOLOC_OBJECTS` at each start; `database` imports `GEOLOC_OBJECTS` once into a SQLite base and then reads the maps from the base. Any other value stops the container at startup.
 - `GEOLOC_DATA_DIR`: Directory of the SQLite base, `var/data` by default (`/app/var/data` in the image). Keep it under `/app/var` and mount the volume on it.
+- `GEOLOC_ENCRYPTION_KEY`: Required with `GEOLOC_CONFIG_SOURCE=database`, ignored in `json` mode. Key that encrypts the query parameters stored in the base; a missing or malformed key stops the container at startup. See [Encryption key](docs/configuration.md#encryption-key).
 
 **Configuration Examples:**
 - `geoloc.example.json`: Template file with examples

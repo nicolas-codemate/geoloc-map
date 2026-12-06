@@ -100,6 +100,8 @@ GEOLOC_OBJECTS=/app/geoloc.json
 
 # Optional: import GEOLOC_OBJECTS once into a SQLite base and read the maps from it
 # GEOLOC_CONFIG_SOURCE=database
+# Required with GEOLOC_CONFIG_SOURCE=database: key that encrypts the query parameters stored in the base
+# GEOLOC_ENCRYPTION_KEY=
 ```
 
 With `GEOLOC_CONFIG_SOURCE=database`, see [Configuration stored in the database](#configuration-stored-in-the-database).
@@ -229,6 +231,14 @@ With `GEOLOC_CONFIG_SOURCE=database`, the first start imports `GEOLOC_OBJECTS` i
 - `docker compose ... down -v` deletes the volume and the base. At the next start, the import runs again from `GEOLOC_OBJECTS`, and every change made in the base is lost.
 - Keep `GEOLOC_DATA_DIR` unset: its default, `/app/var/data`, is where the volume is mounted.
 
+The base stores the query parameters of the objects encrypted, so this mode needs `GEOLOC_ENCRYPTION_KEY` in `.env.prod.local`. Without a valid key, the container does not start. Generate the key before the first start:
+
+```bash
+docker compose -f compose.yaml -f compose.prod.yaml run --rm --no-deps --entrypoint php php bin/console app:encryption-key:generate
+```
+
+The [Configuration Guide](configuration.md#encryption-key) explains how to keep the key, what happens with a wrong key, and how to check the encrypted values.
+
 ### Environment Variables
 
 If you need to change environment variables in `.env.prod.local`:
@@ -319,6 +329,8 @@ docker compose -f compose.yaml -f compose.prod.yaml exec php \
 
 `VACUUM INTO` fails when the target file already exists, so delete the copy after each backup.
 
+The copy of the base holds the query parameters encrypted with `GEOLOC_ENCRYPTION_KEY`. The configuration archive above holds `.env.prod.local`, so it holds the key too. Store the copies of the base in another place than the configuration archive: a copy of the base stored next to its key is not protected. Keep the key itself outside the server as well (see [Encryption key](configuration.md#encryption-key)).
+
 ### Restore
 
 ```bash
@@ -342,6 +354,12 @@ docker run --rm \
   alpine sh -c 'rm -f /target/geoloc-map.sqlite-wal /target/geoloc-map.sqlite-shm \
     && cp /backup/geoloc-map-YYYYMMDD.sqlite /target/geoloc-map.sqlite'
 docker compose -f compose.yaml -f compose.prod.yaml up -d
+```
+
+The restored base needs the key it was encrypted with. A base that comes from another instance needs the `GEOLOC_ENCRYPTION_KEY` of that instance. After the restore, check that every value is readable:
+
+```bash
+docker compose -f compose.yaml -f compose.prod.yaml exec php bin/console app:encryption:verify
 ```
 
 ---
@@ -469,7 +487,9 @@ sudo systemctl stop apache2  # or nginx, etc.
 - [ ] External volumes created (`caddy_data`, `caddy_config`)
 - [ ] `.env.prod.local` created with `SERVER_NAME` and `APP_SECRET`
 - [ ] `geoloc.json` configured with your maps
-- [ ] With `GEOLOC_CONFIG_SOURCE=database`: the import line in the logs says `Initial import done`, and a backup of the SQLite base is planned
+- [ ] With `GEOLOC_CONFIG_SOURCE=database`: `GEOLOC_ENCRYPTION_KEY` generated, set in `.env.prod.local`, and a copy kept outside the server
+- [ ] With `GEOLOC_CONFIG_SOURCE=database`: the import line in the logs says `Initial import done`, and a backup of the SQLite base is planned, stored apart from the key
+- [ ] With `GEOLOC_CONFIG_SOURCE=database`: `app:encryption:verify` says `Every value is readable`
 - [ ] Sensitive files have restricted permissions (600)
 - [ ] Image pulled from DockerHub
 - [ ] Containers started successfully

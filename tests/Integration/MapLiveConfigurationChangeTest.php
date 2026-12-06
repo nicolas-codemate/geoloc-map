@@ -10,6 +10,8 @@ use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
 use App\Tests\Support\MutableMapConfigurationSource;
 use App\Twig\Components\MapLive;
+use Closure;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\ErrorHandler\BufferingLogger;
@@ -28,6 +30,7 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
     private const SECOND_SOURCE_URL = 'https://b.test/position';
     private const SECOND_SOURCE_LATITUDE = 45.7;
     private const LATITUDE_TOLERANCE = 0.0001;
+    private const SECRET_API_KEY = 'secret-api-key-4f9c2b';
 
     private CacheItemPoolInterface $geolocatedObjectsPool;
     private MutableMapConfigurationSource $mutableSource;
@@ -120,23 +123,112 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
         $this->assertEqualsWithDelta(self::SECOND_SOURCE_LATITUDE, $markers[0]['position']['lat'], self::LATITUDE_TOLERANCE);
     }
 
+    public function testRejectedApiKeyLogsTheStatusCodeWithoutTheKeyEchoedInTheErrorBody(): void
+    {
+        $answerUnauthorizedEchoingTheKey = static fn(string $requestedUrl): MockResponse => new MockResponse(
+            json_encode(['detail' => sprintf('Invalid API key %s', self::SECRET_API_KEY)], JSON_THROW_ON_ERROR),
+            [
+                'http_code' => 401,
+                'response_headers' => ['content-type' => 'application/problem+json'],
+            ],
+        );
+
+        $this->openPageOn(
+            [$this->buildObjectConfiguration(self::FIRST_OBJECT_NAME, self::FIRST_SOURCE_URL, ['api_key' => self::SECRET_API_KEY])],
+            sourceResponder: $answerUnauthorizedEchoingTheKey,
+        );
+
+        $logs = $this->logger->cleanLogs();
+        $criticalLogs = $this->findCriticalLogs($logs);
+        $this->assertCount(1, $criticalLogs);
+        [, $criticalMessage, $criticalContext] = $criticalLogs[0];
+        $this->assertStringContainsString(self::FIRST_OBJECT_NAME, $criticalMessage);
+        $this->assertStringContainsString('HTTP status 401', $criticalMessage);
+        $this->assertSame(self::FIRST_SOURCE_URL, $criticalContext['url']);
+        $this->assertArrayNotHasKey('reason', $criticalContext);
+        $this->assertLogsNeverContainTheSecretApiKey($logs);
+    }
+
+    public function testTransportErrorLogsItsReasonWithoutTheQueryString(): void
+    {
+        $configuredUrlWithQueryString = self::FIRST_SOURCE_URL . '?format=json';
+        $failToResolveHost = static fn(string $requestedUrl): MockResponse => new MockResponse(
+            '',
+            ['error' => sprintf('Could not resolve host for "%s".', $requestedUrl)],
+        );
+
+        $this->openPageOn(
+            [$this->buildObjectConfiguration(self::FIRST_OBJECT_NAME, $configuredUrlWithQueryString, ['api_key' => self::SECRET_API_KEY])],
+            sourceResponder: $failToResolveHost,
+        );
+
+        $this->assertStringContainsString(self::SECRET_API_KEY, $this->requestedUrls[0]);
+        $logs = $this->logger->cleanLogs();
+        $criticalLogs = $this->findCriticalLogs($logs);
+        $this->assertCount(1, $criticalLogs);
+        [, $criticalMessage, $criticalContext] = $criticalLogs[0];
+        $this->assertStringContainsString(self::FIRST_OBJECT_NAME, $criticalMessage);
+        $this->assertStringContainsString('TransportException', $criticalMessage);
+        $this->assertSame(self::FIRST_SOURCE_URL . '?[redacted]', $criticalContext['url']);
+        $this->assertSame(sprintf('Could not resolve host for "%s?[redacted]".', self::FIRST_SOURCE_URL), $criticalContext['reason']);
+        $this->assertLogsNeverContainTheSecretApiKey($logs);
+    }
+
+    /**
+     * @param array<string, string> $queryParameters
+     */
+    #[DataProvider('urlWithCharacterStoppingTheRedactionProvider')]
+    public function testTransportErrorLogsNoSecretAfterASpaceOrAQuoteOfTheUrl(string $configuredUrl, array $queryParameters): void
+    {
+        $failToResolveHost = static fn(string $requestedUrl): MockResponse => new MockResponse(
+            '',
+            ['error' => sprintf('Could not resolve host for "%s".', $requestedUrl)],
+        );
+
+        $this->openPageOn(
+            [$this->buildObjectConfiguration(self::FIRST_OBJECT_NAME, $configuredUrl, $queryParameters)],
+            sourceResponder: $failToResolveHost,
+        );
+
+        $this->assertStringContainsString(self::SECRET_API_KEY, $this->requestedUrls[0]);
+        $logs = $this->logger->cleanLogs();
+        $criticalLogs = $this->findCriticalLogs($logs);
+        $this->assertCount(1, $criticalLogs);
+        [, , $criticalContext] = $criticalLogs[0];
+        $this->assertSame(self::FIRST_SOURCE_URL . '?[redacted]', $criticalContext['url']);
+        $this->assertSame(sprintf('Could not resolve host for "%s?[redacted]".', self::FIRST_SOURCE_URL), $criticalContext['reason']);
+        $this->assertLogsNeverContainTheSecretApiKey($logs);
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, string>}>
+     */
+    public static function urlWithCharacterStoppingTheRedactionProvider(): iterable
+    {
+        yield 'space before the key in the configured url' => [self::FIRST_SOURCE_URL . '?label=My Van&api_key=' . self::SECRET_API_KEY, []];
+        yield 'double quote before the key in the configured url' => [self::FIRST_SOURCE_URL . '?label="van"&api_key=' . self::SECRET_API_KEY, []];
+        yield 'single quote before the key in the configured url' => [self::FIRST_SOURCE_URL . "?label=O'Brien&api_key=" . self::SECRET_API_KEY, []];
+        yield 'single quote in the configured url, key in the query parameters' => [self::FIRST_SOURCE_URL . "?label=O'Brien", ['api_key' => self::SECRET_API_KEY]];
+    }
+
     /**
      * @param list<array<string, mixed>> $objectConfigurations
+     * @param (Closure(string): MockResponse)|null $sourceResponder
      */
-    private function openPageOn(array $objectConfigurations, string $customMessage = self::INITIAL_CUSTOM_MESSAGE): void
-    {
+    private function openPageOn(
+        array $objectConfigurations,
+        string $customMessage = self::INITIAL_CUSTOM_MESSAGE,
+        ?Closure $sourceResponder = null,
+    ): void {
         $this->mutableSource->replaceMapConfigurations([
             $this->buildMapConfiguration($customMessage, $objectConfigurations),
         ]);
 
-        $recordingHttpClient = new MockHttpClient(function (string $method, string $url): MockResponse {
+        $sourceResponder ??= $this->answerWithPosition(...);
+        $recordingHttpClient = new MockHttpClient(function (string $method, string $url) use ($sourceResponder): MockResponse {
             $this->requestedUrls[] = $url;
 
-            $position = self::SECOND_SOURCE_URL === $url
-                ? ['lat' => self::SECOND_SOURCE_LATITUDE, 'lng' => 4.8]
-                : ['lat' => self::FIRST_SOURCE_LATITUDE, 'lng' => 2.1];
-
-            return new MockResponse(json_encode($position, JSON_THROW_ON_ERROR));
+            return $sourceResponder($url);
         });
 
         $mapConfigBuilder = new MapConfigBuilder(
@@ -149,6 +241,15 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
         $this->mapLive = new MapLive($mapConfigBuilder, $this->logger, $this->geolocatedObjectsPool);
         $this->mapLive->mapName = self::MAP_NAME;
         $this->mapLive->getMap();
+    }
+
+    private function answerWithPosition(string $requestedUrl): MockResponse
+    {
+        $position = self::SECOND_SOURCE_URL === $requestedUrl
+            ? ['lat' => self::SECOND_SOURCE_LATITUDE, 'lng' => 4.8]
+            : ['lat' => self::FIRST_SOURCE_LATITUDE, 'lng' => 2.1];
+
+        return new MockResponse(json_encode($position, JSON_THROW_ON_ERROR));
     }
 
     /**
@@ -171,13 +272,16 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
     }
 
     /**
+     * @param array<string, string> $queryParameters
+     *
      * @return array<string, mixed>
      */
-    private function buildObjectConfiguration(string $name, string $url): array
+    private function buildObjectConfiguration(string $name, string $url, array $queryParameters = []): array
     {
         return [
             'name' => $name,
             'url' => $url,
+            'query_params' => $queryParameters,
             'latitude_json_path' => 'lat',
             'longitude_json_path' => 'lng',
         ];
@@ -200,5 +304,32 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
             $this->logger->cleanLogs(),
             fn(array $log): bool => 'info' === $log[0] && str_contains($log[1], self::MAP_NAME),
         ));
+    }
+
+    /**
+     * @param array<array{0: string, 1: string, 2: array<string, mixed>}> $logs
+     *
+     * @return list<array{0: string, 1: string, 2: array<string, mixed>}>
+     */
+    private function findCriticalLogs(array $logs): array
+    {
+        return array_values(array_filter(
+            $logs,
+            static fn(array $log): bool => 'critical' === $log[0],
+        ));
+    }
+
+    /**
+     * @param array<array{0: string, 1: string, 2: array<string, mixed>}> $logs
+     */
+    private function assertLogsNeverContainTheSecretApiKey(array $logs): void
+    {
+        foreach ($logs as [, , $context]) {
+            foreach ($context as $contextValue) {
+                $this->assertIsNotObject($contextValue, 'An object in the log context can carry the API key out of sight of json_encode.');
+            }
+        }
+
+        $this->assertStringNotContainsString(self::SECRET_API_KEY, json_encode($logs, JSON_THROW_ON_ERROR));
     }
 }

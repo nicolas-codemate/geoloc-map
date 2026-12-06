@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
+use App\Entity\GeolocatedObjectDefinition;
 use App\Entity\MapDefinition;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\QueryBuilder;
@@ -46,6 +47,57 @@ class MapDefinitionRepository extends ServiceEntityRepository
         return $mapDefinitions;
     }
 
+    public function findOneWithTimeRulesByName(string $mapName): ?MapDefinition
+    {
+        /** @var MapDefinition|null $mapDefinition */
+        $mapDefinition = $this->createQueryBuilderWithTimeRules()
+            ->where('mapDefinition.name = :mapName')
+            ->setParameter('mapName', $mapName)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        return $mapDefinition;
+    }
+
+    /**
+     * @return list<MapDefinition>
+     */
+    public function findAllWithTimeRules(): array
+    {
+        /** @var list<MapDefinition> $mapDefinitions */
+        $mapDefinitions = $this->createQueryBuilderWithTimeRules()
+            ->orderBy('mapDefinition.id', SortDirection::Ascending)
+            ->getQuery()
+            ->getResult();
+
+        return $mapDefinitions;
+    }
+
+    /**
+     * Never selects the query parameters, so it reads even when they cannot be decrypted.
+     *
+     * @return list<array{id: int, position: int, name: string}>
+     */
+    public function findGeolocatedObjectSummariesOfMap(MapDefinition $mapDefinition): array
+    {
+        /** @var list<array{id: int, position: int, name: string}> $geolocatedObjectSummaries */
+        $geolocatedObjectSummaries = $this->getEntityManager()->createQueryBuilder()
+            ->select('geolocatedObject.id', 'geolocatedObject.position', 'geolocatedObject.name')
+            ->from(GeolocatedObjectDefinition::class, 'geolocatedObject')
+            ->where('geolocatedObject.mapDefinition = :mapDefinition')
+            ->setParameter('mapDefinition', $mapDefinition)
+            ->orderBy('geolocatedObject.position', SortDirection::Ascending)
+            ->getQuery()
+            ->getArrayResult();
+
+        return $geolocatedObjectSummaries;
+    }
+
+    public function findGeolocatedObject(int $geolocatedObjectId): ?GeolocatedObjectDefinition
+    {
+        return $this->getEntityManager()->find(GeolocatedObjectDefinition::class, $geolocatedObjectId);
+    }
+
     public function hasAnyMapDefinition(): bool
     {
         $firstMapDefinitionId = $this->createQueryBuilder('mapDefinition')
@@ -63,5 +115,12 @@ class MapDefinitionRepository extends ServiceEntityRepository
             ->addSelect('timeRule', 'geolocatedObject')
             ->leftJoin('mapDefinition.timeRules', 'timeRule')
             ->leftJoin('mapDefinition.geolocatedObjects', 'geolocatedObject');
+    }
+
+    private function createQueryBuilderWithTimeRules(): QueryBuilder
+    {
+        return $this->createQueryBuilder('mapDefinition')
+            ->addSelect('timeRule')
+            ->leftJoin('mapDefinition.timeRules', 'timeRule');
     }
 }

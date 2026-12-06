@@ -1,0 +1,145 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Command;
+
+use App\Entity\MapDefinition;
+use App\Enum\ConfigurationSource;
+use App\Exception\InvalidEncryptionKeyException;
+use App\Exception\UnreadableEncryptedFileException;
+use App\Repository\MapDefinitionRepository;
+use App\Service\FileEncrypter;
+use App\Service\GeolocatedObjectDefinitionLoader;
+use App\Service\GeolocEncryptionKeyChecker;
+use Closure;
+use Symfony\Component\Console\Attribute\Argument;
+use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Style\SymfonyStyle;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
+
+/**
+ * Run it before and after every upgrade of the KeyManagement packages: the component gives no compatibility promise
+ * on the stored format.
+ */
+#[AsCommand(name: 'app:encryption:verify', description: 'Decrypts every stored value and the given encrypted files, and lists the unreadable ones')]
+final readonly class VerifyEncryptedDataCommand
+{
+    /**
+     * @param Closure(): GeolocEncryptionKeyChecker       $geolocEncryptionKeyCheckerProvider
+     * @param Closure(): MapDefinitionRepository          $mapDefinitionRepositoryProvider
+     * @param Closure(): GeolocatedObjectDefinitionLoader $geolocatedObjectDefinitionLoaderProvider
+     * @param Closure(): FileEncrypter                    $fileEncrypterProvider
+     */
+    public function __construct(
+        #[Autowire(env: 'GEOLOC_CONFIG_SOURCE')]
+        private string $configuredSourceValue,
+        #[AutowireServiceClosure(GeolocEncryptionKeyChecker::class)]
+        private Closure $geolocEncryptionKeyCheckerProvider,
+        #[AutowireServiceClosure(MapDefinitionRepository::class)]
+        private Closure $mapDefinitionRepositoryProvider,
+        #[AutowireServiceClosure(GeolocatedObjectDefinitionLoader::class)]
+        private Closure $geolocatedObjectDefinitionLoaderProvider,
+        #[AutowireServiceClosure(FileEncrypter::class)]
+        private Closure $fileEncrypterProvider,
+    ) {
+    }
+
+    /**
+     * @param list<string> $encryptedFilePaths
+     */
+    public function __invoke(
+        SymfonyStyle $io,
+        #[Argument(description: 'Paths of encrypted files to check, such as backups')]
+        array $encryptedFilePaths = [],
+    ): int {
+        $configurationSource = ConfigurationSource::fromEnvironmentValue($this->configuredSourceValue);
+
+        $encryptionKeyIsNeeded = match ($configurationSource) {
+            ConfigurationSource::Json => [] !== $encryptedFilePaths,
+            ConfigurationSource::Database => true,
+        };
+
+        if ($encryptionKeyIsNeeded) {
+            try {
+                ($this->geolocEncryptionKeyCheckerProvider)()->assertKeyIsValid();
+            } catch (InvalidEncryptionKeyException $invalidEncryptionKeyException) {
+                $io->error($invalidEncryptionKeyException->getMessage());
+
+                return Command::FAILURE;
+            }
+        }
+
+        $mapDefinitions = match ($configurationSource) {
+            ConfigurationSource::Json => $this->noteThatJsonModeStoresNoValue($io),
+            ConfigurationSource::Database => ($this->mapDefinitionRepositoryProvider)()->findAllWithTimeRules(),
+        };
+
+        $unreadableValueLines = [];
+        $checkedGeolocatedObjectCount = 0;
+
+        foreach ($mapDefinitions as $mapDefinition) {
+            $geolocatedObjectsLoadResult = ($this->geolocatedObjectDefinitionLoaderProvider)()->loadGeolocatedObjectsOfMap($mapDefinition);
+
+            $checkedGeolocatedObjectCount += count($geolocatedObjectsLoadResult->readableGeolocatedObjects);
+            $checkedGeolocatedObjectCount += count($geolocatedObjectsLoadResult->unreadableGeolocatedObjects);
+
+            foreach ($geolocatedObjectsLoadResult->unreadableGeolocatedObjects as $unreadableGeolocatedObject) {
+                $unreadableValueLines[] = sprintf(
+                    'Map "%s": object "%s" (position %d) cannot be decrypted: %s',
+                    $mapDefinition->getName(),
+                    $unreadableGeolocatedObject->name,
+                    $unreadableGeolocatedObject->position,
+                    $unreadableGeolocatedObject->failureReason,
+                );
+            }
+        }
+
+        foreach ($encryptedFilePaths as $encryptedFilePath) {
+            $unreadableFileLine = $this->checkEncryptedFile($encryptedFilePath);
+            if (null !== $unreadableFileLine) {
+                $unreadableValueLines[] = $unreadableFileLine;
+            }
+        }
+
+        $checkedSummary = sprintf(
+            'Checked %d stored geolocated object(s) and %d file(s).',
+            $checkedGeolocatedObjectCount,
+            count($encryptedFilePaths),
+        );
+
+        if ([] === $unreadableValueLines) {
+            $io->success($checkedSummary . ' Every value is readable.');
+
+            return Command::SUCCESS;
+        }
+
+        $io->listing($unreadableValueLines);
+        $io->error(sprintf('%s %d cannot be read. Check GEOLOC_ENCRYPTION_KEY.', $checkedSummary, count($unreadableValueLines)));
+
+        return Command::FAILURE;
+    }
+
+    /**
+     * @return list<MapDefinition>
+     */
+    private function noteThatJsonModeStoresNoValue(SymfonyStyle $io): array
+    {
+        $io->note('json mode: no database to check.');
+
+        return [];
+    }
+
+    private function checkEncryptedFile(string $encryptedFilePath): ?string
+    {
+        try {
+            ($this->fileEncrypterProvider)()->decryptFileContents($encryptedFilePath);
+        } catch (UnreadableEncryptedFileException $unreadableEncryptedFileException) {
+            return $unreadableEncryptedFileException->getMessage();
+        }
+
+        return null;
+    }
+}

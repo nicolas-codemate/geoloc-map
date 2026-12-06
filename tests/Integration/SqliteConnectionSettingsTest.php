@@ -36,13 +36,14 @@ class SqliteConnectionSettingsTest extends KernelTestCase
         $this->assertFileExists($this->dataDirectory . '/geoloc-map.sqlite');
     }
 
-    public function testEveryConnectionEnablesWriteAheadLogBusyTimeoutAndForeignKeys(): void
+    public function testEveryConnectionEnablesWriteAheadLogBusyTimeoutForeignKeysAndSecureDelete(): void
     {
         self::bootKernel();
 
         $this->assertSame('wal', $this->fetchPragma('journal_mode'));
         $this->assertSame('5000', $this->fetchPragma('busy_timeout'));
         $this->assertSame('1', $this->fetchPragma('foreign_keys'));
+        $this->assertSame('1', $this->fetchPragma('secure_delete'));
     }
 
     public function testMigrationsCommandRunsOnTheDefaultConnectionWithForeignKeysOffThenTurnsThemBackOn(): void
@@ -64,6 +65,6 @@ class SqliteConnectionSettingsTest extends KernelTestCase
         $this->assertTrue($transactionActiveWhileMigrationsRun);
         $this->assertSame('0', $foreignKeysWhileMigrationsRun);
         $this->assertSame('1', $this->fetchPragma('foreign_keys'));
-        $this->assertSame(1, $this->countRows('doctrine_migration_versions'));
+        $this->assertSame(2, $this->countRows('doctrine_migration_versions'));
     }
 }

@@ -6,6 +6,7 @@ namespace App\Command;
 
 use App\Enum\ConfigurationSource;
 use App\Service\GeolocDataDirectory;
+use App\Service\GeolocEncryptionKeyChecker;
 use Closure;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -17,17 +18,20 @@ use Symfony\Component\Filesystem\Filesystem;
 /**
  * Prints only the source name on stdout: the container entrypoint reads it to decide whether to migrate and import.
  */
-#[AsCommand(name: 'app:configuration-source:prepare', description: 'Checks GEOLOC_CONFIG_SOURCE, creates the data directory in database mode and prints the source')]
+#[AsCommand(name: 'app:configuration-source:prepare', description: 'Checks GEOLOC_CONFIG_SOURCE, checks GEOLOC_ENCRYPTION_KEY and creates the data directory in database mode, and prints the source')]
 final readonly class PrepareConfigurationSourceCommand
 {
     /**
      * @param Closure(): GeolocDataDirectory $geolocDataDirectoryProvider
+     * @param Closure(): GeolocEncryptionKeyChecker $geolocEncryptionKeyCheckerProvider
      */
     public function __construct(
         #[Autowire(env: 'GEOLOC_CONFIG_SOURCE')]
         private string $configuredSourceValue,
         #[AutowireServiceClosure(GeolocDataDirectory::class)]
         private Closure $geolocDataDirectoryProvider,
+        #[AutowireServiceClosure(GeolocEncryptionKeyChecker::class)]
+        private Closure $geolocEncryptionKeyCheckerProvider,
         private Filesystem $filesystem,
     ) {
     }
@@ -38,11 +42,18 @@ final readonly class PrepareConfigurationSourceCommand
 
         match ($configurationSource) {
             ConfigurationSource::Json => null,
-            ConfigurationSource::Database => $this->filesystem->mkdir(($this->geolocDataDirectoryProvider)()->path),
+            ConfigurationSource::Database => $this->prepareDatabaseSource(),
         };
 
         $output->writeln($configurationSource->value);
 
         return Command::SUCCESS;
+    }
+
+    private function prepareDatabaseSource(): void
+    {
+        ($this->geolocEncryptionKeyCheckerProvider)()->assertKeyIsValid();
+
+        $this->filesystem->mkdir(($this->geolocDataDirectoryProvider)()->path);
     }
 }

@@ -18,6 +18,8 @@
         <server name="DOCTRINE_DEPRECATIONS" value="trigger" />
         <!-- Doctrine reports each deprecation once per process, so the first call would hide the others. "0", not "false": PHPUnit turns "false" into a boolean that Doctrine ignores. -->
         <server name="DOCTRINE_DEPRECATIONS_DEDUPLICATION" value="0" />
+        <!-- Test-only key, never used outside the test suite. -->
+        <server name="GEOLOC_ENCRYPTION_KEY" value="gktrZgG6B3EhoHg651MiDBZQnOFcHTv0Ckcp5jI7BYg" />
     </php>
 
     <testsuites>

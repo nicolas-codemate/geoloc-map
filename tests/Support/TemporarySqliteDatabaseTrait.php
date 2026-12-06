@@ -8,6 +8,7 @@ use App\Service\MapDefinitionConverter;
 use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\Migrations\Event\MigrationsEventArgs;
 use Doctrine\Migrations\Events;
 use Doctrine\ORM\EntityManagerInterface;
@@ -22,7 +23,7 @@ use Symfony\Component\HttpKernel\KernelInterface;
  */
 trait TemporarySqliteDatabaseTrait
 {
-    private const array OVERRIDDEN_ENVIRONMENT_VARIABLES = ['GEOLOC_DATA_DIR', 'GEOLOC_CONFIG_SOURCE', 'GEOLOC_OBJECTS'];
+    private const array OVERRIDDEN_ENVIRONMENT_VARIABLES = ['GEOLOC_DATA_DIR', 'GEOLOC_CONFIG_SOURCE', 'GEOLOC_OBJECTS', 'GEOLOC_ENCRYPTION_KEY'];
 
     private ?string $temporarySqliteDirectory = null;
 
@@ -64,6 +65,23 @@ trait TemporarySqliteDatabaseTrait
     {
         unset($_ENV['GEOLOC_OBJECTS'], $_SERVER['GEOLOC_OBJECTS']);
         putenv('GEOLOC_OBJECTS');
+    }
+
+    /**
+     * Takes effect on the next kernel boot. Call it after useTemporarySqliteDatabase(), which restores the previous value.
+     */
+    protected function replaceEncryptionKeyEnvironmentValue(string $encryptionKey): void
+    {
+        $this->setTestEnvironmentVariable('GEOLOC_ENCRYPTION_KEY', $encryptionKey);
+    }
+
+    /**
+     * Takes effect on the next kernel boot. Call it after useTemporarySqliteDatabase(), which restores the previous value.
+     */
+    protected function removeEncryptionKeyEnvironmentValue(): void
+    {
+        unset($_ENV['GEOLOC_ENCRYPTION_KEY'], $_SERVER['GEOLOC_ENCRYPTION_KEY']);
+        putenv('GEOLOC_ENCRYPTION_KEY');
     }
 
     protected function createDatabaseSchema(KernelInterface $kernel): void
@@ -128,6 +146,24 @@ trait TemporarySqliteDatabaseTrait
         $this->assertInstanceOf(Connection::class, $connection);
 
         return $connection;
+    }
+
+    protected function alterStoredQueryParameters(string $geolocatedObjectName): void
+    {
+        $connection = $this->getDatabaseConnection();
+        $rawQueryParameters = $connection->fetchOne(
+            'SELECT query_parameters FROM geolocated_object_definition WHERE name = ?',
+            [$geolocatedObjectName],
+        );
+        $this->assertIsString($rawQueryParameters);
+
+        $lastByteFlipped = chr(ord($rawQueryParameters[-1]) ^ 0x01);
+        $alteredQueryParameters = substr($rawQueryParameters, 0, -1) . $lastByteFlipped;
+        $connection->executeStatement(
+            'UPDATE geolocated_object_definition SET query_parameters = ? WHERE name = ?',
+            [$alteredQueryParameters, $geolocatedObjectName],
+            [ParameterType::BINARY, ParameterType::STRING],
+        );
     }
 
     protected function countRows(string $tableName): int

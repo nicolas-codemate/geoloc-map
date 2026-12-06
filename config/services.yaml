@@ -14,6 +14,7 @@ parameters:
     geoloc_objects: '%env(smart_json:GEOLOC_OBJECTS)%'
     env(GEOLOC_CONFIG_SOURCE): json
     env(GEOLOC_DATA_DIR): var/data
+    env(GEOLOC_ENCRYPTION_KEY): ''
 
 services:
     # default configuration for services in *this* file

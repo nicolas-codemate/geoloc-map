@@ -12,7 +12,7 @@ use Doctrine\DBAL\Driver\Middleware\AbstractDriverMiddleware;
 use SensitiveParameter;
 
 #[AsMiddleware]
-final class SqliteConcurrencySettingsMiddleware implements Middleware
+final class SqliteConnectionSettingsMiddleware implements Middleware
 {
     public function wrap(Driver $driver): Driver
     {
@@ -29,6 +29,8 @@ final class SqliteConcurrencySettingsMiddleware implements Middleware
                 // Several FrankenPHP worker threads open the same file: wait for a lock instead of failing at once.
                 $connection->exec('PRAGMA busy_timeout = 5000');
                 $connection->exec('PRAGMA journal_mode = WAL');
+                // Zeroes freed pages, so an API key overwritten by its encrypted value does not stay readable in the file.
+                $connection->exec('PRAGMA secure_delete = ON');
 
                 return $connection;
             }
