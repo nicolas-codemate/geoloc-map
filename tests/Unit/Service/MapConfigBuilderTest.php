@@ -19,7 +19,7 @@ class MapConfigBuilderTest extends TestCase
     protected function setUp(): void
     {
         $this->holidayCalculator = new FrenchHolidayCalculator();
-        $this->httpClient = $this->createMock(HttpClientInterface::class);
+        $this->httpClient = $this->createStub(HttpClientInterface::class);
     }
 
     public function testBuildMapConfigWithCustomMessage(): void

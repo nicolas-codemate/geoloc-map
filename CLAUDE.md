@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-This is a Symfony 7.3 geolocation mapping application built with PHP 8.4 and FrankenPHP. It displays geolocated objects on interactive maps using Leaflet through Symfony UX components. Maps are configured via environment variables and can be embedded as iframes in external websites.
+This is a Symfony 8.2 geolocation mapping application built with PHP 8.4 and FrankenPHP. It displays geolocated objects on interactive maps using Leaflet through Symfony UX components. Maps are configured via environment variables and can be embedded as iframes in external websites.
 
 ## Development Commands
 
@@ -149,7 +149,7 @@ Maps are configured via the `GEOLOC_OBJECTS` environment variable containing JSO
 
 ## Development Notes
 
-- Uses Symfony 7.3 with PHP 8.4 strict typing
+- Uses Symfony 8.2 with PHP 8.4 strict typing
 - FrankenPHP runtime for performance
 - Leaflet maps via Symfony UX Map bundle
 - Asset Mapper for frontend asset management
