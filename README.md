@@ -166,6 +166,8 @@ At the first start, the maps of `GEOLOC_OBJECTS` are imported into the base. At 
 - `GEOLOC_CONFIG_SOURCE`: `json` (default) reads `GEOLOC_OBJECTS` at each start; `database` imports `GEOLOC_OBJECTS` once into a SQLite base and then reads the maps from the base. Any other value stops the container at startup.
 - `GEOLOC_DATA_DIR`: Directory of the SQLite base, `var/data` by default (`/app/var/data` in the image). Keep it under `/app/var` and mount the volume on it.
 - `GEOLOC_ENCRYPTION_KEY`: Required with `GEOLOC_CONFIG_SOURCE=database`, ignored in `json` mode. Key that encrypts the query parameters stored in the base; a missing or malformed key stops the container at startup. See [Encryption key](docs/configuration.md#encryption-key).
+- `ADMIN_PASSWORD_HASH`: Hash of the administrator password, read with `GEOLOC_CONFIG_SOURCE=database` only. Empty (default): every path under `/admin` answers 404. A malformed hash stops the container at startup. Generate it with `bin/console security:hash-password`, and wrap it in single quotes (`-e ADMIN_PASSWORD_HASH='$2y$13$...'`), because each `$` would be read as a variable. See [Administration](docs/configuration.md#administration).
+- `TRUSTED_PROXIES`: Only behind a reverse proxy: the IP address of the proxy, or `PRIVATE_SUBNETS`. Empty by default. See [Behind a reverse proxy](docs/configuration.md#behind-a-reverse-proxy).
 
 **Configuration Examples:**
 - `geoloc.example.json`: Template file with examples

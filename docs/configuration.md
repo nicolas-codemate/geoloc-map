@@ -243,7 +243,7 @@ The application does not read `DATABASE_URL`. A `DATABASE_URL` line left in an o
 
 At each start, the container entrypoint runs three steps:
 
-1. `app:configuration-source:prepare` checks `GEOLOC_CONFIG_SOURCE`, then checks `GEOLOC_ENCRYPTION_KEY` (see [Encryption key](#encryption-key)), and creates the data directory when it is missing. A missing or malformed key stops the container.
+1. `app:configuration-source:prepare` checks `GEOLOC_CONFIG_SOURCE`, then checks `GEOLOC_ENCRYPTION_KEY` (see [Encryption key](#encryption-key)) and `ADMIN_PASSWORD_HASH` (see [Administration](#administration)), and creates the data directory when it is missing. A missing or malformed key stops the container. A malformed `ADMIN_PASSWORD_HASH` stops the container too; an empty one does not.
 2. The Doctrine migrations create or update the tables of the base. The first start of a version with encryption also encrypts the query parameters already stored in clear.
 3. `app:configuration:import-initial` runs the initial import.
 
@@ -446,6 +446,130 @@ The previous image cannot read the encrypted values, and the migration cannot be
 #### Limit
 
 Encryption stops the reading of a copy of the base. It does not stop someone who can write in the base: an encrypted value copied from one object to another object stays readable, and the application then uses it as the query parameters of the second object.
+
+## Administration
+
+The administration pages are under `/admin`. They are protected by one password, the password of the administrator.
+
+| Variable | Values | Default | Role |
+|----------|--------|---------|------|
+| `ADMIN_PASSWORD_HASH` | bcrypt or argon2 password hash | empty | Hash of the administrator password. Read in `database` mode only. Empty: the administration is disabled. See [Generate the password hash](#generate-the-password-hash). |
+| `TRUSTED_PROXIES` | IP addresses and ranges separated by commas, or `PRIVATE_SUBNETS` | empty | Reverse proxies whose `X-Forwarded-*` headers the application trusts. Read in both modes. See [Behind a reverse proxy](#behind-a-reverse-proxy). |
+
+When `TRUSTED_PROXIES` is not set at all, the application reads `SYMFONY_TRUSTED_PROXIES`, the variable of the Symfony documentation. A `TRUSTED_PROXIES` set to an empty value does not read `SYMFONY_TRUSTED_PROXIES`.
+
+The administration is enabled when both conditions are true:
+
+- `GEOLOC_CONFIG_SOURCE` is `database`.
+- `ADMIN_PASSWORD_HASH` holds a bcrypt or argon2 hash.
+
+Otherwise, every path under `/admin` answers 404. In `json` mode, `ADMIN_PASSWORD_HASH` is ignored.
+
+`/admin` and every path under it never show a map, in both modes. A map named `admin` cannot be reached: rename it. Maps named `administrator` or `admin-fleet` are not affected.
+
+In `database` mode, a value of `ADMIN_PASSWORD_HASH` that is not a complete hash stops the container at startup (see [The "$" in the hash](#the--in-the-hash)). An empty value does not stop the container: the administration is disabled.
+
+`ADMIN_PASSWORD_HASH` is read when the container starts. After a change in `.env.prod.local`, recreate the container:
+
+```bash
+docker compose -f compose.yaml -f compose.prod.yaml up -d
+```
+
+`docker compose restart` keeps the environment of the old container, so it does not apply the change. When the hash is removed, `/admin` answers 404 again, also for an administrator who was logged in.
+
+### Generate the password hash
+
+When the container runs:
+
+```bash
+docker compose exec php bin/console security:hash-password
+```
+
+The command asks for the password without showing it, and prints the hash on the `Password hash` line. Do not give the password as an argument of the command: it would stay in the shell history.
+
+When the container does not run, for example because it refuses to start with a malformed hash, run the command without the container entrypoint. The entrypoint checks the hash before any command, so it would stop the hash command too:
+
+```bash
+# Development
+docker compose run --rm --no-deps --entrypoint php php bin/console security:hash-password
+
+# Production with Docker Compose (reads .env.prod.local, so create this file first)
+docker compose -f compose.yaml -f compose.prod.yaml run --rm --no-deps --entrypoint php php bin/console security:hash-password
+
+# Production with docker run
+docker run --rm -it --entrypoint php nicolascodemate/geoloc-map:latest bin/console security:hash-password
+```
+
+Set the hash in `.env.prod.local`, between single quotes, then recreate the container:
+
+```bash
+ADMIN_PASSWORD_HASH='$2y$13$the-rest-of-the-printed-hash'
+```
+
+### The "$" in the hash
+
+A hash holds several `$` characters. Docker Compose and the Symfony `.env` files read `$name` as a variable: they replace it with the value of that variable, empty in most cases, and the hash is cut.
+
+- In `.env.prod.local` and in the other `.env` files (`.env.local`, `.env.dev.local`...), wrap the value in single quotes. Double quotes do not protect the `$`.
+- In a Compose file (`environment:` in `compose.prod.yaml` or `compose.override.yaml`), write each `$` as `$$`. Quotes do not protect the `$` there:
+
+  ```yaml
+  environment:
+      ADMIN_PASSWORD_HASH: '$$2y$$13$$the-rest-of-the-printed-hash'
+  ```
+
+- With `docker run -e`, wrap the value in single quotes for the shell.
+
+When a `$` is read as a variable, Docker Compose shows a warning like this one in the terminal where you run `docker compose`. The warning is not in the container logs:
+
+```
+The "eIp2Cc2gicFNvHkXzCFl8" variable is not set. Defaulting to a blank string.
+```
+
+In `database` mode, the container then refuses to start, and logs this message:
+
+```
+ADMIN_PASSWORD_HASH is not a password hash: PHP does not recognize its format. A "$" in the value was probably read as a variable: in .env.prod.local and other .env files, wrap the value in single quotes; in a Compose file, write each "$" as "$$". Generate a hash with "php bin/console security:hash-password" (see docs/configuration.md, section "Administration"). Leave ADMIN_PASSWORD_HASH empty to disable the administration.
+```
+
+### Login
+
+The login page is `/admin/login`. It asks for the password only. Every other path under `/admin` redirects to the login page until the administrator is logged in. The `Déconnexion` button of the administration pages logs the administrator out.
+
+- After 5 failed attempts from the same client IP address, the login page refuses that address until 15 minutes have passed since its first attempt. The page then shows `Trop de tentatives de connexion. Réessayez dans quelques minutes.` The limit applies per IP address, not to the account: attempts from another address cannot lock the administrator out.
+- Behind a reverse proxy, every client has the IP address of the proxy unless `TRUSTED_PROXIES` is set (see [Behind a reverse proxy](#behind-a-reverse-proxy)).
+- The session is stored in the container. Recreating the container (`up -d` after a change, a new image) logs the administrator out. A login page left open during the recreation shows `Votre session a expiré. Rechargez la page et réessayez.`: reload the page and log in again.
+- The session cookie is `HttpOnly` and `SameSite=Lax`. It is `Secure` when the request reaches the application over HTTPS.
+
+Each login and each refused login writes one JSON line on the error output of the container (`docker compose logs php`), in the channel `admin_authentication`:
+
+- `Administrator logged in.`, level `INFO`, with `client_ip`.
+- `Administrator login refused.`, level `WARNING`, with `client_ip` and `reason` (for example `Invalid credentials.`, `Invalid CSRF token.` or `Too many failed login attempts, please try again in %minutes% minutes.`).
+
+The password is never written in the logs.
+
+### Behind a reverse proxy
+
+By default, Caddy in the container receives the requests and handles HTTPS itself. Leave `TRUSTED_PROXIES` empty in that case.
+
+When a reverse proxy (Traefik, nginx, a load balancer) receives the requests and forwards them to the container, set `TRUSTED_PROXIES` in `.env.prod.local`, then recreate the container:
+
+```bash
+# The IP address of the proxy, as the container sees it
+TRUSTED_PROXIES=172.18.0.2
+
+# Or every private address range, when the proxy is on a private network such as a Docker network
+TRUSTED_PROXIES=PRIVATE_SUBNETS
+```
+
+The application then reads the client IP address and the protocol from the `X-Forwarded-*` headers that the proxy sends. Without `TRUSTED_PROXIES`:
+
+- Every client has the IP address of the proxy. 5 failed attempts from anybody refuse the login for everybody for 15 minutes, and the logs show the IP address of the proxy.
+- When the proxy handles HTTPS and forwards the requests in HTTP, the session cookie is not `Secure`.
+
+Never set `TRUSTED_PROXIES` without a proxy in front of the container. A client could then send any IP address in `X-Forwarded-For`, change it at each attempt, and escape the limit of attempts.
+
+To allow `/admin` from an internal network only, configure the restriction in the proxy. This is planned in [#34](https://github.com/nicolas-codemate/geoloc-map/issues/34).
 
 ## Development vs Production
 

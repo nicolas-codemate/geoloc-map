@@ -18,6 +18,7 @@ services:
       # - ./geoloc.json:/app/geoloc.json:ro
       # SQLite base and its WAL side files, kept across container recreation; used with GEOLOC_CONFIG_SOURCE=database, keep GEOLOC_DATA_DIR unset
       # Database mode also needs GEOLOC_ENCRYPTION_KEY in .env.prod.local
+      # Optional in database mode: ADMIN_PASSWORD_HASH in .env.prod.local, between single quotes, enables /admin
       - geoloc_data:/app/var/data
     environment:
       SERVER_NAME: ${SERVER_NAME:-https://localhost}
