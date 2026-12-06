@@ -191,13 +191,16 @@
         ]
     },
     "symfony/ux-turbo": {
-        "version": "2.24",
+        "version": "3.8",
         "recipe": {
             "repo": "github.com/symfony/recipes",
             "branch": "main",
-            "version": "2.20",
-            "ref": "c85ff94da66841d7ff087c19cbcd97a2df744ef9"
-        }
+            "version": "3.7",
+            "ref": "678d2b36bb363f7d68087deb6ffec2b64733174c"
+        },
+        "files": [
+            "config/packages/ux_turbo.yaml"
+        ]
     },
     "symfony/ux-twig-component": {
         "version": "2.24",
