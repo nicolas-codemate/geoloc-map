@@ -16,6 +16,9 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 class MapLiveCacheTest extends KernelTestCase
 {
     private const MAP_NAME = 'cache_test_map';
+    private const OBJECT_NAME = 'Cache Test Object';
+    private const FIRST_SOURCE_URL = 'https://a.test/position';
+    private const SECOND_SOURCE_URL = 'https://b.test/position';
 
     private CacheItemPoolInterface $geolocatedObjectsPool;
     private int $sourceCallsCount = 0;
@@ -31,38 +34,7 @@ class MapLiveCacheTest extends KernelTestCase
         $this->geolocatedObjectsPool->clear();
 
         $this->sourceCallsCount = 0;
-        $countingHttpClient = new MockHttpClient(function (): MockResponse {
-            ++$this->sourceCallsCount;
-
-            return new MockResponse(json_encode(['lat' => 48.8575, 'lng' => 2.3514], JSON_THROW_ON_ERROR));
-        });
-
-        $mapConfigBuilder = new MapConfigBuilder(
-            [
-                [
-                    'mapName' => self::MAP_NAME,
-                    'default_latitude' => 48.8575,
-                    'default_longitude' => 2.3514,
-                    'default_zoom_level' => 12,
-                    'refresh_interval' => 5000,
-                    'time_ranges' => [],
-                    'objects' => [
-                        [
-                            'name' => 'Cache Test Object',
-                            'url' => 'https://example.test/position',
-                            'latitude_json_path' => 'lat',
-                            'longitude_json_path' => 'lng',
-                        ],
-                    ],
-                ],
-            ],
-            $countingHttpClient,
-            new FrenchHolidayCalculator(),
-            new NullLogger(),
-        );
-
-        $this->mapLive = new MapLive($mapConfigBuilder, new NullLogger(), $this->geolocatedObjectsPool);
-        $this->mapLive->mapName = self::MAP_NAME;
+        $this->mapLive = $this->buildMapLive(self::MAP_NAME, self::FIRST_SOURCE_URL);
     }
 
     protected function tearDown(): void
@@ -90,5 +62,94 @@ class MapLiveCacheTest extends KernelTestCase
 
         $this->assertSame(2, $this->sourceCallsCount);
         $this->assertTrue($this->mapLive->hasMarkers);
+    }
+
+    public function testTwoMapsWithAnObjectOfTheSameNameDoNotShareTheirCachedPosition(): void
+    {
+        $firstMapLive = $this->buildMapLive('first_map', self::FIRST_SOURCE_URL);
+        $secondMapLive = $this->buildMapLive('second_map', self::SECOND_SOURCE_URL);
+
+        $firstMapPosition = $this->getFirstMarkerPosition($firstMapLive);
+        $secondMapPosition = $this->getFirstMarkerPosition($secondMapLive);
+
+        $this->assertSame(2, $this->sourceCallsCount);
+        $this->assertEqualsWithDelta(48.1, $firstMapPosition['lat'], 0.0001);
+        $this->assertEqualsWithDelta(45.7, $secondMapPosition['lat'], 0.0001);
+    }
+
+    public function testChangingTheSourceUrlOfAnObjectCallsTheSourceAgain(): void
+    {
+        $this->getFirstMarkerPosition($this->buildMapLive(self::MAP_NAME, self::FIRST_SOURCE_URL));
+        $positionAfterUrlChange = $this->getFirstMarkerPosition($this->buildMapLive(self::MAP_NAME, self::SECOND_SOURCE_URL));
+
+        $this->assertSame(2, $this->sourceCallsCount);
+        $this->assertEqualsWithDelta(45.7, $positionAfterUrlChange['lat'], 0.0001);
+    }
+
+    public function testDisablingTheSandboxOfAnObjectCallsTheSourceInsteadOfReturningTheMockedPosition(): void
+    {
+        $sandboxedMapLive = $this->buildMapLive(self::MAP_NAME, self::FIRST_SOURCE_URL, isSandboxed: true);
+        $this->getFirstMarkerPosition($sandboxedMapLive);
+        $this->assertSame(0, $this->sourceCallsCount);
+
+        $realMapLive = $this->buildMapLive(self::MAP_NAME, self::FIRST_SOURCE_URL);
+        $realPosition = $this->getFirstMarkerPosition($realMapLive);
+
+        $this->assertSame(1, $this->sourceCallsCount);
+        $this->assertEqualsWithDelta(48.1, $realPosition['lat'], 0.0001);
+    }
+
+    private function buildMapLive(string $mapName, string $sourceUrl, bool $isSandboxed = false): MapLive
+    {
+        $countingHttpClient = new MockHttpClient(function (string $method, string $url): MockResponse {
+            ++$this->sourceCallsCount;
+
+            $position = self::SECOND_SOURCE_URL === $url
+                ? ['lat' => 45.7, 'lng' => 4.8]
+                : ['lat' => 48.1, 'lng' => 2.1];
+
+            return new MockResponse(json_encode($position, JSON_THROW_ON_ERROR));
+        });
+
+        $mapConfigBuilder = new MapConfigBuilder(
+            [
+                [
+                    'mapName' => $mapName,
+                    'default_latitude' => 48.8575,
+                    'default_longitude' => 2.3514,
+                    'default_zoom_level' => 12,
+                    'refresh_interval' => 5000,
+                    'time_ranges' => [],
+                    'objects' => [
+                        [
+                            'name' => self::OBJECT_NAME,
+                            'url' => $sourceUrl,
+                            'latitude_json_path' => 'lat',
+                            'longitude_json_path' => 'lng',
+                            'enable_sandbox' => $isSandboxed,
+                        ],
+                    ],
+                ],
+            ],
+            $countingHttpClient,
+            new FrenchHolidayCalculator(),
+            new NullLogger(),
+        );
+
+        $mapLive = new MapLive($mapConfigBuilder, new NullLogger(), $this->geolocatedObjectsPool);
+        $mapLive->mapName = $mapName;
+
+        return $mapLive;
+    }
+
+    /**
+     * @return array{lat: float, lng: float}
+     */
+    private function getFirstMarkerPosition(MapLive $mapLive): array
+    {
+        $markers = $mapLive->getMap()->toArray()['markers'];
+        $this->assertNotEmpty($markers);
+
+        return $markers[0]['position'];
     }
 }

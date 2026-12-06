@@ -28,6 +28,14 @@ interface GeolocatableObjectInterface
         get;
     }
 
+    public string $latitudeJsonPath {
+        get;
+    }
+
+    public string $longitudeJsonPath {
+        get;
+    }
+
     public HttpClientInterface $httpClient {
         get;
     }
