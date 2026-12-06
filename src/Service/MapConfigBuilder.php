@@ -94,8 +94,8 @@ readonly class MapConfigBuilder
                         continue;
                     }
 
-                    $startTime = $timeRange['startTime'] ?? '00:00';
-                    $endTime = $timeRange['endTime'] ?? '23:59';
+                    $startTime = $timeRange['startTime'] ?? TimeRange::DEFAULT_START_TIME;
+                    $endTime = $timeRange['endTime'] ?? TimeRange::DEFAULT_END_TIME;
 
                     $timeRanges[] = new TimeRange(
                         dayMatchers: $dayMatchers,
@@ -119,11 +119,11 @@ readonly class MapConfigBuilder
         return new MapConfig(
             $mapName,
             new Coordinates(
-                latitude: $config['default_latitude'] ?? 0.,
-                longitude: $config['default_longitude'] ?? 0.
+                latitude: $config['default_latitude'] ?? MapConfig::DEFAULT_COORDINATE,
+                longitude: $config['default_longitude'] ?? MapConfig::DEFAULT_COORDINATE
             ),
-            $config['default_zoom_level'] ?? 12,
-            $config['refresh_interval'] ?? 5000,
+            $config['default_zoom_level'] ?? MapConfig::DEFAULT_ZOOM_LEVEL,
+            $config['refresh_interval'] ?? MapConfig::DEFAULT_REFRESH_INTERVAL,
             new TimeRangeContainer(
                 $this->holidayCalculator,
                 ...$timeRanges,

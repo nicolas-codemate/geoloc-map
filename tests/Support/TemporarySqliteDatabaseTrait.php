@@ -1,0 +1,182 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Support;
+
+use App\Service\MapDefinitionConverter;
+use Closure;
+use DateTimeImmutable;
+use Doctrine\DBAL\Connection;
+use Doctrine\Migrations\Event\MigrationsEventArgs;
+use Doctrine\Migrations\Events;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\HttpKernel\KernelInterface;
+
+/**
+ * Points GEOLOC_DATA_DIR to a fresh directory for one test. Call it before booting the kernel.
+ */
+trait TemporarySqliteDatabaseTrait
+{
+    private const array OVERRIDDEN_ENVIRONMENT_VARIABLES = ['GEOLOC_DATA_DIR', 'GEOLOC_CONFIG_SOURCE', 'GEOLOC_OBJECTS'];
+
+    private ?string $temporarySqliteDirectory = null;
+
+    /** @var array<string, array{env: mixed, server: mixed, process: string|false}> */
+    private array $environmentValuesBeforeTemporaryDatabase = [];
+
+    protected function useTemporarySqliteDatabase(string $configurationSource = 'json'): string
+    {
+        $temporarySqliteDirectory = sys_get_temp_dir() . '/geoloc_map_test_' . uniqid();
+        mkdir($temporarySqliteDirectory);
+        $this->temporarySqliteDirectory = $temporarySqliteDirectory;
+
+        foreach (self::OVERRIDDEN_ENVIRONMENT_VARIABLES as $variableName) {
+            $this->environmentValuesBeforeTemporaryDatabase[$variableName] = [
+                'env' => $_ENV[$variableName] ?? null,
+                'server' => $_SERVER[$variableName] ?? null,
+                'process' => getenv($variableName),
+            ];
+        }
+
+        $this->setTestEnvironmentVariable('GEOLOC_DATA_DIR', $temporarySqliteDirectory);
+        $this->setTestEnvironmentVariable('GEOLOC_CONFIG_SOURCE', $configurationSource);
+
+        return $temporarySqliteDirectory;
+    }
+
+    /**
+     * Takes effect on the next kernel boot. Call it after useTemporarySqliteDatabase(), which restores the previous value.
+     */
+    protected function replaceGeolocObjectsEnvironmentValue(string $geolocObjectsValue): void
+    {
+        $this->setTestEnvironmentVariable('GEOLOC_OBJECTS', $geolocObjectsValue);
+    }
+
+    /**
+     * Takes effect on the next kernel boot. Call it after useTemporarySqliteDatabase(), which restores the previous value.
+     */
+    protected function removeGeolocObjectsEnvironmentValue(): void
+    {
+        unset($_ENV['GEOLOC_OBJECTS'], $_SERVER['GEOLOC_OBJECTS']);
+        putenv('GEOLOC_OBJECTS');
+    }
+
+    protected function createDatabaseSchema(KernelInterface $kernel): void
+    {
+        $application = new Application($kernel);
+        $application->setAutoExit(false);
+
+        $migrationOutput = new BufferedOutput();
+        $exitCode = $application->run(
+            new ArrayInput(['command' => 'doctrine:migrations:migrate', '--no-interaction' => true, '--all-or-nothing' => null]),
+            $migrationOutput,
+        );
+
+        $this->assertSame(0, $exitCode, $migrationOutput->fetch());
+    }
+
+    /**
+     * The listener runs inside the transaction of the migrations, once every migration has run.
+     *
+     * @param Closure(MigrationsEventArgs): void $listener
+     */
+    protected function listenToMigrationsMigrated(Closure $listener): void
+    {
+        static::getContainer()->get(EntityManagerInterface::class)->getEventManager()->addEventListener(
+            Events::onMigrationsMigrated,
+            new class ($listener) {
+                /**
+                 * @param Closure(MigrationsEventArgs): void $listener
+                 */
+                public function __construct(private readonly Closure $listener)
+                {
+                }
+
+                public function onMigrationsMigrated(MigrationsEventArgs $eventArgs): void
+                {
+                    ($this->listener)($eventArgs);
+                }
+            },
+        );
+    }
+
+    /**
+     * @param list<array<string, mixed>> $pivotMapConfigurations
+     */
+    protected function storeMapConfigurations(array $pivotMapConfigurations): void
+    {
+        $container = static::getContainer();
+        $mapDefinitionConverter = $container->get(MapDefinitionConverter::class);
+        $entityManager = $container->get(EntityManagerInterface::class);
+
+        $createdAt = new DateTimeImmutable('2026-12-06 10:00:00');
+        foreach ($pivotMapConfigurations as $pivotMapConfiguration) {
+            $entityManager->persist($mapDefinitionConverter->toMapDefinition($pivotMapConfiguration, $createdAt));
+        }
+        $entityManager->flush();
+        $entityManager->clear();
+    }
+
+    protected function getDatabaseConnection(): Connection
+    {
+        $connection = static::getContainer()->get('doctrine.dbal.default_connection');
+        $this->assertInstanceOf(Connection::class, $connection);
+
+        return $connection;
+    }
+
+    protected function countRows(string $tableName): int
+    {
+        return (int) $this->getDatabaseConnection()->fetchOne('SELECT COUNT(*) FROM ' . $tableName);
+    }
+
+    protected function fetchPragma(string $pragmaName): string
+    {
+        $pragmaValue = $this->getDatabaseConnection()->fetchOne('PRAGMA ' . $pragmaName);
+        $this->assertIsScalar($pragmaValue);
+
+        return (string) $pragmaValue;
+    }
+
+    protected function removeTemporarySqliteDatabase(): void
+    {
+        foreach ($this->environmentValuesBeforeTemporaryDatabase as $variableName => $previousValues) {
+            $this->restoreEnvironmentValue($_ENV, $variableName, $previousValues['env']);
+            $this->restoreEnvironmentValue($_SERVER, $variableName, $previousValues['server']);
+            putenv(false === $previousValues['process'] ? $variableName : $variableName . '=' . $previousValues['process']);
+        }
+        $this->environmentValuesBeforeTemporaryDatabase = [];
+
+        if (null === $this->temporarySqliteDirectory) {
+            return;
+        }
+
+        (new Filesystem())->remove($this->temporarySqliteDirectory);
+        $this->temporarySqliteDirectory = null;
+    }
+
+    private function setTestEnvironmentVariable(string $variableName, string $value): void
+    {
+        $_ENV[$variableName] = $value;
+        $_SERVER[$variableName] = $value;
+    }
+
+    /**
+     * @param array<string, mixed> $environment
+     */
+    private function restoreEnvironmentValue(array &$environment, string $variableName, mixed $previousValue): void
+    {
+        if (null === $previousValue) {
+            unset($environment[$variableName]);
+
+            return;
+        }
+
+        $environment[$variableName] = $previousValue;
+    }
+}

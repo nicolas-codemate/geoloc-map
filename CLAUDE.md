@@ -37,7 +37,10 @@ SERVER_NAME=your-domain.example.com docker compose -f compose.yaml -f compose.pr
 
 ### Core Components
 - **MapController** (`src/Controller/MapController.php`) - Main route handler for `/{mapName}`
-- **MapConfigurationSourceInterface** (`src/Service/MapConfigurationSourceInterface.php`) - Where map configurations are read from; `JsonMapConfigurationSource` wraps the `GEOLOC_OBJECTS` JSON and stays frozen until restart
+- **MapConfigurationSourceInterface** (`src/Service/MapConfigurationSourceInterface.php`) - Where map configurations are read from, in the pivot format (one entry of `GEOLOC_OBJECTS`); `JsonMapConfigurationSource` wraps the `GEOLOC_OBJECTS` JSON and stays frozen until restart; `DatabaseMapConfigurationSource` reads the SQLite base at each call
+- **ConfiguredMapConfigurationSource** (`src/Service/ConfiguredMapConfigurationSource.php`) - The alias of `MapConfigurationSourceInterface`: picks the json or database source from `GEOLOC_CONFIG_SOURCE` at runtime, through a service locator, so `json` mode never builds the EntityManager
+- **MapDefinitionConverter** (`src/Service/MapDefinitionConverter.php`) - Converts the entities to the pivot format and back; `MapConfigBuilder` stays the only interpreter of the pivot format
+- **PivotMapConfigurationValidator** (`src/Service/PivotMapConfigurationValidator.php`) - Checks pivot maps before the initial import: errors (values json mode crashes on or rejects) refuse the whole import, warnings (values json mode skips) keep the json treatment
 - **MapConfigBuilder** (`src/Service/MapConfigBuilder.php`) - Builds map configurations from environment JSON
 - **MapLive** (`src/Twig/Components/MapLive.php`) - Live component handling real-time map updates
 - **GeolocatableObject** (`src/Model/GeolocatableObject.php`) - Fetches geolocation data from external APIs
@@ -69,6 +72,8 @@ Maps are configured via the `GEOLOC_OBJECTS` environment variable containing JSO
 ```
 - `custom_message` (optional): Message displayed when no data is available (outside time ranges or when objects cannot be fetched). Default: "Aucune donnée de géolocalisation"
 - Open pages follow the current configuration at each refresh (objects, time ranges, custom message, deleted map); default center, zoom and polling frequency apply on reload only, while the position cache lifetime follows `refresh_interval` from the next fetch
+
+`GEOLOC_CONFIG_SOURCE` picks where maps are read: `json` (default, `GEOLOC_OBJECTS` at each start) or `database` (a SQLite base); any other value is a startup error listing both. `GEOLOC_DATA_DIR` (default `var/data`, relative to the project directory through the `project_path:` env processor) holds `geoloc-map.sqlite`; it is resolved in `database` mode only (`GeolocDataDirectory`, injected through a service closure), so `json` mode ignores an empty value. The entrypoint reads the source from the stdout of `app:configuration-source:prepare`, run with `SHELL_VERBOSITY=0` and `display_errors=stderr` so quiet mode or a PHP message cannot empty or pollute it. In `database` mode the entrypoint runs `app:configuration-source:prepare` (creates the directory), the migrations (any `doctrine:migrations:*` command runs with foreign keys off, so a table rebuild cannot cascade-delete rows), then `app:configuration:import-initial` (imports `GEOLOC_OBJECTS` only into an empty base, always exits 0). `compose.prod.yaml` mounts the named volume `geoloc_data` on `/app/var/data`. Nothing reads `DATABASE_URL`. Operator docs: `docs/configuration.md#configuration-source`.
 
 ## Important Technical Details
 
@@ -140,16 +145,31 @@ Maps are configured via the `GEOLOC_OBJECTS` environment variable containing JSO
   - `src/Model/MapConfig.php` - Map configuration container
   - `src/Model/Coordinates.php` - Latitude/longitude
   - `src/Model/GeolocatableObject.php` - Object with API fetching
+- **Entities**: Doctrine ORM on SQLite, migrations in `src/Migrations/`
+  - `src/Entity/MapDefinition.php` - Map, with ordered time rules and objects (deleted with the map)
+  - `src/Entity/TimeRuleDefinition.php` - Time rule: position, days, `TimeRuleMode`, time slots
+  - `src/Entity/GeolocatedObjectDefinition.php` - Geolocated object: position, URL, query parameters, coordinate paths, sandbox
+  - `src/Repository/MapDefinitionRepository.php` - Fetch-join queries ordered by position
+  - `src/Doctrine/` - SQLite: `busy_timeout` and WAL middleware; foreign keys on through DBAL's `EnableForeignKeys` (`config/services.yaml`), off while a `doctrine:migrations:*` command runs (console listener)
+- **Commands**:
+  - `src/Command/PrepareConfigurationSourceCommand.php` - `app:configuration-source:prepare`, prints the source for the entrypoint
+  - `src/Command/ImportInitialMapConfigurationCommand.php` - `app:configuration:import-initial`, runs `InitialMapConfigurationImporter`
 - **Services**: Readonly services with dependency injection
   - `src/Service/MapConfigBuilder.php` - Parses JSON config
   - `src/Service/FrenchHolidayCalculator.php` - Holiday date calculation
+  - `src/Service/InitialMapConfigurationImporter.php` - Initial import of `GEOLOC_OBJECTS` into an empty base
+  - `src/Service/GeolocDataDirectory.php` - `GEOLOC_DATA_DIR` resolved to an absolute path, for database mode only
 - **Enums**: Backed enums with methods
   - `src/Enum/FrenchHoliday.php` - French public holidays
+  - `src/Enum/ConfigurationSource.php` - `json` / `database`
+  - `src/Enum/TimeRuleMode.php` - Time slots, open all day, closed all day
+  - `src/Enum/InitialImportOutcome.php` - Outcome of the initial import
 - **Exceptions**: Custom exceptions for domain errors
   - `src/Exception/InvalidDayMatcherException.php` - Invalid day format
   - `src/Exception/InvalidTimeRangeException.php` - Invalid time range
   - `src/Exception/CoordinatesException.php` - Coordinate errors
   - `src/Exception/MapConfigNotFoundException.php` - Config not found
+  - `src/Exception/InvalidConfigurationSourceException.php` - Unknown `GEOLOC_CONFIG_SOURCE` value
 - **Twig Components**: Live components for interactive features
   - `src/Twig/Components/MapLive.php` - Real-time map updates
 
@@ -159,4 +179,4 @@ Maps are configured via the `GEOLOC_OBJECTS` environment variable containing JSO
 - FrankenPHP runtime for performance
 - Leaflet maps via Symfony UX Map bundle
 - Asset Mapper for frontend asset management
-- No database required - configuration via environment variables
+- No database required in `json` mode (default); `database` mode stores the configuration in a SQLite file, no database server

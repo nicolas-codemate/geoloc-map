@@ -12,6 +12,11 @@ use Symfony\Component\Clock\DatePoint;
 
 class TimeRange implements Stringable
 {
+    public const string DEFAULT_START_TIME = '00:00';
+    public const string DEFAULT_END_TIME = '23:59';
+    public const string OPEN_KEYWORD = 'open';
+    public const string CLOSED_KEYWORD = 'closed';
+
     /** @var list<TimeSlot> */
     private readonly array $timeSlots;
 
@@ -23,13 +28,13 @@ class TimeRange implements Stringable
      */
     public function __construct(
         private readonly array $dayMatchers,
-        string $startTime = '00:00',
-        string $endTime = '23:59',
+        string $startTime = self::DEFAULT_START_TIME,
+        string $endTime = self::DEFAULT_END_TIME,
         ?array $timeSlots = null,
     ) {
         if (null === $timeSlots) {
             $this->timeSlots = [new TimeSlot($startTime, $endTime)];
-            $this->legacyKeyword = in_array($startTime, ['open', 'closed'], true) ? $startTime : null;
+            $this->legacyKeyword = in_array($startTime, [self::OPEN_KEYWORD, self::CLOSED_KEYWORD], true) ? $startTime : null;
 
             return;
         }
@@ -52,11 +57,11 @@ class TimeRange implements Stringable
 
     public function isOpen(DatePoint $date): bool
     {
-        if ($this->legacyKeyword === 'closed') {
+        if ($this->legacyKeyword === self::CLOSED_KEYWORD) {
             return false;
         }
 
-        if ($this->legacyKeyword === 'open') {
+        if ($this->legacyKeyword === self::OPEN_KEYWORD) {
             return true;
         }
 

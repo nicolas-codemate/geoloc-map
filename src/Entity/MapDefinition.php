@@ -1,0 +1,180 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Entity;
+
+use App\Enum\TimeRuleMode;
+use App\Repository\MapDefinitionRepository;
+use DateTimeImmutable;
+use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
+use Doctrine\DBAL\Types\Types;
+use Doctrine\ORM\Mapping as ORM;
+use SortDirection;
+
+#[ORM\Entity(repositoryClass: MapDefinitionRepository::class)]
+#[ORM\Table(name: 'map_definition')]
+class MapDefinition
+{
+    #[ORM\Id]
+    #[ORM\GeneratedValue]
+    #[ORM\Column]
+    private ?int $id = null;
+
+    #[ORM\Column(length: 255, unique: true)]
+    private string $name;
+
+    #[ORM\Column]
+    private float $defaultLatitude;
+
+    #[ORM\Column]
+    private float $defaultLongitude;
+
+    #[ORM\Column]
+    private int $defaultZoomLevel;
+
+    #[ORM\Column]
+    private int $refreshInterval;
+
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $customMessage;
+
+    #[ORM\Column]
+    private DateTimeImmutable $createdAt;
+
+    #[ORM\Column]
+    private DateTimeImmutable $updatedAt;
+
+    /** @var Collection<int, TimeRuleDefinition> */
+    #[ORM\OneToMany(targetEntity: TimeRuleDefinition::class, mappedBy: 'mapDefinition', cascade: ['persist', 'remove'], orphanRemoval: true)]
+    #[ORM\OrderBy(['position' => SortDirection::Ascending])]
+    private Collection $timeRules;
+
+    /** @var Collection<int, GeolocatedObjectDefinition> */
+    #[ORM\OneToMany(targetEntity: GeolocatedObjectDefinition::class, mappedBy: 'mapDefinition', cascade: ['persist', 'remove'], orphanRemoval: true)]
+    #[ORM\OrderBy(['position' => SortDirection::Ascending])]
+    private Collection $geolocatedObjects;
+
+    public function __construct(
+        string $name,
+        float $defaultLatitude,
+        float $defaultLongitude,
+        int $defaultZoomLevel,
+        int $refreshInterval,
+        ?string $customMessage,
+        DateTimeImmutable $createdAt,
+    ) {
+        $this->name = $name;
+        $this->defaultLatitude = $defaultLatitude;
+        $this->defaultLongitude = $defaultLongitude;
+        $this->defaultZoomLevel = $defaultZoomLevel;
+        $this->refreshInterval = $refreshInterval;
+        $this->customMessage = $customMessage;
+        $this->createdAt = $createdAt;
+        $this->updatedAt = $createdAt;
+        $this->timeRules = new ArrayCollection();
+        $this->geolocatedObjects = new ArrayCollection();
+    }
+
+    /**
+     * @param list<string>                                    $days
+     * @param list<array{startTime: string, endTime: string}> $timeSlots
+     */
+    public function appendTimeRule(array $days, TimeRuleMode $mode, array $timeSlots): TimeRuleDefinition
+    {
+        $nextPosition = $this->timeRules->count();
+        $timeRule = new TimeRuleDefinition($this, $nextPosition, $days, $mode, $timeSlots);
+        $this->timeRules->add($timeRule);
+
+        return $timeRule;
+    }
+
+    /**
+     * @param array<mixed>|null $queryParameters
+     */
+    public function appendGeolocatedObject(
+        string $name,
+        ?string $url,
+        ?array $queryParameters,
+        ?string $latitudeJsonPath,
+        ?string $longitudeJsonPath,
+        bool $sandboxEnabled,
+    ): GeolocatedObjectDefinition {
+        $nextPosition = $this->geolocatedObjects->count();
+        $geolocatedObject = new GeolocatedObjectDefinition(
+            $this,
+            $nextPosition,
+            $name,
+            $url,
+            $queryParameters,
+            $latitudeJsonPath,
+            $longitudeJsonPath,
+            $sandboxEnabled,
+        );
+        $this->geolocatedObjects->add($geolocatedObject);
+
+        return $geolocatedObject;
+    }
+
+    public function getId(): ?int
+    {
+        return $this->id;
+    }
+
+    public function getName(): string
+    {
+        return $this->name;
+    }
+
+    public function getDefaultLatitude(): float
+    {
+        return $this->defaultLatitude;
+    }
+
+    public function getDefaultLongitude(): float
+    {
+        return $this->defaultLongitude;
+    }
+
+    public function getDefaultZoomLevel(): int
+    {
+        return $this->defaultZoomLevel;
+    }
+
+    public function getRefreshInterval(): int
+    {
+        return $this->refreshInterval;
+    }
+
+    public function getCustomMessage(): ?string
+    {
+        return $this->customMessage;
+    }
+
+    public function getCreatedAt(): DateTimeImmutable
+    {
+        return $this->createdAt;
+    }
+
+    public function getUpdatedAt(): DateTimeImmutable
+    {
+        return $this->updatedAt;
+    }
+
+    /**
+     * @return Collection<int, TimeRuleDefinition>
+     */
+    public function getTimeRules(): Collection
+    {
+        return $this->timeRules;
+    }
+
+    /**
+     * @return Collection<int, GeolocatedObjectDefinition>
+     */
+    public function getGeolocatedObjects(): Collection
+    {
+        return $this->geolocatedObjects;
+    }
+}
