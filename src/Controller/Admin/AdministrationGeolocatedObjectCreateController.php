@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Controller\Admin;
 
-use App\Entity\GeolocatedObjectDefinition;
 use App\Entity\MapDefinition;
 use App\Form\GeolocatedObjectType;
 use App\Form\Model\GeolocatedObjectSettings;
@@ -37,15 +36,9 @@ class AdministrationGeolocatedObjectCreateController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            $geolocatedObject = new GeolocatedObjectDefinition(
+            $geolocatedObject = $geolocatedObjectSettings->createGeolocatedObjectDefinition(
                 $mapDefinition,
                 $this->mapDefinitionRepository->findNextGeolocatedObjectPosition($mapDefinition),
-                (string) $geolocatedObjectSettings->name,
-                $geolocatedObjectSettings->getUrlOrNull(),
-                $geolocatedObjectSettings->toQueryParameterValues(null),
-                $geolocatedObjectSettings->getLatitudeJsonPathOrNull(),
-                $geolocatedObjectSettings->getLongitudeJsonPathOrNull(),
-                $geolocatedObjectSettings->isSandboxEnabled(),
             );
             $this->entityManager->persist($geolocatedObject);
             $this->entityManager->flush();

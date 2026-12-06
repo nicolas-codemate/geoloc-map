@@ -35,16 +35,17 @@
         <h2>Objets géolocalisés</h2>
         {% if geolocatedObjectSummaries is empty %}
             <p>Aucun objet : la page publique affiche le message de la carte pour les données absentes.</p>
+        {% else %}
+            <ol data-geolocated-object-list>
+                {% for geolocatedObjectSummary in geolocatedObjectSummaries %}
+                    <li>
+                        <span data-geolocated-object-name>{{ geolocatedObjectSummary.name }}</span>
+                        <a href="{{ path('admin_map_geolocated_object_edit', {id: mapSettings.mapDefinitionId, objectId: geolocatedObjectSummary.id}) }}">Modifier<span class="visually-hidden"> l'objet {{ geolocatedObjectSummary.name }}</span></a>
+                        <a href="{{ path('admin_map_geolocated_object_delete', {id: mapSettings.mapDefinitionId, objectId: geolocatedObjectSummary.id}) }}">Supprimer<span class="visually-hidden"> l'objet {{ geolocatedObjectSummary.name }}</span></a>
+                    </li>
+                {% endfor %}
+            </ol>
         {% endif %}
-        <ol data-geolocated-object-list{% if geolocatedObjectSummaries is empty %} hidden{% endif %}>
-            {% for geolocatedObjectSummary in geolocatedObjectSummaries %}
-                <li>
-                    <span data-geolocated-object-name>{{ geolocatedObjectSummary.name }}</span>
-                    <a href="{{ path('admin_map_geolocated_object_edit', {id: mapSettings.mapDefinitionId, objectId: geolocatedObjectSummary.id}) }}">Modifier<span class="visually-hidden"> l'objet {{ geolocatedObjectSummary.name }}</span></a>
-                    <a href="{{ path('admin_map_geolocated_object_delete', {id: mapSettings.mapDefinitionId, objectId: geolocatedObjectSummary.id}) }}">Supprimer<span class="visually-hidden"> l'objet {{ geolocatedObjectSummary.name }}</span></a>
-                </li>
-            {% endfor %}
-        </ol>
         <p><a href="{{ path('admin_map_geolocated_object_new', {id: mapSettings.mapDefinitionId}) }}">Ajouter un objet</a></p>
 
         <p><a href="{{ path('admin_map_time_rules', {id: mapSettings.mapDefinitionId}) }}">Gérer les plages horaires</a></p>

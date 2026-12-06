@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Entity\GeolocatedObjectDefinition;
-use App\Entity\MapDefinition;
 use App\Form\GeolocatedObjectType;
 use App\Form\Model\GeolocatedObjectSettings;
 use App\Repository\MapDefinitionRepository;
@@ -28,11 +27,6 @@ class AdministrationGeolocatedObjectEditController extends AbstractController
     #[Route('/admin/maps/{id}/objects/{objectId}/edit', name: 'admin_map_geolocated_object_edit', requirements: ['id' => '\d+', 'objectId' => '\d+'], methods: ['GET', 'POST'], priority: 1)]
     public function __invoke(int $id, int $objectId, Request $request): Response
     {
-        $mapDefinition = $this->mapDefinitionRepository->find($id);
-        if (!$mapDefinition instanceof MapDefinition) {
-            throw $this->createNotFoundException();
-        }
-
         try {
             $geolocatedObject = $this->mapDefinitionRepository->findGeolocatedObjectOfMap($id, $objectId);
         } catch (KeyManagementExceptionInterface|ValueNotConvertible) {
@@ -43,21 +37,14 @@ class AdministrationGeolocatedObjectEditController extends AbstractController
             throw $this->createNotFoundException();
         }
 
+        $mapDefinition = $geolocatedObject->getMapDefinition();
         $geolocatedObjectSettings = GeolocatedObjectSettings::fromGeolocatedObjectDefinition($mapDefinition, $geolocatedObject);
-        $originalObjectName = $geolocatedObject->getName();
 
         $form = $this->createForm(GeolocatedObjectType::class, $geolocatedObjectSettings);
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            $geolocatedObject->updateSource(
-                (string) $geolocatedObjectSettings->name,
-                $geolocatedObjectSettings->getUrlOrNull(),
-                $geolocatedObjectSettings->toQueryParameterValues($geolocatedObject->getQueryParameters()),
-                $geolocatedObjectSettings->getLatitudeJsonPathOrNull(),
-                $geolocatedObjectSettings->getLongitudeJsonPathOrNull(),
-                $geolocatedObjectSettings->isSandboxEnabled(),
-            );
+            $geolocatedObjectSettings->applyTo($geolocatedObject);
             $this->entityManager->flush();
 
             $this->addFlash('success', sprintf('L\'objet « %s » a été modifié.', $geolocatedObject->getName()));
@@ -69,7 +56,7 @@ class AdministrationGeolocatedObjectEditController extends AbstractController
             'form' => $form,
             'mapId' => $id,
             'mapName' => $mapDefinition->getName(),
-            'originalObjectName' => $originalObjectName,
+            'originalObjectName' => $geolocatedObject->getName(),
         ]);
     }
 

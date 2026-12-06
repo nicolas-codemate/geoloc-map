@@ -16,7 +16,7 @@ final class SecretQueryParameterKey
     /**
      * An imported value can nest a secret, e.g. {"filters": {"api_key": "..."}}.
      */
-    public static function matchesAnyKeyInside(mixed $value): bool
+    private static function matchesAnyKeyInside(mixed $value): bool
     {
         if (!is_array($value)) {
             return false;

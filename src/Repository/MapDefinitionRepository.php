@@ -143,18 +143,17 @@ class MapDefinitionRepository extends ServiceEntityRepository
     }
 
     /**
-     * Hydrates the object, so it decrypts its query parameters and fails when they cannot be decrypted.
+     * Hydrates the object and its map, so it decrypts its query parameters and fails when they cannot be decrypted.
      */
     public function findGeolocatedObjectOfMap(int $mapDefinitionId, int $geolocatedObjectId): ?GeolocatedObjectDefinition
     {
-        /** @var GeolocatedObjectDefinition|null $geolocatedObject */
-        $geolocatedObject = $this->getEntityManager()->createQueryBuilder()
-            ->select('geolocatedObject')
+        $queryBuilder = $this->getEntityManager()->createQueryBuilder()
+            ->select('geolocatedObject', 'mapDefinition')
             ->from(GeolocatedObjectDefinition::class, 'geolocatedObject')
-            ->where('geolocatedObject.id = :geolocatedObjectId')
-            ->andWhere('IDENTITY(geolocatedObject.mapDefinition) = :mapDefinitionId')
-            ->setParameter('geolocatedObjectId', $geolocatedObjectId)
-            ->setParameter('mapDefinitionId', $mapDefinitionId)
+            ->innerJoin('geolocatedObject.mapDefinition', 'mapDefinition');
+
+        /** @var GeolocatedObjectDefinition|null $geolocatedObject */
+        $geolocatedObject = $this->restrictToGeolocatedObjectOfMap($queryBuilder, $mapDefinitionId, $geolocatedObjectId)
             ->getQuery()
             ->getOneOrNullResult();
 
@@ -168,14 +167,12 @@ class MapDefinitionRepository extends ServiceEntityRepository
      */
     public function findGeolocatedObjectSummaryOfMap(int $mapDefinitionId, int $geolocatedObjectId): ?array
     {
-        /** @var array{id: int, name: string}|null $geolocatedObjectSummary */
-        $geolocatedObjectSummary = $this->getEntityManager()->createQueryBuilder()
+        $queryBuilder = $this->getEntityManager()->createQueryBuilder()
             ->select('geolocatedObject.id', 'geolocatedObject.name')
-            ->from(GeolocatedObjectDefinition::class, 'geolocatedObject')
-            ->where('geolocatedObject.id = :geolocatedObjectId')
-            ->andWhere('IDENTITY(geolocatedObject.mapDefinition) = :mapDefinitionId')
-            ->setParameter('geolocatedObjectId', $geolocatedObjectId)
-            ->setParameter('mapDefinitionId', $mapDefinitionId)
+            ->from(GeolocatedObjectDefinition::class, 'geolocatedObject');
+
+        /** @var array{id: int, name: string}|null $geolocatedObjectSummary */
+        $geolocatedObjectSummary = $this->restrictToGeolocatedObjectOfMap($queryBuilder, $mapDefinitionId, $geolocatedObjectId)
             ->getQuery()
             ->getOneOrNullResult(AbstractQuery::HYDRATE_ARRAY);
 
@@ -187,12 +184,10 @@ class MapDefinitionRepository extends ServiceEntityRepository
      */
     public function deleteGeolocatedObjectOfMap(int $mapDefinitionId, int $geolocatedObjectId): void
     {
-        $this->getEntityManager()->createQueryBuilder()
-            ->delete(GeolocatedObjectDefinition::class, 'geolocatedObject')
-            ->where('geolocatedObject.id = :geolocatedObjectId')
-            ->andWhere('IDENTITY(geolocatedObject.mapDefinition) = :mapDefinitionId')
-            ->setParameter('geolocatedObjectId', $geolocatedObjectId)
-            ->setParameter('mapDefinitionId', $mapDefinitionId)
+        $queryBuilder = $this->getEntityManager()->createQueryBuilder()
+            ->delete(GeolocatedObjectDefinition::class, 'geolocatedObject');
+
+        $this->restrictToGeolocatedObjectOfMap($queryBuilder, $mapDefinitionId, $geolocatedObjectId)
             ->getQuery()
             ->execute();
     }
@@ -311,6 +306,15 @@ class MapDefinitionRepository extends ServiceEntityRepository
             'timeRuleCount' => (int) $rawSummary['timeRuleCount'],
             'geolocatedObjectCount' => (int) $rawSummary['geolocatedObjectCount'],
         ];
+    }
+
+    private function restrictToGeolocatedObjectOfMap(QueryBuilder $queryBuilder, int $mapDefinitionId, int $geolocatedObjectId): QueryBuilder
+    {
+        return $queryBuilder
+            ->andWhere('geolocatedObject.id = :geolocatedObjectId')
+            ->andWhere('IDENTITY(geolocatedObject.mapDefinition) = :mapDefinitionId')
+            ->setParameter('geolocatedObjectId', $geolocatedObjectId)
+            ->setParameter('mapDefinitionId', $mapDefinitionId);
     }
 
     private function createQueryBuilderWithTimeRulesAndGeolocatedObjects(): QueryBuilder

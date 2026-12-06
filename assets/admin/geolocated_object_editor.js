@@ -77,8 +77,6 @@ document.addEventListener('click', (clickEvent) => {
         case 'remove':
             removeParameter(actionButton.closest('[data-query-parameter]'));
             break;
-        default:
-            break;
     }
 });
 

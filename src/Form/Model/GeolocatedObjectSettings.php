@@ -61,10 +61,12 @@ final class GeolocatedObjectSettings
         $geolocatedObjectSettings->longitudeJsonPath = $geolocatedObject->getLongitudeJsonPath();
 
         foreach ($geolocatedObject->getQueryParameters() ?? [] as $storedKey => $storedValue) {
-            $geolocatedObjectSettings->queryParameters[] = QueryParameterSettings::fromStoredParameter($storedKey, $storedValue);
+            $storedKeyAsString = (string) $storedKey;
+            $storedValueIsSecret = SecretQueryParameterKey::isSecretParameter($storedKeyAsString, $storedValue);
+            $geolocatedObjectSettings->queryParameters[] = QueryParameterSettings::fromStoredParameter($storedKeyAsString, $storedValue, $storedValueIsSecret);
 
-            if (SecretQueryParameterKey::isSecretParameter((string) $storedKey, $storedValue)) {
-                $geolocatedObjectSettings->storedSecretQueryParameterKeys[] = (string) $storedKey;
+            if ($storedValueIsSecret) {
+                $geolocatedObjectSettings->storedSecretQueryParameterKeys[] = $storedKeyAsString;
             }
         }
 
@@ -147,12 +149,30 @@ final class GeolocatedObjectSettings
         return $queryParameterValues;
     }
 
-    public function isSandboxEnabled(): bool
+    public function createGeolocatedObjectDefinition(MapDefinition $mapDefinition, int $position): GeolocatedObjectDefinition
     {
-        return match ($this->sourceType) {
-            GeolocationSourceType::Http, null => false,
-            GeolocationSourceType::Sandbox => true,
-        };
+        return new GeolocatedObjectDefinition(
+            $mapDefinition,
+            $position,
+            (string) $this->name,
+            $this->getUrlOrNull(),
+            $this->toQueryParameterValues(null),
+            $this->getLatitudeJsonPathOrNull(),
+            $this->getLongitudeJsonPathOrNull(),
+            $this->isSandboxEnabled(),
+        );
+    }
+
+    public function applyTo(GeolocatedObjectDefinition $geolocatedObject): void
+    {
+        $geolocatedObject->updateSource(
+            (string) $this->name,
+            $this->getUrlOrNull(),
+            $this->toQueryParameterValues($geolocatedObject->getQueryParameters()),
+            $this->getLatitudeJsonPathOrNull(),
+            $this->getLongitudeJsonPathOrNull(),
+            $this->isSandboxEnabled(),
+        );
     }
 
     public function getUrlOrNull(): ?string
@@ -201,7 +221,7 @@ final class GeolocatedObjectSettings
     private function isSecretRenamedToNonSecretWithoutValue(QueryParameterSettings $queryParameter): bool
     {
         $storedKey = $queryParameter->storedKey;
-        if (null === $storedKey || !in_array($storedKey, $this->storedSecretQueryParameterKeys, true) || !SecretQueryParameterKey::matches($storedKey)) {
+        if (null === $storedKey || !$this->hasStoredSecretValue($storedKey) || !SecretQueryParameterKey::matches($storedKey)) {
             return false;
         }
 
@@ -215,17 +235,24 @@ final class GeolocatedObjectSettings
     {
         $keyIsSecret = SecretQueryParameterKey::matches($queryParameter->key ?? '');
         $valueIsEmpty = null === $queryParameter->value || '' === $queryParameter->value;
-        $keepsAStoredSecret = null !== $queryParameter->storedKey && in_array($queryParameter->storedKey, $this->storedSecretQueryParameterKeys, true);
+        $keepsAStoredSecret = null !== $queryParameter->storedKey && $this->hasStoredSecretValue($queryParameter->storedKey);
 
         return $keyIsSecret && $valueIsEmpty && !$keepsAStoredSecret;
     }
 
+    private function hasStoredSecretValue(string $storedKey): bool
+    {
+        return in_array($storedKey, $this->storedSecretQueryParameterKeys, true);
+    }
+
+    private function isSandboxEnabled(): bool
+    {
+        return $this->sourceType?->isSandboxEnabled() ?? false;
+    }
+
     private function isHttpSource(): bool
     {
-        return match ($this->sourceType) {
-            GeolocationSourceType::Http => true,
-            GeolocationSourceType::Sandbox, null => false,
-        };
+        return $this->sourceType?->isHttp() ?? false;
     }
 
     private function emptyStringToNull(?string $value): ?string

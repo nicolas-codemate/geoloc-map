@@ -25,6 +25,14 @@ enum GeolocationSourceType: string
         };
     }
 
+    public function isHttp(): bool
+    {
+        return match ($this) {
+            self::Http => true,
+            self::Sandbox => false,
+        };
+    }
+
     public static function fromSandboxEnabled(bool $sandboxEnabled): self
     {
         return $sandboxEnabled ? self::Sandbox : self::Http;

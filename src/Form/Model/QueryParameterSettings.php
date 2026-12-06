@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Form\Model;
 
-use App\Security\SecretQueryParameterKey;
-
 final class QueryParameterSettings
 {
     public ?string $key = null;
@@ -14,16 +12,12 @@ final class QueryParameterSettings
 
     public ?string $storedKey = null;
 
-    public static function fromStoredParameter(int|string $storedKey, mixed $storedValue): self
+    public static function fromStoredParameter(string $storedKey, mixed $storedValue, bool $storedValueIsSecret): self
     {
-        $storedKeyAsString = (string) $storedKey;
-
         $queryParameterSettings = new self();
-        $queryParameterSettings->key = $storedKeyAsString;
-        $queryParameterSettings->storedKey = $storedKeyAsString;
-        $queryParameterSettings->value = SecretQueryParameterKey::isSecretParameter($storedKeyAsString, $storedValue)
-            ? null
-            : self::formatStoredValue($storedValue);
+        $queryParameterSettings->key = $storedKey;
+        $queryParameterSettings->storedKey = $storedKey;
+        $queryParameterSettings->value = $storedValueIsSecret ? null : self::formatStoredValue($storedValue);
 
         return $queryParameterSettings;
     }
