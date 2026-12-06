@@ -1,0 +1,17 @@
+{% extends 'admin/layout.html.twig' %}
+
+{% block title %}Export et import{% endblock %}
+
+{% block body %}
+    <h1>Export et import</h1>
+
+    <section>
+        <h2>Exporter la configuration</h2>
+        <p role="note">Le fichier exporté contient les secrets en clair (clés d'API, jetons) : conservez-le en lieu sûr et supprimez-le après usage.</p>
+        {# A file download is not a page Turbo Drive can render. #}
+        <form method="post" action="{{ path('admin_configuration_export') }}" data-turbo="false">
+            <input type="hidden" name="_token" value="{{ csrf_token('export-configuration') }}">
+            <button type="submit">Exporter</button>
+        </form>
+    </section>
+{% endblock %}
