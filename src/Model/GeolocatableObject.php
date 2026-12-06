@@ -42,13 +42,7 @@ class GeolocatableObject implements GeolocatableObjectInterface
         $longitude = $this->extractValueAtPath($data, $this->longitudeJsonPath);
 
         if (!is_numeric($latitude) || !is_numeric($longitude)) {
-            throw new InvalidCoordinateException(
-                sprintf(
-                    'Invalid coordinate values (latitude: %s, longitude : %s).',
-                    json_encode($latitude),
-                    json_encode($longitude),
-                )
-            );
+            throw InvalidCoordinateException::nonNumericValues($latitude, $longitude);
         }
 
         return new Coordinates(
@@ -71,17 +65,11 @@ class GeolocatableObject implements GeolocatableObjectInterface
 
         foreach (explode('.', $jsonPath) as $segment) {
             if (!is_array($currentValue)) {
-                throw new InvalidCoordinatePathException(
-                    sprintf('Segment "%s" of path "%s" not found: the value before it is not an object or a list.', $segment, $jsonPath)
-                );
+                throw InvalidCoordinatePathException::valueBeforeSegmentIsNotAnArray($segment, $jsonPath);
             }
 
             if (!array_key_exists($segment, $currentValue)) {
-                $availableKeys = '"' . implode('", "', array_keys($currentValue)) . '"';
-
-                throw new InvalidCoordinatePathException(
-                    sprintf('Segment "%s" of path "%s" not found. Available keys at this level: %s', $segment, $jsonPath, $availableKeys)
-                );
+                throw InvalidCoordinatePathException::segmentNotFound($segment, $jsonPath, array_keys($currentValue));
             }
 
             $currentValue = $currentValue[$segment];
