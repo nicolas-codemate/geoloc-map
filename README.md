@@ -299,8 +299,8 @@ docker run -d \
     * `name`: The name of the object.
     * `url`: The URL to retrieve the geolocation data for the object.
     * `query_params`: The query parameters to include in the request.
-    * `latitude_json_path`: The JSON path to extract the latitude from the response.
-    * `longitude_json_path`: The JSON path to extract the longitude from the response.
+    * `latitude_json_path`: Where to find the latitude in the response: a top-level key, or keys separated by dots (e.g. `lat`, `data.latitude`, `positions.0.lat`). A number selects an item of a list. Filters and wildcards are not supported.
+    * `longitude_json_path`: Where to find the longitude in the response, with the same notation.
     * `enable_sandbox`: set to true and omit all other param except name to enable a sandbox mode. It will generate some random coordinate.
 
 ## Installation

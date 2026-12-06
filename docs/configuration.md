@@ -115,11 +115,23 @@ GEOLOC_OBJECTS='[{"mapName":"my_car","default_latitude":48.8575,"default_longitu
 | `name` | string | ✅ | Display name for the object |
 | `url` | string | ⚠️ | API endpoint URL (not needed for sandbox) |
 | `query_params` | object | ❌ | Query parameters for the API request |
-| `latitude_json_path` | string | ⚠️ | JSON path to latitude in API response |
-| `longitude_json_path` | string | ⚠️ | JSON path to longitude in API response |
+| `latitude_json_path` | string | ⚠️ | Path to latitude in API response (see [Coordinate paths](#coordinate-paths)) |
+| `longitude_json_path` | string | ⚠️ | Path to longitude in API response (see [Coordinate paths](#coordinate-paths)) |
 | `enable_sandbox` | boolean | ❌ | Use fake random coordinates for testing |
 
 ⚠️ Required unless `enable_sandbox` is `true`
+
+#### Coordinate paths
+
+A coordinate path is a top-level key of the response, or keys separated by dots. A number selects an item of a list. Filters and wildcards are not supported.
+
+| Response | Path |
+|----------|------|
+| `{"lat": 48.85, "lng": 2.35}` | `lat` |
+| `{"data": {"latitude": 48.85}}` | `data.latitude` |
+| `{"positions": [{"lat": 48.85}]}` | `positions.0.lat` |
+
+When the response has a top-level key equal to the whole path (for example `"data.latitude"` or `"779"`), that key is used first.
 
 ### Time Range Configuration
 
@@ -458,6 +470,5 @@ If you're currently using `GEOLOC_OBJECTS` environment variable and want to migr
 
 ## Additional Resources
 
-- [JSON Path Documentation](https://goessner.net/articles/JsonPath/) - For understanding `latitude_json_path`
 - [Example Configuration](../geoloc.example.json) - Template file
 - [Project README](../README.md) - General project documentation
