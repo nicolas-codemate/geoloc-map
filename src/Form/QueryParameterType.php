@@ -23,14 +23,16 @@ final class QueryParameterType extends AbstractType
         $builder
             ->add('key', TextType::class, [
                 'label' => 'Clé',
+                'required' => false,
                 'attr' => ['autocomplete' => 'off'],
             ])
             ->add('value', TextType::class, [
                 'label' => 'Valeur',
                 'required' => false,
+                'trim' => false,
                 'attr' => ['autocomplete' => 'off'],
             ])
-            ->add('storedKey', HiddenType::class);
+            ->add('storedKey', HiddenType::class, ['trim' => false]);
     }
 
     public function finishView(FormView $view, FormInterface $form, array $options): void
@@ -41,13 +43,15 @@ final class QueryParameterType extends AbstractType
 
         $hasStoredSecretValue = '' !== $storedKey && in_array($storedKey, $storedSecretQueryParameterKeys, true);
         $view->vars['has_stored_secret_value'] = $hasStoredSecretValue;
+        $view->vars['typed_secret_value_was_discarded'] = false;
 
-        $isSecretRow = SecretQueryParameterKey::matches($submittedKey) || SecretQueryParameterKey::matches($storedKey);
+        $isSecretRow = SecretQueryParameterKey::matches($submittedKey) || SecretQueryParameterKey::matches($storedKey) || $hasStoredSecretValue;
         if (!$isSecretRow) {
             return;
         }
 
         $valueView = $view['value'];
+        $view->vars['typed_secret_value_was_discarded'] = $form->isSubmitted() && '' !== (string) $valueView->vars['value'];
         $valueView->vars['value'] = '';
         $valueView->vars['type'] = 'password';
 

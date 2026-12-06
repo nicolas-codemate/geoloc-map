@@ -107,6 +107,28 @@ class AdministrationGeolocatedObjectFormTest extends WebTestCase
         $this->assertSame(1, $this->countRows('geolocated_object_definition'));
     }
 
+    public function testNameThatDiffersOnlyByTheCaseOfAnAccentedLetterIsRefused(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            ['mapName' => 'fleet', 'objects' => [['name' => 'Élodie', 'enable_sandbox' => true], ['name' => 'Truck', 'enable_sandbox' => true]]],
+        ]);
+        $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
+
+        $submittedCrawler = $this->submitObjectForm($client, $crawler, self::CREATE_BUTTON_LABEL, ['name' => 'élodie', 'sourceType' => 'sandbox']);
+
+        self::assertResponseStatusCodeSame(422);
+        $this->assertStringContainsString('Un objet de cette carte porte déjà ce nom.', $submittedCrawler->filter('main')->text());
+
+        $editCrawler = $client->request('GET', $this->editObjectUrl('fleet', 'Truck'));
+        $this->submitObjectForm($client, $editCrawler, self::SAVE_BUTTON_LABEL, ['name' => 'ÉLODIE']);
+        self::assertResponseStatusCodeSame(422);
+
+        $editCrawler = $client->request('GET', $this->editObjectUrl('fleet', 'Élodie'));
+        $this->submitObjectForm($client, $editCrawler, self::SAVE_BUTTON_LABEL, ['name' => 'ÉLODIE']);
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame([['ÉLODIE', 0], ['Truck', 1]], $this->fetchStoredNamesAndPositions());
+    }
+
     public function testSameNameInAnotherMapIsAccepted(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITH_A_SECRET_OBJECT, ['mapName' => 'other']]);
@@ -372,6 +394,126 @@ class AdministrationGeolocatedObjectFormTest extends WebTestCase
         $this->assertSame(self::STORED_SECRET, $storedObject['query_params']['apikey']);
     }
 
+    public function testSimulationDropsParameterRowsWithoutKeyAndKeepsTheLastOfTwoRowsWithTheSameKey(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+        $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
+        $prototypeKeyInput = (new Crawler($crawler->filter('template[data-query-parameter-prototype]')->html()))
+            ->filter('input[name="geolocated_object[queryParameters][__parameter__][key]"]');
+        $this->assertNull($prototypeKeyInput->attr('required'));
+
+        $this->submitObjectForm($client, $crawler, self::CREATE_BUTTON_LABEL, [
+            'name' => 'Truck',
+            'sourceType' => 'sandbox',
+            'queryParameters' => [
+                ['key' => '', 'value' => ''],
+                ['key' => 'device_id', 'value' => '1'],
+                ['key' => 'device_id', 'value' => '2'],
+            ],
+        ]);
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame(['device_id' => '2'], $this->fetchStoredObjects('fleet')[0]['query_params']);
+    }
+
+    public function testRefusedCreationAsksToTypeTheSecretAgainAndRefusesItEmpty(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+        $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
+
+        $refusedCrawler = $this->submitObjectForm($client, $crawler, self::CREATE_BUTTON_LABEL, [
+            'name' => 'Truck',
+            'url' => 'https://api.example.com/truck',
+            'queryParameters' => [['key' => 'apikey', 'value' => self::TYPED_SECRET]],
+        ]);
+        self::assertResponseStatusCodeSame(422);
+        $this->assertStringNotContainsString(self::TYPED_SECRET, $refusedCrawler->html());
+        $this->assertStringContainsString("Saisissez à nouveau la valeur : elle n'est pas réaffichée.", $refusedCrawler->filter('li[data-query-parameter]')->text());
+
+        $resubmittedCrawler = $this->submitObjectForm($client, $refusedCrawler, self::CREATE_BUTTON_LABEL, [
+            'queryParameters' => $this->readSubmittedParameters($refusedCrawler, self::CREATE_BUTTON_LABEL),
+            'latitudeJsonPath' => 'lat',
+            'longitudeJsonPath' => 'lng',
+        ]);
+
+        self::assertResponseStatusCodeSame(422);
+        $this->assertStringContainsString('Saisissez la valeur de ce paramètre secret.', $resubmittedCrawler->filter('li[data-query-parameter]')->text());
+        $this->assertSame(0, $this->countRows('geolocated_object_definition'));
+    }
+
+    public function testRefusedEditAsksToTypeTheReplacementSecretAgain(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITH_A_SECRET_OBJECT]);
+        $crawler = $client->request('GET', $this->editObjectUrl('fleet', 'Truck'));
+        $parameters = $this->readSubmittedParameters($crawler);
+        $parameters[1]['value'] = self::TYPED_SECRET;
+
+        $refusedCrawler = $this->submitObjectForm($client, $crawler, self::SAVE_BUTTON_LABEL, ['latitudeJsonPath' => '', 'queryParameters' => $parameters]);
+
+        self::assertResponseStatusCodeSame(422);
+        $secretRowText = $refusedCrawler->filter('li[data-query-parameter]')->eq(1)->text();
+        $this->assertStringContainsString("Saisissez à nouveau la valeur : elle n'est pas réaffichée.", $secretRowText);
+        $this->assertStringNotContainsString('Laissez vide pour conserver la valeur enregistrée.', $secretRowText);
+        $this->assertStringNotContainsString(self::TYPED_SECRET, $refusedCrawler->html());
+    }
+
+    public function testASecretNestedInAnImportedValueIsNeverSentBackAndKeptWhenLeftEmpty(): void
+    {
+        $importedObject = [
+            'name' => 'Truck',
+            'url' => 'https://api.example.com/truck',
+            'query_params' => ['filters' => ['api_key' => self::STORED_SECRET], 'units' => ['metric']],
+            'latitude_json_path' => 'lat',
+            'longitude_json_path' => 'lng',
+            'enable_sandbox' => false,
+        ];
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet', 'objects' => [$importedObject]]]);
+
+        $crawler = $client->request('GET', $this->editObjectUrl('fleet', 'Truck'));
+
+        $this->assertStringNotContainsString(self::STORED_SECRET, (string) $client->getResponse()->getContent());
+        $filtersValueInput = $crawler->filter('input[name="geolocated_object[queryParameters][0][value]"]');
+        $this->assertSame('password', $filtersValueInput->attr('type'));
+        $this->assertSame('valeur enregistrée', $filtersValueInput->attr('placeholder'));
+
+        $this->submitObjectForm($client, $crawler, self::SAVE_BUTTON_LABEL, ['queryParameters' => $this->readSubmittedParameters($crawler)]);
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame([$importedObject], $this->fetchStoredObjects('fleet'));
+    }
+
+    public function testSavingUnchangedKeepsASecretStoredUnderAKeyWithSpacesAndTheSpacesOfAValue(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            ['mapName' => 'fleet', 'objects' => [[
+                'name' => 'Truck',
+                'url' => 'https://api.example.com/truck',
+                'query_params' => ['apikey ' => self::STORED_SECRET, 'label' => ' abc '],
+                'latitude_json_path' => 'lat',
+                'longitude_json_path' => 'lng',
+            ]]],
+        ]);
+        $crawler = $client->request('GET', $this->editObjectUrl('fleet', 'Truck'));
+
+        $this->submitObjectForm($client, $crawler, self::SAVE_BUTTON_LABEL, ['queryParameters' => $this->readSubmittedParameters($crawler)]);
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame(['apikey' => self::STORED_SECRET, 'label' => ' abc '], $this->fetchStoredObjects('fleet')[0]['query_params']);
+    }
+
+    public function testTypedSecretKeepsItsSurroundingSpaces(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITH_A_SECRET_OBJECT]);
+        $crawler = $client->request('GET', $this->editObjectUrl('fleet', 'Truck'));
+        $parameters = $this->readSubmittedParameters($crawler);
+        $parameters[1]['value'] = ' ' . self::TYPED_SECRET . ' ';
+
+        $this->submitObjectForm($client, $crawler, self::SAVE_BUTTON_LABEL, ['queryParameters' => $parameters]);
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame(['device_id' => 'truck-42', 'apikey' => ' ' . self::TYPED_SECRET . ' '], $this->fetchStoredObjects('fleet')[0]['query_params']);
+    }
+
     public function testSimulationHidesTheHttpFieldsInTheEditPage(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([
@@ -481,9 +623,9 @@ class AdministrationGeolocatedObjectFormTest extends WebTestCase
     /**
      * @return list<array{key: string, value: string, storedKey: string}>
      */
-    private function readSubmittedParameters(Crawler $crawler): array
+    private function readSubmittedParameters(Crawler $crawler, string $buttonLabel = self::SAVE_BUTTON_LABEL): array
     {
-        $phpValues = $crawler->selectButton(self::SAVE_BUTTON_LABEL)->form()->getPhpValues();
+        $phpValues = $crawler->selectButton($buttonLabel)->form()->getPhpValues();
         $submittedParameters = array_filter(
             $phpValues['geolocated_object']['queryParameters'] ?? [],
             static fn (int|string $parameterKey): bool => '__parameter__' !== $parameterKey,

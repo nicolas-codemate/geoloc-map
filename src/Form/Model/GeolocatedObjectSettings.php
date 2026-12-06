@@ -11,6 +11,7 @@ use App\Security\SecretQueryParameterKey;
 use App\Validator\CoordinateJsonPathRequirements;
 use App\Validator\GeolocatedObjectNameRequirements;
 use App\Validator\GeolocatedObjectUrlRequirements;
+use App\Validator\QueryParameterKeyRequirements;
 use App\Validator\UniqueGeolocatedObjectName;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
@@ -31,7 +32,6 @@ final class GeolocatedObjectSettings
     public ?string $url = null;
 
     /** @var array<int|string, QueryParameterSettings> */
-    #[Assert\Valid]
     public array $queryParameters = [];
 
     public ?string $latitudeJsonPath = null;
@@ -63,7 +63,7 @@ final class GeolocatedObjectSettings
         foreach ($geolocatedObject->getQueryParameters() ?? [] as $storedKey => $storedValue) {
             $geolocatedObjectSettings->queryParameters[] = QueryParameterSettings::fromStoredParameter($storedKey, $storedValue);
 
-            if (SecretQueryParameterKey::matches((string) $storedKey)) {
+            if (SecretQueryParameterKey::isSecretParameter((string) $storedKey, $storedValue)) {
                 $geolocatedObjectSettings->storedSecretQueryParameterKeys[] = (string) $storedKey;
             }
         }
@@ -74,11 +74,7 @@ final class GeolocatedObjectSettings
     #[Assert\Callback]
     public function validateHttpSourceFields(ExecutionContextInterface $context): void
     {
-        $isHttpSource = match ($this->sourceType) {
-            GeolocationSourceType::Http => true,
-            GeolocationSourceType::Sandbox, null => false,
-        };
-        if (!$isHttpSource) {
+        if (!$this->isHttpSource()) {
             return;
         }
 
@@ -91,10 +87,16 @@ final class GeolocatedObjectSettings
     #[Assert\Callback]
     public function validateQueryParameters(ExecutionContextInterface $context): void
     {
+        if (!$this->isHttpSource()) {
+            return;
+        }
+
+        $validator = $context->getValidator();
         $alreadySeenKeys = [];
 
         foreach ($this->queryParameters as $rowIndex => $queryParameter) {
             $key = $queryParameter->key;
+            $validator->inContext($context)->atPath(sprintf('queryParameters[%s].key', $rowIndex))->validate($key, new QueryParameterKeyRequirements());
             if (null === $key || '' === $key) {
                 continue;
             }
@@ -112,6 +114,12 @@ final class GeolocatedObjectSettings
                     ->atPath(sprintf('queryParameters[%s].value', $rowIndex))
                     ->addViolation();
             }
+
+            if ($this->isNewSecretWithoutValue($queryParameter)) {
+                $context->buildViolation('Saisissez la valeur de ce paramètre secret.')
+                    ->atPath(sprintf('queryParameters[%s].value', $rowIndex))
+                    ->addViolation();
+            }
         }
     }
 
@@ -122,14 +130,18 @@ final class GeolocatedObjectSettings
      */
     public function toQueryParameterValues(?array $storedQueryParameters): ?array
     {
-        if ([] === $this->queryParameters) {
-            return null;
-        }
-
         $queryParameterValues = [];
         foreach ($this->queryParameters as $queryParameter) {
             $key = $queryParameter->key ?? '';
+            if ('' === $key) {
+                continue;
+            }
+
             $queryParameterValues[$key] = $this->resolveQueryParameterValue($queryParameter, $storedQueryParameters ?? []);
+        }
+
+        if ([] === $queryParameterValues) {
+            return null;
         }
 
         return $queryParameterValues;
@@ -175,7 +187,8 @@ final class GeolocatedObjectSettings
         $storedValue = $storedQueryParameters[$storedKey];
 
         if ('' === $submittedValue) {
-            $keepsStoredSecret = SecretQueryParameterKey::matches($storedKey) && SecretQueryParameterKey::matches($key);
+            $keepsStoredSecret = SecretQueryParameterKey::isSecretParameter($storedKey, $storedValue)
+                && SecretQueryParameterKey::isSecretParameter($key, $storedValue);
 
             return $keepsStoredSecret ? $storedValue : '';
         }
@@ -188,7 +201,7 @@ final class GeolocatedObjectSettings
     private function isSecretRenamedToNonSecretWithoutValue(QueryParameterSettings $queryParameter): bool
     {
         $storedKey = $queryParameter->storedKey;
-        if (null === $storedKey || !in_array($storedKey, $this->storedSecretQueryParameterKeys, true)) {
+        if (null === $storedKey || !in_array($storedKey, $this->storedSecretQueryParameterKeys, true) || !SecretQueryParameterKey::matches($storedKey)) {
             return false;
         }
 
@@ -196,6 +209,23 @@ final class GeolocatedObjectSettings
         $valueIsEmpty = null === $queryParameter->value || '' === $queryParameter->value;
 
         return !$keyIsSecret && $valueIsEmpty;
+    }
+
+    private function isNewSecretWithoutValue(QueryParameterSettings $queryParameter): bool
+    {
+        $keyIsSecret = SecretQueryParameterKey::matches($queryParameter->key ?? '');
+        $valueIsEmpty = null === $queryParameter->value || '' === $queryParameter->value;
+        $keepsAStoredSecret = null !== $queryParameter->storedKey && in_array($queryParameter->storedKey, $this->storedSecretQueryParameterKeys, true);
+
+        return $keyIsSecret && $valueIsEmpty && !$keepsAStoredSecret;
+    }
+
+    private function isHttpSource(): bool
+    {
+        return match ($this->sourceType) {
+            GeolocationSourceType::Http => true,
+            GeolocationSourceType::Sandbox, null => false,
+        };
     }
 
     private function emptyStringToNull(?string $value): ?string

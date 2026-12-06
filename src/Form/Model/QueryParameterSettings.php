@@ -5,11 +5,9 @@ declare(strict_types=1);
 namespace App\Form\Model;
 
 use App\Security\SecretQueryParameterKey;
-use App\Validator\QueryParameterKeyRequirements;
 
 final class QueryParameterSettings
 {
-    #[QueryParameterKeyRequirements]
     public ?string $key = null;
 
     public ?string $value = null;
@@ -23,7 +21,7 @@ final class QueryParameterSettings
         $queryParameterSettings = new self();
         $queryParameterSettings->key = $storedKeyAsString;
         $queryParameterSettings->storedKey = $storedKeyAsString;
-        $queryParameterSettings->value = SecretQueryParameterKey::matches($storedKeyAsString)
+        $queryParameterSettings->value = SecretQueryParameterKey::isSecretParameter($storedKeyAsString, $storedValue)
             ? null
             : self::formatStoredValue($storedValue);
 

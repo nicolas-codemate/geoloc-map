@@ -634,9 +634,9 @@ Fields of an object:
 | Query parameters | `Source HTTP` only. Rows of key and value, sent in the query string, kept in order. A key cannot be empty or used twice. Stored encrypted. |
 | Latitude path and longitude path | `Source HTTP` only, required. See [Coordinate paths](#coordinate-paths). |
 
-In `Simulation`, the HTTP fields are hidden and not checked, and they are kept as typed: switching back to `Source HTTP` shows them again.
+In `Simulation`, the HTTP fields are hidden and not checked, and they are kept as typed: switching back to `Source HTTP` shows them again. Only the query parameters are tidied: a row without key is dropped, and of two rows with the same key, the value of the last one is kept.
 
-The value of a query parameter whose key contains `key`, `token`, `secret`, `password` or `auth` (in any case: `ApiKey`, `access_token`, and also `author`) is never sent back to the browser. It is shown as a masked field with the placeholder `valeur enregistrée`, and an empty field keeps the stored value. Typing a value replaces it. Keep your own copy of a secret: the administration never shows it again. Renaming a secret key to a key that does not look like a secret requires typing the value again, since it would be shown in clear next time.
+The value of a query parameter whose key contains `key`, `token`, `secret`, `password` or `auth` (in any case: `ApiKey`, `access_token`, and also `author`) is never sent back to the browser, nor is an imported value that holds such a key at any depth (`{"filters": {"api_key": "..."}}`). It is shown as a masked field with the placeholder `valeur enregistrée`, and an empty field keeps the stored value. Typing a value replaces it. A new secret parameter of a `Source HTTP` needs a value. When the form is refused for another field, a typed secret is not shown again either: the row asks to type it again. Keep your own copy of a secret: the administration never shows it again. Renaming a secret key to a key that does not look like a secret requires typing the value again, since it would be shown in clear next time.
 
 A value imported as a number, a boolean or a list is shown as its JSON text. Saving the form without touching it keeps the imported value as it was; editing it stores the new text as a string.
 

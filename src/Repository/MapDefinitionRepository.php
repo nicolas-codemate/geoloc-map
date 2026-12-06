@@ -112,16 +112,16 @@ class MapDefinitionRepository extends ServiceEntityRepository
         return (int) $highestPosition + 1;
     }
 
+    /**
+     * Compares in PHP because SQLite LOWER() folds ASCII letters only: « Élodie » and « élodie » would differ.
+     */
     public function existsGeolocatedObjectNamedInMapIgnoringCase(int $mapDefinitionId, string $geolocatedObjectName, ?int $excludedGeolocatedObjectId): bool
     {
         $queryBuilder = $this->getEntityManager()->createQueryBuilder()
-            ->select('geolocatedObject.id')
+            ->select('geolocatedObject.name')
             ->from(GeolocatedObjectDefinition::class, 'geolocatedObject')
             ->where('IDENTITY(geolocatedObject.mapDefinition) = :mapDefinitionId')
-            ->andWhere('LOWER(geolocatedObject.name) = LOWER(:geolocatedObjectName)')
-            ->setParameter('mapDefinitionId', $mapDefinitionId)
-            ->setParameter('geolocatedObjectName', $geolocatedObjectName)
-            ->setMaxResults(1);
+            ->setParameter('mapDefinitionId', $mapDefinitionId);
 
         if (null !== $excludedGeolocatedObjectId) {
             $queryBuilder
@@ -129,7 +129,17 @@ class MapDefinitionRepository extends ServiceEntityRepository
                 ->setParameter('excludedGeolocatedObjectId', $excludedGeolocatedObjectId);
         }
 
-        return null !== $queryBuilder->getQuery()->getOneOrNullResult();
+        /** @var list<string> $otherGeolocatedObjectNames */
+        $otherGeolocatedObjectNames = $queryBuilder->getQuery()->getSingleColumnResult();
+        $lowercasedGeolocatedObjectName = mb_strtolower($geolocatedObjectName);
+
+        foreach ($otherGeolocatedObjectNames as $otherGeolocatedObjectName) {
+            if (mb_strtolower($otherGeolocatedObjectName) === $lowercasedGeolocatedObjectName) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

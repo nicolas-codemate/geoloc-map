@@ -1,7 +1,14 @@
 <li data-query-parameter>
     {{ form_errors(parameter) }}
     {{ form_row(parameter.key) }}
-    {{ form_row(parameter.value, {help: parameter.vars.has_stored_secret_value ? 'Laissez vide pour conserver la valeur enregistrée.' : null}) }}
+    {% if parameter.vars.typed_secret_value_was_discarded %}
+        {% set valueHelp = "Saisissez à nouveau la valeur : elle n'est pas réaffichée." %}
+    {% elseif parameter.vars.has_stored_secret_value %}
+        {% set valueHelp = 'Laissez vide pour conserver la valeur enregistrée.' %}
+    {% else %}
+        {% set valueHelp = null %}
+    {% endif %}
+    {{ form_row(parameter.value, {help: valueHelp}) }}
     {{ form_widget(parameter.storedKey) }}
     <button type="button" class="danger" data-query-parameter-action="remove">Supprimer le paramètre</button>
 </li>
