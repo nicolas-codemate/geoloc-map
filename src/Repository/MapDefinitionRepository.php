@@ -26,8 +26,6 @@ class MapDefinitionRepository extends ServiceEntityRepository
         $mapDefinition = $this->createQueryBuilderWithTimeRulesAndGeolocatedObjects()
             ->where('mapDefinition.name = :mapName')
             ->setParameter('mapName', $mapName)
-            ->orderBy('timeRule.position', SortDirection::Ascending)
-            ->addOrderBy('geolocatedObject.position', SortDirection::Ascending)
             ->getQuery()
             ->getOneOrNullResult();
 
@@ -42,8 +40,6 @@ class MapDefinitionRepository extends ServiceEntityRepository
         /** @var list<MapDefinition> $mapDefinitions */
         $mapDefinitions = $this->createQueryBuilderWithTimeRulesAndGeolocatedObjects()
             ->orderBy('mapDefinition.id', SortDirection::Ascending)
-            ->addOrderBy('timeRule.position', SortDirection::Ascending)
-            ->addOrderBy('geolocatedObject.position', SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 

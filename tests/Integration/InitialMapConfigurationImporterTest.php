@@ -14,8 +14,6 @@ use App\Service\MapDefinitionConverter;
 use App\Service\PivotMapConfigurationValidator;
 use App\Tests\Support\MutableMapConfigurationSource;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
-use DateTimeImmutable;
-use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\LogLevel;
@@ -66,7 +64,7 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
         $importer = $this->createImporter();
         $this->assertSame(InitialImportOutcome::Imported, $importer->importWhenDatabaseIsEmpty());
 
-        $this->getConnection()->executeStatement(
+        $this->getDatabaseConnection()->executeStatement(
             'UPDATE map_definition SET custom_message = ? WHERE name = ?',
             ['Message modifié en base', 'test_map_always_open'],
         );
@@ -158,6 +156,7 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
 
         $this->assertSame(InitialImportOutcome::NothingToImport, $importOutcome);
         $this->assertSame([], $this->findAllStoredMaps());
+        $this->assertContains('Initial import skipped: GEOLOC_OBJECTS holds no map to import', $this->cleanLogMessages(LogLevel::INFO));
     }
 
     /**
@@ -194,7 +193,7 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
     {
         $this->makeGeolocObjectsUnreadable(null);
         $this->bootKernelWithEmptyDatabase();
-        $this->storeMap(['mapName' => 'map_already_stored']);
+        $this->storeMapConfigurations([['mapName' => 'map_already_stored']]);
 
         $this->assertSame(InitialImportOutcome::DatabaseAlreadyHoldsMaps, $this->createImporter()->importWhenDatabaseIsEmpty());
 
@@ -267,22 +266,6 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
     }
 
     /**
-     * @param array<string, mixed> $pivotMapConfiguration
-     */
-    private function storeMap(array $pivotMapConfiguration): void
-    {
-        $container = static::getContainer();
-        $mapDefinition = $container->get(MapDefinitionConverter::class)->toMapDefinition(
-            $pivotMapConfiguration,
-            new DateTimeImmutable('2026-12-06 10:00:00'),
-        );
-        $entityManager = $container->get(EntityManagerInterface::class);
-        $entityManager->persist($mapDefinition);
-        $entityManager->flush();
-        $entityManager->clear();
-    }
-
-    /**
      * @return list<array<string, mixed>>
      */
     private function findAllStoredMaps(): array
@@ -290,14 +273,6 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
         static::getContainer()->get(EntityManagerInterface::class)->clear();
 
         return static::getContainer()->get(DatabaseMapConfigurationSource::class)->findAll();
-    }
-
-    private function getConnection(): Connection
-    {
-        $connection = static::getContainer()->get('doctrine.dbal.default_connection');
-        $this->assertInstanceOf(Connection::class, $connection);
-
-        return $connection;
     }
 
     /**

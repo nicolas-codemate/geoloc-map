@@ -9,12 +9,8 @@ use App\Service\FrenchHolidayCalculator;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
 use App\Service\MapConfigurationSourceInterface;
-use App\Service\MapDefinitionConverter;
 use App\Service\PivotMapConfigurationValidator;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
-use DateTimeImmutable;
-use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -24,13 +20,7 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
 {
     use TemporarySqliteDatabaseTrait;
 
-    private EntityManagerInterface $entityManager;
-
-    private Connection $connection;
-
     private DatabaseMapConfigurationSource $databaseSource;
-
-    private MapDefinitionConverter $mapDefinitionConverter;
 
     private HttpClientInterface $httpClient;
 
@@ -44,11 +34,7 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
         $this->useTemporarySqliteDatabase();
         $this->createDatabaseSchema(self::bootKernel());
 
-        $container = static::getContainer();
-        $this->entityManager = $container->get(EntityManagerInterface::class);
-        $this->connection = $container->get('doctrine.dbal.default_connection');
-        $this->databaseSource = $container->get(DatabaseMapConfigurationSource::class);
-        $this->mapDefinitionConverter = $container->get(MapDefinitionConverter::class);
+        $this->databaseSource = static::getContainer()->get(DatabaseMapConfigurationSource::class);
     }
 
     protected function tearDown(): void
@@ -60,7 +46,7 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
 
     public function testFindByMapNameReturnsTheMatchingMapConfiguration(): void
     {
-        $this->persistMapConfigurations([
+        $this->storeMapConfigurations([
             ['mapName' => 'first_map', 'default_zoom_level' => 10],
             ['mapName' => 'second_map', 'default_zoom_level' => 14],
         ]);
@@ -80,14 +66,14 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
 
     public function testFindByMapNameReturnsNullForAnUnknownMapName(): void
     {
-        $this->persistMapConfigurations([['mapName' => 'first_map']]);
+        $this->storeMapConfigurations([['mapName' => 'first_map']]);
 
         $this->assertNull($this->databaseSource->findByMapName('unknown_map'));
     }
 
     public function testFindAllReturnsEveryMapConfigurationInInsertionOrder(): void
     {
-        $this->persistMapConfigurations([['mapName' => 'zeta_map'], ['mapName' => 'alpha_map']]);
+        $this->storeMapConfigurations([['mapName' => 'zeta_map'], ['mapName' => 'alpha_map']]);
 
         $this->assertSame(['zeta_map', 'alpha_map'], $this->extractMapNames($this->databaseSource->findAll()));
     }
@@ -113,7 +99,7 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
         $pivotMapConfigurations = $this->readExampleFile($exampleFileRelativePath);
         $validationResult = (new PivotMapConfigurationValidator())->validate($pivotMapConfigurations);
         $this->assertSame([], $validationResult->errors);
-        $this->persistMapConfigurations($validationResult->acceptedMapConfigurations);
+        $this->storeMapConfigurations($validationResult->acceptedMapConfigurations);
 
         $exportedMapConfigurations = $this->databaseSource->findAll();
 
@@ -130,27 +116,14 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
         }
 
         $this->deleteEveryMap();
-        $this->persistMapConfigurations($exportedMapConfigurations);
+        $this->storeMapConfigurations($exportedMapConfigurations);
 
         $this->assertSame($exportedMapConfigurations, $this->databaseSource->findAll());
     }
 
-    /**
-     * @param list<array<string, mixed>> $pivotMapConfigurations
-     */
-    private function persistMapConfigurations(array $pivotMapConfigurations): void
-    {
-        $createdAt = new DateTimeImmutable('2026-12-06 10:00:00');
-        foreach ($pivotMapConfigurations as $pivotMapConfiguration) {
-            $this->entityManager->persist($this->mapDefinitionConverter->toMapDefinition($pivotMapConfiguration, $createdAt));
-        }
-        $this->entityManager->flush();
-        $this->entityManager->clear();
-    }
-
     private function deleteEveryMap(): void
     {
-        $this->connection->executeStatement('DELETE FROM map_definition');
+        $this->getDatabaseConnection()->executeStatement('DELETE FROM map_definition');
         $this->assertSame([], $this->databaseSource->findAll());
     }
 

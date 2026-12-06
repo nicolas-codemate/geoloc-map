@@ -11,7 +11,6 @@ use App\Enum\TimeRuleMode;
 use App\Repository\MapDefinitionRepository;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
-use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -24,8 +23,6 @@ class MapDefinitionPersistenceTest extends KernelTestCase
 
     private MapDefinitionRepository $mapDefinitionRepository;
 
-    private Connection $connection;
-
     protected function setUp(): void
     {
         $this->useTemporarySqliteDatabase();
@@ -34,7 +31,6 @@ class MapDefinitionPersistenceTest extends KernelTestCase
         $container = static::getContainer();
         $this->entityManager = $container->get(EntityManagerInterface::class);
         $this->mapDefinitionRepository = $container->get(MapDefinitionRepository::class);
-        $this->connection = $container->get('doctrine.dbal.default_connection');
     }
 
     protected function tearDown(): void
@@ -97,8 +93,8 @@ class MapDefinitionPersistenceTest extends KernelTestCase
     {
         $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
         $this->entityManager->clear();
-        $this->connection->executeStatement('UPDATE time_rule_definition SET position = 1 - position');
-        $this->connection->executeStatement('UPDATE geolocated_object_definition SET position = 1 - position');
+        $this->getDatabaseConnection()->executeStatement('UPDATE time_rule_definition SET position = 1 - position');
+        $this->getDatabaseConnection()->executeStatement('UPDATE geolocated_object_definition SET position = 1 - position');
 
         $reloadedMapDefinition = $this->mapDefinitionRepository->findOneWithTimeRulesAndGeolocatedObjectsByName('delivery_van');
 
@@ -147,7 +143,7 @@ class MapDefinitionPersistenceTest extends KernelTestCase
     {
         $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
 
-        $this->connection->executeStatement('DELETE FROM map_definition');
+        $this->getDatabaseConnection()->executeStatement('DELETE FROM map_definition');
 
         $this->assertSame(0, $this->countRows('time_rule_definition'));
         $this->assertSame(0, $this->countRows('geolocated_object_definition'));
@@ -191,10 +187,5 @@ class MapDefinitionPersistenceTest extends KernelTestCase
 
         $this->entityManager->persist($mapDefinition);
         $this->entityManager->flush();
-    }
-
-    private function countRows(string $tableName): int
-    {
-        return (int) $this->connection->fetchOne('SELECT COUNT(*) FROM ' . $tableName);
     }
 }

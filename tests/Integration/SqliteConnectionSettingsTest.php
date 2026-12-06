@@ -6,6 +6,7 @@ namespace App\Tests\Integration;
 
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Doctrine\DBAL\Connection;
+use Doctrine\Migrations\Event\MigrationsEventArgs;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 class SqliteConnectionSettingsTest extends KernelTestCase
@@ -44,27 +45,25 @@ class SqliteConnectionSettingsTest extends KernelTestCase
         $this->assertSame('1', $this->fetchPragma('foreign_keys'));
     }
 
-    public function testSchemaMigrationFlagLeavesForeignKeysOffAndKeepsBusyTimeout(): void
+    public function testMigrationsCommandRunsOnTheDefaultConnectionWithForeignKeysOffThenTurnsThemBackOn(): void
     {
-        self::bootKernel();
+        $kernel = self::bootKernel();
+        $connectionOfTheMigrations = null;
+        $foreignKeysWhileMigrationsRun = null;
+        $transactionActiveWhileMigrationsRun = null;
+        $this->listenToMigrationsMigrated(function (MigrationsEventArgs $eventArgs) use (&$connectionOfTheMigrations, &$foreignKeysWhileMigrationsRun, &$transactionActiveWhileMigrationsRun): void {
+            $connectionOfTheMigrations = $eventArgs->getConnection();
+            $transactionActiveWhileMigrationsRun = $connectionOfTheMigrations->isTransactionActive();
+            $foreignKeysWhileMigrationsRun = $this->fetchPragma('foreign_keys');
+        });
+
+        $this->createDatabaseSchema($kernel);
+
+        $this->assertInstanceOf(Connection::class, $connectionOfTheMigrations);
+        $this->assertSame($this->getDatabaseConnection(), $connectionOfTheMigrations);
+        $this->assertTrue($transactionActiveWhileMigrationsRun);
+        $this->assertSame('0', $foreignKeysWhileMigrationsRun);
         $this->assertSame('1', $this->fetchPragma('foreign_keys'));
-        self::ensureKernelShutdown();
-
-        $this->setSchemaMigrationFlag(true);
-        self::bootKernel();
-
-        $this->assertSame('0', $this->fetchPragma('foreign_keys'));
-        $this->assertSame('5000', $this->fetchPragma('busy_timeout'));
-    }
-
-    private function fetchPragma(string $pragmaName): string
-    {
-        $connection = static::getContainer()->get('doctrine.dbal.default_connection');
-        $this->assertInstanceOf(Connection::class, $connection);
-
-        $pragmaValue = $connection->fetchOne('PRAGMA ' . $pragmaName);
-        $this->assertIsScalar($pragmaValue);
-
-        return (string) $pragmaValue;
+        $this->assertSame(1, $this->countRows('doctrine_migration_versions'));
     }
 }

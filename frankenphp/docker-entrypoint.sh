@@ -34,7 +34,7 @@ if [ "$1" = 'frankenphp' ] || [ "$1" = 'php' ] || [ "$1" = 'bin/console' ]; then
 	CONFIGURATION_SOURCE=$(SHELL_VERBOSITY=0 php -d display_errors=stderr bin/console app:configuration-source:prepare)
 	case "$CONFIGURATION_SOURCE" in
 		database)
-			GEOLOC_SCHEMA_MIGRATION=1 php bin/console doctrine:migrations:migrate --no-interaction --all-or-nothing
+			php bin/console doctrine:migrations:migrate --no-interaction --all-or-nothing
 			php bin/console app:configuration:import-initial --no-interaction
 			;;
 		json)

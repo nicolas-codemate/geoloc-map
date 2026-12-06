@@ -15,6 +15,9 @@ class MapConfig implements MapConfigInterface
     }
 
     public const string DEFAULT_CUSTOM_MESSAGE = 'Aucune donnée de géolocalisation';
+    public const float DEFAULT_COORDINATE = 0.;
+    public const int DEFAULT_ZOOM_LEVEL = 12;
+    public const int DEFAULT_REFRESH_INTERVAL = 5000;
 
     public function __construct(
         public string $mapName,

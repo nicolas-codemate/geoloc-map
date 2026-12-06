@@ -246,7 +246,7 @@ At each start, the container entrypoint runs three steps:
 2. The Doctrine migrations create or update the tables of the base.
 3. `app:configuration:import-initial` runs the initial import.
 
-During the migrations only, the entrypoint sets `GEOLOC_SCHEMA_MIGRATION=1`, which turns off the SQLite foreign keys. A migration that rebuilds a table then cannot delete the time ranges and objects of the maps. Do not set `GEOLOC_SCHEMA_MIGRATION` in your environment.
+Every `doctrine:migrations:*` command, at startup or run by hand, turns off the SQLite foreign keys while it runs. A migration that rebuilds a table then cannot delete the time ranges and objects of the maps.
 
 ### Initial import
 

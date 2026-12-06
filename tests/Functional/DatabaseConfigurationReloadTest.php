@@ -6,11 +6,7 @@ namespace App\Tests\Functional;
 
 use App\Model\MapConfig;
 use App\Service\JsonMapConfigurationSource;
-use App\Service\MapDefinitionConverter;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
-use DateTimeImmutable;
-use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\DomCrawler\Crawler;
 
@@ -37,9 +33,7 @@ class DatabaseConfigurationReloadTest extends WebTestCase
         self::assertResponseIsSuccessful();
         $this->assertSame(MapConfig::DEFAULT_CUSTOM_MESSAGE, $this->extractLiveProps($crawler)['customMessage']);
 
-        $connection = static::getContainer()->get('doctrine.dbal.default_connection');
-        $this->assertInstanceOf(Connection::class, $connection);
-        $connection->executeStatement(
+        $this->getDatabaseConnection()->executeStatement(
             'UPDATE map_definition SET custom_message = ? WHERE name = ?',
             ['Message modifié en base sans redémarrage', 'test_map_always_open'],
         );
@@ -51,18 +45,10 @@ class DatabaseConfigurationReloadTest extends WebTestCase
 
     private function persistMapFromTheTestFixture(string $mapName): void
     {
-        $container = static::getContainer();
-        $pivotMapConfiguration = $container->get(JsonMapConfigurationSource::class)->findByMapName($mapName);
+        $pivotMapConfiguration = static::getContainer()->get(JsonMapConfigurationSource::class)->findByMapName($mapName);
         $this->assertNotNull($pivotMapConfiguration);
 
-        $mapDefinition = $container->get(MapDefinitionConverter::class)->toMapDefinition(
-            $pivotMapConfiguration,
-            new DateTimeImmutable('2026-12-06 10:00:00'),
-        );
-        $entityManager = $container->get(EntityManagerInterface::class);
-        $entityManager->persist($mapDefinition);
-        $entityManager->flush();
-        $entityManager->clear();
+        $this->storeMapConfigurations([$pivotMapConfiguration]);
     }
 
     /**

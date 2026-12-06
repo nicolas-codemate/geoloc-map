@@ -14,7 +14,6 @@ parameters:
     geoloc_objects: '%env(smart_json:GEOLOC_OBJECTS)%'
     env(GEOLOC_CONFIG_SOURCE): json
     env(GEOLOC_DATA_DIR): var/data
-    env(GEOLOC_SCHEMA_MIGRATION): '0'
 
 services:
     # default configuration for services in *this* file
@@ -33,6 +32,9 @@ services:
 
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones
+
+    Doctrine\DBAL\Driver\AbstractSQLiteDriver\Middleware\EnableForeignKeys:
+        tags: [doctrine.middleware]
 
 when@test:
     services:

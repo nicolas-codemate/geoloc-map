@@ -8,6 +8,7 @@ use Closure;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\EnvVarProcessorInterface;
 use Symfony\Component\DependencyInjection\Exception\RuntimeException;
+use Symfony\Component\Filesystem\Path;
 
 use function is_string;
 
@@ -41,7 +42,7 @@ final readonly class ProjectPathEnvVarProcessor implements EnvVarProcessorInterf
             throw new RuntimeException(sprintf('Environment variable "%s" must be a path, got an empty value.', $name));
         }
 
-        return $this->removeTrailingSlashes($this->resolveAgainstProjectDir($trimmedValue));
+        return Path::makeAbsolute($trimmedValue, $this->projectDir);
     }
 
     public static function getProvidedTypes(): array
@@ -49,29 +50,5 @@ final readonly class ProjectPathEnvVarProcessor implements EnvVarProcessorInterf
         return [
             'project_path' => 'string',
         ];
-    }
-
-    private function resolveAgainstProjectDir(string $path): string
-    {
-        if (str_starts_with($path, '/')) {
-            return $path;
-        }
-
-        if (str_starts_with($path, './')) {
-            return $this->projectDir . '/' . substr($path, 2);
-        }
-
-        return $this->projectDir . '/' . $path;
-    }
-
-    private function removeTrailingSlashes(string $path): string
-    {
-        $pathWithoutTrailingSlashes = rtrim($path, '/');
-
-        if ('' === $pathWithoutTrailingSlashes) {
-            return '/';
-        }
-
-        return $pathWithoutTrailingSlashes;
     }
 }

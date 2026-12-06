@@ -4,9 +4,17 @@ declare(strict_types=1);
 
 namespace App\Tests\Support;
 
+use App\Service\MapDefinitionConverter;
+use Closure;
+use DateTimeImmutable;
+use Doctrine\DBAL\Connection;
+use Doctrine\Migrations\Event\MigrationsEventArgs;
+use Doctrine\Migrations\Events;
+use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpKernel\KernelInterface;
 
 /**
@@ -14,7 +22,7 @@ use Symfony\Component\HttpKernel\KernelInterface;
  */
 trait TemporarySqliteDatabaseTrait
 {
-    private const array OVERRIDDEN_ENVIRONMENT_VARIABLES = ['GEOLOC_DATA_DIR', 'GEOLOC_CONFIG_SOURCE', 'GEOLOC_SCHEMA_MIGRATION', 'GEOLOC_OBJECTS'];
+    private const array OVERRIDDEN_ENVIRONMENT_VARIABLES = ['GEOLOC_DATA_DIR', 'GEOLOC_CONFIG_SOURCE', 'GEOLOC_OBJECTS'];
 
     private ?string $temporarySqliteDirectory = null;
 
@@ -42,14 +50,6 @@ trait TemporarySqliteDatabaseTrait
     }
 
     /**
-     * Takes effect on the next kernel boot.
-     */
-    protected function setSchemaMigrationFlag(bool $schemaMigrationRunning): void
-    {
-        $this->setTestEnvironmentVariable('GEOLOC_SCHEMA_MIGRATION', $schemaMigrationRunning ? '1' : '0');
-    }
-
-    /**
      * Takes effect on the next kernel boot. Call it after useTemporarySqliteDatabase(), which restores the previous value.
      */
     protected function replaceGeolocObjectsEnvironmentValue(string $geolocObjectsValue): void
@@ -73,11 +73,74 @@ trait TemporarySqliteDatabaseTrait
 
         $migrationOutput = new BufferedOutput();
         $exitCode = $application->run(
-            new ArrayInput(['command' => 'doctrine:migrations:migrate', '--no-interaction' => true]),
+            new ArrayInput(['command' => 'doctrine:migrations:migrate', '--no-interaction' => true, '--all-or-nothing' => null]),
             $migrationOutput,
         );
 
         $this->assertSame(0, $exitCode, $migrationOutput->fetch());
+    }
+
+    /**
+     * The listener runs inside the transaction of the migrations, once every migration has run.
+     *
+     * @param Closure(MigrationsEventArgs): void $listener
+     */
+    protected function listenToMigrationsMigrated(Closure $listener): void
+    {
+        static::getContainer()->get(EntityManagerInterface::class)->getEventManager()->addEventListener(
+            Events::onMigrationsMigrated,
+            new class ($listener) {
+                /**
+                 * @param Closure(MigrationsEventArgs): void $listener
+                 */
+                public function __construct(private readonly Closure $listener)
+                {
+                }
+
+                public function onMigrationsMigrated(MigrationsEventArgs $eventArgs): void
+                {
+                    ($this->listener)($eventArgs);
+                }
+            },
+        );
+    }
+
+    /**
+     * @param list<array<string, mixed>> $pivotMapConfigurations
+     */
+    protected function storeMapConfigurations(array $pivotMapConfigurations): void
+    {
+        $container = static::getContainer();
+        $mapDefinitionConverter = $container->get(MapDefinitionConverter::class);
+        $entityManager = $container->get(EntityManagerInterface::class);
+
+        $createdAt = new DateTimeImmutable('2026-12-06 10:00:00');
+        foreach ($pivotMapConfigurations as $pivotMapConfiguration) {
+            $entityManager->persist($mapDefinitionConverter->toMapDefinition($pivotMapConfiguration, $createdAt));
+        }
+        $entityManager->flush();
+        $entityManager->clear();
+    }
+
+    protected function getDatabaseConnection(): Connection
+    {
+        $connection = static::getContainer()->get('doctrine.dbal.default_connection');
+        $this->assertInstanceOf(Connection::class, $connection);
+
+        return $connection;
+    }
+
+    protected function countRows(string $tableName): int
+    {
+        return (int) $this->getDatabaseConnection()->fetchOne('SELECT COUNT(*) FROM ' . $tableName);
+    }
+
+    protected function fetchPragma(string $pragmaName): string
+    {
+        $pragmaValue = $this->getDatabaseConnection()->fetchOne('PRAGMA ' . $pragmaName);
+        $this->assertIsScalar($pragmaValue);
+
+        return (string) $pragmaValue;
     }
 
     protected function removeTemporarySqliteDatabase(): void
@@ -93,7 +156,7 @@ trait TemporarySqliteDatabaseTrait
             return;
         }
 
-        $this->removeDirectoryWithItsFiles($this->temporarySqliteDirectory);
+        (new Filesystem())->remove($this->temporarySqliteDirectory);
         $this->temporarySqliteDirectory = null;
     }
 
@@ -115,18 +178,5 @@ trait TemporarySqliteDatabaseTrait
         }
 
         $environment[$variableName] = $previousValue;
-    }
-
-    private function removeDirectoryWithItsFiles(string $directory): void
-    {
-        if (!is_dir($directory)) {
-            return;
-        }
-
-        $fileNames = array_diff(scandir($directory) ?: [], ['.', '..']);
-        foreach ($fileNames as $fileName) {
-            unlink($directory . '/' . $fileName);
-        }
-        rmdir($directory);
     }
 }
