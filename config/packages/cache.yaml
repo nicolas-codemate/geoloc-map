@@ -17,5 +17,5 @@ cache:
     # Namespaced pools use the above "app" backend by default
     pools:
         geolocated_objects:
-            adapter: cache.adapter.apcu
+            adapter: cache.adapter.filesystem
             default_lifetime: 60
