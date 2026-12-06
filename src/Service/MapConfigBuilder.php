@@ -6,6 +6,7 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Exception\InvalidDayMatcherException;
+use App\Exception\InvalidTimeRangeException;
 use App\Exception\MapConfigNotFoundException;
 use App\Model\Coordinates;
 use App\Model\DayMatcher;
@@ -14,6 +15,7 @@ use App\Model\MapConfig;
 use App\Model\MapConfigInterface;
 use App\Model\TimeRange;
 use App\Model\TimeRangeContainer;
+use App\Model\TimeSlot;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -70,6 +72,28 @@ readonly class MapConfigBuilder
                         ]);
                     }
 
+                    if (array_key_exists('timeSlots', $timeRange)) {
+                        if (array_key_exists('startTime', $timeRange) || array_key_exists('endTime', $timeRange)) {
+                            $this->logger->warning("Time range at index {$index} has both \"timeSlots\" and \"startTime\"/\"endTime\"; \"timeSlots\" is used", [
+                                'map_name' => $mapName,
+                                'time_range' => $timeRange,
+                            ]);
+                        }
+
+                        $timeSlots = $this->parseTimeSlots($timeRange['timeSlots'], $index, $mapName);
+
+                        if ([] === $timeSlots) {
+                            $this->logger->warning("Time range at index {$index} has no valid time slot, skipping", [
+                                'map_name' => $mapName,
+                                'time_range' => $timeRange,
+                            ]);
+                            continue;
+                        }
+
+                        $timeRanges[] = new TimeRange(dayMatchers: $dayMatchers, timeSlots: $timeSlots);
+                        continue;
+                    }
+
                     $startTime = $timeRange['startTime'] ?? '00:00';
                     $endTime = $timeRange['endTime'] ?? '23:59';
 
@@ -107,6 +131,55 @@ readonly class MapConfigBuilder
             $customMessage,
             ...$objects,
         );
+    }
+
+    /**
+     * @return list<TimeSlot>
+     */
+    private function parseTimeSlots(mixed $rawTimeSlots, int|string $index, string $mapName): array
+    {
+        if (!is_array($rawTimeSlots)) {
+            return [];
+        }
+
+        $keptTimeSlots = [];
+
+        foreach ($rawTimeSlots as $rawTimeSlot) {
+            if (!is_array($rawTimeSlot) || !is_string($rawTimeSlot['startTime'] ?? null) || !is_string($rawTimeSlot['endTime'] ?? null)) {
+                $this->logger->warning("Time range at index {$index} has a time slot without string \"startTime\" and \"endTime\", skipping it", [
+                    'map_name' => $mapName,
+                    'time_slot' => $rawTimeSlot,
+                ]);
+                continue;
+            }
+
+            $timeSlot = new TimeSlot($rawTimeSlot['startTime'], $rawTimeSlot['endTime']);
+
+            try {
+                $timeSlot->assertValid();
+            } catch (InvalidTimeRangeException $e) {
+                $this->logger->warning("Time range at index {$index} has an invalid time slot, skipping it", [
+                    'map_name' => $mapName,
+                    'time_slot' => $rawTimeSlot,
+                    'exception' => $e->getMessage(),
+                ]);
+                continue;
+            }
+
+            foreach ($keptTimeSlots as $keptTimeSlot) {
+                if ($keptTimeSlot->overlaps($timeSlot)) {
+                    $this->logger->warning("Time range at index {$index} has a time slot overlapping an earlier one, skipping it", [
+                        'map_name' => $mapName,
+                        'time_slot' => $rawTimeSlot,
+                    ]);
+                    continue 2;
+                }
+            }
+
+            $keptTimeSlots[] = $timeSlot;
+        }
+
+        return $keptTimeSlots;
     }
 
     /**
