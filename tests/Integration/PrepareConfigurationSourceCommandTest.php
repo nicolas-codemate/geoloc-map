@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Exception\InvalidConfigurationSourceException;
+use App\Exception\InvalidEncryptionKeyException;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -88,12 +89,100 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $this->runPrepareCommand();
     }
 
+    /**
+     * A null key means the variable is not set at all.
+     *
+     * @return iterable<string, array{?string}>
+     */
+    public static function missingEncryptionKeyProvider(): iterable
+    {
+        yield 'removed' => [null];
+        yield 'empty' => [''];
+        yield 'blank' => ['   '];
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function malformedEncryptionKeyProvider(): iterable
+    {
+        yield '42 characters decoding to 31 bytes' => ['EIrQWNt_V4gzuzXBE2Z-GddNCD9oxmiuOwl1fyMpbA'];
+        yield '44 characters decoding to 33 bytes' => ['_6xWdlKEgFjHQP07LJLBPuwIy5LbY64nDos2EUPqIYhm'];
+        yield 'standard base64 with padding' => ['gktr+gG6B3EhoHg651MiDBZQnOFcHTv0Ckcp5j/7BYg='];
+        yield 'surrounded by spaces' => [' gktrZgG6B3EhoHg651MiDBZQnOFcHTv0Ckcp5jI7BYg '];
+        yield 'not base64' => ['not a key!'];
+    }
+
+    #[DataProvider('missingEncryptionKeyProvider')]
+    public function testDatabaseSourceRefusesAMissingEncryptionKeyBeforeCreatingTheDataDirectory(?string $missingEncryptionKey): void
+    {
+        $dataDirectory = $this->useMissingDataDirectory('database');
+        $this->useEncryptionKey($missingEncryptionKey);
+
+        $exceptionMessage = $this->runPrepareCommandExpectingAnInvalidEncryptionKey();
+
+        $this->assertStringStartsWith('GEOLOC_ENCRYPTION_KEY is empty.', $exceptionMessage);
+        $this->assertStringContainsString('php bin/console app:encryption-key:generate', $exceptionMessage);
+        $this->assertStringContainsString('docs/configuration.md', $exceptionMessage);
+        $this->assertDirectoryDoesNotExist($dataDirectory);
+    }
+
+    #[DataProvider('malformedEncryptionKeyProvider')]
+    public function testDatabaseSourceRefusesAMalformedEncryptionKeyWithoutPrintingIt(string $malformedEncryptionKey): void
+    {
+        $dataDirectory = $this->useMissingDataDirectory('database');
+        $this->useEncryptionKey($malformedEncryptionKey);
+
+        $exceptionMessage = $this->runPrepareCommandExpectingAnInvalidEncryptionKey();
+
+        $this->assertStringStartsWith('GEOLOC_ENCRYPTION_KEY is not a valid key:', $exceptionMessage);
+        $this->assertStringContainsString('php bin/console app:encryption-key:generate', $exceptionMessage);
+        $this->assertStringContainsString('docs/configuration.md', $exceptionMessage);
+        $this->assertStringNotContainsString(trim($malformedEncryptionKey), $exceptionMessage);
+        $this->assertDirectoryDoesNotExist($dataDirectory);
+    }
+
+    #[DataProvider('missingEncryptionKeyProvider')]
+    #[DataProvider('malformedEncryptionKeyProvider')]
+    public function testJsonSourceIgnoresAnInvalidEncryptionKey(?string $invalidEncryptionKey): void
+    {
+        $this->useMissingDataDirectory('json');
+        $this->useEncryptionKey($invalidEncryptionKey);
+
+        $commandTester = $this->runPrepareCommand();
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
+        $this->assertSame("json\n", $commandTester->getDisplay());
+    }
+
+    private function useEncryptionKey(?string $encryptionKey): void
+    {
+        if (null === $encryptionKey) {
+            $this->removeEncryptionKeyEnvironmentValue();
+
+            return;
+        }
+
+        $this->replaceEncryptionKeyEnvironmentValue($encryptionKey);
+    }
+
     private function useMissingDataDirectory(string $configurationSource): string
     {
         $dataDirectory = $this->useTemporarySqliteDatabase($configurationSource);
         rmdir($dataDirectory);
 
         return $dataDirectory;
+    }
+
+    private function runPrepareCommandExpectingAnInvalidEncryptionKey(): string
+    {
+        try {
+            $this->runPrepareCommand();
+        } catch (InvalidEncryptionKeyException $invalidEncryptionKeyException) {
+            return $invalidEncryptionKeyException->getMessage();
+        }
+
+        $this->fail('The prepare command accepted an invalid encryption key.');
     }
 
     private function runPrepareCommand(): CommandTester
