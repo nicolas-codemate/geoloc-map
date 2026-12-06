@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    {# Turbo prefetches links on hover and keeps visited pages in its cache, which would show admin pages after logout. #}
+    <meta name="turbo-prefetch" content="false">
+    <meta name="turbo-cache-control" content="no-cache">
+    <title>{% block title %}Administration{% endblock %}</title>
+    {% block importmap %}{{ importmap('admin') }}{% endblock %}
+</head>
+<body>
+{% if app.user %}
+    <header>
+        <nav aria-label="Administration">
+            <ul>
+                <li><a href="{{ path('admin_home') }}" aria-current="page">Cartes</a></li>
+                <li>Sauvegardes</li>
+            </ul>
+            <form method="post" action="{{ path('_logout_admin') }}" data-turbo="false">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
+                <button type="submit">Déconnexion</button>
+            </form>
+        </nav>
+    </header>
+{% endif %}
+{% for flashType, flashMessages in app.flashes(['success', 'error']) %}
+    {% for flashMessage in flashMessages %}
+        <p role="{{ flashType == 'error' ? 'alert' : 'status' }}">{{ flashMessage }}</p>
+    {% endfor %}
+{% endfor %}
+<main>
+    {% block body %}{% endblock %}
+</main>
+</body>
+</html>

@@ -102,9 +102,15 @@ GEOLOC_OBJECTS=/app/geoloc.json
 # GEOLOC_CONFIG_SOURCE=database
 # Required with GEOLOC_CONFIG_SOURCE=database: key that encrypts the query parameters stored in the base
 # GEOLOC_ENCRYPTION_KEY=
+# Optional with GEOLOC_CONFIG_SOURCE=database: hash of the administrator password, between single quotes
+# ADMIN_PASSWORD_HASH='$2y$13$the-rest-of-the-printed-hash'
+# Only behind a reverse proxy: IP address of the proxy, or PRIVATE_SUBNETS
+# TRUSTED_PROXIES=
 ```
 
 With `GEOLOC_CONFIG_SOURCE=database`, see [Configuration stored in the database](#configuration-stored-in-the-database).
+
+The administration pages under `/admin` need `ADMIN_PASSWORD_HASH`. Keep the single quotes around the hash: without them, every `$` in the hash is read as a variable. See [Administration](configuration.md#administration).
 
 ### Step 4: Configure Geolocation Objects
 
@@ -439,7 +445,9 @@ sudo systemctl stop apache2  # or nginx, etc.
    openssl rand -hex 32
    ```
 
-3. **Regular updates:**
+3. **Administration:** set `ADMIN_PASSWORD_HASH` only with a strong password, and `TRUSTED_PROXIES` only behind a reverse proxy (see [Administration](configuration.md#administration)).
+
+4. **Regular updates:**
    ```bash
    # Schedule weekly updates
    0 3 * * 0 cd /opt/geoloc-map && docker compose -f compose.yaml -f compose.prod.yaml pull && docker compose -f compose.yaml -f compose.prod.yaml up -d
@@ -490,6 +498,7 @@ sudo systemctl stop apache2  # or nginx, etc.
 - [ ] With `GEOLOC_CONFIG_SOURCE=database`: `GEOLOC_ENCRYPTION_KEY` generated, set in `.env.prod.local`, and a copy kept outside the server
 - [ ] With `GEOLOC_CONFIG_SOURCE=database`: the import line in the logs says `Initial import done`, and a backup of the SQLite base is planned, stored apart from the key
 - [ ] With `GEOLOC_CONFIG_SOURCE=database`: `app:encryption:verify` says `Every value is readable`
+- [ ] With the administration: `ADMIN_PASSWORD_HASH` set between single quotes, `/admin/login` accepts the password, and `TRUSTED_PROXIES` set when a reverse proxy is in front of the container
 - [ ] Sensitive files have restricted permissions (600)
 - [ ] Image pulled from DockerHub
 - [ ] Containers started successfully

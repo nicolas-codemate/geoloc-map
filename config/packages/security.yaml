@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=../schema.json
+security:
+    # https://symfony.com/doc/current/security.html#registering-the-user-hashing-passwords
+    password_hashers:
+        Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface: 'auto'
+
+    providers:
+        administrator:
+            memory:
+                users:
+                    admin: { password: '%env(ADMIN_PASSWORD_HASH)%', roles: [ROLE_ADMIN] }
+
+    firewalls:
+        admin:
+            # "\z" and not "$", which also matches before a final new line. A map named "administrator" stays outside.
+            pattern: ^/admin(?:/|\z)
+            lazy: true
+            provider: administrator
+            form_login:
+                login_path: admin_login
+                check_path: admin_login
+                default_target_path: admin_home
+                enable_csrf: true
+            logout:
+                path: /admin/logout
+                target: admin_login
+                enable_csrf: true
+            # The limit (5 attempts per 15 minutes and per client IP address) is in config/packages/rate_limiter.yaml.
+            login_throttling:
+                limiter: App\Security\AdministratorLoginRateLimiter
+
+    # The last rule mirrors the pattern of the admin firewall.
+    access_control:
+        - { path: ^/admin/login\z, roles: PUBLIC_ACCESS }
+        - { path: ^/admin(?:/|\z), roles: ROLE_ADMIN }

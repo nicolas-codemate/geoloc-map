@@ -6,6 +6,8 @@ asset_mapper:
     missing_import_mode: strict
     metadata_dir: '%kernel.project_dir%/var/assets'
     minimum_release_age: 604800
+    # A page lists the entries its own entrypoint imports: the public pages do not name the administration assets.
+    importmap_entries: reachable
 
 when@prod:
     asset_mapper:

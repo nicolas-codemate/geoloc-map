@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Exception\InvalidAdministratorPasswordHashException;
 use App\Exception\InvalidConfigurationSourceException;
 use App\Exception\InvalidEncryptionKeyException;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use App\Tests\Unit\Security\AdministratorPasswordHashTest;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DataProviderExternal;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
@@ -155,6 +158,57 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $this->assertSame("json\n", $commandTester->getDisplay());
     }
 
+    public function testDatabaseSourceAcceptsARecognizedAdministratorPasswordHash(): void
+    {
+        $this->useMissingDataDirectory('database');
+        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
+
+        $commandTester = $this->runPrepareCommand();
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
+        $this->assertSame("database\n", $commandTester->getDisplay());
+    }
+
+    #[DataProviderExternal(AdministratorPasswordHashTest::class, 'blankHashProvider')]
+    public function testDatabaseSourceAcceptsABlankAdministratorPasswordHash(string $blankHash): void
+    {
+        $this->useMissingDataDirectory('database');
+        $this->replaceAdminPasswordHashEnvironmentValue($blankHash);
+
+        $commandTester = $this->runPrepareCommand();
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
+        $this->assertSame("database\n", $commandTester->getDisplay());
+    }
+
+    #[DataProviderExternal(AdministratorPasswordHashTest::class, 'malformedHashProvider')]
+    public function testDatabaseSourceRefusesAMalformedAdministratorPasswordHashWithoutPrintingIt(string $malformedHash): void
+    {
+        $dataDirectory = $this->useMissingDataDirectory('database');
+        $this->replaceAdminPasswordHashEnvironmentValue($malformedHash);
+
+        $exceptionMessage = $this->runPrepareCommandExpectingAMalformedAdministratorPasswordHash();
+
+        $this->assertStringStartsWith('ADMIN_PASSWORD_HASH is not a password hash:', $exceptionMessage);
+        $this->assertStringContainsString('security:hash-password', $exceptionMessage);
+        $this->assertStringContainsString('single quotes', $exceptionMessage);
+        $this->assertStringContainsString('"$$"', $exceptionMessage);
+        $this->assertStringNotContainsString(trim($malformedHash), $exceptionMessage);
+        $this->assertDirectoryDoesNotExist($dataDirectory);
+    }
+
+    #[DataProviderExternal(AdministratorPasswordHashTest::class, 'malformedHashProvider')]
+    public function testJsonSourceIgnoresAMalformedAdministratorPasswordHash(string $malformedHash): void
+    {
+        $this->useMissingDataDirectory('json');
+        $this->replaceAdminPasswordHashEnvironmentValue($malformedHash);
+
+        $commandTester = $this->runPrepareCommand();
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
+        $this->assertSame("json\n", $commandTester->getDisplay());
+    }
+
     private function useEncryptionKey(?string $encryptionKey): void
     {
         if (null === $encryptionKey) {
@@ -183,6 +237,17 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         }
 
         $this->fail('The prepare command accepted an invalid encryption key.');
+    }
+
+    private function runPrepareCommandExpectingAMalformedAdministratorPasswordHash(): string
+    {
+        try {
+            $this->runPrepareCommand();
+        } catch (InvalidAdministratorPasswordHashException $invalidAdministratorPasswordHashException) {
+            return $invalidAdministratorPasswordHashException->getMessage();
+        }
+
+        $this->fail('The prepare command accepted a malformed administrator password hash.');
     }
 
     private function runPrepareCommand(): CommandTester

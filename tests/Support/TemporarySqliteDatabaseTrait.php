@@ -23,7 +23,9 @@ use Symfony\Component\HttpKernel\KernelInterface;
  */
 trait TemporarySqliteDatabaseTrait
 {
-    private const array OVERRIDDEN_ENVIRONMENT_VARIABLES = ['GEOLOC_DATA_DIR', 'GEOLOC_CONFIG_SOURCE', 'GEOLOC_OBJECTS', 'GEOLOC_ENCRYPTION_KEY'];
+    private const array OVERRIDDEN_ENVIRONMENT_VARIABLES = ['GEOLOC_DATA_DIR', 'GEOLOC_CONFIG_SOURCE', 'GEOLOC_OBJECTS', 'GEOLOC_ENCRYPTION_KEY', 'ADMIN_PASSWORD_HASH', 'TRUSTED_PROXIES', 'SYMFONY_TRUSTED_PROXIES'];
+
+    private const string ADMIN_PASSWORD = 'correct horse battery staple';
 
     private ?string $temporarySqliteDirectory = null;
 
@@ -78,10 +80,39 @@ trait TemporarySqliteDatabaseTrait
     /**
      * Takes effect on the next kernel boot. Call it after useTemporarySqliteDatabase(), which restores the previous value.
      */
+    protected function replaceAdminPasswordHashEnvironmentValue(string $adminPasswordHash): void
+    {
+        $this->setTestEnvironmentVariable('ADMIN_PASSWORD_HASH', $adminPasswordHash);
+    }
+
+    /**
+     * Takes effect on the next kernel boot. Call it after useTemporarySqliteDatabase(), which restores the previous value.
+     */
+    protected function replaceTrustedProxiesEnvironmentValue(string $trustedProxies): void
+    {
+        $this->setTestEnvironmentVariable('TRUSTED_PROXIES', $trustedProxies);
+    }
+
+    /**
+     * Takes effect on the next kernel boot. Call it after useTemporarySqliteDatabase(), which restores the previous value.
+     */
+    protected function replaceSymfonyTrustedProxiesEnvironmentValue(string $symfonyTrustedProxies): void
+    {
+        $this->setTestEnvironmentVariable('SYMFONY_TRUSTED_PROXIES', $symfonyTrustedProxies);
+    }
+
+    /**
+     * Takes effect on the next kernel boot. Call it after useTemporarySqliteDatabase(), which restores the previous value.
+     */
     protected function removeEncryptionKeyEnvironmentValue(): void
     {
         unset($_ENV['GEOLOC_ENCRYPTION_KEY'], $_SERVER['GEOLOC_ENCRYPTION_KEY']);
         putenv('GEOLOC_ENCRYPTION_KEY');
+    }
+
+    protected static function hashAdminPassword(): string
+    {
+        return password_hash(self::ADMIN_PASSWORD, PASSWORD_BCRYPT, ['cost' => 4]);
     }
 
     protected function createDatabaseSchema(KernelInterface $kernel): void

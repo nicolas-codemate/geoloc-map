@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=../schema.json
+rate_limiter:
+    limiters:
+        # Keyed on the client IP address by App\Security\AdministratorLoginRateLimiter.
+        administrator_login:
+            policy: fixed_window
+            limit: 5
+            interval: '15 minutes'
