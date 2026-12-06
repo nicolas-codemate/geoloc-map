@@ -6,18 +6,32 @@ namespace App\Tests\Functional;
 
 use App\Service\DatabaseMapConfigurationSource;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\Security\Core\User\InMemoryUser;
+use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
 class AdministrationTimeRulesFormTest extends WebTestCase
 {
+    use ClockSensitiveTrait;
+    use InteractsWithLiveComponents;
     use TemporarySqliteDatabaseTrait;
 
     private const string SAVE_BUTTON_LABEL = 'Enregistrer les plages horaires';
+
+    private const string FIXTURE_PATH = __DIR__ . '/../Fixtures/geoloc_test.json';
+
+    private const array MAP_WITH_A_SANDBOX_OBJECT = [
+        'mapName' => 'fleet',
+        'objects' => [
+            ['name' => 'Truck', 'url' => 'https://api.example.com/truck', 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lng', 'enable_sandbox' => true],
+        ],
+    ];
 
     protected function tearDown(): void
     {
@@ -223,6 +237,77 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertCount(2, $this->fetchStoredTimeRanges('fleet'));
     }
 
+    public function testAnOpenPageSeesTheMapClosedByARuleAtItsNextRefresh(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            [...self::MAP_WITH_A_SANDBOX_OBJECT, 'custom_message' => 'Véhicule non disponible'],
+        ]);
+        $visitorClient = new KernelBrowser($client->getKernel());
+        $openPage = $this->createLiveComponent('MapLive', ['mapName' => 'fleet'], $visitorClient);
+        $this->assertTrue($openPage->call('refreshMap')->component()->hasMarkers);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+        $this->submitRules($client, $crawler, [
+            ['weekdays' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], 'mode' => 'closed_all_day'],
+        ]);
+        self::assertResponseStatusCodeSame(303);
+
+        $refreshedComponent = $openPage->call('refreshMap')->component();
+        $this->assertFalse($refreshedComponent->hasMarkers);
+        $this->assertSame('Véhicule non disponible', $refreshedComponent->customMessage);
+    }
+
+    public function testTwoSlotsAreSavedShownAgainAndOpenTheMapOutsideTheLunchBreakOnly(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITH_A_SANDBOX_OBJECT]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+        $everyDay = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+        $twoSlots = [['startTime' => '08:00', 'endTime' => '12:00'], ['startTime' => '14:00', 'endTime' => '18:00']];
+
+        $this->submitRules($client, $crawler, [['weekdays' => $everyDay, 'mode' => 'time_slots', 'timeSlots' => $twoSlots]]);
+
+        self::assertResponseStatusCodeSame(303);
+        $reopenedCrawler = $client->followRedirect();
+        $this->assertSame(
+            [['weekdays' => $everyDay, 'mode' => 'time_slots', 'timeSlots' => $twoSlots]],
+            $this->normalizeSubmittedRules($this->readSubmittedRules($reopenedCrawler)),
+        );
+
+        $visitorClient = new KernelBrowser($client->getKernel());
+        static::mockTime(new DateTimeImmutable('2025-06-10 13:00:00'));
+        $publicPage = $this->createLiveComponent('MapLive', ['mapName' => 'fleet'], $visitorClient);
+        $this->assertFalse($publicPage->call('refreshMap')->component()->hasMarkers);
+
+        static::mockTime(new DateTimeImmutable('2025-06-10 15:00:00'));
+        $this->assertTrue($publicPage->call('refreshMap')->component()->hasMarkers);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function fixtureMapNamesProvider(): iterable
+    {
+        $fixtureMapConfigurations = json_decode((string) file_get_contents(self::FIXTURE_PATH), true, flags: JSON_THROW_ON_ERROR);
+
+        foreach ($fixtureMapConfigurations as $fixtureMapConfiguration) {
+            yield $fixtureMapConfiguration['mapName'] => [$fixtureMapConfiguration['mapName']];
+        }
+    }
+
+    #[DataProvider('fixtureMapNamesProvider')]
+    public function testSavingTheFormUnchangedKeepsTheTimeRulesOfTheFixtureMap(string $mapName): void
+    {
+        $fixtureMapConfiguration = $this->findFixtureMapConfiguration($mapName);
+        $client = $this->createLoggedInAdministrationClientWithMaps([$fixtureMapConfiguration]);
+        $crawler = $client->request('GET', $this->timeRulesUrl($mapName));
+        self::assertResponseIsSuccessful();
+
+        $this->submitRules($client, $crawler, $this->readSubmittedRules($crawler));
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame($fixtureMapConfiguration['time_ranges'] ?? [], $this->fetchStoredTimeRanges($mapName));
+    }
+
     public function testSavingNoRuleEmptiesTheMap(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([
@@ -344,6 +429,21 @@ class AdministrationTimeRulesFormTest extends WebTestCase
             ),
             $submittedRules,
         ));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function findFixtureMapConfiguration(string $mapName): array
+    {
+        $fixtureMapConfigurations = json_decode((string) file_get_contents(self::FIXTURE_PATH), true, flags: JSON_THROW_ON_ERROR);
+        $fixtureMapConfiguration = array_find(
+            $fixtureMapConfigurations,
+            static fn (array $candidate): bool => $candidate['mapName'] === $mapName,
+        );
+        $this->assertIsArray($fixtureMapConfiguration);
+
+        return $fixtureMapConfiguration;
     }
 
     private function timeRulesUrl(string $mapName): string

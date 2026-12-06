@@ -555,7 +555,7 @@ The password is never written in the logs.
 
 The home page of the administration, `/admin`, lists the maps in `database` mode, by name. Each row shows the public address, the number of geolocated objects and of time rules, and the iframe code to embed the map in a website, with a button to copy it. Without any map, the page offers to create the first one.
 
-The create and edit pages change the settings of a map: name, default latitude and longitude, default zoom level, refresh interval and custom message. Time rules and geolocated objects are not edited in the administration yet. Every value is checked when the form is sent:
+The create and edit pages change the settings of a map: name, default latitude and longitude, default zoom level, refresh interval and custom message. Geolocated objects are not edited in the administration yet. Time rules have their own page, described in [Manage time rules](#manage-time-rules). Every value is checked when the form is sent:
 
 | Field | Rule |
 |-------|------|
@@ -573,6 +573,48 @@ Open map pages follow a saved change at their next refresh, except the default c
 Renaming a map changes its public address: `/old_name` answers 404 and the iframes that use it show an error. The edit form refuses a new name until the box confirming the rename is checked.
 
 Deleting a map shows a confirmation page with the number of objects and time rules deleted with it. The deletion needs that page: a request without its token is refused and deletes nothing. It cannot be undone, and its public address answers 404 at once.
+
+### Manage time rules
+
+The time rules of a map decide when it shows its objects. The page `/admin/maps/{id}/time-rules` edits them: the list of maps and the edit page of a map link to it. It is the same data as `time_ranges` of `GEOLOC_OBJECTS`.
+
+A map without rule is always open. Rules are evaluated from the first to the last, by priority: the first rule that has the current day among its days decides alone, even when the time is outside its slots. When no rule has the current day, the map is closed. Put the exceptions first. For example, place `Jours fériés : fermé` before `Du lundi au vendredi`: otherwise a public holiday that falls on a Wednesday follows the Wednesday hours. The buttons `Monter` and `Descendre` change the priority of a rule, `Ajouter une règle` and `Supprimer la règle` add and remove one.
+
+The hours are read in the time zone of the application, shown at the top of the page. A rule has days and a mode.
+
+Days of a rule (at least one, of any kind, in any combination):
+
+| Kind | Entry | Example |
+|------|-------|---------|
+| Weekdays | Checkboxes `Lundi` to `Dimanche` | `Lundi`, `Mardi` |
+| All public holidays | Checkbox `Tous les jours fériés` | `french_holidays` |
+| Specific public holidays | Checkboxes, one per French holiday (including Easter Monday, Ascension and Whit Monday, whose date changes each year) | `easter_monday` |
+| Annual dates | Text, `MM-JJ` separated by commas | `05-01, 12-24` |
+| Precise dates | Text, `AAAA-MM-JJ` separated by commas | `2025-12-24` |
+
+Modes of a rule:
+
+- `Créneaux horaires`: the map is open during the slots of the rule, each with a start and an end, and closed the rest of the day. A rule has several slots to leave a break, for example `08:00` to `12:00` and `14:00` to `18:00`.
+- `Ouvert toute la journée`: the map is open 24 hours on these days.
+- `Fermé toute la journée`: the map is closed on these days.
+
+Each rule shows its summary (for example `Du lundi au vendredi : 08:00 à 12:00 et 14:00 à 18:00`) when the page is displayed. A rule that no day can reach, because the rules above it already cover all its days, shows `Cette règle ne s'appliquera jamais`. It is a warning: the rules are saved anyway.
+
+Every value is checked when the form is sent. Nothing is saved while one rule is refused, and the message appears in the rule concerned:
+
+| Value | Rule |
+|-------|------|
+| Days | At least one day per rule. |
+| Slots | At least one slot in `Créneaux horaires` mode, each with a start and an end. |
+| Times | `HH:MM`, from `00:00` to `23:59`. |
+| Slot | The start is before the end. A slot cannot cross midnight: for a night from `22:00` to `06:00`, enter two slots, `22:00` to `23:59` and `00:00` to `06:00`. |
+| Slots of a rule | No overlap. The start and the end are included: `08:00` to `12:00` and `12:00` to `18:00` overlap. |
+| Annual dates | The date exists. `02-29` is accepted and applies each 29 February; `02-30` is refused. |
+| Precise dates | The date exists in that year: `2025-02-29` is refused. |
+
+Saving replaces all the rules of the map, and the geolocated objects are not touched. The days of a rule are saved in a fixed form and order: weekdays from Monday to Sunday, then `french_holidays`, then the holidays, then the annual and the precise dates. A rule imported as `monday` or ` LABOR_DAY` is saved as `Monday` or `labor_day`, with the same meaning.
+
+A rule imported with a slot that crosses midnight (for example `22:00` to `06:00`) is shown as it is, but saving it is refused until it is split into two slots. Open map pages follow a saved change at their next refresh.
 
 ### Behind a reverse proxy
 
