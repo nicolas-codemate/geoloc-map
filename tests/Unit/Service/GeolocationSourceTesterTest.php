@@ -1,0 +1,328 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Service;
+
+use App\Enum\GeolocationSourceTestFailure;
+use App\Model\GeolocationSourceTestResult;
+use App\Service\GeolocationSourceTester;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\ErrorHandler\BufferingLogger;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
+
+class GeolocationSourceTesterTest extends TestCase
+{
+    private const string SOURCE_URL = 'https://tracker.example.test/position';
+    private const string SECRET_VALUE = 'SECRET-VALUE-4f9a';
+
+    private BufferingLogger $logger;
+
+    protected function setUp(): void
+    {
+        $this->logger = new BufferingLogger();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->logger->cleanLogs();
+    }
+
+    public function testValidSourceReturnsCoordinatesStatusAndOpenStreetMapLink(): void
+    {
+        $result = $this->testSourceAnswering(
+            new MockResponse('{"latitude": 48.8575, "longitude": 2.3514}', ['http_code' => 200]),
+        );
+
+        $this->assertTrue($result->isSuccessful());
+        $this->assertSame(48.8575, $result->latitude);
+        $this->assertSame(2.3514, $result->longitude);
+        $this->assertSame(200, $result->httpStatusCode);
+        $this->assertSame('La source répond.', $result->describeInFrench());
+        $this->assertSame(
+            'https://www.openstreetmap.org/?mlat=48.8575&mlon=2.3514#map=17/48.8575/2.3514',
+            $result->getOpenStreetMapUrl(),
+        );
+    }
+
+    public function testNestedPathsAreRead(): void
+    {
+        $result = $this->testSourceAnswering(
+            new MockResponse('{"data": {"lat": "48.1", "lng": 2}}'),
+            latitudeJsonPath: 'data.lat',
+            longitudeJsonPath: 'data.lng',
+        );
+
+        $this->assertTrue($result->isSuccessful());
+        $this->assertSame(48.1, $result->latitude);
+        $this->assertSame(2.0, $result->longitude);
+    }
+
+    public function testRequestOptionsLimitDurationAndRedirects(): void
+    {
+        $receivedOptions = [];
+        $httpClient = new MockHttpClient(
+            static function (string $method, string $url, array $options) use (&$receivedOptions): MockResponse {
+                $receivedOptions = $options;
+
+                return new MockResponse('{"latitude": 1, "longitude": 2}');
+            },
+        );
+
+        $this->createTester($httpClient)->testSource('my_car', 'Car', self::SOURCE_URL, ['device' => 'abc'], 'latitude', 'longitude');
+
+        $this->assertSame(5.0, $receivedOptions['timeout']);
+        $this->assertSame(5.0, $receivedOptions['max_duration']);
+        $this->assertSame(3, $receivedOptions['max_redirects']);
+    }
+
+    public function testUnreachableSource(): void
+    {
+        $result = $this->testSourceAnswering(new MockResponse('', ['error' => 'Could not resolve host: tracker.example.test']));
+
+        $this->assertSame(GeolocationSourceTestFailure::Unreachable, $result->failure);
+        $this->assertStringContainsString('La source est injoignable', $result->describeInFrench());
+        $this->assertStringContainsString('délai de 5 secondes', $result->describeInFrench());
+    }
+
+    public function testTlsCertificateFailure(): void
+    {
+        $result = $this->testSourceAnswering(
+            new MockResponse('', ['error' => 'SSL certificate problem: unable to get local issuer certificate']),
+        );
+
+        $this->assertSame(GeolocationSourceTestFailure::TlsCertificate, $result->failure);
+        $this->assertStringContainsString('frankenphp/trusted-ca-certificates/README.md', $result->describeInFrench());
+    }
+
+    public function testUnauthorizedStatusAddsTheApiKeyHint(): void
+    {
+        $result = $this->testSourceAnswering(new MockResponse('{}', ['http_code' => 401]));
+
+        $this->assertSame(GeolocationSourceTestFailure::HttpStatus, $result->failure);
+        $this->assertSame(401, $result->httpStatusCode);
+        $this->assertSame('La source a répondu avec le statut HTTP 401. Vérifiez la clé d\'API.', $result->describeInFrench());
+    }
+
+    public function testForbiddenStatusAddsTheApiKeyHint(): void
+    {
+        $result = $this->testSourceAnswering(new MockResponse('{}', ['http_code' => 403]));
+
+        $this->assertSame('La source a répondu avec le statut HTTP 403. Vérifiez la clé d\'API.', $result->describeInFrench());
+    }
+
+    public function testServerErrorStatusHasNoApiKeyHint(): void
+    {
+        $result = $this->testSourceAnswering(new MockResponse('{}', ['http_code' => 500]));
+
+        $this->assertSame(GeolocationSourceTestFailure::HttpStatus, $result->failure);
+        $this->assertSame('La source a répondu avec le statut HTTP 500.', $result->describeInFrench());
+    }
+
+    public function testHtmlResponseIsNotJson(): void
+    {
+        $result = $this->testSourceAnswering(
+            new MockResponse('<html></html>', ['response_headers' => ['content-type' => 'text/html']]),
+        );
+
+        $this->assertSame(GeolocationSourceTestFailure::NotJson, $result->failure);
+        $this->assertSame('La réponse n\'est pas du JSON (type de contenu reçu : text/html).', $result->describeInFrench());
+    }
+
+    public function testNotJsonWithoutContentType(): void
+    {
+        $result = $this->testSourceAnswering(new MockResponse('not json'));
+
+        $this->assertSame(GeolocationSourceTestFailure::NotJson, $result->failure);
+        $this->assertSame('La réponse n\'est pas du JSON (type de contenu reçu : aucun).', $result->describeInFrench());
+    }
+
+    public function testWrongLatitudePathListsTheKeysAtThatLevel(): void
+    {
+        $result = $this->testSourceAnswering(
+            new MockResponse('{"latitude": 48.8575, "longitude": 2.3514}'),
+            latitudeJsonPath: 'lat',
+        );
+
+        $this->assertSame(GeolocationSourceTestFailure::CoordinatePathNotFound, $result->failure);
+        $this->assertSame('latitude', $result->failedCoordinateLabel);
+        $this->assertSame('lat', $result->missingSegment);
+        $this->assertSame(['latitude', 'longitude'], $result->availableKeys);
+        $this->assertSame(
+            'Le segment « lat » du chemin de la latitude « lat » est introuvable. Clés présentes à ce niveau : latitude, longitude.',
+            $result->describeInFrench(),
+        );
+    }
+
+    public function testWrongLongitudePathIsLabelledLongitude(): void
+    {
+        $result = $this->testSourceAnswering(
+            new MockResponse('{"latitude": 48.8575, "longitude": 2.3514}'),
+            longitudeJsonPath: 'data.lng',
+        );
+
+        $this->assertSame('longitude', $result->failedCoordinateLabel);
+        $this->assertSame('data', $result->missingSegment);
+        $this->assertSame(
+            'Le segment « data » du chemin de la longitude « data.lng » est introuvable. Clés présentes à ce niveau : latitude, longitude.',
+            $result->describeInFrench(),
+        );
+    }
+
+    public function testPathThroughAScalarValue(): void
+    {
+        $result = $this->testSourceAnswering(
+            new MockResponse('{"position": "unknown", "longitude": 2}'),
+            latitudeJsonPath: 'position.lat',
+        );
+
+        $this->assertNull($result->availableKeys);
+        $this->assertSame(
+            'Le segment « lat » du chemin de la latitude « position.lat » est introuvable : la valeur qui le précède n\'est ni un objet ni une liste.',
+            $result->describeInFrench(),
+        );
+    }
+
+    public function testPathInAnEmptyObject(): void
+    {
+        $result = $this->testSourceAnswering(
+            new MockResponse('{"data": {}, "longitude": 2}'),
+            latitudeJsonPath: 'data.lat',
+        );
+
+        $this->assertSame([], $result->availableKeys);
+        $this->assertStringEndsWith('Aucune clé à ce niveau.', $result->describeInFrench());
+    }
+
+    public function testNonNumericLatitude(): void
+    {
+        $result = $this->testSourceAnswering(new MockResponse('{"latitude": "abc", "longitude": 2}'));
+
+        $this->assertSame(GeolocationSourceTestFailure::NonNumericValue, $result->failure);
+        $this->assertSame('La latitude reçue n\'est pas un nombre : "abc".', $result->describeInFrench());
+    }
+
+    public function testNonNumericLongitude(): void
+    {
+        $result = $this->testSourceAnswering(new MockResponse('{"latitude": 48.8, "longitude": null}'));
+
+        $this->assertSame('La longitude reçue n\'est pas un nombre : null.', $result->describeInFrench());
+    }
+
+    public function testLongReceivedValueIsTruncated(): void
+    {
+        $longValue = str_repeat('x', 300);
+        $result = $this->testSourceAnswering(new MockResponse(json_encode(['latitude' => $longValue, 'longitude' => 2], JSON_THROW_ON_ERROR)));
+
+        $this->assertLessThanOrEqual(102, mb_strlen((string) $result->receivedValue));
+        $this->assertStringEndsWith('…', (string) $result->receivedValue);
+    }
+
+    public function testAvailableKeysAreTruncated(): void
+    {
+        $manyKeys = [];
+        for ($keyIndex = 0; $keyIndex < 60; ++$keyIndex) {
+            $manyKeys['key' . $keyIndex . str_repeat('k', 100)] = $keyIndex;
+        }
+
+        $result = $this->testSourceAnswering(new MockResponse(json_encode($manyKeys, JSON_THROW_ON_ERROR)));
+
+        $this->assertCount(51, $result->availableKeys ?? []);
+        $this->assertSame('… et 10 autres', $result->availableKeys[50]);
+        $this->assertSame(65, mb_strlen($result->availableKeys[0]));
+    }
+
+    /**
+     * @return iterable<string, array{MockResponse}>
+     */
+    public static function responsesCarryingTheSecretInTheirMessages(): iterable
+    {
+        yield 'transport failure with the requested url' => [new MockResponse('', ['error' => 'SSL certificate problem for ' . self::SOURCE_URL . '?apikey=' . self::SECRET_VALUE])];
+        yield 'unreachable with the requested url' => [new MockResponse('', ['error' => 'Could not resolve ' . self::SOURCE_URL . '?apikey=' . self::SECRET_VALUE])];
+        yield 'unauthorized' => [new MockResponse('{}', ['http_code' => 401])];
+        yield 'not json' => [new MockResponse('nope')];
+        yield 'wrong path' => [new MockResponse('{"other": 1}')];
+        yield 'success' => [new MockResponse('{"latitude": 1, "longitude": 2}')];
+    }
+
+    #[DataProvider('responsesCarryingTheSecretInTheirMessages')]
+    public function testSecretQueryParameterNeverReachesTheResultNorTheLogs(MockResponse $response): void
+    {
+        $httpClient = new MockHttpClient($response);
+
+        $result = $this->createTester($httpClient)->testSource(
+            'my_car',
+            'Car',
+            self::SOURCE_URL,
+            ['device' => 'abc', 'apikey' => self::SECRET_VALUE],
+            'latitude',
+            'longitude',
+        );
+
+        $this->assertStringNotContainsString(self::SECRET_VALUE, $result->describeInFrench());
+        $this->assertStringNotContainsString(self::SECRET_VALUE, $result->requestedUrlDescription);
+        $this->assertStringContainsString('apikey=[masqué]', $result->requestedUrlDescription);
+        $this->assertStringNotContainsString(self::SECRET_VALUE, serialize($result));
+
+        $loggedEntries = $this->logger->cleanLogs();
+        $this->assertCount(1, $loggedEntries);
+        $this->assertStringNotContainsString(self::SECRET_VALUE, json_encode($loggedEntries, JSON_THROW_ON_ERROR));
+    }
+
+    public function testEachTestIsLoggedOnceWithItsOutcome(): void
+    {
+        $this->testSourceAnswering(new MockResponse('{"latitude": 1, "longitude": 2}', ['http_code' => 200]));
+
+        $loggedEntries = $this->logger->cleanLogs();
+
+        $this->assertCount(1, $loggedEntries);
+        [$level, $message, $context] = $loggedEntries[0];
+        $this->assertSame('info', $level);
+        $this->assertSame('Geolocation source test of object "Car" on map "my_car": success', $message);
+        $this->assertSame(200, $context['httpStatusCode']);
+        $this->assertSame('https://tracker.example.test/position?device=abc', $context['url']);
+    }
+
+    public function testFailureIsLoggedWithItsCause(): void
+    {
+        $this->testSourceAnswering(new MockResponse('{}', ['http_code' => 404]));
+
+        $loggedEntries = $this->logger->cleanLogs();
+
+        $this->assertSame('Geolocation source test of object "Car" on map "my_car": http_status', $loggedEntries[0][1]);
+        $this->assertSame(404, $loggedEntries[0][2]['httpStatusCode']);
+    }
+
+    public function testNewObjectIsLoggedWithPlaceholderName(): void
+    {
+        $this->createTester(new MockHttpClient(new MockResponse('{"latitude": 1, "longitude": 2}')))
+            ->testSource('my_car', null, self::SOURCE_URL, [], 'latitude', 'longitude');
+
+        $this->assertSame(
+            'Geolocation source test of object "(nouvel objet)" on map "my_car": success',
+            $this->logger->cleanLogs()[0][1],
+        );
+    }
+
+    private function testSourceAnswering(
+        MockResponse $response,
+        string $latitudeJsonPath = 'latitude',
+        string $longitudeJsonPath = 'longitude',
+    ): GeolocationSourceTestResult {
+        return $this->createTester(new MockHttpClient($response))->testSource(
+            'my_car',
+            'Car',
+            self::SOURCE_URL,
+            ['device' => 'abc'],
+            $latitudeJsonPath,
+            $longitudeJsonPath,
+        );
+    }
+
+    private function createTester(MockHttpClient $httpClient): GeolocationSourceTester
+    {
+        return new GeolocationSourceTester($httpClient, $this->logger);
+    }
+}
