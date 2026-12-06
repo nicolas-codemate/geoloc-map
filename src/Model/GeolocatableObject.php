@@ -9,6 +9,7 @@ use App\Exception\InvalidCoordinateException;
 use App\Exception\InvalidCoordinatePathException;
 use Symfony\Component\Clock\DatePoint;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Symfony\Contracts\HttpClient\ResponseInterface;
 
 class GeolocatableObject implements GeolocatableObjectInterface
 {
@@ -27,28 +28,30 @@ class GeolocatableObject implements GeolocatableObjectInterface
     ) {
     }
 
-    public function fetchGeolocationData(): ?Coordinates
+    public function fetchGeolocationData(): Coordinates
     {
-        $response = $this->httpClient->request($this->method, $this->url, [
+        return $this->extractCoordinates($this->requestGeolocationSource());
+    }
+
+    public function requestGeolocationSource(): ResponseInterface
+    {
+        return $this->httpClient->request($this->method, $this->url, [
             'headers' => [
                 'ngrok-skip-browser-warning' => 0, // to ease testing
             ],
             'query' => $this->queryParams,
         ]);
+    }
 
+    public function extractCoordinates(ResponseInterface $response): Coordinates
+    {
         $data = $response->toArray();
 
         $latitude = $this->extractValueAtPath($data, $this->latitudeJsonPath);
         $longitude = $this->extractValueAtPath($data, $this->longitudeJsonPath);
 
         if (!is_numeric($latitude) || !is_numeric($longitude)) {
-            throw new InvalidCoordinateException(
-                sprintf(
-                    'Invalid coordinate values (latitude: %s, longitude : %s).',
-                    json_encode($latitude),
-                    json_encode($longitude),
-                )
-            );
+            throw InvalidCoordinateException::nonNumericValues($latitude, $longitude);
         }
 
         return new Coordinates(
@@ -71,17 +74,11 @@ class GeolocatableObject implements GeolocatableObjectInterface
 
         foreach (explode('.', $jsonPath) as $segment) {
             if (!is_array($currentValue)) {
-                throw new InvalidCoordinatePathException(
-                    sprintf('Segment "%s" of path "%s" not found: the value before it is not an object or a list.', $segment, $jsonPath)
-                );
+                throw InvalidCoordinatePathException::valueBeforeSegmentIsNotAnArray($segment, $jsonPath);
             }
 
             if (!array_key_exists($segment, $currentValue)) {
-                $availableKeys = '"' . implode('", "', array_keys($currentValue)) . '"';
-
-                throw new InvalidCoordinatePathException(
-                    sprintf('Segment "%s" of path "%s" not found. Available keys at this level: %s', $segment, $jsonPath, $availableKeys)
-                );
+                throw InvalidCoordinatePathException::segmentNotFound($segment, $jsonPath, array_keys($currentValue));
             }
 
             $currentValue = $currentValue[$segment];

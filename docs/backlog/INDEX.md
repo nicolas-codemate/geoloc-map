@@ -15,6 +15,8 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Les verrous `flock` du limiteur de connexion et les entrées expirées du pool `cache.rate_limiter` ne sont jamais supprimés](les-verrous-flock-du-limiteur-de-connexion-et-les-entrees-ex.md) | bug | #23 |
 | [Partager la mise en place des tests d'intégration et fonctionnels de `MapLive`](partager-la-mise-en-place-des-tests-d-integration-et-fonctio.md) | technical_debt | #19 |
 | [Partager le renumérotage des collections entre les deux éditeurs JS de l'administration](partager-le-renumerotage-des-collections-entre-les-deux-edit.md) | technical_debt | #27 |
+| [Reconnaître une erreur TLS sans lire le texte du message de transport](reconnaitre-une-erreur-tls-sans-lire-le-texte-du-message-de.md) | technical_debt | #28 |
+| [Refuser les coordonnées infinies ou hors plage renvoyées par une source](refuser-les-coordonnees-infinies-ou-hors-plage-renvoyees-par.md) | bug | #28 |
 | [Regrouper les aides des tests fonctionnels de l'administration dans tests/Support](regrouper-les-aides-des-tests-fonctionnels-de-l-administrati.md) | technical_debt | #27 |
 | [Retirer ou signaler le marqueur d'un objet dont la source configurée ne répond plus](retirer-ou-signaler-le-marqueur-d-un-objet-dont-la-source-co.md) | product | #19 |
 | [Séparer les deux modes de construction de TimeRange et valider TimeSlot à la construction](separer-les-modes-de-construction-de-timerange.md) | technical_debt | #20 |

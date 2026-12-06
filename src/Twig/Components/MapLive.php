@@ -12,6 +12,7 @@ use App\Model\Coordinates;
 use App\Model\GeolocatableObjectInterface;
 use App\Model\MapConfig;
 use App\Model\MapConfigInterface;
+use App\Security\GeolocationSourceUrlRedactor;
 use App\Service\MapConfigBuilder;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
@@ -211,7 +212,7 @@ final class MapLive
             return null;
         } catch (Throwable $exception) {
             $this->logger->critical(sprintf('Unexpected error: %s', $exception->getMessage()), [
-                'url' => $this->redactConfiguredUrlQueryString($geolocatableObject->url),
+                'url' => GeolocationSourceUrlRedactor::redactConfiguredUrl($geolocatableObject->url),
                 'method' => $geolocatableObject->method,
                 'exception' => $exception,
             ]);
@@ -234,7 +235,7 @@ final class MapLive
         MapConfigInterface $mapConfig,
     ): void {
         $logContext = [
-            'url' => $this->redactConfiguredUrlQueryString($geolocatableObject->url),
+            'url' => GeolocationSourceUrlRedactor::redactConfiguredUrl($geolocatableObject->url),
             'method' => $geolocatableObject->method,
             'exceptionClass' => $exception::class,
         ];
@@ -244,26 +245,13 @@ final class MapLive
             $failure = sprintf('HTTP status %d', $exception->getResponse()->getStatusCode());
         } else {
             $failure = new \ReflectionClass($exception)->getShortName();
-            $logContext['reason'] = $this->redactRequestedUrlQueryStrings($exception->getMessage());
+            $logContext['reason'] = GeolocationSourceUrlRedactor::redactRequestedUrls($exception->getMessage());
         }
 
         $this->logger->critical(
             sprintf('Error fetching geolocation data of object "%s" on map "%s": %s', $geolocatableObject->name, $mapConfig->mapName, $failure),
             $logContext,
         );
-    }
-
-    private function redactConfiguredUrlQueryString(string $configuredUrl): string
-    {
-        $queryStringPosition = strpos($configuredUrl, '?');
-
-        return false === $queryStringPosition ? $configuredUrl : substr($configuredUrl, 0, $queryStringPosition) . '?[redacted]';
-    }
-
-    private function redactRequestedUrlQueryStrings(string $httpClientMessage): string
-    {
-        // HttpClient encodes spaces and double quotes of the requested URL, but keeps single quotes as typed.
-        return preg_replace('/\?[^\s"]+/', '?[redacted]', $httpClientMessage) ?? '';
     }
 
     private function generateCacheKey(MapConfigInterface $mapConfig, GeolocatableObjectInterface $geolocatableObject): string

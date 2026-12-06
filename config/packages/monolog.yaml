@@ -2,6 +2,7 @@ monolog:
     channels: # To see all channels, run bin/console debug:autowiring logger
         - deprecation # Deprecations are logged in the dedicated "deprecation" channel when it exists
         - admin_authentication
+        - admin_source_test
 
 when@dev:
     monolog:
@@ -38,7 +39,7 @@ when@prod:
                 action_level: error
                 handler: nested
                 excluded_http_codes: [404, 405]
-                channels: ["!deprecation", "!http_client", "!admin_authentication"]
+                channels: ["!deprecation", "!http_client", "!admin_authentication", "!admin_source_test"]
                 buffer_size: 50 # How many messages should be saved? Prevent memory leaks
             nested:
                 type: stream
@@ -57,6 +58,12 @@ when@prod:
             admin_authentication:
                 type: stream
                 channels: [admin_authentication]
+                path: php://stderr
+                level: info
+                formatter: monolog.formatter.json
+            admin_source_test:
+                type: stream
+                channels: [admin_source_test]
                 path: php://stderr
                 level: info
                 formatter: monolog.formatter.json

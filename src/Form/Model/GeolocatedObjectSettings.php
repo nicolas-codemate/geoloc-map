@@ -13,12 +13,15 @@ use App\Validator\GeolocatedObjectNameRequirements;
 use App\Validator\GeolocatedObjectUrlRequirements;
 use App\Validator\QueryParameterKeyRequirements;
 use App\Validator\UniqueGeolocatedObjectName;
+use Symfony\Component\Validator\Constraint;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 #[UniqueGeolocatedObjectName]
 final class GeolocatedObjectSettings
 {
+    public const string SOURCE_TEST_VALIDATION_GROUP = 'source_test';
+
     public ?int $mapDefinitionId = null;
 
     public ?int $geolocatedObjectId = null;
@@ -26,7 +29,7 @@ final class GeolocatedObjectSettings
     #[GeolocatedObjectNameRequirements]
     public ?string $name = null;
 
-    #[Assert\NotNull(message: 'Choisissez un type de source.')]
+    #[Assert\NotNull(message: 'Choisissez un type de source.', groups: ['Default', self::SOURCE_TEST_VALIDATION_GROUP])]
     public ?GeolocationSourceType $sourceType = GeolocationSourceType::Http;
 
     public ?string $url = null;
@@ -73,7 +76,7 @@ final class GeolocatedObjectSettings
         return $geolocatedObjectSettings;
     }
 
-    #[Assert\Callback]
+    #[Assert\Callback(groups: ['Default', self::SOURCE_TEST_VALIDATION_GROUP])]
     public function validateHttpSourceFields(ExecutionContextInterface $context): void
     {
         if (!$this->isHttpSource()) {
@@ -81,9 +84,9 @@ final class GeolocatedObjectSettings
         }
 
         $validator = $context->getValidator();
-        $validator->inContext($context)->atPath('url')->validate($this->url, new GeolocatedObjectUrlRequirements());
-        $validator->inContext($context)->atPath('latitudeJsonPath')->validate($this->latitudeJsonPath, new CoordinateJsonPathRequirements());
-        $validator->inContext($context)->atPath('longitudeJsonPath')->validate($this->longitudeJsonPath, new CoordinateJsonPathRequirements());
+        $validator->inContext($context)->atPath('url')->validate($this->url, new GeolocatedObjectUrlRequirements(), Constraint::DEFAULT_GROUP);
+        $validator->inContext($context)->atPath('latitudeJsonPath')->validate($this->latitudeJsonPath, new CoordinateJsonPathRequirements(), Constraint::DEFAULT_GROUP);
+        $validator->inContext($context)->atPath('longitudeJsonPath')->validate($this->longitudeJsonPath, new CoordinateJsonPathRequirements(), Constraint::DEFAULT_GROUP);
     }
 
     #[Assert\Callback]
@@ -190,6 +193,11 @@ final class GeolocatedObjectSettings
         return $this->emptyStringToNull($this->longitudeJsonPath);
     }
 
+    public function isSandboxEnabled(): bool
+    {
+        return $this->sourceType?->isSandboxEnabled() ?? false;
+    }
+
     /**
      * @param array<mixed> $storedQueryParameters
      */
@@ -243,11 +251,6 @@ final class GeolocatedObjectSettings
     private function hasStoredSecretValue(string $storedKey): bool
     {
         return in_array($storedKey, $this->storedSecretQueryParameterKeys, true);
-    }
-
-    private function isSandboxEnabled(): bool
-    {
-        return $this->sourceType?->isSandboxEnabled() ?? false;
     }
 
     private function isHttpSource(): bool

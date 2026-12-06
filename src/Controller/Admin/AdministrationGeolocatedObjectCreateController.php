@@ -53,6 +53,7 @@ class AdministrationGeolocatedObjectCreateController extends AbstractController
             'mapId' => $id,
             'mapName' => $mapDefinition->getName(),
             'originalObjectName' => null,
+            'sourceTestUrl' => $this->generateUrl('admin_map_geolocated_object_source_test_new', ['id' => $id]),
         ]);
     }
 }

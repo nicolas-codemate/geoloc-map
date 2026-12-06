@@ -1,0 +1,23 @@
+{% if result|default(null) is not null %}
+    <div role="{{ result.isSuccessful() ? 'status' : 'alert' }}">
+        {% if result.isSuccessful() %}
+            <p><strong>{{ result.describeInFrench() }}</strong></p>
+            <ul>
+                <li>Statut HTTP : {{ result.httpStatusCode }}</li>
+                <li>Durée : {{ result.durationInMilliseconds }} ms</li>
+                <li>Latitude : {{ result.latitude }}</li>
+                <li>Longitude : {{ result.longitude }}</li>
+            </ul>
+            <p><a href="{{ result.openStreetMapUrl }}" target="_blank" rel="noopener noreferrer">Voir ce point sur OpenStreetMap</a></p>
+        {% else %}
+            <p>{{ result.describeInFrench() }}</p>
+        {% endif %}
+        <p>URL appelée : {{ result.requestedUrlDescription }}</p>
+    </div>
+{% else %}
+    <div role="alert">
+        {% for errorMessage in errorMessages|default([]) %}
+            <p>{{ errorMessage }}</p>
+        {% endfor %}
+    </div>
+{% endif %}

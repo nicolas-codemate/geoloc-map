@@ -81,10 +81,18 @@ class GeolocatableObjectTest extends TestCase
             'data.longitude',
         );
 
-        $this->expectException(InvalidCoordinatePathException::class);
-        $this->expectExceptionMessage('Segment "lat" of path "data.lat" not found. Available keys at this level: "latitude", "longitude"');
-
-        $geolocatableObject->fetchGeolocationData();
+        try {
+            $geolocatableObject->fetchGeolocationData();
+            $this->fail('An InvalidCoordinatePathException was expected.');
+        } catch (InvalidCoordinatePathException $exception) {
+            $this->assertSame(
+                'Invalid coordinate path: Segment "lat" of path "data.lat" not found. Available keys at this level: "latitude", "longitude"',
+                $exception->getMessage(),
+            );
+            $this->assertSame('data.lat', $exception->jsonPath);
+            $this->assertSame('lat', $exception->missingSegment);
+            $this->assertSame(['latitude', 'longitude'], $exception->availableKeys);
+        }
     }
 
     public function testPathThroughAScalarValueIsReportedAsNotAnArray(): void
@@ -95,10 +103,18 @@ class GeolocatableObjectTest extends TestCase
             'lng',
         );
 
-        $this->expectException(InvalidCoordinatePathException::class);
-        $this->expectExceptionMessage('Segment "latitude" of path "data.latitude" not found: the value before it is not an object or a list.');
-
-        $geolocatableObject->fetchGeolocationData();
+        try {
+            $geolocatableObject->fetchGeolocationData();
+            $this->fail('An InvalidCoordinatePathException was expected.');
+        } catch (InvalidCoordinatePathException $exception) {
+            $this->assertSame(
+                'Invalid coordinate path: Segment "latitude" of path "data.latitude" not found: the value before it is not an object or a list.',
+                $exception->getMessage(),
+            );
+            $this->assertSame('data.latitude', $exception->jsonPath);
+            $this->assertSame('latitude', $exception->missingSegment);
+            $this->assertNull($exception->availableKeys);
+        }
     }
 
     public function testPathPointingToAnObjectIsReportedAsInvalidCoordinate(): void
@@ -109,17 +125,29 @@ class GeolocatableObjectTest extends TestCase
             'data.longitude',
         );
 
-        $this->expectException(InvalidCoordinateException::class);
-
-        $geolocatableObject->fetchGeolocationData();
+        try {
+            $geolocatableObject->fetchGeolocationData();
+            $this->fail('An InvalidCoordinateException was expected.');
+        } catch (InvalidCoordinateException $exception) {
+            $this->assertSame(['latitude' => 48.1, 'longitude' => 2.2], $exception->latitudeValue);
+            $this->assertSame(2.2, $exception->longitudeValue);
+            $this->assertSame(
+                'Invalid coordinate: Invalid coordinate values (latitude: {"latitude":48.1,"longitude":2.2}, longitude : 2.2).',
+                $exception->getMessage(),
+            );
+        }
     }
 
     public function testNullValueAtPathIsReportedAsInvalidCoordinate(): void
     {
         $geolocatableObject = $this->buildObjectAnswering(['lat' => null, 'lng' => 2.2], 'lat', 'lng');
 
-        $this->expectException(InvalidCoordinateException::class);
-
-        $geolocatableObject->fetchGeolocationData();
+        try {
+            $geolocatableObject->fetchGeolocationData();
+            $this->fail('An InvalidCoordinateException was expected.');
+        } catch (InvalidCoordinateException $exception) {
+            $this->assertNull($exception->latitudeValue);
+            $this->assertSame(2.2, $exception->longitudeValue);
+        }
     }
 }
