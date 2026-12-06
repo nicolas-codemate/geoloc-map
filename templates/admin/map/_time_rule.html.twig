@@ -23,6 +23,7 @@
 
         <div data-time-slots-section{% if rule.mode.vars.value != 'time_slots' %} hidden{% endif %}>
             {{ form_label(rule.timeSlots) }}
+            {{ form_help(rule.timeSlots) }}
             {{ form_errors(rule.timeSlots) }}
             <ol data-time-slot-list>
                 {% for slot in rule.timeSlots %}

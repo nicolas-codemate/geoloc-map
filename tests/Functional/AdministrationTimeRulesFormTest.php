@@ -67,6 +67,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertSame('Priorité 2', $rules->eq(1)->filter('legend')->first()->text());
         $this->assertStringContainsString('Résumé : Du lundi au vendredi : 08:00 à 12:00 et 14:00 à 18:00', $rules->eq(1)->text());
         $this->assertStringContainsString('Fuseau horaire :', $crawler->filter('main')->text());
+        $this->assertStringContainsString('Un créneau ne peut pas passer minuit', $rules->eq(1)->filter('[data-time-slots-section]')->text());
         $this->assertTrue($crawler->filter('[data-empty-time-rules]')->getNode(0)->hasAttribute('hidden'));
     }
 
