@@ -1,7 +1,19 @@
 # Using Xdebug
 
-The default development image is shipped with [Xdebug](https://xdebug.org/),
-a popular debugger and profiler for PHP.
+[Xdebug](https://xdebug.org/) is a popular debugger and profiler for PHP.
+
+The development image currently ships without Xdebug: the latest release on PECL
+(3.5) refuses PHP 8.6, and Xdebug 3.6 is announced but not published yet.
+The `XDEBUG_MODE` setting and the steps below have no effect until Xdebug is installed again.
+
+To install Xdebug in the development image, build it with the `INSTALL_XDEBUG` build argument:
+
+```
+docker compose build --build-arg INSTALL_XDEBUG=1 php
+```
+
+Once Xdebug 3.6 is published on PECL, change the default of `ARG INSTALL_XDEBUG` to `1` in the `Dockerfile`
+and delete this section.
 
 Because it has a significant performance overhead, the step-by-step debugger is disabled by default.
 It can be enabled by setting the `XDEBUG_MODE` environment variable to `debug`.
