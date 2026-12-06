@@ -6,7 +6,9 @@ namespace App\Repository;
 
 use App\Entity\GeolocatedObjectDefinition;
 use App\Entity\MapDefinition;
+use App\Entity\TimeRuleDefinition;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\ORM\AbstractQuery;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 use SortDirection;
@@ -124,6 +126,76 @@ class MapDefinitionRepository extends ServiceEntityRepository
         }
 
         return null !== $queryBuilder->getQuery()->getOneOrNullResult();
+    }
+
+    /**
+     * Counts through subqueries, so no geolocated object is hydrated and an object that cannot be decrypted does not break the list.
+     *
+     * @return list<array{id: int, name: string, timeRuleCount: int, geolocatedObjectCount: int}>
+     */
+    public function findMapSummaries(): array
+    {
+        /** @var list<array{id: int, name: string, timeRuleCount: int|string, geolocatedObjectCount: int|string}> $rawSummaries */
+        $rawSummaries = $this->createMapSummaryQueryBuilder()
+            ->orderBy('mapDefinition.name', SortDirection::Ascending)
+            ->getQuery()
+            ->getArrayResult();
+
+        return array_map($this->castMapSummaryCounts(...), $rawSummaries);
+    }
+
+    /**
+     * @return array{id: int, name: string, timeRuleCount: int, geolocatedObjectCount: int}|null
+     */
+    public function findMapSummary(int $mapDefinitionId): ?array
+    {
+        /** @var array{id: int, name: string, timeRuleCount: int|string, geolocatedObjectCount: int|string}|null $rawSummary */
+        $rawSummary = $this->createMapSummaryQueryBuilder()
+            ->where('mapDefinition.id = :mapDefinitionId')
+            ->setParameter('mapDefinitionId', $mapDefinitionId)
+            ->getQuery()
+            ->getOneOrNullResult(AbstractQuery::HYDRATE_ARRAY);
+
+        if (null === $rawSummary) {
+            return null;
+        }
+
+        return $this->castMapSummaryCounts($rawSummary);
+    }
+
+    private function createMapSummaryQueryBuilder(): QueryBuilder
+    {
+        $entityManager = $this->getEntityManager();
+        $timeRuleCountQuery = $entityManager->createQueryBuilder()
+            ->select('COUNT(timeRule.id)')
+            ->from(TimeRuleDefinition::class, 'timeRule')
+            ->where('timeRule.mapDefinition = mapDefinition')
+            ->getDQL();
+        $geolocatedObjectCountQuery = $entityManager->createQueryBuilder()
+            ->select('COUNT(geolocatedObject.id)')
+            ->from(GeolocatedObjectDefinition::class, 'geolocatedObject')
+            ->where('geolocatedObject.mapDefinition = mapDefinition')
+            ->getDQL();
+
+        return $this->createQueryBuilder('mapDefinition')
+            ->select('mapDefinition.id', 'mapDefinition.name')
+            ->addSelect(sprintf('(%s) AS timeRuleCount', $timeRuleCountQuery))
+            ->addSelect(sprintf('(%s) AS geolocatedObjectCount', $geolocatedObjectCountQuery));
+    }
+
+    /**
+     * @param array{id: int, name: string, timeRuleCount: int|string, geolocatedObjectCount: int|string} $rawSummary
+     *
+     * @return array{id: int, name: string, timeRuleCount: int, geolocatedObjectCount: int}
+     */
+    private function castMapSummaryCounts(array $rawSummary): array
+    {
+        return [
+            'id' => $rawSummary['id'],
+            'name' => $rawSummary['name'],
+            'timeRuleCount' => (int) $rawSummary['timeRuleCount'],
+            'geolocatedObjectCount' => (int) $rawSummary['geolocatedObjectCount'],
+        ];
     }
 
     private function createQueryBuilderWithTimeRulesAndGeolocatedObjects(): QueryBuilder
