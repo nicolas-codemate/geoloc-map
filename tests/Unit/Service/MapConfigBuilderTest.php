@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service;
 
 use App\Model\MapConfig;
+use App\Model\MapConfigInterface;
 use App\Service\FrenchHolidayCalculator;
 use App\Service\MapConfigBuilder;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\Clock\DatePoint;
+use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 class MapConfigBuilderTest extends TestCase
@@ -124,5 +128,97 @@ class MapConfigBuilderTest extends TestCase
 
         // Empty string is a valid custom message (customer might want to show nothing)
         $this->assertSame('', $config->customMessage);
+    }
+
+    public function testCompanyFleetExampleAppliesItsWeekdayAndSaturdayRanges(): void
+    {
+        $timeRangeContainer = $this->buildExampleMapConfig('GEOLOC_OBJECTS.example.json', 'company_fleet', new BufferingLogger())->timeRangeContainer;
+
+        $this->assertFalse($timeRangeContainer->matches(new DatePoint('2025-06-09 07:30')), 'Monday before opening');
+        $this->assertTrue($timeRangeContainer->matches(new DatePoint('2025-06-09 09:00')), 'Monday during the day');
+        $this->assertFalse($timeRangeContainer->matches(new DatePoint('2025-06-09 18:30')), 'Monday after closing');
+        $this->assertTrue($timeRangeContainer->matches(new DatePoint('2025-06-14 10:00')), 'Saturday morning');
+        $this->assertFalse($timeRangeContainer->matches(new DatePoint('2025-06-14 12:30')), 'Saturday after closing');
+        $this->assertFalse($timeRangeContainer->matches(new DatePoint('2025-06-15 10:00')), 'Sunday');
+    }
+
+    public function testPersonalCarExampleOpensAtSixInTheMorning(): void
+    {
+        $timeRangeContainer = $this->buildExampleMapConfig('GEOLOC_OBJECTS.example.json', 'my_personal_car', new BufferingLogger())->timeRangeContainer;
+
+        $this->assertFalse($timeRangeContainer->matches(new DatePoint('2025-06-09 05:00')));
+        $this->assertTrue($timeRangeContainer->matches(new DatePoint('2025-06-09 07:00')));
+    }
+
+    public function testDemoSandboxExampleIsAlwaysOpen(): void
+    {
+        $timeRangeContainer = $this->buildExampleMapConfig('GEOLOC_OBJECTS.example.json', 'demo_sandbox', new BufferingLogger())->timeRangeContainer;
+
+        $this->assertTrue($timeRangeContainer->matches(new DatePoint('2025-06-09 03:00')));
+        $this->assertTrue($timeRangeContainer->matches(new DatePoint('2025-06-15 23:00')));
+    }
+
+    public function testMyCarExampleAppliesItsWeekdayRange(): void
+    {
+        $timeRangeContainer = $this->buildExampleMapConfig('geoloc.example.json', 'my_car', new BufferingLogger())->timeRangeContainer;
+
+        $this->assertTrue($timeRangeContainer->matches(new DatePoint('2025-06-10 09:00')), 'Tuesday during the day');
+        $this->assertFalse($timeRangeContainer->matches(new DatePoint('2025-06-10 19:00')), 'Tuesday evening');
+        $this->assertFalse($timeRangeContainer->matches(new DatePoint('2025-06-14 10:00')), 'Saturday');
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function exampleMapProvider(): iterable
+    {
+        yield 'company_fleet' => ['GEOLOC_OBJECTS.example.json', 'company_fleet'];
+        yield 'demo_sandbox' => ['GEOLOC_OBJECTS.example.json', 'demo_sandbox'];
+        yield 'my_personal_car' => ['GEOLOC_OBJECTS.example.json', 'my_personal_car'];
+        yield 'my_car' => ['geoloc.example.json', 'my_car'];
+    }
+
+    #[DataProvider('exampleMapProvider')]
+    public function testExampleMapIsBuiltWithoutWarning(string $exampleFileName, string $mapName): void
+    {
+        $logger = new BufferingLogger();
+
+        $this->buildExampleMapConfig($exampleFileName, $mapName, $logger);
+
+        $this->assertSame([], $logger->cleanLogs());
+    }
+
+    public function testTimeRangeWithStartAndEndKeysLogsOneWarning(): void
+    {
+        $geolocObjects = [
+            [
+                'mapName' => 'test_map',
+                'time_ranges' => [
+                    ['days' => ['Monday'], 'start' => '08:00', 'end' => '18:00'],
+                ],
+                'objects' => [],
+            ],
+        ];
+        $logger = new BufferingLogger();
+        $builder = new MapConfigBuilder($geolocObjects, $this->httpClient, $this->holidayCalculator, $logger);
+
+        $builder->buildMapConfig('test_map');
+
+        $logs = $logger->cleanLogs();
+        $this->assertCount(1, $logs);
+        [$level, $message] = $logs[0];
+        $this->assertSame('warning', $level);
+        $this->assertStringContainsString('start', $message);
+    }
+
+    private function buildExampleMapConfig(string $exampleFileName, string $mapName, BufferingLogger $logger): MapConfigInterface
+    {
+        $exampleFilePath = dirname(__DIR__, 3) . '/' . $exampleFileName;
+        $exampleFileContent = file_get_contents($exampleFilePath);
+        $this->assertIsString($exampleFileContent);
+        $geolocObjects = json_decode($exampleFileContent, true, flags: JSON_THROW_ON_ERROR);
+        $builder = new MapConfigBuilder($geolocObjects, $this->httpClient, $this->holidayCalculator, $logger);
+
+        return $builder->buildMapConfig($mapName);
     }
 }

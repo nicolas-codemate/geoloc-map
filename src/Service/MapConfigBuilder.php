@@ -68,6 +68,13 @@ readonly class MapConfigBuilder
                         continue;
                     }
 
+                    if (array_key_exists('start', $timeRange) || array_key_exists('end', $timeRange)) {
+                        $this->logger->warning("Time range at index {$index} uses \"start\"/\"end\" keys, which are ignored; use \"startTime\"/\"endTime\"", [
+                            'map_name' => $mapName,
+                            'time_range' => $timeRange,
+                        ]);
+                    }
+
                     $startTime = $timeRange['startTime'] ?? '00:00';
                     $endTime = $timeRange['endTime'] ?? '23:59';
 
