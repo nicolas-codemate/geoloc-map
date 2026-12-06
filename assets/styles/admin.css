@@ -210,6 +210,26 @@ nav[aria-label="Administration"] button:hover {
     border-color: #a5d6a7;
 }
 
+.schedule-state {
+    display: inline-block;
+    padding: 0.125rem 0.625rem;
+    border: 1px solid;
+    border-radius: 999px;
+    font-weight: 600;
+}
+
+.schedule-state-open {
+    color: #1a5e2a;
+    background-color: #e8f5e9;
+    border-color: #a5d6a7;
+}
+
+.schedule-state-closed {
+    color: #8c1d18;
+    background-color: #fdecea;
+    border-color: #f1aeb5;
+}
+
 main form > div {
     display: flex;
     flex-direction: column;

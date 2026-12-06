@@ -15,6 +15,7 @@
             <thead>
                 <tr>
                     <th scope="col">Nom</th>
+                    <th scope="col">État</th>
                     <th scope="col">Adresse publique</th>
                     <th scope="col">Contenu</th>
                     <th scope="col">Code d'intégration</th>
@@ -27,6 +28,13 @@
                     {% set publicUrl = mapListEntry.publicUrl %}
                     <tr>
                         <th scope="row">{{ summary.name }}</th>
+                        <td>
+                            {% if mapListEntry.isOpen %}
+                                <span class="schedule-state schedule-state-open">Ouverte</span>
+                            {% else %}
+                                <span class="schedule-state schedule-state-closed">Fermée</span>
+                            {% endif %}
+                        </td>
                         <td>
                             {% if publicUrl is null %}
                                 Adresse indisponible
