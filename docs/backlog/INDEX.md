@@ -14,8 +14,11 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [La durée de vie du cache des positions ne suit pas une baisse de `refresh_interval`](la-duree-de-vie-du-cache-des-positions-ne-suit-pas-une-baiss.md) | bug | #19 |
 | [Les verrous `flock` du limiteur de connexion et les entrées expirées du pool `cache.rate_limiter` ne sont jamais supprimés](les-verrous-flock-du-limiteur-de-connexion-et-les-entrees-ex.md) | bug | #23 |
 | [Partager la mise en place des tests d'intégration et fonctionnels de `MapLive`](partager-la-mise-en-place-des-tests-d-integration-et-fonctio.md) | technical_debt | #19 |
+| [Partager le renumérotage des collections entre les deux éditeurs JS de l'administration](partager-le-renumerotage-des-collections-entre-les-deux-edit.md) | technical_debt | #27 |
+| [Regrouper les aides des tests fonctionnels de l'administration dans tests/Support](regrouper-les-aides-des-tests-fonctionnels-de-l-administrati.md) | technical_debt | #27 |
 | [Retirer ou signaler le marqueur d'un objet dont la source configurée ne répond plus](retirer-ou-signaler-le-marqueur-d-un-objet-dont-la-source-co.md) | product | #19 |
 | [Séparer les deux modes de construction de TimeRange et valider TimeSlot à la construction](separer-les-modes-de-construction-de-timerange.md) | technical_debt | #20 |
 | [Signaler toute clé inconnue dans une plage horaire](signaler-toute-cle-inconnue-dans-une-plage-horaire.md) | technical_debt | #18 |
 | [Un `refresh_interval` qui n'est pas un multiple de 1000 casse l'affichage de la carte](un-refresh-interval-qui-n-est-pas-un-multiple-de-1000-casse.md) | bug | #19 |
 | [Une entrée de configuration au type invalide provoque une erreur serveur à chaque rafraîchissement](une-entree-de-configuration-au-type-invalide-provoque-une-er.md) | bug | #19 |
+| [Une seule règle pour la position d'un nouvel objet géolocalisé](une-seule-regle-pour-la-position-d-un-nouvel-objet-geolocali.md) | technical_debt | #27 |
