@@ -642,6 +642,29 @@ A value imported as a number, a boolean or a list is shown as its JSON text. Sav
 
 Open map pages follow a saved change at their next refresh. Deleting an object shows a confirmation page, and the deletion needs it: a request without its token is refused and deletes nothing. Its marker disappears from open pages at their next refresh.
 
+#### Test a source
+
+In the form of a `Source HTTP` object, `Tester la source` calls the source with the values as typed, before anything is saved, and shows the result under the button. The test reads the same way as the public page (same URL, query parameters and coordinate paths), but it answers within 5 seconds at most, follows at most 3 redirects, and never reads or writes the position cache: it always calls the source. A secret parameter left empty uses its stored value; a value typed in the field is used instead. The name, the uniqueness of the name and the rows of the query parameters are not checked by a test, only the URL and the two paths, with the same messages as when the form is saved.
+
+On success, the result shows the HTTP status, the duration, the latitude and the longitude read from the response, a link to see the point on OpenStreetMap, and the URL called. The response itself is never shown, only the names of the keys at the level where a path fails and the two values read.
+
+Otherwise, the result gives the cause:
+
+| Message | Cause and hint |
+|---------|----------------|
+| `La source est injoignable` | Host not found, connection refused or no answer within 5 seconds. Check the address, and that it can be reached from the container, not only from your browser. |
+| `Le certificat TLS de la source n'a pas pu être vérifié` | Often a server that does not send its full certificate chain. See `frankenphp/trusted-ca-certificates/README.md`. |
+| `La source a répondu avec le statut HTTP 404` | Any HTTP error status. After a `401` or a `403`, the message adds `Vérifiez la clé d'API.` |
+| `La réponse n'est pas du JSON` | Shows the content type received (`aucun` when the response has none), for example `text/html` for a login page. |
+| `Le segment « lat » du chemin de la latitude … est introuvable` | A segment of the path does not exist. The message lists the keys present at that level, or says that the value before it is neither an object nor a list. |
+| `La latitude reçue n'est pas un nombre` | The path leads to a value that is not numeric. The value is shown, cut at 100 characters. The same applies to the longitude. |
+
+A `Simulation` object has no source: the test is refused. The test is also refused, with the reason shown, when the form has expired (reload the page) or when the stored parameters of the object cannot be decrypted (see [Wrong key](#wrong-key)).
+
+A test is limited to 10 per minute for the administrator account. The eleventh answers `Trop de tests en une minute. Réessayez dans N secondes.` and does not call the source.
+
+Each test writes one JSON line on the error output of the container (`docker compose logs php`), in the channel `admin_source_test`, level `INFO`: `Geolocation source test of object "Truck" on map "my_car": success`, or the cause (`unreachable`, `tls_certificate`, `http_status`, `not_json`, `coordinate_path_not_found`, `non_numeric_value`), with the URL called, the HTTP status and the duration. The values of secret parameters, and every query string written in the URL of the source, are replaced by `[masqué]` or `[redacted]` in the result and in the logs, whose lines never carry the message of an error either.
+
 ### Behind a reverse proxy
 
 By default, Caddy in the container receives the requests and handles HTTPS itself. Leave `TRUSTED_PROXIES` empty in that case.
