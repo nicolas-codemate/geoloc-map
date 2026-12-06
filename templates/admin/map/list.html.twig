@@ -7,7 +7,9 @@
 
     {% if mapListEntries is empty %}
         <p>Aucune carte pour l'instant.</p>
+        <p><a href="{{ path('admin_map_new') }}">Créer la première carte</a></p>
     {% else %}
+        <p><a href="{{ path('admin_map_new') }}">Créer une carte</a></p>
         <table>
             <caption class="visually-hidden">Cartes configurées</caption>
             <thead>
@@ -16,6 +18,7 @@
                     <th scope="col">Adresse publique</th>
                     <th scope="col">Contenu</th>
                     <th scope="col">Code d'intégration</th>
+                    <th scope="col">Actions</th>
                 </tr>
             </thead>
             <tbody>
@@ -43,6 +46,9 @@
                                 <input type="text" id="{{ embedCodeInputId }}" class="embed-code" value="{{ embedCode }}" readonly>
                                 <button type="button" data-copy-target="{{ embedCodeInputId }}">Copier le code d'intégration</button>
                             {% endif %}
+                        </td>
+                        <td>
+                            <a href="{{ path('admin_map_edit', {id: summary.id}) }}">Modifier<span class="visually-hidden"> la carte {{ summary.name }}</span></a>
                         </td>
                     </tr>
                 {% endfor %}

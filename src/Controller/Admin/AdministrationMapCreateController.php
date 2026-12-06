@@ -1,0 +1,66 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controller\Admin;
+
+use App\Entity\MapDefinition;
+use App\Form\MapSettingsType;
+use App\Form\Model\MapSettings;
+use App\Model\MapConfig;
+use App\Validator\RefreshIntervalRequirements;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\Clock\ClockInterface;
+use Symfony\Component\Form\FormError;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+
+class AdministrationMapCreateController extends AbstractController
+{
+    public function __construct(
+        private readonly EntityManagerInterface $entityManager,
+        private readonly ClockInterface $clock,
+    ) {
+    }
+
+    #[Route('/admin/maps/new', name: 'admin_map_new', methods: ['GET', 'POST'], priority: 1)]
+    public function __invoke(Request $request): Response
+    {
+        $mapSettings = new MapSettings();
+        $mapSettings->defaultZoomLevel = MapConfig::DEFAULT_ZOOM_LEVEL;
+        $mapSettings->refreshIntervalInSeconds = intdiv(MapConfig::DEFAULT_REFRESH_INTERVAL, RefreshIntervalRequirements::MILLISECONDS_PER_SECOND);
+
+        $form = $this->createForm(MapSettingsType::class, $mapSettings);
+        $form->handleRequest($request);
+
+        if ($form->isSubmitted() && $form->isValid()) {
+            $mapDefinition = new MapDefinition(
+                (string) $mapSettings->name,
+                (float) $mapSettings->defaultLatitude,
+                (float) $mapSettings->defaultLongitude,
+                (int) $mapSettings->defaultZoomLevel,
+                (int) $mapSettings->getRefreshInterval(),
+                $mapSettings->getCustomMessageOrNull(),
+                $this->clock->now(),
+            );
+            $this->entityManager->persist($mapDefinition);
+
+            try {
+                $this->entityManager->flush();
+            } catch (UniqueConstraintViolationException) {
+                $form->get('name')->addError(new FormError('Une carte porte déjà ce nom.'));
+
+                return $this->render('admin/map/form.html.twig', ['form' => $form, 'mapSettings' => $mapSettings]);
+            }
+
+            $this->addFlash('success', sprintf('La carte « %s » a été créée.', $mapDefinition->getName()));
+
+            return $this->redirectToRoute('admin_home', [], Response::HTTP_SEE_OTHER);
+        }
+
+        return $this->render('admin/map/form.html.twig', ['form' => $form, 'mapSettings' => $mapSettings]);
+    }
+}

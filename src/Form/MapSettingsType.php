@@ -1,0 +1,78 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Form;
+
+use App\Form\Model\MapSettings;
+use App\Model\MapConfig;
+use Symfony\Component\Form\AbstractType;
+use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
+use Symfony\Component\Form\Extension\Core\Type\IntegerType;
+use Symfony\Component\Form\Extension\Core\Type\NumberType;
+use Symfony\Component\Form\Extension\Core\Type\TextareaType;
+use Symfony\Component\Form\Extension\Core\Type\TextType;
+use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\OptionsResolver\OptionsResolver;
+
+final class MapSettingsType extends AbstractType
+{
+    public function buildForm(FormBuilderInterface $builder, array $options): void
+    {
+        $builder
+            ->add('name', TextType::class, [
+                'label' => 'Nom',
+                'help' => "Lettres, chiffres, « _ » et « - ». Le nom fait partie de l'adresse publique.",
+                'attr' => ['maxlength' => 255],
+            ])
+            ->add('defaultLatitude', NumberType::class, [
+                'label' => 'Latitude du centre par défaut',
+                'html5' => true,
+                'scale' => null,
+                'invalid_message' => 'La latitude doit être un nombre.',
+                'attr' => ['step' => 'any', 'min' => -90, 'max' => 90],
+            ])
+            ->add('defaultLongitude', NumberType::class, [
+                'label' => 'Longitude du centre par défaut',
+                'html5' => true,
+                'scale' => null,
+                'invalid_message' => 'La longitude doit être un nombre.',
+                'attr' => ['step' => 'any', 'min' => -180, 'max' => 180],
+            ])
+            ->add('defaultZoomLevel', IntegerType::class, [
+                'label' => 'Niveau de zoom par défaut',
+                'help' => 'De 0 (monde entier) à 19 (rue).',
+                'invalid_message' => 'Le niveau de zoom doit être un nombre entier.',
+                'attr' => ['min' => 0, 'max' => 19],
+            ])
+            ->add('refreshIntervalInSeconds', IntegerType::class, [
+                'label' => 'Intervalle de rafraîchissement (secondes)',
+                'invalid_message' => "L'intervalle de rafraîchissement doit être un nombre entier de secondes.",
+                'attr' => ['min' => 1],
+            ])
+            ->add('customMessage', TextareaType::class, [
+                'label' => 'Message personnalisé',
+                'required' => false,
+                'help' => sprintf('Vide : « %s ».', MapConfig::DEFAULT_CUSTOM_MESSAGE),
+                'attr' => ['maxlength' => 500, 'rows' => 3],
+            ]);
+
+        if ($options['is_edit']) {
+            $builder->add('renameConfirmed', CheckboxType::class, [
+                'label' => "Je confirme le renommage : l'ancienne adresse ne répondra plus",
+                'required' => false,
+            ]);
+        }
+    }
+
+    public function configureOptions(OptionsResolver $resolver): void
+    {
+        $resolver->setDefaults([
+            'data_class' => MapSettings::class,
+            'is_edit' => false,
+            'csrf_message' => 'Le formulaire a expiré. Rechargez la page et recommencez.',
+            'error_mapping' => ['refreshInterval' => 'refreshIntervalInSeconds'],
+        ]);
+        $resolver->setAllowedTypes('is_edit', 'bool');
+    }
+}

@@ -77,6 +77,24 @@ class MapDefinition
         $this->geolocatedObjects = new ArrayCollection();
     }
 
+    public function updateSettings(
+        string $name,
+        float $defaultLatitude,
+        float $defaultLongitude,
+        int $defaultZoomLevel,
+        int $refreshInterval,
+        ?string $customMessage,
+        DateTimeImmutable $updatedAt,
+    ): void {
+        $this->name = $name;
+        $this->defaultLatitude = $defaultLatitude;
+        $this->defaultLongitude = $defaultLongitude;
+        $this->defaultZoomLevel = $defaultZoomLevel;
+        $this->refreshInterval = $refreshInterval;
+        $this->customMessage = $customMessage;
+        $this->updatedAt = $updatedAt;
+    }
+
     /**
      * @param list<string>                                    $days
      * @param list<array{startTime: string, endTime: string}> $timeSlots

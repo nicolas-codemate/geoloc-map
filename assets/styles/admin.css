@@ -201,3 +201,35 @@ nav[aria-label="Administration"] button:hover {
     background-color: #e8f5e9;
     border-color: #a5d6a7;
 }
+
+main form > div {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    width: 100%;
+}
+
+.help-text {
+    color: #59636e;
+    font-size: 0.875rem;
+}
+
+main form ul {
+    margin: 0;
+    padding-left: 1.25rem;
+    color: #8c1d18;
+}
+
+input[type="checkbox"] {
+    align-self: flex-start;
+    width: 1.5rem;
+    height: 1.5rem;
+}
+
+input[type="number"] {
+    max-width: 16rem;
+}
+
+textarea {
+    resize: vertical;
+}

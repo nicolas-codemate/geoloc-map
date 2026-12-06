@@ -1,0 +1,33 @@
+{% extends 'admin/layout.html.twig' %}
+
+{% set isEdit = mapSettings.originalName is not null %}
+{% set pageTitle = isEdit ? 'Modifier la carte « ' ~ mapSettings.originalName ~ ' »' : 'Nouvelle carte' %}
+
+{% block title %}{{ pageTitle }}{% endblock %}
+
+{% block body %}
+    <h1>{{ pageTitle }}</h1>
+
+    {{ form_start(form) }}
+        {{ form_errors(form) }}
+
+        {{ form_row(form.name) }}
+        {% if isEdit %}
+            <p>Renommer la carte change son adresse publique /{{ mapSettings.originalName }} : les pages et les iframes qui utilisent l'ancienne adresse afficheront une erreur.</p>
+            {{ form_row(form.renameConfirmed) }}
+        {% endif %}
+
+        {{ form_row(form.defaultLatitude) }}
+        {{ form_row(form.defaultLongitude) }}
+        {{ form_row(form.defaultZoomLevel) }}
+        {{ form_row(form.refreshIntervalInSeconds) }}
+        {% if mapSettings.isStoredRefreshIntervalRounded %}
+            {% set roundedSeconds = (mapSettings.storedRefreshIntervalInMilliseconds / 1000)|round(0, 'ceil') %}
+            <p>Valeur enregistrée : {{ mapSettings.storedRefreshIntervalInMilliseconds }} ms, affichée arrondie à {{ roundedSeconds }} s. Elle sera enregistrée à {{ roundedSeconds }} s si vous validez.</p>
+        {% endif %}
+        {{ form_row(form.customMessage) }}
+
+        <button type="submit">{{ isEdit ? 'Enregistrer' : 'Créer la carte' }}</button>
+        <a href="{{ path('admin_home') }}">Annuler</a>
+    {{ form_end(form) }}
+{% endblock %}

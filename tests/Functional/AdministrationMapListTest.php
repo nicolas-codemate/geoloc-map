@@ -102,7 +102,7 @@ class AdministrationMapListTest extends WebTestCase
         $this->assertStringContainsString('&lt;b&gt;x&lt;/b&gt;', (string) $client->getResponse()->getContent());
         $this->assertCount(0, $crawler->filter('main b'));
         $this->assertSame('<b>x</b>', $crawler->filter('tbody th')->text());
-        $this->assertCount(0, $crawler->filter('tbody a'));
+        $this->assertCount(0, $crawler->filter('tbody a[target="_blank"]'));
         $this->assertCount(0, $crawler->filter('input[readonly]'));
     }
 
