@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service;
 use App\Model\MapConfig;
 use App\Model\MapConfigInterface;
 use App\Service\FrenchHolidayCalculator;
+use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -42,7 +43,7 @@ class MapConfigBuilderTest extends TestCase
         ];
 
         $builder = new MapConfigBuilder(
-            $geolocObjects,
+            new JsonMapConfigurationSource($geolocObjects),
             $this->httpClient,
             $this->holidayCalculator,
             new NullLogger()
@@ -67,7 +68,7 @@ class MapConfigBuilderTest extends TestCase
         ];
 
         $builder = new MapConfigBuilder(
-            $geolocObjects,
+            new JsonMapConfigurationSource($geolocObjects),
             $this->httpClient,
             $this->holidayCalculator,
             new NullLogger()
@@ -93,7 +94,7 @@ class MapConfigBuilderTest extends TestCase
         ];
 
         $builder = new MapConfigBuilder(
-            $geolocObjects,
+            new JsonMapConfigurationSource($geolocObjects),
             $this->httpClient,
             $this->holidayCalculator,
             new NullLogger()
@@ -119,7 +120,7 @@ class MapConfigBuilderTest extends TestCase
         ];
 
         $builder = new MapConfigBuilder(
-            $geolocObjects,
+            new JsonMapConfigurationSource($geolocObjects),
             $this->httpClient,
             $this->holidayCalculator,
             new NullLogger()
@@ -201,7 +202,7 @@ class MapConfigBuilderTest extends TestCase
             ],
         ];
         $logger = new BufferingLogger();
-        $builder = new MapConfigBuilder($geolocObjects, $this->httpClient, $this->holidayCalculator, $logger);
+        $builder = new MapConfigBuilder(new JsonMapConfigurationSource($geolocObjects), $this->httpClient, $this->holidayCalculator, $logger);
 
         $builder->buildMapConfig('test_map');
 
@@ -218,7 +219,7 @@ class MapConfigBuilderTest extends TestCase
         $exampleFileContent = file_get_contents($exampleFilePath);
         $this->assertIsString($exampleFileContent);
         $geolocObjects = json_decode($exampleFileContent, true, flags: JSON_THROW_ON_ERROR);
-        $builder = new MapConfigBuilder($geolocObjects, $this->httpClient, $this->holidayCalculator, $logger);
+        $builder = new MapConfigBuilder(new JsonMapConfigurationSource($geolocObjects), $this->httpClient, $this->holidayCalculator, $logger);
 
         return $builder->buildMapConfig($mapName);
     }

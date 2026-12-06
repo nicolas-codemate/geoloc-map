@@ -1,0 +1,32 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service;
+
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+
+final readonly class JsonMapConfigurationSource implements MapConfigurationSourceInterface
+{
+    /**
+     * @param array<int, mixed> $mapConfigurations
+     */
+    public function __construct(
+        #[Autowire(param: 'geoloc_objects')]
+        private array $mapConfigurations,
+    ) {
+    }
+
+    public function findByMapName(string $mapName): ?array
+    {
+        return array_find(
+            $this->findAll(),
+            static fn(array $mapConfiguration) => isset($mapConfiguration['mapName']) && $mapConfiguration['mapName'] === $mapName,
+        );
+    }
+
+    public function findAll(): array
+    {
+        return array_values(array_filter($this->mapConfigurations, is_array(...)));
+    }
+}

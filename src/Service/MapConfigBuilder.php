@@ -15,17 +15,12 @@ use App\Model\MapConfigInterface;
 use App\Model\TimeRange;
 use App\Model\TimeRangeContainer;
 use Psr\Log\LoggerInterface;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 readonly class MapConfigBuilder
 {
-    /**
-     * @param array<int, mixed> $geolocatableObjects
-     */
     public function __construct(
-        #[Autowire(param: 'geoloc_objects')]
-        private array $geolocatableObjects,
+        private MapConfigurationSourceInterface $mapConfigurationSource,
         private HttpClientInterface $httpClient,
         private FrenchHolidayCalculator $holidayCalculator,
         private LoggerInterface $logger,
@@ -34,8 +29,8 @@ readonly class MapConfigBuilder
 
     public function buildMapConfig(string $mapName): MapConfigInterface
     {
-        $config = array_find($this->geolocatableObjects, static fn($object) => isset($object['mapName']) && $object['mapName'] === $mapName);
-        if (!$config) {
+        $config = $this->mapConfigurationSource->findByMapName($mapName);
+        if (null === $config) {
             throw new MapConfigNotFoundException($mapName);
         }
 
