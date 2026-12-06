@@ -135,6 +135,14 @@ final class GeolocatedObjectSettings
         return $queryParameterValues;
     }
 
+    public function isSandboxEnabled(): bool
+    {
+        return match ($this->sourceType) {
+            GeolocationSourceType::Http, null => false,
+            GeolocationSourceType::Sandbox => true,
+        };
+    }
+
     public function getUrlOrNull(): ?string
     {
         return $this->emptyStringToNull($this->url);

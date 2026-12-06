@@ -1,0 +1,7 @@
+<li data-query-parameter>
+    {{ form_errors(parameter) }}
+    {{ form_row(parameter.key) }}
+    {{ form_row(parameter.value, {help: parameter.vars.has_stored_secret_value ? 'Laissez vide pour conserver la valeur enregistrée.' : null}) }}
+    {{ form_widget(parameter.storedKey) }}
+    <button type="button" class="danger" data-query-parameter-action="remove">Supprimer le paramètre</button>
+</li>

@@ -157,7 +157,7 @@ final class MapLive
                         ),
                         title: $geolocatableObject->name,
                         infoWindow: new InfoWindow(
-                            content: sprintf('<h4>%s</h4>', $geolocatableObject->name),
+                            content: sprintf('<h4>%s</h4>', htmlspecialchars($geolocatableObject->name, ENT_QUOTES | ENT_SUBSTITUTE)),
                             opened: false, // manage opening in javascript
                         ),
                         id: $geolocatableObject->name

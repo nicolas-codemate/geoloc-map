@@ -11,6 +11,7 @@ use App\Model\MapConfig;
 use App\Model\TimeRange;
 use App\Model\TimeRangeContainer;
 use App\Service\FrenchHolidayCalculator;
+use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
 use App\Twig\Components\MapLive;
 use DateTimeImmutable;
@@ -21,6 +22,7 @@ use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\DatePoint;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\HttpClient\MockHttpClient;
 
 /**
  * Integration tests for MapLive component time range behavior.
@@ -138,6 +140,28 @@ class MapLiveComponentTest extends TestCase
 
         static::mockTime(new DateTimeImmutable('2025-06-14 23:59:00'));
         $this->assertTrue($container->matches(new DatePoint()));
+    }
+
+    public function testInfoWindowEscapesTheNameOfTheObject(): void
+    {
+        $mapConfigBuilder = new MapConfigBuilder(
+            new JsonMapConfigurationSource([
+                [
+                    'mapName' => 'fleet',
+                    'objects' => [['name' => '<img src=x onerror=alert(1)>', 'enable_sandbox' => true]],
+                ],
+            ]),
+            new MockHttpClient(),
+            $this->holidayCalculator,
+            new NullLogger(),
+        );
+        $mapLive = new MapLive($mapConfigBuilder, new NullLogger(), new ArrayAdapter());
+        $mapLive->mapName = 'fleet';
+
+        $markers = $mapLive->getMap()->toArray()['markers'];
+
+        $this->assertCount(1, $markers);
+        $this->assertSame('<h4>&lt;img src=x onerror=alert(1)&gt;</h4>', $markers[0]['infoWindow']['content']);
     }
 
     private function createWeekdayTimeRangeContainer(): TimeRangeContainer
