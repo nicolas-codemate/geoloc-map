@@ -13,6 +13,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Form\FormError;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -35,6 +36,7 @@ class AdministrationMapEditController extends AbstractController
         }
 
         $mapSettings = MapSettings::fromMapDefinition($mapDefinition);
+        $geolocatedObjectSummaries = $this->mapDefinitionRepository->findGeolocatedObjectSummariesOfMap($mapDefinition);
 
         $form = $this->createForm(MapSettingsType::class, $mapSettings, ['is_edit' => true]);
         $form->handleRequest($request);
@@ -55,7 +57,7 @@ class AdministrationMapEditController extends AbstractController
             } catch (UniqueConstraintViolationException) {
                 $form->get('name')->addError(new FormError('Une carte porte déjà ce nom.'));
 
-                return $this->render('admin/map/form.html.twig', ['form' => $form, 'mapSettings' => $mapSettings]);
+                return $this->renderMapForm($form, $mapSettings, $geolocatedObjectSummaries);
             }
 
             $this->addFlash('success', sprintf('La carte « %s » a été modifiée.', $mapDefinition->getName()));
@@ -63,6 +65,18 @@ class AdministrationMapEditController extends AbstractController
             return $this->redirectToRoute('admin_home', [], Response::HTTP_SEE_OTHER);
         }
 
-        return $this->render('admin/map/form.html.twig', ['form' => $form, 'mapSettings' => $mapSettings]);
+        return $this->renderMapForm($form, $mapSettings, $geolocatedObjectSummaries);
+    }
+
+    /**
+     * @param list<array{id: int, position: int, name: string}> $geolocatedObjectSummaries
+     */
+    private function renderMapForm(FormInterface $form, MapSettings $mapSettings, array $geolocatedObjectSummaries): Response
+    {
+        return $this->render('admin/map/form.html.twig', [
+            'form' => $form,
+            'mapSettings' => $mapSettings,
+            'geolocatedObjectSummaries' => $geolocatedObjectSummaries,
+        ]);
     }
 }

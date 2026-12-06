@@ -95,6 +95,103 @@ class MapDefinitionRepository extends ServiceEntityRepository
         return $geolocatedObjectSummaries;
     }
 
+    public function findNextGeolocatedObjectPosition(MapDefinition $mapDefinition): int
+    {
+        $highestPosition = $this->getEntityManager()->createQueryBuilder()
+            ->select('MAX(geolocatedObject.position)')
+            ->from(GeolocatedObjectDefinition::class, 'geolocatedObject')
+            ->where('geolocatedObject.mapDefinition = :mapDefinition')
+            ->setParameter('mapDefinition', $mapDefinition)
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        if (null === $highestPosition) {
+            return 0;
+        }
+
+        return (int) $highestPosition + 1;
+    }
+
+    /**
+     * Compares in PHP because SQLite LOWER() folds ASCII letters only: « Élodie » and « élodie » would differ.
+     */
+    public function existsGeolocatedObjectNamedInMapIgnoringCase(int $mapDefinitionId, string $geolocatedObjectName, ?int $excludedGeolocatedObjectId): bool
+    {
+        $queryBuilder = $this->getEntityManager()->createQueryBuilder()
+            ->select('geolocatedObject.name')
+            ->from(GeolocatedObjectDefinition::class, 'geolocatedObject')
+            ->where('IDENTITY(geolocatedObject.mapDefinition) = :mapDefinitionId')
+            ->setParameter('mapDefinitionId', $mapDefinitionId);
+
+        if (null !== $excludedGeolocatedObjectId) {
+            $queryBuilder
+                ->andWhere('geolocatedObject.id != :excludedGeolocatedObjectId')
+                ->setParameter('excludedGeolocatedObjectId', $excludedGeolocatedObjectId);
+        }
+
+        /** @var list<string> $otherGeolocatedObjectNames */
+        $otherGeolocatedObjectNames = $queryBuilder->getQuery()->getSingleColumnResult();
+        $lowercasedGeolocatedObjectName = mb_strtolower($geolocatedObjectName);
+
+        foreach ($otherGeolocatedObjectNames as $otherGeolocatedObjectName) {
+            if (mb_strtolower($otherGeolocatedObjectName) === $lowercasedGeolocatedObjectName) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Hydrates the object and its map, so it decrypts its query parameters and fails when they cannot be decrypted.
+     */
+    public function findGeolocatedObjectOfMap(int $mapDefinitionId, int $geolocatedObjectId): ?GeolocatedObjectDefinition
+    {
+        $queryBuilder = $this->getEntityManager()->createQueryBuilder()
+            ->select('geolocatedObject', 'mapDefinition')
+            ->from(GeolocatedObjectDefinition::class, 'geolocatedObject')
+            ->innerJoin('geolocatedObject.mapDefinition', 'mapDefinition');
+
+        /** @var GeolocatedObjectDefinition|null $geolocatedObject */
+        $geolocatedObject = $this->restrictToGeolocatedObjectOfMap($queryBuilder, $mapDefinitionId, $geolocatedObjectId)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        return $geolocatedObject;
+    }
+
+    /**
+     * Never selects the query parameters, so it reads even when they cannot be decrypted.
+     *
+     * @return array{id: int, name: string}|null
+     */
+    public function findGeolocatedObjectSummaryOfMap(int $mapDefinitionId, int $geolocatedObjectId): ?array
+    {
+        $queryBuilder = $this->getEntityManager()->createQueryBuilder()
+            ->select('geolocatedObject.id', 'geolocatedObject.name')
+            ->from(GeolocatedObjectDefinition::class, 'geolocatedObject');
+
+        /** @var array{id: int, name: string}|null $geolocatedObjectSummary */
+        $geolocatedObjectSummary = $this->restrictToGeolocatedObjectOfMap($queryBuilder, $mapDefinitionId, $geolocatedObjectId)
+            ->getQuery()
+            ->getOneOrNullResult(AbstractQuery::HYDRATE_ARRAY);
+
+        return $geolocatedObjectSummary;
+    }
+
+    /**
+     * Deletes by id without loading the object, so its encrypted query parameters are never read.
+     */
+    public function deleteGeolocatedObjectOfMap(int $mapDefinitionId, int $geolocatedObjectId): void
+    {
+        $queryBuilder = $this->getEntityManager()->createQueryBuilder()
+            ->delete(GeolocatedObjectDefinition::class, 'geolocatedObject');
+
+        $this->restrictToGeolocatedObjectOfMap($queryBuilder, $mapDefinitionId, $geolocatedObjectId)
+            ->getQuery()
+            ->execute();
+    }
+
     public function findGeolocatedObject(int $geolocatedObjectId): ?GeolocatedObjectDefinition
     {
         return $this->getEntityManager()->find(GeolocatedObjectDefinition::class, $geolocatedObjectId);
@@ -209,6 +306,15 @@ class MapDefinitionRepository extends ServiceEntityRepository
             'timeRuleCount' => (int) $rawSummary['timeRuleCount'],
             'geolocatedObjectCount' => (int) $rawSummary['geolocatedObjectCount'],
         ];
+    }
+
+    private function restrictToGeolocatedObjectOfMap(QueryBuilder $queryBuilder, int $mapDefinitionId, int $geolocatedObjectId): QueryBuilder
+    {
+        return $queryBuilder
+            ->andWhere('geolocatedObject.id = :geolocatedObjectId')
+            ->andWhere('IDENTITY(geolocatedObject.mapDefinition) = :mapDefinitionId')
+            ->setParameter('geolocatedObjectId', $geolocatedObjectId)
+            ->setParameter('mapDefinitionId', $mapDefinitionId);
     }
 
     private function createQueryBuilderWithTimeRulesAndGeolocatedObjects(): QueryBuilder

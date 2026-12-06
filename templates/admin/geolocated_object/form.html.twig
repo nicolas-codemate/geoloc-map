@@ -1,0 +1,45 @@
+{% extends 'admin/layout.html.twig' %}
+
+{% set isEdit = originalObjectName is not null %}
+{% set pageTitle = isEdit ? "Modifier l'objet « " ~ originalObjectName ~ ' » de la carte « ' ~ mapName ~ ' »' : 'Nouvel objet de la carte « ' ~ mapName ~ ' »' %}
+
+{% block title %}{{ pageTitle }}{% endblock %}
+
+{% block body %}
+    <h1>{{ pageTitle }}</h1>
+    <p><a href="{{ path('admin_map_edit', {id: mapId}) }}">Retour à la carte « {{ mapName }} »</a></p>
+
+    {{ form_start(form) }}
+        {{ form_errors(form) }}
+
+        {{ form_row(form.name) }}
+        {{ form_row(form.sourceType) }}
+
+        <div data-http-source-fields{% if form.sourceType.vars.value == 'sandbox' %} hidden{% endif %}>
+            {{ form_row(form.url) }}
+
+            <fieldset>
+                <legend>Paramètres de requête</legend>
+                {{ form_help(form.queryParameters) }}
+                {{ form_errors(form.queryParameters) }}
+                <ol data-query-parameter-list>
+                    {% for parameter in form.queryParameters %}
+                        {{ include('admin/geolocated_object/_query_parameter.html.twig', {parameter: parameter}, with_context = false) }}
+                    {% endfor %}
+                </ol>
+                <template data-query-parameter-prototype>
+                    {{ include('admin/geolocated_object/_query_parameter.html.twig', {parameter: form.queryParameters.vars.prototype}, with_context = false) }}
+                </template>
+                <button type="button" data-query-parameter-action="add">Ajouter un paramètre</button>
+            </fieldset>
+
+            {% do form.queryParameters.setRendered %}
+
+            {{ form_row(form.latitudeJsonPath) }}
+            {{ form_row(form.longitudeJsonPath) }}
+        </div>
+
+        <button type="submit">{{ isEdit ? "Enregistrer l'objet" : "Créer l'objet" }}</button>
+        <a href="{{ path('admin_map_edit', {id: mapId}) }}">Annuler</a>
+    {{ form_end(form) }}
+{% endblock %}

@@ -68,6 +68,35 @@ class GeolocatedObjectDefinition
         $this->sandboxEnabled = $sandboxEnabled;
     }
 
+    /**
+     * @param array<mixed>|null $queryParameters
+     */
+    public function updateSource(
+        string $name,
+        ?string $url,
+        ?array $queryParameters,
+        ?string $latitudeJsonPath,
+        ?string $longitudeJsonPath,
+        bool $sandboxEnabled,
+    ): void {
+        $this->name = $name;
+        $this->url = $url;
+        $this->queryParameters = $queryParameters;
+        $this->latitudeJsonPath = $latitudeJsonPath;
+        $this->longitudeJsonPath = $longitudeJsonPath;
+        $this->sandboxEnabled = $sandboxEnabled;
+    }
+
+    public function getId(): ?int
+    {
+        return $this->id;
+    }
+
+    public function getMapDefinition(): MapDefinition
+    {
+        return $this->mapDefinition;
+    }
+
     public function getPosition(): int
     {
         return $this->position;

@@ -187,6 +187,71 @@ class MapDefinitionPersistenceTest extends KernelTestCase
         $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
     }
 
+    public function testNextGeolocatedObjectPositionFollowsTheHighestPositionOfTheMap(): void
+    {
+        $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
+        $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('spare_map');
+        $this->entityManager->clear();
+        $mapDefinition = $this->mapDefinitionRepository->find($this->fetchMapId('delivery_van'));
+        $this->assertInstanceOf(MapDefinition::class, $mapDefinition);
+
+        $this->assertSame(2, $this->mapDefinitionRepository->findNextGeolocatedObjectPosition($mapDefinition));
+
+        $this->getDatabaseConnection()->executeStatement("DELETE FROM geolocated_object_definition WHERE name = 'Van' AND map_definition_id = ?", [$mapDefinition->getId()]);
+        $this->assertSame(2, $this->mapDefinitionRepository->findNextGeolocatedObjectPosition($mapDefinition));
+
+        $this->getDatabaseConnection()->executeStatement('DELETE FROM geolocated_object_definition WHERE map_definition_id = ?', [$mapDefinition->getId()]);
+        $this->assertSame(0, $this->mapDefinitionRepository->findNextGeolocatedObjectPosition($mapDefinition));
+    }
+
+    public function testAGeolocatedObjectIsFoundOnlyThroughItsOwnMap(): void
+    {
+        $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
+        $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('spare_map');
+        $this->entityManager->clear();
+        $deliveryVanMapId = $this->fetchMapId('delivery_van');
+        $spareMapId = $this->fetchMapId('spare_map');
+        $vanId = (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM geolocated_object_definition WHERE name = ? AND map_definition_id = ?', ['Van', $deliveryVanMapId]);
+
+        $van = $this->mapDefinitionRepository->findGeolocatedObjectOfMap($deliveryVanMapId, $vanId);
+        $this->assertInstanceOf(GeolocatedObjectDefinition::class, $van);
+        $this->assertSame($vanId, $van->getId());
+        $this->assertSame(['token' => 'abc', 'units' => ['metric']], $van->getQueryParameters());
+        $this->assertNull($this->mapDefinitionRepository->findGeolocatedObjectOfMap($spareMapId, $vanId));
+
+        $this->assertSame(['id' => $vanId, 'name' => 'Van'], $this->mapDefinitionRepository->findGeolocatedObjectSummaryOfMap($deliveryVanMapId, $vanId));
+        $this->assertNull($this->mapDefinitionRepository->findGeolocatedObjectSummaryOfMap($spareMapId, $vanId));
+    }
+
+    public function testDeletingAGeolocatedObjectLeavesTheOthersAndTheOtherMaps(): void
+    {
+        $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
+        $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('spare_map');
+        $this->entityManager->clear();
+        $deliveryVanMapId = $this->fetchMapId('delivery_van');
+        $spareMapId = $this->fetchMapId('spare_map');
+        $vanId = (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM geolocated_object_definition WHERE name = ? AND map_definition_id = ?', ['Van', $deliveryVanMapId]);
+
+        $this->mapDefinitionRepository->deleteGeolocatedObjectOfMap($spareMapId, $vanId);
+        $this->assertSame(4, $this->countRows('geolocated_object_definition'));
+
+        $this->mapDefinitionRepository->deleteGeolocatedObjectOfMap($deliveryVanMapId, $vanId);
+        $this->assertSame(3, $this->countRows('geolocated_object_definition'));
+        $this->assertNull($this->mapDefinitionRepository->findGeolocatedObjectSummaryOfMap($deliveryVanMapId, $vanId));
+    }
+
+    public function testNameLookupIsCaseInsensitiveAndLimitedToTheMap(): void
+    {
+        $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
+        $this->entityManager->clear();
+        $deliveryVanMapId = $this->fetchMapId('delivery_van');
+        $vanId = (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM geolocated_object_definition WHERE name = ?', ['Van']);
+
+        $this->assertTrue($this->mapDefinitionRepository->existsGeolocatedObjectNamedInMapIgnoringCase($deliveryVanMapId, 'VAN', null));
+        $this->assertFalse($this->mapDefinitionRepository->existsGeolocatedObjectNamedInMapIgnoringCase($deliveryVanMapId, 'VAN', $vanId));
+        $this->assertFalse($this->mapDefinitionRepository->existsGeolocatedObjectNamedInMapIgnoringCase($deliveryVanMapId + 1, 'Van', null));
+    }
+
     private function fetchMapId(string $mapName): int
     {
         return (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM map_definition WHERE name = ?', [$mapName]);
