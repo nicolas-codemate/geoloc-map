@@ -57,6 +57,7 @@ class AdministrationGeolocatedObjectEditController extends AbstractController
             'mapId' => $id,
             'mapName' => $mapDefinition->getName(),
             'originalObjectName' => $geolocatedObject->getName(),
+            'sourceTestUrl' => $this->generateUrl('admin_map_geolocated_object_source_test_edit', ['id' => $id, 'objectId' => $objectId]),
         ]);
     }
 

@@ -37,6 +37,9 @@
 
             {{ form_row(form.latitudeJsonPath) }}
             {{ form_row(form.longitudeJsonPath) }}
+
+            <button type="button" data-geolocation-source-test-url="{{ sourceTestUrl }}">Tester la source</button>
+            <div data-geolocation-source-test-result aria-live="polite"></div>
         </div>
 
         <button type="submit">{{ isEdit ? "Enregistrer l'objet" : "Créer l'objet" }}</button>

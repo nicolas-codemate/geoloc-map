@@ -1,0 +1,24 @@
+{% if result is not null and result.isSuccessful() %}
+    <div role="status">
+        <p><strong>{{ result.describeInFrench() }}</strong></p>
+        <ul>
+            <li>Statut HTTP : {{ result.httpStatusCode }}</li>
+            <li>Durée : {{ result.durationInMilliseconds }} ms</li>
+            <li>Latitude : {{ result.latitude }}</li>
+            <li>Longitude : {{ result.longitude }}</li>
+        </ul>
+        <p><a href="{{ result.openStreetMapUrl }}" target="_blank" rel="noopener noreferrer">Voir ce point sur OpenStreetMap</a></p>
+        <p>URL appelée : {{ result.requestedUrlDescription }}</p>
+    </div>
+{% elseif result is not null %}
+    <div role="alert">
+        <p>{{ result.describeInFrench() }}</p>
+        <p>URL appelée : {{ result.requestedUrlDescription }}</p>
+    </div>
+{% else %}
+    <div role="alert">
+        {% for errorMessage in errorMessages %}
+            <p>{{ errorMessage }}</p>
+        {% endfor %}
+    </div>
+{% endif %}

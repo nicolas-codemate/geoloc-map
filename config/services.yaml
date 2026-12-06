@@ -46,3 +46,8 @@ when@test:
             decorates: App\Service\JsonMapConfigurationSource
             arguments: ['@.inner']
             public: true
+
+        App\Tests\Support\ProgrammableHttpClient:
+            decorates: http_client
+            arguments: ['@.inner']
+            public: true

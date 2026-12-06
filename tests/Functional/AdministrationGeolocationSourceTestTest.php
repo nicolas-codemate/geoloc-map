@@ -1,0 +1,374 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional;
+
+use App\Tests\Support\ProgrammableHttpClient;
+use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use Psr\Cache\CacheItemPoolInterface;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\Security\Core\User\InMemoryUser;
+
+class AdministrationGeolocationSourceTestTest extends WebTestCase
+{
+    use TemporarySqliteDatabaseTrait;
+
+    private const string CREATE_BUTTON_LABEL = "Créer l'objet";
+
+    private const string SAVE_BUTTON_LABEL = "Enregistrer l'objet";
+
+    private const string STORED_SECRET = 'STORED-SECRET-4f9a';
+
+    private const string SOURCE_URL = 'https://api.example.com/truck';
+
+    private const array MAP_WITHOUT_OBJECT = ['mapName' => 'fleet'];
+
+    private const array MAP_WITH_A_SECRET_OBJECT = [
+        'mapName' => 'fleet',
+        'objects' => [
+            [
+                'name' => 'Truck',
+                'url' => self::SOURCE_URL,
+                'query_params' => ['device_id' => 'truck-42', 'apikey' => self::STORED_SECRET],
+                'latitude_json_path' => 'lat',
+                'longitude_json_path' => 'lng',
+            ],
+        ],
+    ];
+
+    /** @var list<string> */
+    private array $requestedUrls = [];
+
+    protected function setUp(): void
+    {
+        $this->requestedUrls = [];
+    }
+
+    protected function tearDown(): void
+    {
+        $this->clearCachePool('cache.rate_limiter');
+        $this->clearCachePool('geolocated_objects');
+
+        parent::tearDown();
+
+        $this->removeTemporarySqliteDatabase();
+    }
+
+    public function testNewObjectFormShowsTheTestButtonWithItsRoute(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+
+        $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
+
+        self::assertResponseIsSuccessful();
+        $testButton = $crawler->filter('button[data-geolocation-source-test-url]');
+        $this->assertSame('Tester la source', $testButton->text());
+        $this->assertSame('button', $testButton->attr('type'));
+        $this->assertSame('/admin/maps/' . $this->fetchMapId('fleet') . '/objects/source-test', $testButton->attr('data-geolocation-source-test-url'));
+        $this->assertCount(1, $crawler->filter('[data-geolocation-source-test-result][aria-live="polite"]'));
+    }
+
+    public function testEditObjectFormShowsTheTestButtonWithItsRoute(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITH_A_SECRET_OBJECT]);
+
+        $crawler = $client->request('GET', $this->editObjectUrl('fleet', 'Truck'));
+
+        self::assertResponseIsSuccessful();
+        $expectedRoute = '/admin/maps/' . $this->fetchMapId('fleet') . '/objects/' . $this->fetchObjectId('Truck') . '/source-test';
+        $this->assertSame($expectedRoute, $crawler->filter('button[data-geolocation-source-test-url]')->attr('data-geolocation-source-test-url'));
+    }
+
+    public function testValidSourceShowsTheCoordinatesAndAMapLink(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+        $this->programSource($client, static fn (): MockResponse => new MockResponse('{"lat": 48.8575, "lng": 2.3514}'));
+        $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
+
+        $fragmentCrawler = $this->postSourceTest($client, $crawler, self::CREATE_BUTTON_LABEL, $this->validHttpSourceFields());
+
+        self::assertResponseStatusCodeSame(200);
+        $this->assertStringContainsString('La source répond.', $fragmentCrawler->filter('[role="status"]')->text());
+        $this->assertStringContainsString('Statut HTTP : 200', $fragmentCrawler->text());
+        $this->assertStringContainsString('Latitude : 48.8575', $fragmentCrawler->text());
+        $this->assertStringContainsString('Longitude : 2.3514', $fragmentCrawler->text());
+        $mapLink = $fragmentCrawler->selectLink('Voir ce point sur OpenStreetMap');
+        $this->assertStringStartsWith('https://www.openstreetmap.org/', $mapLink->attr('href'));
+        $this->assertSame('noopener noreferrer', $mapLink->attr('rel'));
+        $this->assertSame('_blank', $mapLink->attr('target'));
+        $this->assertSame([self::SOURCE_URL . '?device_id=abc'], $this->requestedUrls);
+    }
+
+    public function testSourceAnsweringUnauthorizedShowsTheStatusAndTheApiKeyHint(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+        $this->programSource($client, static fn (): MockResponse => new MockResponse('', ['http_code' => 401]));
+        $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
+
+        $fragmentCrawler = $this->postSourceTest($client, $crawler, self::CREATE_BUTTON_LABEL, $this->validHttpSourceFields());
+
+        self::assertResponseStatusCodeSame(200);
+        $this->assertStringContainsString('La source a répondu avec le statut HTTP 401. Vérifiez la clé d\'API.', $fragmentCrawler->filter('[role="alert"]')->text());
+    }
+
+    public function testSourceAnsweringHtmlShowsTheReceivedContentType(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+        $this->programSource($client, static fn (): MockResponse => new MockResponse('<html></html>', ['response_headers' => ['content-type' => 'text/html']]));
+        $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
+
+        $fragmentCrawler = $this->postSourceTest($client, $crawler, self::CREATE_BUTTON_LABEL, $this->validHttpSourceFields());
+
+        $this->assertStringContainsString('La réponse n\'est pas du JSON (type de contenu reçu : text/html).', $fragmentCrawler->filter('[role="alert"]')->text());
+    }
+
+    public function testWrongLatitudePathListsTheKeysFoundAtThatLevel(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+        $this->programSource($client, static fn (): MockResponse => new MockResponse('{"latitude": 48.8575, "longitude": 2.3514}'));
+        $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
+
+        $fragmentCrawler = $this->postSourceTest($client, $crawler, self::CREATE_BUTTON_LABEL, [...$this->validHttpSourceFields(), 'latitudeJsonPath' => 'data.lat']);
+
+        $this->assertStringContainsString(
+            'Le segment « data » du chemin de la latitude « data.lat » est introuvable. Clés présentes à ce niveau : latitude, longitude.',
+            $fragmentCrawler->filter('[role="alert"]')->text(),
+        );
+    }
+
+    public function testStoredSecretLeftEmptyIsSentToTheSourceAndNeverReturned(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITH_A_SECRET_OBJECT]);
+        $this->programSource($client, static fn (): MockResponse => new MockResponse('{"lat": 48.8575, "lng": 2.3514}'));
+        $crawler = $client->request('GET', $this->editObjectUrl('fleet', 'Truck'));
+
+        $this->postSourceTest($client, $crawler, self::SAVE_BUTTON_LABEL, []);
+
+        self::assertResponseStatusCodeSame(200);
+        $this->assertCount(1, $this->requestedUrls);
+        $this->assertStringContainsString('apikey=' . self::STORED_SECRET, $this->requestedUrls[0]);
+        $this->assertStringContainsString('device_id=truck-42', $this->requestedUrls[0]);
+        $this->assertStringNotContainsString(self::STORED_SECRET, (string) $client->getResponse()->getContent());
+        $this->assertStringContainsString('apikey=[masqué]', (string) $client->getResponse()->getContent());
+    }
+
+    public function testTypedSecretIsSentToTheSourceAndNeverReturned(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+        $this->programSource($client, static fn (): MockResponse => new MockResponse('', ['http_code' => 403]));
+        $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
+
+        $this->postSourceTest($client, $crawler, self::CREATE_BUTTON_LABEL, [
+            ...$this->validHttpSourceFields(),
+            'queryParameters' => [['key' => 'apikey', 'value' => 'TYPED-SECRET-7c21', 'storedKey' => '']],
+        ]);
+
+        $this->assertStringContainsString('apikey=TYPED-SECRET-7c21', $this->requestedUrls[0]);
+        $this->assertStringNotContainsString('TYPED-SECRET-7c21', (string) $client->getResponse()->getContent());
+    }
+
+    public function testUrlWithAnotherSchemeIsRefusedAndTheSourceIsNeverCalled(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+        $this->programSource($client, static fn (): MockResponse => new MockResponse('{"lat": 1, "lng": 2}'));
+        $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
+
+        $fragmentCrawler = $this->postSourceTest($client, $crawler, self::CREATE_BUTTON_LABEL, [...$this->validHttpSourceFields(), 'url' => 'ftp://files.example.com/position']);
+
+        self::assertResponseStatusCodeSame(422);
+        $this->assertStringContainsString('Saisissez une adresse absolue commençant par http:// ou https://.', $fragmentCrawler->filter('[role="alert"]')->text());
+        $this->assertSame([], $this->requestedUrls);
+    }
+
+    public function testEmptyPathIsRefusedAndTheSourceIsNeverCalled(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+        $this->programSource($client, static fn (): MockResponse => new MockResponse('{"lat": 1, "lng": 2}'));
+        $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
+
+        $fragmentCrawler = $this->postSourceTest($client, $crawler, self::CREATE_BUTTON_LABEL, [...$this->validHttpSourceFields(), 'longitudeJsonPath' => '']);
+
+        self::assertResponseStatusCodeSame(422);
+        $this->assertStringContainsString('Le chemin est obligatoire pour une source HTTP.', $fragmentCrawler->filter('[role="alert"]')->text());
+        $this->assertSame([], $this->requestedUrls);
+    }
+
+    public function testSimulationHasNothingToTest(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+        $this->programSource($client, static fn (): MockResponse => new MockResponse('{"lat": 1, "lng": 2}'));
+        $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
+
+        $fragmentCrawler = $this->postSourceTest($client, $crawler, self::CREATE_BUTTON_LABEL, [...$this->validHttpSourceFields(), 'sourceType' => 'sandbox']);
+
+        self::assertResponseStatusCodeSame(422);
+        $this->assertStringContainsString('La simulation n\'appelle aucune source : il n\'y a rien à tester.', $fragmentCrawler->filter('[role="alert"]')->text());
+        $this->assertSame([], $this->requestedUrls);
+    }
+
+    public function testEleventhTestInAMinuteIsRefused(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+        $this->programSource($client, static fn (): MockResponse => new MockResponse('{"lat": 48.8575, "lng": 2.3514}'));
+        $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
+
+        for ($testNumber = 1; $testNumber <= 10; ++$testNumber) {
+            $this->postSourceTest($client, $crawler, self::CREATE_BUTTON_LABEL, $this->validHttpSourceFields());
+            self::assertResponseStatusCodeSame(200);
+        }
+        $fragmentCrawler = $this->postSourceTest($client, $crawler, self::CREATE_BUTTON_LABEL, $this->validHttpSourceFields());
+
+        self::assertResponseStatusCodeSame(429);
+        $this->assertStringContainsString('Trop de tests en une minute.', $fragmentCrawler->filter('[role="alert"]')->text());
+        $this->assertMatchesRegularExpression('/^\d+$/', (string) $client->getResponse()->headers->get('Retry-After'));
+        $this->assertCount(10, $this->requestedUrls);
+    }
+
+    public function testMissingCsrfTokenIsRefusedAndTheSourceIsNeverCalled(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+        $this->programSource($client, static fn (): MockResponse => new MockResponse('{"lat": 1, "lng": 2}'));
+        $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
+
+        $fragmentCrawler = $this->postSourceTest($client, $crawler, self::CREATE_BUTTON_LABEL, $this->validHttpSourceFields(), withCsrfToken: false);
+
+        self::assertResponseStatusCodeSame(403);
+        $this->assertStringContainsString('Le formulaire a expiré. Rechargez la page et recommencez.', $fragmentCrawler->filter('[role="alert"]')->text());
+        $this->assertSame([], $this->requestedUrls);
+    }
+
+    public function testWrongCsrfTokenIsRefusedAndTheSourceIsNeverCalled(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+        $this->programSource($client, static fn (): MockResponse => new MockResponse('{"lat": 1, "lng": 2}'));
+        $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
+
+        $this->postSourceTest($client, $crawler, self::CREATE_BUTTON_LABEL, [...$this->validHttpSourceFields(), '_token' => 'not-the-token']);
+
+        self::assertResponseStatusCodeSame(403);
+        $this->assertSame([], $this->requestedUrls);
+    }
+
+    public function testTestingAnObjectOfAnotherMapIsNotFound(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITH_A_SECRET_OBJECT, ['mapName' => 'other']]);
+        $this->programSource($client, static fn (): MockResponse => new MockResponse('{"lat": 1, "lng": 2}'));
+        $crawler = $client->request('GET', $this->editObjectUrl('fleet', 'Truck'));
+        $formValues = $crawler->selectButton(self::SAVE_BUTTON_LABEL)->form()->getPhpValues();
+
+        $client->request('POST', '/admin/maps/' . $this->fetchMapId('other') . '/objects/' . $this->fetchObjectId('Truck') . '/source-test', $formValues);
+
+        self::assertResponseStatusCodeSame(404);
+        $this->assertSame([], $this->requestedUrls);
+    }
+
+    public function testVisitorNotLoggedInIsRedirectedToTheLoginPage(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+        $this->programSource($client, static fn (): MockResponse => new MockResponse('{"lat": 1, "lng": 2}'));
+        $sourceTestUrl = '/admin/maps/' . $this->fetchMapId('fleet') . '/objects/source-test';
+
+        $anonymousClient = new KernelBrowser($client->getKernel());
+        $anonymousClient->disableReboot();
+        $anonymousClient->request('POST', $sourceTestUrl, ['geolocated_object' => $this->validHttpSourceFields()]);
+
+        $this->assertTrue($anonymousClient->getResponse()->isRedirect('http://localhost/admin/login'));
+        $this->assertSame([], $this->requestedUrls);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function validHttpSourceFields(): array
+    {
+        return [
+            'sourceType' => 'http',
+            'url' => self::SOURCE_URL,
+            'queryParameters' => [['key' => 'device_id', 'value' => 'abc', 'storedKey' => '']],
+            'latitudeJsonPath' => 'lat',
+            'longitudeJsonPath' => 'lng',
+        ];
+    }
+
+    /**
+     * @param callable(): MockResponse $buildResponse
+     */
+    private function programSource(KernelBrowser $client, callable $buildResponse): void
+    {
+        $programmableHttpClient = $client->getContainer()->get(ProgrammableHttpClient::class);
+        $this->assertInstanceOf(ProgrammableHttpClient::class, $programmableHttpClient);
+
+        $programmableHttpClient->respondWith(function (string $method, string $url) use ($buildResponse): MockResponse {
+            $this->requestedUrls[] = $url;
+
+            return $buildResponse();
+        });
+    }
+
+    /**
+     * Posts the form of the page, with the given fields replacing the rendered ones, to the route of its test button.
+     *
+     * @param array<string, mixed> $fieldValues
+     */
+    private function postSourceTest(KernelBrowser $client, Crawler $formPageCrawler, string $submitButtonLabel, array $fieldValues, bool $withCsrfToken = true): Crawler
+    {
+        $sourceTestUrl = (string) $formPageCrawler->filter('button[data-geolocation-source-test-url]')->attr('data-geolocation-source-test-url');
+        $submittedValues = $formPageCrawler->selectButton($submitButtonLabel)->form()->getPhpValues()['geolocated_object'];
+        $submittedValues = [...$submittedValues, ...$fieldValues];
+        if (!$withCsrfToken) {
+            unset($submittedValues['_token']);
+        }
+
+        return $client->request('POST', $sourceTestUrl, ['geolocated_object' => $submittedValues]);
+    }
+
+    private function clearCachePool(string $poolServiceId): void
+    {
+        $cachePool = static::getContainer()->get($poolServiceId);
+        $this->assertInstanceOf(CacheItemPoolInterface::class, $cachePool);
+        $cachePool->clear();
+    }
+
+    private function newObjectUrl(string $mapName): string
+    {
+        return '/admin/maps/' . $this->fetchMapId($mapName) . '/objects/new';
+    }
+
+    private function editObjectUrl(string $mapName, string $objectName): string
+    {
+        return '/admin/maps/' . $this->fetchMapId($mapName) . '/objects/' . $this->fetchObjectId($objectName) . '/edit';
+    }
+
+    private function fetchObjectId(string $objectName): int
+    {
+        return (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM geolocated_object_definition WHERE name = ?', [$objectName]);
+    }
+
+    private function fetchMapId(string $mapName): int
+    {
+        return (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM map_definition WHERE name = ?', [$mapName]);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $pivotMapConfigurations
+     */
+    private function createLoggedInAdministrationClientWithMaps(array $pivotMapConfigurations): KernelBrowser
+    {
+        $this->useTemporarySqliteDatabase('database');
+        $adminPasswordHash = self::hashAdminPassword();
+        $this->replaceAdminPasswordHashEnvironmentValue($adminPasswordHash);
+        $this->createDatabaseSchema(self::bootKernel());
+        $this->storeMapConfigurations($pivotMapConfigurations);
+        self::ensureKernelShutdown();
+
+        $client = static::createClient();
+        $client->disableReboot();
+        $client->loginUser(new InMemoryUser('admin', $adminPasswordHash, ['ROLE_ADMIN']), 'admin');
+
+        return $client;
+    }
+}
