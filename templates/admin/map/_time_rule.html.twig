@@ -3,10 +3,10 @@
         <legend>Priorité <span data-time-rule-priority>{{ priority }}</span></legend>
 
         {% if summary is not null %}
-            <p>Résumé : {{ summary }}</p>
+            <p data-saved-rules-feedback>Résumé : {{ summary }}</p>
         {% endif %}
         {% if isShadowed %}
-            <p class="warning">Cette règle ne s'appliquera jamais : les règles précédentes couvrent déjà tous ses jours.</p>
+            <p class="warning" data-saved-rules-feedback>Cette règle ne s'appliquera jamais : les règles précédentes couvrent déjà tous ses jours.</p>
         {% endif %}
         {{ form_errors(rule) }}
 
@@ -38,7 +38,7 @@
         <div>
             <button type="button" data-time-rule-action="move-up">Monter<span class="visually-hidden"> la règle de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
             <button type="button" data-time-rule-action="move-down">Descendre<span class="visually-hidden"> la règle de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
-            <button type="button" data-time-rule-action="remove-rule">Supprimer la règle<span class="visually-hidden"> de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
+            <button type="button" class="danger" data-time-rule-action="remove-rule">Supprimer la règle<span class="visually-hidden"> de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
         </div>
     </fieldset>
 </li>
