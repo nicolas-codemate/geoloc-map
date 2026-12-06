@@ -105,6 +105,15 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         );
     }
 
+    public function testScheduleStateIsHiddenLikeTheOtherSavedRulesFeedbackOnceTheRulesAreEdited(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $this->assertCount(1, $crawler->filter('[data-schedule-state][data-saved-rules-feedback]'));
+    }
+
     public function testPageOfAMapWithoutRuleShowsThatNothingWillChange(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);

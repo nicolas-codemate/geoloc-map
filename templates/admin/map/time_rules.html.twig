@@ -8,7 +8,7 @@
 
     <p>Fuseau horaire : {{ timeZoneName }}. Les heures saisies sont celles de ce fuseau.</p>
     {% if scheduleStateDescription is not null %}
-        <p data-schedule-state>{{ scheduleStateDescription }}</p>
+        <p data-schedule-state data-saved-rules-feedback>{{ scheduleStateDescription }}</p>
     {% endif %}
     <p>Les règles sont évaluées dans l'ordre : la première règle dont un des jours correspond à la date décide seule. Si aucune règle ne correspond, la carte est fermée. Placez par exemple la règle « Jours fériés : fermé » avant la règle « Du lundi au vendredi » : sinon, un jour férié tombant en semaine suit les horaires de la semaine.</p>
 

@@ -7,7 +7,6 @@ namespace App\Model;
 
 use App\Exception\InvalidTimeRangeException;
 use App\Service\FrenchHolidayCalculator;
-use DateTimeImmutable;
 use Stringable;
 use Symfony\Component\Clock\DatePoint;
 
@@ -17,6 +16,8 @@ class TimeRange implements Stringable
     public const string DEFAULT_END_TIME = '23:59';
     public const string OPEN_KEYWORD = 'open';
     public const string CLOSED_KEYWORD = 'closed';
+
+    private const int MINUTES_PER_DAY = 24 * 60;
 
     /** @var list<TimeSlot> */
     private readonly array $timeSlots;
@@ -77,6 +78,8 @@ class TimeRange implements Stringable
     }
 
     /**
+     * isOpen() compares raw strings, so an imported bound such as "24:00" or "18h00" flips the range at the first minute that compares past it.
+     *
      * @return list<string> times of day (H:i) at which this range may switch between open and closed
      */
     public function getStateChangeTimesOfDay(): array
@@ -88,15 +91,17 @@ class TimeRange implements Stringable
         $stateChangeTimes = [];
 
         foreach ($this->timeSlots as $timeSlot) {
-            if (!TimeSlot::isValidTime($timeSlot->startTime) || !TimeSlot::isValidTime($timeSlot->endTime)) {
-                continue;
-            }
+            $firstMinuteInsideSlot = self::findFirstMinuteOfDay(
+                static fn (string $minuteOfDay): bool => $minuteOfDay >= $timeSlot->startTime,
+            );
+            $firstMinuteAfterSlot = self::findFirstMinuteOfDay(
+                static fn (string $minuteOfDay): bool => $minuteOfDay > $timeSlot->endTime,
+            );
 
-            $stateChangeTimes[] = $timeSlot->startTime;
-
-            if (self::DEFAULT_END_TIME !== $timeSlot->endTime) {
-                $firstMinuteAfterSlot = (new DateTimeImmutable($timeSlot->endTime))->modify('+1 minute');
-                $stateChangeTimes[] = $firstMinuteAfterSlot->format('H:i');
+            foreach ([$firstMinuteInsideSlot, $firstMinuteAfterSlot] as $stateChangeTime) {
+                if (null !== $stateChangeTime) {
+                    $stateChangeTimes[] = $stateChangeTime;
+                }
             }
         }
 
@@ -114,6 +119,22 @@ class TimeRange implements Stringable
             implode(', ', $days),
             implode(', ', $timeSlots)
         );
+    }
+
+    /**
+     * @param callable(string): bool $isReached
+     */
+    private static function findFirstMinuteOfDay(callable $isReached): ?string
+    {
+        for ($minuteIndex = 0; $minuteIndex < self::MINUTES_PER_DAY; ++$minuteIndex) {
+            $minuteOfDay = sprintf('%02d:%02d', intdiv($minuteIndex, 60), $minuteIndex % 60);
+
+            if ($isReached($minuteOfDay)) {
+                return $minuteOfDay;
+            }
+        }
+
+        return null;
     }
 
     /**

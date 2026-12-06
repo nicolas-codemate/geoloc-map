@@ -600,7 +600,7 @@ Modes of a rule:
 
 Each rule shows its summary (for example `Du lundi au vendredi : 08:00 à 12:00 et 14:00 à 18:00`) when the page is displayed. A rule that no day can reach, because the rules above it already cover all its days, shows `Cette règle ne s'appliquera jamais`. It is a warning: the rules are saved anyway.
 
-Above the rules, a sentence gives the state of the map when the page is displayed: `Actuellement ouverte` or `fermée`, the rule that decides it (`règle n° 2`, the same number as `Priorité 2`) or the reason there is none, then the next change, searched within one year (`Prochaine ouverture : lundi à 08:00.`). A closing is shown with the last open minute (`Prochaine fermeture : aujourd'hui après 18:00.`), since the end of a slot is included. The sentence is not updated while the page stays open, and it is not shown after a refused save.
+Above the rules, a sentence gives the state of the map when the page is displayed: `Actuellement ouverte` or `fermée`, the rule that decides it (`règle n° 2`, the same number as `Priorité 2`) or the reason there is none, then the next change, searched within one year (`Prochaine ouverture : lundi à 08:00.`). A closing is shown with the last open minute (`Prochaine fermeture : aujourd'hui après 18:00.`), since the end of a slot is included. The sentence is not updated while the page stays open: like the rule summaries, it disappears as soon as the rules are changed on the page, until they are saved. It is not shown after a refused save.
 
 Every value is checked when the form is sent. Nothing is saved while one rule is refused, and the message appears in the rule concerned:
 

@@ -52,7 +52,7 @@ class AdministrationHomeController extends AbstractController
                 continue;
             }
 
-            $isOpenByMapId[$mapDefinitionId] = $this->mapScheduleStateCalculator->calculateForMapDefinition($mapDefinition, $now)->isOpen;
+            $isOpenByMapId[$mapDefinitionId] = $this->mapScheduleStateCalculator->isOpenForMapDefinition($mapDefinition, $now);
         }
 
         return $isOpenByMapId;

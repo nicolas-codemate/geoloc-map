@@ -12,6 +12,7 @@ use App\Model\MapScheduleState;
 use App\Model\TimeRange;
 use App\Model\TimeRangeContainer;
 use DateTimeImmutable;
+use DateTimeZone;
 use Symfony\Component\Clock\DatePoint;
 
 final readonly class MapScheduleStateCalculator
@@ -19,6 +20,8 @@ final readonly class MapScheduleStateCalculator
     private const string START_OF_DAY = '00:00';
 
     private const int LAST_DAY_OFFSET_TO_SCAN = 366;
+
+    private const int SECONDS_PER_DAY = 86400;
 
     public function __construct(
         private MapConfigBuilder $mapConfigBuilder,
@@ -34,6 +37,15 @@ final readonly class MapScheduleStateCalculator
         return $this->calculate($pivotMapConfiguration['time_ranges'], $mapDefinition->getName(), $now);
     }
 
+    public function isOpenForMapDefinition(MapDefinition $mapDefinition, DateTimeImmutable $now): bool
+    {
+        $pivotMapConfiguration = $this->mapDefinitionConverter->toPivot($mapDefinition, []);
+        $timeRanges = $this->mapConfigBuilder->buildTimeRanges($pivotMapConfiguration['time_ranges'], $mapDefinition->getName());
+        $timeRangeContainer = new TimeRangeContainer($this->frenchHolidayCalculator, ...array_values($timeRanges));
+
+        return $timeRangeContainer->matches(DatePoint::createFromInterface($this->moveToNamedTimeZone($now)));
+    }
+
     /**
      * The next change is searched within one year after $now.
      *
@@ -41,6 +53,7 @@ final readonly class MapScheduleStateCalculator
      */
     public function calculate(mixed $pivotTimeRanges, string $mapName, DateTimeImmutable $now): MapScheduleState
     {
+        $now = $this->moveToNamedTimeZone($now);
         $timeRanges = $this->mapConfigBuilder->buildTimeRanges($pivotTimeRanges, $mapName);
         $timeRangeContainer = new TimeRangeContainer($this->frenchHolidayCalculator, ...array_values($timeRanges));
 
@@ -64,6 +77,18 @@ final readonly class MapScheduleStateCalculator
     }
 
     /**
+     * The rules are wall clock times of a named zone: a bare UTC offset does not tell when the clocks change.
+     */
+    private function moveToNamedTimeZone(DateTimeImmutable $instant): DateTimeImmutable
+    {
+        if (false !== $instant->getTimezone()->getLocation()) {
+            return $instant;
+        }
+
+        return $instant->setTimezone(new DateTimeZone(date_default_timezone_get()));
+    }
+
+    /**
      * @param array<int|string, TimeRange> $timeRanges
      */
     private function findNextChange(
@@ -74,12 +99,20 @@ final readonly class MapScheduleStateCalculator
     ): ?MapScheduleChange {
         $candidateTimesOfDay = $this->collectCandidateTimesOfDay($timeRanges);
         $searchEnd = $now->modify('+1 year');
-        $startOfToday = $now->setTime(0, 0);
+        $timeZone = $now->getTimezone();
+        $timeZoneTransitions = $timeZone->getTransitions($now->getTimestamp(), $searchEnd->getTimestamp() + self::SECONDS_PER_DAY) ?: [];
+        $utcOffsets = array_values(array_unique([$now->getOffset(), ...array_column($timeZoneTransitions, 'offset')]));
+        $clockChanges = array_map(
+            fn (array $timeZoneTransition): DateTimeImmutable => $this->instantAtTimestamp($timeZoneTransition['ts'], $timeZone),
+            array_slice($timeZoneTransitions, 1),
+        );
+        $firstCalendarDay = new DateTimeImmutable($now->format('Y-m-d'), new DateTimeZone('UTC'));
 
         for ($dayOffset = 0; $dayOffset <= self::LAST_DAY_OFFSET_TO_SCAN; ++$dayOffset) {
-            $day = $startOfToday->modify("+{$dayOffset} days");
+            $calendarDate = $firstCalendarDay->modify("+{$dayOffset} days")->format('Y-m-d');
+            $candidates = $this->buildSortedCandidates($calendarDate, $candidateTimesOfDay, $utcOffsets, $clockChanges, $timeZone);
 
-            foreach ($this->buildSortedCandidates($day, $candidateTimesOfDay) as $candidate) {
+            foreach ($candidates as $candidate) {
                 if ($candidate <= $now) {
                     continue;
                 }
@@ -118,20 +151,50 @@ final readonly class MapScheduleStateCalculator
     }
 
     /**
-     * @param list<string> $candidateTimesOfDay
+     * A time of day has no instant on the day the clocks skip it and two on the day they repeat it; the state may
+     * also change when the clocks jump, without any time of day of the rules being reached.
+     *
+     * @param list<string>            $candidateTimesOfDay
+     * @param list<int>               $utcOffsets          every UTC offset of the zone during the search
+     * @param list<DateTimeImmutable> $clockChanges
      * @return list<DateTimeImmutable>
      */
-    private function buildSortedCandidates(DateTimeImmutable $day, array $candidateTimesOfDay): array
-    {
-        $candidates = [];
+    private function buildSortedCandidates(
+        string $calendarDate,
+        array $candidateTimesOfDay,
+        array $utcOffsets,
+        array $clockChanges,
+        DateTimeZone $timeZone,
+    ): array {
+        $candidatesByTimestamp = [];
+        $midnightOfCalendarDateInUtc = new DateTimeImmutable($calendarDate, new DateTimeZone('UTC'))->getTimestamp();
 
         foreach ($candidateTimesOfDay as $candidateTimeOfDay) {
             [$hours, $minutes] = explode(':', $candidateTimeOfDay);
-            $candidates[] = $day->setTime((int) $hours, (int) $minutes);
+            $wallClockTimestamp = $midnightOfCalendarDateInUtc + (int) $hours * 3600 + (int) $minutes * 60;
+
+            foreach ($utcOffsets as $utcOffset) {
+                $candidate = $this->instantAtTimestamp($wallClockTimestamp - $utcOffset, $timeZone);
+
+                if ($candidate->format('Y-m-d H:i') === $calendarDate . ' ' . $candidateTimeOfDay) {
+                    $candidatesByTimestamp[$candidate->getTimestamp()] = $candidate;
+                }
+            }
         }
 
-        usort($candidates, static fn (DateTimeImmutable $first, DateTimeImmutable $second): int => $first->getTimestamp() <=> $second->getTimestamp());
+        foreach ($clockChanges as $clockChange) {
+            if ($clockChange->format('Y-m-d') === $calendarDate) {
+                $candidatesByTimestamp[$clockChange->getTimestamp()] = $clockChange;
+            }
+        }
 
-        return $candidates;
+        ksort($candidatesByTimestamp);
+
+        return array_values($candidatesByTimestamp);
+    }
+
+    private function instantAtTimestamp(int $timestamp, DateTimeZone $timeZone): DateTimeImmutable
+    {
+        return new DateTimeImmutable('@' . $timestamp)->setTimezone($timeZone);
     }
 }

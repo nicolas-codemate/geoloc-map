@@ -60,6 +60,11 @@ class MapScheduleStateDescriberTest extends TestCase
             $friday,
             'Actuellement ouverte, règle n° 2 (Du lundi au vendredi : 08:00 à 18:00). Prochaine fermeture : lundi 30/06/2025 après 23:59.',
         ];
+        yield 'closing when the spring clocks jump is after the last minute before the jump' => [
+            new MapScheduleState(true, ScheduleStateReason::NoApplicableTimeRule, null, self::change('2026-03-29 03:00', ScheduleChangeDirection::Closing)),
+            '2026-03-29 01:00',
+            'Actuellement ouverte, aucune règle ne s\'applique à ce jour. Prochaine fermeture : aujourd\'hui après 01:59.',
+        ];
         yield 'map without rule' => [
             new MapScheduleState(true, ScheduleStateReason::NoTimeRule, null, null),
             $friday,

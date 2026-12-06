@@ -14,6 +14,7 @@ use App\Service\MapConfigBuilder;
 use App\Service\MapDefinitionConverter;
 use App\Service\MapScheduleStateCalculator;
 use DateTimeImmutable;
+use DateTimeInterface;
 use DateTimeZone;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -183,7 +184,7 @@ class MapScheduleStateCalculatorTest extends TestCase
         $this->assertNull($state->nextChange);
     }
 
-    public function testChangeInsideTheDaylightSavingGapIsReportedAtTheShiftedTime(): void
+    public function testChangeInsideTheDaylightSavingGapIsReportedWhenTheClocksJump(): void
     {
         $pivotTimeRanges = [['days' => ['Sunday'], 'startTime' => '02:30', 'endTime' => '10:00']];
 
@@ -191,7 +192,72 @@ class MapScheduleStateCalculatorTest extends TestCase
 
         $this->assertFalse($state->isOpen);
         $this->assertSame(ScheduleChangeDirection::Opening, $state->nextChange?->direction);
-        $this->assertSame('2025-03-30 03:30', $state->nextChange->changeAt->format('Y-m-d H:i'));
+        $this->assertSame('2025-03-30T03:00:00+02:00', $state->nextChange->changeAt->format(DateTimeInterface::ATOM));
+    }
+
+    /**
+     * @return iterable<string, array{list<array<string, mixed>>, DateTimeImmutable, ScheduleChangeDirection, string}>
+     */
+    public static function nextChangeAtTheFirstFlipOfThePublicPageProvider(): iterable
+    {
+        $paris = new DateTimeZone('Europe/Paris');
+        $mondayFrom = static fn (string $startTime, string $endTime): array => [['days' => ['Monday'], 'startTime' => $startTime, 'endTime' => $endTime]];
+        $sundayFrom = static fn (string $startTime, string $endTime): array => [['days' => ['Sunday'], 'startTime' => $startTime, 'endTime' => $endTime]];
+
+        yield 'imported end 24:00, before the opening' => [
+            $mondayFrom('08:00', '24:00'), new DateTimeImmutable('2025-06-16 07:00', $paris), ScheduleChangeDirection::Opening, '2025-06-16T08:00:00+02:00',
+        ];
+        yield 'imported end 18h00 closes after 18:59' => [
+            $mondayFrom('08:00', '18h00'), new DateTimeImmutable('2025-06-16 09:00', $paris), ScheduleChangeDirection::Closing, '2025-06-16T19:00:00+02:00',
+        ];
+        yield 'imported bounds with seconds open one minute late' => [
+            $mondayFrom('08:00:00', '18:00:00'), new DateTimeImmutable('2025-06-16 07:00', $paris), ScheduleChangeDirection::Opening, '2025-06-16T08:01:00+02:00',
+        ];
+        yield 'imported bounds with seconds close one minute late' => [
+            $mondayFrom('08:00:00', '18:00:00'), new DateTimeImmutable('2025-06-16 09:00', $paris), ScheduleChangeDirection::Closing, '2025-06-16T18:01:00+02:00',
+        ];
+        yield 'closing inside the spring gap happens when the clocks jump' => [
+            $sundayFrom('00:30', '02:15'), new DateTimeImmutable('2026-03-29 01:00', $paris), ScheduleChangeDirection::Closing, '2026-03-29T03:00:00+02:00',
+        ];
+        yield 'opening on the second pass of the repeated autumn hour' => [
+            $sundayFrom('02:00', '02:30'), new DateTimeImmutable('2026-10-25T00:45:00Z')->setTimezone($paris), ScheduleChangeDirection::Opening, '2026-10-25T02:00:00+01:00',
+        ];
+        yield 'closing on the second pass of the repeated autumn hour' => [
+            $sundayFrom('02:00', '02:30'), new DateTimeImmutable('2026-10-25T01:10:00Z')->setTimezone($paris), ScheduleChangeDirection::Closing, '2026-10-25T02:31:00+01:00',
+        ];
+        yield 'instant with a fixed offset uses the clock changes of the server zone' => [
+            [['days' => ['Saturday', 'Sunday'], 'startTime' => '08:00', 'endTime' => '18:00']],
+            new DateTimeImmutable('2026-03-28T19:00:00+01:00'),
+            ScheduleChangeDirection::Opening,
+            '2026-03-29T08:00:00+02:00',
+        ];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $pivotTimeRanges
+     */
+    #[DataProvider('nextChangeAtTheFirstFlipOfThePublicPageProvider')]
+    public function testNextChangeIsTheFirstInstantWhereThePublicPageFlips(
+        array $pivotTimeRanges,
+        DateTimeImmutable $now,
+        ScheduleChangeDirection $expectedDirection,
+        string $expectedChangeAt,
+    ): void {
+        $state = $this->calculator->calculate($pivotTimeRanges, self::MAP_NAME, $now);
+
+        $this->assertSame($expectedDirection, $state->nextChange?->direction);
+        $this->assertSame($expectedChangeAt, $state->nextChange->changeAt->format(DateTimeInterface::ATOM));
+    }
+
+    public function testOpenStateOfAMapDefinitionIsTheStateOfItsRulesAtThisMoment(): void
+    {
+        $mapDefinition = new MapDefinition(self::MAP_NAME, 48.8575, 2.3514, 12, 5000, null, $this->at('2025-01-01 00:00'));
+        $mapDefinition->appendTimeRule(['french_holidays'], TimeRuleMode::ClosedAllDay, []);
+        $mapDefinition->appendTimeRule(self::WEEKDAYS, TimeRuleMode::TimeSlots, [['startTime' => '08:00', 'endTime' => '18:00']]);
+
+        $this->assertTrue($this->calculator->isOpenForMapDefinition($mapDefinition, $this->at('2025-06-13 18:00')));
+        $this->assertFalse($this->calculator->isOpenForMapDefinition($mapDefinition, $this->at('2025-06-13 18:01')));
+        $this->assertFalse($this->calculator->isOpenForMapDefinition($mapDefinition, $this->at('2025-07-14 10:00')));
     }
 
     public function testStateFromMapDefinitionEqualsStateFromItsPivotTimeRanges(): void

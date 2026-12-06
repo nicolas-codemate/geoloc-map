@@ -17,6 +17,8 @@ final readonly class MapScheduleStateDescriber
 {
     private const int DAYS_FROM_WHICH_THE_DATE_IS_SHOWN = 7;
 
+    private const int SECONDS_PER_MINUTE = 60;
+
     /**
      * @param list<string> $ruleSummariesByPosition summary of each rule, indexed by 0-based position
      */
@@ -73,7 +75,7 @@ final readonly class MapScheduleStateDescriber
 
     private function describeClosing(MapScheduleChange $nextChange, DateTimeImmutable $now): string
     {
-        $lastOpenMinute = $nextChange->changeAt->modify('-1 minute');
+        $lastOpenMinute = $nextChange->changeAt->setTimestamp($nextChange->changeAt->getTimestamp() - self::SECONDS_PER_MINUTE);
 
         return sprintf(
             'Prochaine fermeture : %s après %s.',
