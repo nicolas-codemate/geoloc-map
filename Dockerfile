@@ -89,7 +89,7 @@ LABEL org.opencontainers.image.created=${BUILDTIME}
 LABEL org.opencontainers.image.version=${VERSION}
 LABEL org.opencontainers.image.revision=${REVISION}
 LABEL org.opencontainers.image.source="https://github.com/nicolas-codemate/geoloc-map"
-LABEL org.opencontainers.image.documentation="https://github.com/nicolas-codemate/geoloc-map/blob/main/CLIENT-DEPLOYMENT.md"
+LABEL org.opencontainers.image.documentation="https://github.com/nicolas-codemate/geoloc-map/blob/main/docs/deployment.md"
 
 ENV APP_ENV=prod
 

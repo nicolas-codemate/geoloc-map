@@ -143,7 +143,7 @@ final class MapLive
 
     private function getObjectCoordinates(GeolocatableObjectInterface $geolocatableObject, MapConfigInterface $mapConfig): ?Coordinates
     {
-        $cacheKey = $this->generateCacheKey($geolocatableObject->name);
+        $cacheKey = $this->generateCacheKey($mapConfig, $geolocatableObject);
 
         if ($geolocatableObject->sandbox) {
             // if the object is sandboxed, we mock the coordinates base either on the default coordinates or on the previously cached coordinates
@@ -206,8 +206,18 @@ final class MapLive
         return $coordinates;
     }
 
-    private function generateCacheKey(string $objectName): string
+    private function generateCacheKey(MapConfigInterface $mapConfig, GeolocatableObjectInterface $geolocatableObject): string
     {
-        return 'geoloc_' . md5($objectName);
+        $cacheKeyParts = [
+            $mapConfig->mapName,
+            $geolocatableObject->name,
+            $geolocatableObject->url,
+            $geolocatableObject->queryParams,
+            $geolocatableObject->latitudeJsonPath,
+            $geolocatableObject->longitudeJsonPath,
+            $geolocatableObject->sandbox,
+        ];
+
+        return 'geoloc_' . md5(json_encode($cacheKeyParts, JSON_THROW_ON_ERROR));
     }
 }

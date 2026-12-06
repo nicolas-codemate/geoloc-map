@@ -38,35 +38,56 @@ class GeolocatableObject implements GeolocatableObjectInterface
 
         $data = $response->toArray();
 
-        if (!isset($data[$this->latitudeJsonPath], $data[$this->longitudeJsonPath])) {
-            throw new InvalidCoordinatePathException(
-                sprintf(
-                    'Could not retrieve latitude or longitude from path (latitude: "%s", longitude : "%s"). Response data was : "%s"',
-                    $this->latitudeJsonPath,
-                    $this->longitudeJsonPath,
-                    json_encode($data)
-                )
-            );
-        }
-
-        $latitude = $data[$this->latitudeJsonPath];
-        $longitude = $data[$this->longitudeJsonPath];
+        $latitude = $this->extractValueAtPath($data, $this->latitudeJsonPath);
+        $longitude = $this->extractValueAtPath($data, $this->longitudeJsonPath);
 
         if (!is_numeric($latitude) || !is_numeric($longitude)) {
             throw new InvalidCoordinateException(
                 sprintf(
-                    'Invalid coordinate values (latitude: "%s", longitude : "%s").',
-                    $latitude,
-                    $longitude,
+                    'Invalid coordinate values (latitude: %s, longitude : %s).',
+                    json_encode($latitude),
+                    json_encode($longitude),
                 )
             );
         }
 
         return new Coordinates(
-            latitude: (float)$data[$this->latitudeJsonPath],
-            longitude: (float)$data[$this->longitudeJsonPath],
+            latitude: (float)$latitude,
+            longitude: (float)$longitude,
             dateTime: new DatePoint(),
         );
+    }
+
+    /**
+     * @param array<mixed> $responseData
+     */
+    private function extractValueAtPath(array $responseData, string $jsonPath): mixed
+    {
+        if (array_key_exists($jsonPath, $responseData)) {
+            return $responseData[$jsonPath];
+        }
+
+        $currentValue = $responseData;
+
+        foreach (explode('.', $jsonPath) as $segment) {
+            if (!is_array($currentValue)) {
+                throw new InvalidCoordinatePathException(
+                    sprintf('Segment "%s" of path "%s" not found: the value before it is not an object or a list.', $segment, $jsonPath)
+                );
+            }
+
+            if (!array_key_exists($segment, $currentValue)) {
+                $availableKeys = '"' . implode('", "', array_keys($currentValue)) . '"';
+
+                throw new InvalidCoordinatePathException(
+                    sprintf('Segment "%s" of path "%s" not found. Available keys at this level: %s', $segment, $jsonPath, $availableKeys)
+                );
+            }
+
+            $currentValue = $currentValue[$segment];
+        }
+
+        return $currentValue;
     }
 
     public function mockCoordinates(Coordinates $baseCoordinates): Coordinates
