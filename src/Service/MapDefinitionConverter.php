@@ -155,7 +155,7 @@ final readonly class MapDefinitionConverter
      */
     private function timeSlotsToPivot(array $timeSlots): array
     {
-        // A single slot goes back to startTime/endTime: an overnight rule such as 22:00-06:00 is only accepted there.
+        // A single slot keeps the historical startTime/endTime shape, where json mode still reads an overnight slot (22:00-06:00) that older rows may hold.
         if (1 === count($timeSlots)) {
             return ['startTime' => $timeSlots[0]['startTime'], 'endTime' => $timeSlots[0]['endTime']];
         }

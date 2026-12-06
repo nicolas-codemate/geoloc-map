@@ -50,6 +50,12 @@ final readonly class InitialMapConfigurationImporter
             return InitialImportOutcome::UnreadableConfiguration;
         }
 
+        if ([] === $pivotMapConfigurations) {
+            $this->logger->info('Initial import skipped: GEOLOC_OBJECTS holds no map to import');
+
+            return InitialImportOutcome::NothingToImport;
+        }
+
         $validationResult = $this->pivotMapConfigurationValidator->validate($pivotMapConfigurations);
 
         foreach ($validationResult->warnings as $warning) {
@@ -66,12 +72,6 @@ final readonly class InitialMapConfigurationImporter
         }
 
         $acceptedMapConfigurations = $validationResult->acceptedMapConfigurations;
-        if ([] === $acceptedMapConfigurations) {
-            $this->logger->info('Initial import skipped: GEOLOC_OBJECTS holds no map to import');
-
-            return InitialImportOutcome::NothingToImport;
-        }
-
         $importedAt = $this->clock->now();
         $this->entityManager->wrapInTransaction(function () use ($acceptedMapConfigurations, $importedAt): void {
             foreach ($acceptedMapConfigurations as $acceptedMapConfiguration) {

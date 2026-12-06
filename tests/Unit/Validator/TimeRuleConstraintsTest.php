@@ -37,7 +37,7 @@ class TimeRuleConstraintsTest extends TestCase
         yield 'full 30 February' => [['2025-02-30'], ['La date « 2025-02-30 » n\'existe pas.']];
         yield 'one message per wrong day' => [['02-30', 'Monday', 'abc'], ['La date annuelle « 02-30 » n\'existe pas.', '« abc » n\'est pas un jour reconnu.']];
         yield 'day that is not a string' => [[12], ['Chaque jour doit être une chaîne de caractères.']];
-        yield 'not a list' => ['Monday', ['This value should be of type array.']];
+        yield 'not a list' => ['Monday', ['Les jours doivent être une liste.']];
     }
 
     /**

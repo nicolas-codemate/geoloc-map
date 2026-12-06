@@ -148,7 +148,7 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
     public function testExampleFileIsServedTheSameFromTheDatabaseAndExportsTheSameAfterReimport(string $exampleFileRelativePath): void
     {
         $pivotMapConfigurations = $this->readExampleFile($exampleFileRelativePath);
-        $validationResult = (new PivotMapConfigurationValidator())->validate($pivotMapConfigurations);
+        $validationResult = static::getContainer()->get(PivotMapConfigurationValidator::class)->validate($pivotMapConfigurations);
         $this->assertSame([], $validationResult->errors);
         $this->storeMapConfigurations($validationResult->acceptedMapConfigurations);
 

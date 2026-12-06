@@ -16,12 +16,14 @@ use Symfony\Component\Validator\Constraints\Url;
 #[\Attribute(\Attribute::TARGET_PROPERTY | \Attribute::TARGET_METHOD)]
 final class GeolocatedObjectUrlRequirements extends Compound
 {
+    public const string NOT_A_STRING_MESSAGE = "L'URL doit être une chaîne de caractères.";
+
     protected function getConstraints(array $options): array
     {
         return [
             new Sequentially([
                 new NotBlank(message: "L'URL est obligatoire pour une source HTTP."),
-                new Type(type: 'string', message: "L'URL doit être une chaîne de caractères."),
+                new Type(type: 'string', message: self::NOT_A_STRING_MESSAGE),
                 new Url(
                     message: 'Saisissez une adresse absolue commençant par http:// ou https://.',
                     protocols: ['http', 'https'],

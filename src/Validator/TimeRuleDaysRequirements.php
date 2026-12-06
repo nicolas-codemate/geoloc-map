@@ -15,11 +15,13 @@ use Symfony\Component\Validator\Constraints\Type;
 #[\Attribute(\Attribute::TARGET_PROPERTY | \Attribute::TARGET_METHOD)]
 final class TimeRuleDaysRequirements extends Compound
 {
+    public const string NOT_A_LIST_MESSAGE = 'Les jours doivent être une liste.';
+
     protected function getConstraints(array $options): array
     {
         return [
             new Sequentially([
-                new Type(type: 'array'),
+                new Type(type: 'array', message: self::NOT_A_LIST_MESSAGE),
                 new Count(min: 1, minMessage: 'Choisissez au moins un jour pour cette règle.'),
                 new ExistingTimeRuleDays(),
             ]),
