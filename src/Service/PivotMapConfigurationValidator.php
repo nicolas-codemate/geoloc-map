@@ -69,6 +69,8 @@ final readonly class PivotMapConfigurationValidator
             $coordinate = $pivotMapConfiguration[$coordinateKey] ?? null;
             if (null !== $coordinate && !is_int($coordinate) && !is_float($coordinate)) {
                 $errors[] = sprintf('%s: "%s" must be a number', $mapLabel, $coordinateKey);
+            } elseif (is_float($coordinate) && !is_finite($coordinate)) {
+                $errors[] = sprintf('%s: "%s" must be a finite number', $mapLabel, $coordinateKey);
             }
         }
 
@@ -128,6 +130,9 @@ final readonly class PivotMapConfigurationValidator
         if (null !== $queryParameters && !is_array($queryParameters)) {
             $errors[] = sprintf('%s: "query_params" must be an object', $objectLabel);
         }
+        if (is_array($queryParameters) && $this->containsNonFiniteNumber($queryParameters)) {
+            $errors[] = sprintf('%s: "query_params" must hold finite numbers only', $objectLabel);
+        }
 
         $sandboxEnabled = $object['enable_sandbox'] ?? null;
         if (null !== $sandboxEnabled && !is_bool($sandboxEnabled)) {
@@ -138,6 +143,23 @@ final readonly class PivotMapConfigurationValidator
                 $sandboxEnabledAsRead ? 'true' : 'false',
             );
         }
+    }
+
+    /**
+     * @param array<mixed> $values
+     */
+    private function containsNonFiniteNumber(array $values): bool
+    {
+        foreach ($values as $value) {
+            if (is_float($value) && !is_finite($value)) {
+                return true;
+            }
+            if (is_array($value) && $this->containsNonFiniteNumber($value)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

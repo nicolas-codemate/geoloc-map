@@ -103,6 +103,32 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
         $this->assertSame('Initial import aborted: no map was imported', $errorMessages[2]);
     }
 
+    public function testNumberTooLargeForADoubleRefusesTheWholeImportAndTheCommandSucceeds(): void
+    {
+        $this->bootKernelWithEmptyDatabase();
+        $this->replaceGeolocObjectsInput(json_decode(
+            '[{"mapName":"map_with_huge_query_parameter","objects":[{"name":"o","query_params":{"radius":1e999}}]},'
+            . '{"mapName":"map_with_huge_latitude","default_latitude":1e999}]',
+            true,
+            flags: JSON_THROW_ON_ERROR,
+        ));
+
+        $importOutcome = $this->createImporter()->importWhenDatabaseIsEmpty();
+
+        $this->assertSame(InitialImportOutcome::InvalidConfiguration, $importOutcome);
+        $this->assertSame([
+            'Initial import: Map "map_with_huge_query_parameter", object 0: "query_params" must hold finite numbers only',
+            'Initial import: Map "map_with_huge_latitude": "default_latitude" must be a finite number',
+            'Initial import aborted: no map was imported',
+        ], $this->cleanLogMessages(LogLevel::ERROR));
+
+        $commandTester = $this->runImportCommand();
+
+        $this->assertSame(0, $commandTester->getStatusCode());
+        $this->assertStringContainsString('GEOLOC_OBJECTS holds invalid values, no map was imported', $commandTester->getDisplay());
+        $this->assertSame([], $this->findAllStoredMaps());
+    }
+
     public function testDuplicateMapNameKeepsTheFirstMapAndLogsAWarning(): void
     {
         $this->bootKernelWithEmptyDatabase();

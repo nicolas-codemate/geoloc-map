@@ -226,7 +226,7 @@ Two environment variables decide where the application reads the maps:
 | Variable | Values | Default | Role |
 |----------|--------|---------|------|
 | `GEOLOC_CONFIG_SOURCE` | `json`, `database` | `json` | `json` reads `GEOLOC_OBJECTS` at each start. `database` reads the maps from a SQLite base. |
-| `GEOLOC_DATA_DIR` | path | `var/data` | Directory of the SQLite base, `geoloc-map.sqlite`. A relative path starts from the project directory, `/app` in the Docker image, so the default is `/app/var/data`. |
+| `GEOLOC_DATA_DIR` | path | `var/data` | Directory of the SQLite base, `geoloc-map.sqlite`. A relative path starts from the project directory, `/app` in the Docker image, so the default is `/app/var/data`. Read in `database` mode only: the `json` mode ignores it, even when it is empty. |
 
 Without `GEOLOC_CONFIG_SOURCE`, the source is `json` and the application works as before: it runs no migration and creates no database file.
 
@@ -273,10 +273,10 @@ Once the base holds maps, it is the reference: the application serves the maps o
 
 The `json` mode crashes on these values, or rejects them. The import logs one error line for each value, and writes no map:
 
-- `default_latitude` or `default_longitude` is not a number.
+- `default_latitude` or `default_longitude` is not a number, or is too large to be stored (for example `1e999`).
 - `default_zoom_level` or `refresh_interval` is not an integer (`12.5` is refused).
 - `objects` is not an array.
-- In an object, `name`, `url`, `latitude_json_path` or `longitude_json_path` is not a string, or `query_params` is not an object.
+- In an object, `name`, `url`, `latitude_json_path` or `longitude_json_path` is not a string, or `query_params` is not an object, or holds a number too large to be stored (for example `1e999`), at any depth.
 - In a time range, `days` is not a list, a day is not a string, or a day has an unknown format (for example `"Mondy"`). The `json` mode skips such a day with a warning; the import refuses it.
 - In a time range with `timeSlots`: `timeSlots` is not a list, a slot has no string `startTime` or `endTime`, or a slot breaks the [rules for slots](#several-time-slots-in-one-rule) (format, start not before the end, overlap, `open` or `closed` in a slot, no slot at all). The `json` mode skips such a slot or rule with a warning; the import refuses it.
 - In a time range without `timeSlots`, `startTime` or `endTime` is not a string.

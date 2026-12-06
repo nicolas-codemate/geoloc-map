@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace App\Command;
 
 use App\Enum\ConfigurationSource;
+use App\Service\GeolocDataDirectory;
+use Closure;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\Filesystem\Filesystem;
 
 /**
@@ -17,11 +20,14 @@ use Symfony\Component\Filesystem\Filesystem;
 #[AsCommand(name: 'app:configuration-source:prepare', description: 'Checks GEOLOC_CONFIG_SOURCE, creates the data directory in database mode and prints the source')]
 final readonly class PrepareConfigurationSourceCommand
 {
+    /**
+     * @param Closure(): GeolocDataDirectory $geolocDataDirectoryProvider
+     */
     public function __construct(
         #[Autowire(env: 'GEOLOC_CONFIG_SOURCE')]
         private string $configuredSourceValue,
-        #[Autowire(env: 'project_path:GEOLOC_DATA_DIR')]
-        private string $dataDirectory,
+        #[AutowireServiceClosure(GeolocDataDirectory::class)]
+        private Closure $geolocDataDirectoryProvider,
         private Filesystem $filesystem,
     ) {
     }
@@ -32,7 +38,7 @@ final readonly class PrepareConfigurationSourceCommand
 
         match ($configurationSource) {
             ConfigurationSource::Json => null,
-            ConfigurationSource::Database => $this->filesystem->mkdir($this->dataDirectory),
+            ConfigurationSource::Database => $this->filesystem->mkdir(($this->geolocDataDirectoryProvider)()->path),
         };
 
         $output->writeln($configurationSource->value);

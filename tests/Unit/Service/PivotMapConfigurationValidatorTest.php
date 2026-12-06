@@ -105,6 +105,22 @@ class PivotMapConfigurationValidatorTest extends TestCase
             self::validMapConfiguration(['default_latitude' => '48.8']),
             'Map "my_car": "default_latitude" must be a number',
         ];
+        yield 'latitude too large for a double' => [
+            self::validMapConfiguration(['default_latitude' => INF]),
+            'Map "my_car": "default_latitude" must be a finite number',
+        ];
+        yield 'longitude too large for a double' => [
+            self::validMapConfiguration(['default_longitude' => -INF]),
+            'Map "my_car": "default_longitude" must be a finite number',
+        ];
+        yield 'zoom level too large for a double' => [
+            self::validMapConfiguration(['default_zoom_level' => INF]),
+            'Map "my_car": "default_zoom_level" must be an integer',
+        ];
+        yield 'refresh interval too large for a double' => [
+            self::validMapConfiguration(['refresh_interval' => INF]),
+            'Map "my_car": "refresh_interval" must be an integer',
+        ];
         yield 'zoom level with decimals' => [
             self::validMapConfiguration(['default_zoom_level' => 12.5]),
             'Map "my_car": "default_zoom_level" must be an integer',
@@ -132,6 +148,14 @@ class PivotMapConfigurationValidatorTest extends TestCase
         yield 'query_params that is not an object' => [
             self::mapConfigurationWithObject(['name' => 'My Vehicle', 'query_params' => 'device_id=1']),
             'Map "my_car", object 0: "query_params" must be an object',
+        ];
+        yield 'query parameter too large for a double' => [
+            self::mapConfigurationWithObject(['name' => 'My Vehicle', 'query_params' => ['radius' => INF]]),
+            'Map "my_car", object 0: "query_params" must hold finite numbers only',
+        ];
+        yield 'non-finite number nested deep in query_params' => [
+            self::mapConfigurationWithObject(['name' => 'My Vehicle', 'query_params' => ['filter' => ['area' => [1.5, NAN]]]]),
+            'Map "my_car", object 0: "query_params" must hold finite numbers only',
         ];
     }
 

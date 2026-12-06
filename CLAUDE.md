@@ -73,7 +73,7 @@ Maps are configured via the `GEOLOC_OBJECTS` environment variable containing JSO
 - `custom_message` (optional): Message displayed when no data is available (outside time ranges or when objects cannot be fetched). Default: "Aucune donnée de géolocalisation"
 - Open pages follow the current configuration at each refresh (objects, time ranges, custom message, deleted map); default center, zoom and polling frequency apply on reload only, while the position cache lifetime follows `refresh_interval` from the next fetch
 
-`GEOLOC_CONFIG_SOURCE` picks where maps are read: `json` (default, `GEOLOC_OBJECTS` at each start) or `database` (a SQLite base); any other value is a startup error listing both. `GEOLOC_DATA_DIR` (default `var/data`, relative to the project directory through the `project_path:` env processor) holds `geoloc-map.sqlite`. In `database` mode the entrypoint runs `app:configuration-source:prepare` (creates the directory), the migrations with `GEOLOC_SCHEMA_MIGRATION=1` (foreign keys off, so a table rebuild cannot cascade-delete rows), then `app:configuration:import-initial` (imports `GEOLOC_OBJECTS` only into an empty base, always exits 0). `compose.prod.yaml` mounts the named volume `geoloc_data` on `/app/var/data`. Nothing reads `DATABASE_URL`. Operator docs: `docs/configuration.md#configuration-source`.
+`GEOLOC_CONFIG_SOURCE` picks where maps are read: `json` (default, `GEOLOC_OBJECTS` at each start) or `database` (a SQLite base); any other value is a startup error listing both. `GEOLOC_DATA_DIR` (default `var/data`, relative to the project directory through the `project_path:` env processor) holds `geoloc-map.sqlite`; it is resolved in `database` mode only (`GeolocDataDirectory`, injected through a service closure), so `json` mode ignores an empty value. The entrypoint reads the source from the stdout of `app:configuration-source:prepare`, run with `SHELL_VERBOSITY=0` and `display_errors=stderr` so quiet mode or a PHP message cannot empty or pollute it. In `database` mode the entrypoint runs `app:configuration-source:prepare` (creates the directory), the migrations with `GEOLOC_SCHEMA_MIGRATION=1` (foreign keys off, so a table rebuild cannot cascade-delete rows), then `app:configuration:import-initial` (imports `GEOLOC_OBJECTS` only into an empty base, always exits 0). `compose.prod.yaml` mounts the named volume `geoloc_data` on `/app/var/data`. Nothing reads `DATABASE_URL`. Operator docs: `docs/configuration.md#configuration-source`.
 
 ## Important Technical Details
 
@@ -158,6 +158,7 @@ Maps are configured via the `GEOLOC_OBJECTS` environment variable containing JSO
   - `src/Service/MapConfigBuilder.php` - Parses JSON config
   - `src/Service/FrenchHolidayCalculator.php` - Holiday date calculation
   - `src/Service/InitialMapConfigurationImporter.php` - Initial import of `GEOLOC_OBJECTS` into an empty base
+  - `src/Service/GeolocDataDirectory.php` - `GEOLOC_DATA_DIR` resolved to an absolute path, for database mode only
 - **Enums**: Backed enums with methods
   - `src/Enum/FrenchHoliday.php` - French public holidays
   - `src/Enum/ConfigurationSource.php` - `json` / `database`

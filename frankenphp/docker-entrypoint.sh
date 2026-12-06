@@ -30,7 +30,8 @@ if [ "$1" = 'frankenphp' ] || [ "$1" = 'php' ] || [ "$1" = 'bin/console' ]; then
 	# Or about an error in project initialization
 	php bin/console -V
 
-	CONFIGURATION_SOURCE=$(php bin/console app:configuration-source:prepare)
+	# The source is read from stdout: a quiet SHELL_VERBOSITY would empty it and a displayed PHP error would pollute it
+	CONFIGURATION_SOURCE=$(SHELL_VERBOSITY=0 php -d display_errors=stderr bin/console app:configuration-source:prepare)
 	case "$CONFIGURATION_SOURCE" in
 		database)
 			GEOLOC_SCHEMA_MIGRATION=1 php bin/console doctrine:migrations:migrate --no-interaction --all-or-nothing
