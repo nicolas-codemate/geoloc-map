@@ -23,7 +23,7 @@ use Symfony\Component\HttpKernel\KernelInterface;
  */
 trait TemporarySqliteDatabaseTrait
 {
-    private const array OVERRIDDEN_ENVIRONMENT_VARIABLES = ['GEOLOC_DATA_DIR', 'GEOLOC_CONFIG_SOURCE', 'GEOLOC_OBJECTS', 'GEOLOC_ENCRYPTION_KEY'];
+    private const array OVERRIDDEN_ENVIRONMENT_VARIABLES = ['GEOLOC_DATA_DIR', 'GEOLOC_CONFIG_SOURCE', 'GEOLOC_OBJECTS', 'GEOLOC_ENCRYPTION_KEY', 'ADMIN_PASSWORD_HASH'];
 
     private ?string $temporarySqliteDirectory = null;
 
@@ -73,6 +73,14 @@ trait TemporarySqliteDatabaseTrait
     protected function replaceEncryptionKeyEnvironmentValue(string $encryptionKey): void
     {
         $this->setTestEnvironmentVariable('GEOLOC_ENCRYPTION_KEY', $encryptionKey);
+    }
+
+    /**
+     * Takes effect on the next kernel boot. Call it after useTemporarySqliteDatabase(), which restores the previous value.
+     */
+    protected function replaceAdminPasswordHashEnvironmentValue(string $adminPasswordHash): void
+    {
+        $this->setTestEnvironmentVariable('ADMIN_PASSWORD_HASH', $adminPasswordHash);
     }
 
     /**

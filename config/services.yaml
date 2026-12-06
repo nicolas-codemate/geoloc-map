@@ -15,6 +15,7 @@ parameters:
     env(GEOLOC_CONFIG_SOURCE): json
     env(GEOLOC_DATA_DIR): var/data
     env(GEOLOC_ENCRYPTION_KEY): ''
+    env(ADMIN_PASSWORD_HASH): ''
 
 services:
     # default configuration for services in *this* file
