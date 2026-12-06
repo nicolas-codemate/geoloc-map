@@ -212,7 +212,7 @@ final class MapLive
             return null;
         } catch (Throwable $exception) {
             $this->logger->critical(sprintf('Unexpected error: %s', $exception->getMessage()), [
-                'url' => GeolocationSourceUrlRedactor::redactConfiguredUrlQueryString($geolocatableObject->url),
+                'url' => GeolocationSourceUrlRedactor::redactConfiguredUrl($geolocatableObject->url),
                 'method' => $geolocatableObject->method,
                 'exception' => $exception,
             ]);
@@ -235,7 +235,7 @@ final class MapLive
         MapConfigInterface $mapConfig,
     ): void {
         $logContext = [
-            'url' => GeolocationSourceUrlRedactor::redactConfiguredUrlQueryString($geolocatableObject->url),
+            'url' => GeolocationSourceUrlRedactor::redactConfiguredUrl($geolocatableObject->url),
             'method' => $geolocatableObject->method,
             'exceptionClass' => $exception::class,
         ];
@@ -245,7 +245,7 @@ final class MapLive
             $failure = sprintf('HTTP status %d', $exception->getResponse()->getStatusCode());
         } else {
             $failure = new \ReflectionClass($exception)->getShortName();
-            $logContext['reason'] = GeolocationSourceUrlRedactor::redactRequestedUrlQueryStrings($exception->getMessage());
+            $logContext['reason'] = GeolocationSourceUrlRedactor::redactRequestedUrls($exception->getMessage());
         }
 
         $this->logger->critical(

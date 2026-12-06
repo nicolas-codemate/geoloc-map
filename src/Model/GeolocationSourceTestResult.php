@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Model;
 
 use App\Enum\GeolocationSourceTestFailure;
+use App\Security\GeolocationSourceUrlRedactor;
 
 final readonly class GeolocationSourceTestResult
 {
@@ -59,11 +60,13 @@ final readonly class GeolocationSourceTestResult
     }
 
     /**
+     * @param list<string> $secretValuesToMask sent to the source, which may echo them in its response
      * @param list<string>|null $availableKeys
      */
     public static function failed(
         GeolocationSourceTestFailure $failure,
         string $requestedUrlDescription,
+        array $secretValuesToMask,
         ?int $httpStatusCode = null,
         ?int $durationInMilliseconds = null,
         ?string $receivedContentType = null,
@@ -80,12 +83,12 @@ final readonly class GeolocationSourceTestResult
             durationInMilliseconds: $durationInMilliseconds,
             latitude: null,
             longitude: null,
-            receivedContentType: null === $receivedContentType ? null : self::truncateText($receivedContentType, self::MAXIMUM_DISPLAYED_VALUE_LENGTH),
+            receivedContentType: null === $receivedContentType ? null : self::maskSecretValuesThenTruncate($receivedContentType, self::MAXIMUM_DISPLAYED_VALUE_LENGTH, $secretValuesToMask),
             failedCoordinateLabel: $failedCoordinateLabel,
             failedJsonPath: $failedJsonPath,
             missingSegment: $missingSegment,
-            availableKeys: null === $availableKeys ? null : self::truncateKeys($availableKeys),
-            receivedValue: self::describeReceivedValue($failure, $receivedValue),
+            availableKeys: null === $availableKeys ? null : self::truncateKeys($availableKeys, $secretValuesToMask),
+            receivedValue: self::describeReceivedValue($failure, $receivedValue, $secretValuesToMask),
         );
     }
 
@@ -101,10 +104,12 @@ final readonly class GeolocationSourceTestResult
             GeolocationSourceTestFailure::Unreachable => 'La source est injoignable (hôte introuvable, connexion refusée ou délai de 5 secondes dépassé). Vérifiez l\'adresse et qu\'elle est accessible depuis le conteneur.',
             GeolocationSourceTestFailure::TlsCertificate => 'Le certificat TLS de la source n\'a pas pu être vérifié, souvent parce que le serveur n\'envoie pas sa chaîne de certificats complète. Voir frankenphp/trusted-ca-certificates/README.md.',
             GeolocationSourceTestFailure::HttpStatus => $this->describeHttpStatusInFrench(),
+            GeolocationSourceTestFailure::EmptyBody => sprintf('La réponse de la source est vide (statut HTTP %d).', $this->httpStatusCode),
             GeolocationSourceTestFailure::NotJson => sprintf(
                 'La réponse n\'est pas du JSON (type de contenu reçu : %s).',
                 $this->receivedContentType ?? 'aucun',
             ),
+            GeolocationSourceTestFailure::JsonNeitherObjectNorList => 'La réponse est du JSON, mais ni un objet ni une liste : aucune position ne peut y être lue.',
             GeolocationSourceTestFailure::CoordinatePathNotFound => $this->describeMissingPathSegmentInFrench(),
             GeolocationSourceTestFailure::NonNumericValue => sprintf(
                 'La %s reçue n\'est pas un nombre : %s.',
@@ -160,13 +165,14 @@ final readonly class GeolocationSourceTestResult
 
     /**
      * @param list<string> $availableKeys
+     * @param list<string> $secretValuesToMask
      *
      * @return list<string>
      */
-    private static function truncateKeys(array $availableKeys): array
+    private static function truncateKeys(array $availableKeys, array $secretValuesToMask): array
     {
         $listedKeys = array_map(
-            static fn (string $key): string => self::truncateText($key, self::MAXIMUM_KEY_LENGTH),
+            static fn (string $key): string => self::maskSecretValuesThenTruncate($key, self::MAXIMUM_KEY_LENGTH, $secretValuesToMask),
             array_slice($availableKeys, 0, self::MAXIMUM_LISTED_KEYS),
         );
 
@@ -178,7 +184,10 @@ final readonly class GeolocationSourceTestResult
         return $listedKeys;
     }
 
-    private static function describeReceivedValue(GeolocationSourceTestFailure $failure, mixed $receivedValue): ?string
+    /**
+     * @param list<string> $secretValuesToMask
+     */
+    private static function describeReceivedValue(GeolocationSourceTestFailure $failure, mixed $receivedValue, array $secretValuesToMask): ?string
     {
         if (GeolocationSourceTestFailure::NonNumericValue !== $failure) {
             return null;
@@ -186,15 +195,21 @@ final readonly class GeolocationSourceTestResult
 
         $encodedValue = json_encode($receivedValue, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR);
 
-        return self::truncateText(false === $encodedValue ? '' : $encodedValue, self::MAXIMUM_DISPLAYED_VALUE_LENGTH);
+        return self::maskSecretValuesThenTruncate(false === $encodedValue ? '' : $encodedValue, self::MAXIMUM_DISPLAYED_VALUE_LENGTH, $secretValuesToMask);
     }
 
-    private static function truncateText(string $text, int $maximumLength): string
+    /**
+     * @param list<string> $secretValuesToMask
+     */
+    private static function maskSecretValuesThenTruncate(string $text, int $maximumLength, array $secretValuesToMask): string
     {
-        if (mb_strlen($text) <= $maximumLength) {
-            return $text;
+        // Masked first: a secret cut by the truncation would no longer be recognized.
+        $maskedText = GeolocationSourceUrlRedactor::maskSecretValues($text, $secretValuesToMask);
+
+        if (mb_strlen($maskedText) <= $maximumLength) {
+            return $maskedText;
         }
 
-        return mb_substr($text, 0, $maximumLength) . self::TRUNCATION_MARK;
+        return mb_substr($maskedText, 0, $maximumLength) . self::TRUNCATION_MARK;
     }
 }

@@ -6,6 +6,7 @@ namespace App\Tests\Functional;
 
 use App\Tests\Support\ProgrammableHttpClient;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -24,6 +25,8 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
     private const string STORED_SECRET = 'STORED-SECRET-4f9a';
 
     private const string SOURCE_URL = 'https://api.example.com/truck';
+
+    private const string URL_PASSWORD = 'S3cretPass';
 
     private const array MAP_WITHOUT_OBJECT = ['mapName' => 'fleet'];
 
@@ -171,6 +174,74 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
         $this->assertStringNotContainsString('TYPED-SECRET-7c21', (string) $client->getResponse()->getContent());
     }
 
+    public function testStoredSecretEchoedByTheSourceAsAValueIsMaskedInTheResult(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITH_A_SECRET_OBJECT]);
+        $this->programSource($client, static function (string $requestedUrl): MockResponse {
+            parse_str((string) parse_url($requestedUrl, PHP_URL_QUERY), $receivedQueryParameters);
+
+            return new MockResponse(json_encode(['args' => $receivedQueryParameters, 'lng' => 2.1], JSON_THROW_ON_ERROR));
+        });
+        $crawler = $client->request('GET', $this->editObjectUrl('fleet', 'Truck'));
+
+        $fragmentCrawler = $this->postSourceTest($client, $crawler, self::SAVE_BUTTON_LABEL, ['latitudeJsonPath' => 'args.apikey']);
+
+        self::assertResponseStatusCodeSame(200);
+        $this->assertCount(1, $this->requestedUrls);
+        $this->assertStringContainsString('apikey=' . self::STORED_SECRET, $this->requestedUrls[0]);
+        $this->assertStringContainsString('La latitude reçue n\'est pas un nombre : "[masqué]".', $fragmentCrawler->filter('[role="alert"]')->text());
+        $this->assertStringNotContainsString(self::STORED_SECRET, (string) $client->getResponse()->getContent());
+    }
+
+    public function testStoredSecretEchoedByTheSourceAsAKeyIsMaskedInTheResult(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITH_A_SECRET_OBJECT]);
+        $this->programSource($client, static function (string $requestedUrl): MockResponse {
+            parse_str((string) parse_url($requestedUrl, PHP_URL_QUERY), $receivedQueryParameters);
+
+            return new MockResponse(json_encode(
+                ['devices' => [(string) $receivedQueryParameters['apikey'] => ['lat' => 48.1, 'lng' => 2.1]]],
+                JSON_THROW_ON_ERROR,
+            ));
+        });
+        $crawler = $client->request('GET', $this->editObjectUrl('fleet', 'Truck'));
+
+        $fragmentCrawler = $this->postSourceTest($client, $crawler, self::SAVE_BUTTON_LABEL, ['latitudeJsonPath' => 'devices.lat', 'longitudeJsonPath' => 'devices.lng']);
+
+        self::assertResponseStatusCodeSame(200);
+        $this->assertCount(1, $this->requestedUrls);
+        $this->assertStringContainsString('apikey=' . self::STORED_SECRET, $this->requestedUrls[0]);
+        $this->assertStringContainsString('Clés présentes à ce niveau : [masqué].', $fragmentCrawler->filter('[role="alert"]')->text());
+        $this->assertStringNotContainsString(self::STORED_SECRET, (string) $client->getResponse()->getContent());
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function sourceStatusCodeProvider(): iterable
+    {
+        yield 'source answers 200' => [200];
+        yield 'source answers 401' => [401];
+    }
+
+    #[DataProvider('sourceStatusCodeProvider')]
+    public function testUserNameAndPasswordWrittenInTheUrlNeverReachTheResult(int $sourceStatusCode): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+        $this->programSource($client, static fn (): MockResponse => new MockResponse('{"lat": 48.8575, "lng": 2.3514}', ['http_code' => $sourceStatusCode]));
+        $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
+
+        $fragmentCrawler = $this->postSourceTest($client, $crawler, self::CREATE_BUTTON_LABEL, [
+            ...$this->validHttpSourceFields(),
+            'url' => 'https://tracker:' . self::URL_PASSWORD . '@api.example.com/truck',
+        ]);
+
+        self::assertResponseStatusCodeSame(200);
+        $this->assertSame([self::SOURCE_URL . '?device_id=abc'], $this->requestedUrls);
+        $this->assertStringContainsString('URL appelée : https://[redacted]@api.example.com/truck?device_id=abc', $fragmentCrawler->text());
+        $this->assertStringNotContainsString(self::URL_PASSWORD, (string) $client->getResponse()->getContent());
+    }
+
     public function testUrlWithAnotherSchemeIsRefusedAndTheSourceIsNeverCalled(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
@@ -295,7 +366,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
     }
 
     /**
-     * @param callable(): MockResponse $buildResponse
+     * @param callable(string): MockResponse $buildResponse receives the requested URL
      */
     private function programSource(KernelBrowser $client, callable $buildResponse): void
     {
@@ -305,7 +376,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
         $programmableHttpClient->respondWith(function (string $method, string $url) use ($buildResponse): MockResponse {
             $this->requestedUrls[] = $url;
 
-            return $buildResponse();
+            return $buildResponse($url);
         });
     }
 

@@ -31,6 +31,7 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
     private const SECOND_SOURCE_LATITUDE = 45.7;
     private const LATITUDE_TOLERANCE = 0.0001;
     private const SECRET_API_KEY = 'secret-api-key-4f9c2b';
+    private const SOURCE_PASSWORD = 'S3cretPass';
 
     private CacheItemPoolInterface $geolocatedObjectsPool;
     private MutableMapConfigurationSource $mutableSource;
@@ -209,6 +210,37 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
         yield 'double quote before the key in the configured url' => [self::FIRST_SOURCE_URL . '?label="van"&api_key=' . self::SECRET_API_KEY, []];
         yield 'single quote before the key in the configured url' => [self::FIRST_SOURCE_URL . "?label=O'Brien&api_key=" . self::SECRET_API_KEY, []];
         yield 'single quote in the configured url, key in the query parameters' => [self::FIRST_SOURCE_URL . "?label=O'Brien", ['api_key' => self::SECRET_API_KEY]];
+    }
+
+    public function testFailedFetchLogsTheUrlWithoutItsUserNameAndPassword(): void
+    {
+        $answerServerError = static fn(string $requestedUrl): MockResponse => new MockResponse('{}', ['http_code' => 500]);
+
+        $this->openPageOn(
+            [$this->buildObjectConfiguration(self::FIRST_OBJECT_NAME, 'https://tracker:' . self::SOURCE_PASSWORD . '@a.test/position')],
+            sourceResponder: $answerServerError,
+        );
+
+        $this->assertSame([self::FIRST_SOURCE_URL], $this->requestedUrls);
+        $logs = $this->logger->cleanLogs();
+        $criticalLogs = $this->findCriticalLogs($logs);
+        $this->assertCount(1, $criticalLogs);
+        $this->assertSame('https://[redacted]@a.test/position', $criticalLogs[0][2]['url']);
+        $this->assertStringNotContainsString(self::SOURCE_PASSWORD, json_encode($logs, JSON_THROW_ON_ERROR));
+    }
+
+    public function testUrlRefusedByTheHttpClientLogsItsReasonWithoutTheUserNameAndPassword(): void
+    {
+        $urlWithAPortOutOfRange = 'https://tracker:' . self::SOURCE_PASSWORD . '@a.test:99999/position';
+
+        $this->openPageOn([$this->buildObjectConfiguration(self::FIRST_OBJECT_NAME, $urlWithAPortOutOfRange)]);
+
+        $this->assertSame([], $this->requestedUrls);
+        $logs = $this->logger->cleanLogs();
+        $criticalLogs = $this->findCriticalLogs($logs);
+        $this->assertCount(1, $criticalLogs);
+        $this->assertSame('Malformed URL "https://[redacted]@a.test:99999/position".', $criticalLogs[0][2]['reason']);
+        $this->assertStringNotContainsString(self::SOURCE_PASSWORD, json_encode($logs, JSON_THROW_ON_ERROR));
     }
 
     /**

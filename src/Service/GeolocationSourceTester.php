@@ -62,13 +62,11 @@ final readonly class GeolocationSourceTester
             sandbox: false,
         );
 
-        $requestedUrlDescription = GeolocationSourceUrlRedactor::describeRequestedUrl($url, $queryParameters);
-
         $result = $this->fetchAndClassify(
             $geolocatableObject,
             $recordingHttpClient,
-            $requestedUrlDescription,
-            $latitudeJsonPath,
+            GeolocationSourceUrlRedactor::describeRequestedUrl($url, $queryParameters),
+            GeolocationSourceUrlRedactor::listSecretQueryParameterValues($url, $queryParameters),
         );
 
         $this->logResult($mapName, $objectName, $result);
@@ -76,11 +74,14 @@ final readonly class GeolocationSourceTester
         return $result;
     }
 
+    /**
+     * @param list<string> $secretValuesToMask
+     */
     private function fetchAndClassify(
         GeolocatableObject $geolocatableObject,
         LastResponseRecordingHttpClient $recordingHttpClient,
         string $requestedUrlDescription,
-        string $latitudeJsonPath,
+        array $secretValuesToMask,
     ): GeolocationSourceTestResult {
         try {
             $coordinates = $geolocatableObject->fetchGeolocationData();
@@ -88,6 +89,7 @@ final readonly class GeolocationSourceTester
             return GeolocationSourceTestResult::failed(
                 GeolocationSourceTestFailure::HttpStatus,
                 $requestedUrlDescription,
+                $secretValuesToMask,
                 httpStatusCode: $exception->getResponse()->getStatusCode(),
                 durationInMilliseconds: $this->readDurationInMilliseconds($exception->getResponse()),
             );
@@ -95,27 +97,30 @@ final readonly class GeolocationSourceTester
             $lastResponse = $recordingHttpClient->getLastResponse();
 
             return GeolocationSourceTestResult::failed(
-                GeolocationSourceTestFailure::NotJson,
+                $this->classifyUnreadableBody($lastResponse),
                 $requestedUrlDescription,
+                $secretValuesToMask,
                 httpStatusCode: $lastResponse?->getStatusCode(),
                 durationInMilliseconds: $this->readDurationInMilliseconds($lastResponse),
                 receivedContentType: $lastResponse?->getHeaders(false)['content-type'][0] ?? null,
             );
         } catch (TransportExceptionInterface $exception) {
-            $failure = 1 === preg_match('/SSL|certificate/i', $exception->getMessage())
+            $requestedUrls = [$geolocatableObject->url, $recordingHttpClient->getLastResponse()?->getInfo('url')];
+            $failure = $this->isTlsFailure($exception->getMessage(), $requestedUrls)
                 ? GeolocationSourceTestFailure::TlsCertificate
                 : GeolocationSourceTestFailure::Unreachable;
 
-            return GeolocationSourceTestResult::failed($failure, $requestedUrlDescription);
+            return GeolocationSourceTestResult::failed($failure, $requestedUrlDescription, $secretValuesToMask);
         } catch (InvalidCoordinatePathException $exception) {
             $lastResponse = $recordingHttpClient->getLastResponse();
 
             return GeolocationSourceTestResult::failed(
                 GeolocationSourceTestFailure::CoordinatePathNotFound,
                 $requestedUrlDescription,
+                $secretValuesToMask,
                 httpStatusCode: $lastResponse?->getStatusCode(),
                 durationInMilliseconds: $this->readDurationInMilliseconds($lastResponse),
-                failedCoordinateLabel: $exception->jsonPath === $latitudeJsonPath ? 'latitude' : 'longitude',
+                failedCoordinateLabel: $exception->jsonPath === $geolocatableObject->latitudeJsonPath ? 'latitude' : 'longitude',
                 failedJsonPath: $exception->jsonPath,
                 missingSegment: $exception->missingSegment,
                 availableKeys: $exception->availableKeys,
@@ -127,6 +132,7 @@ final readonly class GeolocationSourceTester
             return GeolocationSourceTestResult::failed(
                 GeolocationSourceTestFailure::NonNumericValue,
                 $requestedUrlDescription,
+                $secretValuesToMask,
                 httpStatusCode: $lastResponse?->getStatusCode(),
                 durationInMilliseconds: $this->readDurationInMilliseconds($lastResponse),
                 failedCoordinateLabel: $latitudeIsNumeric ? 'longitude' : 'latitude',
@@ -147,6 +153,38 @@ final readonly class GeolocationSourceTester
             $coordinates->latitude,
             $coordinates->longitude,
         );
+    }
+
+    private function classifyUnreadableBody(?ResponseInterface $response): GeolocationSourceTestFailure
+    {
+        $responseBody = $response?->getContent(false) ?? '';
+
+        if ('' === $responseBody) {
+            return GeolocationSourceTestFailure::EmptyBody;
+        }
+
+        return json_validate($responseBody)
+            ? GeolocationSourceTestFailure::JsonNeitherObjectNorList
+            : GeolocationSourceTestFailure::NotJson;
+    }
+
+    /**
+     * @param list<mixed> $requestedUrls
+     */
+    private function isTlsFailure(string $transportMessage, array $requestedUrls): bool
+    {
+        // HttpClient quotes the requested URL in its message, and curl names the host in its own error:
+        // an address containing "ssl" or "certificate" must not decide the diagnosis.
+        $transportError = preg_replace('/"[^"]*"/', '', $transportMessage) ?? '';
+
+        foreach ($requestedUrls as $requestedUrl) {
+            $requestedHost = is_string($requestedUrl) ? parse_url($requestedUrl, PHP_URL_HOST) : null;
+            if (is_string($requestedHost) && '' !== $requestedHost) {
+                $transportError = str_ireplace($requestedHost, '', $transportError);
+            }
+        }
+
+        return 1 === preg_match('/SSL|certificate/i', $transportError);
     }
 
     private function readDurationInMilliseconds(?ResponseInterface $response): ?int

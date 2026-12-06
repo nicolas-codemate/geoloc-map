@@ -17,6 +17,9 @@ class GeolocationSourceTesterTest extends TestCase
 {
     private const string SOURCE_URL = 'https://tracker.example.test/position';
     private const string SECRET_VALUE = 'SECRET-VALUE-4f9a';
+    private const string URL_PASSWORD = 'S3cretPass';
+    private const string URL_WITH_USER_NAME_AND_PASSWORD = 'https://tracker:S3cretPass@tracker.example.test/position';
+    private const array JSON_CONTENT_TYPE_HEADERS = ['content-type' => 'application/json'];
 
     private BufferingLogger $logger;
 
@@ -97,6 +100,83 @@ class GeolocationSourceTesterTest extends TestCase
         $this->assertStringContainsString('frankenphp/trusted-ca-certificates/README.md', $result->describeInFrench());
     }
 
+    public function testTlsCertificateFailureQuotingTheRequestedUrlIsRecognized(): void
+    {
+        $result = $this->testSourceAnswering(new MockResponse('', [
+            'error' => 'SSL certificate problem: unable to get local issuer certificate for "https://tracker.example.test/position?device=abc".',
+        ]));
+
+        $this->assertSame(GeolocationSourceTestFailure::TlsCertificate, $result->failure);
+    }
+
+    public function testTlsCertificateFailureOnAHostContainingSslIsRecognized(): void
+    {
+        $httpClient = new MockHttpClient(new MockResponse('', [
+            'error' => 'SSL: no alternative certificate subject name matches target host name \'ssl-tracker.example.test\' for "https://ssl-tracker.example.test/position".',
+        ]));
+
+        $result = $this->createTester($httpClient)->testSource('my_car', 'Car', 'https://ssl-tracker.example.test/position', [], 'latitude', 'longitude');
+
+        $this->assertSame(GeolocationSourceTestFailure::TlsCertificate, $result->failure);
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, string>, string}>
+     */
+    public static function networkFailureOnAnAddressContainingSslOrCertificateProvider(): iterable
+    {
+        yield 'unresolvable host containing ssl' => [
+            'http://ssl-tracker.invalid/position',
+            [],
+            'Could not resolve host: ssl-tracker.invalid for "http://ssl-tracker.invalid/position".',
+        ];
+        yield 'refused connection, path containing certificates' => [
+            'http://127.0.0.1:18001/certificates/42',
+            [],
+            'Failed to connect to 127.0.0.1 port 18001 after 0 ms: Could not connect to server for "http://127.0.0.1:18001/certificates/42".',
+        ];
+        yield 'refused connection, query parameter value certificate' => [
+            'http://127.0.0.1:18001/position',
+            ['layer' => 'certificate'],
+            'Failed to connect to 127.0.0.1 port 18001 after 0 ms: Could not connect to server for "http://127.0.0.1:18001/position?layer=certificate".',
+        ];
+        yield 'refused connection, query parameter name ssl' => [
+            'http://127.0.0.1:18001/position',
+            ['ssl' => '0'],
+            'Failed to connect to 127.0.0.1 port 18001 after 0 ms: Could not connect to server for "http://127.0.0.1:18001/position?ssl=0".',
+        ];
+        yield 'no answer in time from a host containing certificate' => [
+            'https://certificate-registry.example.test/position',
+            [],
+            'Idle timeout reached for "https://certificate-registry.example.test/position".',
+        ];
+    }
+
+    /**
+     * @param array<string, string> $queryParameters
+     */
+    #[DataProvider('networkFailureOnAnAddressContainingSslOrCertificateProvider')]
+    public function testNetworkFailureOnAnAddressContainingSslOrCertificateIsReportedAsUnreachable(
+        string $url,
+        array $queryParameters,
+        string $transportMessage,
+    ): void {
+        $httpClient = new MockHttpClient(new MockResponse('', ['error' => $transportMessage]));
+
+        $result = $this->createTester($httpClient)->testSource('my_car', 'Car', $url, $queryParameters, 'latitude', 'longitude');
+
+        $this->assertSame(GeolocationSourceTestFailure::Unreachable, $result->failure, $result->describeInFrench());
+    }
+
+    public function testUrlRefusedByTheHttpClientIsReportedAsUnreachableWhateverItsPath(): void
+    {
+        $httpClient = new MockHttpClient(new MockResponse('{"latitude": 1, "longitude": 2}'));
+
+        $result = $this->createTester($httpClient)->testSource('my_car', 'Car', 'http://tracker.example.test:99999/certificates', [], 'latitude', 'longitude');
+
+        $this->assertSame(GeolocationSourceTestFailure::Unreachable, $result->failure, $result->describeInFrench());
+    }
+
     public function testUnauthorizedStatusAddsTheApiKeyHint(): void
     {
         $result = $this->testSourceAnswering(new MockResponse('{}', ['http_code' => 401]));
@@ -137,6 +217,70 @@ class GeolocationSourceTesterTest extends TestCase
 
         $this->assertSame(GeolocationSourceTestFailure::NotJson, $result->failure);
         $this->assertSame('La réponse n\'est pas du JSON (type de contenu reçu : aucun).', $result->describeInFrench());
+    }
+
+    public function testTruncatedJsonIsNotJson(): void
+    {
+        $result = $this->testSourceAnswering(
+            new MockResponse('{"latitude": 48.8575, "longi', ['response_headers' => self::JSON_CONTENT_TYPE_HEADERS]),
+        );
+
+        $this->assertSame(GeolocationSourceTestFailure::NotJson, $result->failure);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function validJsonThatIsNeitherAnObjectNorAListProvider(): iterable
+    {
+        yield 'null' => ['null'];
+        yield 'string' => ['"offline"'];
+        yield 'number' => ['42'];
+        yield 'boolean' => ['false'];
+    }
+
+    #[DataProvider('validJsonThatIsNeitherAnObjectNorAListProvider')]
+    public function testValidJsonThatIsNeitherAnObjectNorAListIsNotAnnouncedAsNotJson(string $responseBody): void
+    {
+        $result = $this->testSourceAnswering(
+            new MockResponse($responseBody, ['response_headers' => self::JSON_CONTENT_TYPE_HEADERS]),
+        );
+
+        $this->assertSame(GeolocationSourceTestFailure::JsonNeitherObjectNorList, $result->failure);
+        $this->assertSame(
+            'La réponse est du JSON, mais ni un objet ni une liste : aucune position ne peut y être lue.',
+            $result->describeInFrench(),
+        );
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function successfulStatusOfAnEmptyBodyProvider(): iterable
+    {
+        yield 'status 200' => [200];
+        yield 'status 204' => [204];
+    }
+
+    #[DataProvider('successfulStatusOfAnEmptyBodyProvider')]
+    public function testEmptyBodyIsAnnouncedAsEmptyWithItsStatus(int $httpStatusCode): void
+    {
+        $result = $this->testSourceAnswering(
+            new MockResponse('', ['http_code' => $httpStatusCode, 'response_headers' => self::JSON_CONTENT_TYPE_HEADERS]),
+        );
+
+        $this->assertSame(GeolocationSourceTestFailure::EmptyBody, $result->failure);
+        $this->assertSame(
+            sprintf('La réponse de la source est vide (statut HTTP %d).', $httpStatusCode),
+            $result->describeInFrench(),
+        );
+    }
+
+    public function testEmptyJsonObjectIsReportedAsAMissingPath(): void
+    {
+        $result = $this->testSourceAnswering(new MockResponse('{}', ['response_headers' => self::JSON_CONTENT_TYPE_HEADERS]));
+
+        $this->assertSame(GeolocationSourceTestFailure::CoordinatePathNotFound, $result->failure);
     }
 
     public function testWrongLatitudePathListsTheKeysAtThatLevel(): void
@@ -271,6 +415,152 @@ class GeolocationSourceTesterTest extends TestCase
         $this->assertStringNotContainsString(self::SECRET_VALUE, json_encode($loggedEntries, JSON_THROW_ON_ERROR));
     }
 
+    /**
+     * @return iterable<string, array{MockResponse, string, string}>
+     */
+    public static function responseEchoingTheSecretProvider(): iterable
+    {
+        yield 'as the value read' => [
+            self::createJsonResponse(['args' => ['apikey' => self::SECRET_VALUE], 'longitude' => 2]),
+            'args.apikey',
+            'La latitude reçue n\'est pas un nombre : "[masqué]".',
+        ];
+        yield 'inside the value read' => [
+            self::createJsonResponse(['args' => ['apikey' => self::SECRET_VALUE], 'longitude' => 2]),
+            'args',
+            'La latitude reçue n\'est pas un nombre : {"apikey":"[masqué]"}.',
+        ];
+        yield 'as a key' => [
+            self::createJsonResponse(['devices' => [self::SECRET_VALUE => ['lat' => 48.1]], 'longitude' => 2]),
+            'devices.lat',
+            'Le segment « lat » du chemin de la latitude « devices.lat » est introuvable. Clés présentes à ce niveau : [masqué].',
+        ];
+        yield 'in the content type' => [
+            new MockResponse('nope', ['response_headers' => ['content-type' => 'text/plain; request-key=' . self::SECRET_VALUE]]),
+            'latitude',
+            'La réponse n\'est pas du JSON (type de contenu reçu : text/plain; request-key=[masqué]).',
+        ];
+    }
+
+    #[DataProvider('responseEchoingTheSecretProvider')]
+    public function testSecretEchoedByTheSourceIsMaskedInTheResultAndAbsentFromTheLogs(
+        MockResponse $response,
+        string $latitudeJsonPath,
+        string $expectedDescription,
+    ): void {
+        $result = $this->createTester(new MockHttpClient($response))->testSource(
+            'my_car',
+            'Car',
+            self::SOURCE_URL,
+            ['device' => 'abc', 'apikey' => self::SECRET_VALUE],
+            $latitudeJsonPath,
+            'longitude',
+        );
+
+        $this->assertSame($expectedDescription, $result->describeInFrench());
+        $this->assertStringNotContainsString(self::SECRET_VALUE, serialize($result));
+        $this->assertStringNotContainsString(self::SECRET_VALUE, json_encode($this->logger->cleanLogs(), JSON_THROW_ON_ERROR));
+    }
+
+    public function testSecretWrittenInTheUrlAndEchoedByTheSourceIsMasked(): void
+    {
+        $httpClient = new MockHttpClient(self::createJsonResponse(['latitude' => self::SECRET_VALUE, 'longitude' => 2]));
+
+        $result = $this->createTester($httpClient)->testSource(
+            'my_car',
+            'Car',
+            self::SOURCE_URL . '?format=json&access_token=' . self::SECRET_VALUE,
+            [],
+            'latitude',
+            'longitude',
+        );
+
+        $this->assertSame('La latitude reçue n\'est pas un nombre : "[masqué]".', $result->describeInFrench());
+        $this->assertStringNotContainsString(self::SECRET_VALUE, serialize($result));
+    }
+
+    public function testEchoedSecretLongerThanTheDisplayedLengthIsMaskedBeforeBeingCut(): void
+    {
+        $longSecretValue = 'LONG-SECRET-' . str_repeat('x9', 100);
+        $httpClient = new MockHttpClient(static fn (): MockResponse => self::createJsonResponse([
+            'latitude' => $longSecretValue,
+            'devices' => [$longSecretValue => ['lat' => 48.1]],
+            'longitude' => 2,
+        ]));
+        $tester = $this->createTester($httpClient);
+
+        $valueResult = $tester->testSource('my_car', 'Car', self::SOURCE_URL, ['apikey' => $longSecretValue], 'latitude', 'longitude');
+        $keyResult = $tester->testSource('my_car', 'Car', self::SOURCE_URL, ['apikey' => $longSecretValue], 'devices.lat', 'longitude');
+
+        $this->assertSame('La latitude reçue n\'est pas un nombre : "[masqué]".', $valueResult->describeInFrench());
+        $this->assertSame(['[masqué]'], $keyResult->availableKeys);
+        $this->assertStringNotContainsString('LONG-SECRET', serialize($valueResult) . serialize($keyResult));
+    }
+
+    public function testEchoedSecretIsMaskedAsItReadsInsideTheJsonTextOfTheValue(): void
+    {
+        $secretValueWithAQuoteAndABackslash = 'pa"ss\\word-4f9a';
+        $httpClient = new MockHttpClient(self::createJsonResponse([
+            'latitude' => ['echo' => $secretValueWithAQuoteAndABackslash],
+            'longitude' => 2,
+        ]));
+
+        $result = $this->createTester($httpClient)->testSource(
+            'my_car',
+            'Car',
+            self::SOURCE_URL,
+            ['password' => $secretValueWithAQuoteAndABackslash],
+            'latitude',
+            'longitude',
+        );
+
+        $this->assertSame('La latitude reçue n\'est pas un nombre : {"echo":"[masqué]"}.', $result->describeInFrench());
+    }
+
+    /**
+     * @return iterable<string, array{MockResponse}>
+     */
+    public static function responseToASourceWithUserNameAndPasswordInItsUrlProvider(): iterable
+    {
+        yield 'success' => [new MockResponse('{"latitude": 1, "longitude": 2}')];
+        yield 'unauthorized' => [new MockResponse('{}', ['http_code' => 401])];
+        yield 'unreachable' => [new MockResponse('', ['error' => 'Could not resolve host: tracker.example.test'])];
+        yield 'wrong path' => [new MockResponse('{"other": 1}')];
+    }
+
+    #[DataProvider('responseToASourceWithUserNameAndPasswordInItsUrlProvider')]
+    public function testUserNameAndPasswordWrittenInTheUrlAreSentButNeverReachTheResultNorTheLogs(MockResponse $response): void
+    {
+        $urlReceivedByTheHttpClient = null;
+        $authorizationHeaderReceivedByTheHttpClient = null;
+        $httpClient = new MockHttpClient(
+            static function (string $method, string $url, array $options) use ($response, &$urlReceivedByTheHttpClient, &$authorizationHeaderReceivedByTheHttpClient): MockResponse {
+                $urlReceivedByTheHttpClient = $url;
+                $authorizationHeaderReceivedByTheHttpClient = $options['normalized_headers']['authorization'][0] ?? null;
+
+                return $response;
+            },
+        );
+
+        $result = $this->createTester($httpClient)->testSource(
+            'my_car',
+            'Car',
+            self::URL_WITH_USER_NAME_AND_PASSWORD,
+            ['device' => 'abc'],
+            'latitude',
+            'longitude',
+        );
+
+        $this->assertSame(self::SOURCE_URL . '?device=abc', $urlReceivedByTheHttpClient);
+        $this->assertSame('Authorization: Basic ' . base64_encode('tracker:' . self::URL_PASSWORD), $authorizationHeaderReceivedByTheHttpClient);
+        $this->assertSame('https://[redacted]@tracker.example.test/position?device=abc', $result->requestedUrlDescription);
+        $this->assertStringNotContainsString(self::URL_PASSWORD, serialize($result));
+
+        $loggedEntries = $this->logger->cleanLogs();
+        $this->assertCount(1, $loggedEntries);
+        $this->assertStringNotContainsString(self::URL_PASSWORD, json_encode($loggedEntries, JSON_THROW_ON_ERROR));
+    }
+
     public function testEachTestIsLoggedOnceWithItsOutcome(): void
     {
         $this->testSourceAnswering(new MockResponse('{"latitude": 1, "longitude": 2}', ['http_code' => 200]));
@@ -304,6 +594,14 @@ class GeolocationSourceTesterTest extends TestCase
             'Geolocation source test of object "(nouvel objet)" on map "my_car": success',
             $this->logger->cleanLogs()[0][1],
         );
+    }
+
+    /**
+     * @param array<mixed> $responseBody
+     */
+    private static function createJsonResponse(array $responseBody): MockResponse
+    {
+        return new MockResponse(json_encode($responseBody, JSON_THROW_ON_ERROR));
     }
 
     private function testSourceAnswering(
