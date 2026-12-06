@@ -17,7 +17,7 @@ use Twig\Error\RuntimeError;
 
 class MapController extends AbstractController
 {
-    #[Route('/{mapName}', name: 'map')]
+    #[Route('/{mapName}', name: 'map', stateless: true)]
     public function __invoke(
         MapConfigBuilder $configBuilder,
         string $mapName,
