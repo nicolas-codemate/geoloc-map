@@ -6,18 +6,19 @@ namespace App\Tests\Support;
 
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigurationSourceInterface;
+use App\Service\RawMapConfigurationReaderInterface;
 
-final class MutableMapConfigurationSource implements MapConfigurationSourceInterface
+final class MutableMapConfigurationSource implements MapConfigurationSourceInterface, RawMapConfigurationReaderInterface
 {
-    private ?MapConfigurationSourceInterface $replacementSource = null;
+    private ?JsonMapConfigurationSource $replacementSource = null;
 
     public function __construct(
-        private readonly MapConfigurationSourceInterface $decoratedSource,
+        private readonly JsonMapConfigurationSource $decoratedSource,
     ) {
     }
 
     /**
-     * @param list<array<string, mixed>> $mapConfigurations
+     * @param array<int|string, mixed> $mapConfigurations
      */
     public function replaceMapConfigurations(array $mapConfigurations): void
     {
@@ -34,7 +35,12 @@ final class MutableMapConfigurationSource implements MapConfigurationSourceInter
         return $this->currentSource()->findAll();
     }
 
-    private function currentSource(): MapConfigurationSourceInterface
+    public function readDecodedConfiguration(): array
+    {
+        return $this->currentSource()->readDecodedConfiguration();
+    }
+
+    private function currentSource(): JsonMapConfigurationSource
     {
         return $this->replacementSource ?? $this->decoratedSource;
     }

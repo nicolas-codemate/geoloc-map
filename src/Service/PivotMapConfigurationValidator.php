@@ -70,11 +70,11 @@ final readonly class PivotMapConfigurationValidator
     public function validate(mixed $decodedMapConfigurations): PivotValidationResult
     {
         if (!is_array($decodedMapConfigurations) || !array_is_list($decodedMapConfigurations)) {
-            return new PivotValidationResult([], [self::formatMessage(self::ROOT_PATH, 'La racine du fichier doit être un tableau de cartes.')], []);
+            return new PivotValidationResult([], [self::formatFileMessage('La racine du fichier doit être un tableau de cartes.')], []);
         }
 
         if ([] === $decodedMapConfigurations) {
-            return new PivotValidationResult([], [self::formatMessage(self::ROOT_PATH, 'Le fichier ne contient aucune carte.')], []);
+            return new PivotValidationResult([], [self::formatFileMessage('Le fichier ne contient aucune carte.')], []);
         }
 
         $normalizedMapConfigurations = [];
@@ -613,6 +613,11 @@ final readonly class PivotMapConfigurationValidator
         }
 
         return false;
+    }
+
+    public static function formatFileMessage(string $message): string
+    {
+        return self::formatMessage(self::ROOT_PATH, $message);
     }
 
     private static function formatMessage(string $path, string $message): string

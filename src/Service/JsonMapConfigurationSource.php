@@ -6,10 +6,10 @@ namespace App\Service;
 
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
-final readonly class JsonMapConfigurationSource implements MapConfigurationSourceInterface
+final readonly class JsonMapConfigurationSource implements MapConfigurationSourceInterface, RawMapConfigurationReaderInterface
 {
     /**
-     * @param array<int, mixed> $mapConfigurations
+     * @param array<int|string, mixed> $mapConfigurations
      */
     public function __construct(
         #[Autowire(param: 'geoloc_objects')]
@@ -30,5 +30,10 @@ final readonly class JsonMapConfigurationSource implements MapConfigurationSourc
     public function findAll(): array
     {
         return array_values(array_filter($this->mapConfigurations, is_array(...)));
+    }
+
+    public function readDecodedConfiguration(): array
+    {
+        return $this->mapConfigurations;
     }
 }

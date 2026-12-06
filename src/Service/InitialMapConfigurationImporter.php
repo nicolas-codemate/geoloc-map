@@ -5,11 +5,10 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Enum\InitialImportOutcome;
+use App\Exception\StaleConfigurationImportException;
 use App\Repository\MapDefinitionRepository;
 use Closure;
-use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
-use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\DependencyInjection\Exception\EnvNotFoundException;
 use Symfony\Component\DependencyInjection\Exception\RuntimeException;
@@ -20,14 +19,11 @@ use Symfony\Component\DependencyInjection\Exception\RuntimeException;
 final readonly class InitialMapConfigurationImporter
 {
     /**
-     * @param Closure(): MapConfigurationSourceInterface $jsonMapConfigurationSourceProvider
+     * @param Closure(): RawMapConfigurationReaderInterface $jsonMapConfigurationSourceProvider
      */
     public function __construct(
         private MapDefinitionRepository $mapDefinitionRepository,
-        private MapDefinitionConverter $mapDefinitionConverter,
-        private PivotMapConfigurationValidator $pivotMapConfigurationValidator,
-        private EntityManagerInterface $entityManager,
-        private ClockInterface $clock,
+        private MapConfigurationImporter $mapConfigurationImporter,
         private LoggerInterface $logger,
         #[AutowireServiceClosure(JsonMapConfigurationSource::class)]
         private Closure $jsonMapConfigurationSourceProvider,
@@ -36,6 +32,9 @@ final readonly class InitialMapConfigurationImporter
 
     public function importWhenDatabaseIsEmpty(): InitialImportOutcome
     {
+        // Taken before the emptiness check, so maps stored from then on make the replacement fail instead of being deleted.
+        $emptyBaseFingerprint = $this->mapDefinitionRepository->computeConfigurationFingerprint();
+
         if ($this->mapDefinitionRepository->hasAnyMapDefinition()) {
             $this->logger->info('Initial import skipped: the database already holds maps, GEOLOC_OBJECTS is ignored');
 
@@ -43,27 +42,27 @@ final readonly class InitialMapConfigurationImporter
         }
 
         try {
-            $pivotMapConfigurations = ($this->jsonMapConfigurationSourceProvider)()->findAll();
+            $decodedConfiguration = ($this->jsonMapConfigurationSourceProvider)()->readDecodedConfiguration();
         } catch (EnvNotFoundException|RuntimeException $exception) {
             $this->logger->error(sprintf('Initial import aborted: GEOLOC_OBJECTS cannot be read: %s', $exception->getMessage()));
 
             return InitialImportOutcome::UnreadableConfiguration;
         }
 
-        if ([] === $pivotMapConfigurations) {
+        if ([] === $decodedConfiguration) {
             $this->logger->info('Initial import skipped: GEOLOC_OBJECTS holds no map to import');
 
             return InitialImportOutcome::NothingToImport;
         }
 
-        $validationResult = $this->pivotMapConfigurationValidator->validate($pivotMapConfigurations);
+        $importAnalysis = $this->mapConfigurationImporter->analyseDecodedConfiguration($decodedConfiguration);
 
-        foreach ($validationResult->warnings as $warning) {
+        foreach ($importAnalysis->warnings as $warning) {
             $this->logger->warning(sprintf('Initial import: %s', $warning));
         }
 
-        if ([] !== $validationResult->errors) {
-            foreach ($validationResult->errors as $error) {
+        if ($importAnalysis->hasErrors()) {
+            foreach ($importAnalysis->errors as $error) {
                 $this->logger->error(sprintf('Initial import: %s', $error));
             }
             $this->logger->error('Initial import aborted: no map was imported');
@@ -71,15 +70,18 @@ final readonly class InitialMapConfigurationImporter
             return InitialImportOutcome::InvalidConfiguration;
         }
 
-        $acceptedMapConfigurations = $validationResult->acceptedMapConfigurations;
-        $importedAt = $this->clock->now();
-        $this->entityManager->wrapInTransaction(function () use ($acceptedMapConfigurations, $importedAt): void {
-            foreach ($acceptedMapConfigurations as $acceptedMapConfiguration) {
-                $this->entityManager->persist($this->mapDefinitionConverter->toMapDefinition($acceptedMapConfiguration, $importedAt));
-            }
-        });
+        try {
+            $this->mapConfigurationImporter->replaceConfiguration($importAnalysis, $emptyBaseFingerprint);
+        } catch (StaleConfigurationImportException) {
+            $this->logger->info('Initial import skipped: maps were stored during the import, GEOLOC_OBJECTS is ignored');
 
-        $this->logger->info(sprintf('Initial import done: %d maps imported from GEOLOC_OBJECTS', count($acceptedMapConfigurations)));
+            return InitialImportOutcome::DatabaseAlreadyHoldsMaps;
+        }
+
+        $this->logger->info(sprintf(
+            'Initial import done: %d maps imported from GEOLOC_OBJECTS',
+            count($importAnalysis->normalizedMapConfigurations),
+        ));
 
         return InitialImportOutcome::Imported;
     }

@@ -18,6 +18,8 @@ use SortDirection;
  */
 class MapDefinitionRepository extends ServiceEntityRepository
 {
+    private const array CONFIGURATION_ENTITY_CLASSES = [MapDefinition::class, TimeRuleDefinition::class, GeolocatedObjectDefinition::class];
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, MapDefinition::class);
@@ -271,6 +273,34 @@ class MapDefinitionRepository extends ServiceEntityRepository
             ->setParameter('mapDefinitionId', $mapDefinitionId)
             ->getQuery()
             ->execute();
+    }
+
+    /**
+     * Deletes without loading any map, so the encrypted columns of the objects are never read; the database cascades to the rules and objects.
+     */
+    public function deleteAllMapDefinitions(): void
+    {
+        $this->getEntityManager()->createQueryBuilder()
+            ->delete(MapDefinition::class, 'mapDefinition')
+            ->getQuery()
+            ->execute();
+    }
+
+    /**
+     * Reads the encrypted column as stored and never decrypts it, so a base whose objects cannot be decrypted still has a fingerprint.
+     */
+    public function computeConfigurationFingerprint(): string
+    {
+        $entityManager = $this->getEntityManager();
+        $connection = $entityManager->getConnection();
+        $rowsByTableName = [];
+
+        foreach (self::CONFIGURATION_ENTITY_CLASSES as $entityClass) {
+            $tableName = $entityManager->getClassMetadata($entityClass)->getTableName();
+            $rowsByTableName[$tableName] = $connection->fetchAllAssociative(sprintf('SELECT * FROM %s ORDER BY id', $tableName));
+        }
+
+        return hash('sha256', serialize($rowsByTableName));
     }
 
     private function createMapSummaryQueryBuilder(): QueryBuilder

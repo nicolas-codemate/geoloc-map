@@ -8,12 +8,15 @@ use App\Enum\InitialImportOutcome;
 use App\Repository\MapDefinitionRepository;
 use App\Service\DatabaseMapConfigurationSource;
 use App\Service\InitialMapConfigurationImporter;
+use App\Service\GeolocatedObjectDefinitionLoader;
 use App\Service\JsonMapConfigurationSource;
-use App\Service\MapConfigurationSourceInterface;
+use App\Service\MapConfigurationImporter;
 use App\Service\MapDefinitionConverter;
 use App\Service\PivotMapConfigurationValidator;
+use App\Service\RawMapConfigurationReaderInterface;
 use App\Tests\Support\MutableMapConfigurationSource;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use Closure;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\LogLevel;
@@ -165,6 +168,62 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
         );
     }
 
+    public function testNonObjectEntryRefusesTheWholeImportWithItsIndex(): void
+    {
+        $this->bootKernelWithEmptyDatabase();
+        $this->replaceGeolocObjectsInput([null, ['mapName' => 'valid_map']]);
+
+        $importOutcome = $this->createImporter()->importWhenDatabaseIsEmpty();
+
+        $this->assertSame(InitialImportOutcome::InvalidConfiguration, $importOutcome);
+        $this->assertSame([], $this->findAllStoredMaps());
+        $this->assertSame([
+            'Initial import: cartes[0] : la carte doit être un objet JSON.',
+            'Initial import aborted: no map was imported',
+        ], $this->cleanLogMessages(LogLevel::ERROR));
+    }
+
+    public function testRootObjectRefusesTheImportAndTheCommandSucceeds(): void
+    {
+        $this->replaceGeolocObjectsEnvironmentValue('{"mapName": "single_map_without_list"}');
+        $this->bootKernelWithEmptyDatabase();
+
+        $importOutcome = $this->createImporter()->importWhenDatabaseIsEmpty();
+
+        $this->assertSame(InitialImportOutcome::InvalidConfiguration, $importOutcome);
+        $this->assertSame([
+            'Initial import: fichier : La racine du fichier doit être un tableau de cartes.',
+            'Initial import aborted: no map was imported',
+        ], $this->cleanLogMessages(LogLevel::ERROR));
+
+        $commandTester = $this->runImportCommand();
+
+        $this->assertSame(0, $commandTester->getStatusCode());
+        $this->assertStringContainsString('GEOLOC_OBJECTS holds invalid values, no map was imported', $commandTester->getDisplay());
+        $this->assertSame([], $this->findAllStoredMaps());
+    }
+
+    public function testMapsStoredOnceTheBaseWasFoundEmptyAreNotDeleted(): void
+    {
+        $this->bootKernelWithEmptyDatabase();
+        $this->replaceGeolocObjectsInput($this->readTestFixture());
+        $storeMapFromTheAdministration = function (): void {
+            $this->storeMapConfigurations([['mapName' => 'map_stored_from_the_administration']]);
+        };
+
+        $importOutcome = $this->createImporter($storeMapFromTheAdministration)->importWhenDatabaseIsEmpty();
+
+        $this->assertSame(InitialImportOutcome::DatabaseAlreadyHoldsMaps, $importOutcome);
+        $this->assertSame(
+            ['map_stored_from_the_administration'],
+            $this->getDatabaseConnection()->fetchFirstColumn('SELECT name FROM map_definition'),
+        );
+        $this->assertContains(
+            'Initial import skipped: maps were stored during the import, GEOLOC_OBJECTS is ignored',
+            $this->cleanLogMessages(LogLevel::INFO),
+        );
+    }
+
     public function testEmptyInputImportsNothing(): void
     {
         $this->bootKernelWithEmptyDatabase();
@@ -249,18 +308,31 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
         $this->replaceGeolocObjectsEnvironmentValue($geolocObjectsValueOrNullWhenUndefined);
     }
 
-    private function createImporter(): InitialMapConfigurationImporter
+    /**
+     * @param (Closure(): void)|null $beforeReadingGeolocObjects runs once the importer has found the base empty
+     */
+    private function createImporter(?Closure $beforeReadingGeolocObjects = null): InitialMapConfigurationImporter
     {
         $container = static::getContainer();
 
         return new InitialMapConfigurationImporter(
             $container->get(MapDefinitionRepository::class),
-            $container->get(MapDefinitionConverter::class),
-            $container->get(PivotMapConfigurationValidator::class),
-            $container->get(EntityManagerInterface::class),
-            new MockClock('2026-12-06 10:00:00'),
+            new MapConfigurationImporter(
+                $container->get(PivotMapConfigurationValidator::class),
+                $container->get(MapDefinitionRepository::class),
+                $container->get(GeolocatedObjectDefinitionLoader::class),
+                $container->get(MapDefinitionConverter::class),
+                $container->get(EntityManagerInterface::class),
+                new MockClock('2026-12-06 10:00:00'),
+            ),
             $this->logger,
-            static fn(): MapConfigurationSourceInterface => $container->get(JsonMapConfigurationSource::class),
+            static function () use ($container, $beforeReadingGeolocObjects): RawMapConfigurationReaderInterface {
+                if (null !== $beforeReadingGeolocObjects) {
+                    $beforeReadingGeolocObjects();
+                }
+
+                return $container->get(JsonMapConfigurationSource::class);
+            },
         );
     }
 
@@ -274,7 +346,7 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
     }
 
     /**
-     * @param list<array<string, mixed>> $mapConfigurations
+     * @param array<int|string, mixed> $mapConfigurations
      */
     private function replaceGeolocObjectsInput(array $mapConfigurations): void
     {

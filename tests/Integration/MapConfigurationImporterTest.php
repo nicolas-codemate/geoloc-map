@@ -1,0 +1,405 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Integration;
+
+use App\DependencyInjection\SmartJsonEnvVarProcessor;
+use App\Exception\StaleConfigurationImportException;
+use App\Repository\MapDefinitionRepository;
+use App\Service\FrenchHolidayCalculator;
+use App\Service\GeolocatedObjectDefinitionLoader;
+use App\Service\JsonMapConfigurationSource;
+use App\Service\MapConfigBuilder;
+use App\Service\MapConfigurationExporter;
+use App\Service\MapConfigurationImporter;
+use App\Service\MapDefinitionConverter;
+use App\Service\PivotMapConfigurationValidator;
+use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Events;
+use LogicException;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Psr\Log\NullLogger;
+use RuntimeException;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Clock\MockClock;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
+
+class MapConfigurationImporterTest extends KernelTestCase
+{
+    use TemporarySqliteDatabaseTrait;
+
+    private const string SECRET_API_KEY = 'secret-api-key-import-8e3d51';
+
+    private const array CONFIGURATION_TABLE_NAMES = ['map_definition', 'time_rule_definition', 'geolocated_object_definition'];
+
+    private string $dataDirectory;
+
+    protected function setUp(): void
+    {
+        $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
+        $this->createDatabaseSchema(self::bootKernel());
+    }
+
+    protected function tearDown(): void
+    {
+        parent::tearDown();
+
+        $this->removeTemporarySqliteDatabase();
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function exampleFileProvider(): iterable
+    {
+        yield 'test fixture' => ['tests/Fixtures/geoloc_test.json'];
+        yield 'acceptance example' => ['geoloc.example.json'];
+        yield 'example with several time slots' => ['GEOLOC_OBJECTS.example.json'];
+    }
+
+    #[DataProvider('exampleFileProvider')]
+    public function testExportOfAnImportedFileIsStableAndServesTheSameMaps(string $exampleFileRelativePath): void
+    {
+        $exampleFileContents = $this->readProjectFile($exampleFileRelativePath);
+        $importer = $this->createImporter();
+        $exporter = $this->createExporter();
+
+        $this->importFileContents($importer, $exampleFileContents);
+        $firstExport = $exporter->exportAsJson();
+        $this->importFileContents($importer, $firstExport);
+        $secondExport = $exporter->exportAsJson();
+
+        $this->assertSame($firstExport, $secondExport);
+
+        $originalMapConfigurations = json_decode($exampleFileContents, true, flags: JSON_THROW_ON_ERROR);
+        $exportedMapConfigurations = json_decode($firstExport, true, flags: JSON_THROW_ON_ERROR);
+        $originalMapConfigBuilder = $this->createMapConfigBuilder($originalMapConfigurations);
+        $exportedMapConfigBuilder = $this->createMapConfigBuilder($exportedMapConfigurations);
+        foreach (array_column($originalMapConfigurations, 'mapName') as $mapName) {
+            $this->assertEquals(
+                $originalMapConfigBuilder->buildMapConfig($mapName),
+                $exportedMapConfigBuilder->buildMapConfig($mapName),
+                sprintf('Map "%s" is not served the same from the export', $mapName),
+            );
+        }
+
+        $exportFilePath = $this->dataDirectory . '/exported-configuration.json';
+        file_put_contents($exportFilePath, $firstExport);
+        $smartJsonEnvVarProcessor = new SmartJsonEnvVarProcessor(static::getContainer()->getParameter('kernel.project_dir'));
+        $exportReadAsGeolocObjects = $smartJsonEnvVarProcessor->getEnv('smart_json', 'GEOLOC_OBJECTS', static fn(): string => $exportFilePath);
+        $this->assertSame($exportedMapConfigurations, $exportReadAsGeolocObjects);
+    }
+
+    public function testInvalidFileLeavesThePopulatedBaseUntouched(): void
+    {
+        $this->storeMapConfigurations($this->readProjectJsonFile('tests/Fixtures/geoloc_test.json'));
+        $rowCountsBeforeImport = $this->countConfigurationRows();
+        $invalidFileContents = json_encode([
+            ['mapName' => 'first_map'],
+            ['mapName' => 'second_map', 'time_ranges' => [['days' => ['Monday', 'Tuesday', 'Mondy'], 'startTime' => '08:00', 'endTime' => '18:00']]],
+        ], JSON_THROW_ON_ERROR);
+        $importer = $this->createImporter();
+
+        $importAnalysis = $importer->analyseFileContents($invalidFileContents);
+
+        $this->assertSame(["cartes[1].time_ranges[0].days[2] : « Mondy » n'est pas un jour reconnu."], $importAnalysis->errors);
+        $this->assertNull($importAnalysis->preview);
+        $this->assertSame([], $importAnalysis->normalizedMapConfigurations);
+
+        try {
+            $importer->replaceConfiguration($importAnalysis, $importAnalysis->configurationFingerprint);
+            $this->fail('An analysis with errors replaced the configuration.');
+        } catch (LogicException) {
+        }
+
+        $this->assertSame($rowCountsBeforeImport, $this->countConfigurationRows());
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function unreadableFileProvider(): iterable
+    {
+        yield 'malformed json' => ['[{"mapName": ', "fichier : Le fichier n'est pas un JSON valide (Syntax error near location 1:14)."];
+        yield 'empty list' => ['[]', 'fichier : Le fichier ne contient aucune carte.'];
+        yield 'root object' => ['{"mapName": "x"}', 'fichier : La racine du fichier doit être un tableau de cartes.'];
+        yield 'file too large' => [
+            str_repeat(' ', MapConfigurationImporter::MAXIMUM_FILE_SIZE_IN_BYTES + 1),
+            'fichier : Le fichier dépasse la taille maximale de 1 Mo.',
+        ];
+    }
+
+    #[DataProvider('unreadableFileProvider')]
+    public function testUnreadableFileGivesOneClearMessage(string $fileContents, string $expectedError): void
+    {
+        $importAnalysis = $this->createImporter()->analyseFileContents($fileContents);
+
+        $this->assertSame([$expectedError], $importAnalysis->errors);
+        $this->assertTrue($importAnalysis->hasErrors());
+        $this->assertNull($importAnalysis->preview);
+    }
+
+    public function testFileOfTheMaximumSizeIsRead(): void
+    {
+        $validFileContents = '[{"mapName": "map_of_a_large_file"}]';
+        $paddedFileContents = str_pad($validFileContents, MapConfigurationImporter::MAXIMUM_FILE_SIZE_IN_BYTES);
+
+        $importAnalysis = $this->createImporter()->analyseFileContents($paddedFileContents);
+
+        $this->assertSame([], $importAnalysis->errors);
+        $this->assertSame('map_of_a_large_file', $importAnalysis->normalizedMapConfigurations[0]['mapName']);
+    }
+
+    public function testLegacyStartAndEndKeysGiveTheDedicatedWarning(): void
+    {
+        $importAnalysis = $this->createImporter()->analyseFileContents(json_encode([
+            ['mapName' => 'map_with_legacy_keys', 'time_ranges' => [['days' => ['Monday'], 'start' => '08:00', 'end' => '18:00']]],
+        ], JSON_THROW_ON_ERROR));
+
+        $this->assertSame([], $importAnalysis->errors);
+        $this->assertContains(
+            "cartes[0].time_ranges[0] : les clés « start » et « end » sont ignorées : utilisez « startTime » et « endTime » (erreur d'une ancienne version du fichier d'exemple).",
+            $importAnalysis->warnings,
+        );
+    }
+
+    public function testImportedQueryParametersAreStoredEncrypted(): void
+    {
+        $this->importFileContents($this->createImporter(), json_encode([[
+            'mapName' => 'delivery_van',
+            'objects' => [[
+                'name' => 'Van',
+                'url' => 'https://api.example.com/van',
+                'query_params' => ['api_key' => self::SECRET_API_KEY],
+                'latitude_json_path' => 'lat',
+                'longitude_json_path' => 'lng',
+            ]],
+        ]], JSON_THROW_ON_ERROR));
+
+        $rawQueryParameters = $this->getDatabaseConnection()->fetchOne("SELECT query_parameters FROM geolocated_object_definition WHERE name = 'Van'");
+        $this->assertIsString($rawQueryParameters);
+        $this->assertFalse(json_validate($rawQueryParameters));
+        $this->assertDatabaseFilesHoldTheMapNameButNoSecret('delivery_van');
+    }
+
+    public function testPreviewListsAddedModifiedDeletedAndUnchangedMaps(): void
+    {
+        $this->storeMapConfigurations([
+            ['mapName' => 'map_a'],
+            ['mapName' => 'map_b', 'default_zoom_level' => 10],
+            ['mapName' => 'map_c', 'custom_message' => 'Fermé'],
+        ]);
+
+        $importAnalysis = $this->createImporter()->analyseFileContents(json_encode([
+            ['mapName' => 'map_b', 'default_zoom_level' => 14],
+            ['mapName' => 'map_c', 'custom_message' => 'Fermé'],
+            ['mapName' => 'map_d'],
+        ], JSON_THROW_ON_ERROR));
+
+        $preview = $importAnalysis->preview;
+        $this->assertNotNull($preview);
+        $this->assertSame(['map_d'], $preview->addedMapNames);
+        $this->assertSame(['map_b'], $preview->modifiedMapNames);
+        $this->assertSame(['map_a'], $preview->deletedMapNames);
+        $this->assertSame(['map_c'], $preview->unchangedMapNames);
+        $this->assertSame([], $preview->notes);
+    }
+
+    public function testMapNamesDifferingByCaseAreNotTheSameMap(): void
+    {
+        $this->storeMapConfigurations([['mapName' => 'my_car']]);
+
+        $preview = $this->createImporter()->analyseFileContents('[{"mapName": "My_Car"}]')->preview;
+
+        $this->assertNotNull($preview);
+        $this->assertSame(['My_Car'], $preview->addedMapNames);
+        $this->assertSame(['my_car'], $preview->deletedMapNames);
+    }
+
+    public function testStoredObjectThatCannotBeDecryptedCountsAsModifiedAndIsReplaced(): void
+    {
+        $deliveryVanMap = [
+            'mapName' => 'delivery_van',
+            'objects' => [[
+                'name' => 'Van',
+                'url' => 'https://api.example.com/van',
+                'query_params' => ['api_key' => self::SECRET_API_KEY],
+                'latitude_json_path' => 'lat',
+                'longitude_json_path' => 'lng',
+            ]],
+        ];
+        $this->storeMapConfigurations([$deliveryVanMap]);
+        $this->alterStoredQueryParameters('Van');
+        $importer = $this->createImporter();
+
+        $importAnalysis = $importer->analyseFileContents(json_encode([$deliveryVanMap], JSON_THROW_ON_ERROR));
+
+        $preview = $importAnalysis->preview;
+        $this->assertNotNull($preview);
+        $this->assertSame(['delivery_van'], $preview->modifiedMapNames);
+        $this->assertSame(
+            ["carte « delivery_van » : l'objet « Van » ne peut pas être déchiffré, la carte est comptée comme modifiée."],
+            $preview->notes,
+        );
+
+        $importer->replaceConfiguration($importAnalysis, $importAnalysis->configurationFingerprint);
+
+        $this->assertStringContainsString(self::SECRET_API_KEY, $this->createExporter()->exportAsJson());
+    }
+
+    public function testReplacementDeletesEveryMapAndStoresTheFileInItsOrder(): void
+    {
+        $this->storeMapConfigurations([['mapName' => 'map_a'], ['mapName' => 'map_b']]);
+
+        $this->importFileContents($this->createImporter(), '[{"mapName": "map_z"}, {"mapName": "map_b"}, {"mapName": "map_c"}]');
+
+        $this->assertSame(
+            ['map_z', 'map_b', 'map_c'],
+            $this->getDatabaseConnection()->fetchFirstColumn('SELECT name FROM map_definition ORDER BY id'),
+        );
+    }
+
+    public function testFailureWhileStoringRollsTheWholeReplacementBack(): void
+    {
+        $this->storeMapConfigurations($this->readProjectJsonFile('tests/Fixtures/geoloc_test.json'));
+        $rowCountsBeforeImport = $this->countConfigurationRows();
+        $importer = $this->createImporter();
+        $importAnalysis = $importer->analyseFileContents('[{"mapName": "map_replacing_everything"}]');
+        static::getContainer()->get(EntityManagerInterface::class)->getEventManager()->addEventListener(
+            Events::onFlush,
+            new class {
+                public function onFlush(): void
+                {
+                    throw new RuntimeException('Simulated failure while storing the maps.');
+                }
+            },
+        );
+
+        try {
+            $importer->replaceConfiguration($importAnalysis, $importAnalysis->configurationFingerprint);
+            $this->fail('The simulated failure did not stop the replacement.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('Simulated failure while storing the maps.', $exception->getMessage());
+        }
+
+        $this->assertSame($rowCountsBeforeImport, $this->countConfigurationRows());
+    }
+
+    public function testConfigurationChangedSinceTheAnalysisIsNotReplaced(): void
+    {
+        $this->storeMapConfigurations([['mapName' => 'map_a'], ['mapName' => 'map_b']]);
+        $importer = $this->createImporter();
+        $importAnalysis = $importer->analyseFileContents('[{"mapName": "map_replacing_everything"}]');
+        $this->getDatabaseConnection()->executeStatement("UPDATE map_definition SET custom_message = 'Modifié ailleurs' WHERE name = 'map_b'");
+        $rowCountsBeforeReplacement = $this->countConfigurationRows();
+
+        try {
+            $importer->replaceConfiguration($importAnalysis, $importAnalysis->configurationFingerprint);
+            $this->fail('A configuration changed since the analysis was replaced.');
+        } catch (StaleConfigurationImportException) {
+        }
+
+        $this->assertSame($rowCountsBeforeReplacement, $this->countConfigurationRows());
+        $this->assertSame(
+            'Modifié ailleurs',
+            $this->getDatabaseConnection()->fetchOne("SELECT custom_message FROM map_definition WHERE name = 'map_b'"),
+        );
+    }
+
+    private function importFileContents(MapConfigurationImporter $importer, string $fileContents): void
+    {
+        $importAnalysis = $importer->analyseFileContents($fileContents);
+        $this->assertSame([], $importAnalysis->errors);
+
+        $importer->replaceConfiguration($importAnalysis, $importAnalysis->configurationFingerprint);
+        static::getContainer()->get(EntityManagerInterface::class)->clear();
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private function countConfigurationRows(): array
+    {
+        $rowCountsByTableName = [];
+        foreach (self::CONFIGURATION_TABLE_NAMES as $tableName) {
+            $rowCountsByTableName[$tableName] = $this->countRows($tableName);
+        }
+
+        return $rowCountsByTableName;
+    }
+
+    private function assertDatabaseFilesHoldTheMapNameButNoSecret(string $mapName): void
+    {
+        $this->getDatabaseConnection()->executeStatement('PRAGMA wal_checkpoint(TRUNCATE)');
+
+        $databaseFilePaths = glob($this->dataDirectory . '/geoloc-map.sqlite*');
+        $this->assertIsArray($databaseFilePaths);
+        $this->assertNotEmpty($databaseFilePaths);
+
+        $contentOfEveryDatabaseFile = '';
+        foreach ($databaseFilePaths as $databaseFilePath) {
+            $contentOfEveryDatabaseFile .= file_get_contents($databaseFilePath);
+        }
+
+        // assertStringNotContainsString() would print the whole binary file on failure.
+        $this->assertTrue(str_contains($contentOfEveryDatabaseFile, $mapName), 'The map name is missing from the database files.');
+        $this->assertSame(0, substr_count($contentOfEveryDatabaseFile, self::SECRET_API_KEY), 'The API key is readable in the database files.');
+    }
+
+    /**
+     * @param list<array<string, mixed>> $pivotMapConfigurations
+     */
+    private function createMapConfigBuilder(array $pivotMapConfigurations): MapConfigBuilder
+    {
+        return new MapConfigBuilder(
+            new JsonMapConfigurationSource($pivotMapConfigurations),
+            $this->createStub(HttpClientInterface::class),
+            new FrenchHolidayCalculator(),
+            new NullLogger(),
+        );
+    }
+
+    private function createImporter(): MapConfigurationImporter
+    {
+        $container = static::getContainer();
+
+        return new MapConfigurationImporter(
+            $container->get(PivotMapConfigurationValidator::class),
+            $container->get(MapDefinitionRepository::class),
+            $container->get(GeolocatedObjectDefinitionLoader::class),
+            $container->get(MapDefinitionConverter::class),
+            $container->get(EntityManagerInterface::class),
+            new MockClock('2026-12-07 10:00:00'),
+        );
+    }
+
+    private function createExporter(): MapConfigurationExporter
+    {
+        $container = static::getContainer();
+
+        return new MapConfigurationExporter(
+            $container->get(MapDefinitionRepository::class),
+            $container->get(GeolocatedObjectDefinitionLoader::class),
+            $container->get(MapDefinitionConverter::class),
+            new MockClock('2026-12-07 10:00:00'),
+        );
+    }
+
+    private function readProjectFile(string $projectFileRelativePath): string
+    {
+        $projectFileContents = file_get_contents(dirname(__DIR__, 2) . '/' . $projectFileRelativePath);
+        $this->assertIsString($projectFileContents);
+
+        return $projectFileContents;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function readProjectJsonFile(string $projectFileRelativePath): array
+    {
+        return json_decode($this->readProjectFile($projectFileRelativePath), true, flags: JSON_THROW_ON_ERROR);
+    }
+}
