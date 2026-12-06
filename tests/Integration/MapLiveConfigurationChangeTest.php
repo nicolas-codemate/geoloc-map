@@ -11,6 +11,7 @@ use App\Service\MapConfigBuilder;
 use App\Tests\Support\MutableMapConfigurationSource;
 use App\Twig\Components\MapLive;
 use Closure;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\ErrorHandler\BufferingLogger;
@@ -171,6 +172,43 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
         $this->assertSame(self::FIRST_SOURCE_URL . '?[redacted]', $criticalContext['url']);
         $this->assertSame(sprintf('Could not resolve host for "%s?[redacted]".', self::FIRST_SOURCE_URL), $criticalContext['reason']);
         $this->assertLogsNeverContainTheSecretApiKey($logs);
+    }
+
+    /**
+     * @param array<string, string> $queryParameters
+     */
+    #[DataProvider('urlWithCharacterStoppingTheRedactionProvider')]
+    public function testTransportErrorLogsNoSecretAfterASpaceOrAQuoteOfTheUrl(string $configuredUrl, array $queryParameters): void
+    {
+        $failToResolveHost = static fn(string $requestedUrl): MockResponse => new MockResponse(
+            '',
+            ['error' => sprintf('Could not resolve host for "%s".', $requestedUrl)],
+        );
+
+        $this->openPageOn(
+            [$this->buildObjectConfiguration(self::FIRST_OBJECT_NAME, $configuredUrl, $queryParameters)],
+            sourceResponder: $failToResolveHost,
+        );
+
+        $this->assertStringContainsString(self::SECRET_API_KEY, $this->requestedUrls[0]);
+        $logs = $this->logger->cleanLogs();
+        $criticalLogs = $this->findCriticalLogs($logs);
+        $this->assertCount(1, $criticalLogs);
+        [, , $criticalContext] = $criticalLogs[0];
+        $this->assertSame(self::FIRST_SOURCE_URL . '?[redacted]', $criticalContext['url']);
+        $this->assertSame(sprintf('Could not resolve host for "%s?[redacted]".', self::FIRST_SOURCE_URL), $criticalContext['reason']);
+        $this->assertLogsNeverContainTheSecretApiKey($logs);
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, string>}>
+     */
+    public static function urlWithCharacterStoppingTheRedactionProvider(): iterable
+    {
+        yield 'space before the key in the configured url' => [self::FIRST_SOURCE_URL . '?label=My Van&api_key=' . self::SECRET_API_KEY, []];
+        yield 'double quote before the key in the configured url' => [self::FIRST_SOURCE_URL . '?label="van"&api_key=' . self::SECRET_API_KEY, []];
+        yield 'single quote before the key in the configured url' => [self::FIRST_SOURCE_URL . "?label=O'Brien&api_key=" . self::SECRET_API_KEY, []];
+        yield 'single quote in the configured url, key in the query parameters' => [self::FIRST_SOURCE_URL . "?label=O'Brien", ['api_key' => self::SECRET_API_KEY]];
     }
 
     /**

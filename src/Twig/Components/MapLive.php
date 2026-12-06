@@ -211,7 +211,7 @@ final class MapLive
             return null;
         } catch (Throwable $exception) {
             $this->logger->critical(sprintf('Unexpected error: %s', $exception->getMessage()), [
-                'url' => $this->redactQueryStrings($geolocatableObject->url),
+                'url' => $this->redactConfiguredUrlQueryString($geolocatableObject->url),
                 'method' => $geolocatableObject->method,
                 'exception' => $exception,
             ]);
@@ -234,7 +234,7 @@ final class MapLive
         MapConfigInterface $mapConfig,
     ): void {
         $logContext = [
-            'url' => $this->redactQueryStrings($geolocatableObject->url),
+            'url' => $this->redactConfiguredUrlQueryString($geolocatableObject->url),
             'method' => $geolocatableObject->method,
             'exceptionClass' => $exception::class,
         ];
@@ -244,7 +244,7 @@ final class MapLive
             $failure = sprintf('HTTP status %d', $exception->getResponse()->getStatusCode());
         } else {
             $failure = new \ReflectionClass($exception)->getShortName();
-            $logContext['reason'] = $this->redactQueryStrings($exception->getMessage());
+            $logContext['reason'] = $this->redactRequestedUrlQueryStrings($exception->getMessage());
         }
 
         $this->logger->critical(
@@ -253,9 +253,17 @@ final class MapLive
         );
     }
 
-    private function redactQueryStrings(string $text): string
+    private function redactConfiguredUrlQueryString(string $configuredUrl): string
     {
-        return preg_replace('/\?[^\s"\']+/', '?[redacted]', $text) ?? '';
+        $queryStringPosition = strpos($configuredUrl, '?');
+
+        return false === $queryStringPosition ? $configuredUrl : substr($configuredUrl, 0, $queryStringPosition) . '?[redacted]';
+    }
+
+    private function redactRequestedUrlQueryStrings(string $httpClientMessage): string
+    {
+        // HttpClient encodes spaces and double quotes of the requested URL, but keeps single quotes as typed.
+        return preg_replace('/\?[^\s"]+/', '?[redacted]', $httpClientMessage) ?? '';
     }
 
     private function generateCacheKey(MapConfigInterface $mapConfig, GeolocatableObjectInterface $geolocatableObject): string
