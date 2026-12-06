@@ -115,8 +115,8 @@ GEOLOC_OBJECTS='[{"mapName":"my_car","default_latitude":48.8575,"default_longitu
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `name` | string | ✅ | Display name for the object |
-| `url` | string | ⚠️ | API endpoint URL (not needed for sandbox) |
-| `query_params` | object | ❌ | Query parameters for the API request |
+| `url` | string | ⚠️ | API endpoint URL (not needed for sandbox). Never put a secret in it: in `database` mode, the URL is stored in clear. |
+| `query_params` | object | ❌ | Query parameters for the API request. Put the API keys and tokens here: in `database` mode, they are stored encrypted (see [Encryption key](#encryption-key)). |
 | `latitude_json_path` | string | ⚠️ | Path to latitude in API response (see [Coordinate paths](#coordinate-paths)) |
 | `longitude_json_path` | string | ⚠️ | Path to longitude in API response (see [Coordinate paths](#coordinate-paths)) |
 | `enable_sandbox` | boolean | ❌ | Use fake random coordinates for testing |
@@ -227,6 +227,7 @@ Two environment variables decide where the application reads the maps:
 |----------|--------|---------|------|
 | `GEOLOC_CONFIG_SOURCE` | `json`, `database` | `json` | `json` reads `GEOLOC_OBJECTS` at each start. `database` reads the maps from a SQLite base. |
 | `GEOLOC_DATA_DIR` | path | `var/data` | Directory of the SQLite base, `geoloc-map.sqlite`. A relative path starts from the project directory, `/app` in the Docker image, so the default is `/app/var/data`. Read in `database` mode only: the `json` mode ignores it, even when it is empty. |
+| `GEOLOC_ENCRYPTION_KEY` | key | none | Key that encrypts the query parameters stored in the base. Required in `database` mode, ignored in `json` mode. See [Encryption key](#encryption-key). |
 
 Without `GEOLOC_CONFIG_SOURCE`, the source is `json` and the application works as before: it runs no migration and creates no database file.
 
@@ -242,8 +243,8 @@ The application does not read `DATABASE_URL`. A `DATABASE_URL` line left in an o
 
 At each start, the container entrypoint runs three steps:
 
-1. `app:configuration-source:prepare` checks `GEOLOC_CONFIG_SOURCE` and creates the data directory when it is missing.
-2. The Doctrine migrations create or update the tables of the base.
+1. `app:configuration-source:prepare` checks `GEOLOC_CONFIG_SOURCE`, then checks `GEOLOC_ENCRYPTION_KEY` (see [Encryption key](#encryption-key)), and creates the data directory when it is missing. A missing or malformed key stops the container.
+2. The Doctrine migrations create or update the tables of the base. The first start of a version with encryption also encrypts the query parameters already stored in clear.
 3. `app:configuration:import-initial` runs the initial import.
 
 Every `doctrine:migrations:*` command, at startup or run by hand, turns off the SQLite foreign keys while it runs. A migration that rebuilds a table then cannot delete the time ranges and objects of the maps.
@@ -331,6 +332,120 @@ docker volume rm geoloc_data
 - Keep `GEOLOC_DATA_DIR` under `/app/var`. At startup, the entrypoint gives the web server write access to `/app/var` only (`setfacl`). Do not use `/data`: it is the Caddy volume that stores the certificates.
 - If you change `GEOLOC_DATA_DIR`, mount the volume on the new path.
 - In development (`compose.yaml`), `/app/var` is an anonymous volume: the base survives `docker compose restart`, but not `docker compose down` followed by `up`.
+
+### Encryption key
+
+In `database` mode, the base stores the `query_params` of every object encrypted with the key of `GEOLOC_ENCRYPTION_KEY`. The `json` mode stores nothing and needs no key.
+
+What the encryption covers:
+
+- Covered: a copy of the volume, of the base file or of a backup that leaks without the configuration of the container. Without the key, the query parameters in the copy cannot be read.
+- Not covered: someone who controls the running container. The key is in its environment and in its memory.
+- Not covered: the other fields. The `url`, the names and the coordinate paths of the objects, and the fields of the maps, are stored in clear. Put the API keys and tokens in `query_params`, never in `url`.
+
+The query parameters and the query strings of the source URLs are never written in the logs. An error about a source logs its URL without the query string.
+
+#### Generate a key
+
+A key is 43 base64url characters (letters, digits, `-` and `_`), which encode 32 bytes. `app:encryption-key:generate` prints a new key alone on the standard output, and a reminder about keeping the key on the error output.
+
+When the container runs:
+
+```bash
+docker compose exec php bin/console app:encryption-key:generate
+```
+
+When the container does not run, for example because it refuses to start without a key, run the command without the container entrypoint. The entrypoint checks the key before any command, so it would stop the generation command too:
+
+```bash
+# Development
+docker compose run --rm --no-deps --entrypoint php php bin/console app:encryption-key:generate
+
+# Production with Docker Compose (reads .env.prod.local, so create this file first)
+docker compose -f compose.yaml -f compose.prod.yaml run --rm --no-deps --entrypoint php php bin/console app:encryption-key:generate
+
+# Production with docker run
+docker run --rm --entrypoint php nicolascodemate/geoloc-map:latest bin/console app:encryption-key:generate
+```
+
+Set the key in `.env.prod.local`, then restart the container:
+
+```bash
+GEOLOC_ENCRYPTION_KEY=the-43-characters-of-the-generated-key
+```
+
+In `database` mode, the start stops when the key is missing or malformed. The container logs one of these messages:
+
+```
+GEOLOC_ENCRYPTION_KEY is empty. Database mode stores the API keys of the sources encrypted with this key. Generate one with "php bin/console app:encryption-key:generate", run without the container entrypoint (see docs/configuration.md, section "Encryption key"), and set it in GEOLOC_ENCRYPTION_KEY.
+GEOLOC_ENCRYPTION_KEY is not a valid key: 43 base64url characters encoding 32 bytes are expected. Generate one with "php bin/console app:encryption-key:generate", run without the container entrypoint (see docs/configuration.md, section "Encryption key").
+```
+
+A key with a `+`, a `/`, a final `=` or a space is refused: generate it with the command above, not with another tool.
+
+#### Keep the key
+
+- Keep a copy of the key outside the server, in a password manager for example. If the key is lost, the stored query parameters are lost too. To recover, set a new key and [redo the initial import](#redo-the-initial-import) from `GEOLOC_OBJECTS`: the changes made in the base are lost.
+- Keep the key apart from the copies of the base. A copy of the base stored with its key is not protected. See the [Deployment Guide](deployment.md#backup-and-restore).
+- To restore a base that comes from another instance, use the key of that instance.
+- The application cannot change the key of a base that holds maps: with another key, the stored query parameters cannot be read. A procedure to change the key is planned in [#34](https://github.com/nicolas-codemate/geoloc-map/issues/34).
+
+#### Wrong key
+
+When the key is valid but does not match the base (key changed, base restored from another instance), the container starts. At each read of a map, every object whose query parameters cannot be decrypted is skipped, and an error is logged:
+
+```
+Geolocated object "Vehicle 001" (position 0) of map "fleet" cannot be decrypted and is skipped: Decryption failed. Check GEOLOC_ENCRYPTION_KEY.
+```
+
+The page answers normally and shows the other objects. When no object is left, it shows the message of the map for missing data (`custom_message`, or the default message). An open page logs the error again at each refresh, until the key is fixed. An object without `query_params` is never skipped.
+
+#### Check the encrypted values
+
+`app:encryption:verify` decrypts the query parameters of every object stored in the base, and every encrypted file given as an argument:
+
+```bash
+docker compose -f compose.yaml -f compose.prod.yaml exec php bin/console app:encryption:verify
+```
+
+The file arguments are paths inside the container, for the encrypted backups planned in [#30](https://github.com/nicolas-codemate/geoloc-map/issues/30):
+
+```bash
+docker compose -f compose.yaml -f compose.prod.yaml exec php bin/console app:encryption:verify /app/var/data/first-backup.enc /app/var/data/second-backup.enc
+```
+
+When every value is readable, it prints a summary and exits with code 0:
+
+```
+[OK] Checked 4 stored geolocated object(s) and 0 file(s). Every value is readable.
+```
+
+When a value or a file cannot be read, it lists each one and exits with code 1:
+
+```
+ * Map "fleet": object "Vehicle 001" (position 0) cannot be decrypted: Decryption failed.
+
+[ERROR] Checked 4 stored geolocated object(s) and 0 file(s). 1 cannot be read. Check GEOLOC_ENCRYPTION_KEY.
+```
+
+It also exits with code 1 when the key is missing or malformed, with the startup message above. In `json` mode, there is no base to check: without file arguments, the command prints `json mode: no database to check.` and needs no key. With file arguments, it needs the key in both modes.
+
+The encryption uses the Symfony KeyManagement component. This component is experimental in Symfony 8.2, so the format of the encrypted values may change in a later version. Run `app:encryption:verify` before and after every update of the image. If values are readable before the update and not after, go back to the previous image. Once the JSON export of [#29](https://github.com/nicolas-codemate/geoloc-map/issues/29) exists, it is the way out: export the maps in clear with the previous image, update, then import them again.
+
+#### Upgrade from a version without encryption
+
+1. Generate a key and set it in `.env.prod.local` before you pull the new image. In `database` mode, the new image does not start without a key.
+2. Take a copy of the base (see [Backup](deployment.md#backup)).
+3. Pull the new image and start it. At the first start, a migration encrypts the query parameters already stored. SQLite overwrites the space freed by the values in clear, so the base file does not keep them.
+4. Run `app:encryption:verify`.
+
+The copies of the base taken before the upgrade still hold the query parameters in clear: delete them, or keep them in a place as safe as the key.
+
+The previous image cannot read the encrypted values, and the migration cannot be reverted: decrypting would write the secrets back in clear. To go back to the previous image, stop the container, then either restore the copy taken in step 2 (see [Restore](deployment.md#restore)) and start the previous image, or delete the base and start the previous image, which runs the initial import from `GEOLOC_OBJECTS` again (the changes made in the base are lost).
+
+#### Limit
+
+Encryption stops the reading of a copy of the base. It does not stop someone who can write in the base: an encrypted value copied from one object to another object stays readable, and the application then uses it as the query parameters of the second object.
 
 ## Development vs Production
 
@@ -557,6 +672,7 @@ The `geoloc.json` file may contain sensitive information (API keys, tokens):
    - Store API keys in `.env.prod.local`
    - Reference them in your API requests if your API supports it
 4. **Read-only mount** - The file is mounted as `:ro` (read-only) in the container
+5. **Secrets in `query_params`, never in `url`** - In `database` mode, the base stores `query_params` encrypted and `url` in clear. Keep `GEOLOC_ENCRYPTION_KEY` apart from the copies of the base (see [Encryption key](#encryption-key))
 
 ### Backup Configuration
 
