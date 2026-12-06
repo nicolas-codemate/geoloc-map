@@ -30,6 +30,7 @@ services:
         resource: '../src/'
         exclude:
             - '../src/Entity/'
+            - '../src/Form/Model/'
             - '../src/Model/'
             - '../src/Kernel.php'
 

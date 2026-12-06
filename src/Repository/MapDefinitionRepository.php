@@ -109,6 +109,23 @@ class MapDefinitionRepository extends ServiceEntityRepository
         return null !== $firstMapDefinitionId;
     }
 
+    public function existsMapNamedIgnoringCase(string $mapName, ?int $excludedMapDefinitionId): bool
+    {
+        $queryBuilder = $this->createQueryBuilder('mapDefinition')
+            ->select('mapDefinition.id')
+            ->where('LOWER(mapDefinition.name) = LOWER(:mapName)')
+            ->setParameter('mapName', $mapName)
+            ->setMaxResults(1);
+
+        if (null !== $excludedMapDefinitionId) {
+            $queryBuilder
+                ->andWhere('mapDefinition.id != :excludedMapDefinitionId')
+                ->setParameter('excludedMapDefinitionId', $excludedMapDefinitionId);
+        }
+
+        return null !== $queryBuilder->getQuery()->getOneOrNullResult();
+    }
+
     private function createQueryBuilderWithTimeRulesAndGeolocatedObjects(): QueryBuilder
     {
         return $this->createQueryBuilder('mapDefinition')
