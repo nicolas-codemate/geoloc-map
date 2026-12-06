@@ -29,13 +29,18 @@ class TimeRangeContainer implements Stringable
             return true;
         }
 
+        return $this->findDecidingTimeRange($date)?->isOpen($date) ?? false;
+    }
+
+    public function findDecidingTimeRange(DatePoint $date): ?TimeRange
+    {
         foreach ($this->ranges as $range) {
             if ($range->appliesTo($date, $this->calculator)) {
-                return $range->isOpen($date);
+                return $range;
             }
         }
 
-        return false;
+        return null;
     }
 
     public function __toString(): string

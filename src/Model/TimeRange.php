@@ -7,6 +7,7 @@ namespace App\Model;
 
 use App\Exception\InvalidTimeRangeException;
 use App\Service\FrenchHolidayCalculator;
+use DateTimeImmutable;
 use Stringable;
 use Symfony\Component\Clock\DatePoint;
 
@@ -73,6 +74,33 @@ class TimeRange implements Stringable
         }
 
         return false;
+    }
+
+    /**
+     * @return list<string> times of day (H:i) at which this range may switch between open and closed
+     */
+    public function getStateChangeTimesOfDay(): array
+    {
+        if (null !== $this->legacyKeyword) {
+            return [];
+        }
+
+        $stateChangeTimes = [];
+
+        foreach ($this->timeSlots as $timeSlot) {
+            if (!TimeSlot::isValidTime($timeSlot->startTime) || !TimeSlot::isValidTime($timeSlot->endTime)) {
+                continue;
+            }
+
+            $stateChangeTimes[] = $timeSlot->startTime;
+
+            if (self::DEFAULT_END_TIME !== $timeSlot->endTime) {
+                $firstMinuteAfterSlot = (new DateTimeImmutable($timeSlot->endTime))->modify('+1 minute');
+                $stateChangeTimes[] = $firstMinuteAfterSlot->format('H:i');
+            }
+        }
+
+        return $stateChangeTimes;
     }
 
     public function __toString(): string

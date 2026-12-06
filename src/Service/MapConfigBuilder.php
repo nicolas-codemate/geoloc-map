@@ -51,66 +51,7 @@ readonly class MapConfigBuilder
             );
         }
 
-        $timeRanges = [];
-        if (isset($config['time_ranges']) && is_array($config['time_ranges'])) {
-            foreach ($config['time_ranges'] as $index => $timeRange) {
-                try {
-                    $dayMatchers = $this->parseDayMatchers($timeRange['days'] ?? []);
-
-                    if (empty($dayMatchers)) {
-                        $this->logger->warning("Time range at index {$index} has no valid days, skipping", [
-                            'map_name' => $mapName,
-                            'time_range' => $timeRange,
-                        ]);
-                        continue;
-                    }
-
-                    if (array_key_exists('start', $timeRange) || array_key_exists('end', $timeRange)) {
-                        $this->logger->warning("Time range at index {$index} uses \"start\"/\"end\" keys, which are ignored; use \"startTime\"/\"endTime\"", [
-                            'map_name' => $mapName,
-                            'time_range' => $timeRange,
-                        ]);
-                    }
-
-                    if (array_key_exists('timeSlots', $timeRange)) {
-                        if (array_key_exists('startTime', $timeRange) || array_key_exists('endTime', $timeRange)) {
-                            $this->logger->warning("Time range at index {$index} has both \"timeSlots\" and \"startTime\"/\"endTime\"; \"timeSlots\" is used", [
-                                'map_name' => $mapName,
-                                'time_range' => $timeRange,
-                            ]);
-                        }
-
-                        $timeSlots = $this->parseTimeSlots($timeRange['timeSlots'], $index, $mapName);
-
-                        if ([] === $timeSlots) {
-                            $this->logger->warning("Time range at index {$index} has no valid time slot, skipping", [
-                                'map_name' => $mapName,
-                                'time_range' => $timeRange,
-                            ]);
-                            continue;
-                        }
-
-                        $timeRanges[] = new TimeRange(dayMatchers: $dayMatchers, timeSlots: $timeSlots);
-                        continue;
-                    }
-
-                    $startTime = $timeRange['startTime'] ?? TimeRange::DEFAULT_START_TIME;
-                    $endTime = $timeRange['endTime'] ?? TimeRange::DEFAULT_END_TIME;
-
-                    $timeRanges[] = new TimeRange(
-                        dayMatchers: $dayMatchers,
-                        startTime: $startTime,
-                        endTime: $endTime,
-                    );
-                } catch (\Throwable $e) {
-                    $this->logger->error("Failed to parse time range at index {$index}, skipping", [
-                        'map_name' => $mapName,
-                        'time_range' => $timeRange,
-                        'exception' => $e->getMessage(),
-                    ]);
-                }
-            }
-        }
+        $timeRanges = $this->buildTimeRanges($config['time_ranges'] ?? [], $mapName);
 
         $customMessage = isset($config['custom_message']) && is_string($config['custom_message'])
             ? $config['custom_message']
@@ -126,11 +67,83 @@ readonly class MapConfigBuilder
             $config['refresh_interval'] ?? MapConfig::DEFAULT_REFRESH_INTERVAL,
             new TimeRangeContainer(
                 $this->holidayCalculator,
-                ...$timeRanges,
+                ...array_values($timeRanges),
             ),
             $customMessage,
             ...$objects,
         );
+    }
+
+    /**
+     * @param mixed $pivotTimeRanges the "time_ranges" value of one map in pivot format
+     * @return array<int, TimeRange> keyed by the index of the rule in the pivot format, skipped rules leave a hole
+     */
+    public function buildTimeRanges(mixed $pivotTimeRanges, string $mapName): array
+    {
+        if (!is_array($pivotTimeRanges)) {
+            return [];
+        }
+
+        $timeRanges = [];
+        foreach ($pivotTimeRanges as $index => $timeRange) {
+            try {
+                $dayMatchers = $this->parseDayMatchers($timeRange['days'] ?? []);
+
+                if (empty($dayMatchers)) {
+                    $this->logger->warning("Time range at index {$index} has no valid days, skipping", [
+                        'map_name' => $mapName,
+                        'time_range' => $timeRange,
+                    ]);
+                    continue;
+                }
+
+                if (array_key_exists('start', $timeRange) || array_key_exists('end', $timeRange)) {
+                    $this->logger->warning("Time range at index {$index} uses \"start\"/\"end\" keys, which are ignored; use \"startTime\"/\"endTime\"", [
+                        'map_name' => $mapName,
+                        'time_range' => $timeRange,
+                    ]);
+                }
+
+                if (array_key_exists('timeSlots', $timeRange)) {
+                    if (array_key_exists('startTime', $timeRange) || array_key_exists('endTime', $timeRange)) {
+                        $this->logger->warning("Time range at index {$index} has both \"timeSlots\" and \"startTime\"/\"endTime\"; \"timeSlots\" is used", [
+                            'map_name' => $mapName,
+                            'time_range' => $timeRange,
+                        ]);
+                    }
+
+                    $timeSlots = $this->parseTimeSlots($timeRange['timeSlots'], $index, $mapName);
+
+                    if ([] === $timeSlots) {
+                        $this->logger->warning("Time range at index {$index} has no valid time slot, skipping", [
+                            'map_name' => $mapName,
+                            'time_range' => $timeRange,
+                        ]);
+                        continue;
+                    }
+
+                    $timeRanges[$index] = new TimeRange(dayMatchers: $dayMatchers, timeSlots: $timeSlots);
+                    continue;
+                }
+
+                $startTime = $timeRange['startTime'] ?? TimeRange::DEFAULT_START_TIME;
+                $endTime = $timeRange['endTime'] ?? TimeRange::DEFAULT_END_TIME;
+
+                $timeRanges[$index] = new TimeRange(
+                    dayMatchers: $dayMatchers,
+                    startTime: $startTime,
+                    endTime: $endTime,
+                );
+            } catch (\Throwable $e) {
+                $this->logger->error("Failed to parse time range at index {$index}, skipping", [
+                    'map_name' => $mapName,
+                    'time_range' => $timeRange,
+                    'exception' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        return $timeRanges;
     }
 
     /**
