@@ -112,6 +112,7 @@ final class MapLive
         }
 
         $this->customMessage = $mapConfig->customMessage;
+        $this->removeMarkersOfUnconfiguredObjects($map, $mapConfig);
         $this->fetchGeolocationData($map, $mapConfig);
     }
 
@@ -131,8 +132,6 @@ final class MapLive
 
     private function fetchGeolocationData(Map $map, MapConfigInterface $mapConfig): void
     {
-        $this->removeMarkersOfUnconfiguredObjects($map, $mapConfig);
-
         $now = new DatePoint($this->now()->format(\DateTimeInterface::ATOM));
         if (false === $mapConfig->timeRangeContainer->matches($now)) {
             $this->hasMarkers = false;

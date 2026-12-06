@@ -22,26 +22,10 @@ class MapConfigurationReloadTest extends WebTestCase
 
         $mutableSource = static::getContainer()->get(MutableMapConfigurationSource::class);
         $this->assertInstanceOf(MutableMapConfigurationSource::class, $mutableSource);
-        $mutableSource->replaceMapConfigurations([
-            [
-                'mapName' => 'test_map_always_open',
-                'default_latitude' => 48.8575,
-                'default_longitude' => 2.3514,
-                'default_zoom_level' => 12,
-                'refresh_interval' => 5000,
-                'custom_message' => 'Message modifié sans redémarrage',
-                'time_ranges' => [],
-                'objects' => [
-                    [
-                        'name' => 'Test Object',
-                        'url' => 'https://example.com/api',
-                        'latitude_json_path' => 'lat',
-                        'longitude_json_path' => 'lng',
-                        'enable_sandbox' => true,
-                    ],
-                ],
-            ],
-        ]);
+        $mapConfiguration = $mutableSource->findByMapName('test_map_always_open');
+        $this->assertNotNull($mapConfiguration);
+        $mapConfiguration['custom_message'] = 'Message modifié sans redémarrage';
+        $mutableSource->replaceMapConfigurations([$mapConfiguration]);
 
         $crawler = $client->request('GET', '/test_map_always_open');
         self::assertResponseIsSuccessful();

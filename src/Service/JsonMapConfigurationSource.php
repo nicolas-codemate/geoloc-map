@@ -20,8 +20,10 @@ final readonly class JsonMapConfigurationSource implements MapConfigurationSourc
     public function findByMapName(string $mapName): ?array
     {
         return array_find(
-            $this->findAll(),
-            static fn(array $mapConfiguration) => isset($mapConfiguration['mapName']) && $mapConfiguration['mapName'] === $mapName,
+            $this->mapConfigurations,
+            static fn(mixed $mapConfiguration) => is_array($mapConfiguration)
+                && isset($mapConfiguration['mapName'])
+                && $mapConfiguration['mapName'] === $mapName,
         );
     }
 
