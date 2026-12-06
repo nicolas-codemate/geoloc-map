@@ -41,6 +41,7 @@
                 <li>
                     <span data-geolocated-object-name>{{ geolocatedObjectSummary.name }}</span>
                     <a href="{{ path('admin_map_geolocated_object_edit', {id: mapSettings.mapDefinitionId, objectId: geolocatedObjectSummary.id}) }}">Modifier<span class="visually-hidden"> l'objet {{ geolocatedObjectSummary.name }}</span></a>
+                    <a href="{{ path('admin_map_geolocated_object_delete', {id: mapSettings.mapDefinitionId, objectId: geolocatedObjectSummary.id}) }}">Supprimer<span class="visually-hidden"> l'objet {{ geolocatedObjectSummary.name }}</span></a>
                 </li>
             {% endfor %}
         </ol>

@@ -555,7 +555,7 @@ The password is never written in the logs.
 
 The home page of the administration, `/admin`, lists the maps in `database` mode, by name. Each row shows the current state of the map (`Ouverte` or `Fermée`, computed from its time rules when the page is displayed), the public address, the number of geolocated objects and of time rules, and the iframe code to embed the map in a website, with a button to copy it. Without any map, the page offers to create the first one.
 
-The create and edit pages change the settings of a map: name, default latitude and longitude, default zoom level, refresh interval and custom message. Geolocated objects are not edited in the administration yet. Time rules have their own page, described in [Manage time rules](#manage-time-rules). Every value is checked when the form is sent:
+The create and edit pages change the settings of a map: name, default latitude and longitude, default zoom level, refresh interval and custom message. Geolocated objects have their own pages, described in [Manage geolocated objects](#manage-geolocated-objects), and so do time rules, described in [Manage time rules](#manage-time-rules). Every value is checked when the form is sent:
 
 | Field | Rule |
 |-------|------|
@@ -617,6 +617,30 @@ Every value is checked when the form is sent. Nothing is saved while one rule is
 Saving replaces all the rules of the map, and the geolocated objects are not touched. The days of a rule are saved in a fixed form and order: weekdays from Monday to Sunday, then `french_holidays`, then the holidays, then the annual and the precise dates. A rule imported as `monday` or ` LABOR_DAY` is saved as `Monday` or `labor_day`, with the same meaning.
 
 A rule imported with a slot that crosses midnight (for example `22:00` to `06:00`) is shown as it is, but saving it is refused until it is split into two slots. Open map pages follow a saved change at their next refresh.
+
+### Manage geolocated objects
+
+The edit page of a map lists its geolocated objects, in order, under the settings. `Ajouter un objet` opens the creation page; `Modifier` and `Supprimer` next to an object open its edit page and its deletion page. It is the same data as `objects` of `GEOLOC_OBJECTS`. A new object goes last, and the order of the list is the order of the markers on the public page. The order cannot be changed in the administration.
+
+Each page reads only the object it works on. An object whose parameters cannot be decrypted (see [Wrong key](#wrong-key)) stays listed: its edit page redirects to the map with an error, and it can still be deleted.
+
+Fields of an object:
+
+| Field | Rule |
+|-------|------|
+| Name | 1 to 255 characters. Two objects of the same map cannot have the same name, in any case (`Truck` and `truck` are the same name). The same name is accepted in two different maps. |
+| Source type | `Source HTTP` reads the position from an API. `Simulation` generates fake positions around the center of the map (`enable_sandbox` of `GEOLOC_OBJECTS`). |
+| URL | `Source HTTP` only. An absolute address in `http` or `https`: a relative address, `//host` and any other scheme are refused. A host without a dot, such as `http://gps-box/position` on a local network, is accepted. It is stored in clear: never put a secret in it. |
+| Query parameters | `Source HTTP` only. Rows of key and value, sent in the query string, kept in order. A key cannot be empty or used twice. Stored encrypted. |
+| Latitude path and longitude path | `Source HTTP` only, required. See [Coordinate paths](#coordinate-paths). |
+
+In `Simulation`, the HTTP fields are hidden and not checked, and they are kept as typed: switching back to `Source HTTP` shows them again.
+
+The value of a query parameter whose key contains `key`, `token`, `secret`, `password` or `auth` (in any case: `ApiKey`, `access_token`, and also `author`) is never sent back to the browser. It is shown as a masked field with the placeholder `valeur enregistrée`, and an empty field keeps the stored value. Typing a value replaces it. Keep your own copy of a secret: the administration never shows it again. Renaming a secret key to a key that does not look like a secret requires typing the value again, since it would be shown in clear next time.
+
+A value imported as a number, a boolean or a list is shown as its JSON text. Saving the form without touching it keeps the imported value as it was; editing it stores the new text as a string.
+
+Open map pages follow a saved change at their next refresh. Deleting an object shows a confirmation page, and the deletion needs it: a request without its token is refused and deletes nothing. Its marker disappears from open pages at their next refresh.
 
 ### Behind a reverse proxy
 
