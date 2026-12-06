@@ -95,6 +95,98 @@ class MapDefinitionRepository extends ServiceEntityRepository
         return $geolocatedObjectSummaries;
     }
 
+    public function findNextGeolocatedObjectPosition(MapDefinition $mapDefinition): int
+    {
+        $highestPosition = $this->getEntityManager()->createQueryBuilder()
+            ->select('MAX(geolocatedObject.position)')
+            ->from(GeolocatedObjectDefinition::class, 'geolocatedObject')
+            ->where('geolocatedObject.mapDefinition = :mapDefinition')
+            ->setParameter('mapDefinition', $mapDefinition)
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        if (null === $highestPosition) {
+            return 0;
+        }
+
+        return (int) $highestPosition + 1;
+    }
+
+    public function existsGeolocatedObjectNamedInMapIgnoringCase(int $mapDefinitionId, string $geolocatedObjectName, ?int $excludedGeolocatedObjectId): bool
+    {
+        $queryBuilder = $this->getEntityManager()->createQueryBuilder()
+            ->select('geolocatedObject.id')
+            ->from(GeolocatedObjectDefinition::class, 'geolocatedObject')
+            ->where('IDENTITY(geolocatedObject.mapDefinition) = :mapDefinitionId')
+            ->andWhere('LOWER(geolocatedObject.name) = LOWER(:geolocatedObjectName)')
+            ->setParameter('mapDefinitionId', $mapDefinitionId)
+            ->setParameter('geolocatedObjectName', $geolocatedObjectName)
+            ->setMaxResults(1);
+
+        if (null !== $excludedGeolocatedObjectId) {
+            $queryBuilder
+                ->andWhere('geolocatedObject.id != :excludedGeolocatedObjectId')
+                ->setParameter('excludedGeolocatedObjectId', $excludedGeolocatedObjectId);
+        }
+
+        return null !== $queryBuilder->getQuery()->getOneOrNullResult();
+    }
+
+    /**
+     * Hydrates the object, so it decrypts its query parameters and fails when they cannot be decrypted.
+     */
+    public function findGeolocatedObjectOfMap(int $mapDefinitionId, int $geolocatedObjectId): ?GeolocatedObjectDefinition
+    {
+        /** @var GeolocatedObjectDefinition|null $geolocatedObject */
+        $geolocatedObject = $this->getEntityManager()->createQueryBuilder()
+            ->select('geolocatedObject')
+            ->from(GeolocatedObjectDefinition::class, 'geolocatedObject')
+            ->where('geolocatedObject.id = :geolocatedObjectId')
+            ->andWhere('IDENTITY(geolocatedObject.mapDefinition) = :mapDefinitionId')
+            ->setParameter('geolocatedObjectId', $geolocatedObjectId)
+            ->setParameter('mapDefinitionId', $mapDefinitionId)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        return $geolocatedObject;
+    }
+
+    /**
+     * Never selects the query parameters, so it reads even when they cannot be decrypted.
+     *
+     * @return array{id: int, name: string}|null
+     */
+    public function findGeolocatedObjectSummaryOfMap(int $mapDefinitionId, int $geolocatedObjectId): ?array
+    {
+        /** @var array{id: int, name: string}|null $geolocatedObjectSummary */
+        $geolocatedObjectSummary = $this->getEntityManager()->createQueryBuilder()
+            ->select('geolocatedObject.id', 'geolocatedObject.name')
+            ->from(GeolocatedObjectDefinition::class, 'geolocatedObject')
+            ->where('geolocatedObject.id = :geolocatedObjectId')
+            ->andWhere('IDENTITY(geolocatedObject.mapDefinition) = :mapDefinitionId')
+            ->setParameter('geolocatedObjectId', $geolocatedObjectId)
+            ->setParameter('mapDefinitionId', $mapDefinitionId)
+            ->getQuery()
+            ->getOneOrNullResult(AbstractQuery::HYDRATE_ARRAY);
+
+        return $geolocatedObjectSummary;
+    }
+
+    /**
+     * Deletes by id without loading the object, so its encrypted query parameters are never read.
+     */
+    public function deleteGeolocatedObjectOfMap(int $mapDefinitionId, int $geolocatedObjectId): void
+    {
+        $this->getEntityManager()->createQueryBuilder()
+            ->delete(GeolocatedObjectDefinition::class, 'geolocatedObject')
+            ->where('geolocatedObject.id = :geolocatedObjectId')
+            ->andWhere('IDENTITY(geolocatedObject.mapDefinition) = :mapDefinitionId')
+            ->setParameter('geolocatedObjectId', $geolocatedObjectId)
+            ->setParameter('mapDefinitionId', $mapDefinitionId)
+            ->getQuery()
+            ->execute();
+    }
+
     public function findGeolocatedObject(int $geolocatedObjectId): ?GeolocatedObjectDefinition
     {
         return $this->getEntityManager()->find(GeolocatedObjectDefinition::class, $geolocatedObjectId);

@@ -1,0 +1,201 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Form\Model;
+
+use App\Entity\GeolocatedObjectDefinition;
+use App\Entity\MapDefinition;
+use App\Enum\GeolocationSourceType;
+use App\Security\SecretQueryParameterKey;
+use App\Validator\CoordinateJsonPathRequirements;
+use App\Validator\GeolocatedObjectNameRequirements;
+use App\Validator\GeolocatedObjectUrlRequirements;
+use App\Validator\UniqueGeolocatedObjectName;
+use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
+
+#[UniqueGeolocatedObjectName]
+final class GeolocatedObjectSettings
+{
+    public ?int $mapDefinitionId = null;
+
+    public ?int $geolocatedObjectId = null;
+
+    #[GeolocatedObjectNameRequirements]
+    public ?string $name = null;
+
+    #[Assert\NotNull(message: 'Choisissez un type de source.')]
+    public ?GeolocationSourceType $sourceType = GeolocationSourceType::Http;
+
+    public ?string $url = null;
+
+    /** @var array<int|string, QueryParameterSettings> */
+    #[Assert\Valid]
+    public array $queryParameters = [];
+
+    public ?string $latitudeJsonPath = null;
+
+    public ?string $longitudeJsonPath = null;
+
+    /** @var list<string> */
+    public array $storedSecretQueryParameterKeys = [];
+
+    public static function forNewObject(MapDefinition $mapDefinition): self
+    {
+        $geolocatedObjectSettings = new self();
+        $geolocatedObjectSettings->mapDefinitionId = $mapDefinition->getId();
+
+        return $geolocatedObjectSettings;
+    }
+
+    public static function fromGeolocatedObjectDefinition(MapDefinition $mapDefinition, GeolocatedObjectDefinition $geolocatedObject): self
+    {
+        $geolocatedObjectSettings = new self();
+        $geolocatedObjectSettings->mapDefinitionId = $mapDefinition->getId();
+        $geolocatedObjectSettings->geolocatedObjectId = $geolocatedObject->getId();
+        $geolocatedObjectSettings->name = $geolocatedObject->getName();
+        $geolocatedObjectSettings->sourceType = GeolocationSourceType::fromSandboxEnabled($geolocatedObject->isSandboxEnabled());
+        $geolocatedObjectSettings->url = $geolocatedObject->getUrl();
+        $geolocatedObjectSettings->latitudeJsonPath = $geolocatedObject->getLatitudeJsonPath();
+        $geolocatedObjectSettings->longitudeJsonPath = $geolocatedObject->getLongitudeJsonPath();
+
+        foreach ($geolocatedObject->getQueryParameters() ?? [] as $storedKey => $storedValue) {
+            $geolocatedObjectSettings->queryParameters[] = QueryParameterSettings::fromStoredParameter($storedKey, $storedValue);
+
+            if (SecretQueryParameterKey::matches((string) $storedKey)) {
+                $geolocatedObjectSettings->storedSecretQueryParameterKeys[] = (string) $storedKey;
+            }
+        }
+
+        return $geolocatedObjectSettings;
+    }
+
+    #[Assert\Callback]
+    public function validateHttpSourceFields(ExecutionContextInterface $context): void
+    {
+        $isHttpSource = match ($this->sourceType) {
+            GeolocationSourceType::Http => true,
+            GeolocationSourceType::Sandbox, null => false,
+        };
+        if (!$isHttpSource) {
+            return;
+        }
+
+        $validator = $context->getValidator();
+        $validator->inContext($context)->atPath('url')->validate($this->url, new GeolocatedObjectUrlRequirements());
+        $validator->inContext($context)->atPath('latitudeJsonPath')->validate($this->latitudeJsonPath, new CoordinateJsonPathRequirements());
+        $validator->inContext($context)->atPath('longitudeJsonPath')->validate($this->longitudeJsonPath, new CoordinateJsonPathRequirements());
+    }
+
+    #[Assert\Callback]
+    public function validateQueryParameters(ExecutionContextInterface $context): void
+    {
+        $alreadySeenKeys = [];
+
+        foreach ($this->queryParameters as $rowIndex => $queryParameter) {
+            $key = $queryParameter->key;
+            if (null === $key || '' === $key) {
+                continue;
+            }
+
+            if (isset($alreadySeenKeys[$key])) {
+                $context->buildViolation('Deux paramètres portent la clé « {{ key }} ».')
+                    ->setParameter('{{ key }}', $key)
+                    ->atPath(sprintf('queryParameters[%s].key', $rowIndex))
+                    ->addViolation();
+            }
+            $alreadySeenKeys[$key] = true;
+
+            if ($this->isSecretRenamedToNonSecretWithoutValue($queryParameter)) {
+                $context->buildViolation("Saisissez à nouveau la valeur : sous une clé qui n'évoque pas un secret, elle serait affichée en clair.")
+                    ->atPath(sprintf('queryParameters[%s].value', $rowIndex))
+                    ->addViolation();
+            }
+        }
+    }
+
+    /**
+     * @param array<mixed>|null $storedQueryParameters
+     *
+     * @return array<mixed>|null
+     */
+    public function toQueryParameterValues(?array $storedQueryParameters): ?array
+    {
+        if ([] === $this->queryParameters) {
+            return null;
+        }
+
+        $queryParameterValues = [];
+        foreach ($this->queryParameters as $queryParameter) {
+            $key = $queryParameter->key ?? '';
+            $queryParameterValues[$key] = $this->resolveQueryParameterValue($queryParameter, $storedQueryParameters ?? []);
+        }
+
+        return $queryParameterValues;
+    }
+
+    public function getUrlOrNull(): ?string
+    {
+        return $this->emptyStringToNull($this->url);
+    }
+
+    public function getLatitudeJsonPathOrNull(): ?string
+    {
+        return $this->emptyStringToNull($this->latitudeJsonPath);
+    }
+
+    public function getLongitudeJsonPathOrNull(): ?string
+    {
+        return $this->emptyStringToNull($this->longitudeJsonPath);
+    }
+
+    /**
+     * @param array<mixed> $storedQueryParameters
+     */
+    private function resolveQueryParameterValue(QueryParameterSettings $queryParameter, array $storedQueryParameters): mixed
+    {
+        $key = $queryParameter->key ?? '';
+        $submittedValue = $queryParameter->value ?? '';
+        $storedKey = $queryParameter->storedKey;
+        $isStoredEntry = null !== $storedKey && array_key_exists($storedKey, $storedQueryParameters);
+
+        if (!$isStoredEntry) {
+            return $submittedValue;
+        }
+
+        $storedValue = $storedQueryParameters[$storedKey];
+
+        if ('' === $submittedValue) {
+            $keepsStoredSecret = SecretQueryParameterKey::matches($storedKey) && SecretQueryParameterKey::matches($key);
+
+            return $keepsStoredSecret ? $storedValue : '';
+        }
+
+        $isUnchangedText = $submittedValue === QueryParameterSettings::formatStoredValue($storedValue);
+
+        return $isUnchangedText ? $storedValue : $submittedValue;
+    }
+
+    private function isSecretRenamedToNonSecretWithoutValue(QueryParameterSettings $queryParameter): bool
+    {
+        $storedKey = $queryParameter->storedKey;
+        if (null === $storedKey || !in_array($storedKey, $this->storedSecretQueryParameterKeys, true)) {
+            return false;
+        }
+
+        $keyIsSecret = SecretQueryParameterKey::matches($queryParameter->key ?? '');
+        $valueIsEmpty = null === $queryParameter->value || '' === $queryParameter->value;
+
+        return !$keyIsSecret && $valueIsEmpty;
+    }
+
+    private function emptyStringToNull(?string $value): ?string
+    {
+        if ('' === $value) {
+            return null;
+        }
+
+        return $value;
+    }
+}
