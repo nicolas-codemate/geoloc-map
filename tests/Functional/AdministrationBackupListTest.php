@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Enum\ConfigurationBackupReason;
+use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Service\ConfigurationBackup;
 use App\Service\ConfigurationBackupStore;
 use App\Service\MapConfigurationExporter;
+use App\Service\ScheduledConfigurationBackupRun;
+use App\Service\ScheduledConfigurationBackupRunStore;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
@@ -94,6 +97,107 @@ class AdministrationBackupListTest extends WebTestCase
         self::assertSelectorTextContains('main', 'Les 30 plus récentes sont conservées.');
         $this->assertCount(0, $crawler->filter('table'));
         $this->assertCount(1, $crawler->selectButton('Créer une sauvegarde'));
+    }
+
+    public function testListWithoutScheduledRunShowsTheScheduledExecutionAsNotConfigured(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap()]);
+
+        $crawler = $client->request('GET', '/admin/backups');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame(['Exécution planifiée : non configurée.'], $this->readScheduledBackupRunLines($crawler));
+    }
+
+    /**
+     * @return iterable<string, array{ConfigurationBackupRecordingStatus, string}>
+     */
+    public static function lastScheduledRunResultProvider(): iterable
+    {
+        yield 'identical configuration' => [
+            ConfigurationBackupRecordingStatus::IdenticalToNewest,
+            'Dernière exécution planifiée : 07/12/2026 03:00:00, configuration identique à la dernière sauvegarde, aucun fichier créé.',
+        ];
+        yield 'failure' => [
+            ConfigurationBackupRecordingStatus::Failed,
+            "Dernière exécution planifiée : 07/12/2026 03:00:00, échec, l'erreur est journalisée.",
+        ];
+    }
+
+    #[DataProvider('lastScheduledRunResultProvider')]
+    public function testListShowsTheDateAndResultOfTheLastScheduledRun(ConfigurationBackupRecordingStatus $status, string $expectedLine): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap()]);
+        $this->saveScheduledBackupRun('2026-12-07 03:00:00', $status, '2026-12-08 03:00:00');
+        static::mockTime(new DateTimeImmutable('2026-12-07 09:00:00'));
+
+        $crawler = $client->request('GET', '/admin/backups');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame([$expectedLine], $this->readScheduledBackupRunLines($crawler));
+        $this->assertCount(0, $crawler->filter('[data-scheduled-backup-run].warning'));
+    }
+
+    public function testListShowsTheFirstExpectedRunWhenTheSchedulerStartedButHasNotRunYet(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap()]);
+        $this->saveScheduledBackupRun(null, null, '2026-12-08 03:00:00');
+        static::mockTime(new DateTimeImmutable('2026-12-07 09:00:00'));
+
+        $crawler = $client->request('GET', '/admin/backups');
+
+        $this->assertSame(
+            ['Exécution planifiée : configurée, première exécution prévue le 08/12/2026 03:00:00.'],
+            $this->readScheduledBackupRunLines($crawler),
+        );
+    }
+
+    public function testListWarnsWhenTheExpectedRunIsOverdueAndKeepsTheLastRun(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap()]);
+        $this->saveScheduledBackupRun('2026-12-07 03:00:00', ConfigurationBackupRecordingStatus::Created, '2026-12-08 03:00:00');
+        static::mockTime(new DateTimeImmutable('2026-12-08 05:00:00'));
+
+        $crawler = $client->request('GET', '/admin/backups');
+
+        $this->assertSame(
+            [
+                'Exécution planifiée en retard : elle était prévue le 08/12/2026 03:00:00. Vérifiez le service scheduler (docker compose logs scheduler).',
+                'Dernière exécution planifiée : 07/12/2026 03:00:00, sauvegarde créée.',
+            ],
+            $this->readScheduledBackupRunLines($crawler),
+        );
+        $this->assertCount(1, $crawler->filter('p.warning[data-scheduled-backup-run]'));
+    }
+
+    public function testListWarnsWhenTheFirstExpectedRunIsOverdue(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap()]);
+        $this->saveScheduledBackupRun(null, null, '2026-12-08 03:00:00');
+        static::mockTime(new DateTimeImmutable('2026-12-08 05:00:00'));
+
+        $crawler = $client->request('GET', '/admin/backups');
+
+        $this->assertSame(
+            ['Exécution planifiée en retard : elle était prévue le 08/12/2026 03:00:00. Vérifiez le service scheduler (docker compose logs scheduler).'],
+            $this->readScheduledBackupRunLines($crawler),
+        );
+    }
+
+    public function testRefusedFileRestoreShowsTheLastScheduledRunToo(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap()]);
+        $this->saveScheduledBackupRun('2026-12-07 03:00:00', ConfigurationBackupRecordingStatus::Created, '2026-12-08 03:00:00');
+        static::mockTime(new DateTimeImmutable('2026-12-07 09:00:00'));
+        $crawler = $client->request('GET', '/admin/backups');
+
+        $refusedCrawler = $client->submit($crawler->selectButton('Restaurer depuis le fichier')->form());
+
+        self::assertResponseStatusCodeSame(422);
+        $this->assertSame(
+            ['Dernière exécution planifiée : 07/12/2026 03:00:00, sauvegarde créée.'],
+            $this->readScheduledBackupRunLines($refusedCrawler),
+        );
     }
 
     public function testNavigationLinksToThePageAndMarksItAsTheCurrentPage(): void
@@ -402,6 +506,23 @@ class AdministrationBackupListTest extends WebTestCase
         return $store->runExclusively(
             static fn (): ConfigurationBackup => $store->write($plainConfigurationJson, $reason, count($exportedMapConfigurations)),
         );
+    }
+
+    private function saveScheduledBackupRun(?string $ranAt, ?ConfigurationBackupRecordingStatus $status, string $nextRunAt): void
+    {
+        $runStore = static::getContainer()->get(ScheduledConfigurationBackupRunStore::class);
+        $this->assertInstanceOf(ScheduledConfigurationBackupRunStore::class, $runStore);
+
+        $ranAtDate = null === $ranAt ? null : new DateTimeImmutable($ranAt);
+        $runStore->save(new ScheduledConfigurationBackupRun($ranAtDate, $status, new DateTimeImmutable($nextRunAt)));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function readScheduledBackupRunLines(Crawler $crawler): array
+    {
+        return $crawler->filter('[data-scheduled-backup-run]')->each(static fn (Crawler $line): string => $line->text());
     }
 
     private function alterTheStoredConfiguration(): void

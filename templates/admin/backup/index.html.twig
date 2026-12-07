@@ -7,6 +7,19 @@
 
     <p>Une sauvegarde chiffrée est créée après chaque modification de la configuration. Les {{ retentionCount }} plus récentes sont conservées.</p>
 
+    {% if lastScheduledBackupRun is null %}
+        <p data-scheduled-backup-run>Exécution planifiée : non configurée.</p>
+    {% else %}
+        {% if lastScheduledBackupRun.isOverdue(now) %}
+            <p class="warning" data-scheduled-backup-run>Exécution planifiée en retard : elle était prévue le {{ lastScheduledBackupRun.formatNextRunAt(timeZone) }}. Vérifiez le service scheduler (<code>docker compose logs scheduler</code>).</p>
+        {% elseif lastScheduledBackupRun.ranAt is null %}
+            <p data-scheduled-backup-run>Exécution planifiée : configurée, première exécution prévue le {{ lastScheduledBackupRun.formatNextRunAt(timeZone) }}.</p>
+        {% endif %}
+        {% if lastScheduledBackupRun.ranAt is not null %}
+            <p data-scheduled-backup-run>Dernière exécution planifiée : {{ lastScheduledBackupRun.formatRanAt(timeZone) }}, {{ lastScheduledBackupRun.frenchResultLabel }}.</p>
+        {% endif %}
+    {% endif %}
+
     <form method="post" action="{{ path('admin_backup_create') }}">
         <input type="hidden" name="_token" value="{{ csrf_token('create-backup') }}">
         <button type="submit">Créer une sauvegarde</button>
