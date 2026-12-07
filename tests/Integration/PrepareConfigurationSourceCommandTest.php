@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Exception\InvalidAdministratorPasswordHashException;
+use App\Exception\InvalidBackupDestinationException;
 use App\Exception\InvalidBackupRetentionCountException;
 use App\Exception\InvalidConfigurationSourceException;
 use App\Exception\InvalidEncryptionKeyException;
@@ -21,6 +22,8 @@ use Symfony\Component\DependencyInjection\Exception\RuntimeException;
 class PrepareConfigurationSourceCommandTest extends KernelTestCase
 {
     use TemporarySqliteDatabaseTrait;
+
+    private const string BACKUP_DESTINATION_PASSWORD = 'Destination-Pa55word';
 
     protected function tearDown(): void
     {
@@ -239,6 +242,96 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $this->assertSame("json\n", $commandTester->getDisplay());
     }
 
+    public function testDatabaseSourceRefusesAnUnknownBackupDestinationSchemeWithoutPrintingThePassword(): void
+    {
+        $dataDirectory = $this->useMissingDataDirectory('database');
+        $this->replaceBackupDestinationsEnvironmentValue('ftp://backup-user:' . self::BACKUP_DESTINATION_PASSWORD . '@backup.example.com/backups');
+
+        $exceptionMessage = $this->runPrepareCommandExpectingAnInvalidBackupDestination();
+
+        $this->assertStringStartsWith('GEOLOC_BACKUP_DESTINATIONS entry 1: unknown scheme "ftp", accepted: sftp, s3.', $exceptionMessage);
+        $this->assertStringNotContainsString(self::BACKUP_DESTINATION_PASSWORD, $exceptionMessage);
+        $this->assertDirectoryDoesNotExist($dataDirectory);
+    }
+
+    public function testDatabaseSourceRefusesAMalformedBackupDestinationWithoutQuotingIt(): void
+    {
+        $dataDirectory = $this->useMissingDataDirectory('database');
+        $malformedBackupDestination = 'sftp://backup-user:' . self::BACKUP_DESTINATION_PASSWORD . '/with-slash@backup.example.com/backups';
+        $this->replaceBackupDestinationsEnvironmentValue($malformedBackupDestination);
+
+        $exceptionMessage = $this->runPrepareCommandExpectingAnInvalidBackupDestination();
+
+        $this->assertStringStartsWith('GEOLOC_BACKUP_DESTINATIONS entry 1: it is not a valid URL.', $exceptionMessage);
+        $this->assertStringNotContainsString(self::BACKUP_DESTINATION_PASSWORD, $exceptionMessage);
+        $this->assertStringNotContainsString('backup-user', $exceptionMessage);
+        $this->assertDirectoryDoesNotExist($dataDirectory);
+    }
+
+    public function testDatabaseSourceRefusesTwoBackupDestinationsPointingToTheSamePlace(): void
+    {
+        $this->useMissingDataDirectory('database');
+        $this->replaceBackupDestinationsEnvironmentValue(
+            'sftp://backup-user:' . self::BACKUP_DESTINATION_PASSWORD . '@backup.example.com/backups'
+            . "\n"
+            . 'sftp://other-user:' . self::BACKUP_DESTINATION_PASSWORD . '@backup.example.com:22/backups/',
+        );
+
+        $exceptionMessage = $this->runPrepareCommandExpectingAnInvalidBackupDestination();
+
+        $this->assertStringStartsWith(
+            'GEOLOC_BACKUP_DESTINATIONS entries 1 and 2 point to the same place (sftp://backup.example.com:22/backups).',
+            $exceptionMessage,
+        );
+        $this->assertStringNotContainsString(self::BACKUP_DESTINATION_PASSWORD, $exceptionMessage);
+    }
+
+    public function testDatabaseSourceAcceptsAPrivateKeyPathToAMissingFile(): void
+    {
+        $dataDirectory = $this->useMissingDataDirectory('database');
+        $missingPrivateKeyPath = $dataDirectory . '-missing-private-key';
+        $this->replaceBackupDestinationsEnvironmentValue('sftp://backup-user@backup.example.com/backups?private_key=' . $missingPrivateKeyPath);
+
+        $commandTester = $this->runPrepareCommand();
+
+        $this->assertFileDoesNotExist($missingPrivateKeyPath);
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
+        $this->assertSame("database\n", $commandTester->getDisplay());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function emptyBackupDestinationsProvider(): iterable
+    {
+        yield 'empty' => [''];
+        yield 'spaces and newlines only' => [" \n\t "];
+    }
+
+    #[DataProvider('emptyBackupDestinationsProvider')]
+    public function testDatabaseSourceAcceptsEmptyBackupDestinations(string $emptyBackupDestinations): void
+    {
+        $dataDirectory = $this->useMissingDataDirectory('database');
+        $this->replaceBackupDestinationsEnvironmentValue($emptyBackupDestinations);
+
+        $commandTester = $this->runPrepareCommand();
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
+        $this->assertSame("database\n", $commandTester->getDisplay());
+        $this->assertDirectoryExists($dataDirectory);
+    }
+
+    public function testJsonSourceIgnoresAnInvalidBackupDestination(): void
+    {
+        $this->useMissingDataDirectory('json');
+        $this->replaceBackupDestinationsEnvironmentValue('ftp://backup-user:' . self::BACKUP_DESTINATION_PASSWORD . '@backup.example.com/backups');
+
+        $commandTester = $this->runPrepareCommand();
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
+        $this->assertSame("json\n", $commandTester->getDisplay());
+    }
+
     private function useEncryptionKey(?string $encryptionKey): void
     {
         if (null === $encryptionKey) {
@@ -278,6 +371,17 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         }
 
         $this->fail('The prepare command accepted a malformed administrator password hash.');
+    }
+
+    private function runPrepareCommandExpectingAnInvalidBackupDestination(): string
+    {
+        try {
+            $this->runPrepareCommand();
+        } catch (InvalidBackupDestinationException $invalidBackupDestinationException) {
+            return $invalidBackupDestinationException->getMessage();
+        }
+
+        $this->fail('The prepare command accepted an invalid backup destination.');
     }
 
     private function runPrepareCommand(): CommandTester
