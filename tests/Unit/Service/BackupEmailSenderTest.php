@@ -1,0 +1,139 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Service;
+
+use App\Enum\BackupDestinationType;
+use App\Enum\ConfigurationBackupReason;
+use App\Model\BackupDestination;
+use App\Model\EmailConnectionSettings;
+use App\Model\S3ConnectionSettings;
+use App\Service\BackupEmailSender;
+use App\Service\ConfigurationBackup;
+use App\Service\ConfigurationBackupStore;
+use App\Service\FileEncrypter;
+use App\Service\GeolocDataDirectory;
+use App\Service\OwnerOnlyFileWriter;
+use App\Tests\Support\BackupEmailSenderBuilder;
+use App\Tests\Support\ProgrammableMailerTransport;
+use DateTimeImmutable;
+use DateTimeZone;
+use LogicException;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\KeyManagement\EnvelopeDecrypterInterface;
+use Symfony\Component\KeyManagement\EnvelopeEncrypterInterface;
+use Symfony\Component\Mailer\Exception\TransportException;
+use Symfony\Component\Mailer\Transport\NullTransport;
+
+class BackupEmailSenderTest extends TestCase
+{
+    private string $socketTimeoutBeforeTheTest;
+
+    protected function setUp(): void
+    {
+        $this->socketTimeoutBeforeTheTest = (string) ini_get('default_socket_timeout');
+    }
+
+    protected function tearDown(): void
+    {
+        ini_set('default_socket_timeout', $this->socketTimeoutBeforeTheTest);
+    }
+
+    public function testTheSocketTimeoutIsShortenedDuringTheSendAndPutBackAfterIt(): void
+    {
+        $socketTimeoutsSeenBySends = [];
+        $mailerTransport = new ProgrammableMailerTransport(new NullTransport());
+        $mailerTransport->runBeforeEachSend(static function () use (&$socketTimeoutsSeenBySends): void {
+            $socketTimeoutsSeenBySends[] = ini_get('default_socket_timeout');
+        });
+
+        $this->createSender($mailerTransport)->sendTestEmail($this->createEmailDestination());
+
+        $this->assertSame(['8'], $socketTimeoutsSeenBySends);
+        $this->assertSame($this->socketTimeoutBeforeTheTest, ini_get('default_socket_timeout'));
+    }
+
+    public function testTheSocketTimeoutIsPutBackWhenTheSendFails(): void
+    {
+        $mailerTransport = new ProgrammableMailerTransport(new NullTransport());
+        $mailerTransport->failSendsWith(new TransportException('Connection could not be established'));
+
+        try {
+            $this->createSender($mailerTransport)->sendTestEmail($this->createEmailDestination());
+            $this->fail('The transport failure must reach the caller.');
+        } catch (TransportException) {
+            $this->assertSame($this->socketTimeoutBeforeTheTest, ini_get('default_socket_timeout'));
+        }
+    }
+
+    public function testTheTestEmailHasNoAttachmentAndSaysItIsATest(): void
+    {
+        $mailerTransport = new ProgrammableMailerTransport(new NullTransport());
+
+        $this->createSender($mailerTransport)->sendTestEmail($this->createEmailDestination());
+
+        $sentEmails = $mailerTransport->listSentEmails();
+        $this->assertCount(1, $sentEmails);
+        $this->assertSame('Test de l\'envoi des sauvegardes geoloc-map – carte.example.fr', $sentEmails[0]->getSubject());
+        $this->assertStringContainsString('e-mail de test', (string) $sentEmails[0]->getTextBody());
+        $this->assertStringContainsString('Instance : carte.example.fr', (string) $sentEmails[0]->getTextBody());
+        $this->assertSame([], $sentEmails[0]->getAttachments());
+    }
+
+    public function testADestinationWithoutEmailSettingsIsRefused(): void
+    {
+        $destinationWithoutEmailSettings = new BackupDestination(1, BackupDestinationType::S3, 'host', '/bucket', new S3ConnectionSettings('bucket', '', 'eu-west-3', null, false, 'key', 'secret'));
+
+        $this->expectException(LogicException::class);
+
+        $this->createSender(new ProgrammableMailerTransport(new NullTransport()))->sendTestEmail($destinationWithoutEmailSettings);
+    }
+
+    public function testASnapshotEmailNamesTheDateInTheZoneOfTheClock(): void
+    {
+        $mailerTransport = new ProgrammableMailerTransport(new NullTransport());
+        $backup = new ConfigurationBackup(
+            '20261207T090000.000000Z-manual-2maps',
+            new DateTimeImmutable('2026-12-07 09:00:00', new DateTimeZone('UTC')),
+            ConfigurationBackupReason::Manual,
+            2,
+            10,
+        );
+
+        $this->createSender($mailerTransport, 'Europe/Paris')->sendSnapshot($this->createEmailDestination(), $backup, 'encrypted bytes');
+
+        $sentEmail = $mailerTransport->listSentEmails()[0];
+        $this->assertStringContainsString('Date : 07/12/2026 10:00:00 (Europe/Paris)', (string) $sentEmail->getTextBody());
+        $this->assertStringContainsString('Cartes : 2', (string) $sentEmail->getTextBody());
+        $this->assertSame('encrypted bytes', $sentEmail->getAttachments()[0]->getBody());
+        $this->assertSame('20261207T090000.000000Z-manual-2maps.json.enc', $sentEmail->getAttachments()[0]->getFilename());
+    }
+
+    private function createSender(ProgrammableMailerTransport $mailerTransport, string $timeZoneName = 'UTC'): BackupEmailSender
+    {
+        $unusedGeolocDataDirectoryProvider = static fn (): GeolocDataDirectory => throw new LogicException('The data directory is never read.');
+        $configurationBackupStore = new ConfigurationBackupStore(
+            new FileEncrypter($this->createStub(EnvelopeEncrypterInterface::class), $this->createStub(EnvelopeDecrypterInterface::class), new Filesystem()),
+            new Filesystem(),
+            new OwnerOnlyFileWriter(new Filesystem()),
+            new MockClock(),
+            $unusedGeolocDataDirectoryProvider,
+        );
+
+        return BackupEmailSenderBuilder::build($configurationBackupStore, new MockClock('2026-12-07 10:00:00', $timeZoneName), $mailerTransport);
+    }
+
+    private function createEmailDestination(): BackupDestination
+    {
+        return new BackupDestination(
+            1,
+            BackupDestinationType::Email,
+            'ops@example.com',
+            '',
+            new EmailConnectionSettings(['ops@example.com'], 'geoloc-map@example.fr'),
+        );
+    }
+}

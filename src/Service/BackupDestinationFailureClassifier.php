@@ -15,13 +15,17 @@ use League\Flysystem\PhpseclibV3\UnableToLoadPrivateKey;
 use League\Flysystem\UnableToCreateDirectory;
 use League\Flysystem\UnableToDeleteFile;
 use League\Flysystem\UnableToWriteFile;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
+use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
 use Throwable;
 
 /**
- * Reads exception classes and AWS error codes only, never a message: SFTP and S3 messages can quote a host, a request URL or a server answer.
+ * Reads exception classes, AWS error codes and SMTP codes only, never a message: SFTP, S3 and mailer messages can quote a host, a request URL or a server answer.
  */
 final readonly class BackupDestinationFailureClassifier
 {
+    private const array SMTP_AUTHENTICATION_REFUSED_CODES = [530, 534, 535];
+
     public function classify(Throwable $throwable): BackupDestinationFailure
     {
         $exceptionChain = $this->listExceptionChain($throwable);
@@ -47,7 +51,8 @@ final readonly class BackupDestinationFailureClassifier
     }
 
     /**
-     * For example "League\Flysystem\UnableToWriteFile < AsyncAws\Core\Exception\Http\ClientException; aws code AccessDenied".
+     * For example "League\Flysystem\UnableToWriteFile < AsyncAws\Core\Exception\Http\ClientException; aws code AccessDenied",
+     * or "Symfony\Component\Mailer\Exception\TransportException; smtp code 535".
      */
     public function describeForLog(Throwable $throwable): string
     {
@@ -62,6 +67,11 @@ final readonly class BackupDestinationFailureClassifier
         $awsErrorCode = $this->findAwsErrorCode($exceptionChain);
         if (null !== $awsErrorCode) {
             $description .= '; aws code ' . $awsErrorCode;
+        }
+
+        $smtpCode = $this->findSmtpCode($exceptionChain);
+        if (null !== $smtpCode) {
+            $description .= '; smtp code ' . $smtpCode;
         }
 
         return $description;
@@ -89,6 +99,10 @@ final readonly class BackupDestinationFailureClassifier
             return BackupDestinationFailure::HostFingerprintMismatch;
         }
 
+        if ($exception instanceof TransportExceptionInterface) {
+            return $this->recogniseMailFailure($exception);
+        }
+
         if ($exception instanceof HttpException) {
             return match ($exception->getAwsCode()) {
                 'NoSuchBucket' => BackupDestinationFailure::BucketNotFound,
@@ -96,6 +110,40 @@ final readonly class BackupDestinationFailureClassifier
                 'AccessDenied' => BackupDestinationFailure::PermissionDenied,
                 default => null,
             };
+        }
+
+        return null;
+    }
+
+    private function recogniseMailFailure(TransportExceptionInterface $exception): ?BackupDestinationFailure
+    {
+        $smtpCode = $exception->getCode();
+
+        if (in_array($smtpCode, self::SMTP_AUTHENTICATION_REFUSED_CODES, true)) {
+            return BackupDestinationFailure::MailAuthenticationRefused;
+        }
+
+        if ($exception instanceof UnexpectedResponseException) {
+            return BackupDestinationFailure::MailRejected;
+        }
+
+        // Without a server answer: host not found, connection refused or timed out.
+        if (0 === $smtpCode) {
+            return BackupDestinationFailure::MailServerUnreachable;
+        }
+
+        return null;
+    }
+
+    /**
+     * @param non-empty-list<Throwable> $exceptionChain
+     */
+    private function findSmtpCode(array $exceptionChain): ?int
+    {
+        foreach ($exceptionChain as $exception) {
+            if ($exception instanceof TransportExceptionInterface && 0 !== $exception->getCode()) {
+                return $exception->getCode();
+            }
         }
 
         return null;

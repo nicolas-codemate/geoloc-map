@@ -16,6 +16,7 @@ use App\Service\ConfigurationBackupStore;
 use App\Service\ScheduledConfigurationBackupRun;
 use App\Service\ScheduledConfigurationBackupRunStore;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
+use App\Tests\Support\ProgrammableMailerTransport;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use Doctrine\DBAL\DriverManager;
@@ -187,6 +188,26 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
             array_map(basename(...), $this->listScheduledBackupFilePaths()),
             $adapterFactory->listStoredFileNames(self::SFTP_DESTINATION),
         );
+    }
+
+    public function testTwoScheduledRunsWithAnUnchangedConfigurationSendOneEmailInTotal(): void
+    {
+        self::ensureKernelShutdown();
+        $this->replaceBackupEmailRecipientsEnvironmentValue('ops@example.com');
+        $this->replaceBackupEmailSenderEnvironmentValue('geoloc-map@example.fr');
+        self::bootKernel();
+        $this->storeDeliveryVanMap();
+        $clock = $this->mockParisTime('2026-12-07 03:00:00');
+        $handler = $this->createHandler($clock);
+
+        $handler(new RunScheduledConfigurationBackup());
+        $clock->modify('2026-12-08 03:00:00');
+        $handler(new RunScheduledConfigurationBackup());
+
+        $mailerTransport = static::getContainer()->get(ProgrammableMailerTransport::class);
+        $this->assertInstanceOf(ProgrammableMailerTransport::class, $mailerTransport);
+        $this->assertCount(1, $mailerTransport->listSentEmails());
+        $this->assertStoredRun('2026-12-08 03:00:00', ConfigurationBackupRecordingStatus::IdenticalToNewest, '2026-12-09 03:00:00');
     }
 
     public function testTheRunTakesTheSendRequestOfItsRecordingSoNoSecondSendStartsWhenTheWorkerStops(): void

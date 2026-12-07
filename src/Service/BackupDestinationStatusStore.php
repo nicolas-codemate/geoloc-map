@@ -19,6 +19,7 @@ use Throwable;
 /**
  * Keeps the last send result of each backup destination in GEOLOC_DATA_DIR, so the web container can show what the scheduler container did.
  * The file holds dates and a cause per destination, keyed by BackupDestination::describe(), never a credential.
+ * An e-mail destination also holds the id of the last snapshot it sent: the next run sends the snapshots newer than it.
  */
 final readonly class BackupDestinationStatusStore
 {
@@ -36,6 +37,7 @@ final readonly class BackupDestinationStatusStore
         private OwnerOnlyFileWriter $ownerOnlyFileWriter,
         #[AutowireServiceClosure(GeolocDataDirectory::class)]
         private Closure $geolocDataDirectoryProvider,
+        private ConfigurationBackupStore $configurationBackupStore,
     ) {
     }
 
@@ -130,7 +132,7 @@ final readonly class BackupDestinationStatusStore
     }
 
     /**
-     * @return array{lastAttemptedAt: ?string, lastSucceededAt: ?string, lastFailedAt: ?string, lastFailure: ?string}
+     * @return array{lastAttemptedAt: ?string, lastSucceededAt: ?string, lastFailedAt: ?string, lastFailure: ?string, lastSentBackupId: ?string}
      */
     private function buildStoredValues(BackupDestinationStatus $status): array
     {
@@ -139,6 +141,7 @@ final readonly class BackupDestinationStatusStore
             'lastSucceededAt' => $this->formatNullableStoredDate($status->lastSucceededAt),
             'lastFailedAt' => $this->formatNullableStoredDate($status->lastFailedAt),
             'lastFailure' => $status->lastFailure?->value,
+            'lastSentBackupId' => $status->lastSentBackupId,
         ];
     }
 
@@ -170,11 +173,34 @@ final readonly class BackupDestinationStatusStore
             }
         }
 
+        $lastSentBackupId = $this->parseOptionalStoredBackupId($storedValues['lastSentBackupId'] ?? null);
+        if (false === $lastSentBackupId) {
+            return null;
+        }
+
         try {
-            return new BackupDestinationStatus($lastAttemptedAt, $lastSucceededAt, $lastFailedAt, $lastFailure);
+            return new BackupDestinationStatus($lastAttemptedAt, $lastSucceededAt, $lastFailedAt, $lastFailure, $lastSentBackupId);
         } catch (InvalidArgumentException) {
             return null;
         }
+    }
+
+    /**
+     * @return string|false|null false when the stored value is neither null nor a snapshot id
+     */
+    private function parseOptionalStoredBackupId(mixed $storedBackupId): string|false|null
+    {
+        if (null === $storedBackupId) {
+            return null;
+        }
+
+        if (!is_string($storedBackupId)) {
+            return false;
+        }
+
+        $parsedBackupId = $this->configurationBackupStore->parseBackupFileName($this->configurationBackupStore->buildBackupFileName($storedBackupId));
+
+        return $parsedBackupId ?? false;
     }
 
     private function formatNullableStoredDate(?DateTimeImmutable $date): ?string

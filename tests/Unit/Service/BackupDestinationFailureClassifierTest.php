@@ -29,6 +29,8 @@ use RuntimeException;
 use Symfony\Component\HttpClient\Exception\TimeoutException;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\Mailer\Exception\TransportException;
+use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 use Throwable;
 use TypeError;
@@ -123,6 +125,30 @@ class BackupDestinationFailureClassifierTest extends TestCase
             BackupDestinationCheckFailedException::operationsNotConfirmedByListing(),
             BackupDestinationFailure::PermissionDenied,
         ];
+        yield 'mail server not found or refusing the connection' => [
+            new TransportException('Connection could not be established with host "smtp.secret-host.example": php_network_getaddresses failed'),
+            BackupDestinationFailure::MailServerUnreachable,
+        ];
+        yield 'mail server authentication refused' => [
+            new TransportException('Failed to authenticate on SMTP server with username "mail-user"', 535),
+            BackupDestinationFailure::MailAuthenticationRefused,
+        ];
+        yield 'mail server authentication refused with an unexpected response' => [
+            new UnexpectedResponseException('Expected response code "235" but got code "530"', 530),
+            BackupDestinationFailure::MailAuthenticationRefused,
+        ];
+        yield 'mail refused by the mail server' => [
+            new UnexpectedResponseException('Expected response code "250/251/252" but got code "550"', 550),
+            BackupDestinationFailure::MailRejected,
+        ];
+        yield 'mail refused by the mail server, wrapped' => [
+            new RuntimeException('wrapper', 0, new UnexpectedResponseException('Expected response code "354" but got code "552"', 552)),
+            BackupDestinationFailure::MailRejected,
+        ];
+        yield 'mail transport failing with another code' => [
+            new TransportException('Unexpected', 421),
+            BackupDestinationFailure::Unexpected,
+        ];
         yield 'write failing for an unknown cause' => [
             UnableToWriteFile::atLocation('20261207-101500-000000-manual.json.enc', 'broken', new RuntimeException('broken')),
             BackupDestinationFailure::Unexpected,
@@ -183,6 +209,22 @@ class BackupDestinationFailureClassifierTest extends TestCase
             'League\Flysystem\UnableToWriteFile < AsyncAws\Core\Exception\Http\ClientException; aws code AccessDenied',
             $description,
         );
+    }
+
+    public function testAddsTheSmtpCodeToTheLogDescriptionAndNeverTheMessage(): void
+    {
+        $throwable = new TransportException('Failed to authenticate on SMTP server with username "mail-user" at smtp.secret-host.example', 535);
+
+        $description = (new BackupDestinationFailureClassifier())->describeForLog($throwable);
+
+        $this->assertSame('Symfony\Component\Mailer\Exception\TransportException; smtp code 535', $description);
+    }
+
+    public function testAMailTransportExceptionWithoutCodeHasNoSmtpCodeInTheLogDescription(): void
+    {
+        $description = (new BackupDestinationFailureClassifier())->describeForLog(new TransportException('Connection could not be established'));
+
+        $this->assertSame('Symfony\Component\Mailer\Exception\TransportException', $description);
     }
 
     /**

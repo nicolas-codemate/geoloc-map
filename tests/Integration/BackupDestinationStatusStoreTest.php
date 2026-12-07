@@ -7,6 +7,7 @@ namespace App\Tests\Integration;
 use App\Enum\BackupDestinationFailure;
 use App\Model\BackupDestinationStatus;
 use App\Service\BackupDestinationStatusStore;
+use App\Service\ConfigurationBackupStore;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
@@ -27,7 +28,13 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
 
     private const string S3_DESTINATION = 's3://s3.eu-west-3.amazonaws.com/geoloc-backups/production';
 
-    private const string STORED_SFTP_ENTRY = '"sftp://backup.example.com:22/srv/geoloc":{"lastAttemptedAt":"2026-12-07T03:00:00.000000Z","lastSucceededAt":"2026-12-07T02:00:00.000000Z","lastFailedAt":"2026-12-07T03:00:00.000000Z","lastFailure":"unreachable"}';
+    private const string STORED_SFTP_ENTRY = '"sftp://backup.example.com:22/srv/geoloc":{"lastAttemptedAt":"2026-12-07T03:00:00.000000Z","lastSucceededAt":"2026-12-07T02:00:00.000000Z","lastFailedAt":"2026-12-07T03:00:00.000000Z","lastFailure":"unreachable","lastSentBackupId":null}';
+
+    private const string STORED_SFTP_ENTRY_WITHOUT_SENT_BACKUP_ID = '"sftp://backup.example.com:22/srv/geoloc":{"lastAttemptedAt":"2026-12-07T03:00:00.000000Z","lastSucceededAt":"2026-12-07T02:00:00.000000Z","lastFailedAt":"2026-12-07T03:00:00.000000Z","lastFailure":"unreachable"}';
+
+    private const string EMAIL_DESTINATION = 'email://backup@example.org,ops@example.com';
+
+    private const string SENT_BACKUP_ID = '20261207T020000.000000Z-modification-2maps';
 
     private string $dataDirectory;
 
@@ -71,9 +78,32 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
         $statusesOfRun->saveOne(self::SFTP_DESTINATION, $this->buildSftpStatus());
 
         $this->assertSame(
-            '{' . self::STORED_SFTP_ENTRY . ',"s3://s3.eu-west-3.amazonaws.com/geoloc-backups/production":{"lastAttemptedAt":"2026-12-07T02:00:00.000000Z","lastSucceededAt":"2026-12-07T02:00:00.000000Z","lastFailedAt":null,"lastFailure":null}}',
+            '{' . self::STORED_SFTP_ENTRY . ',"s3://s3.eu-west-3.amazonaws.com/geoloc-backups/production":{"lastAttemptedAt":"2026-12-07T02:00:00.000000Z","lastSucceededAt":"2026-12-07T02:00:00.000000Z","lastFailedAt":null,"lastFailure":null,"lastSentBackupId":null}}',
             file_get_contents($this->statusFilePath()),
         );
+    }
+
+    public function testTheIdOfTheLastSentSnapshotIsSavedAndFoundAgain(): void
+    {
+        $store = $this->createStore();
+        $status = BackupDestinationStatus::neverAttempted()
+            ->withSuccess($this->createUtcDate('2026-12-07 02:00:00'))
+            ->withSentBackup(self::SENT_BACKUP_ID);
+
+        $store->saveAll([self::EMAIL_DESTINATION => $status]);
+
+        $this->assertSame(self::SENT_BACKUP_ID, $store->findAll()[self::EMAIL_DESTINATION]->lastSentBackupId);
+        $this->assertStringContainsString('"lastSentBackupId":"' . self::SENT_BACKUP_ID . '"', (string) file_get_contents($this->statusFilePath()));
+    }
+
+    public function testAnEntryWrittenBeforeTheIdOfTheLastSentSnapshotExistedIsFoundWithoutIt(): void
+    {
+        file_put_contents($this->statusFilePath(), '{' . self::STORED_SFTP_ENTRY_WITHOUT_SENT_BACKUP_ID . '}');
+
+        $foundStatuses = $this->createStore()->findAll();
+
+        $this->assertSame([self::SFTP_DESTINATION], array_keys($foundStatuses));
+        $this->assertNull($foundStatuses[self::SFTP_DESTINATION]->lastSentBackupId);
     }
 
     public function testSavingOneDestinationDuringARunKeepsTheOthers(): void
@@ -198,6 +228,8 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
         yield 'success without last attempt' => ['{"lastAttemptedAt":null,"lastSucceededAt":' . $date . ',"lastFailedAt":null,"lastFailure":null}'];
         yield 'date in another format' => ['{"lastAttemptedAt":"2026-12-07 02:00:00","lastSucceededAt":null,"lastFailedAt":null,"lastFailure":null}'];
         yield 'date that does not exist' => ['{"lastAttemptedAt":"2026-13-07T02:00:00.000000Z","lastSucceededAt":null,"lastFailedAt":null,"lastFailure":null}'];
+        yield 'sent snapshot id that is no snapshot id' => ['{"lastAttemptedAt":null,"lastSucceededAt":null,"lastFailedAt":null,"lastFailure":null,"lastSentBackupId":"../../etc/passwd"}'];
+        yield 'sent snapshot id as a number' => ['{"lastAttemptedAt":null,"lastSucceededAt":null,"lastFailedAt":null,"lastFailure":null,"lastSentBackupId":20261207}'];
         yield 'date as a number' => ['{"lastAttemptedAt":1765072800,"lastSucceededAt":null,"lastFailedAt":null,"lastFailure":null}'];
     }
 
@@ -215,11 +247,14 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
     {
         $geolocDataDirectory = static::getContainer()->get(GeolocDataDirectory::class);
         $this->assertInstanceOf(GeolocDataDirectory::class, $geolocDataDirectory);
+        $configurationBackupStore = static::getContainer()->get(ConfigurationBackupStore::class);
+        $this->assertInstanceOf(ConfigurationBackupStore::class, $configurationBackupStore);
 
         return new BackupDestinationStatusStore(
             new Filesystem(),
             new OwnerOnlyFileWriter(new Filesystem()),
             static fn (): GeolocDataDirectory => $geolocDataDirectory,
+            $configurationBackupStore,
         );
     }
 

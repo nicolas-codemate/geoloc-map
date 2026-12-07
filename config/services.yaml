@@ -61,3 +61,8 @@ when@test:
         App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory:
             decorates: App\Service\BackupDestinationFilesystemAdapterFactoryInterface
             public: true
+
+        App\Tests\Support\ProgrammableMailerTransport:
+            decorates: mailer.default_transport
+            arguments: ['@.inner']
+            public: true
