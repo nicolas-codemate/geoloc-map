@@ -26,8 +26,15 @@ const getMarkersFromMap = (map) => {
 // Fallback padding for map bounds, used when no popup is open: [horizontal, vertical]
 const MAP_BOUNDS_PADDING = [120, 80];
 
-// Keys of the Leaflet keyboard handler that pan or zoom the map
-const MAP_MOVING_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', '+', '-', '=', '_'];
+const ZoomDirection = Object.freeze({
+  In: 'in',
+  Out: 'out',
+});
+
+const ZOOM_DIRECTION_BY_ZOOM_BUTTON_SELECTOR = Object.freeze({
+  '.leaflet-control-zoom-in': ZoomDirection.In,
+  '.leaflet-control-zoom-out': ZoomDirection.Out,
+});
 
 export default class extends Controller {
 
@@ -35,6 +42,7 @@ export default class extends Controller {
   map = null;
   L = null;
   isAutoFollowEnabled = true;
+  isProgrammaticMoveInProgress = false;
   followMaxZoom = null;
   recenterButton = null;
   zoomControlElement = null;
@@ -51,6 +59,8 @@ export default class extends Controller {
   _boundScheduleIndicatorsUpdate = () => this.scheduleOffViewportIndicatorsUpdate();
   _boundOnLiveRenderFinished = () => this._onLiveRenderFinished();
   _boundOnUserGesture = () => this._onUserGesture();
+  _boundOnMapContainerWheel = (event) => this._onMapContainerWheel(event);
+  _boundOnZoomControlClick = (event) => this._onZoomControlClick(event);
   _boundOnMapContainerTouchStart = (event) => this._onMapContainerTouchStart(event);
   _boundOnMapContainerKeyDown = (event) => this._onMapContainerKeyDown(event);
 
@@ -104,10 +114,10 @@ export default class extends Controller {
       this.map.off('move zoomend resize', this._boundScheduleIndicatorsUpdate);
 
       const mapContainer = this.map.getContainer();
-      mapContainer.removeEventListener('wheel', this._boundOnUserGesture);
+      mapContainer.removeEventListener('wheel', this._boundOnMapContainerWheel);
       mapContainer.removeEventListener('touchstart', this._boundOnMapContainerTouchStart);
       mapContainer.removeEventListener('keydown', this._boundOnMapContainerKeyDown);
-      this.zoomControlElement?.removeEventListener('click', this._boundOnUserGesture, true);
+      this.zoomControlElement?.removeEventListener('click', this._boundOnZoomControlClick, true);
       this.zoomControlElement = null;
     }
   }
@@ -220,10 +230,14 @@ export default class extends Controller {
 
   moveMapProgrammatically(moveMap) {
     // Ends a running pan (glide after a drag, previous fit). The moveend it fires is synchronous,
-    // so it happens before the listener below is registered and does not place the popups twice.
+    // so it happens before the listener below is registered.
     this.map.stop();
+    this.isProgrammaticMoveInProgress = true;
     // Registered before the move: a fit that does not move the map fires moveend synchronously
-    this.map.once('moveend', () => this.placePopups());
+    this.map.once('moveend', () => {
+      this.isProgrammaticMoveInProgress = false;
+      this.placePopups();
+    });
     moveMap();
   }
 
@@ -239,6 +253,44 @@ export default class extends Controller {
     this.disableAutoFollow();
   }
 
+  // At the zoom limit, Leaflet ignores a zoom toward that limit and the map does not move
+  canZoomTowards(zoomDirection) {
+    switch (zoomDirection) {
+      case ZoomDirection.In:
+        return this.map.getZoom() < this.map.getMaxZoom();
+      case ZoomDirection.Out:
+        return this.map.getZoom() > this.map.getMinZoom();
+      default:
+        throw new Error(`Unhandled zoom direction: ${zoomDirection}`);
+    }
+  }
+
+  _onUserZoomGesture(zoomDirection) {
+    if (this.canZoomTowards(zoomDirection)) {
+      this._onUserGesture();
+    }
+  }
+
+  // Leaflet zooms in for a negative deltaY, out for a positive one, and ignores a horizontal scroll
+  _onMapContainerWheel(event) {
+    if (event.deltaY === 0) {
+      return;
+    }
+
+    this._onUserZoomGesture(event.deltaY < 0 ? ZoomDirection.In : ZoomDirection.Out);
+  }
+
+  // Runs in the capture phase, before Leaflet changes the zoom: a click beside the buttons does not zoom
+  _onZoomControlClick(event) {
+    const clickedZoomButtonSelector = Object.keys(ZOOM_DIRECTION_BY_ZOOM_BUTTON_SELECTOR)
+      .find((zoomButtonSelector) => event.target.closest(zoomButtonSelector) !== null);
+    if (clickedZoomButtonSelector === undefined) {
+      return;
+    }
+
+    this._onUserZoomGesture(ZOOM_DIRECTION_BY_ZOOM_BUTTON_SELECTOR[clickedZoomButtonSelector]);
+  }
+
   // A one-finger touch can be a tap on a marker: a one-finger drag already gives dragstart
   _onMapContainerTouchStart(event) {
     if (event.touches.length >= 2) {
@@ -246,16 +298,31 @@ export default class extends Controller {
     }
   }
 
-  // Keys typed on the buttons inside the map (Recentrer, edge arrows, zoom buttons) do not move it
+  // Keys typed on the buttons inside the map (Recentrer, edge arrows, zoom buttons) do not move it.
+  // The Leaflet keyboard handler decides on keyCode, not on key: a keyboard layout changes key, not keyCode.
   _onMapContainerKeyDown(event) {
     const isTypedOnMapItself = event.target === this.map.getContainer();
     const hasModifierKey = event.altKey || event.ctrlKey || event.metaKey;
-    if (isTypedOnMapItself && !hasModifierKey && MAP_MOVING_KEYS.includes(event.key)) {
+    if (!isTypedOnMapItself || hasModifierKey) {
+      return;
+    }
+
+    const { left, right, up, down, zoomIn, zoomOut } = this.L.Map.Keyboard.prototype.keyCodes;
+    if ([...left, ...right, ...up, ...down].includes(event.keyCode)) {
       this._onUserGesture();
+    } else if (zoomIn.includes(event.keyCode)) {
+      this._onUserZoomGesture(ZoomDirection.In);
+    } else if (zoomOut.includes(event.keyCode)) {
+      this._onUserZoomGesture(ZoomDirection.Out);
     }
   }
 
   _onMapZoomEnd() {
+    // A programmatic move places the popups on its moveend, which follows this zoomend
+    if (this.isProgrammaticMoveInProgress) {
+      return;
+    }
+
     this.placePopups();
   }
 
@@ -342,13 +409,13 @@ export default class extends Controller {
     this.map.on('move zoomend resize', this._boundScheduleIndicatorsUpdate);
 
     const mapContainer = this.map.getContainer();
-    mapContainer.addEventListener('wheel', this._boundOnUserGesture, { passive: true });
+    mapContainer.addEventListener('wheel', this._boundOnMapContainerWheel, { passive: true });
     mapContainer.addEventListener('touchstart', this._boundOnMapContainerTouchStart, { passive: true });
     mapContainer.addEventListener('keydown', this._boundOnMapContainerKeyDown);
     // The UX Map bundle adds its zoom control without assigning map.zoomControl,
     // and the zoom buttons stop the propagation of their click: listen in the capture phase
     this.zoomControlElement = mapContainer.querySelector('.leaflet-control-zoom');
-    this.zoomControlElement?.addEventListener('click', this._boundOnUserGesture, true);
+    this.zoomControlElement?.addEventListener('click', this._boundOnZoomControlClick, true);
 
     this.offViewportIndicators = new OffViewportIndicators(this.map, (marker) => this.centerMapOnMarker(marker));
     this.addRecenterControl();

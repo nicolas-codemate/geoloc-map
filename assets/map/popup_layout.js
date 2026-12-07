@@ -134,9 +134,16 @@ const boxesIntersect = (firstBox, secondBox) => (
 
 const getKeptPlacement = (marker) => popupPlacementByObjectName.get(marker.options.title) ?? PopupPlacement.Above;
 
+// Leaflet centres the popup with the width it measured at its last update. A width that changed since
+// (the Leaflet stylesheet arriving after the popups opened) leaves the popup off-centre until the next update.
+const isPopupCentredOnItsCurrentWidth = (popupElement, popupWidth, offsetX) => (
+  parseFloat(popupElement.style.left) === -Math.round(popupWidth / 2) + offsetX
+);
+
 const applyPopupPlacement = (popup, placement, popupSize, iconGeometry) => {
   const placementClass = `${POPUP_PLACEMENT_CLASS_PREFIX}${placement}`;
-  const popupClassList = popup.getElement().classList;
+  const popupElement = popup.getElement();
+  const popupClassList = popupElement.classList;
   if (!popupClassList.contains(placementClass)) {
     popupClassList.remove(...PLACEMENTS_IN_TRY_ORDER.map((otherPlacement) => `${POPUP_PLACEMENT_CLASS_PREFIX}${otherPlacement}`));
     popupClassList.add(placementClass);
@@ -144,7 +151,8 @@ const applyPopupPlacement = (popup, placement, popupSize, iconGeometry) => {
 
   const [offsetX, offsetY] = computePopupOffset(placement, popupSize, iconGeometry);
   const currentOffset = toCoordinatePair(popup.options.offset);
-  if (currentOffset.x === offsetX && currentOffset.y === offsetY) {
+  const isOffsetUnchanged = currentOffset.x === offsetX && currentOffset.y === offsetY;
+  if (isOffsetUnchanged && isPopupCentredOnItsCurrentWidth(popupElement, popupSize.width, offsetX)) {
     return;
   }
 
