@@ -12,9 +12,7 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Construire une seule fois les variables de la page « Sauvegardes »](construire-une-seule-fois-les-variables-de-la-page-sauvegard.md) | technical_debt | #32 |
 | [Corriger le lien mort `/README.md#getting-started` de `docs/makefile.md`](corriger-le-lien-mort-readme-md-getting-started-de-docs-make.md) | bug | #34 |
 | [Écrire une seule fois le chemin du guide d'administration dans les messages d'exception](ecrire-une-seule-fois-le-chemin-du-guide-d-administration-da.md) | technical_debt | #34 |
-| [En mode worker, le drapeau `Secure` du cookie de session passe d'une requête HTTPS aux requêtes HTTP suivantes](en-mode-worker-le-drapeau-secure-du-cookie-de-session-passe.md) | bug | #23 |
 | [Faire du mode tolérant une réaction du parcours strict plutôt qu'un second parcours](faire-du-mode-tolerant-une-reaction-du-parcours-strict-pluto.md) | technical_debt | #59 |
-| [Les verrous `flock` du limiteur de connexion et les entrées expirées du pool `cache.rate_limiter` ne sont jamais supprimés](les-verrous-flock-du-limiteur-de-connexion-et-les-entrees-ex.md) | bug | #23 |
 | [Lire les dimensions de l'icône du marker au lieu de constantes figées](lire-les-dimensions-de-l-icone-du-marker-au-lieu-de-constant.md) | technical_debt | #11 |
 | [Lire une carte stockée au format pivot en un seul endroit](lire-une-carte-stockee-au-format-pivot-en-un-seul-endroit.md) | technical_debt | #29 |
 | [Lire une seule fois par worker chaque carte du mode json et ses avertissements](lire-une-seule-fois-par-worker-chaque-carte-du-mode-json-et.md) | technical_debt | #59 |

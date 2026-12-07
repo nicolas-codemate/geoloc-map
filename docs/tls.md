@@ -40,7 +40,7 @@ For instance, to use self-signed certificates created with [mkcert](https://gith
 
 ## Disabling HTTPS for Local Development
 
-To disable HTTPS, configure your environment to use HTTP by setting the following variables and starting the project with this command:
+To serve the project over HTTP in development, configure your environment by setting the following variables and starting the project with this command:
 
 ```bash
 SERVER_NAME=http://localhost \
@@ -49,3 +49,5 @@ docker compose up --wait
 ```
 
 Ensure your application is accessible over HTTP by visiting `http://localhost` in your web browser.
+
+The administration refuses HTTP: `/admin` answers 403 with `Connexion sécurisée requise`. Keep HTTPS for any work on `/admin`.
