@@ -17,6 +17,7 @@ use App\Service\ConfigurationBackup;
 use App\Service\ConfigurationBackupRetentionCount;
 use App\Service\ConfigurationBackupStore;
 use App\Service\ConfiguredBackupDestinations;
+use App\Service\DataDirectoryJsonFile;
 use App\Service\FileEncrypter;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
@@ -101,7 +102,7 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $geolocDataDirectoryProvider = static fn (): GeolocDataDirectory => $geolocDataDirectory;
         $this->backupFilesystem = new FilesystemWithUnreadableFiles();
         $this->backupStore = new ConfigurationBackupStore($fileEncrypter, $this->backupFilesystem, new OwnerOnlyFileWriter(new Filesystem()), $this->clock, $geolocDataDirectoryProvider);
-        $this->statusStore = new BackupDestinationStatusStore(new Filesystem(), new OwnerOnlyFileWriter(new Filesystem()), $geolocDataDirectoryProvider, $this->backupStore);
+        $this->statusStore = new BackupDestinationStatusStore(new DataDirectoryJsonFile(new Filesystem(), new OwnerOnlyFileWriter(new Filesystem())), $geolocDataDirectoryProvider, $this->backupStore);
     }
 
     protected function tearDown(): void

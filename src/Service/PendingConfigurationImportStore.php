@@ -8,9 +8,6 @@ use Closure;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem;
-use Symfony\Component\KeyManagement\Envelope;
-use Symfony\Component\KeyManagement\EnvelopeDecrypterInterface;
-use Symfony\Component\KeyManagement\EnvelopeEncrypterInterface;
 use Symfony\Component\KeyManagement\Exception\ExceptionInterface as KeyManagementExceptionInterface;
 
 /**
@@ -19,8 +16,6 @@ use Symfony\Component\KeyManagement\Exception\ExceptionInterface as KeyManagemen
 final readonly class PendingConfigurationImportStore
 {
     public const int MAXIMUM_AGE_IN_SECONDS = 3600;
-
-    private const string KEY_IDENTIFIER = 'geoloc_master';
 
     // Differs from the data authenticated by FileEncrypter, so a pending import cannot pass as a backup.
     private const string ADDITIONAL_AUTHENTICATED_DATA = 'geoloc-map/pending-configuration-import/v1';
@@ -37,8 +32,7 @@ final readonly class PendingConfigurationImportStore
      * @param Closure(): GeolocDataDirectory $geolocDataDirectoryProvider
      */
     public function __construct(
-        private EnvelopeEncrypterInterface $envelopeEncrypter,
-        private EnvelopeDecrypterInterface $envelopeDecrypter,
+        private ContentEncrypter $contentEncrypter,
         private Filesystem $filesystem,
         private OwnerOnlyFileWriter $ownerOnlyFileWriter,
         #[AutowireServiceClosure(GeolocDataDirectory::class)]
@@ -57,9 +51,9 @@ final readonly class PendingConfigurationImportStore
 
         $pendingImportId = bin2hex(random_bytes(16));
         $pendingImportFilePath = $this->getPendingImportFilePath($pendingImportId);
-        $envelope = $this->envelopeEncrypter->encrypt(self::KEY_IDENTIFIER, $fileContents, self::ADDITIONAL_AUTHENTICATED_DATA);
+        $encryptedContents = $this->contentEncrypter->encrypt($fileContents, self::ADDITIONAL_AUTHENTICATED_DATA);
 
-        $this->ownerOnlyFileWriter->write($pendingImportFilePath, (string) $envelope);
+        $this->ownerOnlyFileWriter->write($pendingImportFilePath, $encryptedContents);
 
         return $pendingImportId;
     }
@@ -91,9 +85,7 @@ final readonly class PendingConfigurationImportStore
         }
 
         try {
-            $envelope = Envelope::fromBytes($encryptedContents);
-
-            return $this->envelopeDecrypter->decrypt($envelope, self::ADDITIONAL_AUTHENTICATED_DATA);
+            return $this->contentEncrypter->decrypt($encryptedContents, self::ADDITIONAL_AUTHENTICATED_DATA);
         } catch (KeyManagementExceptionInterface) {
             return null;
         }

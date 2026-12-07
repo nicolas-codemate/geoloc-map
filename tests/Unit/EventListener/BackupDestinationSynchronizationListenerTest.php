@@ -13,6 +13,8 @@ use App\Service\BackupDestinationSynchronizer;
 use App\Service\ConfigurationBackupRetentionCount;
 use App\Service\ConfigurationBackupStore;
 use App\Service\ConfiguredBackupDestinations;
+use App\Service\ContentEncrypter;
+use App\Service\DataDirectoryJsonFile;
 use App\Service\FileEncrypter;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
@@ -103,7 +105,7 @@ class BackupDestinationSynchronizationListenerTest extends TestCase
     {
         $unusedGeolocDataDirectoryProvider = static fn (): GeolocDataDirectory => throw new LogicException('No destination: the data directory is never read.');
         $unusedConfigurationBackupStore = new ConfigurationBackupStore(
-            new FileEncrypter($this->createStub(EnvelopeEncrypterInterface::class), $this->createStub(EnvelopeDecrypterInterface::class), new Filesystem()),
+            new FileEncrypter(new ContentEncrypter($this->createStub(EnvelopeEncrypterInterface::class), $this->createStub(EnvelopeDecrypterInterface::class)), new Filesystem()),
             new Filesystem(),
             new OwnerOnlyFileWriter(new Filesystem()),
             new MockClock(),
@@ -115,7 +117,7 @@ class BackupDestinationSynchronizationListenerTest extends TestCase
             new ConfigurationBackupRetentionCount('30'),
             $this->createStub(BackupDestinationFilesystemAdapterFactoryInterface::class),
             new BackupDestinationFailureClassifier(),
-            new BackupDestinationStatusStore(new Filesystem(), new OwnerOnlyFileWriter(new Filesystem()), $unusedGeolocDataDirectoryProvider, $unusedConfigurationBackupStore),
+            new BackupDestinationStatusStore(new DataDirectoryJsonFile(new Filesystem(), new OwnerOnlyFileWriter(new Filesystem())), $unusedGeolocDataDirectoryProvider, $unusedConfigurationBackupStore),
             BackupEmailSenderBuilder::build($unusedConfigurationBackupStore, new MockClock()),
             new MockClock(),
             $this->logger,

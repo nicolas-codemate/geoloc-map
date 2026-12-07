@@ -7,9 +7,6 @@ namespace App\Service;
 use App\Exception\UnreadableEncryptedFileException;
 use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem;
-use Symfony\Component\KeyManagement\Envelope;
-use Symfony\Component\KeyManagement\EnvelopeDecrypterInterface;
-use Symfony\Component\KeyManagement\EnvelopeEncrypterInterface;
 use Symfony\Component\KeyManagement\Exception\ExceptionInterface as KeyManagementExceptionInterface;
 
 /**
@@ -17,14 +14,11 @@ use Symfony\Component\KeyManagement\Exception\ExceptionInterface as KeyManagemen
  */
 final readonly class FileEncrypter
 {
-    private const string KEY_IDENTIFIER = 'geoloc_master';
-
     // Differs from the data authenticated with a column value, so a stored value cannot pass as a file.
     private const string ADDITIONAL_AUTHENTICATED_DATA = 'geoloc-map/encrypted-file/v1';
 
     public function __construct(
-        private EnvelopeEncrypterInterface $envelopeEncrypter,
-        private EnvelopeDecrypterInterface $envelopeDecrypter,
+        private ContentEncrypter $contentEncrypter,
         private Filesystem $filesystem,
     ) {
     }
@@ -38,9 +32,7 @@ final readonly class FileEncrypter
 
     public function encryptContents(string $plainContents): string
     {
-        $envelope = $this->envelopeEncrypter->encrypt(self::KEY_IDENTIFIER, $plainContents, self::ADDITIONAL_AUTHENTICATED_DATA);
-
-        return (string) $envelope;
+        return $this->contentEncrypter->encrypt($plainContents, self::ADDITIONAL_AUTHENTICATED_DATA);
     }
 
     /**
@@ -48,9 +40,7 @@ final readonly class FileEncrypter
      */
     public function decryptContents(string $encryptedContents): string
     {
-        $envelope = Envelope::fromBytes($encryptedContents);
-
-        return $this->envelopeDecrypter->decrypt($envelope, self::ADDITIONAL_AUTHENTICATED_DATA);
+        return $this->contentEncrypter->decrypt($encryptedContents, self::ADDITIONAL_AUTHENTICATED_DATA);
     }
 
     /**

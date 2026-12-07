@@ -6,6 +6,7 @@ namespace App\Service;
 
 use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem;
+use Throwable;
 
 /**
  * Restricts the permissions before writing, so the file is never readable by other users, even for a moment.
@@ -41,6 +42,24 @@ final readonly class OwnerOnlyFileWriter
             $this->filesystem->dumpFile($filePath, $contents);
         } catch (IOException $ioException) {
             throw new IOException(sprintf('Cannot write the file %s.', $filePath), previous: $ioException, path: $filePath);
+        }
+    }
+
+    /**
+     * The final name only appears once the file is complete, so a reader never sees a half-written file.
+     * The temporary file is removed when the write or the rename fails.
+     *
+     * @throws Throwable
+     */
+    public function writeThroughTemporaryFile(string $temporaryFilePath, string $filePath, string $contents, bool $overwrite): void
+    {
+        try {
+            $this->write($temporaryFilePath, $contents);
+            $this->filesystem->rename($temporaryFilePath, $filePath, $overwrite);
+        } catch (Throwable $exception) {
+            $this->filesystem->remove($temporaryFilePath);
+
+            throw $exception;
         }
     }
 }

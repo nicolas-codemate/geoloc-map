@@ -18,7 +18,6 @@ use Symfony\Component\Lock\Exception\ExceptionInterface as LockExceptionInterfac
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\SharedLockInterface;
 use Symfony\Component\Lock\Store\FlockStore;
-use Throwable;
 
 /**
  * Keeps the encrypted snapshots of the configuration in GEOLOC_DATA_DIR/backups, one file per snapshot.
@@ -237,17 +236,9 @@ final readonly class ConfigurationBackupStore
         $backupId = sprintf('%s-%s-%dmaps', $createdAt->format(self::BACKUP_TIMESTAMP_FORMAT), $reason->value, $mapCount);
         $encryptedContents = $this->fileEncrypter->encryptContents($plainConfigurationJson);
 
-        // OwnerOnlyFileWriter creates the file empty before writing it: the final name only appears once the file is complete.
         $temporaryFilePath = $this->getBackupsDirectoryPath() . '/' . self::TEMPORARY_FILE_PREFIX . bin2hex(random_bytes(16));
 
-        try {
-            $this->ownerOnlyFileWriter->write($temporaryFilePath, $encryptedContents);
-            $this->filesystem->rename($temporaryFilePath, $this->getBackupFilePath($backupId));
-        } catch (Throwable $exception) {
-            $this->filesystem->remove($temporaryFilePath);
-
-            throw $exception;
-        }
+        $this->ownerOnlyFileWriter->writeThroughTemporaryFile($temporaryFilePath, $this->getBackupFilePath($backupId), $encryptedContents, overwrite: false);
 
         return new ConfigurationBackup($backupId, $createdAt, $reason, $mapCount, strlen($encryptedContents));
     }
