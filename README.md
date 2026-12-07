@@ -100,7 +100,7 @@ docker volume create caddy_data
 docker volume create caddy_config
 ```
 
-Then deploy the container:
+Then deploy the container. The examples use `latest`: for a deployment you keep, use a version tag instead (see [Image version](docs/administration.md#image-version)).
 
 **With inline JSON configuration:**
 ```bash
@@ -146,15 +146,18 @@ docker run -d \
   -e APP_SECRET="$(openssl rand -hex 32)" \
   -e GEOLOC_CONFIG_SOURCE=database \
   -e GEOLOC_ENCRYPTION_KEY="your-generated-key" \
+  -e ADMIN_PASSWORD_HASH='$2y$13$the-rest-of-the-printed-hash' \
   -e GEOLOC_OBJECTS="/app/geoloc.json" \
   nicolascodemate/geoloc-map:latest
 ```
 
-The base stores the query parameters of the objects encrypted with `GEOLOC_ENCRYPTION_KEY`. Generate the key once, keep a copy outside the server, and do not change it afterwards:
+The base stores the query parameters of the objects encrypted with `GEOLOC_ENCRYPTION_KEY`. Generate the key once, keep a copy outside the server, and change it only as described in [Change the encryption key](docs/administration.md#change-the-encryption-key):
 
 ```bash
 docker run --rm --entrypoint php nicolascodemate/geoloc-map:latest bin/console app:encryption-key:generate
 ```
+
+`ADMIN_PASSWORD_HASH` enables the administration under `/admin`. Generate it with `docker run --rm -it --entrypoint php nicolascodemate/geoloc-map:latest bin/console security:hash-password`, and keep the single quotes around it (see [Enable the administration](docs/administration.md#enable-the-administration)). To move a deployment that already runs in `json` mode, follow [Migrate a json deployment](docs/administration.md#migrate-a-json-deployment).
 
 At the first start, the maps of `GEOLOC_OBJECTS` are imported into the base. At the next starts, the base already holds maps, so `GEOLOC_OBJECTS` is ignored. To load another file afterwards, or to get the configuration back as a `GEOLOC_OBJECTS` file, use the export and the import of the administration or of the console (see [Export and import](docs/administration.md#export-and-import)). Keep the `-v geoloc_data:/app/var/data` volume: without it, the base and the snapshots of the configuration are stored in the anonymous volume of `/app/var`, they are lost when the container is replaced, and the import runs again from `GEOLOC_OBJECTS`. Deleting the volume deletes the snapshots too. See [Configuration source](docs/administration.md#configuration-source).
 
@@ -164,18 +167,20 @@ At the first start, the maps of `GEOLOC_OBJECTS` are imported into the base. At 
 - `GEOLOC_OBJECTS`: JSON configuration string **OR** path to json file
 
 **Optional:**
-- `CADDY_SERVER_EXTRA_DIRECTIVES`: For custom SSL certificates
-- `GEOLOC_CONFIG_SOURCE`: `json` (default) reads `GEOLOC_OBJECTS` at each start; `database` imports `GEOLOC_OBJECTS` once into a SQLite base and then reads the maps from the base. Any other value stops the container at startup.
-- `GEOLOC_DATA_DIR`: Directory of the SQLite base, `var/data` by default (`/app/var/data` in the image). Keep it under `/app/var` and mount the volume on it.
-- `GEOLOC_ENCRYPTION_KEY`: Required with `GEOLOC_CONFIG_SOURCE=database`, ignored in `json` mode. Key that encrypts the query parameters stored in the base; a missing or malformed key stops the container at startup. See [Encryption key](docs/administration.md#encryption-key).
-- `ADMIN_PASSWORD_HASH`: Hash of the administrator password, read with `GEOLOC_CONFIG_SOURCE=database` only. Empty (default): every path under `/admin` answers 404. A malformed hash stops the container at startup. Generate it with `bin/console security:hash-password`, and wrap it in single quotes (`-e ADMIN_PASSWORD_HASH='$2y$13$...'`), because each `$` would be read as a variable. See [Administration](docs/administration.md#administration).
-- `TRUSTED_PROXIES`: Only behind a reverse proxy: the IP address of the proxy, or `PRIVATE_SUBNETS`. Empty by default. See [Behind a reverse proxy](docs/administration.md#behind-a-reverse-proxy).
-- `GEOLOC_BACKUP_RETENTION_COUNT`: Read with `GEOLOC_CONFIG_SOURCE=database` only. Number of encrypted snapshots of the configuration kept in `backups/` of the data directory, `30` by default, minimum `2`; another value stops the container at startup. A snapshot is written after each change, and can be restored from the administration or with `bin/console app:backup:restore`. See [Backups](docs/administration.md#backups).
-- `GEOLOC_BACKUP_SCHEDULE`: Read by the optional `scheduler` service only, which writes a snapshot of the configuration once a day. Cron expression in Europe/Paris time, `0 3 * * *` by default; another value stops that service, never the website. See [Scheduled backups](docs/administration.md#scheduled-backups).
-- `GEOLOC_BACKUP_DESTINATIONS`: Read with `GEOLOC_CONFIG_SOURCE=database` only. SFTP servers or S3-compatible storages that receive a copy of each encrypted snapshot, as URLs separated by spaces, such as `sftp://user:password@backup.example.com:22/backups/geoloc-map?host_fingerprint=SHA256:…` or `s3://access-key-id:secret@bucket/prefix?region=eu-west-3`. Empty (default): nothing is sent. An entry that cannot be read stops the container at startup; a destination that cannot be reached never does, and shows on the `Sauvegardes` page. Wrap the value in single quotes (`-e GEOLOC_BACKUP_DESTINATIONS='sftp://…'`). See [Copies outside the server](docs/administration.md#copies-outside-the-server).
-- `GEOLOC_BACKUP_EMAIL_RECIPIENTS`: Read with `GEOLOC_CONFIG_SOURCE=database` only. Addresses that receive each new encrypted snapshot by e-mail, one e-mail per snapshot with the file attached, separated by spaces, commas or line breaks, such as `admin@example.com backup@example.com`. Empty (default): nothing is sent. Needs `GEOLOC_BACKUP_EMAIL_SENDER` and `MAILER_DSN`: an invalid value, or a `MAILER_DSN` that sends nothing, stops the container at startup; a mail server that cannot be reached never does, and shows on the `Sauvegardes` page. See [By e-mail](docs/administration.md#by-e-mail).
-- `GEOLOC_BACKUP_EMAIL_SENDER`: Required when `GEOLOC_BACKUP_EMAIL_RECIPIENTS` is set, ignored otherwise. The address the backup e-mails are sent from, such as `geoloc-map@example.com`, a bare address that the mail server accepts.
-- `MAILER_DSN`: Required when `GEOLOC_BACKUP_EMAIL_RECIPIENTS` is set, ignored otherwise. The mail server, such as `smtp://user:password@smtp.example.com:587`, with the reserved characters of the user name and the password percent-encoded. The default, `null://null`, sends nothing and is refused when recipients are set. Wrap the value in single quotes.
+- `CADDY_SERVER_EXTRA_DIRECTIVES`: For custom SSL certificates, and to [restrict `/admin` to an internal network](docs/administration.md#restrict-admin-to-an-internal-network)
+
+**Variables of the `database` mode**, described in the [table of the Administration Guide](docs/administration.md#environment-variables):
+- `GEOLOC_CONFIG_SOURCE`
+- `GEOLOC_DATA_DIR`
+- `GEOLOC_ENCRYPTION_KEY`
+- `ADMIN_PASSWORD_HASH`
+- `TRUSTED_PROXIES`
+- `GEOLOC_BACKUP_RETENTION_COUNT`
+- `GEOLOC_BACKUP_SCHEDULE`
+- `GEOLOC_BACKUP_DESTINATIONS`
+- `GEOLOC_BACKUP_EMAIL_RECIPIENTS`
+- `GEOLOC_BACKUP_EMAIL_SENDER`
+- `MAILER_DSN`
 
 **Configuration Examples:**
 - `geoloc.example.json`: Template file with examples
@@ -216,7 +221,7 @@ Go to **Volumes** → **Add volume**:
 Then create the container:
 
 1. Go to **Containers** → **Add container**
-2. **Image**: `nicolascodemate/geoloc-map:latest`
+2. **Image**: `nicolascodemate/geoloc-map:<version>`, a version tag rather than `latest` (see [Image version](docs/administration.md#image-version))
 3. **Network ports**:
    - `80:80/tcp`
    - `443:443/tcp`
@@ -225,6 +230,13 @@ Then create the container:
    SERVER_NAME=your-domain.example.com
    APP_SECRET=your-generated-secret
    GEOLOC_OBJECTS=[{"mapName":"demo","default_latitude":48.8575,...}]
+   ```
+
+   With `GEOLOC_CONFIG_SOURCE=database`, add these three variables. The hash is pasted as it is printed, with no quotes and no `$$` (see [The "$" in the hash](docs/administration.md#the--in-the-hash)):
+   ```
+   GEOLOC_CONFIG_SOURCE=database
+   GEOLOC_ENCRYPTION_KEY=the-43-characters-of-the-generated-key
+   ADMIN_PASSWORD_HASH=$2y$13$the-rest-of-the-printed-hash
    ```
 5. **Volumes** (required for certificate persistence):
    - `caddy_data:/data`
@@ -236,6 +248,8 @@ Then create the container:
    Optional (if using custom certificates):
    - `/host/path/to/certs:/etc/caddy/certs:ro`
 6. **Deploy the container**
+
+Generate the key and the hash as in [Enable the administration](docs/administration.md#enable-the-administration), then open `/admin/login`.
 
 ### Option B: Build from Source
 

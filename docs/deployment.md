@@ -59,12 +59,12 @@ mkdir -p /opt/geoloc-map
 cd /opt/geoloc-map
 
 # Clone repository (for compose files and configs)
-git clone https://github.com/nicolascodemate/geoloc-map.git .
+git clone https://github.com/nicolas-codemate/geoloc-map.git .
 
 # Or download only necessary files
-curl -O https://raw.githubusercontent.com/nicolascodemate/geoloc-map/main/compose.yaml
-curl -O https://raw.githubusercontent.com/nicolascodemate/geoloc-map/main/compose.prod.yaml
-curl -O https://raw.githubusercontent.com/nicolascodemate/geoloc-map/main/geoloc.example.json
+curl -O https://raw.githubusercontent.com/nicolas-codemate/geoloc-map/main/compose.yaml
+curl -O https://raw.githubusercontent.com/nicolas-codemate/geoloc-map/main/compose.prod.yaml
+curl -O https://raw.githubusercontent.com/nicolas-codemate/geoloc-map/main/geoloc.example.json
 ```
 
 ### Step 2: Create External Volumes
@@ -160,8 +160,10 @@ See [Configuration Guide](configuration.md) for detailed examples.
 
 ### Step 5: Deploy
 
+Choose the image first. As shipped, `compose.prod.yaml` builds the image from source, and `pull` fails. To run the DockerHub image, uncomment its `image:` line and remove the `build:` block, with a version tag rather than `latest` (see [Image version](administration.md#image-version)).
+
 ```bash
-# Pull the latest production image
+# Pull the production image
 docker compose -f compose.yaml -f compose.prod.yaml pull
 
 # Start the application
@@ -185,14 +187,14 @@ curl https://your-domain.example.com/fleet
 
 ## Updating to Latest Version
 
-When a new version is pushed to DockerHub:
+When a new version is pushed to DockerHub, pull it and recreate the container. Pin a version tag in `compose.prod.yaml` (`nicolascodemate/geoloc-map:<version>`) instead of `latest`: an update then happens when you change the tag, not when the image moves. See [Image version](administration.md#image-version). With a pinned tag, change it in the file (and in the `scheduler` service when it runs), then run the commands below.
 
 ### Simple Update
 
 ```bash
 cd /opt/geoloc-map
 
-# Pull latest image and restart
+# Pull the image of the tag in compose.prod.yaml and recreate the container
 docker compose -f compose.yaml -f compose.prod.yaml pull
 docker compose -f compose.yaml -f compose.prod.yaml up -d
 ```
@@ -621,7 +623,7 @@ See `.github/workflows/dockerhub.yml` for pipeline details.
 - **Documentation:** [README.md](../README.md)
 - **Configuration:** [configuration.md](configuration.md)
 - **Certificates:** [letsencrypt.md](letsencrypt.md)
-- **Issues:** [GitHub Issues](https://github.com/nicolascodemate/geoloc-map/issues)
+- **Issues:** [GitHub Issues](https://github.com/nicolas-codemate/geoloc-map/issues)
 
 ---
 

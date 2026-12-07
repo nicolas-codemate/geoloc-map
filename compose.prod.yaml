@@ -2,7 +2,8 @@
 services:
   php:
     # Use pre-built production image from DockerHub (built by CI/CD)
-    #    image: nicolascodemate/geoloc-map:latest
+    # Prefer a version tag to latest, see docs/administration.md#image-version
+    #    image: nicolascodemate/geoloc-map:<version>
 
     # Optional: Uncomment to build locally instead of pulling from registry
     build:
@@ -23,11 +24,15 @@ services:
       # Optional in database mode: GEOLOC_BACKUP_DESTINATIONS in .env.prod.local, between single quotes, sends a copy of each snapshot to SFTP or S3-compatible storages
       # Optional in database mode: GEOLOC_BACKUP_EMAIL_RECIPIENTS, GEOLOC_BACKUP_EMAIL_SENDER and MAILER_DSN in .env.prod.local, between single quotes, send each new snapshot by e-mail
       - geoloc_data:/app/var/data
+      # Optional: Caddy rules that restrict /admin to an internal network, see the comment on CADDY_SERVER_EXTRA_DIRECTIVES below
+      # - ./restrict-admin.caddy:/etc/caddy/restrict-admin.caddy:ro
       # Optional: SFTP private key named by private_key=/run/secrets/geoloc-sftp-key in GEOLOC_BACKUP_DESTINATIONS, mounted read-only; mount it in the scheduler service too
       # - ./secrets/geoloc-sftp-key:/run/secrets/geoloc-sftp-key:ro
     environment:
       SERVER_NAME: ${SERVER_NAME:-https://localhost}
       APP_ENV: prod
+      # Read from the shell or from the .env file next to compose.yaml, never from .env.prod.local
+      # Restricts /admin to an internal network: docs/administration.md#restrict-admin-to-an-internal-network
       CADDY_SERVER_EXTRA_DIRECTIVES: ${CADDY_SERVER_EXTRA_DIRECTIVES:-}
 
   # Optional: uncomment to write a configuration backup every day, GEOLOC_CONFIG_SOURCE=database only
@@ -39,7 +44,7 @@ services:
   # scheduler:
   #   image: geoloc-map:latest
   #   # When the php service uses the pre-built production image from DockerHub: replace the line above with this one, and remove build
-  #   #    image: nicolascodemate/geoloc-map:latest
+  #   #    image: nicolascodemate/geoloc-map:<version>
   #
   #   build:
   #     context: .

@@ -474,15 +474,15 @@ If you're currently using `GEOLOC_OBJECTS` environment variable and want to migr
    ```
 
 3. **Update deployment:**
-   - Keep `GEOLOC_OBJECTS` in `.env.prod.local` as backup
-   - The application will use `geoloc.json` (higher priority)
+   - Mount `geoloc.json` in the container (uncomment the `geoloc.json` volume line in `compose.prod.yaml`)
+   - Replace the value of `GEOLOC_OBJECTS` in `.env.prod.local` with the path of the file, `GEOLOC_OBJECTS=/app/geoloc.json`. There is only one variable: it holds either the JSON or the path of a file ending with `.json`, so the old inline value is no longer read. Keep a copy of it outside `.env.prod.local` if you want a backup
 
 4. **Test:**
    ```bash
    docker compose -f compose.yaml -f compose.prod.yaml up -d
    ```
 
-5. **Once confirmed working, optionally remove GEOLOC_OBJECTS from .env.prod.local**
+5. **Once confirmed working, delete the copy of the old inline value**
 
 ## Best Practices
 
