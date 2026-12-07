@@ -155,7 +155,7 @@ final readonly class MapDefinitionConverter
      */
     private function timeSlotsToPivot(array $timeSlots): array
     {
-        // A single slot goes back to startTime/endTime: an overnight rule such as 22:00-06:00 is only accepted there.
+        // A single slot keeps the historical startTime/endTime shape, where json mode still reads an overnight slot (22:00-06:00) that older rows may hold.
         if (1 === count($timeSlots)) {
             return ['startTime' => $timeSlots[0]['startTime'], 'endTime' => $timeSlots[0]['endTime']];
         }
@@ -173,7 +173,8 @@ final readonly class MapDefinitionConverter
         if (null !== $geolocatedObject->getUrl()) {
             $pivotObject['url'] = $geolocatedObject->getUrl();
         }
-        if (null !== $geolocatedObject->getQueryParameters()) {
+        // Rows stored before the import was strict may hold an empty list, which json mode reads like a missing key.
+        if (null !== $geolocatedObject->getQueryParameters() && [] !== $geolocatedObject->getQueryParameters()) {
             $pivotObject['query_params'] = $geolocatedObject->getQueryParameters();
         }
         if (null !== $geolocatedObject->getLatitudeJsonPath()) {

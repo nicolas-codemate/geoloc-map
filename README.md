@@ -154,7 +154,7 @@ The base stores the query parameters of the objects encrypted with `GEOLOC_ENCRY
 docker run --rm --entrypoint php nicolascodemate/geoloc-map:latest bin/console app:encryption-key:generate
 ```
 
-At the first start, the maps of `GEOLOC_OBJECTS` are imported into the base. At the next starts, the base already holds maps, so `GEOLOC_OBJECTS` is ignored. Keep the `-v geoloc_data:/app/var/data` volume: without it, the base is stored in the anonymous volume of `/app/var`, it is lost when the container is replaced, and the import runs again from `GEOLOC_OBJECTS`. See [Configuration source](docs/configuration.md#configuration-source).
+At the first start, the maps of `GEOLOC_OBJECTS` are imported into the base. At the next starts, the base already holds maps, so `GEOLOC_OBJECTS` is ignored. To load another file afterwards, or to get the configuration back as a `GEOLOC_OBJECTS` file, use the export and the import of the administration or of the console (see [Export and import](docs/configuration.md#export-and-import)). Keep the `-v geoloc_data:/app/var/data` volume: without it, the base is stored in the anonymous volume of `/app/var`, it is lost when the container is replaced, and the import runs again from `GEOLOC_OBJECTS`. See [Configuration source](docs/configuration.md#configuration-source).
 
 **Required Environment Variables:**
 - `SERVER_NAME`: Your domain name or `:80` for HTTP-only

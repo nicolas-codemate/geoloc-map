@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Support;
 
+use App\Repository\MapDefinitionRepository;
 use App\Service\MapDefinitionConverter;
 use Closure;
 use DateTimeImmutable;
@@ -26,6 +27,8 @@ trait TemporarySqliteDatabaseTrait
     private const array OVERRIDDEN_ENVIRONMENT_VARIABLES = ['GEOLOC_DATA_DIR', 'GEOLOC_CONFIG_SOURCE', 'GEOLOC_OBJECTS', 'GEOLOC_ENCRYPTION_KEY', 'ADMIN_PASSWORD_HASH', 'TRUSTED_PROXIES', 'SYMFONY_TRUSTED_PROXIES'];
 
     private const string ADMIN_PASSWORD = 'correct horse battery staple';
+
+    private const array CONFIGURATION_TABLE_NAMES = ['map_definition', 'time_rule_definition', 'geolocated_object_definition'];
 
     private ?string $temporarySqliteDirectory = null;
 
@@ -200,6 +203,55 @@ trait TemporarySqliteDatabaseTrait
     protected function countRows(string $tableName): int
     {
         return (int) $this->getDatabaseConnection()->fetchOne('SELECT COUNT(*) FROM ' . $tableName);
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    protected function countConfigurationRows(): array
+    {
+        $rowCountsByTableName = [];
+        foreach (self::CONFIGURATION_TABLE_NAMES as $tableName) {
+            $rowCountsByTableName[$tableName] = $this->countRows($tableName);
+        }
+
+        return $rowCountsByTableName;
+    }
+
+    /**
+     * @param 'id'|'name' $orderByColumn id gives the order the maps were stored in
+     *
+     * @return list<string>
+     */
+    protected function fetchStoredMapNamesOrderedBy(string $orderByColumn): array
+    {
+        $storedMapNames = $this->getDatabaseConnection()->fetchFirstColumn('SELECT name FROM map_definition ORDER BY ' . $orderByColumn);
+
+        return array_map(static fn(mixed $storedMapName): string => (string) $storedMapName, $storedMapNames);
+    }
+
+    protected function computeStoredConfigurationFingerprint(): string
+    {
+        $mapDefinitionRepository = static::getContainer()->get(MapDefinitionRepository::class);
+        $this->assertInstanceOf(MapDefinitionRepository::class, $mapDefinitionRepository);
+
+        return $mapDefinitionRepository->computeConfigurationFingerprint();
+    }
+
+    protected function readProjectFile(string $projectFileRelativePath): string
+    {
+        $projectFileContents = file_get_contents(dirname(__DIR__, 2) . '/' . $projectFileRelativePath);
+        $this->assertIsString($projectFileContents);
+
+        return $projectFileContents;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    protected function readProjectJsonFile(string $projectFileRelativePath): array
+    {
+        return json_decode($this->readProjectFile($projectFileRelativePath), true, flags: JSON_THROW_ON_ERROR);
     }
 
     protected function fetchPragma(string $pragmaName): string

@@ -18,12 +18,14 @@ final class CoordinateJsonPathRequirements extends Compound
 {
     public const int MAXIMUM_LENGTH = 255;
 
+    public const string NOT_A_STRING_MESSAGE = 'Le chemin doit être une chaîne de caractères.';
+
     protected function getConstraints(array $options): array
     {
         return [
             new Sequentially([
                 new NotBlank(message: 'Le chemin est obligatoire pour une source HTTP.'),
-                new Type(type: 'string', message: 'Le chemin doit être une chaîne de caractères.'),
+                new Type(type: 'string', message: self::NOT_A_STRING_MESSAGE),
                 new Length(max: self::MAXIMUM_LENGTH, maxMessage: 'Le chemin ne peut pas dépasser {{ limit }} caractères.'),
             ]),
         ];

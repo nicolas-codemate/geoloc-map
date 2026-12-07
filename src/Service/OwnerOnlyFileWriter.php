@@ -1,0 +1,46 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service;
+
+use Symfony\Component\Filesystem\Exception\IOException;
+use Symfony\Component\Filesystem\Filesystem;
+
+/**
+ * Restricts the permissions before writing, so the file is never readable by other users, even for a moment.
+ */
+final readonly class OwnerOnlyFileWriter
+{
+    private const int OWNER_ONLY_FILE_PERMISSIONS = 0o600;
+
+    public function __construct(
+        private Filesystem $filesystem,
+    ) {
+    }
+
+    /**
+     * Refuses a path that exists and is not a regular file before touching it, so the permissions of a directory or a device never change.
+     *
+     * @throws IOException whose message names the given path, never the temporary file the write goes through
+     */
+    public function write(string $filePath, string $contents): void
+    {
+        if (is_dir($filePath)) {
+            throw new IOException(sprintf('%s is a directory: give the path of the file to write.', $filePath), path: $filePath);
+        }
+
+        if (file_exists($filePath) && !is_file($filePath)) {
+            throw new IOException(sprintf('%s is not a regular file: give the path of the file to write.', $filePath), path: $filePath);
+        }
+
+        $this->filesystem->touch($filePath);
+        $this->filesystem->chmod($filePath, self::OWNER_ONLY_FILE_PERMISSIONS);
+
+        try {
+            $this->filesystem->dumpFile($filePath, $contents);
+        } catch (IOException $ioException) {
+            throw new IOException(sprintf('Cannot write the file %s.', $filePath), previous: $ioException, path: $filePath);
+        }
+    }
+}

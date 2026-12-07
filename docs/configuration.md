@@ -97,31 +97,35 @@ GEOLOC_OBJECTS='[{"mapName":"my_car","default_latitude":48.8575,"default_longitu
 
 ## Configuration Parameters
 
+The rules of these tables are the rules of the administration forms. The import into the base (`database` mode: initial import, import from the administration or the console) checks every value with them, and refuses the whole file when one value breaks them (see [Values that refuse the import](#values-that-refuse-the-import)). The `json` mode is more tolerant: it skips or ignores some invalid values and logs a warning.
+
+A value set to `null` counts as a missing value. When a value with a default is missing, the import uses the default and logs a warning.
+
 ### Map Configuration
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `mapName` | string | ✅ | Unique identifier for the map (used in URL) |
-| `default_latitude` | float | ✅ | Default map center latitude |
-| `default_longitude` | float | ✅ | Default map center longitude |
-| `default_zoom_level` | integer | ✅ | Default zoom level (0-19) |
-| `refresh_interval` | integer | ✅ | Refresh interval in milliseconds |
-| `custom_message` | string | ❌ | Message displayed when no data is available (default: "Aucune donnée de géolocalisation") |
+| `mapName` | string | ✅ | Unique identifier for the map, used in the URL (case-sensitive). 1 to 255 characters among letters, digits, `_` and `-`. `admin` (in any case) and any name starting with `_` are reserved. Two names that differ only by case (`fleet` and `Fleet`) are the same name. |
+| `default_latitude` | number | ❌ (default `0`) | Default map center latitude, from -90 to 90 |
+| `default_longitude` | number | ❌ (default `0`) | Default map center longitude, from -180 to 180 |
+| `default_zoom_level` | integer | ❌ (default `12`) | Default zoom level, from 0 to 19 |
+| `refresh_interval` | integer | ❌ (default `5000`) | Refresh interval in milliseconds: a whole number of seconds, from `1000` to `86400000`. `1500` is refused. |
+| `custom_message` | string | ❌ | Message displayed when no data is available, 500 characters at most (default: "Aucune donnée de géolocalisation") |
 | `time_ranges` | array | ❌ | Visibility time windows (see below) |
-| `objects` | array | ✅ | Array of geolocatable objects |
+| `objects` | array | ❌ (default: no object) | Array of geolocatable objects |
 
 ### Object Configuration
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `name` | string | ✅ | Display name for the object |
-| `url` | string | ⚠️ | API endpoint URL (not needed for sandbox). Never put a secret in it: in `database` mode, the URL is stored in clear. |
-| `query_params` | object | ❌ | Query parameters for the API request. Put the API keys and tokens here: in `database` mode, they are stored encrypted (see [Encryption key](#encryption-key)). |
-| `latitude_json_path` | string | ⚠️ | Path to latitude in API response (see [Coordinate paths](#coordinate-paths)) |
-| `longitude_json_path` | string | ⚠️ | Path to longitude in API response (see [Coordinate paths](#coordinate-paths)) |
-| `enable_sandbox` | boolean | ❌ | Use fake random coordinates for testing |
+| `name` | string | ✅ | Display name for the object, 1 to 255 characters. Two objects of the same map cannot have the same name, in any case (`Truck` and `truck` are the same name). |
+| `url` | string | ⚠️ | API endpoint URL: an absolute address in `http` or `https`. Never put a secret in it: in `database` mode, the URL is stored in clear. |
+| `query_params` | object | ❌ | Query parameters for the API request. A key cannot be empty. Put the API keys and tokens here: in `database` mode, they are stored encrypted (see [Encryption key](#encryption-key)). |
+| `latitude_json_path` | string | ⚠️ | Path to latitude in API response, 255 characters at most (see [Coordinate paths](#coordinate-paths)) |
+| `longitude_json_path` | string | ⚠️ | Path to longitude in API response, 255 characters at most (see [Coordinate paths](#coordinate-paths)) |
+| `enable_sandbox` | boolean | ❌ | `true` uses fake random coordinates for testing. Only `true` or `false` is accepted. |
 
-⚠️ Required unless `enable_sandbox` is `true`
+⚠️ Required unless `enable_sandbox` is `true`. With `enable_sandbox` set to `true`, these fields are optional and kept as written.
 
 #### Coordinate paths
 
@@ -139,9 +143,9 @@ When the response has a top-level key equal to the whole path (for example `"dat
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `days` | array | ❌ | Days when object is visible (Monday-Sunday). If omitted, applies to all days. |
-| `startTime` | string | ❌ | Start time (HH:MM format, 24h), or `open` / `closed`. Use it with `endTime` for a single time slot. |
-| `endTime` | string | ❌ | End time (HH:MM format, 24h) |
+| `days` | array | ✅ | Days when the rule applies, at least one: a weekday (`Monday` to `Sunday`), an annual date (`MM-DD`), a precise date (`YYYY-MM-DD`), a French holiday keyword (`labor_day`, `easter_monday`...) or `french_holidays`. A rule without day is skipped in `json` mode and refused by the import. |
+| `startTime` | string | ❌ (default `00:00`) | Start time (`HH:MM`, from `00:00` to `23:59`), or `open` / `closed`. Use it with `endTime` for a single time slot. |
+| `endTime` | string | ❌ (default `23:59`) | End time (`HH:MM`, from `00:00` to `23:59`), after the start. Ignored with `open` or `closed`. |
 | `timeSlots` | array | ❌ | Several time slots for the same days. Each item has a `startTime` and an `endTime`. |
 
 **Note:** Outside time ranges, the map shows default coordinates instead of object positions.
@@ -171,9 +175,11 @@ The rule is open when the current time is in one of its slots. The rules for slo
 - `open` and `closed` are not valid in a slot. Use them as the `startTime` of the rule, without `timeSlots`.
 - A rule with `startTime` and `endTime` and no `timeSlots` works as before.
 
+The skipped slots and rules above describe the `json` mode. The import into the base does not skip them: an invalid slot or rule refuses the whole file (see [Values that refuse the import](#values-that-refuse-the-import)).
+
 ## Modifying Configuration at Runtime
 
-This section applies to the `json` source, which is the default. With the `database` source, a change to `geoloc.json` or `GEOLOC_OBJECTS` has no effect once the base holds maps: see [Configuration source](#configuration-source).
+This section applies to the `json` source, which is the default. With the `database` source, a change to `geoloc.json` or `GEOLOC_OBJECTS` has no effect once the base holds maps: import the file instead (see [Export and import](#export-and-import)).
 
 ### For External JSON File Users
 
@@ -245,7 +251,7 @@ At each start, the container entrypoint runs three steps:
 
 1. `app:configuration-source:prepare` checks `GEOLOC_CONFIG_SOURCE`, then checks `GEOLOC_ENCRYPTION_KEY` (see [Encryption key](#encryption-key)) and `ADMIN_PASSWORD_HASH` (see [Administration](#administration)), and creates the data directory when it is missing. A missing or malformed key stops the container. A malformed `ADMIN_PASSWORD_HASH` stops the container too; an empty one does not.
 2. The Doctrine migrations create or update the tables of the base. The first start of a version with encryption also encrypts the query parameters already stored in clear.
-3. `app:configuration:import-initial` runs the initial import.
+3. `app:configuration:import-initial` runs the initial import, which checks `GEOLOC_OBJECTS` with the rules of every import (see [Initial import](#initial-import)).
 
 Every `doctrine:migrations:*` command, at startup or run by hand, turns off the SQLite foreign keys while it runs. A migration that rebuilds a table then cannot delete the time ranges and objects of the maps.
 
@@ -254,11 +260,12 @@ Every `doctrine:migrations:*` command, at startup or run by hand, turns off the 
 The initial import copies the maps of `GEOLOC_OBJECTS` into the base, once:
 
 - When the base already holds at least one map, the import does nothing and `GEOLOC_OBJECTS` is ignored. The changes made in the base are kept across restarts.
-- When the base is empty, the import checks every map first. If one value is refused (see the list below), no map is written and the base stays empty. Otherwise, all maps are written in one transaction.
+- When the base is empty, the import checks every value of `GEOLOC_OBJECTS` with the same rules as the import from the administration or the console (see the lists below). If one value is refused, no map is written and the base stays empty. Otherwise, all maps are written in one transaction.
+- When `GEOLOC_OBJECTS` is empty or holds an empty list, the import does nothing and the base stays empty.
 - When `GEOLOC_OBJECTS` cannot be read (variable missing, file missing, invalid JSON), no map is written and the base stays empty.
-- The container starts in every case. A map that is not in the base answers 404. While the base is empty, every start runs the import again.
+- The container starts in every case. A map that is not in the base answers 404. While the base is empty, every start runs the import again. To fill the base, correct `GEOLOC_OBJECTS` and restart the container, or import a corrected file from the administration or the console (see [Export and import](#export-and-import)).
 
-The import writes one of these lines in the container logs. The warnings and errors about single values are logged just before it.
+The import writes one of these lines in the container logs. Before it, each warning and each error is logged on its own line, starting with `Initial import: `.
 
 | Log line | Base after the import |
 |----------|-----------------------|
@@ -268,42 +275,58 @@ The import writes one of these lines in the container logs. The warnings and err
 | `Initial import aborted: GEOLOC_OBJECTS holds invalid values, no map was imported. The errors are logged above.` | Empty |
 | `Initial import aborted: GEOLOC_OBJECTS cannot be read, no map was imported. The error is logged above.` | Empty |
 
-Once the base holds maps, it is the reference: the application serves the maps of the base, and a change in the base is visible at the next request, without a restart. An import on demand is planned in [#29](https://github.com/nicolas-codemate/geoloc-map/issues/29). Until then, to load a new `GEOLOC_OBJECTS` into the base, redo the initial import (see below).
+Once the base holds maps, it is the reference: the application serves the maps of the base, and a change in the base is visible at the next request, without a restart. To load a new `GEOLOC_OBJECTS` file into the base, import it from the administration or the console (see [Export and import](#export-and-import)): the import replaces every map, and the base does not need to be deleted.
 
-#### Values that refuse the whole import
+#### Messages of the import
 
-The `json` mode crashes on these values, or rejects them. The import logs one error line for each value, and writes no map:
+Every import (initial import, administration, console) gives its errors and warnings in French, the language of the administration forms. Each message starts with the place of the value in the file, with indexes that start at 0: `cartes[1]` is the second map of the file, `time_ranges[0]` its first time range. A message about the whole file starts with `fichier`:
 
-- `default_latitude` or `default_longitude` is not a number, or is too large to be stored (for example `1e999`).
-- `default_zoom_level` or `refresh_interval` is not an integer (`12.5` is refused).
-- `objects` is not an array.
-- In an object, `name`, `url`, `latitude_json_path` or `longitude_json_path` is not a string, or `query_params` is not an object, or holds a number too large to be stored (for example `1e999`), at any depth.
-- In a time range, `days` is not a list, a day is not a string, or a day has an unknown format (for example `"Mondy"`). The `json` mode skips such a day with a warning; the import refuses it.
-- In a time range with `timeSlots`: `timeSlots` is not a list, a slot has no string `startTime` or `endTime`, or a slot breaks the [rules for slots](#several-time-slots-in-one-rule) (format, start not before the end, overlap, `open` or `closed` in a slot, no slot at all). The `json` mode skips such a slot or rule with a warning; the import refuses it.
-- In a time range without `timeSlots`, `startTime` or `endTime` is not a string.
+```
+cartes[1].time_ranges[0].days[2] : « Mondy » n'est pas un jour reconnu.
+cartes[0].refresh_interval : L'intervalle de rafraîchissement doit être un nombre entier de secondes. (valeur lue : 1500 ms)
+fichier : Le fichier ne contient aucune carte.
+```
 
-A value set to `null` counts as a missing value.
+The messages name maps, objects, keys, days and times. They never show a URL or the value of a query parameter.
 
-#### Values that are skipped or changed with a warning
+#### Values that refuse the import
 
-The `json` mode skips or ignores these values. The import treats them the same way, logs a warning, and the map is served as in `json` mode:
+The import refuses the whole file when one value breaks the rules of the [Configuration Parameters](#configuration-parameters). It lists every refused value, one message each, and writes no map. Among them:
 
-- An entry of `GEOLOC_OBJECTS` that is not an object is skipped (without a warning).
-- A map without a `mapName` string is skipped.
-- When two maps have the same `mapName`, the first one is imported and the next ones are skipped.
-- A `custom_message` that is not a string is ignored: the map shows the default message.
-- A `time_ranges` that is not an array is ignored: the map has no time range, so it is always open.
-- A time range that is not an object, or that has no day, is skipped.
-- The `start` and `end` keys of a time range are ignored. Use `startTime` and `endTime`.
+- The file is not valid JSON, is not a list of maps, or holds no map. A file uploaded in the administration is also refused above 1 MB; the console import has no size limit.
+- The file starts with a byte order mark (BOM): saved as "UTF-8 with BOM" or in UTF-16. Save it again in UTF-8 without BOM; `json` mode refuses these files too.
+- An entry of the list, a time range, a slot or an object is not a JSON object; `time_ranges`, `objects`, `days` or `timeSlots` is not a list; `query_params` is not an object.
+- A value has the wrong type: a `mapName` or a `custom_message` that is not a string, a number written as a string, an `enable_sandbox` that is not `true` or `false`.
+- A map without `mapName`, a malformed or reserved `mapName`, or two maps with the same name in any case.
+- A latitude, a longitude or a zoom level out of its range, or a `refresh_interval` that is not a whole number of seconds from 1 to 86400 (`1500` is refused).
+- A `custom_message` longer than 500 characters.
+- A time range without day (missing `days` or empty list), or with an unknown day (`"Mondy"`) or a date that does not exist (`02-30`).
+- A time that is not `HH:MM` from `00:00` to `23:59` (`18h00` and `24:00` are refused), a slot whose start is not before its end, a slot that crosses midnight (`22:00` to `06:00`), overlapping slots, `open` or `closed` in a slot, or an empty `timeSlots`.
+- An object without name, two objects of the same map with the same name in any case, or an object that is not in sandbox mode and has no `url`, `latitude_json_path` or `longitude_json_path`, or a `url` that is not an absolute `http` or `https` address.
+- An empty key in `query_params`, or a number too large to be stored (for example `1e999`) at any depth of a parameter value.
+
+#### Values imported with a warning
+
+The import accepts these values, logs or shows a warning, and stores the map as the `json` mode serves it:
+
+- A missing `default_latitude` or `default_longitude` is stored as `0`, a missing `default_zoom_level` as `12`, a missing `refresh_interval` as `5000` ms, and a missing `objects` as no object.
+- In a time range without `timeSlots`, a missing `startTime` is stored as `00:00` and a missing `endTime` as `23:59`.
+- An unknown key of a map, a time range, a slot or an object is ignored. The warning names the key, never its value.
+- The `start` and `end` keys of a time range are ignored, with a dedicated warning: an older version of `geoloc.example.json` used them by mistake. Use `startTime` and `endTime`.
 - When a time range has both `timeSlots` and `startTime` / `endTime`, only `timeSlots` is kept.
-- An `enable_sandbox` that is not a boolean is stored as `true` or `false`, the way the `json` mode reads it.
-- An object entry that is not an object is stored as an object with default values.
+- With `startTime` set to `open` or `closed`, `endTime` is ignored.
 
-A missing map field is stored with the default of the `json` mode: `default_latitude` and `default_longitude` `0`, `default_zoom_level` `12`, `refresh_interval` `5000`.
+Without a warning: an empty `query_params` (`{}`) is stored as no parameter, and an empty `custom_message` is kept, so the map shows an empty message.
+
+#### A `GEOLOC_OBJECTS` that the `json` mode accepts can be refused
+
+The `json` mode skips or tolerates some of the values above: it skips a time range without day, a slot that breaks the rules, a map without name, a second map with the same name, and it opens a slot that ends at `24:00` until midnight. The import refuses them. A `GEOLOC_OBJECTS` that works in `json` mode, or that an earlier version imported, can then leave the base empty at the first start in `database` mode: every map answers 404 until a corrected file is imported. Read the `Initial import: ` lines of the container logs, correct the values they name (for example `23:59` instead of `24:00`, two slots instead of one that crosses midnight), then restart or import the corrected file. A base that already holds maps is not affected.
 
 ### Redo the initial import
 
-Deleting the base loses every change made in it. Back it up first (see the [Deployment Guide](deployment.md#backup-and-restore)).
+To load another file into a base that holds maps, import it from the administration or the console instead (see [Export and import](#export-and-import)): the import replaces every map, keeps the base, and shows a preview of the changes before anything is written. Redo the initial import only when the base itself must go.
+
+Deleting the base loses every change made in it. Back it up first, or export the configuration (see the [Deployment Guide](deployment.md#backup-and-restore)).
 
 1. Stop and remove the container.
 2. Delete the base: the whole `geoloc_data` volume, or the files `geoloc-map.sqlite`, `geoloc-map.sqlite-wal` and `geoloc-map.sqlite-shm` in the data directory.
@@ -385,10 +408,10 @@ A key with a `+`, a `/`, a final `=` or a space is refused: generate it with the
 
 #### Keep the key
 
-- Keep a copy of the key outside the server, in a password manager for example. If the key is lost, the stored query parameters are lost too. To recover, set a new key and [redo the initial import](#redo-the-initial-import) from `GEOLOC_OBJECTS`: the changes made in the base are lost.
+- Keep a copy of the key outside the server, in a password manager for example. If the key is lost, the stored query parameters are lost too. To recover, set a new key, then import the last export of the configuration (see [Export and import](#export-and-import)): the import replaces every map, even the maps whose objects cannot be decrypted, and the changes made since that export are lost. Without an export, [redo the initial import](#redo-the-initial-import) from `GEOLOC_OBJECTS`: every change made in the base is lost.
 - Keep the key apart from the copies of the base. A copy of the base stored with its key is not protected. See the [Deployment Guide](deployment.md#backup-and-restore).
 - To restore a base that comes from another instance, use the key of that instance.
-- The application cannot change the key of a base that holds maps: with another key, the stored query parameters cannot be read. A procedure to change the key is planned in [#34](https://github.com/nicolas-codemate/geoloc-map/issues/34).
+- The application cannot change the key of a base that holds maps: with another key, the stored query parameters cannot be read. A procedure to change the key is planned in [#34](https://github.com/nicolas-codemate/geoloc-map/issues/34). Until then, export the configuration, set the new key and recreate the container, then import the exported file: the import encrypts the query parameters with the new key.
 
 #### Wrong key
 
@@ -430,7 +453,7 @@ When a value or a file cannot be read, it lists each one and exits with code 1:
 
 It also exits with code 1 when the key is missing or malformed, with the startup message above. In `json` mode, there is no base to check: without file arguments, the command prints `json mode: no database to check.` and needs no key. With file arguments, it needs the key in both modes.
 
-The encryption uses the Symfony KeyManagement component. This component is experimental in Symfony 8.2, so the format of the encrypted values may change in a later version. Run `app:encryption:verify` before and after every update of the image. If values are readable before the update and not after, go back to the previous image. Once the JSON export of [#29](https://github.com/nicolas-codemate/geoloc-map/issues/29) exists, it is the way out: export the maps in clear with the previous image, update, then import them again.
+The encryption uses the Symfony KeyManagement component. This component is experimental in Symfony 8.2, so the format of the encrypted values may change in a later version. Run `app:encryption:verify` before and after every update of the image. If values are readable before the update and not after, go back to the previous image. The JSON export is the way out: before the update, export the configuration (see [Export and import](#export-and-import)). If the values are not readable after the update, import that file: the import replaces every map and encrypts the query parameters again with the new image.
 
 #### Upgrade from a version without encryption
 
@@ -666,6 +689,67 @@ A `Simulation` object has no source: the test is refused. The test is also refus
 A test is limited to 10 per minute for the administrator account. The eleventh answers `Trop de tests en une minute. Réessayez dans N secondes.` and does not call the source.
 
 Each test writes one JSON line on the error output of the container (`docker compose logs php`), in the channel `admin_source_test`, level `INFO`: `Geolocation source test of object "Truck" on map "my_car": success`, or the cause (`unreachable`, `tls_certificate`, `http_status`, `empty_body`, `not_json`, `json_neither_object_nor_list`, `coordinate_path_not_found`, `non_numeric_value`), with the URL called, the HTTP status and the duration. The values of secret parameters, and every query string written in the URL of the source, are replaced by `[masqué]` or `[redacted]` in the result and in the logs, whose lines never carry the message of an error either. A user name and a password written in the URL (`https://user:password@host/…`) are sent to the source as basic authentication and read `[redacted]@` in the result and in the logs, including the lines the public page writes when a source fails.
+
+### Export and import
+
+The page `/admin/configuration`, `Export et import` in the menu, exports the configuration as a JSON file and imports one. The file has the format of `GEOLOC_OBJECTS`: an export can be used as `GEOLOC_OBJECTS` in `json` mode, to go back to the file mode at any time, or to fill the base of another instance.
+
+#### Export
+
+`Exporter` downloads `geoloc-map-configuration-YYYYMMDD-HHMMSS.json`, with every map, its time rules and its objects. A time rule with one slot is written with `startTime` and `endTime`, a rule with several slots with `timeSlots`.
+
+The file holds the query parameters in clear, API keys and tokens included: this is what makes it usable as is. The page recalls it before the download. Treat the file like the key:
+
+- Keep it readable by you only (`chmod 600`), out of shared folders, in a place as safe as the key.
+- Delete it once used.
+
+The export is refused when an object cannot be decrypted (see [Wrong key](#wrong-key)): the page names each map and object concerned, and nothing is downloaded. A file without these objects would delete them at the next import. Fix `GEOLOC_ENCRYPTION_KEY` first.
+
+An export of a base filled by an earlier version can hold values that the import now refuses, such as a slot that ends at `24:00`. Importing that file again shows them: correct them in the file, or in the administration before exporting again.
+
+The export is indented and writes every setting, default values included, so it can be larger than the file it came from. An export larger than 1 MB cannot be uploaded in the administration: import it with `app:configuration:import` (see [From the console](#from-the-console)).
+
+#### Import
+
+The import replaces the whole configuration with the maps of the file. It never merges: a stored map that is not in the file is deleted, with its objects and time rules.
+
+1. Choose a JSON file, 1 MB at most (import a larger file [from the console](#from-the-console)), and click `Voir l'aperçu`. The file is checked with the rules of [Values that refuse the import](#values-that-refuse-the-import). A refused file shows every error, with its place in the file (see [Messages of the import](#messages-of-the-import)), and nothing is kept.
+2. The preview lists the maps by name: added, modified, deleted, and the number of unchanged maps. A map of the file matches a stored map with exactly the same name, in the same case, since the name is the public address. The warnings of [Values imported with a warning](#values-imported-with-a-warning) follow. A stored map with an object that cannot be decrypted cannot be compared: it counts as modified, with a remark.
+3. `Remplacer la configuration` replaces the configuration in one transaction. When anything fails, nothing is changed. `Annuler` forgets the file.
+
+After the import:
+
+- The public address of a map kept in the file does not change. A deleted map answers 404 at once. Open map pages follow the new configuration at their next refresh.
+- Every map, time rule and object gets a new identifier, and the creation dates start again. An administration page left open on a map, its time rules or one of its objects answers 404: go back to the list of maps.
+
+The confirmation is refused, and the file must be uploaded again, when the configuration was changed since the upload (in another tab or from the console), or when the file has waited more than one hour. When another file was uploaded in another tab since this preview, the confirmation is refused too, and the page shows the preview of that other file.
+
+While it waits for the confirmation, the file is stored encrypted with `GEOLOC_ENCRYPTION_KEY` in `GEOLOC_DATA_DIR/pending-imports`. The session holds only its random identifier. The file is deleted at the confirmation, at `Annuler`, and when it is found older than one hour. The values of the file never stay in clear on the disk of the server.
+
+After a lost key, the import is the way back: set a new key, then import the last export (see [Keep the key](#keep-the-key)), from the console when it is larger than 1 MB.
+
+#### From the console
+
+Both commands run in `database` mode only. In `json` mode, they stop with an error: the configuration is `GEOLOC_OBJECTS` itself.
+
+`app:configuration:export` prints the JSON alone on the standard output, and its other lines on the error output. Run it with `-T`: without it, Docker merges both outputs and the warning ends up in the file. Create the file readable by you only:
+
+```bash
+(umask 077 && docker compose -f compose.yaml -f compose.prod.yaml exec -T php bin/console app:configuration:export > geoloc-export.json)
+```
+
+With a path as argument, the command writes the file inside the container instead, readable by its owner only. It fails, and writes nothing, when an object cannot be decrypted or when the path is a directory.
+
+`app:configuration:import` reads a file inside the container, of any size: the 1 MB limit applies to the administration upload only. Copy the file into the container, check it with `--dry-run`, which shows the errors, the warnings and the preview without writing anything, then import it and delete the copy:
+
+```bash
+docker compose -f compose.yaml -f compose.prod.yaml cp geoloc-export.json php:/tmp/geoloc-import.json
+docker compose -f compose.yaml -f compose.prod.yaml exec php bin/console app:configuration:import /tmp/geoloc-import.json --dry-run
+docker compose -f compose.yaml -f compose.prod.yaml exec php bin/console app:configuration:import /tmp/geoloc-import.json
+docker compose -f compose.yaml -f compose.prod.yaml exec php rm /tmp/geoloc-import.json
+```
+
+Without `--dry-run`, the command does not ask for a confirmation: it shows the preview and replaces the configuration at once. It exits with code 1 when the file is refused, and nothing is written.
 
 ### Behind a reverse proxy
 
@@ -916,6 +1000,7 @@ The `geoloc.json` file may contain sensitive information (API keys, tokens):
    - Reference them in your API requests if your API supports it
 4. **Read-only mount** - The file is mounted as `:ro` (read-only) in the container
 5. **Secrets in `query_params`, never in `url`** - In `database` mode, the base stores `query_params` encrypted and `url` in clear. Keep `GEOLOC_ENCRYPTION_KEY` apart from the copies of the base (see [Encryption key](#encryption-key))
+6. **Exports hold the secrets in clear** - A file exported from the administration or with `app:configuration:export` holds every `query_params` value in clear, like `geoloc.json`. Apply the same rules: `chmod 600`, never committed, deleted once used (see [Export and import](#export-and-import))
 
 ### Backup Configuration
 
@@ -927,6 +1012,12 @@ cp geoloc.json geoloc.json.backup
 
 # Or with timestamp
 cp geoloc.json "geoloc.json.backup.$(date +%Y%m%d_%H%M%S)"
+```
+
+In `database` mode, the maps changed in the administration are not in `geoloc.json`. An export gives a readable copy of the whole configuration, which can be imported again (see [Export and import](#export-and-import)). It holds the secrets in clear: keep it readable by you only, in a place as safe as the key:
+
+```bash
+(umask 077 && docker compose -f compose.yaml -f compose.prod.yaml exec -T php bin/console app:configuration:export > "geoloc-export-$(date +%Y%m%d_%H%M%S).json")
 ```
 
 ## Migration from Environment Variable

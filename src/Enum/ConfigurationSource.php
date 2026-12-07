@@ -15,4 +15,12 @@ enum ConfigurationSource: string
     {
         return self::tryFrom($environmentValue) ?? throw new InvalidConfigurationSourceException($environmentValue);
     }
+
+    public function storesConfigurationInDatabase(): bool
+    {
+        return match ($this) {
+            self::Json => false,
+            self::Database => true,
+        };
+    }
 }
