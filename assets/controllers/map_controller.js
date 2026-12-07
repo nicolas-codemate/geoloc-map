@@ -2,6 +2,7 @@
 
 import {Controller} from '@hotwired/stimulus';
 import {getComponent} from '@symfony/ux-live-component';
+import {OffViewportIndicators} from '../map/off_viewport_indicators.js';
 import {applyKeptPopupPlacement, computeFitPaddingForPopups, placePopupsWithoutOverlap} from '../map/popup_layout.js';
 
 // Module-level state: tracks popups manually closed by user (click on X button)
@@ -36,6 +37,8 @@ export default class extends Controller {
   recenterButton = null;
   liveComponent = null;
   pendingFollowAnimationFrame = null;
+  offViewportIndicators = null;
+  pendingIndicatorsAnimationFrame = null;
 
   // Bound event handlers (arrow functions preserve 'this' context)
   _boundOnConnect = (event) => this._onConnect(event);
@@ -43,6 +46,7 @@ export default class extends Controller {
   _boundOnInfoWindowAfterCreate = (event) => this._onInfoWindowAfterCreate(event);
   _boundOnMapMoveStart = () => this._onMapMoveStart();
   _boundOnMapZoomEnd = () => this.placePopups();
+  _boundScheduleIndicatorsUpdate = () => this.scheduleOffViewportIndicatorsUpdate();
   _boundOnLiveRenderFinished = () => this._onLiveRenderFinished();
 
   connect() {
@@ -81,9 +85,18 @@ export default class extends Controller {
       cancelAnimationFrame(this.pendingFollowAnimationFrame);
       this.pendingFollowAnimationFrame = null;
     }
+    if (this.pendingIndicatorsAnimationFrame !== null) {
+      cancelAnimationFrame(this.pendingIndicatorsAnimationFrame);
+      this.pendingIndicatorsAnimationFrame = null;
+    }
+    if (this.offViewportIndicators) {
+      this.offViewportIndicators.destroy();
+      this.offViewportIndicators = null;
+    }
     if (this.map) {
       this.map.off('movestart zoomstart', this._boundOnMapMoveStart);
       this.map.off('zoomend', this._boundOnMapZoomEnd);
+      this.map.off('move zoomend resize', this._boundScheduleIndicatorsUpdate);
     }
   }
 
@@ -122,7 +135,33 @@ export default class extends Controller {
       this.pendingFollowAnimationFrame = null;
       this.followMarkers({ animate: true });
       this.updateRecenterButtonVisibility();
+      this.updateOffViewportIndicators();
     });
+  }
+
+  scheduleOffViewportIndicatorsUpdate() {
+    if (this.pendingIndicatorsAnimationFrame !== null) {
+      return;
+    }
+
+    this.pendingIndicatorsAnimationFrame = requestAnimationFrame(() => {
+      this.pendingIndicatorsAnimationFrame = null;
+      this.updateOffViewportIndicators();
+    });
+  }
+
+  updateOffViewportIndicators() {
+    if (!this.offViewportIndicators) {
+      return;
+    }
+
+    this.offViewportIndicators.update(getMarkersFromMap(this.map));
+  }
+
+  centerMapOnMarker(marker) {
+    this.isAutoFollowEnabled = false;
+    this.updateRecenterButtonVisibility();
+    this.moveMapProgrammatically(() => this.map.setView(marker.getLatLng(), this.map.getZoom()));
   }
 
   openPopupsNotClosedByUser(markers) {
@@ -236,9 +275,12 @@ export default class extends Controller {
 
     this.map.on('movestart zoomstart', this._boundOnMapMoveStart);
     this.map.on('zoomend', this._boundOnMapZoomEnd);
+    this.map.on('move zoomend resize', this._boundScheduleIndicatorsUpdate);
+    this.offViewportIndicators = new OffViewportIndicators(this.map, (marker) => this.centerMapOnMarker(marker));
     this.addRecenterControl();
     this.followMarkers({ animate: false });
     this.updateRecenterButtonVisibility();
+    this.updateOffViewportIndicators();
   }
 
   /**

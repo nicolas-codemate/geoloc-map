@@ -223,6 +223,8 @@ If the map was deleted or renamed, the page shows the "no data" state with the d
 
 The map follows the objects: at each refresh it fits all of them in the view, and it never zooms in closer than the default zoom level. The follow stops as soon as the visitor drags, zooms or otherwise moves the map. A `Recentrer` button then appears in the bottom right corner, and a click on it brings the follow back. A reload of the page restarts the follow.
 
+When an object is outside the visible part of the map, a round blue arrow on the edge of the map points toward it. A click on the arrow centers the map on that object, keeps the zoom, and stops the follow like any other move.
+
 The default center, the default zoom level and how often the page asks the server apply only after the page is reloaded.
 
 The refresh interval also sets how long a fetched position stays in the server cache. A new interval changes that lifetime from the next fetch on; a position already cached keeps the lifetime it was stored with.

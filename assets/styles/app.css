@@ -41,3 +41,40 @@ html, body {
 .leaflet-popup.map-popup-left .leaflet-popup-tip-container {
     display: none;
 }
+
+.map-off-viewport-indicators {
+    position: absolute;
+    inset: 0;
+    z-index: 900;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+.map-off-viewport-indicator {
+    position: absolute;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background-color: #126fc6;
+    box-shadow: 0 1px 5px rgba(0, 0, 0, 0.4);
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+.map-off-viewport-indicator::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    border-style: solid;
+    border-width: 6px 0 6px 10px;
+    border-color: transparent transparent transparent #fff;
+    transform: translate(-40%, -50%);
+}
+
+.map-off-viewport-indicator:focus-visible {
+    outline: 3px solid #1f2933;
+    outline-offset: 2px;
+}
