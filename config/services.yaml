@@ -16,6 +16,7 @@ parameters:
     env(GEOLOC_DATA_DIR): var/data
     env(GEOLOC_BACKUP_RETENTION_COUNT): '30'
     env(GEOLOC_BACKUP_SCHEDULE): '0 3 * * *'
+    env(GEOLOC_BACKUP_DESTINATIONS): ''
     env(GEOLOC_ENCRYPTION_KEY): ''
     env(ADMIN_PASSWORD_HASH): ''
     env(TRUSTED_PROXIES): '%env(default::SYMFONY_TRUSTED_PROXIES)%'
@@ -52,4 +53,8 @@ when@test:
         App\Tests\Support\ProgrammableHttpClient:
             decorates: http_client
             arguments: ['@.inner']
+            public: true
+
+        App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory:
+            decorates: App\Service\BackupDestinationFilesystemAdapterFactoryInterface
             public: true

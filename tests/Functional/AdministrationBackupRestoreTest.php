@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Enum\ConfigurationBackupReason;
+use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
 use App\Service\ConfigurationBackup;
 use App\Service\ConfigurationBackupStore;
 use App\Service\FileEncrypter;
 use App\Service\MapConfigurationExporter;
 use App\Service\PendingConfigurationImportStore;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
+use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use Doctrine\DBAL\Driver\PDO\Exception as PdoDriverException;
@@ -59,6 +61,9 @@ class AdministrationBackupRestoreTest extends WebTestCase
     ];
 
     private const array DEPOT_WITHOUT_OBJECT = ['mapName' => 'depot'];
+
+    private const string SFTP_DESTINATION_DSN = 'sftp://geoloc:Sftp-Password-Restore-8c2d@backup.example.com/srv/geoloc';
+    private const string SFTP_DESTINATION = 'sftp://backup.example.com:22/srv/geoloc';
 
     private string $geolocDataDirectory = '';
 
@@ -322,6 +327,35 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->assertStringNotContainsString(self::SECRET_API_KEY, (string) $client->getResponse()->getContent());
         $this->assertSame([], glob($this->geolocDataDirectory . '/pending-imports/*') ?: []);
         $this->assertStringNotContainsString(self::SECRET_API_KEY, $this->readSessionFileContents($client));
+    }
+
+    public function testRestoringASnapshotFetchedFromABackupDestinationAfterTheLossOfTheLocalOnes(): void
+    {
+        $this->prepareDatabaseWithMaps([self::FLEET_WITH_SANDBOX_TRUCK, $this->buildDeliveryVanMap()]);
+        $this->replaceBackupDestinationsEnvironmentValue(self::SFTP_DESTINATION_DSN);
+        $client = $this->createLoggedInAdministrationClient();
+        // The destination kept in memory lives in the kernel: it must survive from the save to the restore.
+        $client->disableReboot();
+        $listCrawler = $client->request('GET', '/admin/backups');
+        $client->submit($listCrawler->selectButton('Créer une sauvegarde')->form());
+        self::assertResponseRedirects('/admin/backups');
+        $backedUpConfigurationJson = $this->getExporter()->exportAsJson();
+        $adapterFactory = $client->getContainer()->get(BackupDestinationFilesystemAdapterFactoryInterface::class);
+        $this->assertInstanceOf(InMemoryBackupDestinationFilesystemAdapterFactory::class, $adapterFactory);
+        $remoteFileNames = $adapterFactory->listStoredFileNames(self::SFTP_DESTINATION);
+        $this->assertCount(1, $remoteFileNames);
+        $fetchedBackupContents = $adapterFactory->getAdapter(self::SFTP_DESTINATION)->read($remoteFileNames[0]);
+        foreach ($this->listBackupIds() as $localBackupId) {
+            $this->getStore()->delete($localBackupId);
+        }
+        $this->replaceTheStoredConfigurationWith([self::DEPOT_WITHOUT_OBJECT]);
+
+        $this->submitRestoreFromFile($client, $fetchedBackupContents);
+
+        self::assertResponseRedirects('/admin/backups');
+        $this->assertSame($backedUpConfigurationJson, $this->getExporter()->exportAsJson());
+        $restoredCrawler = $client->followRedirect();
+        $this->assertStringStartsWith('Le fichier de sauvegarde a été restauré : 2 carte(s).', $this->readFlashMessages($restoredCrawler, 'status')[0] ?? '');
     }
 
     public function testFileRestoreWithoutTheConfirmationIsRefused(): void

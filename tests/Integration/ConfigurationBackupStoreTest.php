@@ -11,6 +11,7 @@ use App\Service\ConfigurationBackupStore;
 use App\Service\FileEncrypter;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
+use App\Tests\Support\DestinationSynchronizationLockHolderTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeZone;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -23,6 +24,7 @@ use Symfony\Component\Lock\Store\FlockStore;
 
 class ConfigurationBackupStoreTest extends KernelTestCase
 {
+    use DestinationSynchronizationLockHolderTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SECRET_MARKER = 'secret-configuration-backup-marker-8e1f5a';
@@ -232,6 +234,21 @@ class ConfigurationBackupStoreTest extends KernelTestCase
         $this->assertFileExists($this->backupFilePath(self::BACKUP_ID_AT_MOCKED_NOW));
     }
 
+    #[DataProvider('forgedBackupIdProvider')]
+    public function testForgedIdIsNeitherParsedFromAFileNameNorReadAsStored(string $forgedBackupId): void
+    {
+        $store = $this->createStore();
+        $this->writeBackup($store, '[1]', ConfigurationBackupReason::Manual, 1);
+
+        $this->assertNull($store->parseBackupFileName($store->buildBackupFileName($forgedBackupId)));
+        try {
+            $store->readEncryptedContents($forgedBackupId);
+            $this->fail('A forged id must not be read.');
+        } catch (UnreadableConfigurationBackupException $exception) {
+            $this->assertStringContainsString('does not exist', $exception->getMessage());
+        }
+    }
+
     /**
      * @return iterable<string, array{string}>
      */
@@ -323,6 +340,103 @@ class ConfigurationBackupStoreTest extends KernelTestCase
         $lockAfterOperation = (new LockFactory(new FlockStore($this->backupsDirectory)))->createLock('configuration-backup');
         $this->assertTrue($lockAfterOperation->acquire(false));
         $lockAfterOperation->release();
+    }
+
+    public function testFileNameOfAWrittenBackupGivesItsId(): void
+    {
+        $store = $this->createStore();
+        $writtenBackup = $this->writeBackup($store, '[1]', ConfigurationBackupReason::BeforeRestore, 3);
+
+        $this->assertSame($writtenBackup->id, $store->parseBackupFileName(basename($this->backupFilePath($writtenBackup->id))));
+    }
+
+    public function testFileNamesTheStoreDoesNotWriteGiveNoId(): void
+    {
+        $store = $this->createStore();
+        $this->writeBackup($store, '[1]', ConfigurationBackupReason::Manual, 1);
+        $store->runWhileSynchronizingDestinations(static function (): void {
+        }, true);
+        $lockFilePaths = glob($this->backupsDirectory . '/sf.*.lock');
+        $this->assertIsArray($lockFilePaths);
+        $this->assertCount(2, $lockFilePaths);
+
+        $foreignFileNames = [
+            'notes.txt',
+            '.tmp-' . bin2hex(random_bytes(16)),
+            self::BACKUP_ID_AT_MOCKED_NOW,
+            self::BACKUP_ID_AT_MOCKED_NOW . '.json',
+            self::BACKUP_ID_AT_MOCKED_NOW . '.json.enc.tmp',
+            ...array_map(basename(...), $lockFilePaths),
+        ];
+        foreach ($foreignFileNames as $foreignFileName) {
+            $this->assertNull($store->parseBackupFileName($foreignFileName), sprintf('"%s" is taken for a backup.', $foreignFileName));
+        }
+    }
+
+    public function testBackupIsReadAsStored(): void
+    {
+        $store = $this->createStore();
+        $writtenBackup = $this->writeBackup($store, $this->buildConfigurationJsonWithSecret(), ConfigurationBackupReason::Manual, 1);
+
+        $encryptedContents = $store->readEncryptedContents($writtenBackup->id);
+
+        // assertSame() would print the whole binary file on failure.
+        $this->assertTrue(file_get_contents($this->backupFilePath($writtenBackup->id)) === $encryptedContents, 'The bytes read differ from the stored file.');
+        $this->assertSame($writtenBackup->sizeInBytes, strlen($encryptedContents));
+    }
+
+    public function testMissingBackupIsNotReadAsStored(): void
+    {
+        $this->expectException(UnreadableConfigurationBackupException::class);
+        $this->expectExceptionMessage(sprintf('Configuration backup "%s" does not exist.', self::BACKUP_ID_AT_MOCKED_NOW));
+
+        $this->createStore()->readEncryptedContents(self::BACKUP_ID_AT_MOCKED_NOW);
+    }
+
+    public function testDestinationSynchronizationHoldsItsOwnLockWithoutBlockingSaves(): void
+    {
+        $store = $this->createStore();
+
+        $operationRan = $store->runWhileSynchronizingDestinations(function () use ($store): void {
+            $lockFactory = new LockFactory(new FlockStore($this->backupsDirectory));
+            $competingSynchronizationLock = $lockFactory->createLock(ConfigurationBackupStore::DESTINATION_SYNCHRONIZATION_LOCK_NAME);
+            $this->assertFalse($competingSynchronizationLock->acquire(false), 'The synchronization lock is free during the operation.');
+            // Checked without waiting first: a save sharing the synchronization lock would wait forever.
+            $saveLock = $lockFactory->createLock('configuration-backup');
+            $this->assertTrue($saveLock->acquire(false), 'The synchronization holds the save lock.');
+            $saveLock->release();
+
+            $this->writeBackup($store, '[1]', ConfigurationBackupReason::Manual, 1);
+        }, true);
+
+        $this->assertTrue($operationRan);
+        $this->assertSame([self::BACKUP_ID_AT_MOCKED_NOW], $this->listBackupIds($store));
+        $this->assertSame(0o700, fileperms($this->backupsDirectory) & 0o777);
+        $lockAfterOperation = (new LockFactory(new FlockStore($this->backupsDirectory)))->createLock(ConfigurationBackupStore::DESTINATION_SYNCHRONIZATION_LOCK_NAME);
+        $this->assertTrue($lockAfterOperation->acquire(false));
+        $lockAfterOperation->release();
+    }
+
+    public function testDestinationSynchronizationThatDoesNotWaitIsSkippedWhileAnotherProcessHoldsTheLock(): void
+    {
+        $store = $this->createStore();
+        mkdir($this->backupsDirectory, 0o700);
+        $lockHolderProcess = $this->startDestinationSynchronizationLockHolderProcess($this->backupsDirectory);
+        $operationRunCount = 0;
+        $countOperationRun = static function () use (&$operationRunCount): void {
+            ++$operationRunCount;
+        };
+
+        try {
+            $operationRanWhileHeld = $store->runWhileSynchronizingDestinations($countOperationRun, false);
+        } finally {
+            $lockHolderProcess->stop(0);
+        }
+        $operationRanOnceReleased = $store->runWhileSynchronizingDestinations($countOperationRun, false);
+
+        $this->assertFalse($operationRanWhileHeld);
+        $this->assertTrue($operationRanOnceReleased);
+        $this->assertSame(1, $operationRunCount);
     }
 
     /**

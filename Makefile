@@ -11,12 +11,18 @@ SYMFONY  = $(PHP) bin/console
 
 # Misc
 .DEFAULT_GOAL = help
-.PHONY        : help build up start down logs sh composer vendor sf cc test
+.PHONY        : help build up start down logs sh composer vendor sf cc test test-backup-destinations
 
 # CUSTOM
 HTTP_PORT = 8080
 HTTPS_PORT = 4443
 HTTP3_PORT = 8443
+
+# Test-only credentials of the sftp and s3 services of compose.override.yaml
+TEST_SFTP_HOST_FINGERPRINT = SHA256:xa9SRlo3HbqwLLtU2iPA2Fu+ibn0hM21gdpvxflxbHM
+TEST_SFTP_DSN = sftp://tester:tester-password@sftp:22/upload?host_fingerprint=$(TEST_SFTP_HOST_FINGERPRINT)
+TEST_SFTP_KEY_DSN = sftp://tester@sftp:22/upload?private_key=/app/tests/Fixtures/backup_destinations/client_key&host_fingerprint=$(TEST_SFTP_HOST_FINGERPRINT)
+TEST_S3_DSN = s3://geoloc-test-access-key:geoloc-test-secret-key@geoloc-backups/geoloc-map-tests?endpoint=http://s3:9090
 
 ## —— 🎵 🐳 The Symfony Docker Makefile 🐳 🎵 ——————————————————————————————————
 help: ## Outputs this help screen
@@ -55,6 +61,15 @@ bash: ## Connect to the FrankenPHP container via bash so up and down arrows go t
 test: ## Start tests with phpunit, pass the parameter "c=" to add options to phpunit, example: make test c="--group e2e --stop-on-failure"
 	@$(eval c ?=)
 	@$(DOCKER_COMP) exec -e APP_ENV=test php bin/phpunit $(c)
+
+test-backup-destinations: ## Start the SFTP and S3 test servers, then run the tests of the group "backup-destinations" against them
+	@$(eval c ?=)
+	@$(DOCKER_COMP) --profile backup-destinations up --detach --wait sftp s3
+	@$(DOCKER_COMP) exec -e APP_ENV=test \
+		-e GEOLOC_TEST_SFTP_DSN='$(TEST_SFTP_DSN)' \
+		-e GEOLOC_TEST_SFTP_KEY_DSN='$(TEST_SFTP_KEY_DSN)' \
+		-e GEOLOC_TEST_S3_DSN='$(TEST_S3_DSN)' \
+		php bin/phpunit --group backup-destinations $(c)
 
 
 ## —— Composer 🧙 ——————————————————————————————————————————————————————————————

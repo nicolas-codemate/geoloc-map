@@ -13,6 +13,9 @@
         "doctrine/doctrine-migrations-bundle": "^4.0",
         "doctrine/orm": "^3.8",
         "dragonmantank/cron-expression": "^3",
+        "league/flysystem": "^3.36",
+        "league/flysystem-async-aws-s3": "^3.31",
+        "league/flysystem-sftp-v3": "^3.36",
         "symfony/asset": "8.2.*",
         "symfony/asset-mapper": "8.2.*",
         "symfony/cache": "8.2.*",
@@ -98,6 +101,7 @@
         }
     },
     "require-dev": {
+        "league/flysystem-memory": "^3.31",
         "phpstan/extension-installer": "^1.4.4",
         "phpstan/phpstan": "^2.4",
         "phpstan/phpstan-doctrine": "^2.1",

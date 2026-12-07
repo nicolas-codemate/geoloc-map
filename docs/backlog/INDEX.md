@@ -7,6 +7,7 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | Entry | Category | Origin |
 |---|---|---|
 | [Calculer l'empreinte de cache d'un objet à un seul endroit](calculer-l-empreinte-de-cache-d-un-objet-a-un-seul-endroit.md) | technical_debt | #18 |
+| [Construire une seule fois les variables de la page « Sauvegardes »](construire-une-seule-fois-les-variables-de-la-page-sauvegard.md) | technical_debt | #32 |
 | [Corriger les consignes qui appliquent une variable d'environnement avec `docker compose restart`](corriger-les-consignes-qui-appliquent-une-variable-d-environ.md) | bug | #23 |
 | [Écrire une seule fois la règle « url et chemins requis pour une source HTTP »](ecrire-une-seule-fois-la-regle-url-et-chemins-requis-pour-un.md) | technical_debt | #29 |
 | [En mode worker, le drapeau `Secure` du cookie de session passe d'une requête HTTPS aux requêtes HTTP suivantes](en-mode-worker-le-drapeau-secure-du-cookie-de-session-passe.md) | bug | #23 |
@@ -14,6 +15,7 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [La durée de vie du cache des positions ne suit pas une baisse de `refresh_interval`](la-duree-de-vie-du-cache-des-positions-ne-suit-pas-une-baiss.md) | bug | #19 |
 | [Les verrous `flock` du limiteur de connexion et les entrées expirées du pool `cache.rate_limiter` ne sont jamais supprimés](les-verrous-flock-du-limiteur-de-connexion-et-les-entrees-ex.md) | bug | #23 |
 | [Lire une carte stockée au format pivot en un seul endroit](lire-une-carte-stockee-au-format-pivot-en-un-seul-endroit.md) | technical_debt | #29 |
+| [Partager l'écriture atomique et la lecture JSON des fichiers d'état de GEOLOC_DATA_DIR](partager-l-ecriture-atomique-et-la-lecture-json-des-fichiers.md) | technical_debt | #32 |
 | [Partager la mise en place des tests d'intégration et fonctionnels de `MapLive`](partager-la-mise-en-place-des-tests-d-integration-et-fonctio.md) | technical_debt | #19 |
 | [Partager le chiffrement de contenu entre FileEncrypter et le stockage de l'import en attente](partager-le-chiffrement-de-contenu-entre-fileencrypter-et-le.md) | technical_debt | #29 |
 | [Partager le renumérotage des collections entre les deux éditeurs JS de l'administration](partager-le-renumerotage-des-collections-entre-les-deux-edit.md) | technical_debt | #27 |

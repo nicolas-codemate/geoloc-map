@@ -8,14 +8,19 @@ use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Scheduler\ConfigurationBackupScheduleProvider;
 use App\Scheduler\Handler\RunScheduledConfigurationBackupHandler;
 use App\Scheduler\Message\RunScheduledConfigurationBackup;
+use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
+use App\Service\BackupDestinationSynchronizationRequest;
+use App\Service\BackupDestinationSynchronizer;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\ConfigurationBackupStore;
 use App\Service\ScheduledConfigurationBackupRun;
 use App\Service\ScheduledConfigurationBackupRunStore;
+use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManagerInterface;
+use League\Flysystem\PhpseclibV3\UnableToConnectToSftpHost;
 use Psr\Container\ContainerInterface;
 use Psr\Log\LogLevel;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -36,6 +41,10 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
     private const string SECRET_API_KEY = 'secret-api-key-scheduled-backup-5e8a17';
 
     private const string SCHEDULER_TRANSPORT_NAME = 'scheduler_configuration_backup';
+
+    private const string SFTP_DESTINATION_DSN = 'sftp://geoloc:Sftp-Password-Scheduled-3c8e@backup.example.com/srv/geoloc';
+
+    private const string SFTP_DESTINATION = 'sftp://backup.example.com:22/srv/geoloc';
 
     private string $dataDirectory;
 
@@ -156,6 +165,41 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
         $this->assertStringContainsString('"custom_message": "Van au garage"', $newestBackupContents);
     }
 
+    public function testDestinationFailingAtAFirstRunReceivesTheSnapshotAtTheSecondRunEvenWhenTheConfigurationIsIdentical(): void
+    {
+        self::ensureKernelShutdown();
+        $this->replaceBackupDestinationsEnvironmentValue(self::SFTP_DESTINATION_DSN);
+        self::bootKernel();
+        $this->storeDeliveryVanMap();
+        $clock = $this->mockParisTime('2026-12-07 03:00:00');
+        $adapterFactory = $this->getAdapterFactory();
+        $adapterFactory->failConnectionsTo(self::SFTP_DESTINATION, UnableToConnectToSftpHost::atHostname('backup.example.com'));
+        $handler = $this->createHandler($clock);
+        $handler(new RunScheduledConfigurationBackup());
+        $this->assertSame([], $adapterFactory->listStoredFileNames(self::SFTP_DESTINATION));
+
+        $adapterFactory->stopFailing(self::SFTP_DESTINATION);
+        $clock->modify('2026-12-08 03:00:00');
+        $handler(new RunScheduledConfigurationBackup());
+
+        $this->assertStoredRun('2026-12-08 03:00:00', ConfigurationBackupRecordingStatus::IdenticalToNewest, '2026-12-09 03:00:00');
+        $this->assertSame(
+            array_map(basename(...), $this->listScheduledBackupFilePaths()),
+            $adapterFactory->listStoredFileNames(self::SFTP_DESTINATION),
+        );
+    }
+
+    public function testTheRunTakesTheSendRequestOfItsRecordingSoNoSecondSendStartsWhenTheWorkerStops(): void
+    {
+        $this->storeDeliveryVanMap();
+        $clock = $this->mockParisTime('2026-12-07 03:00:00');
+
+        $this->createHandler($clock)(new RunScheduledConfigurationBackup());
+
+        $this->assertCount(1, $this->listScheduledBackupFilePaths());
+        $this->assertFalse($this->getSynchronizationRequest()->takeRequest());
+    }
+
     public function testMessageDispatchedOnTheBusRunsTheHandler(): void
     {
         $this->storeDeliveryVanMap();
@@ -207,6 +251,8 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
             $container->get(ConfigurationBackupRecorder::class),
             $this->getRunStore(),
             $container->get(ConfigurationBackupScheduleProvider::class),
+            $this->getSynchronizationRequest(),
+            $container->get(BackupDestinationSynchronizer::class),
             $container->get(EntityManagerInterface::class),
             $clock,
             $this->logger,
@@ -250,6 +296,22 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
         $this->assertInstanceOf(ScheduledConfigurationBackupRunStore::class, $runStore);
 
         return $runStore;
+    }
+
+    private function getSynchronizationRequest(): BackupDestinationSynchronizationRequest
+    {
+        $synchronizationRequest = static::getContainer()->get(BackupDestinationSynchronizationRequest::class);
+        $this->assertInstanceOf(BackupDestinationSynchronizationRequest::class, $synchronizationRequest);
+
+        return $synchronizationRequest;
+    }
+
+    private function getAdapterFactory(): InMemoryBackupDestinationFilesystemAdapterFactory
+    {
+        $adapterFactory = static::getContainer()->get(BackupDestinationFilesystemAdapterFactoryInterface::class);
+        $this->assertInstanceOf(InMemoryBackupDestinationFilesystemAdapterFactory::class, $adapterFactory);
+
+        return $adapterFactory;
     }
 
     private function getBackupStore(): ConfigurationBackupStore

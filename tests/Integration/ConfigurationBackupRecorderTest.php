@@ -7,6 +7,7 @@ namespace App\Tests\Integration;
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Repository\MapDefinitionRepository;
+use App\Service\BackupDestinationSynchronizationRequest;
 use App\Service\ConfigurationBackup;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\ConfigurationBackupRecording;
@@ -43,12 +44,15 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
 
     private MockClock $clock;
 
+    private BackupDestinationSynchronizationRequest $backupDestinationSynchronizationRequest;
+
     protected function setUp(): void
     {
         $dataDirectory = $this->useTemporarySqliteDatabase('database');
         $this->backupsDirectory = $dataDirectory . '/backups';
         $this->logger = new BufferingLogger();
         $this->clock = new MockClock('2026-12-07 09:00:00', 'UTC');
+        $this->backupDestinationSynchronizationRequest = new BackupDestinationSynchronizationRequest();
         $this->createDatabaseSchema(self::bootKernel());
     }
 
@@ -68,6 +72,7 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
         $recording = $this->createRecorder()->record(ConfigurationBackupReason::Modification);
 
         $this->assertSame(ConfigurationBackupRecordingStatus::Created, $recording->status);
+        $this->assertTrue($this->backupDestinationSynchronizationRequest->takeRequest());
         $this->assertNotNull($recording->backup);
         $this->assertSame(ConfigurationBackupReason::Modification, $recording->backup->reason);
         $this->assertSame(1, $recording->backup->mapCount);
@@ -85,11 +90,13 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
         $this->storeDeliveryVanMap();
         $recorder = $this->createRecorder();
         $firstRecording = $recorder->record(ConfigurationBackupReason::Modification);
+        $this->backupDestinationSynchronizationRequest->takeRequest();
 
         $secondRecording = $recorder->record(ConfigurationBackupReason::Modification);
         $manualRecording = $recorder->record(ConfigurationBackupReason::Manual);
 
         $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $secondRecording->status);
+        $this->assertTrue($this->backupDestinationSynchronizationRequest->takeRequest());
         $this->assertEquals($firstRecording->backup, $secondRecording->backup);
         $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $manualRecording->status);
         $this->assertEquals($firstRecording->backup, $manualRecording->backup);
@@ -301,6 +308,7 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
         $this->assertSame(ConfigurationBackupRecordingStatus::EmptyConfiguration, $recording->status);
         $this->assertNull($recording->backup);
         $this->assertSame([], $this->listBackupIds());
+        $this->assertFalse($this->backupDestinationSynchronizationRequest->takeRequest());
     }
 
     public function testConfigurationWithAnObjectThatCannotBeDecryptedWritesNothing(): void
@@ -313,6 +321,7 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
         $this->assertSame(ConfigurationBackupRecordingStatus::UnreadableConfiguration, $recording->status);
         $this->assertSame(['carte « delivery_van », objet « Van »'], $recording->unreadableObjectLabels);
         $this->assertSame([], $this->listBackupIds());
+        $this->assertFalse($this->backupDestinationSynchronizationRequest->takeRequest());
         $this->assertSame(
             ['Configuration backup "modification" not written: 1 objects cannot be decrypted (carte « delivery_van », objet « Van »)'],
             $this->cleanLogMessages(LogLevel::ERROR),
@@ -327,6 +336,7 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
         $recording = $this->createRecorder()->record(ConfigurationBackupReason::Modification);
 
         $this->assertSame(ConfigurationBackupRecordingStatus::Failed, $recording->status);
+        $this->assertFalse($this->backupDestinationSynchronizationRequest->takeRequest());
         $errorMessages = $this->cleanLogMessages(LogLevel::ERROR);
         $this->assertCount(1, $errorMessages);
         $this->assertStringStartsWith('Configuration backup "modification" failed, the configuration itself is saved: Symfony\Component\Filesystem\Exception\IOException: ', $errorMessages[0]);
@@ -341,6 +351,7 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
             $this->createExporter($mapDefinitionRepository),
             $this->createStore(),
             new ConfigurationBackupRetentionCount($configuredRetentionCount),
+            $this->backupDestinationSynchronizationRequest,
             $this->logger,
         );
     }

@@ -20,7 +20,10 @@ services:
       # Also holds backups/, the encrypted configuration snapshots (GEOLOC_BACKUP_RETENTION_COUNT, default 30): removing the volume (down -v) removes them
       # Database mode also needs GEOLOC_ENCRYPTION_KEY in .env.prod.local
       # Optional in database mode: ADMIN_PASSWORD_HASH in .env.prod.local, between single quotes, enables /admin
+      # Optional in database mode: GEOLOC_BACKUP_DESTINATIONS in .env.prod.local, between single quotes, sends a copy of each snapshot to SFTP or S3-compatible storages
       - geoloc_data:/app/var/data
+      # Optional: SFTP private key named by private_key=/run/secrets/geoloc-sftp-key in GEOLOC_BACKUP_DESTINATIONS, mounted read-only; mount it in the scheduler service too
+      # - ./secrets/geoloc-sftp-key:/run/secrets/geoloc-sftp-key:ro
     environment:
       SERVER_NAME: ${SERVER_NAME:-https://localhost}
       APP_ENV: prod
@@ -30,6 +33,7 @@ services:
   # GEOLOC_BACKUP_SCHEDULE in .env.prod.local sets when (cron expression, default "0 3 * * *", Europe/Paris time)
   # Keep the same image choice as the php service (image or build), and recreate both with up -d on every update, never restart
   # Runs on the same host as the php service only: the SQLite base and the backup lock file do not work on a network volume
+  # Each run also sends to GEOLOC_BACKUP_DESTINATIONS the snapshots they lack
   # scheduler:
   #   image: geoloc-map:latest
   #   # When the php service uses the pre-built production image from DockerHub: replace the line above with this one, and remove build
@@ -46,6 +50,8 @@ services:
   #     APP_ENV: prod
   #   volumes:
   #     - geoloc_data:/app/var/data
+  #     # With private_key= in GEOLOC_BACKUP_DESTINATIONS: the same key file as the php service
+  #     # - ./secrets/geoloc-sftp-key:/run/secrets/geoloc-sftp-key:ro
   #   depends_on:
   #     php:
   #       condition: service_healthy

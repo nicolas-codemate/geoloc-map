@@ -22,6 +22,8 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 class AdministrationGeolocationSourceTestController extends AbstractController
 {
+    use DescribesTestRateLimitRefusalTrait;
+
     private const string FRAGMENT_MARKER_HEADER = 'X-Geolocation-Source-Test-Fragment';
 
     private const string FORM_NAME = 'geolocated_object';
@@ -109,10 +111,9 @@ class AdministrationGeolocationSourceTestController extends AbstractController
 
     private function renderRateLimitRefusal(\DateTimeImmutable $retryAfter): Response
     {
-        $secondsBeforeRetry = max(1, $retryAfter->getTimestamp() - time());
-        $secondsLabel = 1 === $secondsBeforeRetry ? '1 seconde' : $secondsBeforeRetry . ' secondes';
+        $secondsBeforeRetry = $this->computeSecondsBeforeRetry($retryAfter);
 
-        $response = $this->renderErrorMessages([sprintf('Trop de tests en une minute. Réessayez dans %s.', $secondsLabel)], Response::HTTP_TOO_MANY_REQUESTS);
+        $response = $this->renderErrorMessages([$this->describeTestRateLimitRefusal($secondsBeforeRetry)], Response::HTTP_TOO_MANY_REQUESTS);
         $response->headers->set('Retry-After', (string) $secondsBeforeRetry);
 
         return $response;

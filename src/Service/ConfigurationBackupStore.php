@@ -16,6 +16,7 @@ use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\KeyManagement\Exception\ExceptionInterface as KeyManagementExceptionInterface;
 use Symfony\Component\Lock\Exception\ExceptionInterface as LockExceptionInterface;
 use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\SharedLockInterface;
 use Symfony\Component\Lock\Store\FlockStore;
 use Throwable;
 
@@ -42,6 +43,8 @@ final readonly class ConfigurationBackupStore
     private const int BACKUPS_DIRECTORY_PERMISSIONS = 0o700;
 
     private const string LOCK_NAME = 'configuration-backup';
+
+    public const string DESTINATION_SYNCHRONIZATION_LOCK_NAME = 'backup-destination-sync';
 
     /**
      * @param Closure(): GeolocDataDirectory $geolocDataDirectoryProvider
@@ -70,13 +73,7 @@ final readonly class ConfigurationBackupStore
      */
     public function runExclusively(Closure $operation): mixed
     {
-        $backupsDirectoryPath = $this->getBackupsDirectoryPath();
-
-        // FlockStore would create the directory readable by everyone.
-        $this->filesystem->mkdir($backupsDirectoryPath, self::BACKUPS_DIRECTORY_PERMISSIONS);
-
-        $lockFactory = new LockFactory(new FlockStore($backupsDirectoryPath));
-        $lock = $lockFactory->createLock(self::LOCK_NAME);
+        $lock = $this->createLockInBackupsDirectory(self::LOCK_NAME);
         $lock->acquire(true);
 
         try {
@@ -84,6 +81,30 @@ final readonly class ConfigurationBackupStore
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * Holds another lock than runExclusively(), so sending snapshots to the destinations never delays a save.
+     * Returns false without running the operation when another process holds the lock and $waitsForTheLock is false.
+     *
+     * @param Closure(): void $operation
+     *
+     * @throws LockExceptionInterface|IOException
+     */
+    public function runWhileSynchronizingDestinations(Closure $operation, bool $waitsForTheLock): bool
+    {
+        $lock = $this->createLockInBackupsDirectory(self::DESTINATION_SYNCHRONIZATION_LOCK_NAME);
+        if (!$lock->acquire($waitsForTheLock)) {
+            return false;
+        }
+
+        try {
+            $operation();
+        } finally {
+            $lock->release();
+        }
+
+        return true;
     }
 
     /**
@@ -148,19 +169,53 @@ final readonly class ConfigurationBackupStore
     }
 
     /**
-     * @throws UnreadableConfigurationBackupException
+     * Returns the backup id when the file name is one this store writes, such as "20261207T090000.000000Z-manual-1maps.json.enc".
      */
-    public function readDecryptedContents(string $backupId): string
+    public function parseBackupFileName(string $fileName): ?string
     {
-        if (null === $this->find($backupId)) {
+        if (!str_ends_with($fileName, self::BACKUP_FILE_EXTENSION)) {
+            return null;
+        }
+
+        $backupId = substr($fileName, 0, -strlen(self::BACKUP_FILE_EXTENSION));
+        if (null === $this->parseBackupId($backupId)) {
+            return null;
+        }
+
+        return $backupId;
+    }
+
+    public function buildBackupFileName(string $backupId): string
+    {
+        return $backupId . self::BACKUP_FILE_EXTENSION;
+    }
+
+    /**
+     * @throws UnreadableConfigurationBackupException with $backupWasNotFound set when the backup does not exist, or no longer does
+     */
+    public function readEncryptedContents(string $backupId): string
+    {
+        if (null === $this->parseBackupId($backupId)) {
             throw UnreadableConfigurationBackupException::notFound($backupId);
         }
 
         try {
-            $encryptedContents = $this->filesystem->readFile($this->getBackupFilePath($backupId));
+            return $this->filesystem->readFile($this->getBackupFilePath($backupId));
         } catch (IOException $exception) {
+            if (null === $this->find($backupId)) {
+                throw UnreadableConfigurationBackupException::notFound($backupId);
+            }
+
             throw UnreadableConfigurationBackupException::cannotBeRead($backupId, $exception);
         }
+    }
+
+    /**
+     * @throws UnreadableConfigurationBackupException
+     */
+    public function readDecryptedContents(string $backupId): string
+    {
+        $encryptedContents = $this->readEncryptedContents($backupId);
 
         try {
             return $this->fileEncrypter->decryptContents($encryptedContents);
@@ -302,9 +357,24 @@ final readonly class ConfigurationBackupStore
         ];
     }
 
+    /**
+     * @throws IOException
+     */
+    private function createLockInBackupsDirectory(string $lockName): SharedLockInterface
+    {
+        $backupsDirectoryPath = $this->getBackupsDirectoryPath();
+
+        // FlockStore would create the directory readable by everyone.
+        $this->filesystem->mkdir($backupsDirectoryPath, self::BACKUPS_DIRECTORY_PERMISSIONS);
+
+        $lockFactory = new LockFactory(new FlockStore($backupsDirectoryPath));
+
+        return $lockFactory->createLock($lockName);
+    }
+
     private function getBackupFilePath(string $backupId): string
     {
-        return $this->getBackupsDirectoryPath() . '/' . $backupId . self::BACKUP_FILE_EXTENSION;
+        return $this->getBackupsDirectoryPath() . '/' . $this->buildBackupFileName($backupId);
     }
 
     private function getBackupsDirectoryPath(): string
