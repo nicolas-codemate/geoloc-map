@@ -13,6 +13,8 @@
     <php>
         <ini name="display_errors" value="1" />
         <ini name="error_reporting" value="-1" />
+        <!-- Opening hours are evaluated in the server zone set by frankenphp/conf.d/10-app.ini; CI runners default to UTC. -->
+        <ini name="date.timezone" value="Europe/Paris" />
         <server name="APP_ENV" value="test" force="true" />
         <server name="SHELL_VERBOSITY" value="-1" />
         <server name="DOCTRINE_DEPRECATIONS" value="trigger" />
