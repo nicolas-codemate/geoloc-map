@@ -9,6 +9,7 @@ use App\Repository\MapDefinitionRepository;
 use App\Service\GeolocatedObjectDefinitionLoader;
 use App\Service\MapConfigurationExporter;
 use App\Service\MapDefinitionConverter;
+use App\Service\StoredMapPivotReader;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\Persistence\ManagerRegistry;
@@ -171,9 +172,11 @@ class MapConfigurationExporterTest extends KernelTestCase
         $container = static::getContainer();
 
         return new MapConfigurationExporter(
-            $mapDefinitionRepository ?? $container->get(MapDefinitionRepository::class),
-            $container->get(GeolocatedObjectDefinitionLoader::class),
-            $container->get(MapDefinitionConverter::class),
+            new StoredMapPivotReader(
+                $mapDefinitionRepository ?? $container->get(MapDefinitionRepository::class),
+                $container->get(GeolocatedObjectDefinitionLoader::class),
+                $container->get(MapDefinitionConverter::class),
+            ),
             new MockClock('2026-12-06 10:00:00'),
             $this->getDatabaseConnection(),
         );

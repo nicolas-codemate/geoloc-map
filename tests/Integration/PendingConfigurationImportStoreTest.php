@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Service\ContentEncrypter;
 use App\Service\FileEncrypter;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
@@ -175,8 +176,7 @@ class PendingConfigurationImportStoreTest extends KernelTestCase
         $this->assertInstanceOf(GeolocDataDirectory::class, $geolocDataDirectory);
 
         return new PendingConfigurationImportStore(
-            $envelopeEncrypter,
-            $envelopeDecrypter,
+            new ContentEncrypter($envelopeEncrypter, $envelopeDecrypter),
             new Filesystem(),
             new OwnerOnlyFileWriter(new Filesystem()),
             static fn(): GeolocDataDirectory => $geolocDataDirectory,

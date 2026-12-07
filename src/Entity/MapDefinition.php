@@ -12,6 +12,7 @@ use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
+use LogicException;
 use SortDirection;
 
 #[ORM\Entity(repositoryClass: MapDefinitionRepository::class)]
@@ -131,7 +132,11 @@ class MapDefinition
     }
 
     /**
+     * Only for a map that is not stored yet: reading the objects of a stored map would decrypt them.
+     *
      * @param array<mixed>|null $queryParameters
+     *
+     * @throws LogicException when the map is already stored
      */
     public function appendGeolocatedObject(
         string $name,
@@ -141,7 +146,11 @@ class MapDefinition
         ?string $longitudeJsonPath,
         bool $sandboxEnabled,
     ): GeolocatedObjectDefinition {
-        $nextPosition = $this->geolocatedObjects->count();
+        if (null !== $this->id) {
+            throw new LogicException('A geolocated object is added to a stored map through MapDefinitionRepository::findNextGeolocatedObjectPosition().');
+        }
+
+        $nextPosition = GeolocatedObjectDefinition::positionAfter($this->findHighestGeolocatedObjectPosition());
         $geolocatedObject = new GeolocatedObjectDefinition(
             $this,
             $nextPosition,
@@ -221,5 +230,19 @@ class MapDefinition
     public function getGeolocatedObjects(): Collection
     {
         return $this->geolocatedObjects;
+    }
+
+    private function findHighestGeolocatedObjectPosition(): ?int
+    {
+        $positions = array_map(
+            static fn(GeolocatedObjectDefinition $geolocatedObject): int => $geolocatedObject->getPosition(),
+            $this->geolocatedObjects->getValues(),
+        );
+
+        if ([] === $positions) {
+            return null;
+        }
+
+        return max($positions);
     }
 }

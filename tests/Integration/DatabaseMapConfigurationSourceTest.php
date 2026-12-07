@@ -13,6 +13,7 @@ use App\Service\MapConfigBuilder;
 use App\Service\MapConfigurationSourceInterface;
 use App\Service\MapDefinitionConverter;
 use App\Service\PivotMapConfigurationValidator;
+use App\Service\StoredMapPivotReader;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\NullLogger;
@@ -207,8 +208,11 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
 
         return new DatabaseMapConfigurationSource(
             $container->get(MapDefinitionRepository::class),
-            $container->get(MapDefinitionConverter::class),
-            $container->get(GeolocatedObjectDefinitionLoader::class),
+            new StoredMapPivotReader(
+                $container->get(MapDefinitionRepository::class),
+                $container->get(GeolocatedObjectDefinitionLoader::class),
+                $container->get(MapDefinitionConverter::class),
+            ),
             $bufferingLogger,
         );
     }

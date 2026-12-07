@@ -13,6 +13,7 @@ use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
+use LogicException;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 class MapDefinitionPersistenceTest extends KernelTestCase
@@ -202,6 +203,31 @@ class MapDefinitionPersistenceTest extends KernelTestCase
 
         $this->getDatabaseConnection()->executeStatement('DELETE FROM geolocated_object_definition WHERE map_definition_id = ?', [$mapDefinition->getId()]);
         $this->assertSame(0, $this->mapDefinitionRepository->findNextGeolocatedObjectPosition($mapDefinition));
+    }
+
+    public function testAGeolocatedObjectCannotBeAppendedToAStoredMap(): void
+    {
+        $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
+        $this->entityManager->clear();
+        $storedMapDefinition = $this->mapDefinitionRepository->find($this->fetchMapId('delivery_van'));
+        $this->assertInstanceOf(MapDefinition::class, $storedMapDefinition);
+
+        $this->expectException(LogicException::class);
+
+        $storedMapDefinition->appendGeolocatedObject('Scooter', null, null, null, null, false);
+    }
+
+    public function testAnObjectAppendedToAnUnsavedMapTakesTheHighestPositionPlusOne(): void
+    {
+        $unsavedMapDefinition = new MapDefinition('unsaved_map', 48.8575, 2.3514, 12, 5000, 600, null, new DateTimeImmutable('2026-12-06 10:30:00'));
+        $unsavedMapDefinition->appendGeolocatedObject('First', null, null, null, null, false);
+        $middleObject = $unsavedMapDefinition->appendGeolocatedObject('Second', null, null, null, null, false);
+        $unsavedMapDefinition->appendGeolocatedObject('Third', null, null, null, null, false);
+        $unsavedMapDefinition->getGeolocatedObjects()->removeElement($middleObject);
+
+        $appendedObject = $unsavedMapDefinition->appendGeolocatedObject('Fourth', null, null, null, null, false);
+
+        $this->assertSame(3, $appendedObject->getPosition());
     }
 
     public function testAGeolocatedObjectIsFoundOnlyThroughItsOwnMap(): void

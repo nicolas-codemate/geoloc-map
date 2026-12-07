@@ -12,6 +12,7 @@ use App\Model\S3ConnectionSettings;
 use App\Service\BackupEmailSender;
 use App\Service\ConfigurationBackup;
 use App\Service\ConfigurationBackupStore;
+use App\Service\ContentEncrypter;
 use App\Service\FileEncrypter;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
@@ -116,7 +117,7 @@ class BackupEmailSenderTest extends TestCase
     {
         $unusedGeolocDataDirectoryProvider = static fn (): GeolocDataDirectory => throw new LogicException('The data directory is never read.');
         $configurationBackupStore = new ConfigurationBackupStore(
-            new FileEncrypter($this->createStub(EnvelopeEncrypterInterface::class), $this->createStub(EnvelopeDecrypterInterface::class), new Filesystem()),
+            new FileEncrypter(new ContentEncrypter($this->createStub(EnvelopeEncrypterInterface::class), $this->createStub(EnvelopeDecrypterInterface::class)), new Filesystem()),
             new Filesystem(),
             new OwnerOnlyFileWriter(new Filesystem()),
             new MockClock(),

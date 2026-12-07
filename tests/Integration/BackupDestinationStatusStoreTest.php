@@ -8,6 +8,7 @@ use App\Enum\BackupDestinationFailure;
 use App\Model\BackupDestinationStatus;
 use App\Service\BackupDestinationStatusStore;
 use App\Service\ConfigurationBackupStore;
+use App\Service\DataDirectoryJsonFile;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
@@ -251,8 +252,7 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
         $this->assertInstanceOf(ConfigurationBackupStore::class, $configurationBackupStore);
 
         return new BackupDestinationStatusStore(
-            new Filesystem(),
-            new OwnerOnlyFileWriter(new Filesystem()),
+            new DataDirectoryJsonFile(new Filesystem(), new OwnerOnlyFileWriter(new Filesystem())),
             static fn (): GeolocDataDirectory => $geolocDataDirectory,
             $configurationBackupStore,
         );

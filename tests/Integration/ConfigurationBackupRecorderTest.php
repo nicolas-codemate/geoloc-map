@@ -19,6 +19,7 @@ use App\Service\GeolocatedObjectDefinitionLoader;
 use App\Service\MapConfigurationExporter;
 use App\Service\MapDefinitionConverter;
 use App\Service\OwnerOnlyFileWriter;
+use App\Service\StoredMapPivotReader;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Doctrine\Persistence\ManagerRegistry;
 use Psr\Log\LogLevel;
@@ -361,9 +362,11 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
         $container = static::getContainer();
 
         return new MapConfigurationExporter(
-            $mapDefinitionRepository ?? $container->get(MapDefinitionRepository::class),
-            $container->get(GeolocatedObjectDefinitionLoader::class),
-            $container->get(MapDefinitionConverter::class),
+            new StoredMapPivotReader(
+                $mapDefinitionRepository ?? $container->get(MapDefinitionRepository::class),
+                $container->get(GeolocatedObjectDefinitionLoader::class),
+                $container->get(MapDefinitionConverter::class),
+            ),
             $this->clock,
             $this->getDatabaseConnection(),
         );

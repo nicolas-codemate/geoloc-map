@@ -8,13 +8,9 @@ use App\Enum\BackupDestinationFailure;
 use App\Model\BackupDestinationStatus;
 use Closure;
 use DateTimeImmutable;
-use DateTimeZone;
 use InvalidArgumentException;
-use JsonException;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\Filesystem\Exception\IOException;
-use Symfony\Component\Filesystem\Filesystem;
-use Throwable;
 
 /**
  * Keeps the last send result of each backup destination in GEOLOC_DATA_DIR, so the web container can show what the scheduler container did.
@@ -25,16 +21,11 @@ final readonly class BackupDestinationStatusStore
 {
     private const string STATUS_FILE_NAME = 'backup-destination-status.json';
 
-    private const string TEMPORARY_FILE_PREFIX = '.backup-destination-status.json.tmp-';
-
-    private const string STORED_DATE_FORMAT = 'Y-m-d\TH:i:s.u\Z';
-
     /**
      * @param Closure(): GeolocDataDirectory $geolocDataDirectoryProvider
      */
     public function __construct(
-        private Filesystem $filesystem,
-        private OwnerOnlyFileWriter $ownerOnlyFileWriter,
+        private DataDirectoryJsonFile $dataDirectoryJsonFile,
         #[AutowireServiceClosure(GeolocDataDirectory::class)]
         private Closure $geolocDataDirectoryProvider,
         private ConfigurationBackupStore $configurationBackupStore,
@@ -48,19 +39,8 @@ final readonly class BackupDestinationStatusStore
      */
     public function findAll(): array
     {
-        try {
-            $statusFileContents = $this->filesystem->readFile($this->getDataDirectoryPath() . '/' . self::STATUS_FILE_NAME);
-        } catch (IOException) {
-            return [];
-        }
-
-        try {
-            $storedEntries = json_decode($statusFileContents, true, flags: JSON_THROW_ON_ERROR);
-        } catch (JsonException) {
-            return [];
-        }
-
-        if (!is_array($storedEntries)) {
+        $storedEntries = $this->dataDirectoryJsonFile->read($this->getStatusFilePath());
+        if (null === $storedEntries) {
             return [];
         }
 
@@ -109,26 +89,7 @@ final readonly class BackupDestinationStatusStore
     {
         $storedEntries = array_map($this->buildStoredValues(...), $statusesByDescribedDestination);
 
-        $this->writeStatusFile(json_encode($storedEntries, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_FORCE_OBJECT));
-    }
-
-    /**
-     * @throws IOException
-     */
-    private function writeStatusFile(string $statusFileContents): void
-    {
-        $dataDirectoryPath = $this->getDataDirectoryPath();
-        // OwnerOnlyFileWriter creates the file empty before writing it: the web container never reads a half-written status.
-        $temporaryFilePath = $dataDirectoryPath . '/' . self::TEMPORARY_FILE_PREFIX . bin2hex(random_bytes(16));
-
-        try {
-            $this->ownerOnlyFileWriter->write($temporaryFilePath, $statusFileContents);
-            $this->filesystem->rename($temporaryFilePath, $dataDirectoryPath . '/' . self::STATUS_FILE_NAME, overwrite: true);
-        } catch (Throwable $exception) {
-            $this->filesystem->remove($temporaryFilePath);
-
-            throw $exception;
-        }
+        $this->dataDirectoryJsonFile->write($this->getStatusFilePath(), $storedEntries, JSON_UNESCAPED_SLASHES | JSON_FORCE_OBJECT);
     }
 
     /**
@@ -209,7 +170,7 @@ final readonly class BackupDestinationStatusStore
             return null;
         }
 
-        return $date->setTimezone(new DateTimeZone('UTC'))->format(self::STORED_DATE_FORMAT);
+        return DataDirectoryJsonFile::formatStoredDate($date);
     }
 
     /**
@@ -221,17 +182,12 @@ final readonly class BackupDestinationStatusStore
             return null;
         }
 
-        if (!is_string($storedDate)) {
-            return false;
-        }
+        return DataDirectoryJsonFile::parseStoredDate($storedDate) ?? false;
+    }
 
-        $date = DateTimeImmutable::createFromFormat(self::STORED_DATE_FORMAT, $storedDate, new DateTimeZone('UTC'));
-        // A date that does not exist, such as month 13, is shifted by createFromFormat(): formatting it back tells.
-        if (false === $date || $date->format(self::STORED_DATE_FORMAT) !== $storedDate) {
-            return false;
-        }
-
-        return $date;
+    private function getStatusFilePath(): string
+    {
+        return $this->getDataDirectoryPath() . '/' . self::STATUS_FILE_NAME;
     }
 
     private function getDataDirectoryPath(): string

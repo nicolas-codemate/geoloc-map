@@ -107,11 +107,7 @@ class MapDefinitionRepository extends ServiceEntityRepository
             ->getQuery()
             ->getSingleScalarResult();
 
-        if (null === $highestPosition) {
-            return 0;
-        }
-
-        return (int) $highestPosition + 1;
+        return GeolocatedObjectDefinition::positionAfter(null === $highestPosition ? null : (int) $highestPosition);
     }
 
     /**

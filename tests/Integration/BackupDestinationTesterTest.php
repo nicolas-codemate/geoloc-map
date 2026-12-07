@@ -12,6 +12,7 @@ use App\Service\BackupDestinationFailureClassifier;
 use App\Service\BackupDestinationTester;
 use App\Service\ConfiguredBackupDestinations;
 use App\Service\ConfigurationBackupStore;
+use App\Service\ContentEncrypter;
 use App\Service\FileEncrypter;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
@@ -67,7 +68,7 @@ class BackupDestinationTesterTest extends TestCase
         $this->logger = new BufferingLogger();
         $this->mailerTransport = new ProgrammableMailerTransport(new NullTransport());
         $unusedConfigurationBackupStore = new ConfigurationBackupStore(
-            new FileEncrypter($this->createStub(EnvelopeEncrypterInterface::class), $this->createStub(EnvelopeDecrypterInterface::class), new Filesystem()),
+            new FileEncrypter(new ContentEncrypter($this->createStub(EnvelopeEncrypterInterface::class), $this->createStub(EnvelopeDecrypterInterface::class)), new Filesystem()),
             new Filesystem(),
             new OwnerOnlyFileWriter(new Filesystem()),
             new MockClock(),

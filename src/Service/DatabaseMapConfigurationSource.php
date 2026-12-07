@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Service;
 
-use App\Entity\MapDefinition;
 use App\Repository\MapDefinitionRepository;
 use Psr\Log\LoggerInterface;
 
@@ -12,8 +11,7 @@ final readonly class DatabaseMapConfigurationSource implements MapConfigurationS
 {
     public function __construct(
         private MapDefinitionRepository $mapDefinitionRepository,
-        private MapDefinitionConverter $mapDefinitionConverter,
-        private GeolocatedObjectDefinitionLoader $geolocatedObjectDefinitionLoader,
+        private StoredMapPivotReader $storedMapPivotReader,
         private LoggerInterface $logger,
     ) {
     }
@@ -25,33 +23,29 @@ final readonly class DatabaseMapConfigurationSource implements MapConfigurationS
             return null;
         }
 
-        return $this->toPivotWithReadableGeolocatedObjects($mapDefinition);
+        return $this->readAndLogUnreadableObjects($this->storedMapPivotReader->read($mapDefinition));
     }
 
     public function findAll(): array
     {
-        $mapDefinitions = $this->mapDefinitionRepository->findAllWithTimeRules();
-
-        return array_map($this->toPivotWithReadableGeolocatedObjects(...), $mapDefinitions);
+        return array_map($this->readAndLogUnreadableObjects(...), $this->storedMapPivotReader->readAll());
     }
 
     /**
      * @return array<string, mixed>
      */
-    private function toPivotWithReadableGeolocatedObjects(MapDefinition $mapDefinition): array
+    private function readAndLogUnreadableObjects(StoredMapPivot $storedMapPivot): array
     {
-        $geolocatedObjectsLoadResult = $this->geolocatedObjectDefinitionLoader->loadGeolocatedObjectsOfMap($mapDefinition);
-
-        foreach ($geolocatedObjectsLoadResult->unreadableGeolocatedObjects as $unreadableGeolocatedObject) {
+        foreach ($storedMapPivot->unreadableGeolocatedObjects as $unreadableGeolocatedObject) {
             $this->logger->error(sprintf(
                 'Geolocated object "%s" (position %d) of map "%s" cannot be decrypted and is skipped: %s Check GEOLOC_ENCRYPTION_KEY.',
                 $unreadableGeolocatedObject->name,
                 $unreadableGeolocatedObject->position,
-                $mapDefinition->getName(),
+                $storedMapPivot->mapName,
                 $unreadableGeolocatedObject->failureReason,
             ));
         }
 
-        return $this->mapDefinitionConverter->toPivot($mapDefinition, $geolocatedObjectsLoadResult->readableGeolocatedObjects);
+        return $storedMapPivot->pivotMapConfiguration;
     }
 }

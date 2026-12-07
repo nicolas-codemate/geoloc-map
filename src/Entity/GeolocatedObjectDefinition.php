@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use App\Service\ContentEncrypter;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\KeyManagement\Bridge\DoctrineOrm\Attribute\Encrypted;
@@ -33,7 +34,7 @@ class GeolocatedObjectDefinition
 
     /** @var array<mixed>|null */
     #[ORM\Column(type: Types::JSON, nullable: true)]
-    #[Encrypted(key: 'geoloc_master')]
+    #[Encrypted(key: ContentEncrypter::KEY_IDENTIFIER)]
     private ?array $queryParameters;
 
     #[ORM\Column(length: 255, nullable: true)]
@@ -66,6 +67,15 @@ class GeolocatedObjectDefinition
         $this->latitudeJsonPath = $latitudeJsonPath;
         $this->longitudeJsonPath = $longitudeJsonPath;
         $this->sandboxEnabled = $sandboxEnabled;
+    }
+
+    public static function positionAfter(?int $highestPosition): int
+    {
+        if (null === $highestPosition) {
+            return 0;
+        }
+
+        return $highestPosition + 1;
     }
 
     /**

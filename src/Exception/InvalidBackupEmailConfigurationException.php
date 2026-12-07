@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Exception;
 
+use App\Enum\DocumentationSection;
+
 /**
  * The messages never quote a value: an address is named by its rank, and MAILER_DSN holds a password.
  */
 final class InvalidBackupEmailConfigurationException extends InvalidBackupDestinationException
 {
-    private const string DOCUMENTATION_POINTER = 'See docs/operations.md, section "By e-mail".';
-
     public static function invalidRecipient(int $rank): self
     {
         return self::forVariable('GEOLOC_BACKUP_EMAIL_RECIPIENTS', sprintf(
@@ -46,6 +46,6 @@ final class InvalidBackupEmailConfigurationException extends InvalidBackupDestin
 
     private static function forVariable(string $variableName, string $reason): self
     {
-        return new self(sprintf('%s: %s %s', $variableName, $reason, self::DOCUMENTATION_POINTER));
+        return new self(sprintf('%s: %s See %s.', $variableName, $reason, DocumentationSection::BackupByEmail->pointer()));
     }
 }

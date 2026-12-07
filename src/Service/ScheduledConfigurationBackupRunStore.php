@@ -6,13 +6,8 @@ namespace App\Service;
 
 use App\Enum\ConfigurationBackupRecordingStatus;
 use Closure;
-use DateTimeImmutable;
-use DateTimeZone;
-use JsonException;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\Filesystem\Exception\IOException;
-use Symfony\Component\Filesystem\Filesystem;
-use Throwable;
 
 /**
  * Keeps the last scheduled backup run in GEOLOC_DATA_DIR, so the web container can show what the scheduler container did.
@@ -22,16 +17,11 @@ final readonly class ScheduledConfigurationBackupRunStore
 {
     private const string RUN_FILE_NAME = 'scheduled-backup-run.json';
 
-    private const string TEMPORARY_FILE_PREFIX = '.scheduled-backup-run.json.tmp-';
-
-    private const string STORED_DATE_FORMAT = 'Y-m-d\TH:i:s.u\Z';
-
     /**
      * @param Closure(): GeolocDataDirectory $geolocDataDirectoryProvider
      */
     public function __construct(
-        private Filesystem $filesystem,
-        private OwnerOnlyFileWriter $ownerOnlyFileWriter,
+        private DataDirectoryJsonFile $dataDirectoryJsonFile,
         #[AutowireServiceClosure(GeolocDataDirectory::class)]
         private Closure $geolocDataDirectoryProvider,
     ) {
@@ -42,27 +32,13 @@ final readonly class ScheduledConfigurationBackupRunStore
      */
     public function save(ScheduledConfigurationBackupRun $run): void
     {
-        $runFileContents = json_encode(
-            [
-                'ranAt' => null === $run->ranAt ? null : $this->formatStoredDate($run->ranAt),
-                'status' => $run->status?->value,
-                'nextRunAt' => $this->formatStoredDate($run->nextRunAt),
-            ],
-            JSON_THROW_ON_ERROR,
-        );
+        $storedValues = [
+            'ranAt' => null === $run->ranAt ? null : DataDirectoryJsonFile::formatStoredDate($run->ranAt),
+            'status' => $run->status?->value,
+            'nextRunAt' => DataDirectoryJsonFile::formatStoredDate($run->nextRunAt),
+        ];
 
-        $dataDirectoryPath = $this->getDataDirectoryPath();
-        // OwnerOnlyFileWriter creates the file empty before writing it: the web container never reads a half-written run.
-        $temporaryFilePath = $dataDirectoryPath . '/' . self::TEMPORARY_FILE_PREFIX . bin2hex(random_bytes(16));
-
-        try {
-            $this->ownerOnlyFileWriter->write($temporaryFilePath, $runFileContents);
-            $this->filesystem->rename($temporaryFilePath, $dataDirectoryPath . '/' . self::RUN_FILE_NAME, overwrite: true);
-        } catch (Throwable $exception) {
-            $this->filesystem->remove($temporaryFilePath);
-
-            throw $exception;
-        }
+        $this->dataDirectoryJsonFile->write($this->getRunFilePath(), $storedValues);
     }
 
     /**
@@ -70,25 +46,8 @@ final readonly class ScheduledConfigurationBackupRunStore
      */
     public function findLast(): ?ScheduledConfigurationBackupRun
     {
-        $runFilePath = $this->getDataDirectoryPath() . '/' . self::RUN_FILE_NAME;
-        clearstatcache(true, $runFilePath);
-        if (!is_file($runFilePath)) {
-            return null;
-        }
-
-        try {
-            $runFileContents = $this->filesystem->readFile($runFilePath);
-        } catch (IOException) {
-            return null;
-        }
-
-        try {
-            $storedValues = json_decode($runFileContents, true, flags: JSON_THROW_ON_ERROR);
-        } catch (JsonException) {
-            return null;
-        }
-
-        if (!is_array($storedValues)) {
+        $storedValues = $this->dataDirectoryJsonFile->read($this->getRunFilePath());
+        if (null === $storedValues) {
             return null;
         }
 
@@ -104,7 +63,7 @@ final readonly class ScheduledConfigurationBackupRunStore
             return null;
         }
 
-        $nextRunAt = $this->parseStoredDate($storedValues['nextRunAt']);
+        $nextRunAt = DataDirectoryJsonFile::parseStoredDate($storedValues['nextRunAt']);
         if (null === $nextRunAt) {
             return null;
         }
@@ -115,7 +74,7 @@ final readonly class ScheduledConfigurationBackupRunStore
             return new ScheduledConfigurationBackupRun(null, null, $nextRunAt);
         }
 
-        $ranAt = $this->parseStoredDate($storedRanAt);
+        $ranAt = DataDirectoryJsonFile::parseStoredDate($storedRanAt);
         $status = is_string($storedStatus) ? ConfigurationBackupRecordingStatus::tryFrom($storedStatus) : null;
         if (null === $ranAt || null === $status) {
             return null;
@@ -124,24 +83,9 @@ final readonly class ScheduledConfigurationBackupRunStore
         return new ScheduledConfigurationBackupRun($ranAt, $status, $nextRunAt);
     }
 
-    private function formatStoredDate(DateTimeImmutable $date): string
+    private function getRunFilePath(): string
     {
-        return $date->setTimezone(new DateTimeZone('UTC'))->format(self::STORED_DATE_FORMAT);
-    }
-
-    private function parseStoredDate(mixed $storedDate): ?DateTimeImmutable
-    {
-        if (!is_string($storedDate)) {
-            return null;
-        }
-
-        $date = DateTimeImmutable::createFromFormat(self::STORED_DATE_FORMAT, $storedDate, new DateTimeZone('UTC'));
-        // A date that does not exist, such as month 13, is shifted by createFromFormat(): formatting it back tells.
-        if (false === $date || $date->format(self::STORED_DATE_FORMAT) !== $storedDate) {
-            return null;
-        }
-
-        return $date;
+        return $this->getDataDirectoryPath() . '/' . self::RUN_FILE_NAME;
     }
 
     private function getDataDirectoryPath(): string
