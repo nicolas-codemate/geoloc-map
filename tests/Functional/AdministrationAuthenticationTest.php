@@ -11,6 +11,7 @@ use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Cookie;
+use Symfony\Component\HttpFoundation\Request;
 
 class AdministrationAuthenticationTest extends WebTestCase
 {
@@ -21,10 +22,25 @@ class AdministrationAuthenticationTest extends WebTestCase
 
     private const string TOO_MANY_ATTEMPTS_MESSAGE = 'Trop de tentatives de connexion. Réessayez dans quelques minutes.';
 
+    private const string PROXY_ADDRESS = '192.0.2.10';
+
+    private const array FORWARDED_HTTPS_SERVER_PARAMETERS = [
+        'REMOTE_ADDR' => self::PROXY_ADDRESS,
+        'HTTP_X_FORWARDED_PROTO' => 'https',
+        'HTTP_X_FORWARDED_PORT' => '443',
+    ];
+
+    /** @var array<string> */
+    private array $trustedProxiesBeforeTest = [];
+
+    private int $trustedHeaderSetBeforeTest = -1;
+
     protected function setUp(): void
     {
         parent::setUp();
 
+        $this->trustedProxiesBeforeTest = Request::getTrustedProxies();
+        $this->trustedHeaderSetBeforeTest = Request::getTrustedHeaderSet();
         $this->clearLoginAttempts();
         self::ensureKernelShutdown();
     }
@@ -36,6 +52,7 @@ class AdministrationAuthenticationTest extends WebTestCase
         parent::tearDown();
 
         $this->removeTemporarySqliteDatabase();
+        Request::setTrustedProxies($this->trustedProxiesBeforeTest, $this->trustedHeaderSetBeforeTest);
     }
 
     /**
@@ -119,7 +136,7 @@ class AdministrationAuthenticationTest extends WebTestCase
         $this->assertAdministrationIsClosed($client);
     }
 
-    public function testSessionCookieIsHttpOnlyAndLaxAndNotSecureOverHttp(): void
+    public function testSessionCookieIsHttpOnlyAndLaxAndSecure(): void
     {
         $client = $this->createAdministrationClient();
 
@@ -128,20 +145,93 @@ class AdministrationAuthenticationTest extends WebTestCase
         $sessionCookie = $this->getSingleResponseCookie($client);
         $this->assertTrue($sessionCookie->isHttpOnly());
         $this->assertSame(Cookie::SAMESITE_LAX, $sessionCookie->getSameSite());
-        $this->assertFalse($sessionCookie->isSecure());
+        $this->assertTrue($sessionCookie->isSecure());
     }
 
     /**
-     * The test session storage ignores "auto": only the native storage turns it into Secure on HTTPS requests.
+     * The worker resolves "auto" once, on the first request it serves: the setting must not depend on the request.
      */
-    public function testSessionCookieIsSecureOnHttpsRequests(): void
+    public function testSessionCookieIsSecureOnTheFirstRequestOfAFreshKernel(): void
     {
-        self::bootKernel();
+        $client = $this->createAdministrationClient();
 
+        $client->request('GET', '/admin/login');
+
+        $this->assertTrue($this->getSingleResponseCookie($client)->isSecure());
         $sessionStorageOptions = static::getContainer()->getParameter('session.storage.options');
-
         $this->assertIsArray($sessionStorageOptions);
-        $this->assertSame('auto', $sessionStorageOptions['cookie_secure']);
+        $this->assertTrue($sessionStorageOptions['cookie_secure']);
+    }
+
+    public function testLoginPageOverHttpIsRefusedWithoutSession(): void
+    {
+        $client = $this->createAdministrationClient();
+
+        $client->request('GET', 'http://localhost/admin/login');
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertSelectorTextContains('h1', 'Connexion sécurisée requise');
+        self::assertResponseNotHasHeader('Set-Cookie');
+        self::assertResponseHasAdministrationSecurityHeaders($client);
+    }
+
+    public function testLoginFormPostedOverHttpCostsNoAttemptAndOpensNothing(): void
+    {
+        $client = $this->createAdministrationClient();
+
+        for ($requestNumber = 1; $requestNumber <= 6; ++$requestNumber) {
+            $client->request('POST', 'http://localhost/admin/login', [
+                '_username' => 'admin',
+                '_password' => self::ADMIN_PASSWORD,
+            ]);
+
+            self::assertResponseStatusCodeSame(403);
+            self::assertResponseNotHasHeader('Set-Cookie');
+        }
+
+        $this->submitLoginForm($client, self::ADMIN_PASSWORD);
+        self::assertResponseRedirects('/admin');
+        $this->assertAdministrationIsOpen($client);
+    }
+
+    public function testHttpRequestOnDisabledAdministrationStillAnswersNotFound(): void
+    {
+        $this->useTemporarySqliteDatabase('json');
+        $client = static::createClient();
+
+        $client->request('GET', 'http://localhost/admin/login');
+
+        self::assertResponseStatusCodeSame(404);
+    }
+
+    public function testLoginWorksBehindATrustedProxyForwardingHttps(): void
+    {
+        $this->useTemporarySqliteDatabase('database');
+        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
+        $this->replaceTrustedProxiesEnvironmentValue(self::PROXY_ADDRESS);
+        $this->createDatabaseSchema(self::bootKernel());
+        self::ensureKernelShutdown();
+        $client = static::createClient();
+
+        $client->request('GET', 'http://localhost/admin/login', server: self::FORWARDED_HTTPS_SERVER_PARAMETERS);
+        self::assertResponseIsSuccessful();
+        $this->assertTrue($this->getSingleResponseCookie($client)->isSecure());
+
+        $client->submitForm('Se connecter', ['_password' => self::ADMIN_PASSWORD], serverParameters: self::FORWARDED_HTTPS_SERVER_PARAMETERS);
+        self::assertResponseRedirects('/admin');
+
+        $client->request('GET', 'http://localhost/admin', server: self::FORWARDED_HTTPS_SERVER_PARAMETERS);
+        self::assertResponseIsSuccessful();
+    }
+
+    public function testForwardedHttpsFromAnUntrustedProxyIsRefused(): void
+    {
+        $client = $this->createAdministrationClient();
+
+        $client->request('GET', 'http://localhost/admin/login', server: self::FORWARDED_HTTPS_SERVER_PARAMETERS);
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertResponseNotHasHeader('Set-Cookie');
     }
 
     public function testLoginWithAnInvalidCsrfTokenIsRefused(): void
