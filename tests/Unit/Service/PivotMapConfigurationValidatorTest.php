@@ -32,6 +32,7 @@ class PivotMapConfigurationValidatorTest extends TestCase
             'default_longitude' => 2.3514,
             'default_zoom_level' => 12,
             'refresh_interval' => 5000,
+            'last_known_position_max_age' => 600,
             'time_ranges' => [
                 ['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '18:00'],
             ],
@@ -154,6 +155,26 @@ class PivotMapConfigurationValidatorTest extends TestCase
         yield 'refresh interval given as a string' => [
             [self::validMapConfiguration(['refresh_interval' => '5000'])],
             ['cartes[0].refresh_interval : L\'intervalle de rafraîchissement doit être un nombre entier de secondes.'],
+        ];
+        yield 'last known position duration not a whole number of minutes' => [
+            [self::validMapConfiguration(['last_known_position_max_age' => 90])],
+            ['cartes[0].last_known_position_max_age : La durée d\'affichage de la dernière position connue doit être un nombre entier de minutes. (valeur lue : 90 s)'],
+        ];
+        yield 'last known position duration negative' => [
+            [self::validMapConfiguration(['last_known_position_max_age' => -60])],
+            ['cartes[0].last_known_position_max_age : La durée d\'affichage de la dernière position connue doit être comprise entre 0 et 10080 minutes. (valeur lue : -60 s)'],
+        ];
+        yield 'last known position duration above seven days' => [
+            [self::validMapConfiguration(['last_known_position_max_age' => 604_860])],
+            ['cartes[0].last_known_position_max_age : La durée d\'affichage de la dernière position connue doit être comprise entre 0 et 10080 minutes. (valeur lue : 604860 s)'],
+        ];
+        yield 'last known position duration with decimals' => [
+            [self::validMapConfiguration(['last_known_position_max_age' => 1.5])],
+            ['cartes[0].last_known_position_max_age : La durée d\'affichage de la dernière position connue doit être un nombre entier de minutes.'],
+        ];
+        yield 'last known position duration given as a string' => [
+            [self::validMapConfiguration(['last_known_position_max_age' => '600'])],
+            ['cartes[0].last_known_position_max_age : La durée d\'affichage de la dernière position connue doit être un nombre entier de minutes.'],
         ];
         yield 'latitude out of range' => [
             [self::validMapConfiguration(['default_latitude' => 95])],
@@ -421,6 +442,7 @@ class PivotMapConfigurationValidatorTest extends TestCase
                 'cartes[0].default_longitude : valeur absente, la valeur par défaut 0 est appliquée.',
                 'cartes[0].default_zoom_level : valeur absente, la valeur par défaut 12 est appliquée.',
                 'cartes[0].refresh_interval : valeur absente, la valeur par défaut 5000 ms est appliquée.',
+                'cartes[0].last_known_position_max_age : valeur absente, la valeur par défaut 600 s est appliquée.',
                 'cartes[0].objects : valeur absente, la carte est importée sans objet.',
             ],
             [
@@ -429,6 +451,7 @@ class PivotMapConfigurationValidatorTest extends TestCase
                 'default_longitude' => 0.0,
                 'default_zoom_level' => 12,
                 'refresh_interval' => 5000,
+                'last_known_position_max_age' => 600,
                 'objects' => [],
             ],
         ];
@@ -444,6 +467,7 @@ class PivotMapConfigurationValidatorTest extends TestCase
                 'default_longitude' => 2.3514,
                 'default_zoom_level' => 12,
                 'refresh_interval' => 5000,
+                'last_known_position_max_age' => 600,
                 'objects' => [],
             ],
         ];
@@ -525,6 +549,28 @@ class PivotMapConfigurationValidatorTest extends TestCase
         $this->assertEquals([$expectedNormalizedMapConfiguration], $result->acceptedMapConfigurations);
     }
 
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function acceptedLastKnownPositionMaxAgeProvider(): iterable
+    {
+        yield 'zero removes the marker at the first failure' => [0];
+        yield 'one minute' => [60];
+        yield 'seven days' => [604_800];
+    }
+
+    #[DataProvider('acceptedLastKnownPositionMaxAgeProvider')]
+    public function testLastKnownPositionMaxAgeBoundsAreAccepted(int $lastKnownPositionMaxAge): void
+    {
+        $mapConfiguration = self::validMapConfiguration(['last_known_position_max_age' => $lastKnownPositionMaxAge]);
+
+        $result = $this->validator->validate([$mapConfiguration]);
+
+        $this->assertSame([], $result->errors);
+        $this->assertSame([], $result->warnings);
+        $this->assertSame([$mapConfiguration], $result->acceptedMapConfigurations);
+    }
+
     public function testOptionalValuesNeedNeitherAValueNorAWarning(): void
     {
         $sandboxObject = ['name' => 'Demo', 'enable_sandbox' => true];
@@ -534,6 +580,7 @@ class PivotMapConfigurationValidatorTest extends TestCase
             'default_longitude' => 2.3514,
             'default_zoom_level' => 12,
             'refresh_interval' => 5000,
+            'last_known_position_max_age' => 600,
             'custom_message' => '',
             'objects' => [
                 $sandboxObject,

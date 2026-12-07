@@ -37,6 +37,9 @@ class MapDefinition
     #[ORM\Column]
     private int $refreshInterval;
 
+    #[ORM\Column(options: ['default' => 600])]
+    private int $lastKnownPositionMaxAge;
+
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $customMessage;
 
@@ -62,6 +65,7 @@ class MapDefinition
         float $defaultLongitude,
         int $defaultZoomLevel,
         int $refreshInterval,
+        int $lastKnownPositionMaxAge,
         ?string $customMessage,
         DateTimeImmutable $createdAt,
     ) {
@@ -70,6 +74,7 @@ class MapDefinition
         $this->defaultLongitude = $defaultLongitude;
         $this->defaultZoomLevel = $defaultZoomLevel;
         $this->refreshInterval = $refreshInterval;
+        $this->lastKnownPositionMaxAge = $lastKnownPositionMaxAge;
         $this->customMessage = $customMessage;
         $this->createdAt = $createdAt;
         $this->updatedAt = $createdAt;
@@ -83,6 +88,7 @@ class MapDefinition
         float $defaultLongitude,
         int $defaultZoomLevel,
         int $refreshInterval,
+        int $lastKnownPositionMaxAge,
         ?string $customMessage,
         DateTimeImmutable $updatedAt,
     ): void {
@@ -91,6 +97,7 @@ class MapDefinition
         $this->defaultLongitude = $defaultLongitude;
         $this->defaultZoomLevel = $defaultZoomLevel;
         $this->refreshInterval = $refreshInterval;
+        $this->lastKnownPositionMaxAge = $lastKnownPositionMaxAge;
         $this->customMessage = $customMessage;
         $this->updatedAt = $updatedAt;
     }
@@ -177,6 +184,11 @@ class MapDefinition
     public function getRefreshInterval(): int
     {
         return $this->refreshInterval;
+    }
+
+    public function getLastKnownPositionMaxAge(): int
+    {
+        return $this->lastKnownPositionMaxAge;
     }
 
     public function getCustomMessage(): ?string

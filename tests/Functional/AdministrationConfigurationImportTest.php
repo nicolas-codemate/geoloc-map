@@ -499,6 +499,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
             'default_longitude' => 2.3514,
             'default_zoom_level' => 12,
             'refresh_interval' => 5000,
+            'last_known_position_max_age' => 600,
             'objects' => [],
         ];
     }

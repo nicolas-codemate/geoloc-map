@@ -48,6 +48,7 @@ class AdministrationMapCreateController extends AbstractController
                 (float) $mapSettings->defaultLongitude,
                 (int) $mapSettings->defaultZoomLevel,
                 (int) $mapSettings->getRefreshInterval(),
+                MapConfig::DEFAULT_LAST_KNOWN_POSITION_MAX_AGE,
                 $mapSettings->getCustomMessageOrNull(),
                 $this->clock->now(),
             );

@@ -30,6 +30,7 @@ final readonly class MapDefinitionConverter
             defaultLongitude: (float) ($pivotMapConfiguration['default_longitude'] ?? MapConfig::DEFAULT_COORDINATE),
             defaultZoomLevel: $pivotMapConfiguration['default_zoom_level'] ?? MapConfig::DEFAULT_ZOOM_LEVEL,
             refreshInterval: $pivotMapConfiguration['refresh_interval'] ?? MapConfig::DEFAULT_REFRESH_INTERVAL,
+            lastKnownPositionMaxAge: $pivotMapConfiguration['last_known_position_max_age'] ?? MapConfig::DEFAULT_LAST_KNOWN_POSITION_MAX_AGE,
             customMessage: is_string($customMessage) ? $customMessage : null,
             createdAt: $createdAt,
         );
@@ -60,6 +61,7 @@ final readonly class MapDefinitionConverter
             'default_longitude' => $mapDefinition->getDefaultLongitude(),
             'default_zoom_level' => $mapDefinition->getDefaultZoomLevel(),
             'refresh_interval' => $mapDefinition->getRefreshInterval(),
+            'last_known_position_max_age' => $mapDefinition->getLastKnownPositionMaxAge(),
         ];
 
         if (null !== $mapDefinition->getCustomMessage()) {

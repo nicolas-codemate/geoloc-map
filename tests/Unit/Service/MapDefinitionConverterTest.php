@@ -134,6 +134,7 @@ class MapDefinitionConverterTest extends TestCase
             'default_longitude' => 2.3514,
             'default_zoom_level' => 12,
             'refresh_interval' => 10000,
+            'last_known_position_max_age' => 600,
             'time_ranges' => [],
             'objects' => [
                 [
@@ -176,6 +177,7 @@ class MapDefinitionConverterTest extends TestCase
             'default_longitude' => 0.0,
             'default_zoom_level' => 12,
             'refresh_interval' => 5000,
+            'last_known_position_max_age' => 600,
             'time_ranges' => [
                 ['days' => ['Monday'], 'startTime' => '00:00', 'endTime' => '23:59'],
             ],
@@ -185,6 +187,42 @@ class MapDefinitionConverterTest extends TestCase
             ],
         ], $exportedMapConfiguration);
         $this->assertMapIsServedTheSameAndExportIsStable($pivotMapConfiguration, $exportedMapConfiguration);
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function lastKnownPositionMaxAgeProvider(): iterable
+    {
+        yield 'twenty minutes' => [1200];
+        yield 'zero removes the marker at the first failure' => [0];
+    }
+
+    #[DataProvider('lastKnownPositionMaxAgeProvider')]
+    public function testLastKnownPositionMaxAgeIsStoredAndExportedAfterTheRefreshInterval(int $lastKnownPositionMaxAge): void
+    {
+        $pivotMapConfiguration = [
+            'mapName' => 'my_car',
+            'refresh_interval' => 5000,
+            'last_known_position_max_age' => $lastKnownPositionMaxAge,
+            'objects' => [],
+        ];
+
+        $exportedMapConfiguration = $this->exportThroughMapDefinition($pivotMapConfiguration);
+
+        $this->assertSame($lastKnownPositionMaxAge, $exportedMapConfiguration['last_known_position_max_age']);
+        $this->assertSame(
+            ['mapName', 'default_latitude', 'default_longitude', 'default_zoom_level', 'refresh_interval', 'last_known_position_max_age', 'time_ranges', 'objects'],
+            array_keys($exportedMapConfiguration),
+        );
+        $this->assertMapIsServedTheSameAndExportIsStable($pivotMapConfiguration, $exportedMapConfiguration);
+    }
+
+    public function testMissingLastKnownPositionMaxAgeIsStoredAsTheDefault(): void
+    {
+        $exportedMapConfiguration = $this->exportThroughMapDefinition(['mapName' => 'my_car']);
+
+        $this->assertSame(600, $exportedMapConfiguration['last_known_position_max_age']);
     }
 
     public function testTimeRangesThatIsNotAListGivesNoRule(): void

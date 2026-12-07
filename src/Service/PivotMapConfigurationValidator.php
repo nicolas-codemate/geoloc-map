@@ -14,6 +14,7 @@ use App\Validator\DefaultZoomLevelRequirements;
 use App\Validator\ExistingTimeRuleDays;
 use App\Validator\GeolocatedObjectNameRequirements;
 use App\Validator\GeolocatedObjectUrlRequirements;
+use App\Validator\LastKnownPositionMaxAgeRequirements;
 use App\Validator\MapNameRequirements;
 use App\Validator\QueryParameterKeyRequirements;
 use App\Validator\RefreshIntervalRequirements;
@@ -36,6 +37,7 @@ final readonly class PivotMapConfigurationValidator
         'default_longitude',
         'default_zoom_level',
         'refresh_interval',
+        'last_known_position_max_age',
         'custom_message',
         'time_ranges',
         'objects',
@@ -54,6 +56,15 @@ final readonly class PivotMapConfigurationValidator
         'default_longitude' => MapConfig::DEFAULT_COORDINATE,
         'default_zoom_level' => MapConfig::DEFAULT_ZOOM_LEVEL,
         'refresh_interval' => MapConfig::DEFAULT_REFRESH_INTERVAL,
+        'last_known_position_max_age' => MapConfig::DEFAULT_LAST_KNOWN_POSITION_MAX_AGE,
+    ];
+
+    private const array MAP_DEFAULT_VALUE_UNITS = [
+        'default_latitude' => '',
+        'default_longitude' => '',
+        'default_zoom_level' => '',
+        'refresh_interval' => ' ms',
+        'last_known_position_max_age' => ' s',
     ];
 
     private const array HTTP_SOURCE_STRING_KEYS = [
@@ -126,7 +137,7 @@ final readonly class PivotMapConfigurationValidator
             }
 
             $normalizedMapConfiguration[$mapKey] = $defaultValue;
-            $defaultValueUnit = 'refresh_interval' === $mapKey ? ' ms' : '';
+            $defaultValueUnit = self::MAP_DEFAULT_VALUE_UNITS[$mapKey];
             $warnings[] = self::formatMessage(
                 $mapPath . '.' . $mapKey,
                 sprintf('valeur absente, la valeur par défaut %s%s est appliquée.', $defaultValue, $defaultValueUnit),
@@ -148,6 +159,7 @@ final readonly class PivotMapConfigurationValidator
         $this->reportViolations($normalizedMapConfiguration['default_longitude'], new DefaultLongitudeRequirements(), $mapPath . '.default_longitude', $errors);
         $this->reportViolations($normalizedMapConfiguration['default_zoom_level'], new DefaultZoomLevelRequirements(), $mapPath . '.default_zoom_level', $errors);
         $this->reportRefreshIntervalViolations($normalizedMapConfiguration['refresh_interval'], $mapPath . '.refresh_interval', $errors);
+        $this->reportLastKnownPositionMaxAgeViolations($normalizedMapConfiguration['last_known_position_max_age'], $mapPath . '.last_known_position_max_age', $errors);
 
         if (array_key_exists('custom_message', $normalizedMapConfiguration)) {
             $this->reportViolations($normalizedMapConfiguration['custom_message'], new CustomMessageRequirements(), $mapPath . '.custom_message', $errors);
@@ -178,6 +190,20 @@ final readonly class PivotMapConfigurationValidator
 
         foreach ($this->validator->validate($refreshInterval, new RefreshIntervalRequirements()) as $violation) {
             $errors[] = self::formatMessage($refreshIntervalPath, (string) $violation->getMessage() . $valueReadSuffix);
+        }
+    }
+
+    /**
+     * The constraint speaks of minutes as the form does, while the file holds seconds.
+     *
+     * @param list<string> $errors
+     */
+    private function reportLastKnownPositionMaxAgeViolations(mixed $lastKnownPositionMaxAge, string $lastKnownPositionMaxAgePath, array &$errors): void
+    {
+        $valueReadSuffix = is_int($lastKnownPositionMaxAge) ? sprintf(' (valeur lue : %d s)', $lastKnownPositionMaxAge) : '';
+
+        foreach ($this->validator->validate($lastKnownPositionMaxAge, new LastKnownPositionMaxAgeRequirements()) as $violation) {
+            $errors[] = self::formatMessage($lastKnownPositionMaxAgePath, (string) $violation->getMessage() . $valueReadSuffix);
         }
     }
 

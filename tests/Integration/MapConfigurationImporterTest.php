@@ -92,6 +92,25 @@ class MapConfigurationImporterTest extends KernelTestCase
         $this->assertSame($exportedMapConfigurations, $exportReadAsGeolocObjects);
     }
 
+    public function testLastKnownPositionMaxAgeSurvivesTheRoundTripThroughTheBase(): void
+    {
+        $importer = $this->createImporter();
+        $exporter = $this->createExporter();
+        $mapConfigurations = [
+            ['mapName' => 'twenty_minutes', 'last_known_position_max_age' => 1200, 'objects' => []],
+            ['mapName' => 'no_last_known_position', 'last_known_position_max_age' => 0, 'objects' => []],
+            ['mapName' => 'default_duration', 'objects' => []],
+        ];
+
+        $this->importFileContents($importer, json_encode($mapConfigurations, JSON_THROW_ON_ERROR));
+        $exportedMapConfigurations = json_decode($exporter->exportAsJson(), true, flags: JSON_THROW_ON_ERROR);
+
+        $this->assertSame(
+            [1200, 0, 600],
+            array_column($exportedMapConfigurations, 'last_known_position_max_age'),
+        );
+    }
+
     public function testInvalidFileLeavesThePopulatedBaseUntouched(): void
     {
         $this->storeMapConfigurations($this->readProjectJsonFile('tests/Fixtures/geoloc_test.json'));

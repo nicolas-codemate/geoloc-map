@@ -265,6 +265,7 @@ class MapDefinitionPersistenceTest extends KernelTestCase
             2.3514,
             12,
             5000,
+            600,
             'Véhicule non disponible',
             new DateTimeImmutable('2026-12-06 10:30:00'),
         );
