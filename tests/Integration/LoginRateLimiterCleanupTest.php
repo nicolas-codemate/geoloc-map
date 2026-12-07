@@ -35,7 +35,7 @@ class LoginRateLimiterCleanupTest extends KernelTestCase
         // The date of the next prune is shared by every kernel of the test run, so an earlier request may have pushed it back.
         $applicationCachePool = static::getContainer()->get('cache.app');
         $this->assertInstanceOf(CacheItemPoolInterface::class, $applicationCachePool);
-        $applicationCachePool->deleteItem('expired_cache_entries_pruning.next_prune_at');
+        $applicationCachePool->deleteItem(ExpiredCacheEntriesPruningListener::NEXT_PRUNE_AT_CACHE_KEY);
     }
 
     protected function tearDown(): void

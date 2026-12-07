@@ -20,16 +20,21 @@ use Throwable;
  * Deletes the expired entries of the filesystem cache pools once the response is sent, so that nothing depends on the scheduler service.
  */
 #[WithMonologChannel('cache')]
-final readonly class ExpiredCacheEntriesPruningListener
+final class ExpiredCacheEntriesPruningListener
 {
     /**
      * Same length as the window of the administrator_login limiter: the pool then holds the entries of about two windows at most.
      */
     private const int PRUNE_INTERVAL_IN_SECONDS = 900;
 
-    private const string NEXT_PRUNE_AT_CACHE_KEY = 'expired_cache_entries_pruning.next_prune_at';
+    public const string NEXT_PRUNE_AT_CACHE_KEY = 'expired_cache_entries_pruning.next_prune_at';
 
     private const string PRUNE_LOCK_NAME = 'expired_cache_entries_pruning';
+
+    /**
+     * Copy of the shared date kept by this worker, so that a request within the interval reads no file.
+     */
+    private ?int $workerNextPruneAtTimestamp = null;
 
     public function __construct(
         #[Autowire(service: 'cache.rate_limiter')]
@@ -90,20 +95,28 @@ final readonly class ExpiredCacheEntriesPruningListener
      */
     private function isPruneDue(): bool
     {
-        $nextPruneAtItem = $this->applicationCachePool->getItem(self::NEXT_PRUNE_AT_CACHE_KEY);
-        $nextPruneAtTimestamp = $nextPruneAtItem->get();
-        if (!$nextPruneAtItem->isHit() || !is_int($nextPruneAtTimestamp)) {
+        $currentTimestamp = $this->clock->now()->getTimestamp();
+        if (null !== $this->workerNextPruneAtTimestamp && $currentTimestamp < $this->workerNextPruneAtTimestamp) {
+            return false;
+        }
+
+        $nextPruneAtTimestamp = $this->applicationCachePool->getItem(self::NEXT_PRUNE_AT_CACHE_KEY)->get();
+        if (!is_int($nextPruneAtTimestamp)) {
             return true;
         }
 
-        return $nextPruneAtTimestamp <= $this->clock->now()->getTimestamp();
+        $this->workerNextPruneAtTimestamp = $nextPruneAtTimestamp;
+
+        return $nextPruneAtTimestamp <= $currentTimestamp;
     }
 
     private function recordNextPruneAt(): void
     {
+        $nextPruneAtTimestamp = $this->clock->now()->getTimestamp() + self::PRUNE_INTERVAL_IN_SECONDS;
         $nextPruneAtItem = $this->applicationCachePool->getItem(self::NEXT_PRUNE_AT_CACHE_KEY);
-        $nextPruneAtItem->set($this->clock->now()->getTimestamp() + self::PRUNE_INTERVAL_IN_SECONDS);
+        $nextPruneAtItem->set($nextPruneAtTimestamp);
         $this->applicationCachePool->save($nextPruneAtItem);
+        $this->workerNextPruneAtTimestamp = $nextPruneAtTimestamp;
     }
 
     private function pruneExpiredEntries(CacheItemPoolInterface $cachePool): void

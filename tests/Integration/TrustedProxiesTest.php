@@ -15,18 +15,10 @@ class TrustedProxiesTest extends KernelTestCase
     private const string PROXY_ADDRESS = '192.0.2.10';
     private const string CLIENT_ADDRESS = '203.0.113.7';
 
-    /** @var array<string> */
-    private array $trustedProxiesBeforeTest = [];
-
-    private int $trustedHeaderSetBeforeTest = -1;
-
     protected function setUp(): void
     {
-        $this->trustedProxiesBeforeTest = Request::getTrustedProxies();
-        $this->trustedHeaderSetBeforeTest = Request::getTrustedHeaderSet();
-        Request::setTrustedProxies([], -1);
-
         $this->useTemporarySqliteDatabase();
+        Request::setTrustedProxies([], -1);
         $this->removeTrustedProxiesEnvironmentValues();
     }
 
@@ -35,7 +27,6 @@ class TrustedProxiesTest extends KernelTestCase
         parent::tearDown();
 
         $this->removeTemporarySqliteDatabase();
-        Request::setTrustedProxies($this->trustedProxiesBeforeTest, $this->trustedHeaderSetBeforeTest);
     }
 
     public function testTrustedProxiesGivesTheForwardedClientAddress(): void

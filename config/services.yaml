@@ -50,12 +50,6 @@ services:
 
 when@test:
     services:
-        test.client:
-            class: App\Tests\Support\HttpsByDefaultKernelBrowser
-            arguments: ['@kernel', '%test.client.parameters%', '@test.client.history', '@test.client.cookiejar']
-            shared: false
-            public: true
-
         App\Tests\Support\MutableMapConfigurationSource:
             decorates: App\Service\JsonMapConfigurationSource
             arguments: ['@.inner']

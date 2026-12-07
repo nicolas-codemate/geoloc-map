@@ -17,6 +17,7 @@ use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\KernelInterface;
 
 /**
@@ -32,6 +33,12 @@ trait TemporarySqliteDatabaseTrait
 
     private ?string $temporarySqliteDirectory = null;
 
+    /** @var array<string>|null */
+    private ?array $trustedProxiesBeforeTemporaryDatabase = null;
+
+    /** @var int<0, 63> */
+    private int $trustedHeaderSetBeforeTemporaryDatabase = 0;
+
     /** @var array<string, array{env: mixed, server: mixed, process: string|false}> */
     private array $environmentValuesBeforeTemporaryDatabase = [];
 
@@ -40,6 +47,11 @@ trait TemporarySqliteDatabaseTrait
         $temporarySqliteDirectory = sys_get_temp_dir() . '/geoloc_map_test_' . uniqid();
         mkdir($temporarySqliteDirectory);
         $this->temporarySqliteDirectory = $temporarySqliteDirectory;
+
+        $this->trustedProxiesBeforeTemporaryDatabase = Request::getTrustedProxies();
+        /** @var int<0, 63> $trustedHeaderSet */
+        $trustedHeaderSet = Request::getTrustedHeaderSet();
+        $this->trustedHeaderSetBeforeTemporaryDatabase = $trustedHeaderSet;
 
         foreach (self::OVERRIDDEN_ENVIRONMENT_VARIABLES as $variableName) {
             $this->environmentValuesBeforeTemporaryDatabase[$variableName] = [
@@ -327,6 +339,11 @@ trait TemporarySqliteDatabaseTrait
             putenv(false === $previousValues['process'] ? $variableName : $variableName . '=' . $previousValues['process']);
         }
         $this->environmentValuesBeforeTemporaryDatabase = [];
+
+        if (null !== $this->trustedProxiesBeforeTemporaryDatabase) {
+            Request::setTrustedProxies($this->trustedProxiesBeforeTemporaryDatabase, $this->trustedHeaderSetBeforeTemporaryDatabase);
+            $this->trustedProxiesBeforeTemporaryDatabase = null;
+        }
 
         if (null === $this->temporarySqliteDirectory) {
             return;

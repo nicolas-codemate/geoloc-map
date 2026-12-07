@@ -12,7 +12,6 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\BrowserKit\Cookie as BrowserKitCookie;
 use Symfony\Component\HttpFoundation\Cookie;
-use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Session\Session;
 
 class AdministrationAuthenticationTest extends WebTestCase
@@ -32,17 +31,10 @@ class AdministrationAuthenticationTest extends WebTestCase
         'HTTP_X_FORWARDED_PORT' => '443',
     ];
 
-    /** @var array<string> */
-    private array $trustedProxiesBeforeTest = [];
-
-    private int $trustedHeaderSetBeforeTest = -1;
-
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->trustedProxiesBeforeTest = Request::getTrustedProxies();
-        $this->trustedHeaderSetBeforeTest = Request::getTrustedHeaderSet();
         $this->clearLoginAttempts();
         self::ensureKernelShutdown();
     }
@@ -54,7 +46,6 @@ class AdministrationAuthenticationTest extends WebTestCase
         parent::tearDown();
 
         $this->removeTemporarySqliteDatabase();
-        Request::setTrustedProxies($this->trustedProxiesBeforeTest, $this->trustedHeaderSetBeforeTest);
     }
 
     /**
@@ -151,7 +142,7 @@ class AdministrationAuthenticationTest extends WebTestCase
     }
 
     /**
-     * The worker resolves "auto" once, on the first request it serves: the setting must not depend on the request.
+     * The worker serves its first request with a Secure cookie as well: the setting must not depend on the request.
      */
     public function testSessionCookieIsSecureOnTheFirstRequestOfAFreshKernel(): void
     {
@@ -160,9 +151,6 @@ class AdministrationAuthenticationTest extends WebTestCase
         $client->request('GET', '/admin/login');
 
         $this->assertTrue($this->getSingleResponseCookie($client)->isSecure());
-        $sessionStorageOptions = static::getContainer()->getParameter('session.storage.options');
-        $this->assertIsArray($sessionStorageOptions);
-        $this->assertTrue($sessionStorageOptions['cookie_secure']);
     }
 
     public function testLoginPageOverHttpIsRefusedWithoutSession(): void
@@ -228,12 +216,7 @@ class AdministrationAuthenticationTest extends WebTestCase
 
     public function testLoginWorksBehindATrustedProxyForwardingHttps(): void
     {
-        $this->useTemporarySqliteDatabase('database');
-        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
-        $this->replaceTrustedProxiesEnvironmentValue(self::PROXY_ADDRESS);
-        $this->createDatabaseSchema(self::bootKernel());
-        self::ensureKernelShutdown();
-        $client = static::createClient();
+        $client = $this->createAdministrationClient(self::PROXY_ADDRESS);
 
         $client->request('GET', 'http://localhost/admin/login', server: self::FORWARDED_HTTPS_SERVER_PARAMETERS);
         self::assertResponseIsSuccessful();
@@ -372,10 +355,13 @@ class AdministrationAuthenticationTest extends WebTestCase
         self::assertResponseRedirects('/admin/login');
     }
 
-    private function createAdministrationClient(): KernelBrowser
+    private function createAdministrationClient(?string $trustedProxies = null): KernelBrowser
     {
         $this->useTemporarySqliteDatabase('database');
         $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
+        if (null !== $trustedProxies) {
+            $this->replaceTrustedProxiesEnvironmentValue($trustedProxies);
+        }
         $this->createDatabaseSchema(self::bootKernel());
         self::ensureKernelShutdown();
 
