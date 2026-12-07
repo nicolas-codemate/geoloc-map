@@ -104,6 +104,8 @@ GEOLOC_OBJECTS=/app/geoloc.json
 # GEOLOC_ENCRYPTION_KEY=
 # Optional with GEOLOC_CONFIG_SOURCE=database: hash of the administrator password, between single quotes
 # ADMIN_PASSWORD_HASH='$2y$13$the-rest-of-the-printed-hash'
+# Optional with GEOLOC_CONFIG_SOURCE=database: number of configuration snapshots kept (default 30, minimum 2)
+# GEOLOC_BACKUP_RETENTION_COUNT=30
 # Only behind a reverse proxy: IP address of the proxy, or PRIVATE_SUBNETS
 # TRUSTED_PROXIES=
 ```
@@ -233,8 +235,8 @@ With `GEOLOC_CONFIG_SOURCE=database`, the first start imports `GEOLOC_OBJECTS` i
 
 `compose.prod.yaml` mounts the named volume `geoloc_data` on `/app/var/data`, the data directory. Compose creates this volume at the first `up` and adds the project name in front of it, for example `geoloc-map_geoloc_data` (`docker volume ls` shows it). You do not need to create it.
 
-- `docker compose ... down`, `pull` and `up -d` keep the volume and the base.
-- `docker compose ... down -v` deletes the volume and the base. At the next start, the import runs again from `GEOLOC_OBJECTS`, and every change made in the base is lost.
+- `docker compose ... down`, `pull` and `up -d` keep the volume, the base and the snapshots of the configuration.
+- `docker compose ... down -v` deletes the volume: the base and the snapshots of `backups/` with it. At the next start, the import runs again from `GEOLOC_OBJECTS`, and every change made in the base is lost. Copy the snapshots out of the server first (see [Automatic snapshots](#automatic-snapshots)).
 - Keep `GEOLOC_DATA_DIR` unset: its default, `/app/var/data`, is where the volume is mounted.
 
 The base stores the query parameters of the objects encrypted, so this mode needs `GEOLOC_ENCRYPTION_KEY` in `.env.prod.local`. Without a valid key, the container does not start. Generate the key before the first start:
@@ -345,6 +347,30 @@ A JSON export is a readable backup of the configuration: it can be read and edit
 ```
 
 The export is refused when an object cannot be decrypted: check the key with `app:encryption:verify` first.
+
+### Automatic snapshots
+
+With `GEOLOC_CONFIG_SOURCE=database`, the application writes an encrypted snapshot of the configuration after each change, in `/app/var/data/backups`, and keeps the 30 newest (`GEOLOC_BACKUP_RETENTION_COUNT`). The [Configuration Guide](configuration.md#backups) describes when they are written and how to restore one.
+
+The snapshots are on the same volume as the base. They undo a wrong change, deletion or import, but they are lost with the volume or the server: `docker compose ... down -v`, `docker volume rm`, a failed disk. Until the application can send them out of the server ([#32](https://github.com/nicolas-codemate/geoloc-map/issues/32), [#33](https://github.com/nicolas-codemate/geoloc-map/issues/33)), copy the directory to another place:
+
+```bash
+docker compose -f compose.yaml -f compose.prod.yaml cp \
+  php:/app/var/data/backups ./geoloc-backups-$(date +%Y%m%d)
+```
+
+The copy holds the snapshots encrypted with `GEOLOC_ENCRYPTION_KEY`: store it apart from the configuration archive, which holds the key. It may also hold a lock file and `.tmp-` files, which you can ignore.
+
+To restore a snapshot on another instance, for example after the loss of the server, the instance needs the same `GEOLOC_ENCRYPTION_KEY`. Upload the `.json.enc` file in the section `Restaurer depuis un fichier` of the `Sauvegardes` page, or copy it into the `backups/` directory of the instance without changing its name and run `app:backup:restore`:
+
+```bash
+docker compose -f compose.yaml -f compose.prod.yaml cp \
+  ./geoloc-backups-YYYYMMDD/20261207T090000.123456Z-modification-2maps.json.enc php:/app/var/data/backups/
+docker compose -f compose.yaml -f compose.prod.yaml exec php \
+  bin/console app:backup:restore 20261207T090000.123456Z-modification-2maps
+```
+
+With another key, the snapshot cannot be decrypted: download it as JSON on the instance that wrote it, and import that file instead.
 
 ### Restore
 
@@ -509,6 +535,7 @@ sudo systemctl stop apache2  # or nginx, etc.
 - [ ] With `GEOLOC_CONFIG_SOURCE=database`: `GEOLOC_ENCRYPTION_KEY` generated, set in `.env.prod.local`, and a copy kept outside the server
 - [ ] With `GEOLOC_CONFIG_SOURCE=database`: the import line in the logs says `Initial import done`, and a backup of the SQLite base is planned, stored apart from the key
 - [ ] With `GEOLOC_CONFIG_SOURCE=database`: `app:encryption:verify` says `Every value is readable`
+- [ ] With `GEOLOC_CONFIG_SOURCE=database`: `app:backup:list` shows at least one snapshot, the same identifiers after `docker compose -f compose.yaml -f compose.prod.yaml up -d --force-recreate`, and a copy of `backups/` outside the server is planned
 - [ ] With the administration: `ADMIN_PASSWORD_HASH` set between single quotes, `/admin/login` accepts the password, and `TRUSTED_PROXIES` set when a reverse proxy is in front of the container
 - [ ] Sensitive files have restricted permissions (600)
 - [ ] Image pulled from DockerHub

@@ -17,6 +17,7 @@ services:
       # Then set GEOLOC_OBJECTS=/app/geoloc.json in .env.prod.local
       # - ./geoloc.json:/app/geoloc.json:ro
       # SQLite base and its WAL side files, kept across container recreation; used with GEOLOC_CONFIG_SOURCE=database, keep GEOLOC_DATA_DIR unset
+      # Also holds backups/, the encrypted configuration snapshots (GEOLOC_BACKUP_RETENTION_COUNT, default 30): removing the volume (down -v) removes them
       # Database mode also needs GEOLOC_ENCRYPTION_KEY in .env.prod.local
       # Optional in database mode: ADMIN_PASSWORD_HASH in .env.prod.local, between single quotes, enables /admin
       - geoloc_data:/app/var/data
