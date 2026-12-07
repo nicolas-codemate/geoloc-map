@@ -10,8 +10,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\BrowserKit\Cookie as BrowserKitCookie;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Session\Session;
 
 class AdministrationAuthenticationTest extends WebTestCase
 {
@@ -173,6 +175,26 @@ class AdministrationAuthenticationTest extends WebTestCase
         self::assertSelectorTextContains('h1', 'Connexion sécurisée requise');
         self::assertResponseNotHasHeader('Set-Cookie');
         self::assertResponseHasAdministrationSecurityHeaders($client);
+    }
+
+    /**
+     * A browser can still hold a session cookie without the Secure flag, set before HTTPS was mandatory.
+     */
+    public function testLoginPageOverHttpWithASessionCookieNeverTouchesTheSession(): void
+    {
+        $client = $this->createAdministrationClient();
+        $client->request('GET', '/admin/login');
+        $sessionCookieName = $this->getSingleResponseCookie($client)->getName();
+        $client->getCookieJar()->clear();
+        $client->getCookieJar()->set(new BrowserKitCookie($sessionCookieName, 'clientchosensessionid0001'));
+
+        $client->request('GET', 'http://localhost/admin/login');
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertResponseNotHasHeader('Set-Cookie');
+        $refusedRequestSession = $client->getRequest()->getSession();
+        $this->assertInstanceOf(Session::class, $refusedRequestSession);
+        $this->assertSame(0, $refusedRequestSession->getUsageIndex());
     }
 
     public function testLoginFormPostedOverHttpCostsNoAttemptAndOpensNothing(): void

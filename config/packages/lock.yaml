@@ -3,3 +3,5 @@ lock:
     resources:
         default: '%env(LOCK_DSN)%'
         rate_limiter: 'flock+remove'
+        # Always a local flock: the pools it protects are files of this container.
+        cache_pruning: 'flock+remove'

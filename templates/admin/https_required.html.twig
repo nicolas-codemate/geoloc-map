@@ -1,9 +1,17 @@
-{% extends 'admin/layout.html.twig' %}
-
-{% block title %}Connexion sécurisée requise{% endblock %}
-
-{% block body %}
+{# Standalone on purpose: the admin layout reads app.user and app.flashes, which would start the session over HTTP. #}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Connexion sécurisée requise</title>
+    {{ importmap('admin') }}
+</head>
+<body>
+<main>
     <h1>Connexion sécurisée requise</h1>
 
     <p>L'administration n'est accessible qu'en HTTPS. Ouvrez cette page avec une adresse en https://.</p>
-{% endblock %}
+</main>
+</body>
+</html>
