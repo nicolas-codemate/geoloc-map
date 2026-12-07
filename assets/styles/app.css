@@ -30,3 +30,14 @@ html, body {
 .map-recenter-button[hidden] {
     display: none;
 }
+
+.leaflet-popup.map-popup-below .leaflet-popup-tip-container {
+    top: -19px;
+    bottom: auto;
+    transform: rotate(180deg);
+}
+
+.leaflet-popup.map-popup-right .leaflet-popup-tip-container,
+.leaflet-popup.map-popup-left .leaflet-popup-tip-container {
+    display: none;
+}

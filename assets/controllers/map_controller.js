@@ -2,7 +2,7 @@
 
 import {Controller} from '@hotwired/stimulus';
 import {getComponent} from '@symfony/ux-live-component';
-import {computeFitPaddingForPopups} from '../map/popup_layout.js';
+import {applyKeptPopupPlacement, computeFitPaddingForPopups, placePopupsWithoutOverlap} from '../map/popup_layout.js';
 
 // Module-level state: tracks popups manually closed by user (click on X button)
 // Persists across Live Component re-renders, cleared on page refresh
@@ -42,6 +42,7 @@ export default class extends Controller {
   _boundOnMarkerAfterCreate = (event) => this._onMarkerAfterCreate(event);
   _boundOnInfoWindowAfterCreate = (event) => this._onInfoWindowAfterCreate(event);
   _boundOnMapMoveStart = () => this._onMapMoveStart();
+  _boundOnMapZoomEnd = () => this.placePopups();
   _boundOnLiveRenderFinished = () => this._onLiveRenderFinished();
 
   connect() {
@@ -82,6 +83,7 @@ export default class extends Controller {
     }
     if (this.map) {
       this.map.off('movestart zoomstart', this._boundOnMapMoveStart);
+      this.map.off('zoomend', this._boundOnMapZoomEnd);
     }
   }
 
@@ -161,8 +163,13 @@ export default class extends Controller {
     // Registered before the move: a fit that does not move the map fires moveend synchronously
     this.map.once('moveend', () => {
       this.isProgrammaticMoveInProgress = false;
+      this.placePopups();
     });
     moveMap();
+  }
+
+  placePopups() {
+    placePopupsWithoutOverlap(this.map, getMarkersFromMap(this.map));
   }
 
   _onMapMoveStart() {
@@ -228,6 +235,7 @@ export default class extends Controller {
     this.followMaxZoom = this.map.getZoom();
 
     this.map.on('movestart zoomstart', this._boundOnMapMoveStart);
+    this.map.on('zoomend', this._boundOnMapZoomEnd);
     this.addRecenterControl();
     this.followMarkers({ animate: false });
     this.updateRecenterButtonVisibility();
@@ -277,6 +285,7 @@ export default class extends Controller {
     // On refresh, only open popup if user hasn't manually closed it
     if (marker.getPopup() && !userClosedPopups.has(markerId)) {
       marker.openPopup();
+      applyKeptPopupPlacement(marker);
     }
   }
 
