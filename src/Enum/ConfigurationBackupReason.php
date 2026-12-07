@@ -12,6 +12,7 @@ enum ConfigurationBackupReason: string
     case Restore = 'restore';
     case Manual = 'manual';
     case Initial = 'initial';
+    case Scheduled = 'scheduled';
 
     public function getFrenchLabel(): string
     {
@@ -22,6 +23,7 @@ enum ConfigurationBackupReason: string
             self::Restore => 'Restauration',
             self::Manual => 'Manuel',
             self::Initial => 'Initial',
+            self::Scheduled => 'Planifiée',
         };
     }
 
@@ -32,7 +34,7 @@ enum ConfigurationBackupReason: string
     {
         return match ($this) {
             self::BeforeRestore => false,
-            self::Modification, self::Import, self::Restore, self::Manual, self::Initial => true,
+            self::Modification, self::Import, self::Restore, self::Manual, self::Initial, self::Scheduled => true,
         };
     }
 }

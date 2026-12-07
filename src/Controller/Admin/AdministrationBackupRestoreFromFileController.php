@@ -9,6 +9,7 @@ use App\Service\ConfigurationBackupRestorer;
 use App\Service\ConfigurationBackupRetentionCount;
 use App\Service\ConfigurationBackupStore;
 use App\Service\FileEncrypter;
+use App\Service\ScheduledConfigurationBackupRunStore;
 use LogicException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Clock\ClockInterface;
@@ -28,6 +29,7 @@ class AdministrationBackupRestoreFromFileController extends AbstractController
         private readonly ConfigurationBackupRestorer $configurationBackupRestorer,
         private readonly ConfigurationBackupStore $configurationBackupStore,
         private readonly ConfigurationBackupRetentionCount $configurationBackupRetentionCount,
+        private readonly ScheduledConfigurationBackupRunStore $scheduledConfigurationBackupRunStore,
         private readonly ClockInterface $clock,
     ) {
     }
@@ -83,10 +85,14 @@ class AdministrationBackupRestoreFromFileController extends AbstractController
      */
     private function renderBackupList(FormInterface $restoreForm, array $refusedFileErrors = []): Response
     {
+        $now = $this->clock->now();
+
         return $this->render('admin/backup/index.html.twig', [
             'backups' => $this->configurationBackupStore->list(),
-            'timeZone' => $this->clock->now()->getTimezone(),
+            'now' => $now,
+            'timeZone' => $now->getTimezone(),
             'retentionCount' => $this->configurationBackupRetentionCount->resolve(),
+            'lastScheduledBackupRun' => $this->scheduledConfigurationBackupRunStore->findLast(),
             'restoreForm' => $restoreForm,
             'refusedFileErrors' => $refusedFileErrors,
         ], new Response(status: Response::HTTP_UNPROCESSABLE_ENTITY));

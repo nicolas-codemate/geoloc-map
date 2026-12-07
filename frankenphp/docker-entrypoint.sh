@@ -1,6 +1,13 @@
 #!/bin/sh
 set -e
 
+# The web container runs the migrations and the initial import: the scheduler only checks its settings, then waits for the next run
+if [ "$1" = 'scheduler' ]; then
+	php bin/console app:configuration-source:prepare > /dev/null
+	php bin/console app:backup:check-schedule --record-worker-start
+	exec php bin/console messenger:consume scheduler_configuration_backup --no-interaction
+fi
+
 if [ "$1" = 'frankenphp' ] || [ "$1" = 'php' ] || [ "$1" = 'bin/console' ]; then
 	# Install the project the first time PHP is started
 	# After the installation, the following block can be deleted

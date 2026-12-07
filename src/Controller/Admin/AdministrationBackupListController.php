@@ -7,6 +7,7 @@ namespace App\Controller\Admin;
 use App\Form\ConfigurationBackupRestoreType;
 use App\Service\ConfigurationBackupRetentionCount;
 use App\Service\ConfigurationBackupStore;
+use App\Service\ScheduledConfigurationBackupRunStore;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Response;
@@ -17,6 +18,7 @@ class AdministrationBackupListController extends AbstractController
     public function __construct(
         private readonly ConfigurationBackupStore $configurationBackupStore,
         private readonly ConfigurationBackupRetentionCount $configurationBackupRetentionCount,
+        private readonly ScheduledConfigurationBackupRunStore $scheduledConfigurationBackupRunStore,
         private readonly ClockInterface $clock,
     ) {
     }
@@ -27,11 +29,14 @@ class AdministrationBackupListController extends AbstractController
         $restoreForm = $this->createForm(ConfigurationBackupRestoreType::class, null, [
             'action' => $this->generateUrl('admin_backup_restore_from_file'),
         ]);
+        $now = $this->clock->now();
 
         return $this->render('admin/backup/index.html.twig', [
             'backups' => $this->configurationBackupStore->list(),
-            'timeZone' => $this->clock->now()->getTimezone(),
+            'now' => $now,
+            'timeZone' => $now->getTimezone(),
             'retentionCount' => $this->configurationBackupRetentionCount->resolve(),
+            'lastScheduledBackupRun' => $this->scheduledConfigurationBackupRunStore->findLast(),
             'restoreForm' => $restoreForm,
             'refusedFileErrors' => [],
         ]);

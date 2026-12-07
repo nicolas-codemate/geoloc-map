@@ -6,6 +6,7 @@ namespace App\Service;
 
 use App\Exception\UnreadableConfigurationExportException;
 use App\Repository\MapDefinitionRepository;
+use Doctrine\DBAL\Connection;
 use Symfony\Component\Clock\ClockInterface;
 
 final readonly class MapConfigurationExporter
@@ -17,6 +18,7 @@ final readonly class MapConfigurationExporter
         private GeolocatedObjectDefinitionLoader $geolocatedObjectDefinitionLoader,
         private MapDefinitionConverter $mapDefinitionConverter,
         private ClockInterface $clock,
+        private Connection $connection,
     ) {
     }
 
@@ -26,6 +28,20 @@ final readonly class MapConfigurationExporter
      * @throws UnreadableConfigurationExportException
      */
     public function exportAsJson(): string
+    {
+        // One transaction reads one state of the base: an import committed during the export cannot mix two configurations.
+        return $this->connection->transactional(fn(): string => $this->buildConfigurationJson());
+    }
+
+    public function buildExportFileName(): string
+    {
+        return sprintf('geoloc-map-configuration-%s.json', $this->clock->now()->format('Ymd-His'));
+    }
+
+    /**
+     * @throws UnreadableConfigurationExportException
+     */
+    private function buildConfigurationJson(): string
     {
         $pivotMapConfigurations = [];
         $unreadableObjectLabels = [];
@@ -45,10 +61,5 @@ final readonly class MapConfigurationExporter
         }
 
         return json_encode($pivotMapConfigurations, self::JSON_ENCODING_FLAGS) . "\n";
-    }
-
-    public function buildExportFileName(): string
-    {
-        return sprintf('geoloc-map-configuration-%s.json', $this->clock->now()->format('Ymd-His'));
     }
 }

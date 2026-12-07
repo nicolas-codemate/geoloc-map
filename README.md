@@ -169,6 +169,7 @@ At the first start, the maps of `GEOLOC_OBJECTS` are imported into the base. At 
 - `ADMIN_PASSWORD_HASH`: Hash of the administrator password, read with `GEOLOC_CONFIG_SOURCE=database` only. Empty (default): every path under `/admin` answers 404. A malformed hash stops the container at startup. Generate it with `bin/console security:hash-password`, and wrap it in single quotes (`-e ADMIN_PASSWORD_HASH='$2y$13$...'`), because each `$` would be read as a variable. See [Administration](docs/configuration.md#administration).
 - `TRUSTED_PROXIES`: Only behind a reverse proxy: the IP address of the proxy, or `PRIVATE_SUBNETS`. Empty by default. See [Behind a reverse proxy](docs/configuration.md#behind-a-reverse-proxy).
 - `GEOLOC_BACKUP_RETENTION_COUNT`: Read with `GEOLOC_CONFIG_SOURCE=database` only. Number of encrypted snapshots of the configuration kept in `backups/` of the data directory, `30` by default, minimum `2`; another value stops the container at startup. A snapshot is written after each change, and can be restored from the administration or with `bin/console app:backup:restore`. See [Backups](docs/configuration.md#backups).
+- `GEOLOC_BACKUP_SCHEDULE`: Read by the optional `scheduler` service only, which writes a snapshot of the configuration once a day. Cron expression in Europe/Paris time, `0 3 * * *` by default; another value stops that service, never the website. See [Scheduled backups](docs/configuration.md#scheduled-backups).
 
 **Configuration Examples:**
 - `geoloc.example.json`: Template file with examples
