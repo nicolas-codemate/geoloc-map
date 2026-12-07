@@ -6,10 +6,13 @@ namespace App\Service;
 
 use App\Exception\StaleConfigurationImportException;
 use App\Repository\MapDefinitionRepository;
+use Doctrine\DBAL\Exception as DatabaseException;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Exception\ORMException;
 use JsonException;
 use LogicException;
 use Symfony\Component\Clock\ClockInterface;
+use Symfony\Component\KeyManagement\Exception\ExceptionInterface as KeyManagementExceptionInterface;
 
 /**
  * Replaces every stored map with the maps of the file, never merges them: a stored map missing from the file is deleted.
@@ -17,6 +20,8 @@ use Symfony\Component\Clock\ClockInterface;
 final readonly class MapConfigurationImporter
 {
     public const int MAXIMUM_FILE_SIZE_IN_BYTES = 1_048_576;
+
+    public const string FILE_TOO_LARGE_MESSAGE = 'Le fichier dépasse la taille maximale de 1 Mo.';
 
     public function __construct(
         private PivotMapConfigurationValidator $pivotMapConfigurationValidator,
@@ -31,7 +36,7 @@ final readonly class MapConfigurationImporter
     public function analyseFileContents(string $fileContents): MapConfigurationImportAnalysis
     {
         if (strlen($fileContents) > self::MAXIMUM_FILE_SIZE_IN_BYTES) {
-            return $this->refuseFile('Le fichier dépasse la taille maximale de 1 Mo.');
+            return $this->refuseFile(self::FILE_TOO_LARGE_MESSAGE);
         }
 
         try {
@@ -75,6 +80,7 @@ final readonly class MapConfigurationImporter
      * @param string|null $expectedConfigurationFingerprint the fingerprint the stored configuration must still have, null to replace whatever is stored
      *
      * @throws StaleConfigurationImportException when the stored configuration changed since that fingerprint
+     * @throws DatabaseException|ORMException|KeyManagementExceptionInterface when the base cannot be written or a query parameter cannot be encrypted
      */
     public function replaceConfiguration(MapConfigurationImportAnalysis $analysis, ?string $expectedConfigurationFingerprint): void
     {

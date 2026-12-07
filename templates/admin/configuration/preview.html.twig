@@ -1,0 +1,76 @@
+{% extends 'admin/layout.html.twig' %}
+
+{% block title %}Aperçu de l'import{% endblock %}
+
+{% block body %}
+    <h1>Aperçu de l'import</h1>
+
+    <p role="note"><strong>La configuration importée remplacera toute la configuration actuelle.</strong></p>
+    <p>Le fichier contient {{ importAnalysis.normalizedMapConfigurations|length }} carte(s).</p>
+
+    <section>
+        <h2>Cartes ajoutées ({{ importPreview.addedMapNames|length }})</h2>
+        {{ _self.mapNameList(importPreview.addedMapNames, 'added') }}
+    </section>
+
+    <section>
+        <h2>Cartes modifiées ({{ importPreview.modifiedMapNames|length }})</h2>
+        {{ _self.mapNameList(importPreview.modifiedMapNames, 'modified') }}
+    </section>
+
+    <section>
+        <h2>Cartes supprimées ({{ importPreview.deletedMapNames|length }})</h2>
+        {% if importPreview.deletedMapNames is not empty %}
+            <p>Leurs objets et leurs plages horaires seront supprimés, et leurs adresses publiques répondront 404.</p>
+        {% endif %}
+        {{ _self.mapNameList(importPreview.deletedMapNames, 'deleted') }}
+    </section>
+
+    <p data-unchanged-map-count>{{ importPreview.unchangedMapNames|length }} carte(s) inchangée(s).</p>
+
+    {% if importAnalysis.warnings is not empty %}
+        <section>
+            <h2>Avertissements</h2>
+            <p>Ces valeurs seront importées avec la valeur par défaut indiquée ou ignorées.</p>
+            <ul data-import-warnings>
+                {% for warning in importAnalysis.warnings %}
+                    <li>{{ warning }}</li>
+                {% endfor %}
+            </ul>
+        </section>
+    {% endif %}
+
+    {% if importPreview.notes is not empty %}
+        <section>
+            <h2>Remarques</h2>
+            <ul data-import-notes>
+                {% for note in importPreview.notes %}
+                    <li>{{ note }}</li>
+                {% endfor %}
+            </ul>
+        </section>
+    {% endif %}
+
+    <form method="post" action="{{ path('admin_configuration_import_confirm') }}">
+        <input type="hidden" name="_token" value="{{ csrf_token('confirm-configuration-import') }}">
+        <input type="hidden" name="pendingImportId" value="{{ pendingImportId }}">
+        <button type="submit" class="danger">Remplacer la configuration</button>
+    </form>
+
+    <form method="post" action="{{ path('admin_configuration_import_cancel') }}">
+        <input type="hidden" name="_token" value="{{ csrf_token('cancel-configuration-import') }}">
+        <button type="submit">Annuler</button>
+    </form>
+{% endblock %}
+
+{% macro mapNameList(mapNames, previewCategory) %}
+    {% if mapNames is empty %}
+        <p>Aucune.</p>
+    {% else %}
+        <ul data-preview-maps="{{ previewCategory }}">
+            {% for mapName in mapNames %}
+                <li>{{ mapName }}</li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+{% endmacro %}

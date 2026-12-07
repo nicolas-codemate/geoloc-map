@@ -1,0 +1,555 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional;
+
+use App\Repository\MapDefinitionRepository;
+use App\Service\MapConfigurationExporter;
+use App\Service\MapConfigurationImporter;
+use App\Service\PendingConfigurationImportStore;
+use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
+use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\DomCrawler\Field\FileFormField;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Component\Security\Core\User\InMemoryUser;
+
+class AdministrationConfigurationImportTest extends WebTestCase
+{
+    use AdministrationSecurityHeadersAssertionsTrait;
+    use TemporarySqliteDatabaseTrait;
+
+    private const string SECRET_API_KEY = 'secret-api-key-4c9b2f';
+
+    private const string NO_PENDING_IMPORT_MESSAGE = 'Aucun import en attente : déposez à nouveau le fichier.';
+
+    private const string PREVIEW_PATH = '/admin/configuration/import/preview';
+
+    private string $geolocDataDirectory = '';
+
+    protected function tearDown(): void
+    {
+        parent::tearDown();
+
+        $this->removeTemporarySqliteDatabase();
+    }
+
+    public function testPageShowsTheImportForm(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+
+        $crawler = $client->request('GET', '/admin/configuration');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('main', 'Importer une configuration');
+        $importForm = $crawler->selectButton("Voir l'aperçu")->form();
+        $this->assertSame('POST', $importForm->getMethod());
+        $this->assertStringEndsWith('/admin/configuration/import', $importForm->getUri());
+        $this->assertSame('multipart/form-data', $crawler->filter('form[name="configuration_import"]')->attr('enctype'));
+        $this->assertCount(1, $crawler->filter('input[type="file"][name="configuration_import[configurationFile]"]'));
+    }
+
+    public function testValidFileShowsThePreviewAndLeavesTheStoredConfigurationUnchanged(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            $this->buildMap('kept_map'),
+            $this->buildMap('changed_map'),
+            $this->buildMap('removed_map'),
+        ]);
+        $fingerprintBeforeUpload = $this->computeStoredConfigurationFingerprint();
+
+        $this->uploadConfigurationFile($client, $this->encodeMaps([
+            $this->buildMap('kept_map'),
+            $this->buildMap('changed_map', 45.0),
+            $this->buildMapWithSecretObject('new_map'),
+        ]));
+
+        self::assertResponseStatusCodeSame(303);
+        self::assertResponseRedirects(self::PREVIEW_PATH);
+        $previewCrawler = $client->followRedirect();
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextSame('h1', "Aperçu de l'import");
+        self::assertSelectorTextSame('p[role="note"]', 'La configuration importée remplacera toute la configuration actuelle.');
+        $this->assertSame(['new_map'], $this->readPreviewMapNames($previewCrawler, 'added'));
+        $this->assertSame(['changed_map'], $this->readPreviewMapNames($previewCrawler, 'modified'));
+        $this->assertSame(['removed_map'], $this->readPreviewMapNames($previewCrawler, 'deleted'));
+        self::assertSelectorTextSame('[data-unchanged-map-count]', '1 carte(s) inchangée(s).');
+        self::assertResponseHasAdministrationSecurityHeaders($client);
+
+        $this->assertStringNotContainsString(self::SECRET_API_KEY, (string) $client->getResponse()->getContent());
+        $this->assertSame($fingerprintBeforeUpload, $this->computeStoredConfigurationFingerprint());
+
+        $pendingImportFilePaths = $this->findPendingImportFilePaths();
+        $this->assertCount(1, $pendingImportFilePaths);
+        $this->assertStringNotContainsString(self::SECRET_API_KEY, (string) file_get_contents($pendingImportFilePaths[0]));
+        $this->assertStringNotContainsString(self::SECRET_API_KEY, $this->readSessionFileContents($client));
+    }
+
+    public function testConfirmationReplacesTheStoredConfiguration(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMap('removed_map')]);
+        $this->uploadConfigurationFile($client, $this->encodeMaps([
+            $this->buildMap('first_map'),
+            $this->buildMapWithSecretObject('second_map'),
+        ]));
+        $previewCrawler = $client->followRedirect();
+
+        $client->submit($previewCrawler->selectButton('Remplacer la configuration')->form());
+
+        self::assertResponseStatusCodeSame(303);
+        self::assertResponseRedirects('/admin');
+        $client->followRedirect();
+        self::assertSelectorTextSame('p[role="status"]', 'La configuration importée a remplacé la configuration précédente : 2 carte(s).');
+
+        $this->assertSame(['first_map', 'second_map'], $this->fetchStoredMapNames());
+        $rawQueryParameters = (string) $this->getDatabaseConnection()->fetchOne('SELECT query_parameters FROM geolocated_object_definition');
+        $this->assertStringNotContainsString(self::SECRET_API_KEY, $rawQueryParameters);
+        $mapConfigurationExporter = static::getContainer()->get(MapConfigurationExporter::class);
+        $this->assertInstanceOf(MapConfigurationExporter::class, $mapConfigurationExporter);
+        $exportedJson = $mapConfigurationExporter->exportAsJson();
+        $this->assertStringContainsString(self::SECRET_API_KEY, $exportedJson);
+        $this->assertSame([], $this->findPendingImportFilePaths());
+
+        $client->request('GET', self::PREVIEW_PATH);
+        $this->assertRedirectedToTheConfigurationPageWithError($client, self::NO_PENDING_IMPORT_MESSAGE);
+    }
+
+    public function testFileWithAnUnknownDayIsRefusedWithTheLocatedMessage(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMap('kept_map')]);
+        $mapWithUnknownDay = $this->buildMap('new_map') + ['time_ranges' => [['days' => ['Mondy'], 'startTime' => '08:00', 'endTime' => '18:00']]];
+
+        $crawler = $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('kept_map'), $mapWithUnknownDay]));
+
+        self::assertResponseStatusCodeSame(422);
+        $this->assertSame('Le fichier a été refusé', $crawler->filter('[data-refused-file-errors] h3')->text());
+        $this->assertSame(
+            ["cartes[1].time_ranges[0].days[0] : « Mondy » n'est pas un jour reconnu."],
+            $crawler->filter('[data-refused-file-errors] li')->each(static fn(Crawler $errorItem): string => $errorItem->text()),
+        );
+        $this->assertNothingIsWaitingForConfirmation($client);
+        $this->assertSame(['kept_map'], $this->fetchStoredMapNames());
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function refusedFileProvider(): iterable
+    {
+        yield 'malformed JSON' => ['[{"mapName": "car",}]', "fichier : Le fichier n'est pas un JSON valide"];
+        yield 'empty list' => ['[]', 'fichier : Le fichier ne contient aucune carte.'];
+        yield 'root object' => ['{"mapName": "car"}', 'fichier : La racine du fichier doit être un tableau de cartes.'];
+        yield 'file over the size limit' => [str_repeat(' ', MapConfigurationImporter::MAXIMUM_FILE_SIZE_IN_BYTES + 1), 'Le fichier dépasse la taille maximale de 1 Mo.'];
+    }
+
+    #[DataProvider('refusedFileProvider')]
+    public function testRefusedFileAnswers422WithAClearMessage(string $fileContents, string $expectedMessage): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+
+        $crawler = $this->uploadConfigurationFile($client, $fileContents);
+
+        self::assertResponseStatusCodeSame(422);
+        $this->assertStringContainsString($expectedMessage, $crawler->filter('main')->text());
+        $this->assertNothingIsWaitingForConfirmation($client);
+    }
+
+    public function testFormWithoutFileIsRefused(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+        $crawler = $client->request('GET', '/admin/configuration');
+
+        $crawler = $client->submit($crawler->selectButton("Voir l'aperçu")->form());
+
+        self::assertResponseStatusCodeSame(422);
+        $this->assertStringContainsString('Choisissez un fichier JSON.', $crawler->filter('main')->text());
+    }
+
+    public function testValuesInTheRefusedMessagesAreEscaped(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+        $mapWithHtmlDay = $this->buildMap('new_map') + ['time_ranges' => [['days' => ['<script>alert(1)</script>'], 'startTime' => '08:00', 'endTime' => '18:00']]];
+
+        $crawler = $this->uploadConfigurationFile($client, $this->encodeMaps([$mapWithHtmlDay]));
+
+        self::assertResponseStatusCodeSame(422);
+        $this->assertStringNotContainsString('<script>alert(1)</script>', (string) $client->getResponse()->getContent());
+        $this->assertStringContainsString('« <script>alert(1)</script> »', $crawler->filter('[data-refused-file-errors] li')->text());
+    }
+
+    public function testWarningsAreShownInThePreviewAndEscaped(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+        $mapWithWarnings = $this->buildMap('new_map') + [
+            '<b>color</b>' => 'red',
+            'time_ranges' => [['days' => ['Monday'], 'start' => '08:00', 'end' => '18:00']],
+        ];
+
+        $this->uploadConfigurationFile($client, $this->encodeMaps([$mapWithWarnings]));
+        $previewCrawler = $client->followRedirect();
+
+        self::assertResponseIsSuccessful();
+        $warnings = $previewCrawler->filter('[data-import-warnings] li')->each(static fn(Crawler $warningItem): string => $warningItem->text());
+        $this->assertContains("cartes[0].time_ranges[0] : les clés « start » et « end » sont ignorées : utilisez « startTime » et « endTime » (erreur d'une ancienne version du fichier d'exemple).", $warnings);
+        $this->assertContains('cartes[0] : la clé « <b>color</b> » est inconnue et sera ignorée.', $warnings);
+        $this->assertStringNotContainsString('<b>color</b>', (string) $client->getResponse()->getContent());
+    }
+
+    public function testStoredObjectThatCannotBeDecryptedIsNotedAndTheConfirmationStillReplacesIt(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMapWithSecretObject('broken_map')]);
+        $this->alterStoredQueryParameters('Van');
+
+        $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('broken_map')]));
+        $previewCrawler = $client->followRedirect();
+
+        $this->assertSame(['broken_map'], $this->readPreviewMapNames($previewCrawler, 'modified'));
+        self::assertSelectorTextSame('[data-import-notes] li', "carte « broken_map » : l'objet « Van » ne peut pas être déchiffré, la carte est comptée comme modifiée.");
+
+        $client->submit($previewCrawler->selectButton('Remplacer la configuration')->form());
+
+        self::assertResponseRedirects('/admin');
+        $this->assertSame(['broken_map'], $this->fetchStoredMapNames());
+        $this->assertSame(0, $this->countRows('geolocated_object_definition'));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, string>}>
+     */
+    public static function refusedTokenProvider(): iterable
+    {
+        yield 'no token' => [[]];
+        yield 'forged token' => [['_token' => 'forged']];
+    }
+
+    /**
+     * @param array<string, string> $postedTokenParameters
+     */
+    #[DataProvider('refusedTokenProvider')]
+    public function testUploadWithoutAValidTokenIsRefused(array $postedTokenParameters): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+        $uploadedFile = $this->createUploadedFile($this->encodeMaps([$this->buildMap('new_map')]));
+
+        $crawler = $client->request(
+            'POST',
+            '/admin/configuration/import',
+            ['configuration_import' => $postedTokenParameters],
+            ['configuration_import' => ['configurationFile' => $uploadedFile]],
+        );
+
+        self::assertResponseStatusCodeSame(422);
+        $this->assertStringContainsString('Le formulaire a expiré', $crawler->filter('main')->text());
+        $this->assertNothingIsWaitingForConfirmation($client);
+    }
+
+    /**
+     * @param array<string, string> $postedTokenParameters
+     */
+    #[DataProvider('refusedTokenProvider')]
+    public function testConfirmationWithoutAValidTokenIsRefused(array $postedTokenParameters): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMap('kept_map')]);
+        $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('new_map')]));
+        $previewCrawler = $client->followRedirect();
+        $pendingImportId = (string) $previewCrawler->filter('input[name="pendingImportId"]')->attr('value');
+
+        $client->request('POST', '/admin/configuration/import/confirm', $postedTokenParameters + ['pendingImportId' => $pendingImportId]);
+
+        self::assertResponseStatusCodeSame(303);
+        self::assertResponseRedirects(self::PREVIEW_PATH);
+        $client->followRedirect();
+        self::assertSelectorTextSame('p[role="alert"]', "L'import a été refusé : le formulaire a expiré. Recommencez.");
+        $this->assertSame(['kept_map'], $this->fetchStoredMapNames());
+    }
+
+    public function testConfigurationChangedBetweenPreviewAndConfirmationIsNotReplaced(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMap('kept_map')]);
+        $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('new_map')]));
+        $previewCrawler = $client->followRedirect();
+
+        $this->storeMapConfigurations([$this->buildMap('map_created_meanwhile')]);
+        $client->submit($previewCrawler->selectButton('Remplacer la configuration')->form());
+
+        $this->assertRedirectedToTheConfigurationPageWithError($client, "La configuration a changé depuis l'aperçu : déposez à nouveau le fichier.");
+        $this->assertSame(['kept_map', 'map_created_meanwhile'], $this->fetchStoredMapNames());
+        $this->assertSame([], $this->findPendingImportFilePaths());
+    }
+
+    public function testConfigurationChangedBetweenUploadAndPreviewIsNotPreviewed(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMap('kept_map')]);
+        $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('new_map')]));
+
+        $this->storeMapConfigurations([$this->buildMap('map_created_meanwhile')]);
+        $client->request('GET', self::PREVIEW_PATH);
+
+        $this->assertRedirectedToTheConfigurationPageWithError($client, 'La configuration a changé depuis le dépôt du fichier : déposez à nouveau le fichier.');
+        $this->assertSame([], $this->findPendingImportFilePaths());
+    }
+
+    public function testConfirmationOfAnOlderPreviewIsRefusedOnceAnotherFileIsUploaded(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMap('kept_map')]);
+        $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('first_file_map')]));
+        $firstPreviewCrawler = $client->followRedirect();
+        $firstConfirmationForm = $firstPreviewCrawler->selectButton('Remplacer la configuration')->form();
+
+        $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('second_file_map')]));
+        $this->assertCount(1, $this->findPendingImportFilePaths());
+        $client->submit($firstConfirmationForm);
+
+        self::assertResponseStatusCodeSame(303);
+        self::assertResponseRedirects(self::PREVIEW_PATH);
+        $previewCrawler = $client->followRedirect();
+        self::assertSelectorTextSame('p[role="alert"]', 'Un autre fichier a été déposé depuis cet aperçu : vérifiez le nouvel aperçu.');
+        $this->assertSame(['second_file_map'], $this->readPreviewMapNames($previewCrawler, 'added'));
+        $this->assertSame(['kept_map'], $this->fetchStoredMapNames());
+    }
+
+    public function testCancellationDeletesThePendingFile(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMap('kept_map')]);
+        $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMapWithSecretObject('new_map')]));
+        $previewCrawler = $client->followRedirect();
+
+        $client->submit($previewCrawler->selectButton('Annuler')->form());
+
+        self::assertResponseStatusCodeSame(303);
+        self::assertResponseRedirects('/admin/configuration');
+        $client->followRedirect();
+        self::assertSelectorTextSame('p[role="status"]', "L'import a été annulé : la configuration n'a pas changé.");
+        $this->assertNothingIsWaitingForConfirmation($client);
+        $this->assertSame(['kept_map'], $this->fetchStoredMapNames());
+    }
+
+    public function testCancellationWithoutAValidTokenKeepsThePendingFile(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+        $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('new_map')]));
+
+        $client->request('POST', '/admin/configuration/import/cancel', ['_token' => 'forged']);
+
+        self::assertResponseRedirects(self::PREVIEW_PATH);
+        $client->followRedirect();
+        self::assertSelectorTextSame('p[role="alert"]', "L'annulation a été refusée : le formulaire a expiré. Recommencez.");
+        $this->assertCount(1, $this->findPendingImportFilePaths());
+    }
+
+    public function testPendingFileOlderThanOneHourIsNotPreviewed(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+        $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('new_map')]));
+        $pendingImportFilePaths = $this->findPendingImportFilePaths();
+        $this->assertCount(1, $pendingImportFilePaths);
+        touch($pendingImportFilePaths[0], time() - PendingConfigurationImportStore::MAXIMUM_AGE_IN_SECONDS - 1);
+
+        $client->request('GET', self::PREVIEW_PATH);
+
+        $this->assertRedirectedToTheConfigurationPageWithError($client, self::NO_PENDING_IMPORT_MESSAGE);
+        $this->assertSame([], $this->findPendingImportFilePaths());
+    }
+
+    public function testConfirmationAfterCancellationIsRefused(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMap('kept_map')]);
+        $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('new_map')]));
+        $previewCrawler = $client->followRedirect();
+        $confirmationForm = $previewCrawler->selectButton('Remplacer la configuration')->form();
+        $client->submit($previewCrawler->selectButton('Annuler')->form());
+
+        $client->submit($confirmationForm);
+
+        $this->assertRedirectedToTheConfigurationPageWithError($client, self::NO_PENDING_IMPORT_MESSAGE);
+        $this->assertSame(['kept_map'], $this->fetchStoredMapNames());
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function protectedRequestProvider(): iterable
+    {
+        yield 'POST import' => ['POST', '/admin/configuration/import'];
+        yield 'GET preview' => ['GET', '/admin/configuration/import/preview'];
+        yield 'POST confirm' => ['POST', '/admin/configuration/import/confirm'];
+        yield 'POST cancel' => ['POST', '/admin/configuration/import/cancel'];
+    }
+
+    #[DataProvider('protectedRequestProvider')]
+    public function testAnonymousVisitorIsSentToTheLoginPage(string $httpMethod, string $path): void
+    {
+        $this->geolocDataDirectory = $this->useTemporarySqliteDatabase('database');
+        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
+        $client = static::createClient();
+
+        $client->request($httpMethod, $path);
+
+        self::assertResponseRedirects('/admin/login');
+    }
+
+    #[DataProvider('protectedRequestProvider')]
+    public function testJsonModeAnswersNotFound(string $httpMethod, string $path): void
+    {
+        $this->geolocDataDirectory = $this->useTemporarySqliteDatabase('json');
+        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
+        $client = static::createClient();
+
+        $client->request($httpMethod, $path);
+
+        self::assertResponseStatusCodeSame(404);
+    }
+
+    private function uploadConfigurationFile(KernelBrowser $client, string $fileContents): Crawler
+    {
+        $crawler = $client->request('GET', '/admin/configuration');
+        $importForm = $crawler->selectButton("Voir l'aperçu")->form();
+        $configurationFileField = $importForm['configuration_import[configurationFile]'];
+        $this->assertInstanceOf(FileFormField::class, $configurationFileField);
+        $configurationFileField->upload($this->writeTemporaryFile($fileContents));
+
+        return $client->submit($importForm);
+    }
+
+    private function createUploadedFile(string $fileContents): UploadedFile
+    {
+        return new UploadedFile($this->writeTemporaryFile($fileContents), 'configuration.json', 'application/json', null, true);
+    }
+
+    private function writeTemporaryFile(string $fileContents): string
+    {
+        $uploadDirectory = $this->geolocDataDirectory . '/uploads';
+        if (!is_dir($uploadDirectory)) {
+            mkdir($uploadDirectory);
+        }
+
+        $filePath = $uploadDirectory . '/' . uniqid('configuration_', true) . '.json';
+        file_put_contents($filePath, $fileContents);
+
+        return $filePath;
+    }
+
+    private function assertRedirectedToTheConfigurationPageWithError(KernelBrowser $client, string $expectedErrorMessage): void
+    {
+        self::assertResponseStatusCodeSame(303);
+        self::assertResponseRedirects('/admin/configuration');
+        $client->followRedirect();
+        self::assertSelectorTextSame('p[role="alert"]', $expectedErrorMessage);
+    }
+
+    private function assertNothingIsWaitingForConfirmation(KernelBrowser $client): void
+    {
+        $this->assertSame([], $this->findPendingImportFilePaths());
+
+        $client->request('GET', self::PREVIEW_PATH);
+        $this->assertRedirectedToTheConfigurationPageWithError($client, self::NO_PENDING_IMPORT_MESSAGE);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function findPendingImportFilePaths(): array
+    {
+        $pendingImportFilePaths = glob($this->geolocDataDirectory . '/pending-imports/*');
+        $this->assertIsArray($pendingImportFilePaths);
+
+        return $pendingImportFilePaths;
+    }
+
+    private function readSessionFileContents(KernelBrowser $client): string
+    {
+        $sessionId = $client->getRequest()->getSession()->getId();
+        $sessionDirectory = $client->getKernel()->getCacheDir() . '/sessions';
+        $sessionFilePath = $sessionDirectory . '/' . $sessionId . '.mocksess';
+        $this->assertFileExists($sessionFilePath);
+
+        return (string) file_get_contents($sessionFilePath);
+    }
+
+    private function computeStoredConfigurationFingerprint(): string
+    {
+        $mapDefinitionRepository = static::getContainer()->get(MapDefinitionRepository::class);
+        $this->assertInstanceOf(MapDefinitionRepository::class, $mapDefinitionRepository);
+
+        return $mapDefinitionRepository->computeConfigurationFingerprint();
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function fetchStoredMapNames(): array
+    {
+        $storedMapNames = $this->getDatabaseConnection()->fetchFirstColumn('SELECT name FROM map_definition ORDER BY name');
+
+        return array_map(static fn(mixed $storedMapName): string => (string) $storedMapName, $storedMapNames);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function readPreviewMapNames(Crawler $previewCrawler, string $previewCategory): array
+    {
+        return $previewCrawler
+            ->filter(sprintf('[data-preview-maps="%s"] li', $previewCategory))
+            ->each(static fn(Crawler $mapNameItem): string => $mapNameItem->text());
+    }
+
+    /**
+     * @param list<array<string, mixed>> $pivotMapConfigurations
+     */
+    private function encodeMaps(array $pivotMapConfigurations): string
+    {
+        return json_encode($pivotMapConfigurations, JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildMap(string $mapName, float $defaultLatitude = 48.8575): array
+    {
+        return [
+            'mapName' => $mapName,
+            'default_latitude' => $defaultLatitude,
+            'default_longitude' => 2.3514,
+            'default_zoom_level' => 12,
+            'refresh_interval' => 5000,
+            'objects' => [],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildMapWithSecretObject(string $mapName): array
+    {
+        $map = $this->buildMap($mapName);
+        $map['objects'] = [
+            ['name' => 'Van', 'url' => 'https://api.example.com/van', 'query_params' => ['api_key' => self::SECRET_API_KEY], 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lng'],
+        ];
+
+        return $map;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $pivotMapConfigurations
+     */
+    private function createLoggedInAdministrationClientWithMaps(array $pivotMapConfigurations): KernelBrowser
+    {
+        $this->geolocDataDirectory = $this->useTemporarySqliteDatabase('database');
+        $adminPasswordHash = self::hashAdminPassword();
+        $this->replaceAdminPasswordHashEnvironmentValue($adminPasswordHash);
+        $this->createDatabaseSchema(self::bootKernel());
+        $this->storeMapConfigurations($pivotMapConfigurations);
+        self::ensureKernelShutdown();
+
+        $client = static::createClient();
+        $client->loginUser(new InMemoryUser('admin', $adminPasswordHash, ['ROLE_ADMIN']), 'admin');
+
+        return $client;
+    }
+}
