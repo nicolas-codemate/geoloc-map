@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Enum\BackupDestinationFailure;
+use App\Exception\BackupDestinationCheckFailedException;
 use AsyncAws\Core\Exception\Http\HttpException;
 use AsyncAws\Core\Exception\Http\NetworkException;
 use League\Flysystem\PhpseclibV3\UnableToAuthenticate;
@@ -68,6 +69,10 @@ final readonly class BackupDestinationFailureClassifier
 
     private function recogniseFailure(Throwable $exception): ?BackupDestinationFailure
     {
+        if ($exception instanceof BackupDestinationCheckFailedException) {
+            return $exception->failure;
+        }
+
         if ($exception instanceof UnableToConnectToSftpHost || $exception instanceof NetworkException) {
             return BackupDestinationFailure::Unreachable;
         }

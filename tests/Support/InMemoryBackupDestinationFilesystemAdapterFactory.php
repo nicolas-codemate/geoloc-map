@@ -1,0 +1,114 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Support;
+
+use App\Model\BackupDestination;
+use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
+use Closure;
+use League\Flysystem\FilesystemAdapter;
+use League\Flysystem\InMemory\InMemoryFilesystemAdapter;
+use Symfony\Component\Clock\MockClock;
+use Throwable;
+
+/**
+ * Replaces every backup destination with files kept in memory, one set per BackupDestination::describe(), shared by every adapter it creates.
+ */
+final class InMemoryBackupDestinationFilesystemAdapterFactory implements BackupDestinationFilesystemAdapterFactoryInterface
+{
+    /** @var array<string, InMemoryFilesystemAdapter> */
+    private array $storedFilesByDescribedDestination = [];
+
+    /** @var array<string, Throwable> */
+    private array $connectionFailuresByDescribedDestination = [];
+
+    /** @var array<string, true> */
+    private array $describedDestinationsRefusingDeletes = [];
+
+    /** @var array<string, true> */
+    private array $describedDestinationsTruncatingWrites = [];
+
+    /** @var array<string, true> */
+    private array $describedDestinationsListingNothing = [];
+
+    /** @var array<string, true> */
+    private array $describedDestinationsWithoutRootDirectory = [];
+
+    /** @var array<string, list<Closure(string): void>> */
+    private array $writeListenersByDescribedDestination = [];
+
+    public function createFilesystemAdapter(BackupDestination $backupDestination): FilesystemAdapter
+    {
+        $describedDestination = $backupDestination->describe();
+
+        if (array_key_exists($describedDestination, $this->connectionFailuresByDescribedDestination)) {
+            throw $this->connectionFailuresByDescribedDestination[$describedDestination];
+        }
+
+        return new ProgrammableInMemoryFilesystemAdapter(
+            $this->getAdapter($describedDestination),
+            array_key_exists($describedDestination, $this->describedDestinationsRefusingDeletes),
+            array_key_exists($describedDestination, $this->describedDestinationsTruncatingWrites),
+            array_key_exists($describedDestination, $this->describedDestinationsListingNothing),
+            array_key_exists($describedDestination, $this->describedDestinationsWithoutRootDirectory),
+            $this->writeListenersByDescribedDestination[$describedDestination] ?? [],
+        );
+    }
+
+    /**
+     * The files of the destination, read and written without any programmed misbehaviour.
+     */
+    public function getAdapter(string $describedDestination): InMemoryFilesystemAdapter
+    {
+        return $this->storedFilesByDescribedDestination[$describedDestination] ??= new InMemoryFilesystemAdapter();
+    }
+
+    public function failConnectionsTo(string $describedDestination, Throwable $connectionFailure): void
+    {
+        $this->connectionFailuresByDescribedDestination[$describedDestination] = $connectionFailure;
+    }
+
+    public function stopFailing(string $describedDestination): void
+    {
+        unset($this->connectionFailuresByDescribedDestination[$describedDestination]);
+    }
+
+    public function refuseDeletes(string $describedDestination): void
+    {
+        $this->describedDestinationsRefusingDeletes[$describedDestination] = true;
+    }
+
+    /**
+     * Each write stores one byte less than it was given.
+     */
+    public function truncateWrites(string $describedDestination): void
+    {
+        $this->describedDestinationsTruncatingWrites[$describedDestination] = true;
+    }
+
+    public function listNothing(string $describedDestination): void
+    {
+        $this->describedDestinationsListingNothing[$describedDestination] = true;
+    }
+
+    public function removeRootDirectory(string $describedDestination): void
+    {
+        $this->describedDestinationsWithoutRootDirectory[$describedDestination] = true;
+    }
+
+    /**
+     * @param Closure(string): void $writeListener called with the path before each write
+     */
+    public function runBeforeEachWrite(string $describedDestination, Closure $writeListener): void
+    {
+        $this->writeListenersByDescribedDestination[$describedDestination][] = $writeListener;
+    }
+
+    public function advanceClockOnEachWrite(string $describedDestination, MockClock $clock, int $seconds): void
+    {
+        $this->runBeforeEachWrite($describedDestination, static function () use ($clock, $seconds): void {
+            $clock->sleep($seconds);
+        });
+    }
+}

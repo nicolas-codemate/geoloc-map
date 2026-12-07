@@ -11,6 +11,7 @@ use App\Service\ConfigurationBackupStore;
 use App\Service\FileEncrypter;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
+use App\Tests\Support\DestinationSynchronizationLockHolderTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeZone;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -20,10 +21,10 @@ use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\FlockStore;
-use Symfony\Component\Process\Process;
 
 class ConfigurationBackupStoreTest extends KernelTestCase
 {
+    use DestinationSynchronizationLockHolderTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SECRET_MARKER = 'secret-configuration-backup-marker-8e1f5a';
@@ -422,7 +423,7 @@ class ConfigurationBackupStoreTest extends KernelTestCase
     {
         $store = $this->createStore();
         mkdir($this->backupsDirectory, 0o700);
-        $lockHolderProcess = $this->startDestinationSynchronizationLockHolderProcess();
+        $lockHolderProcess = $this->startDestinationSynchronizationLockHolderProcess($this->backupsDirectory);
         $operationRunCount = 0;
         $countOperationRun = static function () use (&$operationRunCount): void {
             ++$operationRunCount;
@@ -458,28 +459,6 @@ class ConfigurationBackupStoreTest extends KernelTestCase
             $this->clock,
             static fn (): GeolocDataDirectory => $geolocDataDirectory,
         );
-    }
-
-    private function startDestinationSynchronizationLockHolderProcess(): Process
-    {
-        $lockHolderCode = <<<'PHP'
-            require 'vendor/autoload.php';
-            $lockFactory = new Symfony\Component\Lock\LockFactory(new Symfony\Component\Lock\Store\FlockStore($argv[1]));
-            $lock = $lockFactory->createLock($argv[2]);
-            $lock->acquire(true);
-            echo "locked\n";
-            sleep(60);
-            PHP;
-
-        $lockHolderProcess = new Process(
-            ['php', '-r', $lockHolderCode, '--', $this->backupsDirectory, self::DESTINATION_SYNCHRONIZATION_LOCK_NAME],
-            dirname(__DIR__, 2),
-        );
-        $lockHolderProcess->start();
-        $lockHolderProcess->waitUntil(static fn (string $outputType, string $output): bool => str_contains($output, 'locked'));
-        $this->assertTrue($lockHolderProcess->isRunning(), $lockHolderProcess->getErrorOutput());
-
-        return $lockHolderProcess;
     }
 
     private function writeBackup(ConfigurationBackupStore $store, string $plainConfigurationJson, ConfigurationBackupReason $reason, int $mapCount): ConfigurationBackup

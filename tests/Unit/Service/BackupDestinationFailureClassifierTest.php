@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service;
 
 use App\Enum\BackupDestinationFailure;
+use App\Exception\BackupDestinationCheckFailedException;
 use App\Service\BackupDestinationFailureClassifier;
 use AsyncAws\Core\AwsError\AwsError;
 use AsyncAws\Core\Exception\Http\ClientException;
@@ -112,6 +113,14 @@ class BackupDestinationFailureClassifierTest extends TestCase
         ];
         yield 'directory creation refused without a cause' => [
             UnableToCreateDirectory::atLocation('backups'),
+            BackupDestinationFailure::PermissionDenied,
+        ];
+        yield 'configured SFTP directory missing' => [
+            BackupDestinationCheckFailedException::rootDirectoryNotFound(),
+            BackupDestinationFailure::DirectoryNotFound,
+        ];
+        yield 'operations not confirmed by the listing' => [
+            BackupDestinationCheckFailedException::operationsNotConfirmedByListing(),
             BackupDestinationFailure::PermissionDenied,
         ];
         yield 'write failing for an unknown cause' => [

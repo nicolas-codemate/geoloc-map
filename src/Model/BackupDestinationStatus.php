@@ -50,6 +50,14 @@ final readonly class BackupDestinationStatus
         return new self($failedAt, $this->lastSucceededAt, $failedAt, $failure);
     }
 
+    /**
+     * The time budget stopped the attempt before a result: only the attempt date moves, so this destination runs after the others next time.
+     */
+    public function withInterruptedAttempt(DateTimeImmutable $attemptedAt): self
+    {
+        return new self($attemptedAt, $this->lastSucceededAt, $this->lastFailedAt, $this->lastFailure);
+    }
+
     public function formatLastSucceededAt(DateTimeZone $timeZone): string
     {
         $lastSucceededAt = $this->lastSucceededAt ?? throw new LogicException('A backup destination that never received a snapshot has no success date.');

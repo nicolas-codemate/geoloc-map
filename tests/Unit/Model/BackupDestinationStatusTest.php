@@ -55,6 +55,23 @@ class BackupDestinationStatusTest extends TestCase
         $this->assertSame(BackupDestinationFailure::PermissionDenied, $status->lastFailure);
     }
 
+    public function testInterruptedAttemptMovesOnlyTheLastAttempt(): void
+    {
+        $succeededAt = $this->createUtcDate('2026-12-07 02:00:00');
+        $failedAt = $this->createUtcDate('2026-12-07 03:00:00');
+        $interruptedAt = $this->createUtcDate('2026-12-07 04:00:00');
+
+        $status = BackupDestinationStatus::neverAttempted()
+            ->withSuccess($succeededAt)
+            ->withFailure($failedAt, BackupDestinationFailure::Unreachable)
+            ->withInterruptedAttempt($interruptedAt);
+
+        $this->assertSame($interruptedAt, $status->lastAttemptedAt);
+        $this->assertSame($succeededAt, $status->lastSucceededAt);
+        $this->assertSame($failedAt, $status->lastFailedAt);
+        $this->assertSame(BackupDestinationFailure::Unreachable, $status->lastFailure);
+    }
+
     #[DataProvider('inconsistentStatusProvider')]
     public function testInconsistentStatusIsRefused(
         ?DateTimeImmutable $lastAttemptedAt,

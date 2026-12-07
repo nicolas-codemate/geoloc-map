@@ -54,3 +54,7 @@ when@test:
             decorates: http_client
             arguments: ['@.inner']
             public: true
+
+        App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory:
+            decorates: App\Service\BackupDestinationFilesystemAdapterFactoryInterface
+            public: true
