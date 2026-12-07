@@ -249,9 +249,15 @@ The application does not read `DATABASE_URL`. A `DATABASE_URL` line left in an o
 
 At each start, the container entrypoint runs three steps:
 
-1. `app:configuration-source:prepare` checks `GEOLOC_CONFIG_SOURCE`, then checks `GEOLOC_ENCRYPTION_KEY` (see [Encryption key](#encryption-key)), `ADMIN_PASSWORD_HASH` (see [Administration](#administration)) and `GEOLOC_BACKUP_RETENTION_COUNT` (see [Retention](#retention)), and creates the data directory when it is missing. A missing or malformed key stops the container. A malformed `ADMIN_PASSWORD_HASH` stops the container too; an empty one does not. A `GEOLOC_BACKUP_RETENTION_COUNT` that is not a whole number of 2 or more stops the container.
+1. `app:configuration-source:prepare` checks `GEOLOC_CONFIG_SOURCE`, then checks `GEOLOC_ENCRYPTION_KEY` (see [Encryption key](#encryption-key)), `ADMIN_PASSWORD_HASH` (see [Administration](#administration)), `GEOLOC_BACKUP_RETENTION_COUNT` (see [Retention](#retention)) and `GEOLOC_BACKUP_DESTINATIONS` (see [Copies outside the server](#copies-outside-the-server)), and creates the data directory when it is missing. A missing or malformed key stops the container. A malformed `ADMIN_PASSWORD_HASH` stops the container too; an empty one does not. A `GEOLOC_BACKUP_RETENTION_COUNT` that is not a whole number of 2 or more stops the container. A `GEOLOC_BACKUP_DESTINATIONS` entry that cannot be read stops the container, with a message that names the entry by its position and never quotes it:
+
+   ```
+   GEOLOC_BACKUP_DESTINATIONS entry 1: unknown scheme "ftp", accepted: sftp, s3. Expected formats: "sftp://user:password@host:22/path", "sftp://user@host/path?private_key=/absolute/path/to/key", "s3://access-key-id:secret@bucket/prefix?region=eu-west-3", or "s3://access-key-id:secret@bucket/prefix?endpoint=https://s3.example.com" for an S3-compatible storage. See docs/configuration.md, section "Copies outside the server".
+   ```
+
+   This step never connects to a destination: a wrong password, a missing directory or an unreachable host shows after the first send, on the `Sauvegardes` page and in the logs.
 2. The Doctrine migrations create or update the tables of the base. The first start of a version with encryption also encrypts the query parameters already stored in clear.
-3. `app:configuration:import-initial` runs the initial import, which checks `GEOLOC_OBJECTS` with the rules of every import (see [Initial import](#initial-import)), then writes the first snapshot of the configuration (see [Backups](#backups)).
+3. `app:configuration:import-initial` runs the initial import, which checks `GEOLOC_OBJECTS` with the rules of every import (see [Initial import](#initial-import)), then writes the first snapshot of the configuration (see [Backups](#backups)). With `GEOLOC_BACKUP_DESTINATIONS`, a start that writes this snapshot sends it before the website starts: an unreachable destination makes the start about 5 seconds longer, and never stops it.
 
 Every `doctrine:migrations:*` command, at startup or run by hand, turns off the SQLite foreign keys while it runs. A migration that rebuilds a table then cannot delete the time ranges and objects of the maps.
 
@@ -770,6 +776,8 @@ Without `--dry-run`, the command does not ask for a confirmation: it shows the p
 
 In `database` mode, the application keeps encrypted snapshots of the configuration, so that a wrong change, deletion or import can be undone. A snapshot holds every map, its time rules and its objects, in the format of an [export](#export), encrypted with `GEOLOC_ENCRYPTION_KEY`. The `json` mode writes no snapshot: the configuration is `GEOLOC_OBJECTS` itself.
 
+With `GEOLOC_BACKUP_DESTINATIONS`, the application also copies every snapshot to SFTP servers or S3-compatible storages, so that the snapshots survive the loss of the volume or of the server (see [Copies outside the server](#copies-outside-the-server)).
+
 #### When a snapshot is written
 
 A snapshot is written after each successful save, never before it and never after a refused or failed one. Its reason is shown in the `Motif` column of the list and written in the file name:
@@ -794,11 +802,11 @@ When a snapshot fails (full disk, permissions, an object that cannot be decrypte
 #### Where the snapshots are
 
 - In `GEOLOC_DATA_DIR/backups`, so `/app/var/data/backups` in the Docker image, on the volume `geoloc_data`. The directory is readable by its owner only, and so is each file. The snapshots survive the recreation of the container, like the base.
-- Deleting the volume (`docker volume rm`, `docker compose down -v`) deletes the snapshots with the base. They protect against a mistake in the administration, not against the loss of the server: copy them out of the server (see the [Deployment Guide](deployment.md#automatic-snapshots)).
+- Deleting the volume (`docker volume rm`, `docker compose down -v`) deletes the snapshots with the base. They protect against a mistake in the administration, not against the loss of the server: send them out of the server with `GEOLOC_BACKUP_DESTINATIONS` (see [Copies outside the server](#copies-outside-the-server)), or copy them by hand (see the [Deployment Guide](deployment.md#automatic-snapshots)).
 - One file per snapshot, named `<date>-<reason>-<number of maps>maps.json.enc`, with the date in UTC, to the microsecond: `20261207T090000.123456Z-modification-2maps.json.enc`. The name without `.json.enc` is the identifier of the snapshot, used by `app:backup:list` and `app:backup:restore`. A new snapshot is always named after the newest one, so the order of the names is the order of creation, even when the clock of the server goes back.
 - Only the files named exactly this way are listed, downloaded, restored, deleted or counted by the retention. Any other file in the directory is left alone, and a renamed snapshot disappears from the list.
 - A snapshot is written under a temporary name starting with `.tmp-`, then renamed once complete, so a snapshot interrupted halfway never shows in the list. A `.tmp-` file left by an interruption is deleted by the first snapshot written more than one hour later.
-- The directory also holds a lock file, `sf.configuration-backup.….lock`. Every container that mounts the volume uses it, so two snapshots are never written at the same time. Leave it there.
+- The directory also holds a lock file, `sf.configuration-backup.….lock`. Every container that mounts the volume uses it, so two snapshots are never written at the same time. Leave it there. With `GEOLOC_BACKUP_DESTINATIONS`, a second lock file, `sf.backup-destination-sync.….lock`, keeps two sends to the destinations from running at the same time.
 - The web server never serves this directory: Caddy serves `/app/public` only.
 
 #### Retention
@@ -810,6 +818,7 @@ GEOLOC_BACKUP_RETENTION_COUNT=50
 ```
 
 - After each recording, the oldest snapshots beyond this number are deleted, whatever their reason, `Manuel` included. A recording is a save, `Créer une sauvegarde` or a scheduled run that writes a snapshot or finds the configuration identical to the newest snapshot. After a lower value, the extra snapshots are deleted at the next recording, written or not, not at startup.
+- On each destination of `GEOLOC_BACKUP_DESTINATIONS`, the same number applies to the newest snapshots among those of `backups/` and those already on the destination, so a destination keeps its copies after the loss of the volume (see [Remote rotation](#remote-rotation)).
 - The minimum is 2: a restore writes two snapshots, `Avant restauration` then `Restauration`, and with 1 the second would delete the first at once. Each restore uses up to two places of the retention: choose a number that keeps enough versions behind.
 - In `database` mode, a value that is not a whole number of 2 or more stops the container at startup, with this message:
 
@@ -868,6 +877,8 @@ docker compose -f compose.yaml -f compose.prod.yaml logs scheduler
 
 A run missed while the service was stopped is not caught up: the next run is at the next scheduled time.
 
+With `GEOLOC_BACKUP_DESTINATIONS`, each run then sends to every destination the snapshots it lacks, whatever the result of the run, even when it wrote nothing: a destination that missed snapshots, because it was unreachable or because a send stopped on its time budget, gets them at the next daily run (see [Copies outside the server](#copies-outside-the-server)). The lines of this send are in the logs of the `scheduler` service.
+
 The `Sauvegardes` page shows the state of the scheduled backups, read from `GEOLOC_DATA_DIR/scheduled-backup-run.json` (date and result of the last run, date of the next expected run, nothing of the configuration):
 
 - `Exécution planifiée : non configurée.`: no `scheduler` service has started on this volume. A service stopped at startup by a wrong value shows this line too: only its logs say why.
@@ -894,9 +905,11 @@ The page `/admin/backups`, `Sauvegardes` in the menu, lists the snapshots from t
 - `Créer une sauvegarde` writes a `Manuel` snapshot at once, for example before a series of changes.
 - `Télécharger` downloads `geoloc-map-backup-<identifier>.json`: the snapshot decrypted, in the format of an export. It holds the query parameters in clear, like an export: keep it readable by you only and delete it once used (see [Export](#export)). It can be imported on the page `Export et import`, or used as `GEOLOC_OBJECTS`. The download is refused when the snapshot cannot be decrypted (altered file, another key).
 - `Restaurer` opens a confirmation page, then restores the snapshot (see [Restore](#restore)).
-- `Supprimer` opens a confirmation page, then deletes the file. The deletion cannot be undone.
+- `Supprimer` opens a confirmation page, then deletes the file. The deletion cannot be undone. It deletes the local file only: a copy already sent to a destination stays there until newer snapshots replace it (see [Remote rotation](#remote-rotation)).
 
 Each action needs the token of its page: a request without it is refused and changes nothing.
+
+With `GEOLOC_BACKUP_DESTINATIONS`, the section `Destinations externes` shows one block per destination, with the last send and the button `Tester la destination` (see [The destinations on the "Sauvegardes" page](#the-destinations-on-the-sauvegardes-page)).
 
 #### Restore
 
@@ -916,7 +929,7 @@ A restore refused or failed at step 3 keeps the `Avant restauration` snapshot of
 
 #### Restore from a file
 
-The section `Restaurer depuis un fichier` of the page restores a `.json.enc` snapshot copied from the `backups/` directory of this instance or of another one, for example a copy kept outside the server. Choose the file, 1 MB at most, check `Je confirme le remplacement de toute la configuration actuelle.`, then click `Restaurer depuis le fichier`. The restore runs the same steps, with the same `Avant restauration` and `Restauration` snapshots.
+The section `Restaurer depuis un fichier` of the page restores a `.json.enc` snapshot copied from the `backups/` directory of this instance or of another one, for example a copy kept outside the server, or a file downloaded from a destination of `GEOLOC_BACKUP_DESTINATIONS` with your own SFTP client or S3 tool (see [Copies outside the server](#copies-outside-the-server)). The file is the same, byte for byte, as in `backups/`. Choose the file, 1 MB at most, check `Je confirme le remplacement de toute la configuration actuelle.`, then click `Restaurer depuis le fichier`. The restore runs the same steps, with the same `Avant restauration` and `Restauration` snapshots.
 
 - The file must be encrypted with the key of this instance. A file encrypted with another key, altered, or that is not a snapshot of this application is refused, and nothing changes. To use a snapshot of an instance with another key, download it on that instance and import the JSON file instead.
 - The file is decrypted in memory and never stored on the server.
@@ -925,7 +938,7 @@ The section `Restaurer depuis un fichier` of the page restores a `.json.enc` sna
 
 #### Backups from the console
 
-The three commands run in `database` mode only. In `json` mode, they stop with an error.
+The commands of this section run in `database` mode only. In `json` mode, they stop with an error. `app:backup:send-to-destinations`, which sends the snapshots to the destinations, is described in [Send from the console](#send-from-the-console).
 
 `app:backup:list` lists the snapshots from the newest to the oldest, with their identifier, date in UTC, reason (as in the file name), number of maps and size in bytes:
 
@@ -947,6 +960,260 @@ docker compose -f compose.yaml -f compose.prod.yaml exec php bin/console app:bac
 ```
 
 Run `app:encryption:verify` to check that every snapshot can be decrypted with the current key (see [Check the encrypted values](#check-the-encrypted-values)).
+
+#### Copies outside the server
+
+`GEOLOC_BACKUP_DESTINATIONS` copies every snapshot of `backups/` to one or more destinations: SFTP servers, or S3-compatible storages (Amazon S3, or another provider through its endpoint). The files are sent as they are, encrypted with `GEOLOC_ENCRYPTION_KEY`: no query parameter leaves the server in clear. Several destinations can be active at the same time, and each one gets every snapshot.
+
+The variable is read in `database` mode only. Empty, its default, nothing is sent and nothing changes: no connection, no extra file, no section on the `Sauvegardes` page.
+
+##### Format
+
+Each destination is a URL. Separate several destinations with spaces, and write the whole value between single quotes in `.env.prod.local`:
+
+```bash
+GEOLOC_BACKUP_DESTINATIONS='sftp://geoloc:the-password@backup.example.com:22/backups/geoloc-map?host_fingerprint=SHA256:xa9SRlo3HbqwLLtU2iPA2Fu+ibn0hM21gdpvxflxbHM s3://AKIAIOSFODNN7EXAMPLE:the-secret@my-backups/geoloc-map?region=eu-west-3'
+```
+
+The single quotes keep every character as typed: without them, Docker Compose reads a `$` in a password as the start of a variable and removes it, with the characters that follow. Inside the single quotes, the destinations can also be written on several lines. With `docker run`, use the same single quotes: `-e GEOLOC_BACKUP_DESTINATIONS='sftp://…'`. After a change, recreate the containers with `up -d` (see [Scheduled backups](#scheduled-backups)): `docker compose restart` keeps the old value.
+
+SFTP, with a password or with a private key:
+
+```
+sftp://<user>:<password>@<host>[:<port>]/<directory>[?host_fingerprint=…]
+sftp://<user>@<host>[:<port>]/<directory>?private_key=<path of the key in the container>[&passphrase=…][&host_fingerprint=…]
+```
+
+- The port is `22` by default.
+- The directory is the path that the SFTP user sees, inside its chroot when it has one. It must exist: the application does not create it. `/` alone is refused, since the snapshots of the directory are rotated. A final `/` is ignored.
+- A password and `private_key` cannot be given together.
+
+| Parameter | Value |
+|-----------|-------|
+| `private_key` | Absolute path, in the container, of the private key file that replaces the password. See [Password or private key](#password-or-private-key). |
+| `passphrase` | Passphrase of the key, with `private_key` only. |
+| `host_fingerprint` | Fingerprint of the host key of the server, such as `SHA256:xa9SRlo3HbqwLLtU2iPA2Fu+ibn0hM21gdpvxflxbHM`. Recommended: see [Host fingerprint](#host-fingerprint). |
+
+S3, on Amazon S3 or on another provider:
+
+```
+s3://<access key id>:<secret access key>@<bucket>[/<prefix>]?region=<region>
+s3://<access key id>:<secret access key>@<bucket>[/<prefix>]?endpoint=<URL of the provider>[&region=<region>]
+```
+
+- The prefix is the folder of the bucket where the snapshots go, `geoloc-map` in `s3://…@my-backups/geoloc-map`. Its `/` at both ends are ignored. Without a prefix, the snapshots go to the root of the bucket. The prefix does not need to exist.
+- Without `endpoint`, the destination is Amazon S3, at `https://s3.<region>.amazonaws.com`. A region whose address is different, such as the `cn-*` regions, needs `endpoint`.
+- The `AWS_*` variables of the container, such as `AWS_ENDPOINT_URL`, `AWS_PROFILE` or `AWS_ROLE_ARN`, are ignored: only the URL counts.
+
+| Parameter | Value |
+|-----------|-------|
+| `region` | Region of the bucket, such as `eu-west-3`. Required without `endpoint`. With `endpoint`, `us-east-1` by default; give the region of the provider when it asks for one, such as `fr-par` at Scaleway. |
+| `endpoint` | `http` or `https` URL of an S3-compatible storage, with its port if needed, without a user name or password: `https://s3.fr-par.scw.cloud`, `http://minio.example.com:9000`. |
+| `path_style` | `true` or `false`. `true` addresses the bucket as `<endpoint>/<bucket>`, which most S3-compatible storages expect; `false` as `<bucket>.<host>`. `true` by default with `endpoint`, `false` without. |
+
+No other parameter is accepted. A parameter given twice, or with an empty value, is refused too.
+
+##### Special characters
+
+The user name, the password, the access key, the secret and the parameter values are percent-decoded. A character that has a meaning in a URL must be written as its code:
+
+| Character | Write |
+|-----------|-------|
+| `/` | `%2F` |
+| `@` | `%40` |
+| `:` | `%3A` |
+| `#` | `%23` |
+| `?` | `%3F` |
+| `%` | `%25` |
+| space | `%20` |
+| `&` and `=` in a parameter value, such as a passphrase | `%26` and `%3D` |
+
+A `+` stays a `+`: it is not read as a space, so the `+` of an AWS secret or of a fingerprint needs no change. To encode a value, run for example:
+
+```bash
+python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' 'the/password@2026'
+```
+
+##### Checks at startup
+
+At each start in `database` mode, `app:configuration-source:prepare` reads every entry, without connecting to it (see [Startup in `database` mode](#startup-in-database-mode)). It stops the container when an entry does not follow the format above, for example when it is not a URL, has another scheme than `sftp` or `s3`, lacks its user name, password, private key, directory, access key, secret, or the region of Amazon S3, gives `/` as directory, a relative path for `private_key`, a port after the bucket name, an unknown parameter, or when two entries point to the same place (same type, host, port and directory, or same endpoint, bucket and prefix):
+
+```
+GEOLOC_BACKUP_DESTINATIONS entries 1 and 2 point to the same place (sftp://backup.example.com:22/backups/geoloc-map). Remove one of them. See docs/configuration.md, section "Copies outside the server".
+```
+
+The messages name the entry by its position, from 1, and never quote it: they never show a password or a secret. An unknown parameter is not named either, since it can be the end of a passphrase whose `&` was not encoded: the message lists the accepted parameters.
+
+##### Password or private key
+
+A password is the simplest. For a private key:
+
+1. Generate a key for this use only, without passphrase, on the server that runs the application, and add the public key to `~/.ssh/authorized_keys` of the SFTP user on the destination:
+
+   ```bash
+   mkdir -p secrets
+   ssh-keygen -t ed25519 -N '' -C geoloc-map-backups -f secrets/geoloc-sftp-key
+   chmod 600 secrets/geoloc-sftp-key
+   ```
+
+2. Mount the file read-only in the `php` service and, when it runs, in the `scheduler` service: `compose.prod.yaml` holds the commented line `./secrets/geoloc-sftp-key:/run/secrets/geoloc-sftp-key:ro`. The container runs as `root`, so it reads a file that only its owner can read. Never commit the key.
+3. Give its path in the container: `sftp://geoloc@backup.example.com/backups/geoloc-map?private_key=/run/secrets/geoloc-sftp-key`.
+
+The key file is read at each send and at each test, never at startup: a missing or unreadable file never stops the website. The send fails with `private_key_unreadable`, and the `Sauvegardes` page shows `La clé privée ne peut pas être lue : vérifiez le fichier monté et sa phrase de passe.`
+
+Prefer a key without passphrase. The application decrypts a key protected by a passphrase itself, in PHP, at each connection: about 6 seconds of processor with the default settings of `ssh-keygen`, and 17 seconds with a wrong passphrase, measured on a development machine, and longer on a small server. Each send and each test connects to each destination. A passphrase written in `.env.prod.local`, next to a key file readable by its owner only, does not protect the key much more.
+
+##### Host fingerprint
+
+Without `host_fingerprint`, the application accepts any host key: a server that takes the place of the destination, for example after a DNS change, would receive the snapshots and the password. With it, a different key stops the send with `host_fingerprint_mismatch`, and the page shows `L'empreinte de la clé d'hôte ne correspond pas à celle configurée : le serveur a changé de clé, ou ce n'est pas le bon serveur.`
+
+The application checks the `ED25519` key of the server when it has one, otherwise its `ECDSA` key, otherwise its `RSA` key. Give the fingerprint of that key, as printed by `ssh-keygen -lf`, second field:
+
+```bash
+# On the destination server: the most reliable
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+# From another machine: compare the result with the fingerprint published by the provider
+ssh-keyscan -t ed25519 -p 22 backup.example.com 2>/dev/null | ssh-keygen -lf -
+```
+
+```
+256 SHA256:xa9SRlo3HbqwLLtU2iPA2Fu+ibn0hM21gdpvxflxbHM backup.example.com (ED25519)
+```
+
+The `SHA256:` form needs no encoding in the URL. An `MD5:` fingerprint (`MD5:aa:bb:…`) is accepted too. When the server changes its key, update the value.
+
+##### Permissions on the destination
+
+The application writes, lists and deletes files in the directory or the prefix, nothing else. It never reads a file back.
+
+- SFTP: give the application a user of its own, limited to its directory (chroot), with the right to write, list and delete files in it.
+- S3: the key needs `s3:PutObject`, `s3:ListBucket` and `s3:DeleteObject`, and not `s3:GetObject`: a key stolen from the server cannot download the snapshots. For a bucket used by this instance only:
+
+  ```json
+  {
+    "Version": "2012-10-17",
+    "Statement": [
+      { "Effect": "Allow", "Action": "s3:ListBucket", "Resource": "arn:aws:s3:::my-backups" },
+      { "Effect": "Allow", "Action": ["s3:PutObject", "s3:DeleteObject"], "Resource": "arn:aws:s3:::my-backups/geoloc-map/*" }
+    ]
+  }
+  ```
+
+  Each upload sends the ACL `bucket-owner-full-control`, the only value that a bucket with ACLs disabled, the default of Amazon S3, accepts. If the uploads are refused with `aws code AccessDenied` in the logs while the listing works, also allow `s3:PutObjectAcl`.
+
+The key can delete the snapshots of its prefix, since the rotation needs it. To keep the copies even if the server is taken over, enable the versioning of the bucket, with a lifecycle rule that deletes the old versions after some time.
+
+Give each instance its own directory or prefix: two instances that share one count the snapshots of the other one in their rotation, and delete them.
+
+##### When the snapshots are sent
+
+A send runs:
+
+- After each save in the administration, a confirmed import, `Créer une sauvegarde` and each restore, once the response is sent: the page never waits for the destinations. Measured with an unreachable destination, a save answered in 0.01 to 0.12 second, and the error was logged about 5 seconds later.
+- After each console command that writes a snapshot: `app:configuration:import`, `app:backup:create`, `app:backup:restore`, and the initial import at startup.
+- At each run of the `scheduler` service, whatever its result (see [Scheduled backups](#scheduled-backups)).
+- With `app:backup:send-to-destinations` (see [Send from the console](#send-from-the-console)).
+
+A save, `Créer une sauvegarde` or a command starts a send only when it writes a snapshot or finds the configuration identical to the newest one: a refused or failed save sends nothing.
+
+Each send compares the names and sizes of the snapshots of `backups/` with those listed on the destination. It sends the snapshots that the destination lacks, or holds with another size, newest first; then it deletes the snapshots outside the [rotation](#remote-rotation); then it lists the destination again, and fails with `permission_denied` when a sent file is missing or has another size, or a deleted file is still there. Some SFTP servers refuse a delete without the SFTP client noticing it: this second listing does. Nothing records what was sent: a snapshot missed while a destination was unreachable is sent by the next send.
+
+The send after a save or a command has a budget of 10 seconds: no operation (listing, sending or deleting a file) starts after 10 seconds. One operation lasts 8 seconds at most, and a connection gives up after 5 seconds. When the budget is spent, the destination stops, a warning is logged, its `Dernier envoi réussi` and `Dernière erreur` lines do not change, and the next send continues. The destinations run in order of their last attempt, the least recent first, so a slow destination cannot keep the others from getting the snapshots run after run. The scheduled run and `app:backup:send-to-destinations` have no budget: they send everything.
+
+One send runs at a time, through the lock file `sf.backup-destination-sync.….lock` of `backups/`. A save made during a send does not start another one: the running send makes a new pass for the new snapshot, up to three passes. The scheduled run and `app:backup:send-to-destinations` wait for the running send to end. A snapshot written just as a send ends waits for the next save, scheduled run or command.
+
+##### Remote rotation
+
+On each destination, the application keeps the newest `GEOLOC_BACKUP_RETENTION_COUNT` snapshots among those of `backups/` and those already on the destination. It sends the snapshots of this set that the destination lacks, and deletes from the destination the snapshots outside this set. It never deletes a snapshot because it is missing from `backups/`.
+
+- Most of the time, a destination holds the same snapshots as `backups/`.
+- After the loss of the volume, the new start writes one `Initial` snapshot. The older copies on the destination stay: each new snapshot replaces the oldest one only. Download one of them and restore it (see [Restore from a file](#restore-from-a-file)).
+- A snapshot deleted with `Supprimer` stays on the destination until newer snapshots push it out. It is not sent again either.
+- After a lower `GEOLOC_BACKUP_RETENTION_COUNT`, the next send deletes the extra snapshots of the destination.
+- Only the files named like a snapshot, directly in the directory or under the prefix, are counted, sent or deleted. Any other file, and any sub-directory, is left alone, the test file of `Tester la destination` included.
+
+##### The destinations on the "Sauvegardes" page
+
+The section `Destinations externes` shows one block per destination, in the order of `GEOLOC_BACKUP_DESTINATIONS`, with its type, host and path, and never a user name, password, key or secret:
+
+```
+SFTP – backup.example.com:22 – /backups/geoloc-map
+Dernier envoi réussi : 07/12/2026 03:00:00
+Dernière erreur : aucune
+
+Stockage S3 – s3.eu-west-3.amazonaws.com – /my-backups/geoloc-map
+Dernier envoi réussi : jamais
+Dernière erreur : 07/12/2026 03:00:05. Le bucket est introuvable : vérifiez son nom, la région et le point d'accès.
+```
+
+- `Dernier envoi réussi` is the date of the last send that left the destination with every snapshot of the rotation, `jamais` before the first one.
+- `Dernière erreur` is the date and cause of the last failed send, `aucune` when no send failed. It is highlighted while no send has succeeded since.
+- The dates are in the time zone of the application. They are stored in `GEOLOC_DATA_DIR/backup-destination-status.json`, with the cause and nothing else, under the type, host, port and path of the destination: after a change of host or path, the destination starts again at `jamais`.
+
+`Tester la destination` writes a test file named `.geoloc-map-destination-test-<32 hexadecimal characters>` in the directory or prefix, checks that the listing shows it with its size, deletes it, and checks that the listing no longer shows it. These are the operations of a send. The result reads `Test de la destination SFTP – backup.example.com:22 – /backups/geoloc-map.`, followed by `La destination répond : un fichier témoin a été écrit, listé puis supprimé.` or by the cause (see [Causes of failure](#causes-of-failure)).
+
+- A test does not change the `Dernier envoi réussi` and `Dernière erreur` lines, and sends no snapshot.
+- When the destination refuses the delete, the test file stays there: delete it by hand. It never counts as a snapshot.
+- A test is limited to 5 per minute for the administrator account. The sixth answers `Trop de tests en une minute. Réessayez dans N secondes.` and does not connect.
+- An expired form answers `Le test a été refusé : le formulaire a expiré. Recommencez.`
+
+##### Causes of failure
+
+The cause is shown on the page, in French, and written in the logs and in the output of `app:backup:send-to-destinations` as the value of the first column:
+
+| Value | Message on the page | What to check |
+|-------|---------------------|---------------|
+| `unreachable` | `La destination est injoignable (hôte introuvable, connexion refusée ou délai dépassé). Vérifiez l'hôte, le port et qu'ils sont accessibles depuis le conteneur.` | Host name, port, firewall of the destination, outgoing traffic of the server. |
+| `authentication_refused` | `L'authentification a été refusée : vérifiez l'identifiant et le mot de passe, la clé privée ou la clé d'accès S3.` | User name and password, public key in `authorized_keys`, access key and secret (`InvalidAccessKeyId`, `SignatureDoesNotMatch`), region given to an S3-compatible storage. |
+| `private_key_unreadable` | `La clé privée ne peut pas être lue : vérifiez le fichier monté et sa phrase de passe.` | The file mounted at the path of `private_key`, its format, its passphrase. |
+| `host_fingerprint_mismatch` | `L'empreinte de la clé d'hôte ne correspond pas à celle configurée : le serveur a changé de clé, ou ce n'est pas le bon serveur.` | `host_fingerprint`, and whether the server changed its key (see [Host fingerprint](#host-fingerprint)). |
+| `directory_not_found` | `Le répertoire configuré est introuvable sur la destination : créez-le ou corrigez le chemin.` | The SFTP directory, as the user sees it inside its chroot. |
+| `permission_denied` | `Droits insuffisants ou espace plein : l'écriture, la liste ou la suppression d'un fichier a été refusée dans le répertoire ou le préfixe configuré.` | Rights of the SFTP user on the directory, free space, S3 policy (`aws code AccessDenied`). |
+| `bucket_not_found` | `Le bucket est introuvable : vérifiez son nom, la région et le point d'accès.` | Bucket name, `region`, `endpoint`. |
+| `unexpected` | `L'envoi a échoué pour une cause non reconnue : l'erreur est journalisée.` | The log line, which names the error classes and the AWS error code. |
+
+##### Logs
+
+Each send writes JSON lines in the channel `backup_destination`, on the error output of the container that runs it: the `php` service after a save in the administration (`docker compose logs php`), the `scheduler` service after a scheduled run, or the terminal of a console command. The lines name the destination by its type, host, port and path:
+
+```
+Backup destination "sftp://backup.example.com:22/backups/geoloc-map": 1 snapshots sent, 1 deleted by remote rotation
+Backup destination "sftp://backup.example.com:22/backups/geoloc-map" failed: unreachable (League\Flysystem\UnableToCheckDirectoryExistence < League\Flysystem\PhpseclibV3\UnableToConnectToSftpHost < phpseclib3\Exception\UnableToConnectException)
+Backup destination "s3://s3.eu-west-3.amazonaws.com/my-backups/geoloc-map" failed: bucket_not_found (League\Flysystem\UnableToListContents < League\Flysystem\UnableToListContents < AsyncAws\S3\Exception\NoSuchBucketException; aws code NoSuchBucket)
+Backup destination "sftp://backup.example.com:22/backups/geoloc-map": time budget of 10 s spent, the next run continues
+Backup destinations: a synchronization is already running
+Backup destination "sftp://backup.example.com:22/backups/geoloc-map" test: success
+```
+
+- A success is logged at level `INFO`, a failure at level `ERROR`, a spent budget at level `WARNING`. A test is logged at level `INFO`, with its result or its cause.
+- `Backup destinations: the synchronization failed (…)` and `Backup destination "…": the send result could not be saved (…)` report a failure on the server itself, such as a `backups/` directory or a data directory that cannot be written.
+- The lines never hold a user name, password, passphrase, access key, secret, URL of a request or message of the SFTP or S3 library: only the classes of the errors and the AWS error code, which identify the cause.
+
+##### Send from the console
+
+`app:backup:send-to-destinations` runs a send at once, without time budget, after waiting for a running one. It suits a manual check, or a cron job on the host when the `scheduler` service is not used:
+
+```bash
+docker compose -f compose.yaml -f compose.prod.yaml exec php bin/console app:backup:send-to-destinations
+```
+
+```
+ sftp://backup.example.com:22/backups/geoloc-map: 2 sent, 0 deleted
+ s3://s3.eu-west-3.amazonaws.com/my-backups/geoloc-map: failed (bucket_not_found)
+
+ [ERROR] 1 destination(s) did not receive every backup: the errors are logged.
+```
+
+- Exit code 0: every destination holds the snapshots of its rotation (`Every destination holds the backups.`), or `GEOLOC_BACKUP_DESTINATIONS` is empty (`GEOLOC_BACKUP_DESTINATIONS is empty: there is no destination to send the backups to.`).
+- Exit code 1: a destination failed, an entry of `GEOLOC_BACKUP_DESTINATIONS` cannot be read (the message of [Checks at startup](#checks-at-startup)), the send could not run at all (`The backups were not sent: the error is logged.`), or the mode is `json`.
+
+For example every hour, from the crontab of the host:
+
+```bash
+0 * * * * cd /opt/geoloc-map && docker compose -f compose.yaml -f compose.prod.yaml exec -T php bin/console app:backup:send-to-destinations >> /var/log/geoloc-map-backup-send.log 2>&1
+```
+
+The log lines of a console command go to its own error output, not to `docker compose logs php`: the line above keeps both in the same file. The exit code 1 lets a monitoring tool that watches the cron jobs report a failed destination. The entrypoint never runs this command.
 
 ### Behind a reverse proxy
 
@@ -1199,6 +1466,7 @@ The `geoloc.json` file may contain sensitive information (API keys, tokens):
 5. **Secrets in `query_params`, never in `url`** - In `database` mode, the base stores `query_params` encrypted and `url` in clear. Keep `GEOLOC_ENCRYPTION_KEY` apart from the copies of the base (see [Encryption key](#encryption-key))
 6. **Exports hold the secrets in clear** - A file exported from the administration or with `app:configuration:export` holds every `query_params` value in clear, like `geoloc.json`. Apply the same rules: `chmod 600`, never committed, deleted once used (see [Export and import](#export-and-import)). So does a snapshot downloaded from the `Sauvegardes` page
 7. **Keep the snapshots apart from the key** - The `.json.enc` files of `backups/` are encrypted with `GEOLOC_ENCRYPTION_KEY`: keep their copies apart from the key, like the copies of the base (see [Backups](#backups))
+8. **Credentials of the backup destinations** - `GEOLOC_BACKUP_DESTINATIONS` holds passwords and S3 secrets: keep it in `.env.prod.local`, readable by you only (`chmod 600`), and the SFTP private key file likewise. The application never shows them and never logs them: the `Sauvegardes` page, the messages and the logs show the type, host and path only. The destinations receive the encrypted snapshots only. Never store `GEOLOC_ENCRYPTION_KEY`, nor `.env.prod.local`, which holds it, on a destination: whoever reads that destination could decrypt the snapshots. Give each destination an account limited to its directory or prefix (see [Permissions on the destination](#permissions-on-the-destination)). Like any environment variable, their values show in the Symfony profiler (development only) and in the output of `bin/console debug:container --env-vars`, to anyone with a shell in the container
 
 ### Backup Configuration
 
@@ -1212,7 +1480,7 @@ cp geoloc.json geoloc.json.backup
 cp geoloc.json "geoloc.json.backup.$(date +%Y%m%d_%H%M%S)"
 ```
 
-In `database` mode, the maps changed in the administration are not in `geoloc.json`. The application keeps encrypted snapshots of the configuration after each change, in the volume of the base (see [Backups](#backups)): copy them out of the server, since they are lost with the volume. An export gives a readable copy of the whole configuration, which can be imported again (see [Export and import](#export-and-import)). It holds the secrets in clear: keep it readable by you only, in a place as safe as the key:
+In `database` mode, the maps changed in the administration are not in `geoloc.json`. The application keeps encrypted snapshots of the configuration after each change, in the volume of the base (see [Backups](#backups)): send them out of the server with `GEOLOC_BACKUP_DESTINATIONS` (see [Copies outside the server](#copies-outside-the-server)), or copy them, since they are lost with the volume. An export gives a readable copy of the whole configuration, which can be imported again (see [Export and import](#export-and-import)). It holds the secrets in clear: keep it readable by you only, in a place as safe as the key:
 
 ```bash
 (umask 077 && docker compose -f compose.yaml -f compose.prod.yaml exec -T php bin/console app:configuration:export > "geoloc-export-$(date +%Y%m%d_%H%M%S).json")

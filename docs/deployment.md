@@ -108,6 +108,8 @@ GEOLOC_OBJECTS=/app/geoloc.json
 # GEOLOC_BACKUP_RETENTION_COUNT=30
 # Optional with the scheduler service: when the daily configuration snapshot is written (cron expression, Europe/Paris time)
 # GEOLOC_BACKUP_SCHEDULE="0 3 * * *"
+# Optional with GEOLOC_CONFIG_SOURCE=database: SFTP or S3-compatible destinations that receive a copy of each snapshot, separated by spaces, between single quotes
+# GEOLOC_BACKUP_DESTINATIONS='sftp://geoloc:the-password@backup.example.com/backups/geoloc-map?host_fingerprint=SHA256:the-fingerprint'
 # Only behind a reverse proxy: IP address of the proxy, or PRIVATE_SUBNETS
 # TRUSTED_PROXIES=
 ```
@@ -362,7 +364,17 @@ docker compose -f compose.yaml -f compose.prod.yaml up -d
 
 The `Sauvegardes` page shows the date and the result of the last scheduled run. See [Scheduled backups](configuration.md#scheduled-backups) for `GEOLOC_BACKUP_SCHEDULE`, the logs and how to disable it.
 
-The snapshots are on the same volume as the base. They undo a wrong change, deletion or import, but they are lost with the volume or the server: `docker compose ... down -v`, `docker volume rm`, a failed disk. Until the application can send them out of the server ([#32](https://github.com/nicolas-codemate/geoloc-map/issues/32), [#33](https://github.com/nicolas-codemate/geoloc-map/issues/33)), copy the directory to another place:
+The snapshots are on the same volume as the base. They undo a wrong change, deletion or import, but they are lost with the volume or the server: `docker compose ... down -v`, `docker volume rm`, a failed disk.
+
+To keep a copy outside the server, set `GEOLOC_BACKUP_DESTINATIONS` in `.env.prod.local`, between single quotes: one or more SFTP servers or S3-compatible storages, separated by spaces. The application then sends each snapshot to each destination after the response, and deletes there the snapshots beyond the retention. With a private key, uncomment the line that mounts it in `compose.prod.yaml`, in the `php` service and, when it runs, in the `scheduler` service. Then recreate the containers, and click `Tester la destination` on the `Sauvegardes` page:
+
+```bash
+docker compose -f compose.yaml -f compose.prod.yaml up -d
+```
+
+A destination that misses snapshots gets them at the next save, at the next scheduled run, or with `app:backup:send-to-destinations`, which a cron job on the host can run when the `scheduler` service is not used. See [Copies outside the server](configuration.md#copies-outside-the-server) for the URL format, the fingerprint of an SFTP server, the S3 permissions and the causes of failure.
+
+Without destination, copy the directory to another place by hand:
 
 ```bash
 docker compose -f compose.yaml -f compose.prod.yaml cp \
@@ -371,7 +383,7 @@ docker compose -f compose.yaml -f compose.prod.yaml cp \
 
 The copy holds the snapshots encrypted with `GEOLOC_ENCRYPTION_KEY`: store it apart from the configuration archive, which holds the key. It may also hold a lock file and `.tmp-` files, which you can ignore.
 
-To restore a snapshot on another instance, for example after the loss of the server, the instance needs the same `GEOLOC_ENCRYPTION_KEY`. Upload the `.json.enc` file in the section `Restaurer depuis un fichier` of the `Sauvegardes` page, or copy it into the `backups/` directory of the instance without changing its name and run `app:backup:restore`:
+To restore a snapshot on another instance, for example after the loss of the server, the instance needs the same `GEOLOC_ENCRYPTION_KEY`. Download the `.json.enc` file from a destination with your own SFTP client or S3 tool, or take it from a copy, then upload it in the section `Restaurer depuis un fichier` of the `Sauvegardes` page, or copy it into the `backups/` directory of the instance without changing its name and run `app:backup:restore`:
 
 ```bash
 docker compose -f compose.yaml -f compose.prod.yaml cp \
@@ -529,7 +541,7 @@ sudo systemctl stop apache2  # or nginx, etc.
 
 3. **Regular backups:**
    - Schedule daily configuration backups
-   - With `GEOLOC_CONFIG_SOURCE=database`: enable the `scheduler` service for a daily snapshot (see [Automatic snapshots](#automatic-snapshots))
+   - With `GEOLOC_CONFIG_SOURCE=database`: enable the `scheduler` service for a daily snapshot, and set `GEOLOC_BACKUP_DESTINATIONS` to keep a copy of the snapshots outside the server (see [Automatic snapshots](#automatic-snapshots))
    - Weekly certificate backups
    - Test restore procedures
 
@@ -547,6 +559,7 @@ sudo systemctl stop apache2  # or nginx, etc.
 - [ ] With `GEOLOC_CONFIG_SOURCE=database`: the import line in the logs says `Initial import done`, and a backup of the SQLite base is planned, stored apart from the key
 - [ ] With `GEOLOC_CONFIG_SOURCE=database`: `app:encryption:verify` says `Every value is readable`
 - [ ] With `GEOLOC_CONFIG_SOURCE=database`: `app:backup:list` shows at least one snapshot, the same identifiers after `docker compose -f compose.yaml -f compose.prod.yaml up -d --force-recreate`, and a copy of `backups/` outside the server is planned
+- [ ] With `GEOLOC_BACKUP_DESTINATIONS`: `Tester la destination` succeeds for each destination on the `Sauvegardes` page, SFTP destinations have a `host_fingerprint`, and after a save each destination shows a `Dernier envoi réussi` date
 - [ ] With the `scheduler` service: `docker compose -f compose.yaml -f compose.prod.yaml logs scheduler` shows the `Scheduled backups` line, and the `Sauvegardes` page shows `Exécution planifiée : configurée` (then the last run after the first scheduled time)
 - [ ] With the administration: `ADMIN_PASSWORD_HASH` set between single quotes, `/admin/login` accepts the password, and `TRUSTED_PROXIES` set when a reverse proxy is in front of the container
 - [ ] Sensitive files have restricted permissions (600)
