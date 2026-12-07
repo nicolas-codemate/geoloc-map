@@ -868,10 +868,10 @@ class PivotMapConfigurationValidatorTest extends TestCase
             ['cartes[my_car].time_ranges[0] : Le créneau de 22:00 à 06:00 passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de 22:00 à 23:59 et de 00:00 à 06:00. La règle est appliquée comme une règle « closed ».'],
         ];
 
-        yield 'a legacy slot of one minute drops the rule' => [
+        yield 'a legacy slot of one minute is a closed rule' => [
             self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'startTime' => '10:00', 'endTime' => '10:00']]]),
-            ['time_ranges' => []],
-            ['cartes[my_car].time_ranges[0] : Le créneau de 10:00 à 10:00 doit finir après son début. La règle est ignorée.'],
+            ['time_ranges' => [['days' => ['Monday'], 'startTime' => 'closed']]],
+            ['cartes[my_car].time_ranges[0] : Le créneau de 10:00 à 10:00 doit finir après son début. Une règle qui n\'ouvre qu\'une minute est appliquée comme une règle « closed ».'],
         ];
 
         yield 'an object that breaks a rule is dropped, one warning per error' => [

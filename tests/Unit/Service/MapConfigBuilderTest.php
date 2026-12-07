@@ -482,6 +482,19 @@ class MapConfigBuilderTest extends TestCase
         $this->assertCount(1, $logger->cleanLogs());
     }
 
+    public function testLegacySlotOfOneMinuteIsAClosedRuleWithOneWarning(): void
+    {
+        $logger = new BufferingLogger();
+
+        $timeRanges = $this->buildBuilderLoggingTo($logger)->buildTimeRanges([['days' => ['Monday'], 'startTime' => '12:00', 'endTime' => '12:00']], 'test_map');
+
+        $this->assertSame([], $timeRanges[0]->getStateChangeTimesOfDay());
+        $this->assertFalse($timeRanges[0]->isOpen(new DatePoint('2025-06-16 15:00')));
+        $logs = array_values($logger->cleanLogs());
+        $this->assertCount(1, $logs);
+        $this->assertStringContainsString('comme une règle « closed »', $logs[0][1]);
+    }
+
     public function testDroppedRuleLeavesAHoleInTheIndexesOfTheTimeRanges(): void
     {
         $timeRanges = $this->buildBuilderLoggingTo(new NullLogger())->buildTimeRanges([

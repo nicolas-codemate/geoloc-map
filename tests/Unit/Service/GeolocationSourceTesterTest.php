@@ -389,6 +389,33 @@ class GeolocationSourceTesterTest extends TestCase
         );
     }
 
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function infiniteValueAndSecretWrittenInItProvider(): iterable
+    {
+        yield 'INF holding the secret I' => ['1e999', 'I', 'INF'];
+        yield 'INF holding the secret NF' => ['1e999', 'NF', 'INF'];
+        yield '-INF holding the secret -' => ['-1e999', '-', '-INF'];
+    }
+
+    #[DataProvider('infiniteValueAndSecretWrittenInItProvider')]
+    public function testInfiniteValueIsNeverMaskedSinceTheSourceDidNotWriteIt(
+        string $infiniteLongitudeInTheResponse,
+        string $secretValue,
+        string $expectedDisplayedValue,
+    ): void {
+        $result = $this->testSourceAnswering(
+            new MockResponse('{"latitude": 48.8, "longitude": ' . $infiniteLongitudeInTheResponse . '}'),
+            queryParameters: ['apikey' => $secretValue],
+        );
+
+        $this->assertSame(
+            'Coordonnée hors plage : la longitude reçue vaut ' . $expectedDisplayedValue . '. Une latitude va de -90 à 90, une longitude de -180 à 180.',
+            $result->describeInFrench(),
+        );
+    }
+
     public function testLongReceivedValueIsTruncated(): void
     {
         $longValue = str_repeat('x', 300);

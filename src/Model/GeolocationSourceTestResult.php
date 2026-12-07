@@ -201,7 +201,7 @@ final readonly class GeolocationSourceTestResult
     {
         return match ($failure) {
             GeolocationSourceTestFailure::NonNumericValue,
-            GeolocationSourceTestFailure::CoordinateOutOfRange => self::maskSecretValuesThenTruncate(self::encodeReceivedValue($receivedValue), DisplayedValueFormatter::MAXIMUM_DISPLAYED_VALUE_LENGTH, $secretValuesToMask),
+            GeolocationSourceTestFailure::CoordinateOutOfRange => self::encodeReceivedValue($receivedValue, $secretValuesToMask),
             GeolocationSourceTestFailure::Unreachable,
             GeolocationSourceTestFailure::TlsCertificate,
             GeolocationSourceTestFailure::HttpStatus,
@@ -212,13 +212,21 @@ final readonly class GeolocationSourceTestResult
         };
     }
 
-    private static function encodeReceivedValue(mixed $receivedValue): string
+    /**
+     * @param list<string> $secretValuesToMask
+     */
+    private static function encodeReceivedValue(mixed $receivedValue, array $secretValuesToMask): string
     {
+        // INF and -INF are written by the application from the decoded number, so they cannot hold a secret echoed by the source.
         if (is_float($receivedValue) && !is_finite($receivedValue)) {
             return (string) $receivedValue;
         }
 
-        return DisplayedValueFormatter::encodeAsJsonText($receivedValue);
+        return self::maskSecretValuesThenTruncate(
+            DisplayedValueFormatter::encodeAsJsonText($receivedValue),
+            DisplayedValueFormatter::MAXIMUM_DISPLAYED_VALUE_LENGTH,
+            $secretValuesToMask,
+        );
     }
 
     /**

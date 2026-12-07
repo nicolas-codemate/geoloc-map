@@ -91,6 +91,8 @@ final readonly class PivotMapConfigurationValidator
 
     private const string TIME_RANGE_APPLIED_AS_CLOSED_MESSAGE = 'La règle est appliquée comme une règle « closed ».';
 
+    private const string ONE_MINUTE_TIME_RANGE_APPLIED_AS_CLOSED_MESSAGE = "Une règle qui n'ouvre qu'une minute est appliquée comme une règle « closed ».";
+
     private const string TIME_SLOT_APPLIED_MESSAGE = 'Le créneau appliqué est de %s à %s.';
 
     private const string OBJECT_IGNORED_MESSAGE = "L'objet est ignoré.";
@@ -474,7 +476,7 @@ final readonly class PivotMapConfigurationValidator
      * @param list<string>         $violationMessages
      * @param list<string>         $warnings
      *
-     * @return array<string, mixed>|null null when the rule is dropped
+     * @return array<string, mixed>
      */
     private function replaceBoundsThatBreakTheTimeSlotRule(
         array $normalizedTimeRange,
@@ -483,21 +485,17 @@ final readonly class PivotMapConfigurationValidator
         array $violationMessages,
         string $timeRangePath,
         array &$warnings,
-    ): ?array {
+    ): array {
         $explanation = implode(' ', $violationMessages);
         $openMinutes = self::listMinutesOpenedByLegacyBounds($startTime, $endTime);
 
-        if ([] === $openMinutes) {
-            $warnings[] = self::formatMessage($timeRangePath, $explanation . ' ' . self::TIME_RANGE_APPLIED_AS_CLOSED_MESSAGE);
+        // A slot must end after it starts, so a single open minute cannot be kept: closing the day is closer to it than opening it.
+        if (count($openMinutes) <= 1) {
+            $closedRuleMessage = [] === $openMinutes ? self::TIME_RANGE_APPLIED_AS_CLOSED_MESSAGE : self::ONE_MINUTE_TIME_RANGE_APPLIED_AS_CLOSED_MESSAGE;
+            $warnings[] = self::formatMessage($timeRangePath, $explanation . ' ' . $closedRuleMessage);
             unset($normalizedTimeRange['endTime']);
 
             return [...$normalizedTimeRange, 'startTime' => TimeRange::CLOSED_KEYWORD];
-        }
-
-        if (1 === count($openMinutes)) {
-            $warnings[] = self::formatMessage($timeRangePath, $explanation . ' ' . self::TIME_RANGE_IGNORED_MESSAGE);
-
-            return null;
         }
 
         $firstOpenMinute = $openMinutes[0];
