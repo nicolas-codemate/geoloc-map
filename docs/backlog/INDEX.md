@@ -6,10 +6,8 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 
 | Entry | Category | Origin |
 |---|---|---|
-| [Alléger le replacement des popups à chaque rafraîchissement](alleger-le-replacement-des-popups-a-chaque-rafraichissement.md) | technical_debt | #11 |
 | [Calculer les changements d'état d'un créneau depuis ses bornes](calculer-les-changements-d-etat-d-un-creneau-depuis-ses-born.md) | technical_debt | #59 |
 | [Faire du mode tolérant une réaction du parcours strict plutôt qu'un second parcours](faire-du-mode-tolerant-une-reaction-du-parcours-strict-pluto.md) | technical_debt | #59 |
-| [Lire les dimensions de l'icône du marker au lieu de constantes figées](lire-les-dimensions-de-l-icone-du-marker-au-lieu-de-constant.md) | technical_debt | #11 |
 | [Lire une seule fois par worker chaque carte du mode json et ses avertissements](lire-une-seule-fois-par-worker-chaque-carte-du-mode-json-et.md) | technical_debt | #59 |
 | [Purger tous les pools de cache prunables plutôt qu'une liste écrite en dur](purger-tous-les-pools-de-cache-prunables-plutot-qu-une-liste.md) | technical_debt | #61 |
 | [Reconnaître le geste de l'utilisateur plutôt que deviner nos propres déplacements](reconnaitre-le-geste-de-l-utilisateur-plutot-que-deviner-nos.md) | technical_debt | #11 |
