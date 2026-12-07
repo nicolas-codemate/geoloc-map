@@ -132,32 +132,7 @@ docker run -d \
   nicolascodemate/geoloc-map:latest
 ```
 
-**With the configuration stored in a SQLite base:**
-```bash
-docker run -d \
-  --name geoloc-map \
-  -p 80:80 \
-  -p 443:443 \
-  -v caddy_data:/data \
-  -v caddy_config:/config \
-  -v geoloc_data:/app/var/data \
-  -v $(pwd)/geoloc.json:/app/geoloc.json:ro \
-  -e SERVER_NAME="your-domain.example.com" \
-  -e APP_SECRET="$(openssl rand -hex 32)" \
-  -e GEOLOC_CONFIG_SOURCE=database \
-  -e GEOLOC_ENCRYPTION_KEY="your-generated-key" \
-  -e ADMIN_PASSWORD_HASH='$2y$13$the-rest-of-the-printed-hash' \
-  -e GEOLOC_OBJECTS="/app/geoloc.json" \
-  nicolascodemate/geoloc-map:latest
-```
-
-The base stores the query parameters of the objects encrypted with `GEOLOC_ENCRYPTION_KEY`. Generate the key once, keep a copy outside the server, and change it only as described in [Change the encryption key](docs/administration.md#change-the-encryption-key):
-
-```bash
-docker run --rm --entrypoint php nicolascodemate/geoloc-map:latest bin/console app:encryption-key:generate
-```
-
-`ADMIN_PASSWORD_HASH` enables the administration under `/admin`. Generate it with `docker run --rm -it --entrypoint php nicolascodemate/geoloc-map:latest bin/console security:hash-password`, and keep the single quotes around it (see [Enable the administration](docs/administration.md#enable-the-administration)). To move a deployment that already runs in `json` mode, follow [Migrate a json deployment](docs/administration.md#migrate-a-json-deployment).
+**With the configuration stored in a SQLite base:** the `docker run` command, and the generation of the encryption key and of the password hash, are in [With docker run](docs/administration.md#with-docker-run). To move a deployment that already runs in `json` mode, follow [Migrate a json deployment](docs/administration.md#migrate-a-json-deployment).
 
 At the first start, the maps of `GEOLOC_OBJECTS` are imported into the base. At the next starts, the base already holds maps, so `GEOLOC_OBJECTS` is ignored. To load another file afterwards, or to get the configuration back as a `GEOLOC_OBJECTS` file, use the export and the import of the administration or of the console (see [Export and import](docs/administration.md#export-and-import)). Keep the `-v geoloc_data:/app/var/data` volume: without it, the base and the snapshots of the configuration are stored in the anonymous volume of `/app/var`, they are lost when the container is replaced, and the import runs again from `GEOLOC_OBJECTS`. Deleting the volume deletes the snapshots too. See [Configuration source](docs/administration.md#configuration-source).
 
@@ -169,18 +144,7 @@ At the first start, the maps of `GEOLOC_OBJECTS` are imported into the base. At 
 **Optional:**
 - `CADDY_SERVER_EXTRA_DIRECTIVES`: For custom SSL certificates, and to [restrict `/admin` to an internal network](docs/administration.md#restrict-admin-to-an-internal-network)
 
-**Variables of the `database` mode**, described in the [table of the Administration Guide](docs/administration.md#environment-variables):
-- `GEOLOC_CONFIG_SOURCE`
-- `GEOLOC_DATA_DIR`
-- `GEOLOC_ENCRYPTION_KEY`
-- `ADMIN_PASSWORD_HASH`
-- `TRUSTED_PROXIES`
-- `GEOLOC_BACKUP_RETENTION_COUNT`
-- `GEOLOC_BACKUP_SCHEDULE`
-- `GEOLOC_BACKUP_DESTINATIONS`
-- `GEOLOC_BACKUP_EMAIL_RECIPIENTS`
-- `GEOLOC_BACKUP_EMAIL_SENDER`
-- `MAILER_DSN`
+The variables of the administration, the backups and the reverse proxy (`TRUSTED_PROXIES`) are described in the [Environment variables](docs/administration.md#environment-variables) table of the Administration Guide.
 
 **Configuration Examples:**
 - `geoloc.example.json`: Template file with examples

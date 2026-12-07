@@ -160,7 +160,7 @@ See [Configuration Guide](configuration.md) for detailed examples.
 
 ### Step 5: Deploy
 
-Choose the image first. As shipped, `compose.prod.yaml` builds the image from source, and `pull` fails. To run the DockerHub image, uncomment its `image:` line and remove the `build:` block, with a version tag rather than `latest` (see [Image version](administration.md#image-version)).
+Choose the image first: as shipped, `compose.prod.yaml` builds the image from source and `pull` fails (see [Image version](administration.md#image-version) to run a DockerHub version instead).
 
 ```bash
 # Pull the production image
@@ -187,7 +187,7 @@ curl https://your-domain.example.com/fleet
 
 ## Updating to Latest Version
 
-When a new version is pushed to DockerHub, pull it and recreate the container. Pin a version tag in `compose.prod.yaml` (`nicolascodemate/geoloc-map:<version>`) instead of `latest`: an update then happens when you change the tag, not when the image moves. See [Image version](administration.md#image-version). With a pinned tag, change it in the file (and in the `scheduler` service when it runs), then run the commands below.
+Change the version tag in `compose.prod.yaml` (see [Image version](administration.md#image-version)), then pull the image and recreate the container with the commands below.
 
 ### Simple Update
 

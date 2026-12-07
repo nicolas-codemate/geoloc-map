@@ -3,10 +3,13 @@
 This guide covers the `database` source: the SQLite base, the encryption key, the administration under `/admin`, the export and import, and the backups. The `json` source and the format of the maps are in the [Configuration Guide](configuration.md).
 
 - [Enable the administration](#enable-the-administration): the first start of a new installation.
-- [Usage](#usage): where to find the daily tasks.
 - [Migrate a json deployment](#migrate-a-json-deployment) and [Roll back](#roll-back).
+- Maps and their settings: [Manage maps](#manage-maps), [Manage time rules](#manage-time-rules) (the order of the rules, several slots in one rule), [Manage geolocated objects](#manage-geolocated-objects) and [Test a source](#test-a-source) before you save it.
+- A whole configuration: [Export and import](#export-and-import), from the administration or from the console.
+- Safety copies: [Backups](#backups) (when a snapshot is written, [Retention](#retention), [Restore](#restore)), [Copies outside the server](#copies-outside-the-server) and the optional [scheduler](#scheduled-backups) service that writes a snapshot every day.
+- [When a change applies](#when-a-change-applies): what an open map page picks up and when.
 - [Configuration source](#configuration-source), [Administration](#administration) and the other sections below: the reference.
-- [Environment variables](#environment-variables): every variable of the `database` mode in one table.
+- [Environment variables](#environment-variables): every variable of the administration, the backups and the reverse proxy, in one table.
 - [Security](#security): reverse proxy, restriction of `/admin`, change of the encryption key.
 - [Image version](#image-version): pin a version instead of `latest`.
 
@@ -20,7 +23,7 @@ Without `GEOLOC_OBJECTS`, the base starts empty and the administration offers to
 
 The server is prepared as in the steps 1 to 3 of the [Deployment Guide](deployment.md#initial-deployment): `.env.prod.local` holds `SERVER_NAME` and `APP_SECRET`, and `compose.prod.yaml` runs the image you chose (see [Image version](#image-version)).
 
-1. Generate the encryption key. The container does not run yet, so the command runs without the container entrypoint, which would refuse to start without a key:
+1. Generate the encryption key, without the container entrypoint (see [Generate a key](#generate-a-key)):
 
    ```bash
    docker compose -f compose.yaml -f compose.prod.yaml run --rm --no-deps --entrypoint php php bin/console app:encryption-key:generate
@@ -28,7 +31,7 @@ The server is prepared as in the steps 1 to 3 of the [Deployment Guide](deployme
 
    Keep a copy of the key outside the server (see [Keep the key](#keep-the-key)).
 
-2. Generate the hash of the password. The command asks for the password without showing it, and prints the hash on the `Password hash` line:
+2. Generate the hash of the password, without the container entrypoint too (see [Generate the password hash](#generate-the-password-hash)). The hash is printed on the `Password hash` line:
 
    ```bash
    docker compose -f compose.yaml -f compose.prod.yaml run --rm --no-deps --entrypoint php php bin/console security:hash-password
@@ -56,12 +59,9 @@ Then restrict `/admin` to your network if it does not need to be public (see [Re
 
 ### With docker run
 
-Generate the key and the hash with the image you chose, then start the container with the volume `geoloc_data` and the three variables. The hash goes between single quotes for the shell (see [The "$" in the hash](#the--in-the-hash)):
+Generate the key and the hash with the `docker run` commands of [Generate a key](#generate-a-key) and [Generate the password hash](#generate-the-password-hash), then start the container with the volume `geoloc_data` and the three variables. The hash goes between single quotes for the shell (see [The "$" in the hash](#the--in-the-hash)):
 
 ```bash
-docker run --rm --entrypoint php nicolascodemate/geoloc-map:<version> bin/console app:encryption-key:generate
-docker run --rm -it --entrypoint php nicolascodemate/geoloc-map:<version> bin/console security:hash-password
-
 docker run -d \
   --name geoloc-map \
   -p 80:80 \
@@ -79,20 +79,11 @@ docker run -d \
 
 Without the `-v geoloc_data:/app/var/data` volume, the base is lost when the container is replaced (see [Data directory](#data-directory)). Then open `/admin/login` as in the step 5 above.
 
-## Usage
-
-Once the administration is enabled, the daily tasks are in the sections below:
-
-- Maps and their settings: [Manage maps](#manage-maps), [Manage time rules](#manage-time-rules) (the order of the rules, several slots in one rule), [Manage geolocated objects](#manage-geolocated-objects) and [Test a source](#test-a-source) before you save it.
-- A whole configuration: [Export and import](#export-and-import), from the administration or from the console.
-- Safety copies: [Backups](#backups) (when a snapshot is written, [Retention](#retention), [Restore](#restore)), [Copies outside the server](#copies-outside-the-server) and the optional [scheduler](#scheduled-backups) service that writes a snapshot every day.
-- [When a change applies](#when-a-change-applies): what an open map page picks up and when.
-
 ## Migrate a json deployment
 
 This section moves a deployment that serves its maps from `GEOLOC_OBJECTS` (`json` mode) to the `database` mode, so that you edit them in `/admin`. `GEOLOC_OBJECTS` is read once, to fill the base. It stays in place until the last step, so that going back stays possible (see [Roll back](#roll-back)).
 
-1. Note what runs now, and keep a copy of the settings. A tag such as `latest` moves with each release, a digest does not, so the digest is what lets you pull the same image again:
+1. Note what runs now, and keep a copy of the settings. A tag can move (`latest` with each push to the `main` branch, `X.Y` and `X` with each release of their line, see [Image version](#image-version)), a digest does not, so the digest is what lets you pull the same image again:
 
    ```bash
    docker image inspect --format '{{index .RepoDigests 0}}' "$(docker inspect --format '{{.Image}}' "$(docker compose -f compose.yaml -f compose.prod.yaml ps -q php)")"
@@ -292,7 +283,7 @@ Without a warning: an empty `query_params` (`{}`) is stored as no parameter, and
 
 #### A `GEOLOC_OBJECTS` that the `json` mode accepts can be refused
 
-The `json` mode skips or tolerates some of the values above: it skips a time range without day, a slot that breaks the rules, a map without name, a second map with the same name, and it opens a slot that ends at `24:00` until midnight. The import refuses them. A `GEOLOC_OBJECTS` that works in `json` mode, or that an earlier version imported, can then leave the base empty at the first start in `database` mode: every map answers 404 until a corrected file is imported. Read the `Initial import: ` lines of the container logs, correct the values they name (for example `23:59` instead of `24:00`, two slots instead of one that crosses midnight), then recreate the container (`up -d`) or import the corrected file. A base that already holds maps is not affected.
+The `json` mode skips or tolerates some of the values above: it skips a time range without day, a slot that breaks the rules, a map without name, a second map with the same name, and it opens a slot that ends at `24:00` until midnight. The import refuses them. A `GEOLOC_OBJECTS` that works in `json` mode, or that an earlier version imported, can then leave the base empty at the first start in `database` mode: every map answers 404 until a corrected file is imported. Read the `Initial import: ` lines of the container logs, correct the values they name (for example `23:59` instead of `24:00`, two slots instead of one that crosses midnight), then start the import again as described in [Initial import](#initial-import), or import the corrected file. A base that already holds maps is not affected.
 
 ### Redo the initial import
 
@@ -362,10 +353,10 @@ docker compose run --rm --no-deps --entrypoint php php bin/console app:encryptio
 docker compose -f compose.yaml -f compose.prod.yaml run --rm --no-deps --entrypoint php php bin/console app:encryption-key:generate
 
 # Production with docker run
-docker run --rm --entrypoint php nicolascodemate/geoloc-map:latest bin/console app:encryption-key:generate
+docker run --rm --entrypoint php nicolascodemate/geoloc-map:<version> bin/console app:encryption-key:generate
 ```
 
-Set the key in `.env.prod.local`, then recreate the container with `docker compose -f compose.yaml -f compose.prod.yaml up -d` (`restart` keeps the old environment):
+Set the key in `.env.prod.local`, then recreate the container (see [Environment variables](#environment-variables)):
 
 ```bash
 GEOLOC_ENCRYPTION_KEY=the-43-characters-of-the-generated-key
@@ -384,6 +375,7 @@ A key with a `+`, a `/`, a final `=` or a space is refused: generate it with the
 
 - Keep a copy of the key outside the server, in a password manager for example. If the key is lost, the stored query parameters are lost too. To recover, set a new key, then import the last export of the configuration (see [Export and import](#export-and-import)): the import replaces every map, even the maps whose objects cannot be decrypted, and the changes made since that export are lost. Without an export, [redo the initial import](#redo-the-initial-import) from `GEOLOC_OBJECTS`: every change made in the base is lost.
 - Keep the key apart from the copies of the base. A copy of the base stored with its key is not protected. See the [Deployment Guide](deployment.md#backup-and-restore).
+- Never store the key in the volume `geoloc_data` or in a file of the data directory, which hold the base and the snapshots that the key opens, nor on a destination of the backups or in the e-mails that carry them. Keep it in `.env.prod.local` (readable by you only, `chmod 600`) or in the secrets of your orchestrator.
 - To restore a base that comes from another instance, use the key of that instance.
 - The snapshots of `backups/` are encrypted with the key too (see [Backups](#backups)). A snapshot can only be read with the key it was written with: after a lost or changed key, the older snapshots stay listed, but they cannot be downloaded or restored. A downloaded snapshot or an export does not depend on the key.
 - The application cannot change the key of a base that holds maps: with another key, the stored query parameters cannot be read. To change the key, follow [Change the encryption key](#change-the-encryption-key): export the configuration, set the new key and recreate the container, then import the exported file. The import encrypts the query parameters with the new key.
@@ -449,8 +441,6 @@ Encryption stops the reading of a copy of the base. It does not stop someone who
 
 The administration pages are under `/admin`. They are protected by one password, the password of the administrator.
 
-The variables of the administration, the backups and the proxies are listed in [Environment variables](#environment-variables).
-
 The administration is enabled when both conditions are true:
 
 - `GEOLOC_CONFIG_SOURCE` is `database`.
@@ -462,13 +452,7 @@ Otherwise, every path under `/admin` answers 404. In `json` mode, `ADMIN_PASSWOR
 
 In `database` mode, a value of `ADMIN_PASSWORD_HASH` that is not a complete hash stops the container at startup (see [The "$" in the hash](#the--in-the-hash)). An empty value does not stop the container: the administration is disabled.
 
-`ADMIN_PASSWORD_HASH` is read when the container starts. After a change in `.env.prod.local`, recreate the container:
-
-```bash
-docker compose -f compose.yaml -f compose.prod.yaml up -d
-```
-
-`docker compose restart` keeps the environment of the old container, so it does not apply the change. When the hash is removed, `/admin` answers 404 again, also for an administrator who was logged in.
+`ADMIN_PASSWORD_HASH` is read when the container starts: after a change in `.env.prod.local`, recreate the container (see [Environment variables](#environment-variables)). When the hash is removed, `/admin` answers 404 again, also for an administrator who was logged in.
 
 ### Generate the password hash
 
@@ -492,7 +476,7 @@ docker compose run --rm --no-deps --entrypoint php php bin/console security:hash
 docker compose -f compose.yaml -f compose.prod.yaml run --rm --no-deps --entrypoint php php bin/console security:hash-password
 
 # Production with docker run
-docker run --rm -it --entrypoint php nicolascodemate/geoloc-map:latest bin/console security:hash-password
+docker run --rm -it --entrypoint php nicolascodemate/geoloc-map:<version> bin/console security:hash-password
 ```
 
 Set the hash in `.env.prod.local`, between single quotes, then recreate the container:
@@ -785,7 +769,7 @@ The optional `scheduler` service of `compose.prod.yaml` writes a `Planifiée` sn
 
 To enable it:
 
-1. In `compose.prod.yaml`, uncomment the `scheduler` block. Keep the same image choice as the `php` service: `image: geoloc-map:latest` with the `build` block when `php` builds the image on the server, or `image: nicolascodemate/geoloc-map:latest` without `build` when `php` pulls it. Both services must run the same version.
+1. In `compose.prod.yaml`, uncomment the `scheduler` block. Keep the same image choice as the `php` service: `image: geoloc-map:latest` with the `build` block when `php` builds the image on the server, or `image: nicolascodemate/geoloc-map:<version>` without `build`, with the same tag as `php`, when `php` pulls it (see [Image version](#image-version)).
 2. Optional: set `GEOLOC_BACKUP_SCHEDULE` in `.env.prod.local`.
 3. Start it:
 
@@ -1118,7 +1102,7 @@ GEOLOC_BACKUP_EMAIL_SENDER='geoloc-map@example.com'
 MAILER_DSN='smtp://geoloc-map%40example.com:the-password@smtp.example.com:587'
 ```
 
-Keep the single quotes, for the reason given in [Format](#format). The user name and the password of `MAILER_DSN` are percent-decoded: write a character that has a meaning in a URL as its code, such as `%40` for the `@` of a user name that is an address (see [Special characters](#special-characters)). Only SMTP is documented here. After a change, recreate the containers with `up -d`.
+Keep the single quotes, for the reason given in [Format](#format). The user name and the password of `MAILER_DSN` are percent-decoded: write a character that has a meaning in a URL as its code, such as `%40` for the `@` of a user name that is an address (see [Special characters](#special-characters)). Only SMTP is documented here. After a change, recreate the containers (see [Environment variables](#environment-variables)).
 
 With the `scheduler` service, the e-mails of a scheduled run use the same three variables: it reads `.env.prod.local` like the `php` service.
 
@@ -1257,7 +1241,7 @@ The log lines of a console command go to its own error output, not to `docker co
 
 ## Environment variables
 
-Every variable below is read when the container starts: after a change in `.env.prod.local`, recreate the container with `docker compose -f compose.yaml -f compose.prod.yaml up -d`. `restart` keeps the old environment. Put a value that holds `$` between single quotes (see [The "$" in the hash](#the--in-the-hash)).
+Every variable below is read when the container starts: after a change in `.env.prod.local`, recreate the container with `docker compose -f compose.yaml -f compose.prod.yaml up -d`. `restart` keeps the old environment. The exception is `CADDY_SERVER_EXTRA_DIRECTIVES`, which is not read from `.env.prod.local` (see [Restrict /admin to an internal network](#restrict-admin-to-an-internal-network)). Put a value that holds `$` between single quotes (see [The "$" in the hash](#the--in-the-hash)).
 
 | Variable | Default | Read by | Effect |
 |----------|---------|---------|--------|
@@ -1366,11 +1350,7 @@ The expression matches `/admin` and what follows it, in any case, with repeated 
 
 ### Keep the encryption key outside the data volume
 
-The volume `geoloc_data` holds the base and the snapshots, which the key opens. Store the key somewhere else:
-
-- In `.env.prod.local` (readable by you only, `chmod 600`) or in the secrets of your orchestrator, never in the volume or in a file of the data directory.
-- Never on a destination of the backups, nor in the same copy as a snapshot, nor in the e-mails that carry them.
-- In a copy outside the server too (see [Keep the key](#keep-the-key)): a lost key makes the stored query parameters and the snapshots unreadable.
+The volume `geoloc_data` holds the base and the snapshots, which the key opens: store the key outside it, in `.env.prod.local` or in the secrets of your orchestrator, and keep a copy outside the server. See [Keep the key](#keep-the-key).
 
 ### Change the encryption key
 
@@ -1392,13 +1372,6 @@ The application cannot re-encrypt a base with a new key, so the change goes thro
    ```
 
 5. Check the file, import it and delete the copy in the container (see [From the console](#from-the-console)). The check shows the map with an object it cannot decrypt as modified: that is expected.
-
-   ```bash
-   docker compose -f compose.yaml -f compose.prod.yaml cp geoloc-export.json php:/tmp/geoloc-import.json
-   docker compose -f compose.yaml -f compose.prod.yaml exec php bin/console app:configuration:import /tmp/geoloc-import.json --dry-run
-   docker compose -f compose.yaml -f compose.prod.yaml exec php bin/console app:configuration:import /tmp/geoloc-import.json
-   docker compose -f compose.yaml -f compose.prod.yaml exec php rm /tmp/geoloc-import.json
-   ```
 
 6. Check the base again, then delete the export:
 
