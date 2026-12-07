@@ -106,6 +106,8 @@ GEOLOC_OBJECTS=/app/geoloc.json
 # ADMIN_PASSWORD_HASH='$2y$13$the-rest-of-the-printed-hash'
 # Optional with GEOLOC_CONFIG_SOURCE=database: number of configuration snapshots kept (default 30, minimum 2)
 # GEOLOC_BACKUP_RETENTION_COUNT=30
+# Optional with the scheduler service: when the daily configuration snapshot is written (cron expression, Europe/Paris time)
+# GEOLOC_BACKUP_SCHEDULE="0 3 * * *"
 # Only behind a reverse proxy: IP address of the proxy, or PRIVATE_SUBNETS
 # TRUSTED_PROXIES=
 ```
@@ -352,6 +354,14 @@ The export is refused when an object cannot be decrypted: check the key with `ap
 
 With `GEOLOC_CONFIG_SOURCE=database`, the application writes an encrypted snapshot of the configuration after each change, in `/app/var/data/backups`, and keeps the 30 newest (`GEOLOC_BACKUP_RETENTION_COUNT`). The [Configuration Guide](configuration.md#backups) describes when they are written and how to restore one.
 
+To also write a snapshot every day, uncomment the `scheduler` service in `compose.prod.yaml`, with the same image choice as the `php` service, then start it with the usual command. Every command of this guide then handles both services:
+
+```bash
+docker compose -f compose.yaml -f compose.prod.yaml up -d
+```
+
+The `Sauvegardes` page shows the date and the result of the last scheduled run. See [Scheduled backups](configuration.md#scheduled-backups) for `GEOLOC_BACKUP_SCHEDULE`, the logs and how to disable it.
+
 The snapshots are on the same volume as the base. They undo a wrong change, deletion or import, but they are lost with the volume or the server: `docker compose ... down -v`, `docker volume rm`, a failed disk. Until the application can send them out of the server ([#32](https://github.com/nicolas-codemate/geoloc-map/issues/32), [#33](https://github.com/nicolas-codemate/geoloc-map/issues/33)), copy the directory to another place:
 
 ```bash
@@ -519,6 +529,7 @@ sudo systemctl stop apache2  # or nginx, etc.
 
 3. **Regular backups:**
    - Schedule daily configuration backups
+   - With `GEOLOC_CONFIG_SOURCE=database`: enable the `scheduler` service for a daily snapshot (see [Automatic snapshots](#automatic-snapshots))
    - Weekly certificate backups
    - Test restore procedures
 
@@ -536,6 +547,7 @@ sudo systemctl stop apache2  # or nginx, etc.
 - [ ] With `GEOLOC_CONFIG_SOURCE=database`: the import line in the logs says `Initial import done`, and a backup of the SQLite base is planned, stored apart from the key
 - [ ] With `GEOLOC_CONFIG_SOURCE=database`: `app:encryption:verify` says `Every value is readable`
 - [ ] With `GEOLOC_CONFIG_SOURCE=database`: `app:backup:list` shows at least one snapshot, the same identifiers after `docker compose -f compose.yaml -f compose.prod.yaml up -d --force-recreate`, and a copy of `backups/` outside the server is planned
+- [ ] With the `scheduler` service: `docker compose -f compose.yaml -f compose.prod.yaml logs scheduler` shows the `Scheduled backups` line, and the `Sauvegardes` page shows `Exécution planifiée : configurée` (then the last run after the first scheduled time)
 - [ ] With the administration: `ADMIN_PASSWORD_HASH` set between single quotes, `/admin/login` accepts the password, and `TRUSTED_PROXIES` set when a reverse proxy is in front of the container
 - [ ] Sensitive files have restricted permissions (600)
 - [ ] Image pulled from DockerHub

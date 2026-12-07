@@ -83,6 +83,8 @@ Every import goes through `MapConfigurationImporter`: it replaces all maps in on
 
 Every successful save (admin save, import confirm, console import, initial import, restore) calls `ConfigurationBackupRecorder::record()` once, after the commit, never on a failure path; a failed snapshot only warns and never undoes the save, so `record()` must never throw. The snapshot is compared as plaintext (`exportAsJson()`) with the decrypted newest one, never with `computeConfigurationFingerprint()` (an unchanged save changes the rows). `BeforeRestore` is never deduplicated and a failure to write it refuses the restore. A restore goes through `ConfigurationBackupRestorer`, hence `MapConfigurationImporter`, with its source already read into memory: the rotation it triggers may delete that file. Snapshots live in `GEOLOC_DATA_DIR/backups`: build a path only from an id that `ConfigurationBackupStore` parsed (strict anchored pattern + `ConfigurationBackupReason::tryFrom()`), never from a browser value; temporary names stay outside that pattern, and the lock file stays in `backups/` so every container on the volume shares it. Operator docs: `docs/configuration.md#backups`.
 
+The optional `scheduler` service (commented out in `compose.prod.yaml`) starts through the `scheduler` branch of `docker-entrypoint.sh`, which never migrates; its handler never throws, and `GEOLOC_BACKUP_SCHEDULE` is checked by `app:backup:check-schedule`, never by `app:configuration-source:prepare`, so a bad cron never stops the website.
+
 ## Important Technical Details
 
 ### Live Components & Caching

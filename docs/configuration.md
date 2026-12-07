@@ -491,6 +491,7 @@ The administration pages are under `/admin`. They are protected by one password,
 | `ADMIN_PASSWORD_HASH` | bcrypt or argon2 password hash | empty | Hash of the administrator password. Read in `database` mode only. Empty: the administration is disabled. See [Generate the password hash](#generate-the-password-hash). |
 | `TRUSTED_PROXIES` | IP addresses and ranges separated by commas, or `PRIVATE_SUBNETS` | empty | Reverse proxies whose `X-Forwarded-*` headers the application trusts. Read in both modes. See [Behind a reverse proxy](#behind-a-reverse-proxy). |
 | `GEOLOC_BACKUP_RETENTION_COUNT` | whole number, 2 or more | `30` | Number of snapshots of the configuration kept in `GEOLOC_DATA_DIR/backups`. Read in `database` mode only, with or without the administration. See [Backups](#backups). |
+| `GEOLOC_BACKUP_SCHEDULE` | cron expression | `0 3 * * *` | When the `scheduler` service writes a `Planifiée` snapshot, in Europe/Paris time. Read by the `scheduler` service only. See [Scheduled backups](#scheduled-backups). |
 
 When `TRUSTED_PROXIES` is not set at all, the application reads `SYMFONY_TRUSTED_PROXIES`, the variable of the Symfony documentation. A `TRUSTED_PROXIES` set to an empty value does not read `SYMFONY_TRUSTED_PROXIES`.
 
@@ -780,6 +781,7 @@ A snapshot is written after each successful save, never before it and never afte
 | `Avant restauration` | `before-restore` | Just before a restore replaces the configuration: it holds the configuration that the restore replaces. |
 | `Restauration` | `restore` | After a successful restore: it holds the restored configuration. |
 | `Manuel` | `manual` | When the administrator clicks `Créer une sauvegarde`, or runs `app:backup:create`. |
+| `Planifiée` | `scheduled` | At each run of the `scheduler` service, once a day by default (see [Scheduled backups](#scheduled-backups)). |
 | `Initial` | `initial` | After the [initial import](#initial-import), and at a start where the base holds maps but `backups/` holds no snapshot, such as the first start of an installation upgraded from a version without backups. |
 
 No file is written when:
@@ -807,13 +809,83 @@ When a snapshot fails (full disk, permissions, an object that cannot be decrypte
 GEOLOC_BACKUP_RETENTION_COUNT=50
 ```
 
-- After each snapshot written, the oldest snapshots beyond this number are deleted, whatever their reason, `Manuel` included. After a lower value, the extra snapshots are deleted at the next snapshot written, not at startup.
+- After each recording, the oldest snapshots beyond this number are deleted, whatever their reason, `Manuel` included. A recording is a save, `Créer une sauvegarde` or a scheduled run that writes a snapshot or finds the configuration identical to the newest snapshot. After a lower value, the extra snapshots are deleted at the next recording, written or not, not at startup.
 - The minimum is 2: a restore writes two snapshots, `Avant restauration` then `Restauration`, and with 1 the second would delete the first at once. Each restore uses up to two places of the retention: choose a number that keeps enough versions behind.
 - In `database` mode, a value that is not a whole number of 2 or more stops the container at startup, with this message:
 
   ```
   GEOLOC_BACKUP_RETENTION_COUNT is "1": a whole number of 2 or more is expected (default 30). It is the number of configuration backups kept in GEOLOC_DATA_DIR/backups; a restore writes two of them.
   ```
+
+#### Scheduled backups
+
+The optional `scheduler` service of `compose.prod.yaml` writes a `Planifiée` snapshot once a day, at 03:00 by default. It runs in `database` mode only. The service is commented out: without it, no scheduled snapshot is written.
+
+To enable it:
+
+1. In `compose.prod.yaml`, uncomment the `scheduler` block. Keep the same image choice as the `php` service: `image: geoloc-map:latest` with the `build` block when `php` builds the image on the server, or `image: nicolascodemate/geoloc-map:latest` without `build` when `php` pulls it. Both services must run the same version.
+2. Optional: set `GEOLOC_BACKUP_SCHEDULE` in `.env.prod.local`.
+3. Start it:
+
+   ```bash
+   docker compose -f compose.yaml -f compose.prod.yaml up -d
+   ```
+
+Once the block is uncommented, every command of the [Deployment Guide](deployment.md) (`pull`, `up -d`, `down`) handles both services. After a change in `.env.prod.local`, run `up -d`: `docker compose restart` keeps the environment of the old containers.
+
+`GEOLOC_BACKUP_SCHEDULE` is a cron expression with five fields (minute, hour, day of the month, month, day of the week), read in Europe/Paris time, the time zone of the application, summer time included. Macros such as `@daily` are accepted too. Write the value between double quotes in `.env.prod.local`:
+
+```bash
+# Every day at 02:30
+GEOLOC_BACKUP_SCHEDULE="30 2 * * *"
+```
+
+The `scheduler` service starts once the `php` service is healthy. It never runs the migrations or the initial import: the `php` service does. At startup, it checks its settings and prints the next run:
+
+```
+Scheduled backups: "0 3 * * *", next run on 08/12/2026 03:00:00 (Europe/Paris).
+```
+
+A value that is not a cron expression stops the `scheduler` service with exit code 1 and this message, then Docker starts it again and again until the value is fixed:
+
+```
+GEOLOC_BACKUP_SCHEDULE is "61 * * * *": a cron expression is expected, such as "0 3 * * *" (default, every day at 03:00 in the time zone of the server). It sets when the scheduler service writes a configuration backup.
+```
+
+In `json` mode, the service stops the same way:
+
+```
+GEOLOC_CONFIG_SOURCE is json: scheduled backups need database mode, there is no database to back up. Remove the scheduler service or switch to database mode.
+```
+
+The `php` service never reads `GEOLOC_BACKUP_SCHEDULE`: a wrong value never stops the website.
+
+A run does what `Créer une sauvegarde` does: it writes a snapshot only when the configuration differs from the newest snapshot, or when there is no snapshot. It writes nothing when the configuration is the same or holds no map. The [retention](#retention) is applied after a snapshot written, and when the configuration is the same. A failure is logged, and the next run tries again. Each run writes one line in the logs, with its result (`created`, `identical-to-newest`, `empty-configuration`, `unreadable-configuration` or `failed`):
+
+```bash
+docker compose -f compose.yaml -f compose.prod.yaml logs scheduler
+```
+
+A run missed while the service was stopped is not caught up: the next run is at the next scheduled time.
+
+The `Sauvegardes` page shows the state of the scheduled backups, read from `GEOLOC_DATA_DIR/scheduled-backup-run.json` (date and result of the last run, date of the next expected run, nothing of the configuration):
+
+- `Exécution planifiée : non configurée.`: no `scheduler` service has started on this volume. A service stopped at startup by a wrong value shows this line too: only its logs say why.
+- `Exécution planifiée : configurée, première exécution prévue le …`: the service started and has not run yet.
+- `Dernière exécution planifiée : …`: the date and the result of the last run.
+- `Exécution planifiée en retard : elle était prévue le …`: the expected run is more than one hour late. The service is stopped, starts again and again, or cannot store its result: read its logs. A restart does not move the expected date: the warning stays until the next run.
+
+To disable the scheduled backups, comment the block again, remove the container, then delete the file of the last run, otherwise the page shows the `en retard` warning:
+
+```bash
+docker compose -f compose.yaml -f compose.prod.yaml up -d --remove-orphans
+docker compose -f compose.yaml -f compose.prod.yaml exec php rm /app/var/data/scheduled-backup-run.json
+```
+
+Limits:
+
+- Run one `scheduler` service only, without `--scale`. A second one adds nothing: it finds the configuration identical to the snapshot of the first one.
+- Run the `scheduler` and `php` services on the same host, with the volume `geoloc_data` on a local disk. The SQLite base and the lock file of `backups/` do not work on a network volume such as NFS or SMB.
 
 #### The "Sauvegardes" page
 
