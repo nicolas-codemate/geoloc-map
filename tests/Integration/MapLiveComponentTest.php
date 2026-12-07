@@ -171,7 +171,7 @@ class MapLiveComponentTest extends TestCase
     {
         return new TimeRangeContainer(
             $this->holidayCalculator,
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [
                     DayMatcher::fromString('Monday'),
                     DayMatcher::fromString('Tuesday'),
@@ -182,7 +182,7 @@ class MapLiveComponentTest extends TestCase
                 '08:00',
                 '18:00'
             ),
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [
                     DayMatcher::fromString('Saturday'),
                     DayMatcher::fromString('Sunday'),
@@ -197,18 +197,18 @@ class MapLiveComponentTest extends TestCase
         return new TimeRangeContainer(
             $this->holidayCalculator,
             // Rule 1: Bastille Day open 10:00-14:00
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('bastille_day')],
                 '10:00',
                 '14:00'
             ),
             // Rule 2: All holidays closed
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('french_holidays')],
                 'closed'
             ),
             // Rule 3: Weekdays 08:00-18:00
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [
                     DayMatcher::fromString('Monday'),
                     DayMatcher::fromString('Tuesday'),

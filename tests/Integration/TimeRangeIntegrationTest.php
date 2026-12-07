@@ -29,16 +29,16 @@ class TimeRangeIntegrationTest extends TestCase
 
         $container = new TimeRangeContainer(
             $this->calculator,
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('bastille_day')],
                 '10:00',
                 '14:00'
             ),
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('french_holidays')],
                 'closed'
             ),
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [
                     DayMatcher::fromString('Monday'),
                     DayMatcher::fromString('Tuesday'),
@@ -49,7 +49,7 @@ class TimeRangeIntegrationTest extends TestCase
                 '08:00',
                 '18:00'
             ),
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [
                     DayMatcher::fromString('Saturday'),
                     DayMatcher::fromString('Sunday'),
@@ -74,19 +74,19 @@ class TimeRangeIntegrationTest extends TestCase
 
         $container = new TimeRangeContainer(
             $this->calculator,
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('french_holidays')],
                 'closed'
             ),
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('Sunday')],
                 'closed'
             ),
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('Monday')],
                 'closed'
             ),
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [
                     DayMatcher::fromString('Tuesday'),
                     DayMatcher::fromString('Wednesday'),
@@ -113,16 +113,16 @@ class TimeRangeIntegrationTest extends TestCase
         
         $container = new TimeRangeContainer(
             $this->calculator,
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('2025-12-24')],
                 '08:00',
                 '12:00'
             ),
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('french_holidays')],
                 'closed'
             ),
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [
                     DayMatcher::fromString('Monday'),
                     DayMatcher::fromString('Tuesday'),
@@ -147,14 +147,14 @@ class TimeRangeIntegrationTest extends TestCase
 
         $container = new TimeRangeContainer(
             $this->calculator,
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [
                     DayMatcher::fromString('05-01'),
                     DayMatcher::fromString('12-25'),
                 ],
                 'closed'
             ),
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [
                     DayMatcher::fromString('Monday'),
                     DayMatcher::fromString('Tuesday'),
@@ -180,7 +180,7 @@ class TimeRangeIntegrationTest extends TestCase
 
         $container = new TimeRangeContainer(
             $this->calculator,
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [
                     DayMatcher::fromString('Monday'),
                     DayMatcher::fromString('Tuesday'),
@@ -205,7 +205,7 @@ class TimeRangeIntegrationTest extends TestCase
 
         $container = new TimeRangeContainer(
             $this->calculator,
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [
                     DayMatcher::fromString('easter_monday'),
                     DayMatcher::fromString('ascension'),
@@ -213,7 +213,7 @@ class TimeRangeIntegrationTest extends TestCase
                 ],
                 'closed'
             ),
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [
                     DayMatcher::fromString('Monday'),
                     DayMatcher::fromString('Tuesday'),
@@ -239,12 +239,12 @@ class TimeRangeIntegrationTest extends TestCase
         // Configuration A: Specific holiday BEFORE general holidays
         $containerA = new TimeRangeContainer(
             $this->calculator,
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('bastille_day')],
                 '10:00',
                 '14:00'
             ),
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('french_holidays')],
                 'closed'
             )
@@ -253,11 +253,11 @@ class TimeRangeIntegrationTest extends TestCase
         // Configuration B: General holidays BEFORE specific holiday (wrong order)
         $containerB = new TimeRangeContainer(
             $this->calculator,
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('french_holidays')],
                 'closed'
             ),
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('bastille_day')],
                 '10:00',
                 '14:00'
@@ -279,20 +279,20 @@ class TimeRangeIntegrationTest extends TestCase
 
         $container = new TimeRangeContainer(
             $this->calculator,
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('2025-12-31')], // Specific year
                 '08:00',
                 '12:00'
             ),
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('12-31')], // Every year
                 'closed'
             ),
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('labor_day')], // Holiday keyword
                 'closed'
             ),
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('Monday')], // Day of week
                 '09:00',
                 '17:00'

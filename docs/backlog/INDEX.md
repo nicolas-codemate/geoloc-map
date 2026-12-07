@@ -25,6 +25,5 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Refuser proprement un paramètre de requête non UTF-8 à l'enregistrement d'un objet](refuser-proprement-un-parametre-de-requete-non-utf-8-a-l-enreg.md) | bug | #56 |
 | [Regrouper les aides des tests fonctionnels de l'administration dans tests/Support](regrouper-les-aides-des-tests-fonctionnels-de-l-administrati.md) | technical_debt | #27 |
 | [Retirer les marqueurs de la carte quand elle sort de ses plages horaires](retirer-les-marqueurs-de-la-carte-quand-elle-sort-de-ses-plag.md) | bug | #56 |
-| [Séparer les deux modes de construction de TimeRange et valider TimeSlot à la construction](separer-les-modes-de-construction-de-timerange.md) | technical_debt | #20 |
 | [Une seule règle pour la position d'un nouvel objet géolocalisé](une-seule-regle-pour-la-position-d-un-nouvel-objet-geolocali.md) | technical_debt | #27 |
 | [Une valeur de `CADDY_SERVER_EXTRA_DIRECTIVES` écrite dans `.env.prod.local` est ignorée sans message](une-valeur-de-caddy-server-extra-directives-ecrite-dans-env.md) | product | #34 |

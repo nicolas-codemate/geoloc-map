@@ -131,10 +131,10 @@ readonly class MapConfigBuilder
                 $normalizedRule['timeSlots'],
             ));
 
-            return new TimeRange(dayMatchers: $dayMatchers, timeSlots: $timeSlots);
+            return TimeRange::fromTimeSlots($dayMatchers, $timeSlots);
         }
 
-        return new TimeRange(
+        return TimeRange::fromStartTimeAndEndTime(
             dayMatchers: $dayMatchers,
             startTime: $normalizedRule['startTime'] ?? TimeRange::DEFAULT_START_TIME,
             endTime: $normalizedRule['endTime'] ?? TimeRange::DEFAULT_END_TIME,

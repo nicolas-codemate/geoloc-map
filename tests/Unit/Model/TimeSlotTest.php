@@ -11,11 +11,9 @@ use PHPUnit\Framework\TestCase;
 
 class TimeSlotTest extends TestCase
 {
-    public function testValidSlotPassesValidation(): void
+    public function testValidSlotIsConstructed(): void
     {
         $timeSlot = new TimeSlot('08:00', '12:00');
-
-        $timeSlot->assertValid();
 
         $this->assertSame('08:00 - 12:00', (string) $timeSlot);
     }
@@ -32,6 +30,7 @@ class TimeSlotTest extends TestCase
         yield 'keyword open' => ['08:00', 'open'];
         yield 'start equal to end' => ['08:00', '08:00'];
         yield 'start after end' => ['18:00', '08:00'];
+        yield 'hour 25' => ['25:00', '26:00'];
     }
 
     #[DataProvider('invalidTimeSlotProvider')]
@@ -39,7 +38,7 @@ class TimeSlotTest extends TestCase
     {
         $this->expectException(InvalidTimeRangeException::class);
 
-        (new TimeSlot($startTime, $endTime))->assertValid();
+        new TimeSlot($startTime, $endTime);
     }
 
     public function testContainsIncludesBothBounds(): void

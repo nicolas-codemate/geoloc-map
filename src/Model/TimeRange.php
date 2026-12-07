@@ -5,6 +5,7 @@ declare(strict_types=1);
 
 namespace App\Model;
 
+use App\Enum\TimeRuleMode;
 use App\Exception\InvalidTimeRangeException;
 use App\Service\FrenchHolidayCalculator;
 use Stringable;
@@ -19,31 +20,55 @@ class TimeRange implements Stringable
 
     private const int MINUTES_PER_DAY = 24 * 60;
 
-    /** @var list<TimeSlot> */
-    private readonly array $timeSlots;
-
-    private readonly ?string $legacyKeyword;
+    /**
+     * @param DayMatcher[]   $dayMatchers
+     * @param list<TimeSlot> $timeSlots   Empty for an open or closed all day rule
+     */
+    private function __construct(
+        private readonly array $dayMatchers,
+        private readonly TimeRuleMode $mode,
+        private readonly array $timeSlots,
+    ) {
+    }
 
     /**
-     * @param DayMatcher[]       $dayMatchers
-     * @param list<TimeSlot>|null $timeSlots When given, startTime and endTime are ignored
+     * @param DayMatcher[] $dayMatchers
+     * @param string       $startTime   "open", "closed" or the start of the only time slot
      */
-    public function __construct(
-        private readonly array $dayMatchers,
+    public static function fromStartTimeAndEndTime(
+        array $dayMatchers,
         string $startTime = self::DEFAULT_START_TIME,
         string $endTime = self::DEFAULT_END_TIME,
-        ?array $timeSlots = null,
-    ) {
-        if (null === $timeSlots) {
-            $this->timeSlots = [new TimeSlot($startTime, $endTime)];
-            $this->legacyKeyword = in_array($startTime, [self::OPEN_KEYWORD, self::CLOSED_KEYWORD], true) ? $startTime : null;
-
-            return;
+    ): self {
+        if (self::OPEN_KEYWORD === $startTime) {
+            return new self($dayMatchers, TimeRuleMode::OpenAllDay, []);
         }
 
-        $this->assertValidTimeSlots($timeSlots);
-        $this->timeSlots = $timeSlots;
-        $this->legacyKeyword = null;
+        if (self::CLOSED_KEYWORD === $startTime) {
+            return new self($dayMatchers, TimeRuleMode::ClosedAllDay, []);
+        }
+
+        return new self($dayMatchers, TimeRuleMode::TimeSlots, [new TimeSlot($startTime, $endTime)]);
+    }
+
+    /**
+     * @param DayMatcher[]   $dayMatchers
+     * @param list<TimeSlot> $timeSlots
+     */
+    public static function fromTimeSlots(array $dayMatchers, array $timeSlots): self
+    {
+        if ([] === $timeSlots) {
+            throw new InvalidTimeRangeException('A time range needs at least one time slot');
+        }
+
+        $acceptedTimeSlots = [];
+
+        foreach ($timeSlots as $timeSlot) {
+            $timeSlot->assertDoesNotOverlap($acceptedTimeSlots);
+            $acceptedTimeSlots[] = $timeSlot;
+        }
+
+        return new self($dayMatchers, TimeRuleMode::TimeSlots, $timeSlots);
     }
 
     public function appliesTo(DatePoint $date, FrenchHolidayCalculator $calculator): bool
@@ -59,33 +84,19 @@ class TimeRange implements Stringable
 
     public function isOpen(DatePoint $date): bool
     {
-        if ($this->legacyKeyword === self::CLOSED_KEYWORD) {
-            return false;
-        }
-
-        if ($this->legacyKeyword === self::OPEN_KEYWORD) {
-            return true;
-        }
-
-        $currentTime = $date->format('H:i');
-        foreach ($this->timeSlots as $timeSlot) {
-            if ($timeSlot->contains($currentTime)) {
-                return true;
-            }
-        }
-
-        return false;
+        return match ($this->mode) {
+            TimeRuleMode::ClosedAllDay => false,
+            TimeRuleMode::OpenAllDay => true,
+            TimeRuleMode::TimeSlots => $this->isInsideOneOfTheTimeSlots($date),
+        };
     }
 
     /**
-     * Scanning TimeSlot::contains() minute by minute keeps the result true to isOpen(), imported bounds such as
-     * "24:00" or "18h00" included.
-     *
      * @return list<string> times of day (H:i) at which this range may switch between open and closed
      */
     public function getStateChangeTimesOfDay(): array
     {
-        if (null !== $this->legacyKeyword) {
+        if (TimeRuleMode::TimeSlots !== $this->mode) {
             return [];
         }
 
@@ -112,13 +123,13 @@ class TimeRange implements Stringable
     {
         $days = array_map(fn(DayMatcher $dm) => (string) $dm, $this->dayMatchers);
 
-        $timeSlots = array_map(fn(TimeSlot $timeSlot) => (string) $timeSlot, $this->timeSlots);
+        $schedule = match ($this->mode) {
+            TimeRuleMode::OpenAllDay => self::OPEN_KEYWORD,
+            TimeRuleMode::ClosedAllDay => self::CLOSED_KEYWORD,
+            TimeRuleMode::TimeSlots => implode(', ', array_map(fn(TimeSlot $timeSlot) => (string) $timeSlot, $this->timeSlots)),
+        };
 
-        return sprintf(
-            'TimeRange: %s, %s',
-            implode(', ', $days),
-            implode(', ', $timeSlots)
-        );
+        return sprintf('TimeRange: %s, %s', implode(', ', $days), $schedule);
     }
 
     /**
@@ -135,20 +146,16 @@ class TimeRange implements Stringable
         return $minutesOfDay;
     }
 
-    /**
-     * @param list<TimeSlot> $timeSlots
-     */
-    private function assertValidTimeSlots(array $timeSlots): void
+    private function isInsideOneOfTheTimeSlots(DatePoint $date): bool
     {
-        if ([] === $timeSlots) {
-            throw new InvalidTimeRangeException('A time range needs at least one time slot');
+        $currentTime = $date->format('H:i');
+
+        foreach ($this->timeSlots as $timeSlot) {
+            if ($timeSlot->contains($currentTime)) {
+                return true;
+            }
         }
 
-        $acceptedTimeSlots = [];
-
-        foreach ($timeSlots as $timeSlot) {
-            $timeSlot->assertValidAlongside($acceptedTimeSlots);
-            $acceptedTimeSlots[] = $timeSlot;
-        }
+        return false;
     }
 }

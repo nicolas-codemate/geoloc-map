@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Model;
 
+use App\Exception\InvalidTimeRangeException;
 use App\Model\DayMatcher;
 use App\Model\TimeRange;
 use App\Model\TimeSlot;
@@ -24,7 +25,7 @@ class TimeRangeTest extends TestCase
     public function testNormalTimeRangeWithinHours(): void
     {
         $dayMatchers = [DayMatcher::fromString('Monday')];
-        $range = new TimeRange($dayMatchers, '09:00', '17:00');
+        $range = TimeRange::fromStartTimeAndEndTime($dayMatchers, '09:00', '17:00');
 
         $mondayMorning = new DatePoint('2025-05-05 10:00:00'); // Monday 10:00
         $mondayEvening = new DatePoint('2025-05-05 18:00:00'); // Monday 18:00
@@ -39,7 +40,7 @@ class TimeRangeTest extends TestCase
     public function testClosedKeyword(): void
     {
         $dayMatchers = [DayMatcher::fromString('labor_day')];
-        $range = new TimeRange($dayMatchers, 'closed');
+        $range = TimeRange::fromStartTimeAndEndTime($dayMatchers, 'closed');
 
         $laborDay = new DatePoint('2025-05-01 10:00:00');
         
@@ -50,7 +51,7 @@ class TimeRangeTest extends TestCase
     public function testOpenKeyword(): void
     {
         $dayMatchers = [DayMatcher::fromString('Saturday')];
-        $range = new TimeRange($dayMatchers, 'open');
+        $range = TimeRange::fromStartTimeAndEndTime($dayMatchers, 'open');
 
         $saturdayNight = new DatePoint('2025-05-03 23:00:00'); // Saturday 23:00
         
@@ -61,7 +62,7 @@ class TimeRangeTest extends TestCase
     public function testDoesNotApplyToDifferentDay(): void
     {
         $dayMatchers = [DayMatcher::fromString('Monday')];
-        $range = new TimeRange($dayMatchers, '09:00', '17:00');
+        $range = TimeRange::fromStartTimeAndEndTime($dayMatchers, '09:00', '17:00');
 
         $tuesday = new DatePoint('2025-05-06 10:00:00'); // Tuesday
         
@@ -75,7 +76,7 @@ class TimeRangeTest extends TestCase
             DayMatcher::fromString('Tuesday'),
             DayMatcher::fromString('Wednesday'),
         ];
-        $range = new TimeRange($dayMatchers, '09:00', '17:00');
+        $range = TimeRange::fromStartTimeAndEndTime($dayMatchers, '09:00', '17:00');
 
         $monday = new DatePoint('2025-05-05 10:00:00');
         $tuesday = new DatePoint('2025-05-06 10:00:00');
@@ -89,7 +90,7 @@ class TimeRangeTest extends TestCase
     public function testBoundaryTimes(): void
     {
         $dayMatchers = [DayMatcher::fromString('Monday')];
-        $range = new TimeRange($dayMatchers, '09:00', '17:00');
+        $range = TimeRange::fromStartTimeAndEndTime($dayMatchers, '09:00', '17:00');
 
         $exactStart = new DatePoint('2025-05-05 09:00:00');
         $exactEnd = new DatePoint('2025-05-05 17:00:00');
@@ -104,16 +105,16 @@ class TimeRangeTest extends TestCase
 
     public function testStateChangeTimesOfASingleSlotAreItsStartAndTheMinuteAfterItsEnd(): void
     {
-        $range = new TimeRange([DayMatcher::fromString('Monday')], '08:00', '18:00');
+        $range = TimeRange::fromStartTimeAndEndTime([DayMatcher::fromString('Monday')], '08:00', '18:00');
 
         $this->assertSame(['08:00', '18:01'], $range->getStateChangeTimesOfDay());
     }
 
     public function testStateChangeTimesOfSeveralSlotsListEachSlot(): void
     {
-        $range = new TimeRange(
+        $range = TimeRange::fromTimeSlots(
             [DayMatcher::fromString('Monday')],
-            timeSlots: [new TimeSlot('08:00', '12:00'), new TimeSlot('14:00', '18:00')],
+            [new TimeSlot('08:00', '12:00'), new TimeSlot('14:00', '18:00')],
         );
 
         $this->assertSame(['08:00', '12:01', '14:00', '18:01'], $range->getStateChangeTimesOfDay());
@@ -121,43 +122,32 @@ class TimeRangeTest extends TestCase
 
     public function testStateChangeTimesOfASlotEndingAtTheLastMinuteOfTheDayHaveNoClosingTime(): void
     {
-        $range = new TimeRange([DayMatcher::fromString('Monday')], '10:00', '23:59');
+        $range = TimeRange::fromStartTimeAndEndTime([DayMatcher::fromString('Monday')], '10:00', '23:59');
 
         $this->assertSame(['10:00'], $range->getStateChangeTimesOfDay());
     }
 
     public function testStateChangeTimesOfLegacyKeywordsAreEmpty(): void
     {
-        $this->assertSame([], (new TimeRange([DayMatcher::fromString('Monday')], 'open'))->getStateChangeTimesOfDay());
-        $this->assertSame([], (new TimeRange([DayMatcher::fromString('Monday')], 'closed'))->getStateChangeTimesOfDay());
+        $this->assertSame([], (TimeRange::fromStartTimeAndEndTime([DayMatcher::fromString('Monday')], 'open'))->getStateChangeTimesOfDay());
+        $this->assertSame([], (TimeRange::fromStartTimeAndEndTime([DayMatcher::fromString('Monday')], 'closed'))->getStateChangeTimesOfDay());
     }
 
     /**
-     * @return iterable<string, array{string, string, list<string>}>
+     * @return iterable<string, array{string, string}>
      */
-    public static function importedBoundsNotInHoursAndMinutesProvider(): iterable
+    public static function boundsNotInHoursAndMinutesProvider(): iterable
     {
-        yield 'end 24:00 never closes within the day' => ['08:00', '24:00', ['08:00']];
-        yield 'end 18h00 closes once every 18:xx minute has passed' => ['08:00', '18h00', ['08:00', '19:00']];
-        yield 'bounds with seconds flip one minute late' => ['08:00:00', '18:00:00', ['08:01', '18:01']];
+        yield 'end 24:00' => ['08:00', '24:00'];
+        yield 'end 18h00' => ['08:00', '18h00'];
+        yield 'bounds with seconds' => ['08:00:00', '18:00:00'];
     }
 
-    /**
-     * @param list<string> $expectedStateChangeTimes
-     */
-    #[DataProvider('importedBoundsNotInHoursAndMinutesProvider')]
-    public function testStateChangeTimesOfImportedBoundsAreTheMinutesWhereIsOpenFlips(
-        string $startTime,
-        string $endTime,
-        array $expectedStateChangeTimes,
-    ): void {
-        $range = new TimeRange([DayMatcher::fromString('Monday')], $startTime, $endTime);
+    #[DataProvider('boundsNotInHoursAndMinutesProvider')]
+    public function testBoundsNotInHoursAndMinutesAreRefused(string $startTime, string $endTime): void
+    {
+        $this->expectException(InvalidTimeRangeException::class);
 
-        $this->assertSame($expectedStateChangeTimes, $range->getStateChangeTimesOfDay());
-
-        foreach ($expectedStateChangeTimes as $stateChangeTime) {
-            $minuteBefore = new DatePoint('2025-06-16 ' . $stateChangeTime)->modify('-1 minute');
-            $this->assertNotSame($range->isOpen($minuteBefore), $range->isOpen(new DatePoint('2025-06-16 ' . $stateChangeTime)));
-        }
+        TimeRange::fromStartTimeAndEndTime([DayMatcher::fromString('Monday')], $startTime, $endTime);
     }
 }
