@@ -10,6 +10,7 @@ use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Closure;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\KeyManagement\Exception\ExceptionInterface as KeyManagementExceptionInterface;
 
 class FileEncrypterTest extends KernelTestCase
 {
@@ -145,6 +146,51 @@ class FileEncrypterTest extends KernelTestCase
         }
 
         $this->assertFileDoesNotExist($this->workingFilePath('decrypted.txt'));
+    }
+
+    public function testContentsAreEncryptedInMemoryWithoutTheirSecretAndDecryptedBack(): void
+    {
+        $plainContents = '[{"mapName":"delivery_van","query_params":{"api_key":"' . self::SECRET_MARKER . '"}}]';
+
+        $encryptedContents = $this->getFileEncrypter()->encryptContents($plainContents);
+
+        // assertStringNotContainsString() would print the whole binary contents on failure.
+        $this->assertSame(0, substr_count($encryptedContents, self::SECRET_MARKER), 'The secret is readable in the encrypted contents.');
+        $this->assertSame($plainContents, $this->getFileEncrypter()->decryptContents($encryptedContents));
+    }
+
+    public function testContentsEncryptedInMemoryAreReadAsAnEncryptedFile(): void
+    {
+        $plainContents = 'api_key: ' . self::SECRET_MARKER;
+        $encryptedFilePath = $this->writeWorkingFile('contents.enc', $this->getFileEncrypter()->encryptContents($plainContents));
+
+        $this->assertSame($plainContents, $this->getFileEncrypter()->decryptFileContents($encryptedFilePath));
+    }
+
+    /**
+     * @param Closure(string): string $alterEncryptedContents
+     */
+    #[DataProvider('alteredEncryptedContentsProvider')]
+    public function testAlteredContentsAreRefusedInMemory(Closure $alterEncryptedContents): void
+    {
+        $encryptedContents = $this->getFileEncrypter()->encryptContents('api_key: ' . self::SECRET_MARKER);
+
+        $this->expectException(KeyManagementExceptionInterface::class);
+
+        $this->getFileEncrypter()->decryptContents($alterEncryptedContents($encryptedContents));
+    }
+
+    public function testContentsEncryptedWithAnotherKeyAreRefusedInMemory(): void
+    {
+        $encryptedContents = $this->getFileEncrypter()->encryptContents('api_key: ' . self::SECRET_MARKER);
+
+        self::ensureKernelShutdown();
+        $this->replaceEncryptionKeyEnvironmentValue(self::ANOTHER_VALID_ENCRYPTION_KEY);
+        self::bootKernel();
+
+        $this->expectException(KeyManagementExceptionInterface::class);
+
+        $this->getFileEncrypter()->decryptContents($encryptedContents);
     }
 
     private function assertDecryptionIsRefusedAndWritesNothing(string $encryptedFilePath): void

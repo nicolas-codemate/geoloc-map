@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Exception\InvalidAdministratorPasswordHashException;
+use App\Exception\InvalidBackupRetentionCountException;
 use App\Exception\InvalidConfigurationSourceException;
 use App\Exception\InvalidEncryptionKeyException;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
@@ -202,6 +203,35 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
     {
         $this->useMissingDataDirectory('json');
         $this->replaceAdminPasswordHashEnvironmentValue($malformedHash);
+
+        $commandTester = $this->runPrepareCommand();
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
+        $this->assertSame("json\n", $commandTester->getDisplay());
+    }
+
+    public function testDatabaseSourceRefusesABackupRetentionCountBelowTwoBeforeCreatingTheDataDirectory(): void
+    {
+        $dataDirectory = $this->useMissingDataDirectory('database');
+        $this->replaceBackupRetentionCountEnvironmentValue('1');
+
+        try {
+            $this->runPrepareCommand();
+            $this->fail('The prepare command accepted a backup retention count of 1.');
+        } catch (InvalidBackupRetentionCountException $invalidBackupRetentionCountException) {
+            $this->assertStringStartsWith(
+                'GEOLOC_BACKUP_RETENTION_COUNT is "1": a whole number of 2 or more is expected (default 30).',
+                $invalidBackupRetentionCountException->getMessage(),
+            );
+        }
+
+        $this->assertDirectoryDoesNotExist($dataDirectory);
+    }
+
+    public function testJsonSourceIgnoresAnInvalidBackupRetentionCount(): void
+    {
+        $this->useMissingDataDirectory('json');
+        $this->replaceBackupRetentionCountEnvironmentValue('abc');
 
         $commandTester = $this->runPrepareCommand();
 
