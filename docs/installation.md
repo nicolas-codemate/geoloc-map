@@ -102,6 +102,14 @@ In `json` mode, the application serves the maps of `GEOLOC_OBJECTS`, read at eac
 
 The application reads `GEOLOC_OBJECTS` when it starts and keeps it in memory. After a change of `config/geoloc.json`, run `docker compose restart`. After a change in `.env`, run `docker compose up -d`.
 
+To move an inline `GEOLOC_OBJECTS` to `config/geoloc.json`, write the value the container received to the file (`jq .` indents it; leave it out when `jq` is not installed):
+
+```bash
+(umask 077 && docker compose exec -T php printenv GEOLOC_OBJECTS | jq . > config/geoloc.json)
+```
+
+Keep a copy of the inline value outside `.env`, then replace it with `GEOLOC_OBJECTS=/etc/geoloc-map/geoloc.json` and run `docker compose up -d`. The variable holds either the JSON or the path of the file, never both: the inline value is no longer read. Delete the copy once the maps answer.
+
 To move to the administration later, follow [Migrate a json deployment](#migrate-a-json-deployment): it keeps the maps.
 
 ## Environment variables

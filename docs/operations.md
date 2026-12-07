@@ -6,7 +6,7 @@ This guide covers a running installation: its logs, the encryption key, the back
 - [Encryption key](#encryption-key): generate it, keep it, check the encrypted values.
 - [Backups](#backups): the snapshots of the configuration, their [retention](#retention), the optional [scheduled backups](#scheduled-backups), [Restore](#restore), and the [Copies outside the server](#copies-outside-the-server), on SFTP, S3 or [by e-mail](#by-e-mail).
 - [Back up the server files](#back-up-the-server-files): `.env`, the `config` folder, the base and the certificates.
-- [Security](#security): reverse proxy, restriction of `/admin`, change of the encryption key.
+- [Security](#security): reverse proxy, restriction of `/admin`, the secrets of `.env`, change of the encryption key.
 
 ## Logs and health
 
@@ -825,6 +825,16 @@ A matcher such as `path /admin*` is not enough. It stops `/admin/login`, but not
    Expect `403`, `403`, `200` and `200`. The third command sends the request from inside the container, with the address `127.0.0.1`, over HTTPS. `/ADMIN/login` also answers 403 from outside, and 404 from inside, because the routes of the application are case-sensitive.
 
 The value stays in `.env`: every later `docker compose up -d` keeps the restriction. After a change of `site.caddy` alone, `docker compose restart php` makes Caddy read it again.
+
+### Secrets in `.env`
+
+`.env` holds `APP_SECRET`, the encryption key, the hash of the password, and the passwords of `GEOLOC_BACKUP_DESTINATIONS` and `MAILER_DSN`:
+
+- Keep `.env` readable by you only (`chmod 600`), and the SFTP key file `config/sftp-key` likewise.
+- Never store `.env` on a destination of the backups, and never send it by e-mail: it holds the key that opens the snapshots.
+- The application never shows and never logs the credentials of the destinations or `MAILER_DSN`: the `Sauvegardes` page, the messages and the logs show the type, the host and the path only. The recipients of the e-mails are not secrets: they appear on the `Sauvegardes` page, in the logs and in the status file.
+- Like any environment variable, the values show in the output of `bin/console debug:container --env-vars`, to anyone with a shell in the container.
+- A backup e-mail travels over the channel that `MAILER_DSN` sets: prefer a mail server that uses TLS. Nothing deletes the e-mails of a mailbox.
 
 ### Change the encryption key
 
