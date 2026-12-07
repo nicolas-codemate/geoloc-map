@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-
 namespace App\Service;
 
 use App\Exception\InvalidDayMatcherException;
@@ -16,7 +15,6 @@ use App\Model\MapConfigInterface;
 use App\Model\TimeRange;
 use App\Model\TimeRangeContainer;
 use App\Model\TimeSlot;
-use App\Validator\LastKnownPositionMaxAgeRequirements;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -27,6 +25,7 @@ readonly class MapConfigBuilder
         private HttpClientInterface $httpClient,
         private FrenchHolidayCalculator $holidayCalculator,
         private LoggerInterface $logger,
+        private PivotMapConfigurationValidator $pivotMapConfigurationValidator,
     ) {
     }
 
@@ -37,68 +36,43 @@ readonly class MapConfigBuilder
             throw new MapConfigNotFoundException($mapName);
         }
 
+        $reading = $this->pivotMapConfigurationValidator->readMapTolerantly($config, $mapName);
+        $this->logWarnings($reading->warnings, $mapName);
+        $normalizedConfig = $reading->normalizedValue;
 
         $objects = [];
-        foreach ($config['objects'] ?? [] as $object) {
+        foreach ($normalizedConfig['objects'] as $object) {
             $definitionArguments = [
-                'name' => $object['name'] ?? '',
+                'name' => $object['name'],
                 'url' => $object['url'] ?? '',
                 'method' => 'GET',
                 'queryParams' => $object['query_params'] ?? [],
                 'latitudeJsonPath' => $object['latitude_json_path'] ?? '',
                 'longitudeJsonPath' => $object['longitude_json_path'] ?? '',
-                'sandbox' => isset($object['enable_sandbox']) && $object['enable_sandbox'],
+                'sandbox' => $object['enable_sandbox'] ?? false,
             ];
 
             $objects[] = GeolocatableObject::fromDefinition($mapName, $definitionArguments, $this->httpClient);
         }
 
-        $timeRanges = $this->buildTimeRanges($config['time_ranges'] ?? [], $mapName);
-
-        $customMessage = isset($config['custom_message']) && is_string($config['custom_message'])
-            ? $config['custom_message']
-            : MapConfig::DEFAULT_CUSTOM_MESSAGE;
+        $timeRanges = $this->buildTimeRangesFromNormalizedRules($normalizedConfig['time_ranges'] ?? [], $mapName);
 
         return new MapConfig(
             $mapName,
             new Coordinates(
-                latitude: $config['default_latitude'] ?? MapConfig::DEFAULT_COORDINATE,
-                longitude: $config['default_longitude'] ?? MapConfig::DEFAULT_COORDINATE
+                latitude: (float) $normalizedConfig['default_latitude'],
+                longitude: (float) $normalizedConfig['default_longitude'],
             ),
-            $config['default_zoom_level'] ?? MapConfig::DEFAULT_ZOOM_LEVEL,
-            $config['refresh_interval'] ?? MapConfig::DEFAULT_REFRESH_INTERVAL,
-            $this->readLastKnownPositionMaxAge($config, $mapName),
+            $normalizedConfig['default_zoom_level'],
+            $normalizedConfig['refresh_interval'],
+            $normalizedConfig['last_known_position_max_age'],
             new TimeRangeContainer(
                 $this->holidayCalculator,
                 ...array_values($timeRanges),
             ),
-            $customMessage,
+            $normalizedConfig['custom_message'] ?? MapConfig::DEFAULT_CUSTOM_MESSAGE,
             ...$objects,
         );
-    }
-
-    /**
-     * @param array<string, mixed> $config
-     */
-    private function readLastKnownPositionMaxAge(array $config, string $mapName): int
-    {
-        $maxAge = $config['last_known_position_max_age'] ?? null;
-        if (null === $maxAge) {
-            return MapConfig::DEFAULT_LAST_KNOWN_POSITION_MAX_AGE;
-        }
-
-        if (is_int($maxAge) && $maxAge >= LastKnownPositionMaxAgeRequirements::MINIMUM_IN_SECONDS && $maxAge <= LastKnownPositionMaxAgeRequirements::MAXIMUM_IN_SECONDS) {
-            return $maxAge;
-        }
-
-        $this->logger->warning(sprintf(
-            'Map "%s": "last_known_position_max_age" must be a whole number of seconds from 0 to %d, the default of %d seconds is used',
-            $mapName,
-            LastKnownPositionMaxAgeRequirements::MAXIMUM_IN_SECONDS,
-            MapConfig::DEFAULT_LAST_KNOWN_POSITION_MAX_AGE,
-        ), ['map_name' => $mapName]);
-
-        return MapConfig::DEFAULT_LAST_KNOWN_POSITION_MAX_AGE;
     }
 
     /**
@@ -107,66 +81,37 @@ readonly class MapConfigBuilder
      */
     public function buildTimeRanges(mixed $pivotTimeRanges, string $mapName): array
     {
-        if (!is_array($pivotTimeRanges)) {
-            return [];
+        $reading = $this->pivotMapConfigurationValidator->readTimeRangesTolerantly($pivotTimeRanges, $mapName);
+        $this->logWarnings($reading->warnings, $mapName);
+
+        return $this->buildTimeRangesFromNormalizedRules($reading->normalizedValue, $mapName);
+    }
+
+    /**
+     * @param list<string> $warnings
+     */
+    private function logWarnings(array $warnings, string $mapName): void
+    {
+        foreach ($warnings as $warning) {
+            $this->logger->warning($warning, ['map_name' => $mapName]);
         }
+    }
 
+    /**
+     * @param array<int|string, mixed> $normalizedRules
+     * @return array<int, TimeRange>
+     */
+    private function buildTimeRangesFromNormalizedRules(array $normalizedRules, string $mapName): array
+    {
         $timeRanges = [];
-        foreach ($pivotTimeRanges as $index => $timeRange) {
+        foreach ($normalizedRules as $index => $normalizedRule) {
             try {
-                $dayMatchers = $this->parseDayMatchers($timeRange['days'] ?? []);
-
-                if (empty($dayMatchers)) {
-                    $this->logger->warning("Time range at index {$index} has no valid days, skipping", [
-                        'map_name' => $mapName,
-                        'time_range' => $timeRange,
-                    ]);
-                    continue;
-                }
-
-                if (array_key_exists('start', $timeRange) || array_key_exists('end', $timeRange)) {
-                    $this->logger->warning("Time range at index {$index} uses \"start\"/\"end\" keys, which are ignored; use \"startTime\"/\"endTime\"", [
-                        'map_name' => $mapName,
-                        'time_range' => $timeRange,
-                    ]);
-                }
-
-                if (array_key_exists('timeSlots', $timeRange)) {
-                    if (array_key_exists('startTime', $timeRange) || array_key_exists('endTime', $timeRange)) {
-                        $this->logger->warning("Time range at index {$index} has both \"timeSlots\" and \"startTime\"/\"endTime\"; \"timeSlots\" is used", [
-                            'map_name' => $mapName,
-                            'time_range' => $timeRange,
-                        ]);
-                    }
-
-                    $timeSlots = $this->parseTimeSlots($timeRange['timeSlots'], $index, $mapName);
-
-                    if ([] === $timeSlots) {
-                        $this->logger->warning("Time range at index {$index} has no valid time slot, skipping", [
-                            'map_name' => $mapName,
-                            'time_range' => $timeRange,
-                        ]);
-                        continue;
-                    }
-
-                    $timeRanges[$index] = new TimeRange(dayMatchers: $dayMatchers, timeSlots: $timeSlots);
-                    continue;
-                }
-
-                $startTime = $timeRange['startTime'] ?? TimeRange::DEFAULT_START_TIME;
-                $endTime = $timeRange['endTime'] ?? TimeRange::DEFAULT_END_TIME;
-
-                $timeRanges[$index] = new TimeRange(
-                    dayMatchers: $dayMatchers,
-                    startTime: $startTime,
-                    endTime: $endTime,
+                $timeRanges[(int) $index] = $this->buildTimeRange($normalizedRule);
+            } catch (InvalidTimeRangeException|InvalidDayMatcherException $exception) {
+                $this->logger->warning(
+                    sprintf('cartes[%s].time_ranges[%s] : %s La règle est ignorée.', $mapName, $index, $exception->getMessage()),
+                    ['map_name' => $mapName],
                 );
-            } catch (\Throwable $e) {
-                $this->logger->error("Failed to parse time range at index {$index}, skipping", [
-                    'map_name' => $mapName,
-                    'time_range' => $timeRange,
-                    'exception' => $e->getMessage(),
-                ]);
             }
         }
 
@@ -174,63 +119,25 @@ readonly class MapConfigBuilder
     }
 
     /**
-     * @return list<TimeSlot>
+     * @param array<string, mixed> $normalizedRule
      */
-    private function parseTimeSlots(mixed $rawTimeSlots, int|string $index, string $mapName): array
+    private function buildTimeRange(array $normalizedRule): TimeRange
     {
-        if (!is_array($rawTimeSlots)) {
-            return [];
+        $dayMatchers = array_map(DayMatcher::fromString(...), $normalizedRule['days']);
+
+        if (array_key_exists('timeSlots', $normalizedRule)) {
+            $timeSlots = array_values(array_map(
+                static fn(array $timeSlot): TimeSlot => new TimeSlot($timeSlot['startTime'], $timeSlot['endTime']),
+                $normalizedRule['timeSlots'],
+            ));
+
+            return new TimeRange(dayMatchers: $dayMatchers, timeSlots: $timeSlots);
         }
 
-        $keptTimeSlots = [];
-
-        foreach ($rawTimeSlots as $rawTimeSlot) {
-            if (!is_array($rawTimeSlot) || !is_string($rawTimeSlot['startTime'] ?? null) || !is_string($rawTimeSlot['endTime'] ?? null)) {
-                $this->logger->warning("Time range at index {$index} has a time slot without string \"startTime\" and \"endTime\", skipping it", [
-                    'map_name' => $mapName,
-                    'time_slot' => $rawTimeSlot,
-                ]);
-                continue;
-            }
-
-            $timeSlot = new TimeSlot($rawTimeSlot['startTime'], $rawTimeSlot['endTime']);
-
-            try {
-                $timeSlot->assertValidAlongside($keptTimeSlots);
-            } catch (InvalidTimeRangeException $e) {
-                $this->logger->warning("Time range at index {$index} has an invalid or overlapping time slot, skipping it", [
-                    'map_name' => $mapName,
-                    'time_slot' => $rawTimeSlot,
-                    'exception' => $e->getMessage(),
-                ]);
-                continue;
-            }
-
-            $keptTimeSlots[] = $timeSlot;
-        }
-
-        return $keptTimeSlots;
+        return new TimeRange(
+            dayMatchers: $dayMatchers,
+            startTime: $normalizedRule['startTime'] ?? TimeRange::DEFAULT_START_TIME,
+            endTime: $normalizedRule['endTime'] ?? TimeRange::DEFAULT_END_TIME,
+        );
     }
-
-    /**
-     * @param array<int, string> $days
-     * @return array<int, DayMatcher>
-     */
-    private function parseDayMatchers(array $days): array
-    {
-        $dayMatchers = [];
-
-        foreach ($days as $day) {
-            try {
-                $dayMatchers[] = DayMatcher::fromString($day);
-            } catch (InvalidDayMatcherException $e) {
-                $this->logger->warning("Invalid day format: {$day}", [
-                    'exception' => $e->getMessage(),
-                ]);
-            }
-        }
-
-        return $dayMatchers;
-    }
-
 }

@@ -8,6 +8,7 @@ use App\Service\DatabaseMapConfigurationSource;
 use App\Service\FrenchHolidayCalculator;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
+use App\Service\PivotMapConfigurationValidator;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -15,6 +16,7 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\Security\Core\User\InMemoryUser;
+use Symfony\Component\Validator\Validation;
 
 class GeolocatedObjectFormEquivalenceTest extends WebTestCase
 {
@@ -67,7 +69,7 @@ class GeolocatedObjectFormEquivalenceTest extends WebTestCase
      */
     private function buildMapConfigBuilder(array $pivotMap, MockHttpClient $httpClient): MapConfigBuilder
     {
-        return new MapConfigBuilder(new JsonMapConfigurationSource([$pivotMap]), $httpClient, new FrenchHolidayCalculator(), new NullLogger());
+        return new MapConfigBuilder(new JsonMapConfigurationSource([$pivotMap]), $httpClient, new FrenchHolidayCalculator(), new NullLogger(), new PivotMapConfigurationValidator(Validation::createValidator()));
     }
 
     private function submitDocumentedObjectThroughTheForm(KernelBrowser $client): void

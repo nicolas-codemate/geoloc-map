@@ -26,7 +26,5 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Regrouper les aides des tests fonctionnels de l'administration dans tests/Support](regrouper-les-aides-des-tests-fonctionnels-de-l-administrati.md) | technical_debt | #27 |
 | [Retirer les marqueurs de la carte quand elle sort de ses plages horaires](retirer-les-marqueurs-de-la-carte-quand-elle-sort-de-ses-plag.md) | bug | #56 |
 | [Séparer les deux modes de construction de TimeRange et valider TimeSlot à la construction](separer-les-modes-de-construction-de-timerange.md) | technical_debt | #20 |
-| [Signaler toute clé inconnue dans une plage horaire](signaler-toute-cle-inconnue-dans-une-plage-horaire.md) | technical_debt | #18 |
-| [Une entrée de configuration au type invalide provoque une erreur serveur à chaque rafraîchissement](une-entree-de-configuration-au-type-invalide-provoque-une-er.md) | bug | #19 |
 | [Une seule règle pour la position d'un nouvel objet géolocalisé](une-seule-regle-pour-la-position-d-un-nouvel-objet-geolocali.md) | technical_debt | #27 |
 | [Une valeur de `CADDY_SERVER_EXTRA_DIRECTIVES` écrite dans `.env.prod.local` est ignorée sans message](une-valeur-de-caddy-server-extra-directives-ecrite-dans-env.md) | product | #34 |

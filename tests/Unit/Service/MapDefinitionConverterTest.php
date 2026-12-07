@@ -9,10 +9,12 @@ use App\Service\FrenchHolidayCalculator;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
 use App\Service\MapDefinitionConverter;
+use App\Service\PivotMapConfigurationValidator;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\Validator\Validation;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 class MapDefinitionConverterTest extends TestCase
@@ -163,10 +165,6 @@ class MapDefinitionConverterTest extends TestCase
                 ['days' => [], 'startTime' => '08:00'],
                 ['days' => ['Monday'], 'start' => '08:00', 'end' => '18:00'],
             ],
-            'objects' => [
-                'not an object',
-                ['name' => 'Demo', 'enable_sandbox' => 'yes'],
-            ],
         ];
 
         $exportedMapConfiguration = $this->exportThroughMapDefinition($pivotMapConfiguration);
@@ -181,10 +179,7 @@ class MapDefinitionConverterTest extends TestCase
             'time_ranges' => [
                 ['days' => ['Monday'], 'startTime' => '00:00', 'endTime' => '23:59'],
             ],
-            'objects' => [
-                ['name' => '', 'enable_sandbox' => false],
-                ['name' => 'Demo', 'enable_sandbox' => true],
-            ],
+            'objects' => [],
         ], $exportedMapConfiguration);
         $this->assertMapIsServedTheSameAndExportIsStable($pivotMapConfiguration, $exportedMapConfiguration);
     }
@@ -324,6 +319,7 @@ class MapDefinitionConverterTest extends TestCase
             $this->httpClient,
             $this->holidayCalculator,
             new NullLogger(),
+            new PivotMapConfigurationValidator(Validation::createValidator()),
         );
 
         return $builder->buildMapConfig($pivotMapConfiguration['mapName']);

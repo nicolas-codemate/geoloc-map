@@ -124,7 +124,7 @@ class TimeRange implements Stringable
     /**
      * @return list<string> every minute of a day (H:i), in order
      */
-    private static function listMinutesOfDay(): array
+    public static function listMinutesOfDay(): array
     {
         $minutesOfDay = [];
 

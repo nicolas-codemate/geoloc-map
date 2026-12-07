@@ -7,12 +7,14 @@ namespace App\Tests\Integration;
 use App\Service\FrenchHolidayCalculator;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
+use App\Service\PivotMapConfigurationValidator;
 use App\Twig\Components\MapLive;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\Validator\Validation;
 
 class MapLiveCacheTest extends KernelTestCase
 {
@@ -136,6 +138,7 @@ class MapLiveCacheTest extends KernelTestCase
             $countingHttpClient,
             new FrenchHolidayCalculator(),
             new NullLogger(),
+            new PivotMapConfigurationValidator(Validation::createValidator()),
         );
 
         $mapLive = new MapLive($mapConfigBuilder, new NullLogger(), $this->geolocatedObjectsPool);
