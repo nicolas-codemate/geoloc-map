@@ -3,3 +3,30 @@ html, body {
     padding: 0;
     overflow: hidden;
 }
+
+.map-recenter-button {
+    min-height: 44px;
+    padding: 0 16px;
+    border: 2px solid rgba(0, 0, 0, 0.2);
+    border-radius: 8px;
+    background-color: #fff;
+    box-shadow: 0 1px 5px rgba(0, 0, 0, 0.4);
+    color: #1f2933;
+    font-family: Arial, sans-serif;
+    font-size: 14px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.map-recenter-button:hover {
+    background-color: #f1f5f9;
+}
+
+.map-recenter-button:focus-visible {
+    outline: 3px solid #126fc6;
+    outline-offset: 2px;
+}
+
+.map-recenter-button[hidden] {
+    display: none;
+}

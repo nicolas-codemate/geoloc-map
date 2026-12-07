@@ -1,6 +1,7 @@
 // assets/controllers/mymap_controller.js
 
 import {Controller} from '@hotwired/stimulus';
+import {getComponent} from '@symfony/ux-live-component';
 
 // Module-level state: tracks popups manually closed by user (click on X button)
 // Persists across Live Component re-renders, cleared on page refresh
@@ -20,98 +21,28 @@ const getMarkersFromMap = (map) => {
   return markers;
 }
 
-const openPopupsWhenMapReady = (map, markers) => {
-  // Wait for the map to finish all animations and rendering
-  const openPopups = () => {
-    // Use requestAnimationFrame to ensure the DOM is fully rendered
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        markers.forEach(marker => {
-          if (marker.getPopup()) {
-            marker.openPopup();
-          }
-        });
-      });
-    });
-  };
-
-  // Check if map is currently animating
-  if (map._animatingZoom || map._panAnim) {
-    // Wait for the map to finish moving/zooming
-    map.once('moveend', openPopups);
-  } else {
-    // Map is already stable, open popups immediately
-    openPopups();
-  }
-};
-
 // Padding for map bounds: [top, right, bottom, left] or [vertical, horizontal]
 // Extra top padding to ensure tooltips/popups above markers are visible
 const MAP_BOUNDS_PADDING = [120, 80];
-
-const centerMapOnMarkers = (map, L, newMarker, shouldOpenPopups = true) => {
-  const markers = getMarkersFromMap(map);
-
-  if (markers.length && map) {
-    const bounds = L.latLngBounds();
-
-    // Add all markers to bounds
-    markers.forEach(marker => {
-      bounds.extend(marker.getLatLng());
-    });
-
-    if (bounds.isValid()) {
-      if (markers.length === 1) {
-
-        const currentBounds = map.getBounds().pad(0.05);
-
-        if (newMarker) {
-          // Check if the new marker is already in the current view
-          const newMarkerPosition = newMarker.getLatLng();
-          const isMarkerInView = currentBounds.contains(newMarkerPosition);
-
-          if (isMarkerInView) {
-            // Marker is already visible, just open popups without moving map
-            if (shouldOpenPopups) {
-              openPopupsWhenMapReady(map, markers);
-            }
-            return;
-          }
-        }
-
-        map.flyToBounds(bounds, {
-          padding: MAP_BOUNDS_PADDING,
-          duration: 0.5,
-          maxZoom: map._zoom,
-          animate: true,
-        });
-      } else {
-        map.fitBounds(bounds, {
-          padding: MAP_BOUNDS_PADDING,
-          maxZoom: map._zoom,
-          animate: true,
-        });
-      }
-
-      // Open popups after map finishes moving (only on initial load)
-      if (shouldOpenPopups) {
-        openPopupsWhenMapReady(map, markers);
-      }
-    }
-  }
-}
 
 export default class extends Controller {
 
   // define the properties you want to use
   map = null;
   L = null;
-  initialLoadComplete = false;
+  isAutoFollowEnabled = true;
+  isProgrammaticMoveInProgress = false;
+  followMaxZoom = null;
+  recenterButton = null;
+  liveComponent = null;
+  pendingFollowAnimationFrame = null;
 
   // Bound event handlers (arrow functions preserve 'this' context)
   _boundOnConnect = (event) => this._onConnect(event);
   _boundOnMarkerAfterCreate = (event) => this._onMarkerAfterCreate(event);
   _boundOnInfoWindowAfterCreate = (event) => this._onInfoWindowAfterCreate(event);
+  _boundOnMapMoveStart = () => this._onMapMoveStart();
+  _boundOnLiveRenderFinished = () => this._onLiveRenderFinished();
 
   connect() {
     // this.element.addEventListener('ux:map:pre-connect', this._onPreConnect);
@@ -124,6 +55,8 @@ export default class extends Controller {
     // this.element.addEventListener('ux:map:polygon:after-create', this._onPolygonAfterCreate);
     // this.element.addEventListener('ux:map:polyline:before-create', this._onPolylineBeforeCreate);
     // this.element.addEventListener('ux:map:polyline:after-create', this._onPolylineAfterCreate);
+
+    this._listenToLiveRenders();
   }
 
   disconnect() {
@@ -138,6 +71,141 @@ export default class extends Controller {
     // this.element.removeEventListener('ux:map:polygon:after-create', this._onPolygonAfterCreate);
     // this.element.removeEventListener('ux:map:polyline:before-create', this._onPolylineBeforeCreate);
     // this.element.removeEventListener('ux:map:polyline:after-create', this._onPolylineAfterCreate);
+
+    if (this.liveComponent) {
+      this.liveComponent.off('render:finished', this._boundOnLiveRenderFinished);
+      this.liveComponent = null;
+    }
+    if (this.pendingFollowAnimationFrame !== null) {
+      cancelAnimationFrame(this.pendingFollowAnimationFrame);
+      this.pendingFollowAnimationFrame = null;
+    }
+    if (this.map) {
+      this.map.off('movestart zoomstart', this._boundOnMapMoveStart);
+    }
+  }
+
+  async _listenToLiveRenders() {
+    const liveRootElement = this.element.closest('[data-controller~="live"]');
+    if (!liveRootElement) {
+      return;
+    }
+
+    let liveComponent;
+    try {
+      liveComponent = await getComponent(liveRootElement);
+    } catch (error) {
+      return;
+    }
+
+    if (!this.element.isConnected) {
+      return;
+    }
+
+    this.liveComponent = liveComponent;
+    this.liveComponent.on('render:finished', this._boundOnLiveRenderFinished);
+  }
+
+  _onLiveRenderFinished() {
+    if (!this.map) {
+      return;
+    }
+
+    if (this.pendingFollowAnimationFrame !== null) {
+      cancelAnimationFrame(this.pendingFollowAnimationFrame);
+    }
+
+    // One frame later, so the Stimulus value callbacks that update the markers have run
+    this.pendingFollowAnimationFrame = requestAnimationFrame(() => {
+      this.pendingFollowAnimationFrame = null;
+      this.followMarkers({ animate: true });
+      this.updateRecenterButtonVisibility();
+    });
+  }
+
+  openPopupsNotClosedByUser(markers) {
+    markers.forEach((marker) => {
+      const hasPopupToOpen = marker.getPopup() && !marker.isPopupOpen();
+      if (hasPopupToOpen && !userClosedPopups.has(marker.options.title)) {
+        marker.openPopup();
+      }
+    });
+  }
+
+  followMarkers({ animate }) {
+    if (!this.isAutoFollowEnabled || !this.map) {
+      return;
+    }
+
+    const markers = getMarkersFromMap(this.map);
+    if (markers.length === 0) {
+      return;
+    }
+
+    this.openPopupsNotClosedByUser(markers);
+
+    const bounds = this.L.latLngBounds(markers.map((marker) => marker.getLatLng()));
+    this.moveMapProgrammatically(() => {
+      this.map.fitBounds(bounds, {
+        padding: MAP_BOUNDS_PADDING,
+        maxZoom: this.followMaxZoom,
+        animate,
+      });
+    });
+  }
+
+  moveMapProgrammatically(moveMap) {
+    this.isProgrammaticMoveInProgress = true;
+    // Registered before the move: a fit that does not move the map fires moveend synchronously
+    this.map.once('moveend', () => {
+      this.isProgrammaticMoveInProgress = false;
+    });
+    moveMap();
+  }
+
+  _onMapMoveStart() {
+    if (this.isProgrammaticMoveInProgress || !this.isAutoFollowEnabled) {
+      return;
+    }
+
+    this.isAutoFollowEnabled = false;
+    this.updateRecenterButtonVisibility();
+  }
+
+  enableAutoFollow() {
+    this.isAutoFollowEnabled = true;
+    this.followMarkers({ animate: true });
+    this.updateRecenterButtonVisibility();
+  }
+
+  updateRecenterButtonVisibility() {
+    if (!this.recenterButton) {
+      return;
+    }
+
+    const hasMarkers = getMarkersFromMap(this.map).length > 0;
+    this.recenterButton.hidden = this.isAutoFollowEnabled || !hasMarkers;
+  }
+
+  addRecenterControl() {
+    const controller = this;
+    const RecenterControl = this.L.Control.extend({
+      onAdd() {
+        const button = controller.L.DomUtil.create('button', 'map-recenter-button');
+        button.type = 'button';
+        button.textContent = 'Recentrer';
+        button.title = 'Recentrer la carte sur tous les objets';
+        button.setAttribute('aria-label', 'Recentrer la carte sur tous les objets');
+        button.hidden = true;
+        controller.L.DomEvent.disableClickPropagation(button);
+        button.addEventListener('click', () => controller.enableAutoFollow());
+        controller.recenterButton = button;
+
+        return button;
+      },
+    });
+
+    new RecenterControl({ position: 'bottomright' }).addTo(this.map);
   }
 
   /**
@@ -155,9 +223,12 @@ export default class extends Controller {
   _onConnect(event) {
     this.map = event.detail.map;
     this.L = event.detail.L;
+    this.followMaxZoom = this.map.getZoom();
 
-    centerMapOnMarkers(this.map, this.L, null, true);
-    this.initialLoadComplete = true;
+    this.map.on('movestart zoomstart', this._boundOnMapMoveStart);
+    this.addRecenterControl();
+    this.followMarkers({ animate: false });
+    this.updateRecenterButtonVisibility();
   }
 
   /**
@@ -178,11 +249,6 @@ export default class extends Controller {
    * You can access the created marker instance, which depends on the renderer you are using.
    */
   _onMarkerAfterCreate(event) {
-
-    if (!this.map) {
-      return;
-    }
-
     const marker = event.detail.marker;
     const markerId = marker.options.title;
 
@@ -201,16 +267,15 @@ export default class extends Controller {
       }
     });
 
-    // On refresh, only open popup if user hasn't manually closed it
-    if (this.initialLoadComplete) {
-      if (marker.getPopup() && !userClosedPopups.has(markerId)) {
-        marker.openPopup();
-      }
+    // Before the map is connected, followMarkers() opens the popups
+    if (!this.map) {
       return;
     }
 
-    // On initial load, center map and open popups
-    centerMapOnMarkers(this.map, this.L, marker, true);
+    // On refresh, only open popup if user hasn't manually closed it
+    if (marker.getPopup() && !userClosedPopups.has(markerId)) {
+      marker.openPopup();
+    }
   }
 
   /**
@@ -232,6 +297,7 @@ export default class extends Controller {
     if (popup) {
       popup.options.autoClose = false;
       popup.options.closeOnClick = false;
+      popup.options.autoPan = false;
     }
 
   }

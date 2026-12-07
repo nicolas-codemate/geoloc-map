@@ -221,6 +221,8 @@ An open map page asks the server for fresh data at each refresh interval. On tha
 
 If the map was deleted or renamed, the page shows the "no data" state with the default message.
 
+The map follows the objects: at each refresh it fits all of them in the view, and it never zooms in closer than the default zoom level. The follow stops as soon as the visitor drags, zooms or otherwise moves the map. A `Recentrer` button then appears in the bottom right corner, and a click on it brings the follow back. A reload of the page restarts the follow.
+
 The default center, the default zoom level and how often the page asks the server apply only after the page is reloaded.
 
 The refresh interval also sets how long a fetched position stays in the server cache. A new interval changes that lifetime from the next fetch on; a position already cached keeps the lifetime it was stored with.

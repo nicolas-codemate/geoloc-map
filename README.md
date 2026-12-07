@@ -10,6 +10,7 @@ This project provides a simple and flexible way to geolocate multiple objects ba
 - **Configurable Maps**: Define multiple maps with specific parameters (default latitude/longitude, zoom, etc.).
 - **Interactive Objects**: Each object has its own interactive map displaying its geolocation data. Data is fetched from a specified URL.
 - **Easy Integration**: The maps can be seamlessly embedded into other websites as iframes. You can also define the height of the iframe by passing `height` as a query parameter.
+- **Auto-follow**: The map fits all the objects at each refresh, until the visitor moves or zooms the map. A `Recentrer` button then brings the follow back.
 - **Sandbox mode**: Mock some random coordinate to test the module
 
 ## Use Case
