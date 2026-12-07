@@ -1214,7 +1214,7 @@ docker compose -f compose.yaml -f compose.prod.yaml exec php bin/console app:bac
 ```
 
 - Exit code 0: every destination holds the snapshots of its rotation (`Every destination holds the backups.`), or `GEOLOC_BACKUP_DESTINATIONS` is empty (`GEOLOC_BACKUP_DESTINATIONS is empty: there is no destination to send the backups to.`).
-- Exit code 1: a destination failed, an entry of `GEOLOC_BACKUP_DESTINATIONS` cannot be read (the message of [Checks at startup](#checks-at-startup)), the send could not run at all (`The backups were not sent: the error is logged.`), or the mode is `json`.
+- Exit code 1: a destination failed, a snapshot written during the send is missing on a destination (`…: 3 sent, 0 deleted, a backup recorded during the send is missing, the next run sends it`), an entry of `GEOLOC_BACKUP_DESTINATIONS` cannot be read (the message of [Checks at startup](#checks-at-startup)), the send could not run at all (`The backups were not sent: the error is logged.`), or the mode is `json`.
 
 For example every hour, from the crontab of the host:
 

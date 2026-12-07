@@ -97,11 +97,15 @@ final readonly class SendConfigurationBackupsToDestinationsCommand
             return sprintf('%s: stopped by the time budget, the next run continues', $outcome->describedDestination);
         }
 
+        if ($outcome->missedBackupRecordedDuringThePass) {
+            return sprintf('%s: %d sent, %d deleted, a backup recorded during the send is missing, the next run sends it', $outcome->describedDestination, $outcome->sentCount, $outcome->deletedCount);
+        }
+
         return sprintf('%s: %d sent, %d deleted', $outcome->describedDestination, $outcome->sentCount, $outcome->deletedCount);
     }
 
     private function isComplete(BackupDestinationSynchronizationOutcome $outcome): bool
     {
-        return null === $outcome->failure && $outcome->finished;
+        return null === $outcome->failure && $outcome->finished && !$outcome->missedBackupRecordedDuringThePass;
     }
 }

@@ -176,6 +176,25 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $this->assertDisplayHoldsNoDestinationSecret($executionResult->getDisplay());
     }
 
+    public function testSendToDestinationsFailsWhenABackupRecordedDuringTheSendIsMissing(): void
+    {
+        $this->useDatabaseModeWithOneDestination();
+        $this->storeDeliveryVanMap();
+        self::runCommand('app:backup:create');
+        $backupStore = self::getContainer()->get(ConfigurationBackupStore::class);
+        $this->getAdapterFactory()->runBeforeEachWrite(self::SFTP_DESTINATION, static function () use ($backupStore): void {
+            $plainConfigurationJson = json_encode([['mapName' => 'delivery_van_' . bin2hex(random_bytes(4))]], JSON_THROW_ON_ERROR);
+            $backupStore->runExclusively(static fn (): ConfigurationBackup => $backupStore->write($plainConfigurationJson, ConfigurationBackupReason::Manual, 1));
+        });
+
+        $executionResult = self::runCommand('app:backup:send-to-destinations');
+
+        $this->assertCommandFailed($executionResult);
+        $display = $this->flattenText($executionResult->getDisplay());
+        $this->assertStringContainsString(self::SFTP_DESTINATION . ': 3 sent, 0 deleted, a backup recorded during the send is missing, the next run sends it', $display);
+        $this->assertStringContainsString('1 destination(s) did not receive every backup: the errors are logged.', $display);
+    }
+
     public function testSendToDestinationsRefusesAnInvalidConfigurationWithoutPrintingItsSecrets(): void
     {
         $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
