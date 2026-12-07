@@ -169,6 +169,10 @@ final readonly class ConfiguredBackupDestinations
         }
 
         $rootPath = rtrim(rawurldecode($encodedPath), '/');
+        if (!mb_check_encoding($rootPath, 'UTF-8')) {
+            throw InvalidBackupDestinationException::pathIsNotUtf8($position, BackupDestinationType::Sftp);
+        }
+
         if ('' === $rootPath) {
             throw InvalidBackupDestinationException::rootPath($position);
         }
@@ -216,6 +220,10 @@ final readonly class ConfiguredBackupDestinations
 
         $bucket = $urlParts['host'];
         $prefix = trim(rawurldecode($urlParts['path'] ?? ''), '/');
+        if (!mb_check_encoding($prefix, 'UTF-8')) {
+            throw InvalidBackupDestinationException::pathIsNotUtf8($position, BackupDestinationType::S3);
+        }
+
         $endpoint = $queryParameters['endpoint'] ?? null;
         $region = $queryParameters['region'] ?? null;
 

@@ -192,6 +192,7 @@ class ConfiguredBackupDestinationsTest extends TestCase
         yield 'sftp relative private key path' => ["sftp://{$sftpUserName}@backup.example.com/backups?private_key=keys/id_ed25519", 'entry 1: the private_key parameter is not an absolute path (sftp).'];
         yield 'sftp without path' => ["sftp://{$sftpCredentials}@backup.example.com", 'entry 1: the path is missing (sftp).'];
         yield 'sftp root path' => ["sftp://{$sftpCredentials}@backup.example.com/", 'entry 1: the path is "/" (sftp).'];
+        yield 'sftp path that is not UTF-8' => ["sftp://{$sftpCredentials}@backup.example.com/backups%FF", 'entry 1: the path decodes to bytes that are not UTF-8 (sftp).'];
         yield 'sftp unknown query key' => ["sftp://{$sftpCredentials}@backup.example.com/backups?region=eu-west-3", 'entry 1: a query parameter is unknown (sftp), accepted: private_key, passphrase, host_fingerprint.'];
         yield 'sftp passphrase with a raw ampersand' => ["sftp://{$sftpUserName}@backup.example.com/backups?private_key=/run/secrets/key&passphrase=Pa55&phraseValue=1", 'entry 1: a query parameter is unknown (sftp)'];
         yield 'sftp query parameter without equal sign' => ["sftp://{$sftpUserName}@backup.example.com/backups?private_key=/run/secrets/key&passphrase=Pa55&phraseValue", 'entry 1: a query parameter has no "=" sign.'];
@@ -200,6 +201,7 @@ class ConfiguredBackupDestinationsTest extends TestCase
         yield 's3 without access key id' => ['s3://:' . self::SECRET_ACCESS_KEY . '@bucket?region=eu-west-3', 'entry 1: the access key id is missing (s3).'];
         yield 's3 without secret access key' => ['s3://' . self::ACCESS_KEY_ID . '@bucket?region=eu-west-3', 'entry 1: the secret access key is missing (s3).'];
         yield 's3 without region nor endpoint' => ["s3://{$s3Credentials}@bucket/prefix", 'entry 1: the region parameter is missing (s3).'];
+        yield 's3 prefix that is not UTF-8' => ["s3://{$s3Credentials}@bucket/prefix%FF?region=eu-west-3", 'entry 1: the path decodes to bytes that are not UTF-8 (s3).'];
         yield 's3 port after the bucket' => ["s3://{$s3Credentials}@bucket:9000?region=eu-west-3", 'entry 1: a port follows the bucket name (s3).'];
         yield 's3 endpoint with another scheme' => ["s3://{$s3Credentials}@bucket?endpoint=ftp://storage.example.com", 'entry 1: the endpoint parameter is not an http or https URL'];
         yield 's3 endpoint with user info' => ["s3://{$s3Credentials}@bucket?endpoint=https://" . self::ACCESS_KEY_ID . ':' . self::SECRET_ACCESS_KEY . '@storage.example.com', 'entry 1: the endpoint parameter is not an http or https URL'];

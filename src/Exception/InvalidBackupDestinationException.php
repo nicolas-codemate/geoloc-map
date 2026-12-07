@@ -49,6 +49,11 @@ class InvalidBackupDestinationException extends InvalidArgumentException
         return self::forEntry($position, 'the path is "/" (sftp). Give a directory of its own, such as "/backups/geoloc-map": the snapshots of the directory are rotated.');
     }
 
+    public static function pathIsNotUtf8(int $position, BackupDestinationType $destinationType): self
+    {
+        return self::forEntry($position, sprintf('the path decodes to bytes that are not UTF-8 (%s). Percent-encode only UTF-8 characters, such as "%%C3%%A9" for "é".', $destinationType->value));
+    }
+
     public static function portOnBucket(int $position): self
     {
         return self::forEntry($position, 'a port follows the bucket name (s3). Give the port in the endpoint parameter, such as "endpoint=http://storage.example.com:9000".');
