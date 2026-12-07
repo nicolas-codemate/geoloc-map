@@ -1,0 +1,121 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\EventListener;
+
+use App\EventListener\ExpiredCacheEntriesPruningListener;
+use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
+use Psr\Cache\CacheItemPoolInterface;
+use Psr\Log\LogLevel;
+use RuntimeException;
+use Symfony\Component\Cache\PruneableInterface;
+use Symfony\Component\Clock\MockClock;
+use Symfony\Component\ErrorHandler\BufferingLogger;
+
+class ExpiredCacheEntriesPruningListenerTest extends TestCase
+{
+    private MockClock $clock;
+
+    private BufferingLogger $logger;
+
+    protected function setUp(): void
+    {
+        $this->clock = new MockClock('2026-12-07 10:00:00');
+        $this->logger = new BufferingLogger();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->logger->cleanLogs();
+    }
+
+    public function testBothPoolsArePrunedOnTheFirstCall(): void
+    {
+        $rateLimiterCachePool = $this->createPruneableCachePool();
+        $rateLimiterCachePool->expects($this->once())->method('prune');
+        $geolocatedObjectsCachePool = $this->createPruneableCachePool();
+        $geolocatedObjectsCachePool->expects($this->once())->method('prune');
+
+        $this->createListener($rateLimiterCachePool, $geolocatedObjectsCachePool)->pruneExpiredEntriesWhenDue();
+
+        $this->assertSame([], $this->logger->cleanLogs());
+    }
+
+    public function testPoolsAreNotPrunedAgainBeforeTheIntervalHasElapsed(): void
+    {
+        $rateLimiterCachePool = $this->createPruneableCachePool();
+        $rateLimiterCachePool->expects($this->once())->method('prune');
+        $geolocatedObjectsCachePool = $this->createPruneableCachePool();
+        $geolocatedObjectsCachePool->expects($this->once())->method('prune');
+        $listener = $this->createListener($rateLimiterCachePool, $geolocatedObjectsCachePool);
+
+        $listener->pruneExpiredEntriesWhenDue();
+        $this->clock->sleep(899);
+        $listener->pruneExpiredEntriesWhenDue();
+    }
+
+    public function testPoolsArePrunedAgainOnceTheIntervalHasElapsed(): void
+    {
+        $rateLimiterCachePool = $this->createPruneableCachePool();
+        $rateLimiterCachePool->expects($this->exactly(2))->method('prune');
+        $geolocatedObjectsCachePool = $this->createPruneableCachePool();
+        $geolocatedObjectsCachePool->expects($this->exactly(2))->method('prune');
+        $listener = $this->createListener($rateLimiterCachePool, $geolocatedObjectsCachePool);
+
+        $listener->pruneExpiredEntriesWhenDue();
+        $this->clock->sleep(900);
+        $listener->pruneExpiredEntriesWhenDue();
+    }
+
+    public function testAFailingPoolIsLoggedWithItsClassOnlyAndDoesNotStopTheOtherPool(): void
+    {
+        $rateLimiterCachePool = $this->createPruneableCachePool();
+        $rateLimiterCachePool->expects($this->once())->method('prune')->willThrowException(new RuntimeException('/var/cache/pools/secret-directory'));
+        $geolocatedObjectsCachePool = $this->createPruneableCachePool();
+        $geolocatedObjectsCachePool->expects($this->once())->method('prune');
+
+        $this->createListener($rateLimiterCachePool, $geolocatedObjectsCachePool)->pruneExpiredEntriesWhenDue();
+
+        $this->assertSame(
+            [[LogLevel::ERROR, 'Cache: pruning the expired entries of a pool failed (RuntimeException)', []]],
+            $this->logger->cleanLogs(),
+        );
+    }
+
+    public function testAFailingPruneIsNotRetriedBeforeTheNextInterval(): void
+    {
+        $rateLimiterCachePool = $this->createPruneableCachePool();
+        $rateLimiterCachePool->expects($this->once())->method('prune')->willThrowException(new RuntimeException());
+        $geolocatedObjectsCachePool = $this->createPruneableCachePool();
+        $geolocatedObjectsCachePool->expects($this->once())->method('prune');
+        $listener = $this->createListener($rateLimiterCachePool, $geolocatedObjectsCachePool);
+
+        $listener->pruneExpiredEntriesWhenDue();
+        $listener->pruneExpiredEntriesWhenDue();
+    }
+
+    public function testAPoolThatCannotBePrunedIsSkipped(): void
+    {
+        $geolocatedObjectsCachePool = $this->createPruneableCachePool();
+        $geolocatedObjectsCachePool->expects($this->once())->method('prune');
+
+        $this->createListener($this->createStub(CacheItemPoolInterface::class), $geolocatedObjectsCachePool)->pruneExpiredEntriesWhenDue();
+
+        $this->assertSame([], $this->logger->cleanLogs());
+    }
+
+    private function createPruneableCachePool(): MockObject&CacheItemPoolInterface&PruneableInterface
+    {
+        /** @var MockObject&CacheItemPoolInterface&PruneableInterface $pruneableCachePool */
+        $pruneableCachePool = $this->createMockForIntersectionOfInterfaces([CacheItemPoolInterface::class, PruneableInterface::class]);
+
+        return $pruneableCachePool;
+    }
+
+    private function createListener(CacheItemPoolInterface $rateLimiterCachePool, CacheItemPoolInterface $geolocatedObjectsCachePool): ExpiredCacheEntriesPruningListener
+    {
+        return new ExpiredCacheEntriesPruningListener($rateLimiterCachePool, $geolocatedObjectsCachePool, $this->clock, $this->logger);
+    }
+}
