@@ -55,6 +55,17 @@ class BackupDestinationStatusTest extends TestCase
         $this->assertSame(BackupDestinationFailure::PermissionDenied, $status->lastFailure);
     }
 
+    public function testEveryResultKeepsTheIdOfTheLastSentSnapshotAndSendingMovesOnlyThatId(): void
+    {
+        $sentBackupId = '20261207T020000.000000Z-modification-2maps';
+        $status = BackupDestinationStatus::neverAttempted()->withSentBackup($sentBackupId);
+
+        $this->assertNull($status->lastAttemptedAt);
+        $this->assertSame($sentBackupId, $status->withFailure($this->createUtcDate('2026-12-07 03:00:00'), BackupDestinationFailure::MailRejected)->lastSentBackupId);
+        $this->assertSame($sentBackupId, $status->withSuccess($this->createUtcDate('2026-12-07 03:00:00'))->lastSentBackupId);
+        $this->assertSame($sentBackupId, $status->withInterruptedAttempt($this->createUtcDate('2026-12-07 03:00:00'))->lastSentBackupId);
+    }
+
     public function testInterruptedAttemptMovesOnlyTheLastAttempt(): void
     {
         $succeededAt = $this->createUtcDate('2026-12-07 02:00:00');

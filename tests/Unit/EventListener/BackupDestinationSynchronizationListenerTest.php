@@ -16,6 +16,8 @@ use App\Service\ConfiguredBackupDestinations;
 use App\Service\FileEncrypter;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
+use App\Tests\Support\BackupEmailSenderBuilder;
+use App\Tests\Support\ConfiguredBackupEmailDestinationBuilder;
 use Closure;
 use LogicException;
 use PHPUnit\Framework\TestCase;
@@ -100,19 +102,21 @@ class BackupDestinationSynchronizationListenerTest extends TestCase
     private function createCountingSynchronizerProvider(): Closure
     {
         $unusedGeolocDataDirectoryProvider = static fn (): GeolocDataDirectory => throw new LogicException('No destination: the data directory is never read.');
+        $unusedConfigurationBackupStore = new ConfigurationBackupStore(
+            new FileEncrypter($this->createStub(EnvelopeEncrypterInterface::class), $this->createStub(EnvelopeDecrypterInterface::class), new Filesystem()),
+            new Filesystem(),
+            new OwnerOnlyFileWriter(new Filesystem()),
+            new MockClock(),
+            $unusedGeolocDataDirectoryProvider,
+        );
         $synchronizerWithoutDestination = new BackupDestinationSynchronizer(
-            static fn (): ConfiguredBackupDestinations => new ConfiguredBackupDestinations(''),
-            new ConfigurationBackupStore(
-                new FileEncrypter($this->createStub(EnvelopeEncrypterInterface::class), $this->createStub(EnvelopeDecrypterInterface::class), new Filesystem()),
-                new Filesystem(),
-                new OwnerOnlyFileWriter(new Filesystem()),
-                new MockClock(),
-                $unusedGeolocDataDirectoryProvider,
-            ),
+            static fn (): ConfiguredBackupDestinations => new ConfiguredBackupDestinations('', ConfiguredBackupEmailDestinationBuilder::buildInactive()),
+            $unusedConfigurationBackupStore,
             new ConfigurationBackupRetentionCount('30'),
             $this->createStub(BackupDestinationFilesystemAdapterFactoryInterface::class),
             new BackupDestinationFailureClassifier(),
-            new BackupDestinationStatusStore(new Filesystem(), new OwnerOnlyFileWriter(new Filesystem()), $unusedGeolocDataDirectoryProvider),
+            new BackupDestinationStatusStore(new Filesystem(), new OwnerOnlyFileWriter(new Filesystem()), $unusedGeolocDataDirectoryProvider, $unusedConfigurationBackupStore),
+            BackupEmailSenderBuilder::build($unusedConfigurationBackupStore, new MockClock()),
             new MockClock(),
             $this->logger,
         );

@@ -6,6 +6,7 @@ namespace App\Exception;
 
 use App\Enum\BackupDestinationType;
 use InvalidArgumentException;
+use LogicException;
 
 /**
  * The messages never quote the entry: it holds a password or a secret.
@@ -31,9 +32,13 @@ class InvalidBackupDestinationException extends InvalidArgumentException
 
     public static function unknownScheme(int $position, string $scheme): self
     {
+        $destinationTypesConfiguredByUrl = array_filter(
+            BackupDestinationType::cases(),
+            static fn (BackupDestinationType $destinationType): bool => $destinationType->isConfiguredByUrl(),
+        );
         $acceptedSchemes = array_map(
             static fn (BackupDestinationType $destinationType): string => $destinationType->value,
-            BackupDestinationType::cases(),
+            $destinationTypesConfiguredByUrl,
         );
 
         return self::forEntry($position, sprintf(
@@ -54,6 +59,7 @@ class InvalidBackupDestinationException extends InvalidArgumentException
         $describedHost = match ($destinationType) {
             BackupDestinationType::Sftp => 'the host',
             BackupDestinationType::S3 => 'the bucket name',
+            BackupDestinationType::Email => throw new LogicException('An e-mail destination is not configured by URL.'),
         };
 
         return self::forEntry($position, sprintf(

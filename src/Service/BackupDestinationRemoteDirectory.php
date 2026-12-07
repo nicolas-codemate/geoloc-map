@@ -6,10 +6,12 @@ namespace App\Service;
 
 use App\Exception\BackupDestinationCheckFailedException;
 use App\Model\BackupDestination;
+use App\Model\EmailConnectionSettings;
 use App\Model\S3ConnectionSettings;
 use App\Model\SftpConnectionSettings;
 use League\Flysystem\FileAttributes;
 use League\Flysystem\Filesystem;
+use LogicException;
 use Throwable;
 
 /**
@@ -144,6 +146,7 @@ final class BackupDestinationRemoteDirectory
         $rootDirectoryExists = match (true) {
             $connectionSettings instanceof SftpConnectionSettings => $filesystem->directoryExists(''),
             $connectionSettings instanceof S3ConnectionSettings => true,
+            $connectionSettings instanceof EmailConnectionSettings => throw new LogicException('An e-mail destination has no filesystem.'),
         };
 
         if (!$rootDirectoryExists) {

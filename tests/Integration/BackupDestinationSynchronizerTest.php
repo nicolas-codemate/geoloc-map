@@ -20,9 +20,12 @@ use App\Service\ConfiguredBackupDestinations;
 use App\Service\FileEncrypter;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
+use App\Tests\Support\BackupEmailSenderBuilder;
+use App\Tests\Support\ConfiguredBackupEmailDestinationBuilder;
 use App\Tests\Support\DestinationSynchronizationLockHolderTrait;
 use App\Tests\Support\FilesystemWithUnreadableFiles;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
+use App\Tests\Support\ProgrammableMailerTransport;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use League\Flysystem\FileAttributes;
 use League\Flysystem\Filesystem as FlysystemFilesystem;
@@ -34,6 +37,10 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\Mailer\Exception\TransportException;
+use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
+use Symfony\Component\Mailer\Transport\NullTransport;
+use Symfony\Component\Mime\Email;
 
 class BackupDestinationSynchronizerTest extends KernelTestCase
 {
@@ -52,6 +59,11 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
     private const string SFTP_DESTINATION = 'sftp://backup.example.com:22/srv/geoloc';
     private const string S3_DESTINATION = 's3://s3.eu-west-3.amazonaws.com/geoloc-backups/production';
 
+    private const string EMAIL_RECIPIENTS = 'ops@example.com, backup@example.org';
+    private const string EMAIL_DESTINATION = 'email://backup@example.org,ops@example.com';
+    private const string EMAIL_SENDER = 'geoloc-map@example.fr';
+    private const string MAILER_DSN_SECRET = 'smtp-Secret-Password-7d1e';
+
     private string $dataDirectory;
 
     private BufferingLogger $logger;
@@ -66,6 +78,8 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
 
     private FilesystemWithUnreadableFiles $backupFilesystem;
 
+    private ProgrammableMailerTransport $mailerTransport;
+
     protected function setUp(): void
     {
         $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
@@ -73,6 +87,7 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
 
         $this->logger = new BufferingLogger();
         $this->clock = new MockClock('2026-12-07 10:00:00', 'UTC');
+        $this->mailerTransport = new ProgrammableMailerTransport(new NullTransport());
 
         $container = static::getContainer();
         $fileEncrypter = $container->get(FileEncrypter::class);
@@ -86,7 +101,7 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $geolocDataDirectoryProvider = static fn (): GeolocDataDirectory => $geolocDataDirectory;
         $this->backupFilesystem = new FilesystemWithUnreadableFiles();
         $this->backupStore = new ConfigurationBackupStore($fileEncrypter, $this->backupFilesystem, new OwnerOnlyFileWriter(new Filesystem()), $this->clock, $geolocDataDirectoryProvider);
-        $this->statusStore = new BackupDestinationStatusStore(new Filesystem(), new OwnerOnlyFileWriter(new Filesystem()), $geolocDataDirectoryProvider);
+        $this->statusStore = new BackupDestinationStatusStore(new Filesystem(), new OwnerOnlyFileWriter(new Filesystem()), $geolocDataDirectoryProvider, $this->backupStore);
     }
 
     protected function tearDown(): void
@@ -694,34 +709,233 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         );
     }
 
+    public function testAnEmailDestinationFirstSendsTheNewestSnapshotOnlyWithItsExactBytesAndKeepsItsId(): void
+    {
+        $this->writeLocalSnapshot();
+        $this->writeLocalSnapshot();
+        $newestLocalSnapshot = $this->writeLocalSnapshot();
+
+        $outcomes = $this->createSynchronizer('', emailRecipients: self::EMAIL_RECIPIENTS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+
+        $this->assertEquals([BackupDestinationSynchronizationOutcome::succeeded(self::EMAIL_DESTINATION, 1, 0)], $outcomes);
+        $sentEmails = $this->mailerTransport->listSentEmails();
+        $this->assertCount(1, $sentEmails);
+        $attachments = $sentEmails[0]->getAttachments();
+        $this->assertCount(1, $attachments);
+        $this->assertSame($this->buildFileName($newestLocalSnapshot), $attachments[0]->getFilename());
+        $this->assertSame($this->readLocalSnapshotContentsByFileName([$newestLocalSnapshot])[$this->buildFileName($newestLocalSnapshot)], $attachments[0]->getBody());
+        $this->assertSame(self::EMAIL_SENDER, $sentEmails[0]->getFrom()[0]->getAddress());
+        $this->assertSame(['backup@example.org', 'ops@example.com'], array_map(static fn ($recipient): string => $recipient->getAddress(), $sentEmails[0]->getTo()));
+        $emailStatus = $this->findStatus(self::EMAIL_DESTINATION);
+        $this->assertSame($newestLocalSnapshot->id, $emailStatus->lastSentBackupId);
+        $this->assertEquals($this->clock->now(), $emailStatus->lastSucceededAt);
+        $this->assertContains(
+            'Backup destination "email://backup@example.org,ops@example.com": 1 snapshots sent by e-mail',
+            $this->cleanLogMessages(LogLevel::INFO),
+        );
+    }
+
+    public function testTheEmailHoldsTheInstanceTheDateInTheApplicationZoneTheReasonTheMapCountAndTheEncryptionKeyReminder(): void
+    {
+        $localSnapshot = $this->writeLocalSnapshot(ConfigurationBackupReason::Import);
+
+        $this->createSynchronizer('', emailRecipients: self::EMAIL_RECIPIENTS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+
+        $sentEmail = $this->mailerTransport->listSentEmails()[0];
+        $emailBody = (string) $sentEmail->getTextBody();
+        $this->assertSame('Sauvegarde geoloc-map – carte.example.fr – 07/12/2026 10:00:00', $sentEmail->getSubject());
+        $this->assertStringContainsString('Instance : carte.example.fr', $emailBody);
+        $this->assertStringContainsString('Date : 07/12/2026 10:00:00 (UTC)', $emailBody);
+        $this->assertStringContainsString('Motif : Import', $emailBody);
+        $this->assertStringContainsString('Cartes : 1', $emailBody);
+        $this->assertStringContainsString('GEOLOC_ENCRYPTION_KEY', $emailBody);
+        $this->assertStringContainsString($this->buildFileName($localSnapshot), $emailBody);
+        $this->assertStringNotContainsString('delivery_van_', $emailBody . $sentEmail->getAttachments()[0]->getBody());
+    }
+
+    public function testAnEmailDestinationSendsOneEmailPerNewSnapshotAndNothingWhenThereIsNothingNew(): void
+    {
+        $this->writeLocalSnapshot();
+        $synchronizer = $this->createSynchronizer('', emailRecipients: self::EMAIL_RECIPIENTS);
+        $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $this->clock->sleep(60);
+
+        $outcomesWithNothingNew = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+
+        $this->assertEquals([BackupDestinationSynchronizationOutcome::succeeded(self::EMAIL_DESTINATION, 0, 0)], $outcomesWithNothingNew);
+        $this->assertCount(1, $this->mailerTransport->listSentEmails());
+        $this->assertEquals($this->clock->now(), $this->findStatus(self::EMAIL_DESTINATION)->lastSucceededAt);
+
+        $newSnapshot = $this->writeLocalSnapshot();
+        $outcomesWithANewSnapshot = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+
+        $this->assertEquals([BackupDestinationSynchronizationOutcome::succeeded(self::EMAIL_DESTINATION, 1, 0)], $outcomesWithANewSnapshot);
+        $this->assertCount(2, $this->mailerTransport->listSentEmails());
+        $this->assertSame($newSnapshot->id, $this->findStatus(self::EMAIL_DESTINATION)->lastSentBackupId);
+    }
+
+    public function testAnEmailDestinationThatFailedSendsTheMissedSnapshotsOldestFirstOneEmailEach(): void
+    {
+        $this->writeLocalSnapshot();
+        $synchronizer = $this->createSynchronizer('', emailRecipients: self::EMAIL_RECIPIENTS);
+        $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $firstMissedSnapshot = $this->writeLocalSnapshot();
+        $secondMissedSnapshot = $this->writeLocalSnapshot();
+        $this->mailerTransport->failSendsWith(new TransportException('Connection could not be established with host "smtp.secret-host.example"'));
+        $this->clock->sleep(60);
+        $this->logger->cleanLogs();
+
+        $failedOutcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+
+        $this->assertEquals([BackupDestinationSynchronizationOutcome::failed(self::EMAIL_DESTINATION, 0, 0, BackupDestinationFailure::MailServerUnreachable)], $failedOutcomes);
+        $failedStatus = $this->findStatus(self::EMAIL_DESTINATION);
+        $this->assertSame(BackupDestinationFailure::MailServerUnreachable, $failedStatus->lastFailure);
+        $this->assertNotNull($failedStatus->lastSucceededAt);
+        $this->assertSame(
+            ['Backup destination "email://backup@example.org,ops@example.com" failed: mail_server_unreachable (Symfony\Component\Mailer\Exception\TransportException)'],
+            $this->cleanLogMessages(LogLevel::ERROR),
+        );
+
+        $this->mailerTransport->failSendsWith(null);
+        $this->clock->sleep(60);
+        $recoveredOutcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+
+        $this->assertEquals([BackupDestinationSynchronizationOutcome::succeeded(self::EMAIL_DESTINATION, 2, 0)], $recoveredOutcomes);
+        $sentAttachmentNames = array_map(static fn (Email $email): string => (string) $email->getAttachments()[0]->getFilename(), $this->mailerTransport->listSentEmails());
+        $this->assertSame(
+            [
+                $this->buildFileName($firstMissedSnapshot),
+                $this->buildFileName($secondMissedSnapshot),
+            ],
+            array_slice($sentAttachmentNames, 1),
+        );
+        $this->assertSame($secondMissedSnapshot->id, $this->findStatus(self::EMAIL_DESTINATION)->lastSentBackupId);
+    }
+
+    public function testAFailedEmailKeepsTheIdOfTheSnapshotsAlreadySentAndStopsTheDestination(): void
+    {
+        $this->writeLocalSnapshot();
+        $synchronizer = $this->createSynchronizer('', emailRecipients: self::EMAIL_RECIPIENTS);
+        $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $firstNewSnapshot = $this->writeLocalSnapshot();
+        $this->writeLocalSnapshot();
+        $sendCount = 0;
+        $this->mailerTransport->runBeforeEachSend(function () use (&$sendCount): void {
+            if (2 === ++$sendCount) {
+                $this->mailerTransport->failSendsWith(new UnexpectedResponseException('Expected response code "250" but got code "550"', 550));
+            }
+        });
+
+        $outcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+
+        $this->assertEquals([BackupDestinationSynchronizationOutcome::failed(self::EMAIL_DESTINATION, 1, 0, BackupDestinationFailure::MailRejected)], $outcomes);
+        $this->assertSame($firstNewSnapshot->id, $this->findStatus(self::EMAIL_DESTINATION)->lastSentBackupId);
+        $this->assertContains(
+            'Backup destination "email://backup@example.org,ops@example.com" failed: mail_rejected (Symfony\Component\Mailer\Exception\UnexpectedResponseException; smtp code 550)',
+            $this->cleanLogMessages(LogLevel::ERROR),
+        );
+    }
+
+    public function testAFailingEmailDestinationDoesNotStopAnSftpDestinationOfTheSameRun(): void
+    {
+        $localSnapshot = $this->writeLocalSnapshot();
+        $this->mailerTransport->failSendsWith(new TransportException('Failed to authenticate on SMTP server with username "mail-user"', 535));
+
+        $outcomes = $this->createSynchronizer(self::SFTP_DESTINATION_DSN, emailRecipients: self::EMAIL_RECIPIENTS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+
+        $this->assertEquals(
+            [
+                BackupDestinationSynchronizationOutcome::succeeded(self::SFTP_DESTINATION, 1, 0),
+                BackupDestinationSynchronizationOutcome::failed(self::EMAIL_DESTINATION, 0, 0, BackupDestinationFailure::MailAuthenticationRefused),
+            ],
+            $outcomes,
+        );
+        $this->assertSame([$this->buildFileName($localSnapshot)], array_keys($this->readRemoteFileContentsByPath(self::SFTP_DESTINATION)));
+        $this->assertNull($this->findStatus(self::SFTP_DESTINATION)->lastSentBackupId);
+    }
+
+    public function testTheTimeBudgetSpentBetweenTwoEmailsKeepsTheIdOfTheFirstOneAndStopsTheDestination(): void
+    {
+        $this->writeLocalSnapshot();
+        $synchronizer = $this->createSynchronizer('', emailRecipients: self::EMAIL_RECIPIENTS);
+        $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
+        $firstNewSnapshot = $this->writeLocalSnapshot();
+        $this->writeLocalSnapshot();
+        $this->mailerTransport->runBeforeEachSend(fn () => $this->clock->sleep(11));
+        $this->logger->cleanLogs();
+
+        $outcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
+
+        $this->assertEquals([BackupDestinationSynchronizationOutcome::stoppedByTimeBudget(self::EMAIL_DESTINATION, 1, 0)], $outcomes);
+        $stoppedStatus = $this->findStatus(self::EMAIL_DESTINATION);
+        $this->assertSame($firstNewSnapshot->id, $stoppedStatus->lastSentBackupId);
+        $this->assertNull($stoppedStatus->lastFailure);
+        $this->assertCount(2, $this->mailerTransport->listSentEmails());
+    }
+
+    public function testASnapshotRecordedWhileTheEmailsAreSentIsSentByTheNextPass(): void
+    {
+        $this->writeLocalSnapshot();
+        $synchronizer = $this->createSynchronizer('', emailRecipients: self::EMAIL_RECIPIENTS);
+        $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $this->writeLocalSnapshot();
+        $snapshotsRecordedDuringThePass = [];
+        $this->mailerTransport->runBeforeEachSend(function () use (&$snapshotsRecordedDuringThePass): void {
+            if ([] === $snapshotsRecordedDuringThePass) {
+                $this->clock->sleep(1);
+                $snapshotsRecordedDuringThePass[] = $this->writeLocalSnapshot();
+            }
+        });
+
+        $outcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+
+        $this->assertEquals([BackupDestinationSynchronizationOutcome::succeeded(self::EMAIL_DESTINATION, 2, 0)], $outcomes);
+        $this->assertCount(3, $this->mailerTransport->listSentEmails());
+        $this->assertSame($snapshotsRecordedDuringThePass[0]->id, $this->findStatus(self::EMAIL_DESTINATION)->lastSentBackupId);
+    }
+
+    public function testAnEmailDestinationOpensNoRemoteDirectory(): void
+    {
+        $this->writeLocalSnapshot();
+
+        $this->createSynchronizer(self::SFTP_DESTINATION_DSN, emailRecipients: self::EMAIL_RECIPIENTS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+
+        $this->assertSame(1, $this->adapterFactory->countAdapterCreations(self::SFTP_DESTINATION));
+        $this->assertSame(0, $this->adapterFactory->countAdapterCreations(self::EMAIL_DESTINATION));
+    }
+
     public function testNoCredentialReachesALogMessageOrItsContext(): void
     {
         $this->writeLocalSnapshot();
         $this->writeLocalSnapshot();
         $this->adapterFactory->failConnectionsTo(self::SFTP_DESTINATION, new RuntimeException('Login refused for ' . self::SFTP_DESTINATION_DSN));
         $this->adapterFactory->advanceClockOnEachWrite(self::S3_DESTINATION, $this->clock, 10);
+        $this->mailerTransport->failSendsWith(new TransportException('Could not send through smtp://mail-user:' . self::MAILER_DSN_SECRET . '@smtp.example.com:587'));
 
-        $this->createSynchronizer(self::BOTH_DESTINATION_DSNS)->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
+        $this->createSynchronizer(self::BOTH_DESTINATION_DSNS, emailRecipients: self::EMAIL_RECIPIENTS)->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
 
         $loggedEntries = $this->logger->cleanLogs();
         $this->assertNotEmpty($loggedEntries);
         foreach ($loggedEntries as [, $loggedMessage, $loggedContext]) {
             $loggedText = $loggedMessage . json_encode($loggedContext, JSON_THROW_ON_ERROR);
-            foreach ([self::SFTP_USER_NAME, self::SFTP_PASSWORD, self::S3_ACCESS_KEY_ID, self::S3_SECRET_ACCESS_KEY] as $credential) {
+            foreach ([self::SFTP_USER_NAME, self::SFTP_PASSWORD, self::S3_ACCESS_KEY_ID, self::S3_SECRET_ACCESS_KEY, self::MAILER_DSN_SECRET, 'mail-user'] as $credential) {
                 $this->assertStringNotContainsString($credential, $loggedText);
             }
         }
     }
 
-    private function createSynchronizer(string $configuredDestinations, int $retentionCount = 30): BackupDestinationSynchronizer
+    private function createSynchronizer(string $configuredDestinations, int $retentionCount = 30, string $emailRecipients = ''): BackupDestinationSynchronizer
     {
+        $configuredBackupEmailDestination = ConfiguredBackupEmailDestinationBuilder::build($emailRecipients, '' === $emailRecipients ? '' : self::EMAIL_SENDER);
+
         return new BackupDestinationSynchronizer(
-            static fn (): ConfiguredBackupDestinations => new ConfiguredBackupDestinations($configuredDestinations),
+            static fn (): ConfiguredBackupDestinations => new ConfiguredBackupDestinations($configuredDestinations, $configuredBackupEmailDestination),
             $this->backupStore,
             new ConfigurationBackupRetentionCount((string) $retentionCount),
             $this->adapterFactory,
             new BackupDestinationFailureClassifier(),
             $this->statusStore,
+            BackupEmailSenderBuilder::build($this->backupStore, $this->clock, $this->mailerTransport),
             $this->clock,
             $this->logger,
         );

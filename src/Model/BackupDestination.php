@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Model;
 
 use App\Enum\BackupDestinationType;
+use LogicException;
 
 final readonly class BackupDestination
 {
@@ -16,7 +17,7 @@ final readonly class BackupDestination
         public BackupDestinationType $type,
         public string $displayedHost,
         public string $displayedPath,
-        public SftpConnectionSettings|S3ConnectionSettings $connectionSettings,
+        public SftpConnectionSettings|S3ConnectionSettings|EmailConnectionSettings $connectionSettings,
     ) {
     }
 
@@ -29,10 +30,25 @@ final readonly class BackupDestination
     }
 
     /**
-     * Type, host and path only, never a credential: "SFTP – backup.example.com:22 – /srv/geoloc".
+     * Type, host and path only, never a credential: "SFTP – backup.example.com:22 – /srv/geoloc", or "E-mail – a@example.com, b@example.com".
      */
     public function getFrenchLabel(): string
     {
-        return sprintf('%s – %s – %s', $this->type->getFrenchLabel(), $this->displayedHost, $this->displayedPath);
+        return match ($this->type) {
+            BackupDestinationType::Sftp, BackupDestinationType::S3 => sprintf('%s – %s – %s', $this->type->getFrenchLabel(), $this->displayedHost, $this->displayedPath),
+            BackupDestinationType::Email => sprintf('%s – %s', $this->type->getFrenchLabel(), implode(', ', $this->getEmailRecipientAddresses())),
+        };
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function getEmailRecipientAddresses(): array
+    {
+        if (!$this->connectionSettings instanceof EmailConnectionSettings) {
+            throw new LogicException('An e-mail destination holds e-mail connection settings.');
+        }
+
+        return $this->connectionSettings->recipientAddresses;
     }
 }

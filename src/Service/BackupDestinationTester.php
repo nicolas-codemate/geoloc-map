@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Enum\BackupDestinationType;
 use App\Exception\BackupDestinationCheckFailedException;
 use App\Model\BackupDestination;
 use App\Model\BackupDestinationTestResult;
@@ -12,7 +13,8 @@ use Psr\Log\LoggerInterface;
 use Throwable;
 
 /**
- * Writes, lists and deletes a probe file on a destination: the operations of a send and of the remote rotation.
+ * Writes, lists and deletes a probe file on an SFTP or S3 destination (the operations of a send and of the remote
+ * rotation), or sends a test e-mail without attachment to an e-mail destination.
  */
 #[WithMonologChannel('backup_destination')]
 final readonly class BackupDestinationTester
@@ -25,6 +27,7 @@ final readonly class BackupDestinationTester
     public function __construct(
         private BackupDestinationFilesystemAdapterFactoryInterface $backupDestinationFilesystemAdapterFactory,
         private BackupDestinationFailureClassifier $backupDestinationFailureClassifier,
+        private BackupEmailSender $backupEmailSender,
         private LoggerInterface $logger,
     ) {
     }
@@ -35,7 +38,10 @@ final readonly class BackupDestinationTester
     public function test(BackupDestination $destination): BackupDestinationTestResult
     {
         try {
-            $this->writeListAndDeleteAProbeFile($destination);
+            match ($destination->type) {
+                BackupDestinationType::Sftp, BackupDestinationType::S3 => $this->writeListAndDeleteAProbeFile($destination),
+                BackupDestinationType::Email => $this->backupEmailSender->sendTestEmail($destination),
+            };
         } catch (Throwable $exception) {
             $failure = $this->backupDestinationFailureClassifier->classify($exception);
             $this->logger->info(sprintf(
@@ -45,12 +51,12 @@ final readonly class BackupDestinationTester
                 $this->backupDestinationFailureClassifier->describeForLog($exception),
             ));
 
-            return BackupDestinationTestResult::failed($failure);
+            return BackupDestinationTestResult::failed($destination->type, $failure);
         }
 
         $this->logger->info(sprintf('Backup destination "%s" test: success', $destination->describe()));
 
-        return BackupDestinationTestResult::succeeded();
+        return BackupDestinationTestResult::succeeded($destination->type);
     }
 
     /**

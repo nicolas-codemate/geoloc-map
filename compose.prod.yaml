@@ -21,6 +21,7 @@ services:
       # Database mode also needs GEOLOC_ENCRYPTION_KEY in .env.prod.local
       # Optional in database mode: ADMIN_PASSWORD_HASH in .env.prod.local, between single quotes, enables /admin
       # Optional in database mode: GEOLOC_BACKUP_DESTINATIONS in .env.prod.local, between single quotes, sends a copy of each snapshot to SFTP or S3-compatible storages
+      # Optional in database mode: GEOLOC_BACKUP_EMAIL_RECIPIENTS, GEOLOC_BACKUP_EMAIL_SENDER and MAILER_DSN in .env.prod.local, between single quotes, send each new snapshot by e-mail
       - geoloc_data:/app/var/data
       # Optional: SFTP private key named by private_key=/run/secrets/geoloc-sftp-key in GEOLOC_BACKUP_DESTINATIONS, mounted read-only; mount it in the scheduler service too
       # - ./secrets/geoloc-sftp-key:/run/secrets/geoloc-sftp-key:ro
@@ -33,7 +34,8 @@ services:
   # GEOLOC_BACKUP_SCHEDULE in .env.prod.local sets when (cron expression, default "0 3 * * *", Europe/Paris time)
   # Keep the same image choice as the php service (image or build), and recreate both with up -d on every update, never restart
   # Runs on the same host as the php service only: the SQLite base and the backup lock file do not work on a network volume
-  # Each run also sends to GEOLOC_BACKUP_DESTINATIONS the snapshots they lack
+  # Each run also sends to GEOLOC_BACKUP_DESTINATIONS and GEOLOC_BACKUP_EMAIL_RECIPIENTS the snapshots they lack
+  # SERVER_NAME names the instance in the e-mails of a scheduled run
   # scheduler:
   #   image: geoloc-map:latest
   #   # When the php service uses the pre-built production image from DockerHub: replace the line above with this one, and remove build
@@ -47,6 +49,7 @@ services:
   #   env_file:
   #     - .env.prod.local
   #   environment:
+  #     SERVER_NAME: ${SERVER_NAME:-https://localhost}
   #     APP_ENV: prod
   #   volumes:
   #     - geoloc_data:/app/var/data

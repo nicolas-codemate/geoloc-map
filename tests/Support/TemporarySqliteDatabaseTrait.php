@@ -24,7 +24,7 @@ use Symfony\Component\HttpKernel\KernelInterface;
  */
 trait TemporarySqliteDatabaseTrait
 {
-    private const array OVERRIDDEN_ENVIRONMENT_VARIABLES = ['GEOLOC_DATA_DIR', 'GEOLOC_CONFIG_SOURCE', 'GEOLOC_OBJECTS', 'GEOLOC_ENCRYPTION_KEY', 'GEOLOC_BACKUP_RETENTION_COUNT', 'GEOLOC_BACKUP_SCHEDULE', 'GEOLOC_BACKUP_DESTINATIONS', 'ADMIN_PASSWORD_HASH', 'TRUSTED_PROXIES', 'SYMFONY_TRUSTED_PROXIES'];
+    private const array OVERRIDDEN_ENVIRONMENT_VARIABLES = ['GEOLOC_DATA_DIR', 'GEOLOC_CONFIG_SOURCE', 'GEOLOC_OBJECTS', 'GEOLOC_ENCRYPTION_KEY', 'GEOLOC_BACKUP_RETENTION_COUNT', 'GEOLOC_BACKUP_SCHEDULE', 'GEOLOC_BACKUP_DESTINATIONS', 'GEOLOC_BACKUP_EMAIL_RECIPIENTS', 'GEOLOC_BACKUP_EMAIL_SENDER', 'MAILER_DSN', 'SERVER_NAME', 'ADMIN_PASSWORD_HASH', 'TRUSTED_PROXIES', 'SYMFONY_TRUSTED_PROXIES'];
 
     private const string ADMIN_PASSWORD = 'correct horse battery staple';
 
@@ -102,6 +102,39 @@ trait TemporarySqliteDatabaseTrait
     protected function replaceBackupDestinationsEnvironmentValue(string $value): void
     {
         $this->setTestEnvironmentVariable('GEOLOC_BACKUP_DESTINATIONS', $value);
+    }
+
+    /**
+     * Takes effect on the next kernel boot. Call it after useTemporarySqliteDatabase(), which restores the previous value.
+     */
+    protected function replaceBackupEmailRecipientsEnvironmentValue(string $value): void
+    {
+        $this->setTestEnvironmentVariable('GEOLOC_BACKUP_EMAIL_RECIPIENTS', $value);
+    }
+
+    /**
+     * Takes effect on the next kernel boot. Call it after useTemporarySqliteDatabase(), which restores the previous value.
+     */
+    protected function replaceBackupEmailSenderEnvironmentValue(string $value): void
+    {
+        $this->setTestEnvironmentVariable('GEOLOC_BACKUP_EMAIL_SENDER', $value);
+    }
+
+    /**
+     * Takes effect on the next kernel boot. Call it after useTemporarySqliteDatabase(), which restores the previous value.
+     */
+    protected function replaceMailerDsnEnvironmentValue(string $value): void
+    {
+        $this->setTestEnvironmentVariable('MAILER_DSN', $value);
+    }
+
+    /**
+     * Takes effect on the next kernel boot. Call it after useTemporarySqliteDatabase(), which restores the previous value.
+     */
+    protected function replaceServerNameEnvironmentValue(string $value): void
+    {
+        $this->setTestEnvironmentVariable('SERVER_NAME', $value);
+        putenv('SERVER_NAME=' . $value);
     }
 
     /**

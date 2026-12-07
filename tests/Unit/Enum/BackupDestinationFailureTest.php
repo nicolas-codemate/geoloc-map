@@ -20,6 +20,9 @@ class BackupDestinationFailureTest extends TestCase
                 'directory_not_found',
                 'permission_denied',
                 'bucket_not_found',
+                'mail_server_unreachable',
+                'mail_authentication_refused',
+                'mail_rejected',
                 'unexpected',
             ],
             array_map(static fn (BackupDestinationFailure $failure): string => $failure->value, BackupDestinationFailure::cases()),
@@ -39,9 +42,19 @@ class BackupDestinationFailureTest extends TestCase
                 'Le répertoire configuré est introuvable sur la destination : créez-le ou corrigez le chemin.',
                 'Droits insuffisants ou espace plein : l\'écriture, la liste ou la suppression d\'un fichier a été refusée dans le répertoire ou le préfixe configuré.',
                 'Le bucket est introuvable : vérifiez son nom, la région et le point d\'accès.',
+                'Le serveur d\'envoi est injoignable (hôte introuvable, connexion refusée ou délai dépassé). Vérifiez MAILER_DSN et que le serveur est accessible depuis le conteneur.',
+                'Le serveur d\'envoi a refusé l\'authentification : vérifiez l\'identifiant et le mot de passe de MAILER_DSN.',
+                'Le serveur d\'envoi a refusé le message : vérifiez que l\'adresse d\'expéditeur est autorisée, les adresses des destinataires et la taille maximale des messages.',
                 'L\'envoi a échoué pour une cause non reconnue : l\'erreur est journalisée.',
             ],
             $descriptions,
         );
+    }
+
+    public function testMailFailuresConcernTheWholeDestination(): void
+    {
+        $this->assertTrue(BackupDestinationFailure::MailServerUnreachable->concernsTheWholeDestination());
+        $this->assertTrue(BackupDestinationFailure::MailAuthenticationRefused->concernsTheWholeDestination());
+        $this->assertTrue(BackupDestinationFailure::MailRejected->concernsTheWholeDestination());
     }
 }

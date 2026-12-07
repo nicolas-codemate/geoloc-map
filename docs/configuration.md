@@ -249,15 +249,15 @@ The application does not read `DATABASE_URL`. A `DATABASE_URL` line left in an o
 
 At each start, the container entrypoint runs three steps:
 
-1. `app:configuration-source:prepare` checks `GEOLOC_CONFIG_SOURCE`, then checks `GEOLOC_ENCRYPTION_KEY` (see [Encryption key](#encryption-key)), `ADMIN_PASSWORD_HASH` (see [Administration](#administration)), `GEOLOC_BACKUP_RETENTION_COUNT` (see [Retention](#retention)) and `GEOLOC_BACKUP_DESTINATIONS` (see [Copies outside the server](#copies-outside-the-server)), and creates the data directory when it is missing. A missing or malformed key stops the container. A malformed `ADMIN_PASSWORD_HASH` stops the container too; an empty one does not. A `GEOLOC_BACKUP_RETENTION_COUNT` that is not a whole number of 2 or more stops the container. A `GEOLOC_BACKUP_DESTINATIONS` entry that cannot be read stops the container, with a message that names the entry by its position and never quotes it:
+1. `app:configuration-source:prepare` checks `GEOLOC_CONFIG_SOURCE`, then checks `GEOLOC_ENCRYPTION_KEY` (see [Encryption key](#encryption-key)), `ADMIN_PASSWORD_HASH` (see [Administration](#administration)), `GEOLOC_BACKUP_RETENTION_COUNT` (see [Retention](#retention)) and `GEOLOC_BACKUP_DESTINATIONS` (see [Copies outside the server](#copies-outside-the-server)), `GEOLOC_BACKUP_EMAIL_RECIPIENTS`, `GEOLOC_BACKUP_EMAIL_SENDER` and `MAILER_DSN` (see [By e-mail](#by-e-mail)), and creates the data directory when it is missing. A missing or malformed key stops the container. A malformed `ADMIN_PASSWORD_HASH` stops the container too; an empty one does not. A `GEOLOC_BACKUP_RETENTION_COUNT` that is not a whole number of 2 or more stops the container. A `GEOLOC_BACKUP_DESTINATIONS` entry that cannot be read stops the container, and so do invalid e-mail settings when `GEOLOC_BACKUP_EMAIL_RECIPIENTS` is set (see [By e-mail](#by-e-mail)). The message names the entry by its position and never quotes it:
 
    ```
    GEOLOC_BACKUP_DESTINATIONS entry 1: unknown scheme "ftp", accepted: sftp, s3. Expected formats: "sftp://user:password@host:22/path", "sftp://user@host/path?private_key=/absolute/path/to/key", "s3://access-key-id:secret@bucket/prefix?region=eu-west-3", or "s3://access-key-id:secret@bucket/prefix?endpoint=https://s3.example.com" for an S3-compatible storage. See docs/configuration.md, section "Copies outside the server".
    ```
 
-   This step never connects to a destination: a wrong password, a missing directory or an unreachable host shows after the first send, on the `Sauvegardes` page and in the logs.
+   This step never connects to a destination or to the mail server: a wrong password, a missing directory or an unreachable host shows after the first send, on the `Sauvegardes` page and in the logs.
 2. The Doctrine migrations create or update the tables of the base. The first start of a version with encryption also encrypts the query parameters already stored in clear.
-3. `app:configuration:import-initial` runs the initial import, which checks `GEOLOC_OBJECTS` with the rules of every import (see [Initial import](#initial-import)), then writes the first snapshot of the configuration (see [Backups](#backups)). With `GEOLOC_BACKUP_DESTINATIONS`, a start that writes this snapshot sends it before the website starts: an unreachable destination makes the start about 5 seconds longer, and never stops it.
+3. `app:configuration:import-initial` runs the initial import, which checks `GEOLOC_OBJECTS` with the rules of every import (see [Initial import](#initial-import)), then writes the first snapshot of the configuration (see [Backups](#backups)). With `GEOLOC_BACKUP_DESTINATIONS` or `GEOLOC_BACKUP_EMAIL_RECIPIENTS`, a start that writes this snapshot sends it before the website starts: an unreachable destination makes the start longer, and never stops it.
 
 Every `doctrine:migrations:*` command, at startup or run by hand, turns off the SQLite foreign keys while it runs. A migration that rebuilds a table then cannot delete the time ranges and objects of the maps.
 
@@ -802,7 +802,7 @@ When a snapshot fails (full disk, permissions, an object that cannot be decrypte
 #### Where the snapshots are
 
 - In `GEOLOC_DATA_DIR/backups`, so `/app/var/data/backups` in the Docker image, on the volume `geoloc_data`. The directory is readable by its owner only, and so is each file. The snapshots survive the recreation of the container, like the base.
-- Deleting the volume (`docker volume rm`, `docker compose down -v`) deletes the snapshots with the base. They protect against a mistake in the administration, not against the loss of the server: send them out of the server with `GEOLOC_BACKUP_DESTINATIONS` (see [Copies outside the server](#copies-outside-the-server)), or copy them by hand (see the [Deployment Guide](deployment.md#automatic-snapshots)).
+- Deleting the volume (`docker volume rm`, `docker compose down -v`) deletes the snapshots with the base. They protect against a mistake in the administration, not against the loss of the server: send them out of the server with `GEOLOC_BACKUP_DESTINATIONS` or `GEOLOC_BACKUP_EMAIL_RECIPIENTS` (see [Copies outside the server](#copies-outside-the-server)), or copy them by hand (see the [Deployment Guide](deployment.md#automatic-snapshots)).
 - One file per snapshot, named `<date>-<reason>-<number of maps>maps.json.enc`, with the date in UTC, to the microsecond: `20261207T090000.123456Z-modification-2maps.json.enc`. The name without `.json.enc` is the identifier of the snapshot, used by `app:backup:list` and `app:backup:restore`. A new snapshot is always named after the newest one, so the order of the names is the order of creation, even when the clock of the server goes back.
 - Only the files named exactly this way are listed, downloaded, restored, deleted or counted by the retention. Any other file in the directory is left alone, and a renamed snapshot disappears from the list.
 - A snapshot is written under a temporary name starting with `.tmp-`, then renamed once complete, so a snapshot interrupted halfway never shows in the list. A `.tmp-` file left by an interruption is deleted by the first snapshot written more than one hour later.
@@ -877,7 +877,7 @@ docker compose -f compose.yaml -f compose.prod.yaml logs scheduler
 
 A run missed while the service was stopped is not caught up: the next run is at the next scheduled time.
 
-With `GEOLOC_BACKUP_DESTINATIONS`, each run then sends to every destination the snapshots it lacks, whatever the result of the run, even when it wrote nothing: a destination that missed snapshots, because it was unreachable or because a send stopped on its time budget, gets them at the next daily run (see [Copies outside the server](#copies-outside-the-server)). The lines of this send are in the logs of the `scheduler` service.
+With `GEOLOC_BACKUP_DESTINATIONS` or `GEOLOC_BACKUP_EMAIL_RECIPIENTS`, each run then sends to every destination the snapshots it lacks, whatever the result of the run, even when it wrote nothing: a destination that missed snapshots, because it was unreachable or because a send stopped on its time budget, gets them at the next daily run (see [Copies outside the server](#copies-outside-the-server)). The lines of this send are in the logs of the `scheduler` service.
 
 The `Sauvegardes` page shows the state of the scheduled backups, read from `GEOLOC_DATA_DIR/scheduled-backup-run.json` (date and result of the last run, date of the next expected run, nothing of the configuration):
 
@@ -909,7 +909,7 @@ The page `/admin/backups`, `Sauvegardes` in the menu, lists the snapshots from t
 
 Each action needs the token of its page: a request without it is refused and changes nothing.
 
-With `GEOLOC_BACKUP_DESTINATIONS`, the section `Destinations externes` shows one block per destination, with the last send and the button `Tester la destination` (see [The destinations on the "Sauvegardes" page](#the-destinations-on-the-sauvegardes-page)).
+With `GEOLOC_BACKUP_DESTINATIONS` or `GEOLOC_BACKUP_EMAIL_RECIPIENTS`, the section `Destinations externes` shows one block per destination, with the last send and the button `Tester la destination`, or `Envoyer un e-mail de test` for the e-mail destination (see [The destinations on the "Sauvegardes" page](#the-destinations-on-the-sauvegardes-page)).
 
 #### Restore
 
@@ -929,7 +929,7 @@ A restore refused or failed at step 3 keeps the `Avant restauration` snapshot of
 
 #### Restore from a file
 
-The section `Restaurer depuis un fichier` of the page restores a `.json.enc` snapshot copied from the `backups/` directory of this instance or of another one, for example a copy kept outside the server, or a file downloaded from a destination of `GEOLOC_BACKUP_DESTINATIONS` with your own SFTP client or S3 tool (see [Copies outside the server](#copies-outside-the-server)). The file is the same, byte for byte, as in `backups/`. Choose the file, 1 MB at most, check `Je confirme le remplacement de toute la configuration actuelle.`, then click `Restaurer depuis le fichier`. The restore runs the same steps, with the same `Avant restauration` and `Restauration` snapshots.
+The section `Restaurer depuis un fichier` of the page restores a `.json.enc` snapshot copied from the `backups/` directory of this instance or of another one, for example a copy kept outside the server, a file downloaded from a destination of `GEOLOC_BACKUP_DESTINATIONS` with your own SFTP client or S3 tool, or the attachment of a backup e-mail saved from your mailbox (see [Copies outside the server](#copies-outside-the-server)). The file is the same, byte for byte, as in `backups/`. Choose the file, 1 MB at most, check `Je confirme le remplacement de toute la configuration actuelle.`, then click `Restaurer depuis le fichier`. The restore runs the same steps, with the same `Avant restauration` and `Restauration` snapshots.
 
 - The file must be encrypted with the key of this instance. A file encrypted with another key, altered, or that is not a snapshot of this application is refused, and nothing changes. To use a snapshot of an instance with another key, download it on that instance and import the JSON file instead.
 - The file is decrypted in memory and never stored on the server.
@@ -966,6 +966,8 @@ Run `app:encryption:verify` to check that every snapshot can be decrypted with t
 `GEOLOC_BACKUP_DESTINATIONS` copies every snapshot of `backups/` to one or more destinations: SFTP servers, or S3-compatible storages (Amazon S3, or another provider through its endpoint). The files are sent as they are, encrypted with `GEOLOC_ENCRYPTION_KEY`: no query parameter leaves the server in clear. Several destinations can be active at the same time, and each one gets every snapshot.
 
 The variable is read in `database` mode only. Empty, its default, nothing is sent and nothing changes: no connection, no extra file, no section on the `Sauvegardes` page.
+
+Snapshots can also be sent by e-mail, with `GEOLOC_BACKUP_EMAIL_RECIPIENTS`: one e-mail per new snapshot, the encrypted file attached. It is a destination of its own, shown with the others on the `Sauvegardes` page, and it works differently on one point: nothing is rotated, since a mailbox is not a directory (see [By e-mail](#by-e-mail)). The sections below say where it differs.
 
 ##### Format
 
@@ -1050,6 +1052,8 @@ GEOLOC_BACKUP_DESTINATIONS entry 1: it holds no "@", or more than one. An entry 
 
 An entry is also refused when its host or bucket name holds another character than letters, digits, `.`, `-` and `_` (an IPv6 address goes between brackets), when its region holds another character than lowercase letters, digits and `-`, or when its endpoint is not an `http` or `https` URL, holds a user name or a password, or has a host with such another character.
 
+The e-mail settings are checked at the same time, with their own rules (see [By e-mail](#by-e-mail)).
+
 The messages name the entry by its position, from 1, and never quote it: they never show a password or a secret. An unknown parameter is not named either, since it can be the end of a passphrase whose `&` was not encoded: the message lists the accepted parameters.
 
 ##### Password or private key
@@ -1124,11 +1128,11 @@ A send runs:
 
 A save, `Créer une sauvegarde` or a command starts a send only when it writes a snapshot or finds the configuration identical to the newest one: a refused or failed save sends nothing.
 
-Each send compares the names and sizes of the snapshots of `backups/` with those listed on the destination. It sends the snapshots that the destination lacks, or holds with another size, newest first; then it deletes the snapshots outside the [rotation](#remote-rotation); then it lists the destination again, and fails with `permission_denied` when a sent file is missing or has another size, or a deleted file is still there. Some SFTP servers refuse a delete without the SFTP client noticing it: this second listing does. Nothing records what was sent: a snapshot missed while a destination was unreachable is sent by the next send.
+Each send compares the names and sizes of the snapshots of `backups/` with those listed on the destination. It sends the snapshots that the destination lacks, or holds with another size, newest first; then it deletes the snapshots outside the [rotation](#remote-rotation); then it lists the destination again, and fails with `permission_denied` when a sent file is missing or has another size, or a deleted file is still there. Some SFTP servers refuse a delete without the SFTP client noticing it: this second listing does. Nothing records what was sent: a snapshot missed while a destination was unreachable is sent by the next send. An e-mail destination cannot list what it received: it records the last snapshot sent instead (see [By e-mail](#by-e-mail)).
 
-A snapshot that cannot be read in `backups/`, or that the destination refuses, does not stop the send: the other snapshots are sent and the rotation runs. The send then ends as failed, with the cause of the first failure, and the next send tries that snapshot again. A failure that concerns the whole destination (`unreachable`, `authentication_refused`, `private_key_unreadable`, `host_fingerprint_mismatch`, `directory_not_found`, `bucket_not_found`) stops the send to that destination at once.
+A snapshot that cannot be read in `backups/`, or that the destination refuses, does not stop the send: the other snapshots are sent and the rotation runs. The send then ends as failed, with the cause of the first failure, and the next send tries that snapshot again. A failure that concerns the whole destination (`unreachable`, `authentication_refused`, `private_key_unreadable`, `host_fingerprint_mismatch`, `directory_not_found`, `bucket_not_found`, `mail_server_unreachable`, `mail_authentication_refused`, `mail_rejected`) stops the send to that destination at once.
 
-The send after a save or a command has a budget of 10 seconds: no operation (listing, sending or deleting a file) starts after 10 seconds. One operation lasts 8 seconds at most, and a connection gives up after 5 seconds. When the budget is spent, the destination stops, a warning is logged, its `Dernier envoi réussi` and `Dernière erreur` lines do not change (unless a snapshot already failed in this send, which then ends as failed), and the next send continues. The destinations run in order of their last attempt, the least recent first, so a slow destination cannot keep the others from getting the snapshots run after run. The scheduled run and `app:backup:send-to-destinations` have no budget: they send everything.
+The send after a save or a command has a budget of 10 seconds: no operation (listing, sending or deleting a file, sending an e-mail) starts after 10 seconds. One operation lasts 8 seconds at most, and a connection gives up after 5 seconds. When the budget is spent, the destination stops, a warning is logged, its `Dernier envoi réussi` and `Dernière erreur` lines do not change (unless a snapshot already failed in this send, which then ends as failed), and the next send continues. The destinations run in order of their last attempt, the least recent first, so a slow destination cannot keep the others from getting the snapshots run after run. The scheduled run and `app:backup:send-to-destinations` have no budget: they send everything.
 
 One send runs at a time, through the lock file `sf.backup-destination-sync.….lock` of `backups/`. A save made during a send does not start another one: the running send makes a new pass for the new snapshot, up to three passes. The scheduled run and `app:backup:send-to-destinations` wait for the running send to end. A snapshot written just as a send ends waits for the next save, scheduled run or command. Each pass compares every destination with the snapshots that `backups/` held when the pass started. When a send ends, after its third pass or on its budget, while a snapshot was written during its last pass, the destinations that this pass completed do not hold this snapshot: a warning is logged for each of them, their `Dernier envoi réussi` line does not change, and the next save, scheduled run or command sends the snapshot.
 
@@ -1141,10 +1145,69 @@ On each destination, the application keeps the newest `GEOLOC_BACKUP_RETENTION_C
 - A snapshot deleted with `Supprimer` stays on the destination until newer snapshots push it out. It is not sent again either.
 - After a lower `GEOLOC_BACKUP_RETENTION_COUNT`, the next send deletes the extra snapshots of the destination.
 - Only the files named like a snapshot, directly in the directory or under the prefix, are counted, sent or deleted. Any other file, and any sub-directory, is left alone, the test file of `Tester la destination` included.
+- An e-mail destination has no rotation: the application never deletes a mail.
+
+##### By e-mail
+
+`GEOLOC_BACKUP_EMAIL_RECIPIENTS` sends each new snapshot by e-mail, as an attachment: the same encrypted `.json.enc` file as in `backups/`. It suits an instance with no SFTP server or S3 storage, and adds a copy that does not depend on the server. It is read in `database` mode only. Empty, its default, no e-mail is sent and nothing changes.
+
+Three variables, in `.env.prod.local`:
+
+| Variable | Value |
+|----------|-------|
+| `GEOLOC_BACKUP_EMAIL_RECIPIENTS` | The addresses that receive the snapshots, bare (`admin@example.com`, no `Name <…>`), separated by spaces, commas or line breaks. The case is ignored; an address given twice is refused. |
+| `GEOLOC_BACKUP_EMAIL_SENDER` | Required with the recipients: one bare address, the sender of the e-mails. Most mail servers refuse an unknown sender, so use an address that the server of `MAILER_DSN` accepts. |
+| `MAILER_DSN` | The mail server, as a Symfony mailer DSN: `smtp://user:password@smtp.example.com:587`, or `smtps://user:password@smtp.example.com:465` for a server that expects TLS from the first byte. The default, `null://null`, sends nothing and is refused when recipients are set. |
+
+```bash
+GEOLOC_BACKUP_EMAIL_RECIPIENTS='admin@example.com backup@example.com'
+GEOLOC_BACKUP_EMAIL_SENDER='geoloc-map@example.com'
+MAILER_DSN='smtp://geoloc-map%40example.com:the-password@smtp.example.com:587'
+```
+
+Keep the single quotes, for the reason given in [Format](#format). The user name and the password of `MAILER_DSN` are percent-decoded: write a character that has a meaning in a URL as its code, such as `%40` for the `@` of a user name that is an address (see [Special characters](#special-characters)). Only SMTP is documented here. After a change, recreate the containers with `up -d`.
+
+With the `scheduler` service, the e-mails of a scheduled run use the same three variables: it reads `.env.prod.local` like the `php` service.
+
+###### What an e-mail holds
+
+One e-mail per snapshot, sent from `GEOLOC_BACKUP_EMAIL_SENDER` to all the recipients at once, who see each other. Its subject is `Sauvegarde geoloc-map – <instance> – <date>`. Its text, in French, gives the instance, the date and time zone, the reason, the number of maps and how to restore it. The snapshot is attached under its own file name, for example `20261207T090000.123456Z-modification-2maps.json.enc`. The attachment is encrypted: without `GEOLOC_ENCRYPTION_KEY` of the instance, nobody can read it. To restore it, save the attachment and use `Restaurer depuis un fichier` (see [Restore from a file](#restore-from-a-file)).
+
+The instance is the first address of `SERVER_NAME`, without its scheme, port and path: `https://carte.example.fr` gives `carte.example.fr`. When `SERVER_NAME` is empty or holds no host name (`:80`), it is the host name of the server. The `scheduler` service of `compose.prod.yaml` gets `SERVER_NAME` too, so the e-mails of a scheduled run name the same instance.
+
+###### Which snapshots are sent
+
+The application keeps in `GEOLOC_DATA_DIR/backup-destination-status.json`, under the destination `email://` followed by the recipients in lowercase, sorted, the identifier of the last snapshot sent (`lastSentBackupId`). A send mails the snapshots newer than it, and saves the identifier after each e-mail accepted by the mail server.
+
+- The first send, when no identifier is saved yet, mails the newest snapshot only, not the whole history: it checks the setup without filling the mailboxes with up to `GEOLOC_BACKUP_RETENTION_COUNT` e-mails. It happens at the first start with recipients, after a change of the list of recipients (a new list is a new destination, and the old one is forgotten at the next send), and after the loss of the status file. A change of order or of case does not count.
+- Then, one e-mail per new snapshot. A save that changes nothing writes no snapshot, so it sends nothing.
+- After a failure, the next send mails every snapshot newer than the last one sent, oldest first, one e-mail each. The send stops at the first failure, so the saved identifier only moves over a series of snapshots with no gap, and no e-mail is sent twice. A snapshot deleted from `backups/` before it was sent, with `Supprimer` or by the retention, is skipped.
+- A snapshot recorded while a send runs is sent by the next one. The time budget, the lock and the passes are those of the other destinations (see [When the snapshots are sent](#when-the-snapshots-are-sent)).
+- A change of `GEOLOC_BACKUP_EMAIL_SENDER` or of `MAILER_DSN` keeps the identifier: the destination is named by its recipients only, so the address of the mail server never reaches the status file, the page or the logs.
+
+"Sent" means accepted by the mail server: the application does not know whether the e-mail reached the mailbox. Check a new setup with `Envoyer un e-mail de test` (see [The destinations on the "Sauvegardes" page](#the-destinations-on-the-sauvegardes-page)), and look in the spam folder.
+
+Each connection and each read of the SMTP dialogue gives up after 8 seconds. That is not a limit on the whole dialogue: a server that answers just under 8 seconds at each step can take longer than the send after a save may run, which PHP stops after 60 seconds. The identifiers saved so far stay; an e-mail accepted at the very moment of the stop is sent again by the next send. The scheduled run and `app:backup:send-to-destinations` have no such limit.
+
+###### Checks of the e-mail settings at startup
+
+At each start in `database` mode, `app:configuration-source:prepare` checks the three variables when `GEOLOC_BACKUP_EMAIL_RECIPIENTS` is not empty, without connecting to the mail server. It stops the container when a recipient is not a bare address, an address is given twice, the sender is empty or not a bare address, `MAILER_DSN` is not a valid DSN, or `MAILER_DSN` sends nothing (`null://null`, which would make every send and every test succeed with no e-mail at all):
+
+```
+GEOLOC_BACKUP_EMAIL_RECIPIENTS: recipient 2 is not a valid e-mail address. Give bare addresses such as "admin@example.com", separated by spaces, commas or line breaks, without a display name. See docs/configuration.md, section "By e-mail".
+GEOLOC_BACKUP_EMAIL_SENDER: it is empty while GEOLOC_BACKUP_EMAIL_RECIPIENTS is set. Give the address the backups are sent from, such as "geoloc-map@example.com": most mail servers refuse an unknown sender. See docs/configuration.md, section "By e-mail".
+MAILER_DSN: it sends no mail ("null://null" is the default value) while GEOLOC_BACKUP_EMAIL_RECIPIENTS is set. Give the DSN of a mail server, such as "smtp://user:password@smtp.example.com:587". See docs/configuration.md, section "By e-mail".
+```
+
+The messages name a recipient by its position, from 1, and never quote an address or `MAILER_DSN`. Without recipients, nothing is checked: `GEOLOC_BACKUP_EMAIL_SENDER` and `MAILER_DSN` can stay empty or at their default. An `email://` entry in `GEOLOC_BACKUP_DESTINATIONS` is refused: the recipients have their own variable.
+
+###### In development
+
+`compose.override.yaml` starts a Mailpit service, `mailer`, that catches the e-mails instead of sending them. In `.env.local`, set `MAILER_DSN=smtp://mailer:1025`, `GEOLOC_BACKUP_EMAIL_RECIPIENTS` and `GEOLOC_BACKUP_EMAIL_SENDER`, then read the e-mails in the web interface of Mailpit (`docker compose port mailer 8025` gives its address).
 
 ##### The destinations on the "Sauvegardes" page
 
-The section `Destinations externes` shows one block per destination, in the order of `GEOLOC_BACKUP_DESTINATIONS`, with its type, host and path, and never a user name, password, key or secret:
+The section `Destinations externes` shows one block per destination, in the order of `GEOLOC_BACKUP_DESTINATIONS`, then the e-mail destination, with its type, host and path (its recipients for the e-mail one), and never a user name, password, key or secret:
 
 ```
 SFTP – backup.example.com:22 – /backups/geoloc-map
@@ -1154,11 +1217,16 @@ Dernière erreur : aucune
 Stockage S3 – s3.eu-west-3.amazonaws.com – /my-backups/geoloc-map
 Dernier envoi réussi : jamais
 Dernière erreur : 07/12/2026 03:00:05. Le bucket est introuvable : vérifiez son nom, la région et le point d'accès.
+
+E-mail – admin@example.com, backup@example.com
+Dernier envoi réussi : 07/12/2026 03:00:00
+Dernière erreur : aucune
 ```
 
-- `Dernier envoi réussi` is the date of the last send that left the destination with every snapshot of the rotation, `jamais` before the first one.
+- `Dernier envoi réussi` is the date of the last send that left the destination with every snapshot of the rotation (for an e-mail destination, with no snapshot left to send), `jamais` before the first one.
 - `Dernière erreur` is the date and cause of the last failed send, `aucune` when no send failed. It is highlighted while no send has succeeded since.
-- The dates are in the time zone of the application. They are stored in `GEOLOC_DATA_DIR/backup-destination-status.json`, with the cause and nothing else, under the type, host, port and path of the destination: after a change of host or path, the destination starts again at `jamais`.
+- The dates are in the time zone of the application. They are stored in `GEOLOC_DATA_DIR/backup-destination-status.json`, with the cause and nothing else, under the type, host, port and path of the destination (its recipients, for an e-mail destination, with the last snapshot sent): after a change of host, path or recipients, the destination starts again at `jamais`.
+- The recipients are shown in lowercase and sorted. They are not secrets: they are in the logs too.
 
 `Tester la destination` writes a test file named `.geoloc-map-destination-test-<32 hexadecimal characters>` in the directory or prefix, checks that the listing shows it with its size, deletes it, and checks that the listing no longer shows it. These are the operations of a send. The result reads `Test de la destination SFTP – backup.example.com:22 – /backups/geoloc-map.`, followed by `La destination répond : un fichier témoin a été écrit, listé puis supprimé.` or by the cause (see [Causes of failure](#causes-of-failure)).
 
@@ -1166,6 +1234,8 @@ Dernière erreur : 07/12/2026 03:00:05. Le bucket est introuvable : vérifiez so
 - When the destination refuses the delete, the test file stays there: delete it by hand. It never counts as a snapshot.
 - A test is limited to 5 per minute for the administrator account. The sixth answers `Trop de tests en une minute. Réessayez dans N secondes.` and does not connect.
 - An expired form answers `Le test a été refusé : le formulaire a expiré. Recommencez.`
+
+For an e-mail destination, the button reads `Envoyer un e-mail de test`. It sends one e-mail, with no attachment, to all the recipients, with the subject `Test de l'envoi des sauvegardes geoloc-map – <instance>` and a text that says it is a test. The result reads `Test de la destination E-mail – admin@example.com. L'e-mail de test a été accepté par le serveur d'envoi : vérifiez qu'il est arrivé chez chaque destinataire, indésirables compris.`, or the cause (see [Causes of failure](#causes-of-failure)). The test changes neither the last send, nor the last error, nor the last snapshot sent, and shares the limit of 5 per minute.
 
 ##### Causes of failure
 
@@ -1180,7 +1250,10 @@ The cause is shown on the page, in French, and written in the logs and in the ou
 | `directory_not_found` | `Le répertoire configuré est introuvable sur la destination : créez-le ou corrigez le chemin.` | The SFTP directory, as the user sees it inside its chroot. |
 | `permission_denied` | `Droits insuffisants ou espace plein : l'écriture, la liste ou la suppression d'un fichier a été refusée dans le répertoire ou le préfixe configuré.` | Rights of the SFTP user on the directory, free space, S3 policy (`aws code AccessDenied`). |
 | `bucket_not_found` | `Le bucket est introuvable : vérifiez son nom, la région et le point d'accès.` | Bucket name, `region`, `endpoint`. |
-| `unexpected` | `L'envoi a échoué pour une cause non reconnue : l'erreur est journalisée.` | The log line, which names the error classes and the AWS error code. |
+| `mail_server_unreachable` | `Le serveur d'envoi est injoignable (hôte introuvable, connexion refusée ou délai dépassé). Vérifiez MAILER_DSN et que le serveur est accessible depuis le conteneur.` | Host and port of `MAILER_DSN`, `smtp` or `smtps` to match the port (587 with `smtp`, 465 with `smtps`), firewall of the server: many hosts block outgoing port 25. |
+| `mail_authentication_refused` | `Le serveur d'envoi a refusé l'authentification : vérifiez l'identifiant et le mot de passe de MAILER_DSN.` | User name and password of `MAILER_DSN` (percent-encoded), and whether the provider asks for an application password. The log line gives the SMTP code (530, 534 or 535). |
+| `mail_rejected` | `Le serveur d'envoi a refusé le message : vérifiez que l'adresse d'expéditeur est autorisée, les adresses des destinataires et la taille maximale des messages.` | `GEOLOC_BACKUP_EMAIL_SENDER` accepted by the server, recipients accepted (an outside recipient can be refused), maximum message size. The log line gives the SMTP code. |
+| `unexpected` | `L'envoi a échoué pour une cause non reconnue : l'erreur est journalisée.` | The log line, which names the error classes, the AWS error code and the SMTP code. |
 
 ##### Logs
 
@@ -1190,6 +1263,8 @@ Each send writes JSON lines in the channel `backup_destination`, on the error ou
 Backup destination "sftp://backup.example.com:22/backups/geoloc-map": 1 snapshots sent, 1 deleted by remote rotation
 Backup destination "sftp://backup.example.com:22/backups/geoloc-map" failed: unreachable (League\Flysystem\UnableToCheckDirectoryExistence < League\Flysystem\PhpseclibV3\UnableToConnectToSftpHost < phpseclib3\Exception\UnableToConnectException)
 Backup destination "s3://s3.eu-west-3.amazonaws.com/my-backups/geoloc-map" failed: bucket_not_found (League\Flysystem\UnableToListContents < League\Flysystem\UnableToListContents < AsyncAws\S3\Exception\NoSuchBucketException; aws code NoSuchBucket)
+Backup destination "email://admin@example.com,backup@example.com": 1 snapshots sent by e-mail
+Backup destination "email://admin@example.com,backup@example.com" failed: mail_authentication_refused (Symfony\Component\Mailer\Exception\TransportException; smtp code 535)
 Backup destination "sftp://backup.example.com:22/backups/geoloc-map": time budget of 10 s spent, the next run continues
 Backup destination "sftp://backup.example.com:22/backups/geoloc-map": a snapshot recorded during this run was not sent, the next run sends it
 Backup destinations: a synchronization is already running
@@ -1198,7 +1273,7 @@ Backup destination "sftp://backup.example.com:22/backups/geoloc-map" test: succe
 
 - A success is logged at level `INFO`, a failure at level `ERROR`, a spent budget and a snapshot recorded during the run and not sent at level `WARNING`. A test is logged at level `INFO`, with its result or its cause.
 - `Backup destinations: the synchronization failed (…)` and `Backup destination "…": the send result could not be saved (…)` report a failure on the server itself, such as a `backups/` directory or a data directory that cannot be written.
-- The lines never hold a user name, password, passphrase, access key, secret, URL of a request or message of the SFTP or S3 library: only the classes of the errors and the AWS error code, which identify the cause.
+- The lines never hold a user name, password, passphrase, access key, secret, URL of a request, `MAILER_DSN` or message of the SFTP, S3 or mail library: only the classes of the errors, the AWS error code and the SMTP code (`; smtp code 535`), which identify the cause. The recipients of an e-mail destination do appear.
 
 ##### Send from the console
 
@@ -1211,12 +1286,13 @@ docker compose -f compose.yaml -f compose.prod.yaml exec php bin/console app:bac
 ```
  sftp://backup.example.com:22/backups/geoloc-map: 2 sent, 0 deleted
  s3://s3.eu-west-3.amazonaws.com/my-backups/geoloc-map: failed (bucket_not_found)
+ email://admin@example.com,backup@example.com: 1 sent, 0 deleted
 
  [ERROR] 1 destination(s) did not receive every backup: the errors are logged.
 ```
 
-- Exit code 0: every destination holds the snapshots of its rotation (`Every destination holds the backups.`), or `GEOLOC_BACKUP_DESTINATIONS` is empty (`GEOLOC_BACKUP_DESTINATIONS is empty: there is no destination to send the backups to.`).
-- Exit code 1: a destination failed, a snapshot written during the send is missing on a destination (`…: 3 sent, 0 deleted, a backup recorded during the send is missing, the next run sends it`), an entry of `GEOLOC_BACKUP_DESTINATIONS` cannot be read (the message of [Checks at startup](#checks-at-startup)), the send could not run at all (`The backups were not sent: the error is logged.`), or the mode is `json`.
+- Exit code 0: every destination holds the snapshots of its rotation (`Every destination holds the backups.`), or `GEOLOC_BACKUP_DESTINATIONS` and `GEOLOC_BACKUP_EMAIL_RECIPIENTS` are both empty (`GEOLOC_BACKUP_DESTINATIONS and GEOLOC_BACKUP_EMAIL_RECIPIENTS are empty: there is no destination to send the backups to.`). An e-mail destination always counts `0 deleted`: nothing is rotated.
+- Exit code 1: a destination failed, a snapshot written during the send is missing on a destination (`…: 3 sent, 0 deleted, a backup recorded during the send is missing, the next run sends it`), an entry of `GEOLOC_BACKUP_DESTINATIONS` or an e-mail setting cannot be read (the message of [Checks at startup](#checks-at-startup) or of [By e-mail](#by-e-mail)), the send could not run at all (`The backups were not sent: the error is logged.`), or the mode is `json`.
 
 For example every hour, from the crontab of the host:
 
@@ -1478,6 +1554,7 @@ The `geoloc.json` file may contain sensitive information (API keys, tokens):
 6. **Exports hold the secrets in clear** - A file exported from the administration or with `app:configuration:export` holds every `query_params` value in clear, like `geoloc.json`. Apply the same rules: `chmod 600`, never committed, deleted once used (see [Export and import](#export-and-import)). So does a snapshot downloaded from the `Sauvegardes` page
 7. **Keep the snapshots apart from the key** - The `.json.enc` files of `backups/` are encrypted with `GEOLOC_ENCRYPTION_KEY`: keep their copies apart from the key, like the copies of the base (see [Backups](#backups))
 8. **Credentials of the backup destinations** - `GEOLOC_BACKUP_DESTINATIONS` holds passwords and S3 secrets: keep it in `.env.prod.local`, readable by you only (`chmod 600`), and the SFTP private key file likewise. The application never shows them and never logs them: the `Sauvegardes` page, the messages and the logs show the type, host and path only. The destinations receive the encrypted snapshots only. Never store `GEOLOC_ENCRYPTION_KEY`, nor `.env.prod.local`, which holds it, on a destination: whoever reads that destination could decrypt the snapshots. Give each destination an account limited to its directory or prefix (see [Permissions on the destination](#permissions-on-the-destination)). Like any environment variable, their values show in the Symfony profiler (development only) and in the output of `bin/console debug:container --env-vars`, to anyone with a shell in the container
+9. **Backups sent by e-mail** - The attachment is the encrypted snapshot, as in `backups/`: a mailbox that holds it cannot read it without `GEOLOC_ENCRYPTION_KEY`, which never goes by e-mail. Keep the key apart from that mailbox, like from any other copy. `MAILER_DSN` holds the password of the mail server: keep it in `.env.prod.local` with the other secrets; the application never shows it and never logs it, and the startup messages never quote it. The recipients are not secrets: they appear on the `Sauvegardes` page, in the logs and in the status file. The e-mail text gives the instance name, the date, the reason and the number of maps, and the e-mail travels over the channel that `MAILER_DSN` sets: prefer a server that uses TLS. Nothing deletes the e-mails of a mailbox
 
 ### Backup Configuration
 
@@ -1491,7 +1568,7 @@ cp geoloc.json geoloc.json.backup
 cp geoloc.json "geoloc.json.backup.$(date +%Y%m%d_%H%M%S)"
 ```
 
-In `database` mode, the maps changed in the administration are not in `geoloc.json`. The application keeps encrypted snapshots of the configuration after each change, in the volume of the base (see [Backups](#backups)): send them out of the server with `GEOLOC_BACKUP_DESTINATIONS` (see [Copies outside the server](#copies-outside-the-server)), or copy them, since they are lost with the volume. An export gives a readable copy of the whole configuration, which can be imported again (see [Export and import](#export-and-import)). It holds the secrets in clear: keep it readable by you only, in a place as safe as the key:
+In `database` mode, the maps changed in the administration are not in `geoloc.json`. The application keeps encrypted snapshots of the configuration after each change, in the volume of the base (see [Backups](#backups)): send them out of the server with `GEOLOC_BACKUP_DESTINATIONS` or `GEOLOC_BACKUP_EMAIL_RECIPIENTS` (see [Copies outside the server](#copies-outside-the-server)), or copy them, since they are lost with the volume. An export gives a readable copy of the whole configuration, which can be imported again (see [Export and import](#export-and-import)). It holds the secrets in clear: keep it readable by you only, in a place as safe as the key:
 
 ```bash
 (umask 077 && docker compose -f compose.yaml -f compose.prod.yaml exec -T php bin/console app:configuration:export > "geoloc-export-$(date +%Y%m%d_%H%M%S).json")

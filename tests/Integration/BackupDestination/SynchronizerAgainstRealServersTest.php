@@ -19,6 +19,8 @@ use App\Service\ConfiguredBackupDestinations;
 use App\Service\FileEncrypter;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
+use App\Tests\Support\BackupEmailSenderBuilder;
+use App\Tests\Support\ConfiguredBackupEmailDestinationBuilder;
 use App\Tests\Support\RealBackupDestinationTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use League\Flysystem\Filesystem as FlysystemFilesystem;
@@ -72,7 +74,7 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
 
         $geolocDataDirectoryProvider = static fn (): GeolocDataDirectory => $geolocDataDirectory;
         $this->backupStore = new ConfigurationBackupStore($fileEncrypter, new Filesystem(), new OwnerOnlyFileWriter(new Filesystem()), new NativeClock(), $geolocDataDirectoryProvider);
-        $this->statusStore = new BackupDestinationStatusStore(new Filesystem(), new OwnerOnlyFileWriter(new Filesystem()), $geolocDataDirectoryProvider);
+        $this->statusStore = new BackupDestinationStatusStore(new Filesystem(), new OwnerOnlyFileWriter(new Filesystem()), $geolocDataDirectoryProvider, $this->backupStore);
         $this->setUpIsComplete = true;
     }
 
@@ -162,12 +164,13 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
     private function createSynchronizer(string $configuredDestinations, int $retentionCount = 30): BackupDestinationSynchronizer
     {
         return new BackupDestinationSynchronizer(
-            static fn (): ConfiguredBackupDestinations => new ConfiguredBackupDestinations($configuredDestinations),
+            static fn (): ConfiguredBackupDestinations => new ConfiguredBackupDestinations($configuredDestinations, ConfiguredBackupEmailDestinationBuilder::buildInactive()),
             $this->backupStore,
             new ConfigurationBackupRetentionCount((string) $retentionCount),
             new BackupDestinationFilesystemAdapterFactory(),
             new BackupDestinationFailureClassifier(),
             $this->statusStore,
+            BackupEmailSenderBuilder::build($this->backupStore, new NativeClock()),
             new NativeClock(),
             $this->logger,
         );

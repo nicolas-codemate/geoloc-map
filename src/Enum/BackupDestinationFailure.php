@@ -13,6 +13,9 @@ enum BackupDestinationFailure: string
     case DirectoryNotFound = 'directory_not_found';
     case PermissionDenied = 'permission_denied';
     case BucketNotFound = 'bucket_not_found';
+    case MailServerUnreachable = 'mail_server_unreachable';
+    case MailAuthenticationRefused = 'mail_authentication_refused';
+    case MailRejected = 'mail_rejected';
     case Unexpected = 'unexpected';
 
     /**
@@ -26,7 +29,10 @@ enum BackupDestinationFailure: string
             self::PrivateKeyUnreadable,
             self::HostFingerprintMismatch,
             self::DirectoryNotFound,
-            self::BucketNotFound => true,
+            self::BucketNotFound,
+            self::MailServerUnreachable,
+            self::MailAuthenticationRefused,
+            self::MailRejected => true,
             self::PermissionDenied,
             self::Unexpected => false,
         };
@@ -42,6 +48,9 @@ enum BackupDestinationFailure: string
             self::DirectoryNotFound => 'Le répertoire configuré est introuvable sur la destination : créez-le ou corrigez le chemin.',
             self::PermissionDenied => 'Droits insuffisants ou espace plein : l\'écriture, la liste ou la suppression d\'un fichier a été refusée dans le répertoire ou le préfixe configuré.',
             self::BucketNotFound => 'Le bucket est introuvable : vérifiez son nom, la région et le point d\'accès.',
+            self::MailServerUnreachable => 'Le serveur d\'envoi est injoignable (hôte introuvable, connexion refusée ou délai dépassé). Vérifiez MAILER_DSN et que le serveur est accessible depuis le conteneur.',
+            self::MailAuthenticationRefused => 'Le serveur d\'envoi a refusé l\'authentification : vérifiez l\'identifiant et le mot de passe de MAILER_DSN.',
+            self::MailRejected => 'Le serveur d\'envoi a refusé le message : vérifiez que l\'adresse d\'expéditeur est autorisée, les adresses des destinataires et la taille maximale des messages.',
             self::Unexpected => 'L\'envoi a échoué pour une cause non reconnue : l\'erreur est journalisée.',
         };
     }

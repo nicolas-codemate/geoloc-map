@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Model\BackupDestination;
+use App\Model\EmailConnectionSettings;
 use App\Model\S3ConnectionSettings;
 use App\Model\SftpConnectionSettings;
 use AsyncAws\Core\Credentials\Credentials;
@@ -14,6 +15,7 @@ use League\Flysystem\FilesystemAdapter;
 use League\Flysystem\PhpseclibV3\SftpAdapter;
 use League\Flysystem\PhpseclibV3\SftpConnectionProvider;
 use League\Flysystem\PhpseclibV3\UnableToLoadPrivateKey;
+use LogicException;
 use Symfony\Component\HttpClient\HttpClient;
 
 final readonly class BackupDestinationFilesystemAdapterFactory implements BackupDestinationFilesystemAdapterFactoryInterface
@@ -29,6 +31,7 @@ final readonly class BackupDestinationFilesystemAdapterFactory implements Backup
         return match (true) {
             $connectionSettings instanceof SftpConnectionSettings => $this->createSftpAdapter($connectionSettings),
             $connectionSettings instanceof S3ConnectionSettings => $this->createS3Adapter($connectionSettings),
+            $connectionSettings instanceof EmailConnectionSettings => throw new LogicException('An e-mail destination has no filesystem.'),
         };
     }
 

@@ -16,12 +16,14 @@ final readonly class BackupDestinationStatus
 
     /**
      * @param DateTimeImmutable|null $lastFailedAt null when $lastFailure is null, set otherwise
+     * @param string|null $lastSentBackupId the newest snapshot an e-mail destination sent, null for any other destination and before the first send
      */
     public function __construct(
         public ?DateTimeImmutable $lastAttemptedAt,
         public ?DateTimeImmutable $lastSucceededAt,
         public ?DateTimeImmutable $lastFailedAt,
         public ?BackupDestinationFailure $lastFailure,
+        public ?string $lastSentBackupId = null,
     ) {
         $hasLastFailedAt = null !== $lastFailedAt;
         $hasLastFailure = null !== $lastFailure;
@@ -42,12 +44,12 @@ final readonly class BackupDestinationStatus
 
     public function withSuccess(DateTimeImmutable $succeededAt): self
     {
-        return new self($succeededAt, $succeededAt, $this->lastFailedAt, $this->lastFailure);
+        return new self($succeededAt, $succeededAt, $this->lastFailedAt, $this->lastFailure, $this->lastSentBackupId);
     }
 
     public function withFailure(DateTimeImmutable $failedAt, BackupDestinationFailure $failure): self
     {
-        return new self($failedAt, $this->lastSucceededAt, $failedAt, $failure);
+        return new self($failedAt, $this->lastSucceededAt, $failedAt, $failure, $this->lastSentBackupId);
     }
 
     /**
@@ -55,7 +57,15 @@ final readonly class BackupDestinationStatus
      */
     public function withInterruptedAttempt(DateTimeImmutable $attemptedAt): self
     {
-        return new self($attemptedAt, $this->lastSucceededAt, $this->lastFailedAt, $this->lastFailure);
+        return new self($attemptedAt, $this->lastSucceededAt, $this->lastFailedAt, $this->lastFailure, $this->lastSentBackupId);
+    }
+
+    /**
+     * Only the watermark moves: the result of the attempt is saved once the whole attempt has ended.
+     */
+    public function withSentBackup(string $backupId): self
+    {
+        return new self($this->lastAttemptedAt, $this->lastSucceededAt, $this->lastFailedAt, $this->lastFailure, $backupId);
     }
 
     public function hasFailedSinceLastSuccess(): bool

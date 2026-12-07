@@ -43,7 +43,7 @@ trait RealBackupDestinationTrait
 
     private function resolveRealDestination(string $destinationDsn): BackupDestination
     {
-        $destinations = new ConfiguredBackupDestinations($destinationDsn)->resolve();
+        $destinations = new ConfiguredBackupDestinations($destinationDsn, ConfiguredBackupEmailDestinationBuilder::buildInactive())->resolve();
         if (1 !== count($destinations)) {
             throw new LogicException('A real destination DSN must hold exactly one destination.');
         }

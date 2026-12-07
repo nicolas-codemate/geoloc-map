@@ -17,6 +17,8 @@ parameters:
     env(GEOLOC_BACKUP_RETENTION_COUNT): '30'
     env(GEOLOC_BACKUP_SCHEDULE): '0 3 * * *'
     env(GEOLOC_BACKUP_DESTINATIONS): ''
+    env(GEOLOC_BACKUP_EMAIL_RECIPIENTS): ''
+    env(GEOLOC_BACKUP_EMAIL_SENDER): ''
     env(GEOLOC_ENCRYPTION_KEY): ''
     env(ADMIN_PASSWORD_HASH): ''
     env(TRUSTED_PROXIES): '%env(default::SYMFONY_TRUSTED_PROXIES)%'
@@ -43,6 +45,9 @@ services:
     Doctrine\DBAL\Driver\AbstractSQLiteDriver\Middleware\EnableForeignKeys:
         tags: [doctrine.middleware]
 
+    App\Service\BackupEmailInstanceName:
+        factory: [null, 'fromProcessEnvironment']
+
 when@test:
     services:
         App\Tests\Support\MutableMapConfigurationSource:
@@ -57,4 +62,9 @@ when@test:
 
         App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory:
             decorates: App\Service\BackupDestinationFilesystemAdapterFactoryInterface
+            public: true
+
+        App\Tests\Support\ProgrammableMailerTransport:
+            decorates: mailer.default_transport
+            arguments: ['@.inner']
             public: true
