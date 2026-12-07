@@ -1,0 +1,4 @@
+# yaml-language-server: $schema=../schema.json
+scheduler:
+    # leaving it unset is deprecated since Symfony 8.2, and true becomes the default in 9.0
+    use_messenger_routing: true

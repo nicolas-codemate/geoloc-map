@@ -12,6 +12,7 @@
         "doctrine/doctrine-bundle": "^3.4",
         "doctrine/doctrine-migrations-bundle": "^4.0",
         "doctrine/orm": "^3.8",
+        "dragonmantank/cron-expression": "^3",
         "symfony/asset": "8.2.*",
         "symfony/asset-mapper": "8.2.*",
         "symfony/cache": "8.2.*",
@@ -25,9 +26,11 @@
         "symfony/http-client": "8.2.*",
         "symfony/key-management": "8.2.*",
         "symfony/lock": "8.2.*",
+        "symfony/messenger": "8.2.*",
         "symfony/monolog-bundle": "^4.1",
         "symfony/rate-limiter": "8.2.*",
         "symfony/runtime": "8.2.*",
+        "symfony/scheduler": "8.2.*",
         "symfony/security-bundle": "8.2.*",
         "symfony/stimulus-bundle": "^3.8",
         "symfony/twig-bundle": "8.2.*",
@@ -102,6 +105,7 @@
         "symfony/browser-kit": "8.2.*",
         "symfony/css-selector": "8.2.*",
         "symfony/debug-bundle": "8.2.*",
+        "symfony/process": "8.2.*",
         "symfony/stopwatch": "8.2.*",
         "symfony/web-profiler-bundle": "8.2.*"
     }
