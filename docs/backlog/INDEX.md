@@ -23,7 +23,9 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Reconnaître le geste de l'utilisateur plutôt que deviner nos propres déplacements](reconnaitre-le-geste-de-l-utilisateur-plutot-que-deviner-nos.md) | technical_debt | #11 |
 | [Reconnaître une erreur TLS sans lire le texte du message de transport](reconnaitre-une-erreur-tls-sans-lire-le-texte-du-message-de.md) | technical_debt | #28 |
 | [Refuser les coordonnées infinies ou hors plage renvoyées par une source](refuser-les-coordonnees-infinies-ou-hors-plage-renvoyees-par.md) | bug | #28 |
+| [Refuser proprement un paramètre de requête non UTF-8 à l'enregistrement d'un objet](refuser-proprement-un-parametre-de-requete-non-utf-8-a-l-enreg.md) | bug | #56 |
 | [Regrouper les aides des tests fonctionnels de l'administration dans tests/Support](regrouper-les-aides-des-tests-fonctionnels-de-l-administrati.md) | technical_debt | #27 |
+| [Retirer les marqueurs de la carte quand elle sort de ses plages horaires](retirer-les-marqueurs-de-la-carte-quand-elle-sort-de-ses-plag.md) | bug | #56 |
 | [Séparer les deux modes de construction de TimeRange et valider TimeSlot à la construction](separer-les-modes-de-construction-de-timerange.md) | technical_debt | #20 |
 | [Signaler toute clé inconnue dans une plage horaire](signaler-toute-cle-inconnue-dans-une-plage-horaire.md) | technical_debt | #18 |
 | [Une entrée de configuration au type invalide provoque une erreur serveur à chaque rafraîchissement](une-entree-de-configuration-au-type-invalide-provoque-une-er.md) | bug | #19 |
