@@ -6,12 +6,13 @@ namespace App\Tests\Functional;
 
 use App\Model\MapConfig;
 use App\Service\JsonMapConfigurationSource;
+use App\Tests\Support\LivePropsExtractionTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
-use Symfony\Component\DomCrawler\Crawler;
 
 class DatabaseConfigurationReloadTest extends WebTestCase
 {
+    use LivePropsExtractionTrait;
     use TemporarySqliteDatabaseTrait;
 
     protected function tearDown(): void
@@ -49,22 +50,5 @@ class DatabaseConfigurationReloadTest extends WebTestCase
         $this->assertNotNull($pivotMapConfiguration);
 
         $this->storeMapConfigurations([$pivotMapConfiguration]);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function extractLiveProps(Crawler $crawler): array
-    {
-        $liveComponent = $crawler->filter('[data-live-props-value]');
-        $this->assertCount(1, $liveComponent, 'Expected exactly one LiveComponent');
-
-        $propsJson = $liveComponent->attr('data-live-props-value');
-        $this->assertNotNull($propsJson, 'data-live-props-value should not be null');
-
-        $props = json_decode($propsJson, true, 512, JSON_THROW_ON_ERROR);
-        $this->assertIsArray($props);
-
-        return $props;
     }
 }

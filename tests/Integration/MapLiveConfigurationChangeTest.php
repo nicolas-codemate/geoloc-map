@@ -5,37 +5,29 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Model\MapConfig;
-use App\Service\FrenchHolidayCalculator;
 use App\Service\JsonMapConfigurationSource;
-use App\Service\MapConfigBuilder;
-use App\Service\PivotMapConfigurationValidator;
+use App\Tests\Support\MapLiveBuildingTrait;
 use App\Tests\Support\MutableMapConfigurationSource;
 use App\Twig\Components\MapLive;
 use Closure;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
-use Symfony\Component\Validator\Validation;
 
 class MapLiveConfigurationChangeTest extends KernelTestCase
 {
+    use MapLiveBuildingTrait;
+
     private const MAP_NAME = 'configuration_change_map';
     private const INITIAL_CUSTOM_MESSAGE = 'Initial message';
     private const UPDATED_CUSTOM_MESSAGE = 'Updated message';
     private const FIRST_OBJECT_NAME = 'First Object';
     private const SECOND_OBJECT_NAME = 'Second Object';
-    private const FIRST_SOURCE_URL = 'https://a.test/position';
-    private const FIRST_SOURCE_LATITUDE = 48.1;
-    private const SECOND_SOURCE_URL = 'https://b.test/position';
-    private const SECOND_SOURCE_LATITUDE = 45.7;
-    private const LATITUDE_TOLERANCE = 0.0001;
     private const SECRET_API_KEY = 'secret-api-key-4f9c2b';
     private const SOURCE_PASSWORD = 'S3cretPass';
 
-    private CacheItemPoolInterface $geolocatedObjectsPool;
     private MutableMapConfigurationSource $mutableSource;
     private BufferingLogger $logger;
     private MapLive $mapLive;
@@ -49,21 +41,11 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
     {
         self::bootKernel();
 
-        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
-        $this->geolocatedObjectsPool = $geolocatedObjectsPool;
-        $this->geolocatedObjectsPool->clear();
+        $this->useClearedGeolocatedObjectsPool();
 
         $this->requestedUrls = [];
         $this->logger = new BufferingLogger();
         $this->mutableSource = new MutableMapConfigurationSource(new JsonMapConfigurationSource([]));
-    }
-
-    protected function tearDown(): void
-    {
-        $this->geolocatedObjectsPool->clear();
-
-        parent::tearDown();
     }
 
     public function testRefreshAfterCustomMessageChangeReturnsTheNewMessage(): void
@@ -85,14 +67,14 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
             $this->buildObjectConfiguration(self::FIRST_OBJECT_NAME, self::FIRST_SOURCE_URL),
             $this->buildObjectConfiguration(self::SECOND_OBJECT_NAME, self::FIRST_SOURCE_URL),
         ]);
-        $this->assertSame([self::FIRST_OBJECT_NAME, self::SECOND_OBJECT_NAME], $this->getMarkerIds());
+        $this->assertSame([self::FIRST_OBJECT_NAME, self::SECOND_OBJECT_NAME], $this->getMarkerIds($this->mapLive));
 
         $this->mutableSource->replaceMapConfigurations([
             $this->buildMapConfiguration(self::INITIAL_CUSTOM_MESSAGE, [$this->buildObjectConfiguration(self::FIRST_OBJECT_NAME, self::FIRST_SOURCE_URL)]),
         ]);
         $this->mapLive->refreshMap();
 
-        $this->assertSame([self::FIRST_OBJECT_NAME], $this->getMarkerIds());
+        $this->assertSame([self::FIRST_OBJECT_NAME], $this->getMarkerIds($this->mapLive));
         $this->assertTrue($this->mapLive->hasMarkers);
     }
 
@@ -116,7 +98,7 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
         $this->mapLive->refreshMap();
         $this->mapLive->refreshMap();
 
-        $this->assertSame([self::FIRST_OBJECT_NAME], $this->getMarkerIds());
+        $this->assertSame([self::FIRST_OBJECT_NAME], $this->getMarkerIds($this->mapLive));
         $this->logger->cleanLogs();
     }
 
@@ -129,21 +111,21 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
             sourceResponder: $answerLatitudeOutOfRange,
         );
 
-        $this->assertSame([], $this->getMarkerIds());
+        $this->assertSame([], $this->getMarkerIds($this->mapLive));
         $this->assertCount(1, $this->findCriticalLogs($this->logger->cleanLogs()));
     }
 
     public function testRefreshOnDeletedMapDoesNotThrowAndShowsNoData(): void
     {
         $this->openPageOn([$this->buildObjectConfiguration(self::FIRST_OBJECT_NAME, self::FIRST_SOURCE_URL)], self::INITIAL_CUSTOM_MESSAGE);
-        $this->assertNotEmpty($this->getMarkerIds());
+        $this->assertNotEmpty($this->getMarkerIds($this->mapLive));
 
         $this->mutableSource->replaceMapConfigurations([]);
         $this->mapLive->refreshMap();
 
         $this->assertFalse($this->mapLive->hasMarkers);
         $this->assertSame(MapConfig::DEFAULT_CUSTOM_MESSAGE, $this->mapLive->customMessage);
-        $this->assertSame([], $this->getMarkerIds());
+        $this->assertSame([], $this->getMarkerIds($this->mapLive));
         $this->assertCount(1, $this->findInfoLogsNamingTheMap());
     }
 
@@ -297,33 +279,15 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
             [...$this->buildMapConfiguration($customMessage, $objectConfigurations), ...$overriddenMapValues],
         ]);
 
-        $sourceResponder ??= $this->answerWithPosition(...);
+        $sourceResponder ??= $this->answerWithThePositionOfTheRequestedSource(...);
         $recordingHttpClient = new MockHttpClient(function (string $method, string $url) use ($sourceResponder): MockResponse {
             $this->requestedUrls[] = $url;
 
             return $sourceResponder($url);
         });
 
-        $mapConfigBuilder = new MapConfigBuilder(
-            $this->mutableSource,
-            $recordingHttpClient,
-            new FrenchHolidayCalculator(),
-            $this->logger,
-            new PivotMapConfigurationValidator(Validation::createValidator()),
-        );
-
-        $this->mapLive = new MapLive($mapConfigBuilder, $this->logger, $this->geolocatedObjectsPool);
-        $this->mapLive->mapName = self::MAP_NAME;
+        $this->mapLive = $this->buildMapLive($this->mutableSource, $recordingHttpClient, $this->logger, self::MAP_NAME);
         $this->mapLive->getMap();
-    }
-
-    private function answerWithPosition(string $requestedUrl): MockResponse
-    {
-        $position = self::SECOND_SOURCE_URL === $requestedUrl
-            ? ['lat' => self::SECOND_SOURCE_LATITUDE, 'lng' => 4.8]
-            : ['lat' => self::FIRST_SOURCE_LATITUDE, 'lng' => 2.1];
-
-        return new MockResponse(json_encode($position, JSON_THROW_ON_ERROR));
     }
 
     /**
@@ -359,14 +323,6 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
             'latitude_json_path' => 'lat',
             'longitude_json_path' => 'lng',
         ];
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function getMarkerIds(): array
-    {
-        return array_column($this->mapLive->getMap()->toArray()['markers'], 'id');
     }
 
     /**

@@ -6,6 +6,7 @@ namespace App\Tests\Functional;
 
 use App\Enum\BackupDestinationFailure;
 use App\Service\BackupDestinationStatusStore;
+use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\ProgrammableMailerTransport;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Psr\Cache\CacheItemPoolInterface;
@@ -14,10 +15,10 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mime\Address;
-use Symfony\Component\Security\Core\User\InMemoryUser;
 
 class AdministrationBackupEmailTest extends WebTestCase
 {
+    use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SECRET_API_KEY = 'secret-api-key-e-mail-5c8a1d';
@@ -37,8 +38,6 @@ class AdministrationBackupEmailTest extends WebTestCase
         ],
     ];
 
-    private string $geolocDataDirectory = '';
-
     protected function tearDown(): void
     {
         $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
@@ -55,7 +54,7 @@ class AdministrationBackupEmailTest extends WebTestCase
 
     public function testWithoutRecipientSavingAMapSendsNoEmailAndThePageHasNoEmailBlock(): void
     {
-        $client = $this->createLoggedInAdministrationClient(emailRecipients: '');
+        $client = $this->createLoggedInAdministrationClientWithEmailRecipients(emailRecipients: '');
 
         $this->saveFleetZoomLevel($client);
 
@@ -69,7 +68,7 @@ class AdministrationBackupEmailTest extends WebTestCase
 
     public function testSavingAMapSendsOneEmailWhoseAttachmentIsTheNewestSnapshot(): void
     {
-        $client = $this->createLoggedInAdministrationClient();
+        $client = $this->createLoggedInAdministrationClientWithEmailRecipients();
 
         $this->saveFleetZoomLevel($client);
 
@@ -82,12 +81,12 @@ class AdministrationBackupEmailTest extends WebTestCase
         $attachments = $sentEmails[0]->getAttachments();
         $this->assertCount(1, $attachments);
         $this->assertSame($backupFileNames[0], $attachments[0]->getFilename());
-        $this->assertSame((string) file_get_contents($this->geolocDataDirectory . '/backups/' . $backupFileNames[0]), $attachments[0]->getBody());
+        $this->assertSame((string) file_get_contents($this->getTemporarySqliteDirectory() . '/backups/' . $backupFileNames[0]), $attachments[0]->getBody());
     }
 
     public function testTwoManualBackupsOfAnUnchangedConfigurationSendOneEmailOnly(): void
     {
-        $client = $this->createLoggedInAdministrationClient();
+        $client = $this->createLoggedInAdministrationClientWithEmailRecipients();
 
         $this->createManualBackupTwice($client);
 
@@ -97,7 +96,7 @@ class AdministrationBackupEmailTest extends WebTestCase
 
     public function testNeitherTheAttachmentNorTheBodyHoldsAPlaintextSecret(): void
     {
-        $client = $this->createLoggedInAdministrationClient();
+        $client = $this->createLoggedInAdministrationClientWithEmailRecipients();
 
         $this->saveFleetZoomLevel($client);
 
@@ -111,7 +110,7 @@ class AdministrationBackupEmailTest extends WebTestCase
 
     public function testAMailServerThatIsDownKeepsTheSaveAndTheLocalSnapshotAndShowsTheCauseWithoutTheServerAddress(): void
     {
-        $client = $this->createLoggedInAdministrationClient();
+        $client = $this->createLoggedInAdministrationClientWithEmailRecipients();
         $this->getMailerTransport($client)->failSendsWith(new TransportException(sprintf('Connection could not be established with host "%s:587"', self::MAILER_HOST)));
 
         $this->saveFleetZoomLevel($client);
@@ -134,7 +133,7 @@ class AdministrationBackupEmailTest extends WebTestCase
 
     public function testTheTestButtonSendsATestEmailWithoutAttachmentAndSaysSo(): void
     {
-        $client = $this->createLoggedInAdministrationClient();
+        $client = $this->createLoggedInAdministrationClientWithEmailRecipients();
 
         $redirectedCrawler = $this->clickTestButton($client);
 
@@ -147,12 +146,12 @@ class AdministrationBackupEmailTest extends WebTestCase
         $this->assertCount(1, $sentEmails);
         $this->assertStringContainsString('Test', (string) $sentEmails[0]->getSubject());
         $this->assertSame([], $sentEmails[0]->getAttachments());
-        $this->assertSame([], glob($this->geolocDataDirectory . '/backups/*.json.enc') ?: []);
+        $this->assertSame([], glob($this->getTemporarySqliteDirectory() . '/backups/*.json.enc') ?: []);
     }
 
     public function testAFailedTestShowsTheCauseAndLeavesTheStatusOfTheDestinationUnchanged(): void
     {
-        $client = $this->createLoggedInAdministrationClient();
+        $client = $this->createLoggedInAdministrationClientWithEmailRecipients();
         $this->getMailerTransport($client)->failSendsWith(new TransportException(sprintf('Failed to authenticate on SMTP server at "%s"', self::MAILER_HOST), 535));
 
         $redirectedCrawler = $this->clickTestButton($client);
@@ -181,7 +180,7 @@ class AdministrationBackupEmailTest extends WebTestCase
 
     private function saveFleetZoomLevel(KernelBrowser $client): void
     {
-        $mapId = (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM map_definition WHERE name = ?', ['fleet']);
+        $mapId = $this->fetchMapId('fleet');
         $crawler = $client->request('GET', '/admin/maps/' . $mapId . '/edit');
         $client->submit($crawler->selectButton('Enregistrer')->form(['map_settings[defaultZoomLevel]' => '15']));
     }
@@ -215,7 +214,7 @@ class AdministrationBackupEmailTest extends WebTestCase
      */
     private function findBackupFileNames(): array
     {
-        $backupFilePaths = glob($this->geolocDataDirectory . '/backups/*.json.enc');
+        $backupFilePaths = glob($this->getTemporarySqliteDirectory() . '/backups/*.json.enc');
         $this->assertIsArray($backupFilePaths);
 
         return array_map(basename(...), $backupFilePaths);
@@ -249,22 +248,16 @@ class AdministrationBackupEmailTest extends WebTestCase
     /**
      * The client keeps its kernel between requests, so the mailer transport that records the e-mails survives the redirect.
      */
-    private function createLoggedInAdministrationClient(string $emailRecipients = 'ops@example.com'): KernelBrowser
+    private function createLoggedInAdministrationClientWithEmailRecipients(string $emailRecipients = 'ops@example.com'): KernelBrowser
     {
-        $this->geolocDataDirectory = $this->useTemporarySqliteDatabase('database');
-        $adminPasswordHash = self::hashAdminPassword();
-        $this->replaceAdminPasswordHashEnvironmentValue($adminPasswordHash);
-        $this->replaceBackupEmailRecipientsEnvironmentValue($emailRecipients);
-        $this->replaceBackupEmailSenderEnvironmentValue('' === $emailRecipients ? '' : 'geoloc-map@example.fr');
-        $this->replaceServerNameEnvironmentValue(self::SERVER_NAME);
-        $this->createDatabaseSchema(self::bootKernel());
-        $this->storeMapConfigurations([self::FLEET_WITH_A_SECRET_QUERY_PARAMETER]);
-        self::ensureKernelShutdown();
-
-        $client = static::createClient();
-        $client->disableReboot();
-        $client->loginUser(new InMemoryUser('admin', $adminPasswordHash, ['ROLE_ADMIN']), 'admin');
-
-        return $client;
+        return $this->createLoggedInAdministrationClientWithMaps(
+            [self::FLEET_WITH_A_SECRET_QUERY_PARAMETER],
+            function () use ($emailRecipients): void {
+                $this->replaceBackupEmailRecipientsEnvironmentValue($emailRecipients);
+                $this->replaceBackupEmailSenderEnvironmentValue('' === $emailRecipients ? '' : 'geoloc-map@example.fr');
+                $this->replaceServerNameEnvironmentValue(self::SERVER_NAME);
+            },
+            keepKernelBetweenRequests: true,
+        );
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Model\MapConfig;
+use App\Tests\Support\LivePropsExtractionTrait;
 use DateTimeImmutable;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -23,6 +24,7 @@ use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 class CustomMessageTest extends WebTestCase
 {
     use ClockSensitiveTrait;
+    use LivePropsExtractionTrait;
 
     public function testDefaultMessageWhenAlwaysClosed(): void
     {
@@ -111,24 +113,5 @@ class CustomMessageTest extends WebTestCase
 
         // Default message should be used when custom_message is not in config
         $this->assertSame(MapConfig::DEFAULT_CUSTOM_MESSAGE, $props['customMessage']);
-    }
-
-    /**
-     * Extract LiveComponent props from the data-live-props-value attribute.
-     *
-     * @return array<string, mixed>
-     */
-    private function extractLiveProps(\Symfony\Component\DomCrawler\Crawler $crawler): array
-    {
-        $liveComponent = $crawler->filter('[data-live-props-value]');
-        $this->assertCount(1, $liveComponent, 'Expected exactly one LiveComponent');
-
-        $propsJson = $liveComponent->attr('data-live-props-value');
-        $this->assertNotNull($propsJson, 'data-live-props-value should not be null');
-
-        $props = json_decode($propsJson, true, 512, JSON_THROW_ON_ERROR);
-        $this->assertIsArray($props);
-
-        return $props;
     }
 }

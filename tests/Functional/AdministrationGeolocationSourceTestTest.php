@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Tests\Support\HttpsByDefaultKernelBrowser;
+use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\ProgrammableHttpClient;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -13,10 +14,10 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpClient\Response\MockResponse;
-use Symfony\Component\Security\Core\User\InMemoryUser;
 
 class AdministrationGeolocationSourceTestTest extends WebTestCase
 {
+    use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string CREATE_BUTTON_LABEL = "Créer l'objet";
@@ -64,7 +65,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
 
     public function testNewObjectFormShowsTheTestButtonWithItsRoute(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT], keepKernelBetweenRequests: true);
 
         $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
 
@@ -78,7 +79,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
 
     public function testEditObjectFormShowsTheTestButtonWithItsRoute(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITH_A_SECRET_OBJECT]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITH_A_SECRET_OBJECT], keepKernelBetweenRequests: true);
 
         $crawler = $client->request('GET', $this->editObjectUrl('fleet', 'Truck'));
 
@@ -89,7 +90,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
 
     public function testValidSourceShowsTheCoordinatesAndAMapLink(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT], keepKernelBetweenRequests: true);
         $this->programSource($client, static fn (): MockResponse => new MockResponse('{"lat": 48.8575, "lng": 2.3514}'));
         $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
 
@@ -109,7 +110,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
 
     public function testQueryParameterValueThatIsNotUtf8StillGivesATestResult(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT], keepKernelBetweenRequests: true);
         $this->programSource($client, static fn (): MockResponse => new MockResponse('{"lat": 48.8575, "lng": 2.3514}'));
         $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
 
@@ -126,7 +127,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
 
     public function testSourceAnsweringUnauthorizedShowsTheStatusAndTheApiKeyHint(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT], keepKernelBetweenRequests: true);
         $this->programSource($client, static fn (): MockResponse => new MockResponse('', ['http_code' => 401]));
         $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
 
@@ -138,7 +139,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
 
     public function testSourceAnsweringHtmlShowsTheReceivedContentType(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT], keepKernelBetweenRequests: true);
         $this->programSource($client, static fn (): MockResponse => new MockResponse('<html></html>', ['response_headers' => ['content-type' => 'text/html']]));
         $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
 
@@ -149,7 +150,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
 
     public function testWrongLatitudePathListsTheKeysFoundAtThatLevel(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT], keepKernelBetweenRequests: true);
         $this->programSource($client, static fn (): MockResponse => new MockResponse('{"latitude": 48.8575, "longitude": 2.3514}'));
         $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
 
@@ -163,7 +164,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
 
     public function testStoredSecretLeftEmptyIsSentToTheSourceAndNeverReturned(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITH_A_SECRET_OBJECT]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITH_A_SECRET_OBJECT], keepKernelBetweenRequests: true);
         $this->programSource($client, static fn (): MockResponse => new MockResponse('{"lat": 48.8575, "lng": 2.3514}'));
         $crawler = $client->request('GET', $this->editObjectUrl('fleet', 'Truck'));
 
@@ -179,7 +180,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
 
     public function testTypedSecretIsSentToTheSourceAndNeverReturned(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT], keepKernelBetweenRequests: true);
         $this->programSource($client, static fn (): MockResponse => new MockResponse('', ['http_code' => 403]));
         $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
 
@@ -194,7 +195,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
 
     public function testStoredSecretEchoedByTheSourceAsAValueIsMaskedInTheResult(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITH_A_SECRET_OBJECT]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITH_A_SECRET_OBJECT], keepKernelBetweenRequests: true);
         $this->programSource($client, static function (string $requestedUrl): MockResponse {
             parse_str((string) parse_url($requestedUrl, PHP_URL_QUERY), $receivedQueryParameters);
 
@@ -213,7 +214,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
 
     public function testCoordinateOutsideItsRangeNamesTheCauseAndTheValue(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITH_A_SECRET_OBJECT]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITH_A_SECRET_OBJECT], keepKernelBetweenRequests: true);
         $this->programSource($client, static fn (): MockResponse => new MockResponse('{"lat": 48.8575, "lng": 181}'));
         $crawler = $client->request('GET', $this->editObjectUrl('fleet', 'Truck'));
 
@@ -227,7 +228,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
 
     public function testStoredSecretEchoedByTheSourceAsAKeyIsMaskedInTheResult(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITH_A_SECRET_OBJECT]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITH_A_SECRET_OBJECT], keepKernelBetweenRequests: true);
         $this->programSource($client, static function (string $requestedUrl): MockResponse {
             parse_str((string) parse_url($requestedUrl, PHP_URL_QUERY), $receivedQueryParameters);
 
@@ -259,7 +260,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
     #[DataProvider('sourceStatusCodeProvider')]
     public function testUserNameAndPasswordWrittenInTheUrlNeverReachTheResult(int $sourceStatusCode): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT], keepKernelBetweenRequests: true);
         $this->programSource($client, static fn (): MockResponse => new MockResponse('{"lat": 48.8575, "lng": 2.3514}', ['http_code' => $sourceStatusCode]));
         $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
 
@@ -303,7 +304,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
     #[DataProvider('refusedSourceFieldsProvider')]
     public function testRefusedSourceFieldsAnswer422AndTheSourceIsNeverCalled(array $refusedFieldValues, string $expectedMessage): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT], keepKernelBetweenRequests: true);
         $this->programSource($client, static fn (): MockResponse => new MockResponse('{"lat": 1, "lng": 2}'));
         $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
 
@@ -317,7 +318,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
 
     public function testEleventhTestInAMinuteIsRefused(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT], keepKernelBetweenRequests: true);
         $this->programSource($client, static fn (): MockResponse => new MockResponse('{"lat": 48.8575, "lng": 2.3514}'));
         $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
 
@@ -348,7 +349,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
     #[DataProvider('invalidCsrfTokenProvider')]
     public function testInvalidCsrfTokenIsRefusedAndTheSourceIsNeverCalled(bool $withCsrfToken, array $tokenFieldValues): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT], keepKernelBetweenRequests: true);
         $this->programSource($client, static fn (): MockResponse => new MockResponse('{"lat": 1, "lng": 2}'));
         $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
 
@@ -361,7 +362,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
 
     public function testTestingAnObjectOfAnotherMapIsNotFound(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITH_A_SECRET_OBJECT, ['mapName' => 'other']]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITH_A_SECRET_OBJECT, ['mapName' => 'other']], keepKernelBetweenRequests: true);
         $this->programSource($client, static fn (): MockResponse => new MockResponse('{"lat": 1, "lng": 2}'));
         $crawler = $client->request('GET', $this->editObjectUrl('fleet', 'Truck'));
         $formValues = $crawler->selectButton(self::SAVE_BUTTON_LABEL)->form()->getPhpValues();
@@ -374,7 +375,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
 
     public function testVisitorNotLoggedInIsRedirectedToTheLoginPage(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT], keepKernelBetweenRequests: true);
         $this->programSource($client, static fn (): MockResponse => new MockResponse('{"lat": 1, "lng": 2}'));
         $sourceTestUrl = '/admin/maps/' . $this->fetchMapId('fleet') . '/objects/source-test';
 
@@ -452,29 +453,5 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
     private function fetchObjectId(string $objectName): int
     {
         return (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM geolocated_object_definition WHERE name = ?', [$objectName]);
-    }
-
-    private function fetchMapId(string $mapName): int
-    {
-        return (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM map_definition WHERE name = ?', [$mapName]);
-    }
-
-    /**
-     * @param list<array<string, mixed>> $pivotMapConfigurations
-     */
-    private function createLoggedInAdministrationClientWithMaps(array $pivotMapConfigurations): KernelBrowser
-    {
-        $this->useTemporarySqliteDatabase('database');
-        $adminPasswordHash = self::hashAdminPassword();
-        $this->replaceAdminPasswordHashEnvironmentValue($adminPasswordHash);
-        $this->createDatabaseSchema(self::bootKernel());
-        $this->storeMapConfigurations($pivotMapConfigurations);
-        self::ensureKernelShutdown();
-
-        $client = static::createClient();
-        $client->disableReboot();
-        $client->loginUser(new InMemoryUser('admin', $adminPasswordHash, ['ROLE_ADMIN']), 'admin');
-
-        return $client;
     }
 }

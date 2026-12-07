@@ -302,7 +302,7 @@ An open map page asks the server for fresh data at each refresh interval. On tha
 
 If the map was deleted or renamed, the page shows the "no data" state with the default message.
 
-The map follows the objects: at each refresh it fits all of them in the view, and it never zooms in closer than the default zoom level. The follow stops as soon as the visitor drags, zooms or otherwise moves the map. A `Recentrer` button then appears in the bottom right corner, and a click on it brings the follow back. A reload of the page restarts the follow.
+The map follows the objects: at each refresh it fits all of them in the view, and it never zooms in closer than the default zoom level. The follow stops as soon as the visitor drags the map, zooms (wheel, zoom buttons, double-click, pinch, shift + drag) or moves it with the keyboard. The `Recentrer` button in the bottom right corner is greyed out while the map follows the objects, and a click on it brings the follow back. A reload of the page restarts the follow.
 
 When an object is outside the visible part of the map, a round blue arrow on the edge of the map points toward it. A click on the arrow centers the map on that object, keeps the zoom, and stops the follow like any other move.
 

@@ -26,8 +26,10 @@ const getMarkersFromMap = (map) => {
 // Fallback padding for map bounds, used when no popup is open: [horizontal, vertical]
 const MAP_BOUNDS_PADDING = [120, 80];
 
-// Longer than the usual double-click interval, so the second click of a double-click still lands on the button
-const RECENTER_BUTTON_KEPT_AFTER_CLICK_MS = 500;
+const ZoomDirection = Object.freeze({
+  In: 'in',
+  Out: 'out',
+});
 
 export default class extends Controller {
 
@@ -42,16 +44,16 @@ export default class extends Controller {
   pendingFollowAnimationFrame = null;
   offViewportIndicators = null;
   pendingIndicatorsAnimationFrame = null;
-  recenterButtonKeptAfterClickTimeout = null;
+  mapContainerListenersAbortController = null;
 
   // Bound event handlers (arrow functions preserve 'this' context)
   _boundOnConnect = (event) => this._onConnect(event);
   _boundOnMarkerAfterCreate = (event) => this._onMarkerAfterCreate(event);
   _boundOnInfoWindowAfterCreate = (event) => this._onInfoWindowAfterCreate(event);
-  _boundOnMapMoveStart = () => this._onMapMoveStart();
   _boundOnMapZoomEnd = () => this._onMapZoomEnd();
   _boundScheduleIndicatorsUpdate = () => this.scheduleOffViewportIndicatorsUpdate();
   _boundOnLiveRenderFinished = () => this._onLiveRenderFinished();
+  _boundOnUserGesture = () => this._onUserGesture();
 
   connect() {
     // this.element.addEventListener('ux:map:pre-connect', this._onPreConnect);
@@ -93,18 +95,18 @@ export default class extends Controller {
       cancelAnimationFrame(this.pendingIndicatorsAnimationFrame);
       this.pendingIndicatorsAnimationFrame = null;
     }
-    if (this.recenterButtonKeptAfterClickTimeout !== null) {
-      clearTimeout(this.recenterButtonKeptAfterClickTimeout);
-      this.recenterButtonKeptAfterClickTimeout = null;
-    }
     if (this.offViewportIndicators) {
       this.offViewportIndicators.destroy();
       this.offViewportIndicators = null;
     }
     if (this.map) {
-      this.map.off('movestart zoomstart', this._boundOnMapMoveStart);
+      this.map.off('dragstart dblclick boxzoomend', this._boundOnUserGesture);
       this.map.off('zoomend', this._boundOnMapZoomEnd);
       this.map.off('move zoomend resize', this._boundScheduleIndicatorsUpdate);
+    }
+    if (this.mapContainerListenersAbortController) {
+      this.mapContainerListenersAbortController.abort();
+      this.mapContainerListenersAbortController = null;
     }
   }
 
@@ -146,7 +148,7 @@ export default class extends Controller {
       } else {
         this.placePopups();
       }
-      this.updateRecenterButtonVisibility();
+      this.updateRecenterButtonState();
       this.updateOffViewportIndicators();
     });
   }
@@ -215,9 +217,9 @@ export default class extends Controller {
   }
 
   moveMapProgrammatically(moveMap) {
-    // A running pan (glide after a drag, previous fit) fires its moveend when stopped, which must not end this move.
-    // Not the public stop(): its setZoom() can start a pan of its own, with a movestart taken for a gesture.
-    this.map._stop();
+    // Ends a running pan (glide after a drag, previous fit). The moveend it fires is synchronous,
+    // so it happens before the listener below is registered.
+    this.map.stop();
     this.isProgrammaticMoveInProgress = true;
     // Registered before the move: a fit that does not move the map fires moveend synchronously
     this.map.once('moveend', () => {
@@ -231,12 +233,83 @@ export default class extends Controller {
     placePopupsWithoutOverlap(this.map, getMarkersFromMap(this.map));
   }
 
-  _onMapMoveStart() {
-    if (this.isProgrammaticMoveInProgress || !this.isAutoFollowEnabled) {
+  _onUserGesture() {
+    if (!this.isAutoFollowEnabled) {
       return;
     }
 
     this.disableAutoFollow();
+  }
+
+  // At the zoom limit, Leaflet ignores a zoom toward that limit and the map does not move
+  canZoomTowards(zoomDirection) {
+    switch (zoomDirection) {
+      case ZoomDirection.In:
+        return this.map.getZoom() < this.map.getMaxZoom();
+      case ZoomDirection.Out:
+        return this.map.getZoom() > this.map.getMinZoom();
+      default:
+        throw new Error(`Unhandled zoom direction: ${zoomDirection}`);
+    }
+  }
+
+  _onUserZoomGesture(zoomDirection) {
+    if (!this.isAutoFollowEnabled) {
+      return;
+    }
+
+    if (this.canZoomTowards(zoomDirection)) {
+      this._onUserGesture();
+    }
+  }
+
+  // Leaflet zooms in for a negative deltaY, out for a positive one, and ignores a horizontal scroll
+  _onMapContainerWheel(event) {
+    if (!this.isAutoFollowEnabled || event.deltaY === 0) {
+      return;
+    }
+
+    this._onUserZoomGesture(event.deltaY < 0 ? ZoomDirection.In : ZoomDirection.Out);
+  }
+
+  // Runs in the capture phase, before Leaflet changes the zoom: a click beside the buttons does not zoom
+  _onZoomControlClick(event) {
+    const clickedZoomButton = event.target.closest('.leaflet-control-zoom-in, .leaflet-control-zoom-out');
+    if (clickedZoomButton === null) {
+      return;
+    }
+
+    this._onUserZoomGesture(clickedZoomButton.classList.contains('leaflet-control-zoom-in') ? ZoomDirection.In : ZoomDirection.Out);
+  }
+
+  // A one-finger touch can be a tap on a marker: a one-finger drag already gives dragstart
+  _onMapContainerTouchStart(event) {
+    if (event.touches.length >= 2) {
+      this._onUserGesture();
+    }
+  }
+
+  // Keys typed on the buttons inside the map (Recentrer, edge arrows, zoom buttons) do not move it.
+  // The Leaflet keyboard handler decides on keyCode, not on key: a keyboard layout changes key, not keyCode.
+  _onMapContainerKeyDown(event) {
+    if (!this.isAutoFollowEnabled) {
+      return;
+    }
+
+    const isTypedOnMapItself = event.target === this.map.getContainer();
+    const hasModifierKey = event.altKey || event.ctrlKey || event.metaKey;
+    if (!isTypedOnMapItself || hasModifierKey) {
+      return;
+    }
+
+    const { left, right, up, down, zoomIn, zoomOut } = this.L.Map.Keyboard.prototype.keyCodes;
+    if ([...left, ...right, ...up, ...down].includes(event.keyCode)) {
+      this._onUserGesture();
+    } else if (zoomIn.includes(event.keyCode)) {
+      this._onUserZoomGesture(ZoomDirection.In);
+    } else if (zoomOut.includes(event.keyCode)) {
+      this._onUserZoomGesture(ZoomDirection.Out);
+    }
   }
 
   _onMapZoomEnd() {
@@ -250,35 +323,35 @@ export default class extends Controller {
 
   disableAutoFollow() {
     this.isAutoFollowEnabled = false;
-    this.updateRecenterButtonVisibility();
+    this.updateRecenterButtonState();
   }
 
   enableAutoFollow() {
     this.isAutoFollowEnabled = true;
     this.followMarkers({ animate: true });
-    this.updateRecenterButtonVisibility();
+    this.updateRecenterButtonState();
   }
 
   onRecenterButtonClick() {
-    if (this.recenterButtonKeptAfterClickTimeout !== null) {
-      clearTimeout(this.recenterButtonKeptAfterClickTimeout);
+    if (this.isAutoFollowEnabled) {
+      return;
     }
-    this.recenterButtonKeptAfterClickTimeout = setTimeout(() => {
-      this.recenterButtonKeptAfterClickTimeout = null;
-      this.updateRecenterButtonVisibility();
-    }, RECENTER_BUTTON_KEPT_AFTER_CLICK_MS);
 
     this.enableAutoFollow();
   }
 
-  updateRecenterButtonVisibility() {
+  updateRecenterButtonState() {
     if (!this.recenterButton) {
       return;
     }
 
-    const hasMarkers = getMarkersFromMap(this.map).length > 0;
-    const isHiddenByAutoFollow = this.isAutoFollowEnabled && this.recenterButtonKeptAfterClickTimeout === null;
-    const shouldBeHidden = isHiddenByAutoFollow || !hasMarkers;
+    if (this.isAutoFollowEnabled) {
+      this.recenterButton.setAttribute('aria-disabled', 'true');
+    } else {
+      this.recenterButton.removeAttribute('aria-disabled');
+    }
+
+    const shouldBeHidden = getMarkersFromMap(this.map).length === 0;
     if (this.recenterButton.hidden === shouldBeHidden) {
       return;
     }
@@ -325,13 +398,25 @@ export default class extends Controller {
     this.L = event.detail.L;
     this.followMaxZoom = this.map.getZoom();
 
-    this.map.on('movestart zoomstart', this._boundOnMapMoveStart);
+    this.map.on('dragstart dblclick boxzoomend', this._boundOnUserGesture);
     this.map.on('zoomend', this._boundOnMapZoomEnd);
     this.map.on('move zoomend resize', this._boundScheduleIndicatorsUpdate);
+
+    this.mapContainerListenersAbortController = new AbortController();
+    const { signal } = this.mapContainerListenersAbortController;
+    const mapContainer = this.map.getContainer();
+    mapContainer.addEventListener('wheel', (event) => this._onMapContainerWheel(event), { passive: true, signal });
+    mapContainer.addEventListener('touchstart', (event) => this._onMapContainerTouchStart(event), { passive: true, signal });
+    mapContainer.addEventListener('keydown', (event) => this._onMapContainerKeyDown(event), { signal });
+    // The UX Map bundle adds its zoom control without assigning map.zoomControl,
+    // and the zoom buttons stop the propagation of their click: listen in the capture phase
+    mapContainer.querySelector('.leaflet-control-zoom')
+      ?.addEventListener('click', (event) => this._onZoomControlClick(event), { capture: true, signal });
+
     this.offViewportIndicators = new OffViewportIndicators(this.map, (marker) => this.centerMapOnMarker(marker));
     this.addRecenterControl();
     this.followMarkers({ animate: false });
-    this.updateRecenterButtonVisibility();
+    this.updateRecenterButtonState();
     this.updateOffViewportIndicators();
   }
 
@@ -366,9 +451,9 @@ export default class extends Controller {
 
     // Attach close button listener when popup opens to track manual closure
     marker.on('popupopen', () => {
-      const popup = marker.getPopup();
-      if (popup && popup._closeButton) {
-        popup._closeButton.onclick = () => {
+      const closeButton = marker.getPopup()?.getElement()?.querySelector('.leaflet-popup-close-button');
+      if (closeButton) {
+        closeButton.onclick = () => {
           userClosedPopups.add(markerId);
         };
       }

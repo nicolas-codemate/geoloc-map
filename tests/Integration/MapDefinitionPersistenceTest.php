@@ -278,11 +278,6 @@ class MapDefinitionPersistenceTest extends KernelTestCase
         $this->assertFalse($this->mapDefinitionRepository->existsGeolocatedObjectNamedInMapIgnoringCase($deliveryVanMapId + 1, 'Van', null));
     }
 
-    private function fetchMapId(string $mapName): int
-    {
-        return (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM map_definition WHERE name = ?', [$mapName]);
-    }
-
     private function persistMapWithTwoTimeRulesAndTwoGeolocatedObjects(string $mapName): void
     {
         $mapDefinition = new MapDefinition(

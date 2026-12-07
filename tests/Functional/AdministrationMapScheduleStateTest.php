@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -12,13 +13,13 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\DomCrawler\Crawler;
-use Symfony\Component\Security\Core\User\InMemoryUser;
 use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
 class AdministrationMapScheduleStateTest extends WebTestCase
 {
     use ClockSensitiveTrait;
     use InteractsWithLiveComponents;
+    use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
 
     protected function tearDown(): void
@@ -88,26 +89,8 @@ class AdministrationMapScheduleStateTest extends WebTestCase
 
     private function timeRulesUrl(string $mapName): string
     {
-        $mapId = (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM map_definition WHERE name = ?', [$mapName]);
+        $mapId = $this->fetchMapId($mapName);
 
         return '/admin/maps/' . $mapId . '/time-rules';
-    }
-
-    /**
-     * @param list<array<string, mixed>> $pivotMapConfigurations
-     */
-    private function createLoggedInAdministrationClientWithMaps(array $pivotMapConfigurations): KernelBrowser
-    {
-        $this->useTemporarySqliteDatabase('database');
-        $adminPasswordHash = self::hashAdminPassword();
-        $this->replaceAdminPasswordHashEnvironmentValue($adminPasswordHash);
-        $this->createDatabaseSchema(self::bootKernel());
-        $this->storeMapConfigurations($pivotMapConfigurations);
-        self::ensureKernelShutdown();
-
-        $client = static::createClient();
-        $client->loginUser(new InMemoryUser('admin', $adminPasswordHash, ['ROLE_ADMIN']), 'admin');
-
-        return $client;
     }
 }

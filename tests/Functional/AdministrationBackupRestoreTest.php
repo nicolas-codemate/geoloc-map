@@ -13,6 +13,7 @@ use App\Service\MapConfigurationExporter;
 use App\Service\PendingConfigurationImportStore;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
+use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\ProgrammableMailerTransport;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
@@ -30,7 +31,6 @@ use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\DomCrawler\Field\ChoiceFormField;
 use Symfony\Component\DomCrawler\Field\FileFormField;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
-use Symfony\Component\Security\Core\User\InMemoryUser;
 use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
 class AdministrationBackupRestoreTest extends WebTestCase
@@ -38,6 +38,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
     use AdministrationSecurityHeadersAssertionsTrait;
     use ClockSensitiveTrait;
     use InteractsWithLiveComponents;
+    use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SECRET_API_KEY = 'secret-api-key-7d1e5a';
@@ -65,10 +66,6 @@ class AdministrationBackupRestoreTest extends WebTestCase
 
     private const string SFTP_DESTINATION_DSN = 'sftp://geoloc:Sftp-Password-Restore-8c2d@backup.example.com/srv/geoloc';
     private const string SFTP_DESTINATION = 'sftp://backup.example.com:22/srv/geoloc';
-
-    private string $geolocDataDirectory = '';
-
-    private string $adminPasswordHash = '';
 
     protected function tearDown(): void
     {
@@ -209,7 +206,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
             ["La sauvegarde ne peut pas être déchiffrée : elle est altérée ou chiffrée avec une autre clé que celle de cette instance. La configuration n'a pas été modifiée."],
             $this->readFlashMessages($listCrawler, 'alert'),
         );
-        $this->assertStringNotContainsString($this->geolocDataDirectory, (string) $client->getResponse()->getContent());
+        $this->assertStringNotContainsString($this->getTemporarySqliteDirectory(), (string) $client->getResponse()->getContent());
     }
 
     public function testBackupRefusedByTheValidationAnswers422WithTheLocatedErrors(): void
@@ -326,13 +323,13 @@ class AdministrationBackupRestoreTest extends WebTestCase
             $this->readFlashMessages($listCrawler, 'status'),
         );
         $this->assertStringNotContainsString(self::SECRET_API_KEY, (string) $client->getResponse()->getContent());
-        $this->assertSame([], glob($this->geolocDataDirectory . '/pending-imports/*') ?: []);
+        $this->assertSame([], glob($this->getTemporarySqliteDirectory() . '/pending-imports/*') ?: []);
         $this->assertStringNotContainsString(self::SECRET_API_KEY, $this->readSessionFileContents($client));
     }
 
     public function testRestoringASnapshotFetchedFromABackupDestinationAfterTheLossOfTheLocalOnes(): void
     {
-        $this->prepareDatabaseWithMaps([self::FLEET_WITH_SANDBOX_TRUCK, $this->buildDeliveryVanMap()]);
+        $this->prepareAdministrationDatabaseWithMaps([self::FLEET_WITH_SANDBOX_TRUCK, $this->buildDeliveryVanMap()]);
         $this->replaceBackupDestinationsEnvironmentValue(self::SFTP_DESTINATION_DSN);
         $client = $this->createLoggedInAdministrationClient();
         // The destination kept in memory lives in the kernel: it must survive from the save to the restore.
@@ -361,7 +358,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
 
     public function testRestoringTheAttachmentOfABackupEmailAfterTheLossOfTheLocalSnapshots(): void
     {
-        $this->prepareDatabaseWithMaps([self::FLEET_WITH_SANDBOX_TRUCK, $this->buildDeliveryVanMap()]);
+        $this->prepareAdministrationDatabaseWithMaps([self::FLEET_WITH_SANDBOX_TRUCK, $this->buildDeliveryVanMap()]);
         $this->replaceBackupEmailRecipientsEnvironmentValue('ops@example.com');
         $this->replaceBackupEmailSenderEnvironmentValue('geoloc-map@example.fr');
         $client = $this->createLoggedInAdministrationClient();
@@ -433,7 +430,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
     #[DataProvider('undecryptableFileKindProvider')]
     public function testFileThatCannotBeDecryptedIsRefusedAndChangesNothing(string $undecryptableFileKind): void
     {
-        $this->prepareDatabaseWithMaps([$this->buildDeliveryVanMap()]);
+        $this->prepareAdministrationDatabaseWithMaps([$this->buildDeliveryVanMap()]);
         $encryptedWithAnotherKey = 'another key' === $undecryptableFileKind ? $this->encryptWithAnotherKey('[{"mapName":"depot"}]') : '';
         $client = $this->createLoggedInAdministrationClient();
         $uploadedContents = match ($undecryptableFileKind) {
@@ -488,7 +485,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap()]);
         $encryptedContents = $this->encryptMaps([self::DEPOT_WITHOUT_OBJECT]);
-        touch($this->geolocDataDirectory . '/backups');
+        touch($this->getTemporarySqliteDirectory() . '/backups');
         $rowCountsBeforeRestore = $this->countConfigurationRows();
 
         $this->submitRestoreFromFile($client, $encryptedContents);
@@ -785,7 +782,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->assertInstanceOf(PendingConfigurationImportStore::class, $pendingImportStore);
         $pendingImportId = $pendingImportStore->save($plainContents);
 
-        return (string) file_get_contents($this->geolocDataDirectory . '/pending-imports/' . $pendingImportId . '.json.enc');
+        return (string) file_get_contents($this->getTemporarySqliteDirectory() . '/pending-imports/' . $pendingImportId . '.json.enc');
     }
 
     private function alterLastByte(string $contents): string
@@ -795,7 +792,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
 
     private function writeUploadedFile(string $fileContents): string
     {
-        $uploadDirectory = $this->geolocDataDirectory . '/uploads';
+        $uploadDirectory = $this->getTemporarySqliteDirectory() . '/uploads';
         if (!is_dir($uploadDirectory)) {
             mkdir($uploadDirectory);
         }
@@ -830,12 +827,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
 
     private function getBackupFilePath(ConfigurationBackup $backup): string
     {
-        return $this->geolocDataDirectory . '/backups/' . $backup->id . '.json.enc';
-    }
-
-    private function fetchMapId(string $mapName): int
-    {
-        return (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM map_definition WHERE name = ?', [$mapName]);
+        return $this->getTemporarySqliteDirectory() . '/backups/' . $backup->id . '.json.enc';
     }
 
     private function getStore(): ConfigurationBackupStore
@@ -873,36 +865,5 @@ class AdministrationBackupRestoreTest extends WebTestCase
                 ['name' => 'Van', 'url' => 'https://api.example.com/van', 'query_params' => ['api_key' => self::SECRET_API_KEY], 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lng'],
             ],
         ];
-    }
-
-    /**
-     * @param list<array<string, mixed>> $pivotMapConfigurations
-     */
-    private function createLoggedInAdministrationClientWithMaps(array $pivotMapConfigurations): KernelBrowser
-    {
-        $this->prepareDatabaseWithMaps($pivotMapConfigurations);
-
-        return $this->createLoggedInAdministrationClient();
-    }
-
-    /**
-     * @param list<array<string, mixed>> $pivotMapConfigurations
-     */
-    private function prepareDatabaseWithMaps(array $pivotMapConfigurations): void
-    {
-        $this->geolocDataDirectory = $this->useTemporarySqliteDatabase('database');
-        $this->adminPasswordHash = self::hashAdminPassword();
-        $this->replaceAdminPasswordHashEnvironmentValue($this->adminPasswordHash);
-        $this->createDatabaseSchema(self::bootKernel());
-        $this->storeMapConfigurations($pivotMapConfigurations);
-        self::ensureKernelShutdown();
-    }
-
-    private function createLoggedInAdministrationClient(): KernelBrowser
-    {
-        $client = static::createClient();
-        $client->loginUser(new InMemoryUser('admin', $this->adminPasswordHash, ['ROLE_ADMIN']), 'admin');
-
-        return $client;
     }
 }

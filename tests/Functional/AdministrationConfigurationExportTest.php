@@ -5,18 +5,19 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
+use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
-use Symfony\Component\Security\Core\User\InMemoryUser;
 
 class AdministrationConfigurationExportTest extends WebTestCase
 {
     use AdministrationSecurityHeadersAssertionsTrait;
     use ClockSensitiveTrait;
+    use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SECRET_API_KEY = 'secret-api-key-7d1e5a';
@@ -113,7 +114,7 @@ class AdministrationConfigurationExportTest extends WebTestCase
     public function testTokenOfAnotherFormDoesNotExport(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap()]);
-        $mapId = (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM map_definition WHERE name = ?', ['delivery_van']);
+        $mapId = $this->fetchMapId('delivery_van');
         $deleteMapCrawler = $client->request('GET', '/admin/maps/' . $mapId . '/delete');
         $deleteMapToken = $deleteMapCrawler->filter('input[name="_token"]')->attr('value');
 
@@ -210,23 +211,5 @@ class AdministrationConfigurationExportTest extends WebTestCase
         $this->assertIsList($fixtureMapConfigurations);
 
         return $fixtureMapConfigurations;
-    }
-
-    /**
-     * @param list<array<string, mixed>> $pivotMapConfigurations
-     */
-    private function createLoggedInAdministrationClientWithMaps(array $pivotMapConfigurations): KernelBrowser
-    {
-        $this->useTemporarySqliteDatabase('database');
-        $adminPasswordHash = self::hashAdminPassword();
-        $this->replaceAdminPasswordHashEnvironmentValue($adminPasswordHash);
-        $this->createDatabaseSchema(self::bootKernel());
-        $this->storeMapConfigurations($pivotMapConfigurations);
-        self::ensureKernelShutdown();
-
-        $client = static::createClient();
-        $client->loginUser(new InMemoryUser('admin', $adminPasswordHash, ['ROLE_ADMIN']), 'admin');
-
-        return $client;
     }
 }

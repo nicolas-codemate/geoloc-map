@@ -5,18 +5,21 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Model\MapConfig;
+use App\Tests\Support\LivePropsExtractionTrait;
+use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\DomCrawler\Crawler;
-use Symfony\Component\Security\Core\User\InMemoryUser;
 use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
 class AdministrationMapFormTest extends WebTestCase
 {
     use InteractsWithLiveComponents;
+    use LivePropsExtractionTrait;
+    use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const array VALID_VALUES = [
@@ -523,42 +526,5 @@ class AdministrationMapFormTest extends WebTestCase
     private function fetchStoredLastKnownPositionMaxAge(string $mapName): int
     {
         return (int) $this->getDatabaseConnection()->fetchOne('SELECT last_known_position_max_age FROM map_definition WHERE name = ?', [$mapName]);
-    }
-
-    private function fetchMapId(string $mapName): int
-    {
-        return (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM map_definition WHERE name = ?', [$mapName]);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function extractLiveProps(Crawler $crawler): array
-    {
-        $liveComponent = $crawler->filter('[data-live-props-value]');
-        $this->assertCount(1, $liveComponent);
-
-        $props = json_decode((string) $liveComponent->attr('data-live-props-value'), true, 512, JSON_THROW_ON_ERROR);
-        $this->assertIsArray($props);
-
-        return $props;
-    }
-
-    /**
-     * @param list<array<string, mixed>> $pivotMapConfigurations
-     */
-    private function createLoggedInAdministrationClientWithMaps(array $pivotMapConfigurations): KernelBrowser
-    {
-        $this->useTemporarySqliteDatabase('database');
-        $adminPasswordHash = self::hashAdminPassword();
-        $this->replaceAdminPasswordHashEnvironmentValue($adminPasswordHash);
-        $this->createDatabaseSchema(self::bootKernel());
-        $this->storeMapConfigurations($pivotMapConfigurations);
-        self::ensureKernelShutdown();
-
-        $client = static::createClient();
-        $client->loginUser(new InMemoryUser('admin', $adminPasswordHash, ['ROLE_ADMIN']), 'admin');
-
-        return $client;
     }
 }

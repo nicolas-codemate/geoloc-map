@@ -8,6 +8,7 @@ use App\Service\FrenchHolidayCalculator;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
 use App\Service\PivotMapConfigurationValidator;
+use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\NullLogger;
@@ -15,11 +16,11 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\DatePoint;
 use Symfony\Component\HttpClient\MockHttpClient;
-use Symfony\Component\Security\Core\User\InMemoryUser;
 use Symfony\Component\Validator\Validation;
 
 class TimeRuleFormEquivalenceTest extends WebTestCase
 {
+    use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string MAP_NAME = 'fleet';
@@ -108,7 +109,7 @@ class TimeRuleFormEquivalenceTest extends WebTestCase
      */
     private function submitRulesThroughTheForm(KernelBrowser $client, array $rules): void
     {
-        $mapId = $this->getDatabaseConnection()->fetchOne('SELECT id FROM map_definition WHERE name = ?', [self::MAP_NAME]);
+        $mapId = $this->fetchMapId(self::MAP_NAME);
         $timeRulesUrl = '/admin/maps/' . $mapId . '/time-rules';
 
         $crawler = $client->request('GET', $timeRulesUrl);
@@ -121,16 +122,6 @@ class TimeRuleFormEquivalenceTest extends WebTestCase
 
     private function createLoggedInAdministrationClientWithAnEmptyMap(): KernelBrowser
     {
-        $this->useTemporarySqliteDatabase('database');
-        $adminPasswordHash = self::hashAdminPassword();
-        $this->replaceAdminPasswordHashEnvironmentValue($adminPasswordHash);
-        $this->createDatabaseSchema(self::bootKernel());
-        $this->storeMapConfigurations([['mapName' => self::MAP_NAME]]);
-        self::ensureKernelShutdown();
-
-        $client = static::createClient();
-        $client->loginUser(new InMemoryUser('admin', $adminPasswordHash, ['ROLE_ADMIN']), 'admin');
-
-        return $client;
+        return $this->createLoggedInAdministrationClientWithMaps([['mapName' => self::MAP_NAME]]);
     }
 }

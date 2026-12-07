@@ -1,7 +1,4 @@
-const MARKER_ICON_WIDTH = 25;
-const MARKER_ICON_HEIGHT = 41;
 const POPUP_TIP_HEIGHT = 20;
-const POPUP_DEFAULT_OFFSET_Y = 7;
 const POPUP_GAP_TO_MARKER = 4;
 const POPUP_BOTTOM_MARGIN = 10;
 const FIT_SAFETY_MARGIN = 10;
@@ -38,34 +35,78 @@ const measureOpenPopupSize = (marker) => {
   return measurePopupElementSize(marker.getPopup());
 };
 
-// Leaflet anchors a popup at the marker's popupAnchor (icon top), then moves it by this offset
-const computePopupOffset = (placement, popupSize) => {
-  const halfIconWidth = MARKER_ICON_WIDTH / 2;
-  const distanceToMarkerSide = halfIconWidth + POPUP_GAP_TO_MARKER;
-  const popupHalfWidth = Math.round(popupSize.width / 2);
-  const sideOffsetY = popupSize.height / 2 + MARKER_ICON_HEIGHT / 2 + POPUP_TIP_HEIGHT;
+// Leaflet icon options give a size, an anchor or an offset as a number, an [x, y] array or a point
+const toCoordinatePair = (value) => (typeof value === 'number' ? L.point(value, value) : L.point(value));
+
+const readLeafletDefaultPopupOffsetY = () => toCoordinatePair(L.Popup.prototype.options.offset).y;
+
+// Icon box and popup anchor are relative to the marker point, which is the icon anchor
+const readMarkerIconGeometry = (marker) => {
+  const iconOptions = marker.options.icon.options;
+  const markerElement = marker.getElement();
+  const iconSize = iconOptions.iconSize !== undefined
+    ? toCoordinatePair(iconOptions.iconSize)
+    : { x: markerElement?.offsetWidth ?? 0, y: markerElement?.offsetHeight ?? 0 };
+
+  let iconAnchor = { x: 0, y: 0 };
+  if (iconOptions.iconAnchor !== undefined) {
+    iconAnchor = toCoordinatePair(iconOptions.iconAnchor);
+  } else if (iconOptions.iconSize !== undefined) {
+    iconAnchor = { x: iconSize.x / 2, y: iconSize.y / 2 };
+  }
+
+  const popupAnchor = iconOptions.popupAnchor !== undefined ? toCoordinatePair(iconOptions.popupAnchor) : { x: 0, y: 0 };
+
+  return {
+    iconBox: {
+      left: -iconAnchor.x,
+      right: iconSize.x - iconAnchor.x,
+      top: -iconAnchor.y,
+      bottom: iconSize.y - iconAnchor.y,
+    },
+    popupAnchor,
+  };
+};
+
+const createBox = (left, top, popupSize) => ({
+  left,
+  right: left + popupSize.width,
+  top,
+  bottom: top + popupSize.height,
+});
+
+// Box of the popup content, relative to the marker point
+const computePopupBoxAroundMarker = (placement, popupSize, { iconBox }) => {
+  const iconCenterX = (iconBox.left + iconBox.right) / 2;
+  const iconMiddleY = (iconBox.top + iconBox.bottom) / 2;
+  const horizontallyCenteredLeft = iconCenterX - Math.round(popupSize.width / 2);
+  const verticallyCenteredTop = iconMiddleY - popupSize.height / 2;
 
   switch (placement) {
-    case PopupPlacement.Above:
-      return [0, POPUP_DEFAULT_OFFSET_Y];
+    case PopupPlacement.Above: {
+      const bottom = iconBox.top + readLeafletDefaultPopupOffsetY() - POPUP_TIP_HEIGHT;
+      return createBox(horizontallyCenteredLeft, bottom - popupSize.height, popupSize);
+    }
     case PopupPlacement.Below:
-      return [0, popupSize.height + POPUP_GAP_TO_MARKER + POPUP_TIP_HEIGHT + MARKER_ICON_HEIGHT + POPUP_TIP_HEIGHT];
+      return createBox(horizontallyCenteredLeft, iconBox.bottom + POPUP_GAP_TO_MARKER + POPUP_TIP_HEIGHT, popupSize);
     case PopupPlacement.Right:
-      return [distanceToMarkerSide + popupHalfWidth, sideOffsetY];
+      return createBox(iconBox.right + POPUP_GAP_TO_MARKER, verticallyCenteredTop, popupSize);
     case PopupPlacement.Left:
-      return [popupHalfWidth - popupSize.width - distanceToMarkerSide, sideOffsetY];
+      return createBox(iconBox.left - POPUP_GAP_TO_MARKER - popupSize.width, verticallyCenteredTop, popupSize);
     default:
       throw new Error(`Unhandled popup placement: ${placement}`);
   }
 };
 
-// Box of the popup content, relative to the marker point (the bottom center of its icon)
-const computePopupBoxAroundMarker = (placement, popupSize) => {
-  const [offsetX, offsetY] = computePopupOffset(placement, popupSize);
-  const left = offsetX - Math.round(popupSize.width / 2);
-  const bottom = offsetY - MARKER_ICON_HEIGHT - POPUP_TIP_HEIGHT;
+// Leaflet puts the popup tip at the popupAnchor of the icon, then moves the popup by this offset
+const computePopupOffset = (placement, popupSize, iconGeometry) => {
+  const popupBox = computePopupBoxAroundMarker(placement, popupSize, iconGeometry);
+  const { popupAnchor } = iconGeometry;
 
-  return { left, right: left + popupSize.width, top: bottom - popupSize.height, bottom };
+  return [
+    popupBox.left + Math.round(popupSize.width / 2) - popupAnchor.x,
+    popupBox.bottom - popupAnchor.y + POPUP_TIP_HEIGHT,
+  ];
 };
 
 const translateBox = (box, point) => ({
@@ -84,13 +125,29 @@ const boxesIntersect = (firstBox, secondBox) => (
 
 const getKeptPlacement = (marker) => popupPlacementByObjectName.get(marker.options.title) ?? PopupPlacement.Above;
 
-const applyPopupPlacement = (popup, placement, popupSize) => {
-  popup.options.offset = computePopupOffset(placement, popupSize);
+// Leaflet centres the popup with the width it measured at its last update. A width that changed since
+// (the Leaflet stylesheet arriving after the popups opened) leaves the popup off-centre until the next update.
+const isPopupCentredOnItsCurrentWidth = (popupElement, popupWidth, offsetX) => (
+  parseFloat(popupElement.style.left) === -Math.round(popupWidth / 2) + offsetX
+);
 
-  const popupClassList = popup.getElement().classList;
-  popupClassList.remove(...PLACEMENTS_IN_TRY_ORDER.map((otherPlacement) => `${POPUP_PLACEMENT_CLASS_PREFIX}${otherPlacement}`));
-  popupClassList.add(`${POPUP_PLACEMENT_CLASS_PREFIX}${placement}`);
+const applyPopupPlacement = (popup, placement, popupSize, iconGeometry) => {
+  const placementClass = `${POPUP_PLACEMENT_CLASS_PREFIX}${placement}`;
+  const popupElement = popup.getElement();
+  const popupClassList = popupElement.classList;
+  if (!popupClassList.contains(placementClass)) {
+    popupClassList.remove(...PLACEMENTS_IN_TRY_ORDER.map((otherPlacement) => `${POPUP_PLACEMENT_CLASS_PREFIX}${otherPlacement}`));
+    popupClassList.add(placementClass);
+  }
 
+  const [offsetX, offsetY] = computePopupOffset(placement, popupSize, iconGeometry);
+  const currentOffset = toCoordinatePair(popup.options.offset);
+  const isOffsetUnchanged = currentOffset.x === offsetX && currentOffset.y === offsetY;
+  if (isOffsetUnchanged && isPopupCentredOnItsCurrentWidth(popupElement, popupSize.width, offsetX)) {
+    return;
+  }
+
+  popup.options.offset = [offsetX, offsetY];
   popup.update();
 };
 
@@ -105,7 +162,7 @@ export const applyKeptPopupPlacement = (marker) => {
     return;
   }
 
-  applyPopupPlacement(marker.getPopup(), keptPlacement, popupSize);
+  applyPopupPlacement(marker.getPopup(), keptPlacement, popupSize, readMarkerIconGeometry(marker));
 };
 
 const isBoxInsideMap = (box, mapSize) => (
@@ -127,12 +184,12 @@ const choosePopupPlacements = (markersWithPopupSize, markerPointOf, mapSize) => 
   const placementByMarker = new Map();
   const placedBoxes = [];
 
-  markersFromTopToBottom.forEach(({ marker, popupSize }) => {
+  markersFromTopToBottom.forEach(({ marker, popupSize, iconGeometry }) => {
     const markerPoint = markerPointByMarker.get(marker);
     const boxByPlacement = new Map(
       PLACEMENTS_IN_TRY_ORDER.map((placement) => [
         placement,
-        translateBox(computePopupBoxAroundMarker(placement, popupSize), markerPoint),
+        translateBox(computePopupBoxAroundMarker(placement, popupSize, iconGeometry), markerPoint),
       ]),
     );
     const isInsideMap = (placement) => isBoxInsideMap(boxByPlacement.get(placement), mapSize);
@@ -154,7 +211,8 @@ const choosePopupPlacements = (markersWithPopupSize, markerPointOf, mapSize) => 
 
 const measureMarkersWithOpenPopup = (markers) => markers
   .map((marker) => ({ marker, popupSize: measureOpenPopupSize(marker) }))
-  .filter(({ popupSize }) => popupSize !== null);
+  .filter(({ popupSize }) => popupSize !== null)
+  .map(({ marker, popupSize }) => ({ marker, popupSize, iconGeometry: readMarkerIconGeometry(marker) }));
 
 export const placePopupsWithoutOverlap = (map, markers) => {
   const markersWithOpenPopup = measureMarkersWithOpenPopup(markers);
@@ -165,10 +223,10 @@ export const placePopupsWithoutOverlap = (map, markers) => {
   );
 
   popupPlacementByObjectName.clear();
-  markersWithOpenPopup.forEach(({ marker, popupSize }) => {
+  markersWithOpenPopup.forEach(({ marker, popupSize, iconGeometry }) => {
     const placement = placementByMarker.get(marker);
     popupPlacementByObjectName.set(marker.options.title, placement);
-    applyPopupPlacement(marker.getPopup(), placement, popupSize);
+    applyPopupPlacement(marker.getPopup(), placement, popupSize, iconGeometry);
   });
 };
 
@@ -194,20 +252,21 @@ const scaleFitPaddingToMapSize = (mapSize, { left, top, right, bottom }) => {
   };
 };
 
-const computeMarkerAndPopupExtents = (placement, popupSize) => {
-  const popupBox = computePopupBoxAroundMarker(placement, popupSize);
+const computeMarkerAndPopupExtents = (placement, popupSize, iconGeometry) => {
+  const popupBox = computePopupBoxAroundMarker(placement, popupSize, iconGeometry);
+  const { iconBox } = iconGeometry;
 
   return {
-    left: Math.max(MARKER_ICON_WIDTH / 2, -popupBox.left),
-    right: Math.max(MARKER_ICON_WIDTH / 2, popupBox.right),
-    top: Math.max(MARKER_ICON_HEIGHT, -popupBox.top),
-    bottom: Math.max(POPUP_BOTTOM_MARGIN, popupBox.bottom),
+    left: Math.max(-iconBox.left, -popupBox.left),
+    right: Math.max(iconBox.right, popupBox.right),
+    top: Math.max(-iconBox.top, -popupBox.top),
+    bottom: Math.max(POPUP_BOTTOM_MARGIN, iconBox.bottom, popupBox.bottom),
   };
 };
 
 const computeFitPaddingForPlacements = (mapSize, markersWithOpenPopup, placementByMarker) => {
-  const extentsOfOpenPopups = markersWithOpenPopup.map(({ marker, popupSize }) => (
-    computeMarkerAndPopupExtents(placementByMarker.get(marker), popupSize)
+  const extentsOfOpenPopups = markersWithOpenPopup.map(({ marker, popupSize, iconGeometry }) => (
+    computeMarkerAndPopupExtents(placementByMarker.get(marker), popupSize, iconGeometry)
   ));
   const largestExtentOf = (side) => Math.max(...extentsOfOpenPopups.map((extents) => extents[side])) + FIT_SAFETY_MARGIN;
 
@@ -219,10 +278,11 @@ const computeFitPaddingForPlacements = (mapSize, markersWithOpenPopup, placement
   });
 };
 
-// Same center and zoom as Leaflet's fitBounds() computes for these options
+// Same center and zoom as Leaflet 1.9.4 Map._getBoundsCenterZoom() gives fitBounds(), with public methods only
 const computeFitView = (map, bounds, { paddingTopLeft, paddingBottomRight }, maxZoom) => {
   const totalPadding = [paddingTopLeft[0] + paddingBottomRight[0], paddingTopLeft[1] + paddingBottomRight[1]];
-  const zoom = Math.min(maxZoom, map.getBoundsZoom(bounds, false, totalPadding));
+  const boundsZoom = map.getBoundsZoom(bounds, false, totalPadding);
+  const zoom = typeof maxZoom === 'number' ? Math.min(maxZoom, boundsZoom) : boundsZoom;
   if (zoom === Infinity) {
     return { center: bounds.getCenter(), zoom };
   }

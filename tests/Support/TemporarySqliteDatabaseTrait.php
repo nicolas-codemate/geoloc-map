@@ -251,6 +251,18 @@ trait TemporarySqliteDatabaseTrait
         return $connection;
     }
 
+    protected function getTemporarySqliteDirectory(): string
+    {
+        $this->assertNotNull($this->temporarySqliteDirectory);
+
+        return $this->temporarySqliteDirectory;
+    }
+
+    protected function fetchMapId(string $mapName): int
+    {
+        return (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM map_definition WHERE name = ?', [$mapName]);
+    }
+
     protected function alterStoredQueryParameters(string $geolocatedObjectName): void
     {
         $connection = $this->getDatabaseConnection();

@@ -8,6 +8,7 @@ use App\Form\ConfigurationImportType;
 use App\Service\MapConfigurationExporter;
 use App\Service\PendingConfigurationImportStore;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
+use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -15,11 +16,11 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\DomCrawler\Field\FileFormField;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
-use Symfony\Component\Security\Core\User\InMemoryUser;
 
 class AdministrationConfigurationImportTest extends WebTestCase
 {
     use AdministrationSecurityHeadersAssertionsTrait;
+    use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SECRET_API_KEY = 'secret-api-key-4c9b2f';
@@ -27,8 +28,6 @@ class AdministrationConfigurationImportTest extends WebTestCase
     private const string NO_PENDING_IMPORT_MESSAGE = 'Aucun import en attente : déposez à nouveau le fichier.';
 
     private const string PREVIEW_PATH = '/admin/configuration/import/preview';
-
-    private string $geolocDataDirectory = '';
 
     protected function tearDown(): void
     {
@@ -383,7 +382,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
     #[DataProvider('protectedRequestProvider')]
     public function testAnonymousVisitorIsSentToTheLoginPage(string $httpMethod, string $path): void
     {
-        $this->geolocDataDirectory = $this->useTemporarySqliteDatabase('database');
+        $this->useTemporarySqliteDatabase('database');
         $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
         $client = static::createClient();
 
@@ -395,7 +394,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
     #[DataProvider('protectedRequestProvider')]
     public function testJsonModeAnswersNotFound(string $httpMethod, string $path): void
     {
-        $this->geolocDataDirectory = $this->useTemporarySqliteDatabase('json');
+        $this->useTemporarySqliteDatabase('json');
         $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
         $client = static::createClient();
 
@@ -422,7 +421,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
 
     private function writeTemporaryFile(string $fileContents): string
     {
-        $uploadDirectory = $this->geolocDataDirectory . '/uploads';
+        $uploadDirectory = $this->getTemporarySqliteDirectory() . '/uploads';
         if (!is_dir($uploadDirectory)) {
             mkdir($uploadDirectory);
         }
@@ -454,7 +453,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
      */
     private function findPendingImportFilePaths(): array
     {
-        $pendingImportFilePaths = glob($this->geolocDataDirectory . '/pending-imports/*');
+        $pendingImportFilePaths = glob($this->getTemporarySqliteDirectory() . '/pending-imports/*');
         $this->assertIsArray($pendingImportFilePaths);
 
         return $pendingImportFilePaths;
@@ -515,23 +514,5 @@ class AdministrationConfigurationImportTest extends WebTestCase
         ];
 
         return $map;
-    }
-
-    /**
-     * @param list<array<string, mixed>> $pivotMapConfigurations
-     */
-    private function createLoggedInAdministrationClientWithMaps(array $pivotMapConfigurations): KernelBrowser
-    {
-        $this->geolocDataDirectory = $this->useTemporarySqliteDatabase('database');
-        $adminPasswordHash = self::hashAdminPassword();
-        $this->replaceAdminPasswordHashEnvironmentValue($adminPasswordHash);
-        $this->createDatabaseSchema(self::bootKernel());
-        $this->storeMapConfigurations($pivotMapConfigurations);
-        self::ensureKernelShutdown();
-
-        $client = static::createClient();
-        $client->loginUser(new InMemoryUser('admin', $adminPasswordHash, ['ROLE_ADMIN']), 'admin');
-
-        return $client;
     }
 }

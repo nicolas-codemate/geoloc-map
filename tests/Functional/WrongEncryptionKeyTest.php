@@ -5,16 +5,17 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Service\MapConfigBuilder;
+use App\Tests\Support\LivePropsExtractionTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use App\Twig\Components\MapLive;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
-use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\ErrorHandler\BufferingLogger;
 
 class WrongEncryptionKeyTest extends WebTestCase
 {
+    use LivePropsExtractionTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string MIXED_FLEET_MAP_NAME = 'mixed_fleet';
@@ -146,22 +147,5 @@ class WrongEncryptionKeyTest extends WebTestCase
         $mapLive->getMap();
 
         return $mapLive;
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function extractLiveProps(Crawler $crawler): array
-    {
-        $liveComponent = $crawler->filter('[data-live-props-value]');
-        $this->assertCount(1, $liveComponent, 'Expected exactly one LiveComponent');
-
-        $propsJson = $liveComponent->attr('data-live-props-value');
-        $this->assertNotNull($propsJson, 'data-live-props-value should not be null');
-
-        $props = json_decode($propsJson, true, 512, JSON_THROW_ON_ERROR);
-        $this->assertIsArray($props);
-
-        return $props;
     }
 }

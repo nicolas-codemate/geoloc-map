@@ -22,6 +22,15 @@ html, body {
     background-color: #f1f5f9;
 }
 
+.map-recenter-button[aria-disabled="true"] {
+    color: #616e7c;
+    cursor: default;
+}
+
+.map-recenter-button[aria-disabled="true"]:hover {
+    background-color: #fff;
+}
+
 .map-recenter-button:focus-visible {
     outline: 3px solid #126fc6;
     outline-offset: 2px;
