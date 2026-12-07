@@ -27,7 +27,7 @@ final readonly class MapConfigurationImporter
     public function __construct(
         private PivotMapConfigurationValidator $pivotMapConfigurationValidator,
         private MapDefinitionRepository $mapDefinitionRepository,
-        private GeolocatedObjectDefinitionLoader $geolocatedObjectDefinitionLoader,
+        private StoredMapPivotReader $storedMapPivotReader,
         private MapDefinitionConverter $mapDefinitionConverter,
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
@@ -185,15 +185,14 @@ final readonly class MapConfigurationImporter
     {
         $storedMapsByName = [];
 
-        foreach ($this->mapDefinitionRepository->findAllWithTimeRules() as $storedMapDefinition) {
-            $geolocatedObjectsLoadResult = $this->geolocatedObjectDefinitionLoader->loadGeolocatedObjectsOfMap($storedMapDefinition);
+        foreach ($this->storedMapPivotReader->readAll() as $storedMapPivot) {
             $unreadableObjectNames = array_map(
                 static fn(UnreadableGeolocatedObject $unreadableGeolocatedObject): string => $unreadableGeolocatedObject->name,
-                $geolocatedObjectsLoadResult->unreadableGeolocatedObjects,
+                $storedMapPivot->unreadableGeolocatedObjects,
             );
 
-            $storedMapsByName[$storedMapDefinition->getName()] = [
-                'pivotMapConfiguration' => $this->mapDefinitionConverter->toPivot($storedMapDefinition, $geolocatedObjectsLoadResult->readableGeolocatedObjects),
+            $storedMapsByName[$storedMapPivot->mapName] = [
+                'pivotMapConfiguration' => $storedMapPivot->pivotMapConfiguration,
                 'unreadableObjectNames' => $unreadableObjectNames,
             ];
         }

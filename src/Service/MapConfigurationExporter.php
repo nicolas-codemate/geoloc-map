@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Exception\UnreadableConfigurationExportException;
-use App\Repository\MapDefinitionRepository;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Clock\ClockInterface;
 
@@ -14,9 +13,7 @@ final readonly class MapConfigurationExporter
     private const int JSON_ENCODING_FLAGS = JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR;
 
     public function __construct(
-        private MapDefinitionRepository $mapDefinitionRepository,
-        private GeolocatedObjectDefinitionLoader $geolocatedObjectDefinitionLoader,
-        private MapDefinitionConverter $mapDefinitionConverter,
+        private StoredMapPivotReader $storedMapPivotReader,
         private ClockInterface $clock,
         private Connection $connection,
     ) {
@@ -46,14 +43,12 @@ final readonly class MapConfigurationExporter
         $pivotMapConfigurations = [];
         $unreadableObjectLabels = [];
 
-        foreach ($this->mapDefinitionRepository->findAllWithTimeRules() as $mapDefinition) {
-            $geolocatedObjectsLoadResult = $this->geolocatedObjectDefinitionLoader->loadGeolocatedObjectsOfMap($mapDefinition);
-
-            foreach ($geolocatedObjectsLoadResult->unreadableGeolocatedObjects as $unreadableGeolocatedObject) {
-                $unreadableObjectLabels[] = sprintf('carte « %s », objet « %s »', $mapDefinition->getName(), $unreadableGeolocatedObject->name);
+        foreach ($this->storedMapPivotReader->readAll() as $storedMapPivot) {
+            foreach ($storedMapPivot->unreadableGeolocatedObjects as $unreadableGeolocatedObject) {
+                $unreadableObjectLabels[] = sprintf('carte « %s », objet « %s »', $storedMapPivot->mapName, $unreadableGeolocatedObject->name);
             }
 
-            $pivotMapConfigurations[] = $this->mapDefinitionConverter->toPivot($mapDefinition, $geolocatedObjectsLoadResult->readableGeolocatedObjects);
+            $pivotMapConfigurations[] = $storedMapPivot->pivotMapConfiguration;
         }
 
         if ([] !== $unreadableObjectLabels) {

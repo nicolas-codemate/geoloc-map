@@ -68,6 +68,15 @@ class GeolocatedObjectDefinition
         $this->sandboxEnabled = $sandboxEnabled;
     }
 
+    public static function positionAfter(?int $highestPosition): int
+    {
+        if (null === $highestPosition) {
+            return 0;
+        }
+
+        return $highestPosition + 1;
+    }
+
     /**
      * @param array<mixed>|null $queryParameters
      */

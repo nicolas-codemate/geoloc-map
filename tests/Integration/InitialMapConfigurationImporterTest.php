@@ -17,6 +17,7 @@ use App\Service\MapConfigurationImporter;
 use App\Service\MapDefinitionConverter;
 use App\Service\PivotMapConfigurationValidator;
 use App\Service\RawMapConfigurationReaderInterface;
+use App\Service\StoredMapPivotReader;
 use App\Tests\Support\MutableMapConfigurationSource;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Closure;
@@ -377,7 +378,11 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
             new MapConfigurationImporter(
                 $container->get(PivotMapConfigurationValidator::class),
                 $container->get(MapDefinitionRepository::class),
-                $container->get(GeolocatedObjectDefinitionLoader::class),
+                new StoredMapPivotReader(
+                    $container->get(MapDefinitionRepository::class),
+                    $container->get(GeolocatedObjectDefinitionLoader::class),
+                    $container->get(MapDefinitionConverter::class),
+                ),
                 $container->get(MapDefinitionConverter::class),
                 $container->get(EntityManagerInterface::class),
                 new MockClock('2026-12-06 10:00:00'),

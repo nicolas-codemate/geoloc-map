@@ -17,6 +17,7 @@ use App\Service\MapConfigurationImporter;
 use App\Service\MapConfigurationImportPreview;
 use App\Service\MapDefinitionConverter;
 use App\Service\PivotMapConfigurationValidator;
+use App\Service\StoredMapPivotReader;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Events;
@@ -315,6 +316,23 @@ class MapConfigurationImporterTest extends KernelTestCase
         );
     }
 
+    public function testImportedObjectsAreNumberedWithoutRepeatWhenAStoredObjectWasDeleted(): void
+    {
+        $this->storeMapConfigurations([[
+            'mapName' => 'delivery_fleet',
+            'objects' => [$this->buildHttpObject('First'), $this->buildHttpObject('Second'), $this->buildHttpObject('Third')],
+        ]]);
+        $this->getDatabaseConnection()->executeStatement("DELETE FROM geolocated_object_definition WHERE name = 'Second'");
+
+        $this->importFileContents($this->createImporter(), json_encode([[
+            'mapName' => 'delivery_fleet',
+            'objects' => [$this->buildHttpObject('First'), $this->buildHttpObject('Second'), $this->buildHttpObject('Third'), $this->buildHttpObject('Fourth')],
+        ]], JSON_THROW_ON_ERROR));
+
+        $storedPositions = $this->getDatabaseConnection()->fetchFirstColumn('SELECT position FROM geolocated_object_definition ORDER BY position');
+        $this->assertSame([0, 1, 2, 3], array_map('intval', $storedPositions));
+    }
+
     public function testFailureWhileStoringRollsTheWholeReplacementBack(): void
     {
         $this->storeMapConfigurations($this->readProjectJsonFile('tests/Fixtures/geoloc_test.json'));
@@ -419,7 +437,7 @@ class MapConfigurationImporterTest extends KernelTestCase
         return new MapConfigurationImporter(
             $container->get(PivotMapConfigurationValidator::class),
             $container->get(MapDefinitionRepository::class),
-            $container->get(GeolocatedObjectDefinitionLoader::class),
+            $this->createStoredMapPivotReader(),
             $container->get(MapDefinitionConverter::class),
             $container->get(EntityManagerInterface::class),
             new MockClock('2026-12-07 10:00:00'),
@@ -431,11 +449,33 @@ class MapConfigurationImporterTest extends KernelTestCase
         $container = static::getContainer();
 
         return new MapConfigurationExporter(
-            $container->get(MapDefinitionRepository::class),
-            $container->get(GeolocatedObjectDefinitionLoader::class),
-            $container->get(MapDefinitionConverter::class),
+            $this->createStoredMapPivotReader(),
             new MockClock('2026-12-07 10:00:00'),
             $this->getDatabaseConnection(),
         );
+    }
+
+    private function createStoredMapPivotReader(): StoredMapPivotReader
+    {
+        $container = static::getContainer();
+
+        return new StoredMapPivotReader(
+            $container->get(MapDefinitionRepository::class),
+            $container->get(GeolocatedObjectDefinitionLoader::class),
+            $container->get(MapDefinitionConverter::class),
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildHttpObject(string $geolocatedObjectName): array
+    {
+        return [
+            'name' => $geolocatedObjectName,
+            'url' => 'https://api.example.com/' . strtolower($geolocatedObjectName),
+            'latitude_json_path' => 'lat',
+            'longitude_json_path' => 'lng',
+        ];
     }
 }
