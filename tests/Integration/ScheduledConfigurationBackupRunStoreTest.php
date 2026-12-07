@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Enum\ConfigurationBackupRecordingStatus;
-use App\Service\GeolocDataDirectory;
-use App\Service\OwnerOnlyFileWriter;
 use App\Service\ScheduledConfigurationBackupRun;
 use App\Service\ScheduledConfigurationBackupRunStore;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
@@ -15,7 +13,6 @@ use DateTimeZone;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Filesystem\Exception\IOException;
-use Symfony\Component\Filesystem\Filesystem;
 
 class ScheduledConfigurationBackupRunStoreTest extends KernelTestCase
 {
@@ -163,19 +160,12 @@ class ScheduledConfigurationBackupRunStoreTest extends KernelTestCase
         yield 'next run date that does not exist' => ['{"ranAt":null,"status":null,"nextRunAt":"2026-02-30T02:00:00.000000Z"}'];
     }
 
-    /**
-     * The store has no consumer yet, so the container removes it: build it from its dependencies.
-     */
     private function createStore(): ScheduledConfigurationBackupRunStore
     {
-        $geolocDataDirectory = static::getContainer()->get(GeolocDataDirectory::class);
-        $this->assertInstanceOf(GeolocDataDirectory::class, $geolocDataDirectory);
+        $store = static::getContainer()->get(ScheduledConfigurationBackupRunStore::class);
+        $this->assertInstanceOf(ScheduledConfigurationBackupRunStore::class, $store);
 
-        return new ScheduledConfigurationBackupRunStore(
-            new Filesystem(),
-            new OwnerOnlyFileWriter(new Filesystem()),
-            static fn(): GeolocDataDirectory => $geolocDataDirectory,
-        );
+        return $store;
     }
 
     private function buildRun(ConfigurationBackupRecordingStatus $status): ScheduledConfigurationBackupRun
