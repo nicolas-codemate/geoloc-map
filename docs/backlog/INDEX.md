@@ -6,13 +6,14 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 
 | Entry | Category | Origin |
 |---|---|---|
+| [Aligner `compose.prod.yaml` sur son commentaire « image publiée sur DockerHub »](aligner-compose-prod-yaml-sur-son-commentaire-image-publiee.md) | technical_debt | #34 |
 | [Alléger le replacement des popups à chaque rafraîchissement](alleger-le-replacement-des-popups-a-chaque-rafraichissement.md) | technical_debt | #11 |
 | [Calculer l'empreinte de cache d'un objet à un seul endroit](calculer-l-empreinte-de-cache-d-un-objet-a-un-seul-endroit.md) | technical_debt | #18 |
 | [Construire une seule fois les variables de la page « Sauvegardes »](construire-une-seule-fois-les-variables-de-la-page-sauvegard.md) | technical_debt | #32 |
-| [Corriger les consignes qui appliquent une variable d'environnement avec `docker compose restart`](corriger-les-consignes-qui-appliquent-une-variable-d-environ.md) | bug | #23 |
+| [Corriger le lien mort `/README.md#getting-started` de `docs/makefile.md`](corriger-le-lien-mort-readme-md-getting-started-de-docs-make.md) | bug | #34 |
 | [Écrire une seule fois la règle « url et chemins requis pour une source HTTP »](ecrire-une-seule-fois-la-regle-url-et-chemins-requis-pour-un.md) | technical_debt | #29 |
+| [Écrire une seule fois le chemin du guide d'administration dans les messages d'exception](ecrire-une-seule-fois-le-chemin-du-guide-d-administration-da.md) | technical_debt | #34 |
 | [En mode worker, le drapeau `Secure` du cookie de session passe d'une requête HTTPS aux requêtes HTTP suivantes](en-mode-worker-le-drapeau-secure-du-cookie-de-session-passe.md) | bug | #23 |
-| [La commande `cache:clear` ne recharge pas la configuration en mode worker FrankenPHP](la-commande-cache-clear-ne-recharge-pas-la-configuration-en.md) | bug | #19 |
 | [La durée de vie du cache des positions ne suit pas une baisse de `refresh_interval`](la-duree-de-vie-du-cache-des-positions-ne-suit-pas-une-baiss.md) | bug | #19 |
 | [Les verrous `flock` du limiteur de connexion et les entrées expirées du pool `cache.rate_limiter` ne sont jamais supprimés](les-verrous-flock-du-limiteur-de-connexion-et-les-entrees-ex.md) | bug | #23 |
 | [Lire les dimensions de l'icône du marker au lieu de constantes figées](lire-les-dimensions-de-l-icone-du-marker-au-lieu-de-constant.md) | technical_debt | #11 |
@@ -31,3 +32,4 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Un `refresh_interval` qui n'est pas un multiple de 1000 casse l'affichage de la carte](un-refresh-interval-qui-n-est-pas-un-multiple-de-1000-casse.md) | bug | #19 |
 | [Une entrée de configuration au type invalide provoque une erreur serveur à chaque rafraîchissement](une-entree-de-configuration-au-type-invalide-provoque-une-er.md) | bug | #19 |
 | [Une seule règle pour la position d'un nouvel objet géolocalisé](une-seule-regle-pour-la-position-d-un-nouvel-objet-geolocali.md) | technical_debt | #27 |
+| [Une valeur de `CADDY_SERVER_EXTRA_DIRECTIVES` écrite dans `.env.prod.local` est ignorée sans message](une-valeur-de-caddy-server-extra-directives-ecrite-dans-env.md) | product | #34 |

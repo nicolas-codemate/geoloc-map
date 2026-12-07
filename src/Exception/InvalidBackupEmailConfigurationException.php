@@ -9,7 +9,7 @@ namespace App\Exception;
  */
 final class InvalidBackupEmailConfigurationException extends InvalidBackupDestinationException
 {
-    private const string DOCUMENTATION_POINTER = 'See docs/configuration.md, section "By e-mail".';
+    private const string DOCUMENTATION_POINTER = 'See docs/administration.md, section "By e-mail".';
 
     public static function invalidRecipient(int $rank): self
     {
