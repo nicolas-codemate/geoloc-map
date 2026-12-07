@@ -20,9 +20,9 @@ class TimeRangeMultipleTimeSlotsTest extends TestCase
 
     private function buildMondayRangeWithMorningAndAfternoon(): TimeRange
     {
-        return new TimeRange(
+        return TimeRange::fromTimeSlots(
             [DayMatcher::fromString('Monday')],
-            timeSlots: [new TimeSlot('08:00', '12:00'), new TimeSlot('14:00', '18:00')],
+            [new TimeSlot('08:00', '12:00'), new TimeSlot('14:00', '18:00')],
         );
     }
 
@@ -53,44 +53,33 @@ class TimeRangeMultipleTimeSlotsTest extends TestCase
     {
         $this->expectException(InvalidTimeRangeException::class);
 
-        new TimeRange([DayMatcher::fromString('Monday')], timeSlots: []);
+        TimeRange::fromTimeSlots([DayMatcher::fromString('Monday')], []);
     }
 
     public function testInvalidSlotIsRefused(): void
     {
         $this->expectException(InvalidTimeRangeException::class);
 
-        new TimeRange([DayMatcher::fromString('Monday')], timeSlots: [new TimeSlot('18:00', '08:00')]);
+        new TimeSlot('18:00', '08:00');
     }
 
     public function testOverlappingSlotsAreRefused(): void
     {
         $this->expectException(InvalidTimeRangeException::class);
 
-        new TimeRange(
+        TimeRange::fromTimeSlots(
             [DayMatcher::fromString('Monday')],
-            timeSlots: [new TimeSlot('08:00', '12:00'), new TimeSlot('12:00', '14:00')],
+            [new TimeSlot('08:00', '12:00'), new TimeSlot('12:00', '14:00')],
         );
-    }
-
-    public function testRuleLevelClosedKeywordIsIgnoredWhenSlotsAreGiven(): void
-    {
-        $range = new TimeRange(
-            [DayMatcher::fromString('Monday')],
-            'closed',
-            timeSlots: [new TimeSlot('08:00', '12:00')],
-        );
-
-        $this->assertTrue($range->isOpen(new DatePoint(self::MONDAY . ' 09:00')));
     }
 
     public function testToStringOfLegacyAndSlotForms(): void
     {
-        $legacyRange = new TimeRange([DayMatcher::fromString('Monday')], '09:00', '17:00');
-        $closedRange = new TimeRange([DayMatcher::fromString('labor_day')], 'closed');
+        $legacyRange = TimeRange::fromStartTimeAndEndTime([DayMatcher::fromString('Monday')], '09:00', '17:00');
+        $closedRange = TimeRange::fromStartTimeAndEndTime([DayMatcher::fromString('labor_day')], 'closed');
 
         $this->assertSame('TimeRange: Monday, 09:00 - 17:00', (string) $legacyRange);
-        $this->assertSame('TimeRange: labor_day, closed - 23:59', (string) $closedRange);
+        $this->assertSame('TimeRange: labor_day, closed', (string) $closedRange);
         $this->assertSame(
             'TimeRange: Monday, 08:00 - 12:00, 14:00 - 18:00',
             (string) $this->buildMondayRangeWithMorningAndAfternoon(),
@@ -102,10 +91,10 @@ class TimeRangeMultipleTimeSlotsTest extends TestCase
         $calculator = new FrenchHolidayCalculator();
         $container = new TimeRangeContainer(
             $calculator,
-            new TimeRange([DayMatcher::fromString('french_holidays')], 'closed'),
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime([DayMatcher::fromString('french_holidays')], 'closed'),
+            TimeRange::fromTimeSlots(
                 [DayMatcher::fromString('Thursday'), DayMatcher::fromString('Friday')],
-                timeSlots: [new TimeSlot('08:00', '12:00'), new TimeSlot('14:00', '18:00')],
+                [new TimeSlot('08:00', '12:00'), new TimeSlot('14:00', '18:00')],
             ),
         );
 

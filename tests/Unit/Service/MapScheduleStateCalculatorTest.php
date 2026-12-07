@@ -13,6 +13,7 @@ use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
 use App\Service\MapDefinitionConverter;
 use App\Service\MapScheduleStateCalculator;
+use App\Service\PivotMapConfigurationValidator;
 use DateTimeImmutable;
 use DateTimeInterface;
 use DateTimeZone;
@@ -21,6 +22,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Clock\DatePoint;
 use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\Validator\Validation;
 
 class MapScheduleStateCalculatorTest extends TestCase
 {
@@ -335,6 +337,7 @@ class MapScheduleStateCalculatorTest extends TestCase
             new MockHttpClient(),
             new FrenchHolidayCalculator(),
             new NullLogger(),
+            new PivotMapConfigurationValidator(Validation::createValidator()),
         );
     }
 

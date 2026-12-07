@@ -9,12 +9,14 @@ use App\Model\MapConfigInterface;
 use App\Service\FrenchHolidayCalculator;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
+use App\Service\PivotMapConfigurationValidator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\Clock\DatePoint;
 use Symfony\Component\ErrorHandler\BufferingLogger;
+use Symfony\Component\Validator\Validation;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 class MapConfigBuilderTest extends TestCase
@@ -46,7 +48,8 @@ class MapConfigBuilderTest extends TestCase
             new JsonMapConfigurationSource($geolocObjects),
             $this->httpClient,
             $this->holidayCalculator,
-            new NullLogger()
+            new NullLogger(),
+            new PivotMapConfigurationValidator(Validation::createValidator()),
         );
 
         $config = $builder->buildMapConfig('test_map');
@@ -71,7 +74,8 @@ class MapConfigBuilderTest extends TestCase
             new JsonMapConfigurationSource($geolocObjects),
             $this->httpClient,
             $this->holidayCalculator,
-            new NullLogger()
+            new NullLogger(),
+            new PivotMapConfigurationValidator(Validation::createValidator()),
         );
 
         $config = $builder->buildMapConfig('test_map');
@@ -97,7 +101,8 @@ class MapConfigBuilderTest extends TestCase
             new JsonMapConfigurationSource($geolocObjects),
             $this->httpClient,
             $this->holidayCalculator,
-            new NullLogger()
+            new NullLogger(),
+            new PivotMapConfigurationValidator(Validation::createValidator()),
         );
 
         $config = $builder->buildMapConfig('test_map');
@@ -123,7 +128,8 @@ class MapConfigBuilderTest extends TestCase
             new JsonMapConfigurationSource($geolocObjects),
             $this->httpClient,
             $this->holidayCalculator,
-            new NullLogger()
+            new NullLogger(),
+            new PivotMapConfigurationValidator(Validation::createValidator()),
         );
 
         $config = $builder->buildMapConfig('test_map');
@@ -210,7 +216,7 @@ class MapConfigBuilderTest extends TestCase
             ],
         ];
         $logger = new BufferingLogger();
-        $builder = new MapConfigBuilder(new JsonMapConfigurationSource($geolocObjects), $this->httpClient, $this->holidayCalculator, $logger);
+        $builder = new MapConfigBuilder(new JsonMapConfigurationSource($geolocObjects), $this->httpClient, $this->holidayCalculator, $logger, new PivotMapConfigurationValidator(Validation::createValidator()));
 
         $builder->buildMapConfig('test_map');
 
@@ -229,7 +235,7 @@ class MapConfigBuilderTest extends TestCase
     {
         $geolocObjects = [['mapName' => 'test_map', 'time_ranges' => $timeRanges, 'objects' => []]];
         $logger = new BufferingLogger();
-        $builder = new MapConfigBuilder(new JsonMapConfigurationSource($geolocObjects), $this->httpClient, $this->holidayCalculator, $logger);
+        $builder = new MapConfigBuilder(new JsonMapConfigurationSource($geolocObjects), $this->httpClient, $this->holidayCalculator, $logger, new PivotMapConfigurationValidator(Validation::createValidator()));
 
         $mapConfig = $builder->buildMapConfig('test_map');
 
@@ -341,6 +347,164 @@ class MapConfigBuilderTest extends TestCase
         $this->assertFalse($mapConfig->timeRangeContainer->matches(new DatePoint('2025-05-06 10:00')));
     }
 
+    public function testTimeRangeWithAnUnknownKeyLogsOneWarningCitingTheKeyAndTheMap(): void
+    {
+        [$mapConfig, $logs] = $this->buildMapConfigWithTimeRanges([
+            ['days' => ['Monday'], 'start_time' => '08:00', 'endTime' => '18:00'],
+        ]);
+
+        $this->assertCount(1, $logs);
+        $this->assertSame('warning', $logs[0][0]);
+        $this->assertStringContainsString('cartes[test_map].time_ranges[0]', $logs[0][1]);
+        $this->assertStringContainsString('start_time', $logs[0][1]);
+        $this->assertTrue($mapConfig->timeRangeContainer->matches(new DatePoint('2025-05-05 12:00')));
+    }
+
+    public function testValuesOfAWrongTypeGiveTheDefaultsWithOneWarningEach(): void
+    {
+        $geolocObjects = [
+            [
+                'mapName' => 'test_map',
+                'default_latitude' => '48.8575',
+                'refresh_interval' => '5000',
+                'time_ranges' => [],
+                'objects' => [
+                    ['name' => 42, 'url' => 'https://example.test/position', 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lng'],
+                ],
+            ],
+        ];
+        $logger = new BufferingLogger();
+        $builder = new MapConfigBuilder(
+            new JsonMapConfigurationSource($geolocObjects),
+            $this->httpClient,
+            $this->holidayCalculator,
+            $logger,
+            new PivotMapConfigurationValidator(Validation::createValidator()),
+        );
+
+        $mapConfig = $builder->buildMapConfig('test_map');
+
+        $this->assertSame(5000, $mapConfig->refreshInterval);
+        $this->assertSame(0.0, $mapConfig->defaultCoordinates->latitude);
+        $this->assertSame([], $mapConfig->geolocatableObjects);
+        $logs = array_values($logger->cleanLogs());
+        $this->assertCount(3, $logs);
+        $this->assertStringStartsWith('cartes[test_map].default_latitude : ', $logs[0][1]);
+        $this->assertStringStartsWith('cartes[test_map].refresh_interval : ', $logs[1][1]);
+        $this->assertStringStartsWith('cartes[test_map].objects[0].name : ', $logs[2][1]);
+        foreach ($logs as $log) {
+            $this->assertSame('warning', $log[0]);
+            $this->assertSame(['map_name' => 'test_map'], $log[2]);
+        }
+    }
+
+    public function testNoContentOfTheMapCanRaiseAnError(): void
+    {
+        $geolocObjects = [
+            [
+                'mapName' => 'test_map',
+                'default_latitude' => ['a'],
+                'default_longitude' => true,
+                'default_zoom_level' => 99,
+                'refresh_interval' => null,
+                'last_known_position_max_age' => 'soon',
+                'custom_message' => 12,
+                'time_ranges' => [null, 12, ['days' => 'Monday'], ['days' => [3], 'timeSlots' => [null, 'x']]],
+                'objects' => [null, 12, ['name' => ['x']], ['name' => 'a', 'query_params' => 'x', 'enable_sandbox' => []]],
+            ],
+        ];
+        $builder = new MapConfigBuilder(
+            new JsonMapConfigurationSource($geolocObjects),
+            $this->httpClient,
+            $this->holidayCalculator,
+            new NullLogger(),
+            new PivotMapConfigurationValidator(Validation::createValidator()),
+        );
+
+        $mapConfig = $builder->buildMapConfig('test_map');
+
+        $this->assertSame(12, $mapConfig->defaultZoomLevel);
+        $this->assertSame(MapConfig::DEFAULT_CUSTOM_MESSAGE, $mapConfig->customMessage);
+        $this->assertSame([], $mapConfig->geolocatableObjects);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, list<string>}>
+     */
+    public static function legacyBoundsNotInHoursAndMinutesProvider(): iterable
+    {
+        yield 'end 24:00 never closes within the day' => ['08:00', '24:00', ['08:00']];
+        yield 'end 18h00 closes once every 18:xx minute has passed' => ['08:00', '18h00', ['08:00', '19:00']];
+        yield 'bounds with seconds flip one minute late' => ['08:00:00', '18:00:00', ['08:01', '18:01']];
+    }
+
+    /**
+     * @param list<string> $expectedStateChangeTimes
+     */
+    #[DataProvider('legacyBoundsNotInHoursAndMinutesProvider')]
+    public function testLegacyBoundsNotInHoursAndMinutesOpenTheMinutesTheyAlwaysOpened(
+        string $startTime,
+        string $endTime,
+        array $expectedStateChangeTimes,
+    ): void {
+        $builder = $this->buildBuilderLoggingTo(new NullLogger());
+
+        $timeRanges = $builder->buildTimeRanges([['days' => ['Monday'], 'startTime' => $startTime, 'endTime' => $endTime]], 'test_map');
+
+        $this->assertSame($expectedStateChangeTimes, $timeRanges[0]->getStateChangeTimesOfDay());
+        foreach ($expectedStateChangeTimes as $stateChangeTime) {
+            $minuteBefore = new DatePoint('2025-06-16 ' . $stateChangeTime)->modify('-1 minute');
+            $this->assertNotSame($timeRanges[0]->isOpen($minuteBefore), $timeRanges[0]->isOpen(new DatePoint('2025-06-16 ' . $stateChangeTime)));
+        }
+    }
+
+    public function testLegacyBoundsNotInHoursAndMinutesLogOneWarningWithTheSlotApplied(): void
+    {
+        $logger = new BufferingLogger();
+
+        $this->buildBuilderLoggingTo($logger)->buildTimeRanges([['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '24:00']], 'test_map');
+
+        $logs = array_values($logger->cleanLogs());
+        $this->assertCount(1, $logs);
+        $this->assertStringContainsString('cartes[test_map].time_ranges[0]', $logs[0][1]);
+        $this->assertStringContainsString('de 08:00 à 23:59', $logs[0][1]);
+    }
+
+    public function testLegacyOvernightSlotIsAClosedRuleWithOneWarning(): void
+    {
+        $logger = new BufferingLogger();
+
+        $timeRanges = $this->buildBuilderLoggingTo($logger)->buildTimeRanges([['days' => ['Monday'], 'startTime' => '22:00', 'endTime' => '06:00']], 'test_map');
+
+        $this->assertSame([], $timeRanges[0]->getStateChangeTimesOfDay());
+        $this->assertFalse($timeRanges[0]->isOpen(new DatePoint('2025-06-16 23:00')));
+        $this->assertFalse($timeRanges[0]->isOpen(new DatePoint('2025-06-16 03:00')));
+        $this->assertCount(1, $logger->cleanLogs());
+    }
+
+    public function testLegacySlotOfOneMinuteIsAClosedRuleWithOneWarning(): void
+    {
+        $logger = new BufferingLogger();
+
+        $timeRanges = $this->buildBuilderLoggingTo($logger)->buildTimeRanges([['days' => ['Monday'], 'startTime' => '12:00', 'endTime' => '12:00']], 'test_map');
+
+        $this->assertSame([], $timeRanges[0]->getStateChangeTimesOfDay());
+        $this->assertFalse($timeRanges[0]->isOpen(new DatePoint('2025-06-16 15:00')));
+        $logs = array_values($logger->cleanLogs());
+        $this->assertCount(1, $logs);
+        $this->assertStringContainsString('comme une règle « closed »', $logs[0][1]);
+    }
+
+    public function testDroppedRuleLeavesAHoleInTheIndexesOfTheTimeRanges(): void
+    {
+        $timeRanges = $this->buildBuilderLoggingTo(new NullLogger())->buildTimeRanges([
+            ['days' => ['Mondy'], 'startTime' => 'closed'],
+            ['days' => ['Tuesday'], 'startTime' => 'open'],
+        ], 'test_map');
+
+        $this->assertSame([1], array_keys($timeRanges));
+    }
+
     /**
      * @return iterable<string, array{array<string, mixed>}>
      */
@@ -447,6 +611,7 @@ class MapConfigBuilderTest extends TestCase
             $this->httpClient,
             $this->holidayCalculator,
             new NullLogger(),
+            new PivotMapConfigurationValidator(Validation::createValidator()),
         );
 
         return $builder->buildMapConfig($mapName)->geolocatableObjects[0]->definitionFingerprint;
@@ -468,9 +633,21 @@ class MapConfigBuilderTest extends TestCase
             $this->httpClient,
             $this->holidayCalculator,
             $logger,
+            new PivotMapConfigurationValidator(Validation::createValidator()),
         );
 
         return [$builder->buildMapConfig('test_map'), array_values($logger->cleanLogs())];
+    }
+
+    private function buildBuilderLoggingTo(LoggerInterface $logger): MapConfigBuilder
+    {
+        return new MapConfigBuilder(
+            new JsonMapConfigurationSource([]),
+            $this->httpClient,
+            $this->holidayCalculator,
+            $logger,
+            new PivotMapConfigurationValidator(Validation::createValidator()),
+        );
     }
 
     private function buildExampleMapConfig(string $exampleFileName, string $mapName, LoggerInterface $logger = new NullLogger()): MapConfigInterface
@@ -479,7 +656,7 @@ class MapConfigBuilderTest extends TestCase
         $exampleFileContent = file_get_contents($exampleFilePath);
         $this->assertIsString($exampleFileContent);
         $geolocObjects = json_decode($exampleFileContent, true, flags: JSON_THROW_ON_ERROR);
-        $builder = new MapConfigBuilder(new JsonMapConfigurationSource($geolocObjects), $this->httpClient, $this->holidayCalculator, $logger);
+        $builder = new MapConfigBuilder(new JsonMapConfigurationSource($geolocObjects), $this->httpClient, $this->holidayCalculator, $logger, new PivotMapConfigurationValidator(Validation::createValidator()));
 
         return $builder->buildMapConfig($mapName);
     }

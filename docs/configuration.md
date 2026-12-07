@@ -102,7 +102,7 @@ GEOLOC_OBJECTS='[{"mapName":"my_car","default_latitude":48.8575,"default_longitu
 
 ## Configuration Parameters
 
-The rules of these tables are the rules of the administration forms. The import into the base (`database` mode: initial import, import from the administration or the console) checks every value with them, and refuses the whole file when one value breaks them (see [Values that refuse the import](administration.md#values-that-refuse-the-import)). The `json` mode is more tolerant: it skips or ignores some invalid values and logs a warning.
+The rules of these tables are the rules of the administration forms. The import into the base (`database` mode: initial import, import from the administration or the console) checks every value with them, and refuses the whole file when one value breaks them (see [Values that refuse the import](administration.md#values-that-refuse-the-import)). The `json` mode reads the same rules but never refuses the file: an invalid value gets its default, an invalid day, slot, rule or object is skipped, and each one is a warning in the logs. See [Warnings of the `json` mode](#warnings-of-the-json-mode).
 
 A value set to `null` counts as a missing value. When a value with a default is missing, the import uses the default and logs a warning.
 
@@ -114,7 +114,7 @@ A value set to `null` counts as a missing value. When a value with a default is 
 | `default_latitude` | number | ❌ (default `0`) | Default map center latitude, from -90 to 90 |
 | `default_longitude` | number | ❌ (default `0`) | Default map center longitude, from -180 to 180 |
 | `default_zoom_level` | integer | ❌ (default `12`) | Default zoom level, from 0 to 19 |
-| `refresh_interval` | integer | ❌ (default `5000`) | Refresh interval in milliseconds: a whole number of seconds, from `1000` to `86400000`. `1500` is refused. |
+| `refresh_interval` | integer | ❌ (default `5000`) | Refresh interval in milliseconds: a whole number of seconds, from `1000` to `86400000`. `1500` is refused. In `json` mode, any integer from `1000` to `86400000` is accepted. |
 | `last_known_position_max_age` | integer | ❌ (default `600`) | Duration in seconds during which the map keeps showing the last known position of an object whose source fails: a whole number of minutes (a multiple of `60`), from `0` to `604800` (7 days). `0` removes the marker at the first failure. In `json` mode, any integer from `0` to `604800` is accepted. See [When a source fails](#when-a-source-fails). |
 | `custom_message` | string | ❌ | Message displayed when no data is available, 500 characters at most (default: "Aucune donnée de géolocalisation") |
 | `time_ranges` | array | ❌ | Visibility time windows (see below) |
@@ -147,7 +147,7 @@ When the response has a top-level key equal to the whole path (for example `"dat
 
 #### When a source fails
 
-When the source of an object does not answer, answers with an error or sends coordinates that cannot be read, the map keeps the marker at the last position it fetched. The marker stays for `last_known_position_max_age` seconds, counted from the time of that position. Past that duration the marker is removed. When no object has a position left, the page shows the custom message.
+When the source of an object does not answer, answers with an error or sends coordinates that cannot be read (not numbers, infinite, a latitude outside -90 to 90 or a longitude outside -180 to 180), the map keeps the marker at the last position it fetched. The marker stays for `last_known_position_max_age` seconds, counted from the time of that position. Past that duration the marker is removed. When no object has a position left, the page shows the custom message.
 
 A visitor who opens the page during an outage sees the last known position too, as long as it is younger than `last_known_position_max_age`. Changing the `url`, the `query_params` or the coordinate paths of an object, or its sandbox mode, never shows the position fetched with the old values.
 
@@ -182,12 +182,29 @@ The rule is open when the current time is in one of its slots. The rules for slo
 - A slot cannot cross midnight. To cover an evening and the morning after, write one rule for each day.
 - Two slots of the same rule cannot overlap. Slots that share a bound, such as `08:00-12:00` and `12:00-14:00`, overlap.
 - An invalid slot, or a slot that overlaps an earlier one, is skipped and a warning is logged. The other slots of the rule still apply.
-- A rule whose `timeSlots` is not an array, or has no valid slot left, is skipped and a warning is logged. The next rules then decide.
+- A rule whose `timeSlots` is not a list, or has no valid slot left, is skipped and a warning is logged. The next rules then decide.
 - When a rule has both `timeSlots` and `startTime` / `endTime`, only `timeSlots` is used and a warning is logged.
 - `open` and `closed` are not valid in a slot. Use them as the `startTime` of the rule, without `timeSlots`.
 - A rule with `startTime` and `endTime` and no `timeSlots` works as before.
 
 The skipped slots and rules above describe the `json` mode. The import into the base does not skip them: an invalid slot or rule refuses the whole file (see [Values that refuse the import](administration.md#values-that-refuse-the-import)).
+
+### Warnings of the `json` mode
+
+In `json` mode, the map is read with the rules of the import, and a map is always served. Each deviation is one warning in the logs, in French, that starts with the place of the value: `cartes[<mapName>].refresh_interval`, `cartes[<mapName>].time_ranges[0].days[1]`, `cartes[<mapName>].objects[0].name`. The warning ends with what is done:
+
+| Deviation | What the `json` mode does |
+|-----------|---------------------------|
+| A map value that is not valid (for example `refresh_interval: "5000"`, `default_latitude: "48.8575"`) | The default value is applied. A missing value gets its default without a warning. |
+| A `custom_message` that is not a string, or longer than 500 characters | The default message is applied. |
+| An unknown key of a map, a time range, a slot or an object | The key is ignored. |
+| An invalid day | The day is skipped. A rule without a valid day is skipped. |
+| An invalid slot, or a slot that overlaps an earlier one | The slot is skipped. A rule without a valid slot is skipped. |
+| An object that breaks a rule (no name or a name that is not a string, a name already used by an earlier object, an HTTP source without URL or paths, `enable_sandbox` that is not `true` or `false`, invalid `query_params`) | The object is skipped. |
+
+Three values that the import refuses stay served as they have always been, with a warning: a `refresh_interval` that is not a whole number of seconds (`1500`), a `last_known_position_max_age` that is not a whole number of minutes (`90`), and a URL that is not an absolute `http://` or `https://` address (for example one that holds a space).
+
+A single slot written with `startTime` and `endTime` that break the rules of a slot keeps opening the minutes it has always opened, and the warning gives the slot applied: `08:00` to `24:00` opens `08:00` to `23:59`, `08:00` to `18h00` opens `08:00` to `18:59`, and a slot that crosses midnight (`22:00` to `06:00`) never opens, like a `closed` rule. A slot that opens one minute (`10:00` to `10:00`) is applied as a `closed` rule too, since a slot must end after it starts.
 
 ## Modifying Configuration at Runtime
 

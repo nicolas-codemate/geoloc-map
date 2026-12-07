@@ -117,6 +117,15 @@ final readonly class GeolocationSourceTestResult
                 $this->failedCoordinateLabel,
                 $this->receivedValue,
             ),
+            GeolocationSourceTestFailure::CoordinateOutOfRange => sprintf(
+                'Coordonnée hors plage : la %s reçue vaut %s. Une latitude va de %d à %d, une longitude de %d à %d.',
+                $this->failedCoordinateLabel,
+                $this->receivedValue,
+                Coordinates::MINIMUM_LATITUDE,
+                Coordinates::MAXIMUM_LATITUDE,
+                Coordinates::MINIMUM_LONGITUDE,
+                Coordinates::MAXIMUM_LONGITUDE,
+            ),
         };
     }
 
@@ -190,11 +199,36 @@ final readonly class GeolocationSourceTestResult
      */
     private static function describeReceivedValue(GeolocationSourceTestFailure $failure, mixed $receivedValue, array $secretValuesToMask): ?string
     {
-        if (GeolocationSourceTestFailure::NonNumericValue !== $failure) {
-            return null;
+        return match ($failure) {
+            GeolocationSourceTestFailure::NonNumericValue,
+            GeolocationSourceTestFailure::CoordinateOutOfRange => self::encodeReceivedValue($receivedValue, $secretValuesToMask),
+            GeolocationSourceTestFailure::Unreachable,
+            GeolocationSourceTestFailure::TlsCertificate,
+            GeolocationSourceTestFailure::HttpStatus,
+            GeolocationSourceTestFailure::EmptyBody,
+            GeolocationSourceTestFailure::NotJson,
+            GeolocationSourceTestFailure::JsonNeitherObjectNorList,
+            GeolocationSourceTestFailure::CoordinatePathNotFound => null,
+        };
+    }
+
+    /**
+     * @param list<string> $secretValuesToMask
+     */
+    private static function encodeReceivedValue(mixed $receivedValue, array $secretValuesToMask): string
+    {
+        $encodedReceivedValue = DisplayedValueFormatter::encodeNonFiniteNumberAsTextOrAsJsonText($receivedValue);
+
+        // INF and -INF are written by the application from the decoded number, so they cannot hold a secret echoed by the source.
+        if (DisplayedValueFormatter::isNonFiniteNumber($receivedValue)) {
+            return $encodedReceivedValue;
         }
 
-        return self::maskSecretValuesThenTruncate(DisplayedValueFormatter::encodeAsJsonText($receivedValue), DisplayedValueFormatter::MAXIMUM_DISPLAYED_VALUE_LENGTH, $secretValuesToMask);
+        return self::maskSecretValuesThenTruncate(
+            $encodedReceivedValue,
+            DisplayedValueFormatter::MAXIMUM_DISPLAYED_VALUE_LENGTH,
+            $secretValuesToMask,
+        );
     }
 
     /**

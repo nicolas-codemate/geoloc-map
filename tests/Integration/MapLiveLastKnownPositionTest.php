@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Service\FrenchHolidayCalculator;
+use App\Service\PivotMapConfigurationValidator;
 use App\Tests\Support\MutableMapConfigurationSource;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
@@ -18,6 +19,7 @@ use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\Validator\Validation;
 
 class MapLiveLastKnownPositionTest extends KernelTestCase
 {
@@ -234,6 +236,7 @@ class MapLiveLastKnownPositionTest extends KernelTestCase
             $sourceHttpClient,
             new FrenchHolidayCalculator(),
             new NullLogger(),
+            new PivotMapConfigurationValidator(Validation::createValidator()),
         );
 
         $mapLive = new MapLive($mapConfigBuilder, new NullLogger(), $this->geolocatedObjectsPool);

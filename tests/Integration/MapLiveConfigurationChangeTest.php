@@ -8,6 +8,7 @@ use App\Model\MapConfig;
 use App\Service\FrenchHolidayCalculator;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
+use App\Service\PivotMapConfigurationValidator;
 use App\Tests\Support\MutableMapConfigurationSource;
 use App\Twig\Components\MapLive;
 use Closure;
@@ -17,6 +18,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\Validator\Validation;
 
 class MapLiveConfigurationChangeTest extends KernelTestCase
 {
@@ -92,6 +94,43 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
 
         $this->assertSame([self::FIRST_OBJECT_NAME], $this->getMarkerIds());
         $this->assertTrue($this->mapLive->hasMarkers);
+    }
+
+    public function testValuesOfAWrongTypeGiveTheDefaultsAndTheRefreshAnswersAtEveryCall(): void
+    {
+        $this->openPageOn(
+            [
+                $this->buildObjectConfiguration(self::FIRST_OBJECT_NAME, self::FIRST_SOURCE_URL),
+                [...$this->buildObjectConfiguration('ignored', self::FIRST_SOURCE_URL), 'name' => 42],
+            ],
+            overriddenMapValues: ['refresh_interval' => '5000', 'default_latitude' => '48.8575'],
+        );
+
+        $this->assertSame(5000, $this->mapLive->refreshInterval);
+        $warningMessagesOfThePageOpening = $this->findWarningMessages($this->logger->cleanLogs());
+        $this->assertCount(3, $warningMessagesOfThePageOpening);
+        $this->assertStringStartsWith(sprintf('cartes[%s].default_latitude : ', self::MAP_NAME), $warningMessagesOfThePageOpening[0]);
+        $this->assertStringStartsWith(sprintf('cartes[%s].refresh_interval : ', self::MAP_NAME), $warningMessagesOfThePageOpening[1]);
+        $this->assertStringStartsWith(sprintf('cartes[%s].objects[1].name : ', self::MAP_NAME), $warningMessagesOfThePageOpening[2]);
+
+        $this->mapLive->refreshMap();
+        $this->mapLive->refreshMap();
+
+        $this->assertSame([self::FIRST_OBJECT_NAME], $this->getMarkerIds());
+        $this->logger->cleanLogs();
+    }
+
+    public function testSourceAnsweringACoordinateOutOfRangePlacesNoMarker(): void
+    {
+        $answerLatitudeOutOfRange = static fn(string $requestedUrl): MockResponse => new MockResponse('{"lat": 123.4, "lng": 2.1}');
+
+        $this->openPageOn(
+            [$this->buildObjectConfiguration(self::FIRST_OBJECT_NAME, self::FIRST_SOURCE_URL)],
+            sourceResponder: $answerLatitudeOutOfRange,
+        );
+
+        $this->assertSame([], $this->getMarkerIds());
+        $this->assertCount(1, $this->findCriticalLogs($this->logger->cleanLogs()));
     }
 
     public function testRefreshOnDeletedMapDoesNotThrowAndShowsNoData(): void
@@ -246,14 +285,16 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
     /**
      * @param list<array<string, mixed>> $objectConfigurations
      * @param (Closure(string): MockResponse)|null $sourceResponder
+     * @param array<string, mixed> $overriddenMapValues
      */
     private function openPageOn(
         array $objectConfigurations,
         string $customMessage = self::INITIAL_CUSTOM_MESSAGE,
         ?Closure $sourceResponder = null,
+        array $overriddenMapValues = [],
     ): void {
         $this->mutableSource->replaceMapConfigurations([
-            $this->buildMapConfiguration($customMessage, $objectConfigurations),
+            [...$this->buildMapConfiguration($customMessage, $objectConfigurations), ...$overriddenMapValues],
         ]);
 
         $sourceResponder ??= $this->answerWithPosition(...);
@@ -268,6 +309,7 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
             $recordingHttpClient,
             new FrenchHolidayCalculator(),
             $this->logger,
+            new PivotMapConfigurationValidator(Validation::createValidator()),
         );
 
         $this->mapLive = new MapLive($mapConfigBuilder, $this->logger, $this->geolocatedObjectsPool);
@@ -349,6 +391,18 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
             $logs,
             static fn(array $log): bool => 'critical' === $log[0],
         ));
+    }
+
+    /**
+     * @param array<array{0: string, 1: string, 2: array<string, mixed>}> $logs
+     *
+     * @return list<string>
+     */
+    private function findWarningMessages(array $logs): array
+    {
+        $warningLogs = array_filter($logs, static fn(array $log): bool => 'warning' === $log[0]);
+
+        return array_values(array_column($warningLogs, 1));
     }
 
     /**

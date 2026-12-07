@@ -32,11 +32,11 @@ class TimeRangeContainerTest extends TestCase
     {
         // Rule 1: Bastille Day is open 10:00-14:00
         $bastilleDayMatchers = [DayMatcher::fromString('bastille_day')];
-        $bastilleDayRange = new TimeRange($bastilleDayMatchers, '10:00', '14:00');
+        $bastilleDayRange = TimeRange::fromStartTimeAndEndTime($bastilleDayMatchers, '10:00', '14:00');
 
         // Rule 2: All holidays are closed
         $allHolidaysMatchers = [DayMatcher::fromString('french_holidays')];
-        $allHolidaysClosed = new TimeRange($allHolidaysMatchers, 'closed');
+        $allHolidaysClosed = TimeRange::fromStartTimeAndEndTime($allHolidaysMatchers, 'closed');
 
         // Bastille Day should match first rule (open 10:00-14:00)
         $container = new TimeRangeContainer(
@@ -55,10 +55,10 @@ class TimeRangeContainerTest extends TestCase
     public function testSecondRuleMatchesWhenFirstDoesNot(): void
     {
         $bastilleDayMatchers = [DayMatcher::fromString('bastille_day')];
-        $bastilleDayRange = new TimeRange($bastilleDayMatchers, '10:00', '14:00');
+        $bastilleDayRange = TimeRange::fromStartTimeAndEndTime($bastilleDayMatchers, '10:00', '14:00');
 
         $allHolidaysMatchers = [DayMatcher::fromString('french_holidays')];
-        $allHolidaysClosed = new TimeRange($allHolidaysMatchers, 'closed');
+        $allHolidaysClosed = TimeRange::fromStartTimeAndEndTime($allHolidaysMatchers, 'closed');
 
         $container = new TimeRangeContainer(
             $this->calculator,
@@ -75,20 +75,20 @@ class TimeRangeContainerTest extends TestCase
     public function testComplexScenario(): void
     {
         // Rule 1: Bastille Day open 10:00-14:00
-        $bastilleDayRange = new TimeRange(
+        $bastilleDayRange = TimeRange::fromStartTimeAndEndTime(
             [DayMatcher::fromString('bastille_day')],
             '10:00',
             '14:00'
         );
 
         // Rule 2: All holidays closed
-        $allHolidaysClosed = new TimeRange(
+        $allHolidaysClosed = TimeRange::fromStartTimeAndEndTime(
             [DayMatcher::fromString('french_holidays')],
             'closed'
         );
 
         // Rule 3: Weekdays 08:00-18:00
-        $weekdaysRange = new TimeRange(
+        $weekdaysRange = TimeRange::fromStartTimeAndEndTime(
             [
                 DayMatcher::fromString('Monday'),
                 DayMatcher::fromString('Tuesday'),
@@ -101,7 +101,7 @@ class TimeRangeContainerTest extends TestCase
         );
 
         // Rule 4: Weekends closed
-        $weekendClosed = new TimeRange(
+        $weekendClosed = TimeRange::fromStartTimeAndEndTime(
             [
                 DayMatcher::fromString('Saturday'),
                 DayMatcher::fromString('Sunday'),
@@ -140,7 +140,7 @@ class TimeRangeContainerTest extends TestCase
 
     public function testNoMatchReturnsClosedByDefault(): void
     {
-        $weekdaysRange = new TimeRange(
+        $weekdaysRange = TimeRange::fromStartTimeAndEndTime(
             [DayMatcher::fromString('Monday')],
             '09:00',
             '17:00'
@@ -155,7 +155,7 @@ class TimeRangeContainerTest extends TestCase
 
     public function testOpenKeywordReturnsTrue(): void
     {
-        $weekendsOpen = new TimeRange(
+        $weekendsOpen = TimeRange::fromStartTimeAndEndTime(
             [
                 DayMatcher::fromString('Saturday'),
                 DayMatcher::fromString('Sunday'),
@@ -171,8 +171,8 @@ class TimeRangeContainerTest extends TestCase
 
     public function testFindDecidingTimeRangeReturnsTheFirstRangeThatAppliesEvenWhenItIsClosed(): void
     {
-        $bastilleDayRange = new TimeRange([DayMatcher::fromString('bastille_day')], '10:00', '14:00');
-        $allHolidaysClosed = new TimeRange([DayMatcher::fromString('french_holidays')], 'closed');
+        $bastilleDayRange = TimeRange::fromStartTimeAndEndTime([DayMatcher::fromString('bastille_day')], '10:00', '14:00');
+        $allHolidaysClosed = TimeRange::fromStartTimeAndEndTime([DayMatcher::fromString('french_holidays')], 'closed');
         $container = new TimeRangeContainer($this->calculator, $bastilleDayRange, $allHolidaysClosed);
 
         $this->assertSame($bastilleDayRange, $container->findDecidingTimeRange(new DatePoint('2025-07-14 18:00:00')));
@@ -181,7 +181,7 @@ class TimeRangeContainerTest extends TestCase
 
     public function testFindDecidingTimeRangeReturnsNullWhenNoRangeApplies(): void
     {
-        $mondayRange = new TimeRange([DayMatcher::fromString('Monday')], '09:00', '17:00');
+        $mondayRange = TimeRange::fromStartTimeAndEndTime([DayMatcher::fromString('Monday')], '09:00', '17:00');
         $container = new TimeRangeContainer($this->calculator, $mondayRange);
 
         $this->assertNull($container->findDecidingTimeRange(new DatePoint('2025-05-06 10:00:00')));

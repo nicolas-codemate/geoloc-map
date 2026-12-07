@@ -13,7 +13,8 @@ use App\Model\TimeRange;
 use DateTimeImmutable;
 
 /**
- * Skipped values follow MapConfigBuilder, so a converted map is served like its pivot input.
+ * Skipped time rules and custom message follow MapConfigBuilder, so a converted map is served like its pivot input.
+ * Objects must already be valid: MapConfigBuilder drops an object that breaks a rule, the conversion keeps it.
  */
 final readonly class MapDefinitionConverter
 {
@@ -157,7 +158,7 @@ final readonly class MapDefinitionConverter
      */
     private function timeSlotsToPivot(array $timeSlots): array
     {
-        // A single slot keeps the historical startTime/endTime shape, where json mode still reads an overnight slot (22:00-06:00) that older rows may hold.
+        // A single slot keeps the historical startTime/endTime shape, where json mode still reads an overnight slot (22:00-06:00) as a closed rule, as older rows may hold.
         if (1 === count($timeSlots)) {
             return ['startTime' => $timeSlots[0]['startTime'], 'endTime' => $timeSlots[0]['endTime']];
         }

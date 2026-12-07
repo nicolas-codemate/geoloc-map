@@ -13,6 +13,7 @@ use App\Model\TimeRangeContainer;
 use App\Service\FrenchHolidayCalculator;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
+use App\Service\PivotMapConfigurationValidator;
 use App\Twig\Components\MapLive;
 use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
@@ -23,6 +24,7 @@ use Symfony\Component\Clock\DatePoint;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\Validator\Validation;
 
 /**
  * Integration tests for MapLive component time range behavior.
@@ -154,6 +156,7 @@ class MapLiveComponentTest extends TestCase
             new MockHttpClient(),
             $this->holidayCalculator,
             new NullLogger(),
+            new PivotMapConfigurationValidator(Validation::createValidator()),
         );
         $mapLive = new MapLive($mapConfigBuilder, new NullLogger(), new ArrayAdapter());
         $mapLive->mapName = 'fleet';
@@ -168,7 +171,7 @@ class MapLiveComponentTest extends TestCase
     {
         return new TimeRangeContainer(
             $this->holidayCalculator,
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [
                     DayMatcher::fromString('Monday'),
                     DayMatcher::fromString('Tuesday'),
@@ -179,7 +182,7 @@ class MapLiveComponentTest extends TestCase
                 '08:00',
                 '18:00'
             ),
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [
                     DayMatcher::fromString('Saturday'),
                     DayMatcher::fromString('Sunday'),
@@ -194,18 +197,18 @@ class MapLiveComponentTest extends TestCase
         return new TimeRangeContainer(
             $this->holidayCalculator,
             // Rule 1: Bastille Day open 10:00-14:00
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('bastille_day')],
                 '10:00',
                 '14:00'
             ),
             // Rule 2: All holidays closed
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('french_holidays')],
                 'closed'
             ),
             // Rule 3: Weekdays 08:00-18:00
-            new TimeRange(
+            TimeRange::fromStartTimeAndEndTime(
                 [
                     DayMatcher::fromString('Monday'),
                     DayMatcher::fromString('Tuesday'),

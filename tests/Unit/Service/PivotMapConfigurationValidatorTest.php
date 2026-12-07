@@ -660,4 +660,316 @@ class PivotMapConfigurationValidatorTest extends TestCase
         $this->assertSame([], $result->warnings);
         $this->assertSame($decodedMapConfigurations, $result->acceptedMapConfigurations);
     }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, array<string, mixed>, list<string>}>
+     */
+    public static function tolerantMapReadingProvider(): iterable
+    {
+        yield 'a valid map is read as it is, without a warning' => [
+            self::validMapConfiguration(),
+            self::validMapConfiguration(),
+            [],
+        ];
+
+        yield 'absent values are the defaults, without a warning' => [
+            ['mapName' => 'my_car'],
+            [
+                'mapName' => 'my_car',
+                'default_latitude' => 0.0,
+                'default_longitude' => 0.0,
+                'default_zoom_level' => 12,
+                'refresh_interval' => 5000,
+                'last_known_position_max_age' => 600,
+                'objects' => [],
+            ],
+            [],
+        ];
+
+        yield 'values of a wrong type are the defaults, one warning each' => [
+            self::validMapConfiguration([
+                'default_latitude' => '48.8575',
+                'default_longitude' => 181,
+                'default_zoom_level' => 'twelve',
+                'refresh_interval' => '5000',
+                'last_known_position_max_age' => -1,
+            ]),
+            [
+                'default_latitude' => 0.0,
+                'default_longitude' => 0.0,
+                'default_zoom_level' => 12,
+                'refresh_interval' => 5000,
+                'last_known_position_max_age' => 600,
+            ],
+            [
+                'cartes[my_car].default_latitude : La latitude doit être un nombre. La valeur par défaut 0 est appliquée.',
+                'cartes[my_car].default_longitude : La longitude doit être comprise entre -180 et 180. La valeur par défaut 0 est appliquée.',
+                'cartes[my_car].default_zoom_level : Le niveau de zoom doit être un nombre entier. La valeur par défaut 12 est appliquée.',
+                "cartes[my_car].refresh_interval : L'intervalle de rafraîchissement doit être un nombre entier de secondes. La valeur par défaut 5000 ms est appliquée.",
+                "cartes[my_car].last_known_position_max_age : La durée d'affichage de la dernière position connue doit être comprise entre 0 et 10080 minutes. (valeur lue : -1 s) La valeur par défaut 600 s est appliquée.",
+            ],
+        ];
+
+        yield 'a refresh interval that is not a whole number of seconds is kept' => [
+            self::validMapConfiguration(['refresh_interval' => 1500]),
+            ['refresh_interval' => 1500],
+            ["cartes[my_car].refresh_interval : L'intervalle de rafraîchissement doit être un nombre entier de secondes. (valeur lue : 1500 ms) La valeur est conservée en mode json, mais l'import la refuse."],
+        ];
+
+        yield 'a last known position age that is not a whole number of minutes is kept' => [
+            self::validMapConfiguration(['last_known_position_max_age' => 90]),
+            ['last_known_position_max_age' => 90],
+            ["cartes[my_car].last_known_position_max_age : La durée d'affichage de la dernière position connue doit être un nombre entier de minutes. (valeur lue : 90 s) La valeur est conservée en mode json, mais l'import la refuse."],
+        ];
+
+        yield 'a custom message that is not a string is dropped' => [
+            self::validMapConfiguration(['custom_message' => ['not', 'a', 'string']]),
+            ['mapName' => 'my_car'],
+            ['cartes[my_car].custom_message : Le message doit être une chaîne de caractères. Le message par défaut est appliqué.'],
+        ];
+
+        yield 'an unknown key of the map is reported' => [
+            self::validMapConfiguration(['label' => 'x']),
+            ['mapName' => 'my_car'],
+            ['cartes[my_car] : la clé « label » est inconnue et sera ignorée.'],
+        ];
+
+        yield 'time ranges that are not a list are dropped' => [
+            self::validMapConfiguration(['time_ranges' => 'always']),
+            ['time_ranges' => []],
+            ['cartes[my_car].time_ranges : les règles horaires doivent être une liste. Les règles horaires sont ignorées.'],
+        ];
+
+        yield 'objects that are not a list are dropped' => [
+            self::validMapConfiguration(['objects' => 'car']),
+            ['objects' => []],
+            ['cartes[my_car].objects : les objets doivent être une liste. Les objets sont ignorés.'],
+        ];
+
+        yield 'an unknown day is dropped and the others are kept' => [
+            self::validMapConfiguration(['time_ranges' => [['days' => ['Monday', 'Mondy'], 'startTime' => 'closed']]]),
+            ['time_ranges' => [['days' => ['Monday'], 'startTime' => 'closed']]],
+            ["cartes[my_car].time_ranges[0].days[1] : « Mondy » n'est pas un jour reconnu. Le jour est ignoré."],
+        ];
+
+        yield 'a rule without a valid day is dropped and leaves a hole' => [
+            self::validMapConfiguration(['time_ranges' => [
+                ['days' => ['Mondy'], 'startTime' => 'closed'],
+                ['days' => ['Tuesday'], 'startTime' => 'open'],
+            ]]),
+            ['time_ranges' => [1 => ['days' => ['Tuesday'], 'startTime' => 'open']]],
+            [
+                "cartes[my_car].time_ranges[0].days[0] : « Mondy » n'est pas un jour reconnu. Le jour est ignoré.",
+                'cartes[my_car].time_ranges[0].days : Choisissez au moins un jour pour cette règle. La règle est ignorée.',
+            ],
+        ];
+
+        yield 'a rule without days is dropped' => [
+            self::validMapConfiguration(['time_ranges' => [['startTime' => 'closed']]]),
+            ['time_ranges' => []],
+            ['cartes[my_car].time_ranges[0].days : Les jours doivent être une liste. La règle est ignorée.'],
+        ];
+
+        yield 'a rule that is not an object is dropped' => [
+            self::validMapConfiguration(['time_ranges' => ['always']]),
+            ['time_ranges' => []],
+            ['cartes[my_car].time_ranges[0] : la règle horaire doit être un objet JSON. La règle est ignorée.'],
+        ];
+
+        yield 'an unknown key of a rule is reported and the rule is kept' => [
+            self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'start_time' => '08:00', 'startTime' => '09:00', 'endTime' => '17:00']]]),
+            ['time_ranges' => [['days' => ['Monday'], 'startTime' => '09:00', 'endTime' => '17:00']]],
+            ['cartes[my_car].time_ranges[0] : la clé « start_time » est inconnue et sera ignorée.'],
+        ];
+
+        yield 'an absent bound is the default one, without a warning' => [
+            self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'startTime' => '09:00']]]),
+            ['time_ranges' => [['days' => ['Monday'], 'startTime' => '09:00', 'endTime' => '23:59']]],
+            [],
+        ];
+
+        yield 'the end time of a keyword rule is ignored' => [
+            self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'startTime' => 'open', 'endTime' => '18:00']]]),
+            ['time_ranges' => [['days' => ['Monday'], 'startTime' => 'open']]],
+            ['cartes[my_car].time_ranges[0].endTime : la clé « endTime » est ignorée pour une règle « open ».'],
+        ];
+
+        yield 'a bound that is not a string drops the rule' => [
+            self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'startTime' => 8]]]),
+            ['time_ranges' => []],
+            ["cartes[my_car].time_ranges[0].startTime : l'heure doit être une chaîne de caractères au format HH:MM. La règle est ignorée."],
+        ];
+
+        yield 'time slots win over the bounds next to them' => [
+            self::validMapConfiguration(['time_ranges' => [[
+                'days' => ['Monday'],
+                'startTime' => '00:00',
+                'timeSlots' => [['startTime' => '08:00', 'endTime' => '12:00']],
+            ]]]),
+            ['time_ranges' => [['days' => ['Monday'], 'timeSlots' => [['startTime' => '08:00', 'endTime' => '12:00']]]]],
+            ['cartes[my_car].time_ranges[0] : les clés « startTime » et « endTime » sont ignorées à côté de « timeSlots ».'],
+        ];
+
+        yield 'an invalid and an overlapping time slot are dropped' => [
+            self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'timeSlots' => [
+                ['startTime' => '8:00', 'endTime' => '12:00'],
+                ['startTime' => '09:00', 'endTime' => '12:00'],
+                ['startTime' => '12:00', 'endTime' => '14:00'],
+                ['startTime' => '15:00', 'endTime' => '16:00'],
+            ]]]]),
+            ['time_ranges' => [['days' => ['Monday'], 'timeSlots' => [
+                ['startTime' => '09:00', 'endTime' => '12:00'],
+                ['startTime' => '15:00', 'endTime' => '16:00'],
+            ]]]],
+            [
+                "cartes[my_car].time_ranges[0].timeSlots[0] : L'heure « 8:00 » doit être au format HH:MM, de 00:00 à 23:59. Le créneau est ignoré.",
+                'cartes[my_car].time_ranges[0].timeSlots[2] : Les créneaux de 09:00 à 12:00 et de 12:00 à 14:00 se chevauchent : les heures de début et de fin sont incluses dans un créneau. Le créneau est ignoré.',
+            ],
+        ];
+
+        yield 'a rule without a valid time slot is dropped' => [
+            self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'timeSlots' => [['startTime' => 'closed', 'endTime' => '12:00']]]]]),
+            ['time_ranges' => []],
+            [
+                "cartes[my_car].time_ranges[0].timeSlots[0] : L'heure « closed » doit être au format HH:MM, de 00:00 à 23:59. Le créneau est ignoré.",
+                'cartes[my_car].time_ranges[0].timeSlots : Ajoutez au moins un créneau horaire. La règle est ignorée.',
+            ],
+        ];
+
+        yield 'time slots that are not a list drop the rule' => [
+            self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'timeSlots' => '08:00-12:00']]]),
+            ['time_ranges' => []],
+            ['cartes[my_car].time_ranges[0].timeSlots : les créneaux doivent être une liste. La règle est ignorée.'],
+        ];
+
+        yield 'a legacy slot ending at 24:00 opens the minutes it always opened' => [
+            self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '24:00']]]),
+            ['time_ranges' => [['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '23:59']]],
+            ["cartes[my_car].time_ranges[0] : L'heure « 24:00 » doit être au format HH:MM, de 00:00 à 23:59. Le créneau appliqué est de 08:00 à 23:59."],
+        ];
+
+        yield 'a legacy slot written with an h opens the minutes it always opened' => [
+            self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '18h00']]]),
+            ['time_ranges' => [['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '18:59']]],
+            ["cartes[my_car].time_ranges[0] : L'heure « 18h00 » doit être au format HH:MM, de 00:00 à 23:59. Le créneau appliqué est de 08:00 à 18:59."],
+        ];
+
+        yield 'a legacy slot with seconds opens the minutes it always opened' => [
+            self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'startTime' => '08:00:00', 'endTime' => '18:00:00']]]),
+            ['time_ranges' => [['days' => ['Monday'], 'startTime' => '08:01', 'endTime' => '18:00']]],
+            [
+                "cartes[my_car].time_ranges[0] : L'heure « 08:00:00 » doit être au format HH:MM, de 00:00 à 23:59. L'heure « 18:00:00 » doit être au format HH:MM, de 00:00 à 23:59. Le créneau appliqué est de 08:01 à 18:00.",
+            ],
+        ];
+
+        yield 'a legacy overnight slot is a closed rule' => [
+            self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'startTime' => '22:00', 'endTime' => '06:00']]]),
+            ['time_ranges' => [['days' => ['Monday'], 'startTime' => 'closed']]],
+            ['cartes[my_car].time_ranges[0] : Le créneau de 22:00 à 06:00 passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de 22:00 à 23:59 et de 00:00 à 06:00. La règle est appliquée comme une règle « closed ».'],
+        ];
+
+        yield 'a legacy slot of one minute is a closed rule' => [
+            self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'startTime' => '10:00', 'endTime' => '10:00']]]),
+            ['time_ranges' => [['days' => ['Monday'], 'startTime' => 'closed']]],
+            ['cartes[my_car].time_ranges[0] : Le créneau de 10:00 à 10:00 doit finir après son début. Une règle qui n\'ouvre qu\'une minute est appliquée comme une règle « closed ».'],
+        ];
+
+        yield 'an object that breaks a rule is dropped, one warning per error' => [
+            self::validMapConfiguration(['objects' => [
+                self::validHttpObject(['name' => 42]),
+                self::validHttpObject(['name' => 'Truck', 'latitude_json_path' => '']),
+                self::validHttpObject(['name' => 'Van', 'enable_sandbox' => 'yes']),
+                self::validHttpObject(['name' => 'Bus']),
+            ]]),
+            ['objects' => [self::validHttpObject(['name' => 'Bus'])]],
+            [
+                "cartes[my_car].objects[0].name : Le nom de l'objet doit être une chaîne de caractères. L'objet est ignoré.",
+                "cartes[my_car].objects[1].latitude_json_path : Le chemin est obligatoire pour une source HTTP. L'objet est ignoré.",
+                "cartes[my_car].objects[2].enable_sandbox : le mode simulation doit valoir true ou false. L'objet est ignoré.",
+            ],
+        ];
+
+        yield 'an object that is not an object is dropped' => [
+            self::validMapConfiguration(['objects' => ['car']]),
+            ['objects' => []],
+            ["cartes[my_car].objects[0] : l'objet géolocalisé doit être un objet JSON. L'objet est ignoré."],
+        ];
+
+        yield 'a second object with the same name is dropped' => [
+            self::validMapConfiguration(['objects' => [
+                self::validHttpObject(['name' => 'Car']),
+                self::validHttpObject(['name' => 'car', 'url' => 'https://other.example.com/api']),
+            ]]),
+            ['objects' => [self::validHttpObject(['name' => 'Car'])]],
+            ["cartes[my_car].objects[1].name : le nom « car » est déjà utilisé par cartes[my_car].objects[0]. L'objet est ignoré."],
+        ];
+
+        yield 'the name of a dropped object stays free' => [
+            self::validMapConfiguration(['objects' => [
+                self::validHttpObject(['name' => 'Car', 'url' => '']),
+                self::validHttpObject(['name' => 'Car']),
+            ]]),
+            ['objects' => [self::validHttpObject(['name' => 'Car'])]],
+            ["cartes[my_car].objects[0].url : L'URL est obligatoire pour une source HTTP. L'objet est ignoré."],
+        ];
+
+        yield 'an url that is not an absolute address is kept' => [
+            self::validMapConfiguration(['objects' => [self::validHttpObject(['url' => 'https://example.com/api?label=My Van'])]]),
+            ['objects' => [self::validHttpObject(['url' => 'https://example.com/api?label=My Van'])]],
+            ["cartes[my_car].objects[0].url : Saisissez une adresse absolue commençant par http:// ou https://. La valeur est conservée en mode json, mais l'import la refuse."],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $mapConfiguration
+     * @param array<string, mixed> $expectedNormalizedValueSubset
+     * @param list<string>         $expectedWarnings
+     */
+    #[DataProvider('tolerantMapReadingProvider')]
+    public function testMapIsReadTolerantlyWithOneWarningPerDeviation(array $mapConfiguration, array $expectedNormalizedValueSubset, array $expectedWarnings): void
+    {
+        $reading = $this->validator->readMapTolerantly($mapConfiguration, 'my_car');
+
+        $this->assertSame($expectedWarnings, $reading->warnings);
+        foreach ($expectedNormalizedValueSubset as $key => $expectedValue) {
+            $this->assertArrayHasKey($key, $reading->normalizedValue);
+            $this->assertEquals($expectedValue, $reading->normalizedValue[$key], sprintf('Value of "%s"', $key));
+        }
+    }
+
+    public function testTimeRangesAreReadTolerantlyByRuleIndex(): void
+    {
+        $reading = $this->validator->readTimeRangesTolerantly([
+            ['days' => ['Mondy'], 'startTime' => 'closed'],
+            ['days' => ['Tuesday'], 'startTime' => 'open'],
+        ], 'my_car');
+
+        $this->assertSame([1 => ['days' => ['Tuesday'], 'startTime' => 'open']], $reading->normalizedValue);
+        $this->assertCount(2, $reading->warnings);
+        $this->assertStringStartsWith('cartes[my_car].time_ranges[0].days[0] : ', $reading->warnings[0]);
+    }
+
+    public function testAbsentTimeRangesAreReadWithoutWarning(): void
+    {
+        $reading = $this->validator->readTimeRangesTolerantly(null, 'my_car');
+
+        $this->assertSame([], $reading->normalizedValue);
+        $this->assertSame([], $reading->warnings);
+    }
+
+    #[DataProvider('exampleFileProvider')]
+    public function testEveryMapOfAnExampleFileIsReadTolerantlyLikeTheImportWithoutWarning(string $exampleFileRelativePath): void
+    {
+        $exampleFileContent = file_get_contents(dirname(__DIR__, 3) . '/' . $exampleFileRelativePath);
+        $this->assertIsString($exampleFileContent);
+        $decodedMapConfigurations = json_decode($exampleFileContent, true, flags: JSON_THROW_ON_ERROR);
+        $acceptedMapConfigurations = $this->validator->validate($decodedMapConfigurations)->acceptedMapConfigurations;
+
+        foreach ($decodedMapConfigurations as $mapIndex => $mapConfiguration) {
+            $reading = $this->validator->readMapTolerantly($mapConfiguration, $mapConfiguration['mapName']);
+
+            $this->assertSame([], $reading->warnings, $mapConfiguration['mapName']);
+            $this->assertEquals($acceptedMapConfigurations[$mapIndex], $reading->normalizedValue, $mapConfiguration['mapName']);
+        }
+    }
 }

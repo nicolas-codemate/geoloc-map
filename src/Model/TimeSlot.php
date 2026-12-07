@@ -15,6 +15,19 @@ final readonly class TimeSlot implements Stringable
         public string $startTime,
         public string $endTime,
     ) {
+        foreach ([$startTime, $endTime] as $time) {
+            if (!self::isValidTime($time)) {
+                throw new InvalidTimeRangeException(sprintf('Invalid time "%s" in time slot, expected HH:MM', $time));
+            }
+        }
+
+        if ($startTime >= $endTime) {
+            throw new InvalidTimeRangeException(sprintf(
+                'Time slot start "%s" must be strictly before its end "%s"',
+                $startTime,
+                $endTime,
+            ));
+        }
     }
 
     public static function isValidTime(string $time): bool
@@ -22,30 +35,11 @@ final readonly class TimeSlot implements Stringable
         return 1 === preg_match(self::TIME_FORMAT_PATTERN, $time);
     }
 
-    public function assertValid(): void
-    {
-        foreach ([$this->startTime, $this->endTime] as $time) {
-            if (!self::isValidTime($time)) {
-                throw new InvalidTimeRangeException(sprintf('Invalid time "%s" in time slot, expected HH:MM', $time));
-            }
-        }
-
-        if ($this->startTime >= $this->endTime) {
-            throw new InvalidTimeRangeException(sprintf(
-                'Time slot start "%s" must be strictly before its end "%s"',
-                $this->startTime,
-                $this->endTime,
-            ));
-        }
-    }
-
     /**
      * @param list<TimeSlot> $acceptedTimeSlots
      */
-    public function assertValidAlongside(array $acceptedTimeSlots): void
+    public function assertDoesNotOverlap(array $acceptedTimeSlots): void
     {
-        $this->assertValid();
-
         foreach ($acceptedTimeSlots as $acceptedTimeSlot) {
             if ($acceptedTimeSlot->overlaps($this)) {
                 throw new InvalidTimeRangeException(sprintf(

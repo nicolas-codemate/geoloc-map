@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Tests\Support\MutableMapConfigurationSource;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 /**
@@ -52,6 +53,27 @@ class MapControllerTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         self::assertSelectorExists('[data-controller="live"]');
+    }
+
+    public function testMapWithValuesOfAWrongTypeReturns200WithTheDefaults(): void
+    {
+        $client = static::createClient();
+        $client->disableReboot();
+        $mutableSource = static::getContainer()->get(MutableMapConfigurationSource::class);
+        $this->assertInstanceOf(MutableMapConfigurationSource::class, $mutableSource);
+        $mutableSource->replaceMapConfigurations([[
+            'mapName' => 'wrong_types',
+            'refresh_interval' => '5000',
+            'default_latitude' => '48.8575',
+            'time_ranges' => [],
+            'objects' => [['name' => 42, 'enable_sandbox' => true]],
+        ]]);
+
+        $crawler = $client->request('GET', '/wrong_types');
+
+        self::assertResponseIsSuccessful();
+        $liveProps = json_decode((string) $crawler->filter('[data-live-props-value]')->attr('data-live-props-value'), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(5000, $liveProps['refreshInterval']);
     }
 
     public function testMapContainsLeafletMap(): void

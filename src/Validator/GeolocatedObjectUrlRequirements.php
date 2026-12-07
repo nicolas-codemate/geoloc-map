@@ -18,6 +18,8 @@ final class GeolocatedObjectUrlRequirements extends Compound
 {
     public const string NOT_A_STRING_MESSAGE = "L'URL doit être une chaîne de caractères.";
 
+    public const string NOT_AN_ABSOLUTE_URL_MESSAGE = 'Saisissez une adresse absolue commençant par http:// ou https://.';
+
     protected function getConstraints(array $options): array
     {
         return [
@@ -25,7 +27,7 @@ final class GeolocatedObjectUrlRequirements extends Compound
                 new NotBlank(message: "L'URL est obligatoire pour une source HTTP."),
                 new Type(type: 'string', message: self::NOT_A_STRING_MESSAGE),
                 new Url(
-                    message: 'Saisissez une adresse absolue commençant par http:// ou https://.',
+                    message: self::NOT_AN_ABSOLUTE_URL_MESSAGE,
                     protocols: ['http', 'https'],
                     requireTld: false,
                 ),
