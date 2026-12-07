@@ -75,8 +75,8 @@ class AdministrationBackupDestinationTestTest extends WebTestCase
         self::assertResponseIsSuccessful();
         $this->assertSame(
             [
-                ['/admin/backups/destinations/1/test', 'Tester la destination backup.example.com:22 /srv/geoloc'],
-                ['/admin/backups/destinations/2/test', 'Tester la destination s3.eu-west-3.amazonaws.com /geoloc-backups/production'],
+                ['/admin/backups/destinations/1/test', 'Tester la destination ' . self::SFTP_DESTINATION_LABEL],
+                ['/admin/backups/destinations/2/test', 'Tester la destination ' . self::S3_DESTINATION_LABEL],
             ],
             $crawler->filter('[data-backup-destination] form')->each(static fn (Crawler $form): array => [
                 (string) $form->attr('action'),

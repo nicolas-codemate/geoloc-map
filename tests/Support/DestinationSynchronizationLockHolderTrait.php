@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Support;
 
+use App\Service\ConfigurationBackupStore;
 use Symfony\Component\Process\Process;
 
 trait DestinationSynchronizationLockHolderTrait
@@ -23,7 +24,7 @@ trait DestinationSynchronizationLockHolderTrait
             PHP;
 
         $lockHolderProcess = new Process(
-            ['php', '-r', $lockHolderCode, '--', $backupsDirectory, 'backup-destination-sync'],
+            ['php', '-r', $lockHolderCode, '--', $backupsDirectory, ConfigurationBackupStore::DESTINATION_SYNCHRONIZATION_LOCK_NAME],
             dirname(__DIR__, 2),
         );
         $lockHolderProcess->start();

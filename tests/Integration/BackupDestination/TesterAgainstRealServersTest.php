@@ -8,7 +8,6 @@ use App\Enum\BackupDestinationFailure;
 use App\Model\BackupDestination;
 use App\Service\BackupDestinationFailureClassifier;
 use App\Service\BackupDestinationFilesystemAdapterFactory;
-use App\Service\BackupDestinationRootDirectoryChecker;
 use App\Service\BackupDestinationTester;
 use App\Tests\Support\RealBackupDestinationTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -32,7 +31,6 @@ class TesterAgainstRealServersTest extends TestCase
         $this->logger = new BufferingLogger();
         $this->tester = new BackupDestinationTester(
             new BackupDestinationFilesystemAdapterFactory(),
-            new BackupDestinationRootDirectoryChecker(),
             new BackupDestinationFailureClassifier(),
             $this->logger,
         );

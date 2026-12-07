@@ -8,7 +8,6 @@ use App\Model\BackupDestination;
 use App\Service\BackupDestinationTester;
 use App\Service\ConfiguredBackupDestinations;
 use Closure;
-use DateTimeImmutable;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\DependencyInjection\Attribute\Target;
@@ -19,6 +18,8 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationBackupDestinationTestController extends AbstractController
 {
+    use DescribesTestRateLimitRefusalTrait;
+
     /**
      * @param Closure(): ConfiguredBackupDestinations $configuredBackupDestinationsProvider
      */
@@ -46,20 +47,15 @@ class AdministrationBackupDestinationTestController extends AbstractController
         $administratorIdentifier = $this->getUser()?->getUserIdentifier() ?? throw $this->createAccessDeniedException();
         $rateLimit = $this->backupDestinationTestLimiter->create($administratorIdentifier)->consume();
         if (!$rateLimit->isAccepted()) {
-            $this->addFlash('error', $this->describeRateLimitRefusal($rateLimit->getRetryAfter()));
+            $secondsBeforeRetry = $this->computeSecondsBeforeRetry($rateLimit->getRetryAfter());
+            $this->addFlash('error', $this->describeTestRateLimitRefusal($secondsBeforeRetry));
 
             return $this->redirectToRoute('admin_backups', [], Response::HTTP_SEE_OTHER);
         }
 
         $result = $this->backupDestinationTester->test($destination);
 
-        $flashMessage = sprintf(
-            'Test de la destination %s – %s – %s. %s',
-            $destination->type->getFrenchLabel(),
-            $destination->displayedHost,
-            $destination->displayedPath,
-            $result->describeInFrench(),
-        );
+        $flashMessage = sprintf('Test de la destination %s. %s', $destination->getFrenchLabel(), $result->describeInFrench());
         $this->addFlash($result->isSuccessful() ? 'success' : 'error', $flashMessage);
 
         return $this->redirectToRoute('admin_backups', [], Response::HTTP_SEE_OTHER);
@@ -74,13 +70,5 @@ class AdministrationBackupDestinationTestController extends AbstractController
         }
 
         return null;
-    }
-
-    private function describeRateLimitRefusal(DateTimeImmutable $retryAfter): string
-    {
-        $secondsBeforeRetry = max(1, $retryAfter->getTimestamp() - time());
-        $secondsLabel = 1 === $secondsBeforeRetry ? '1 seconde' : $secondsBeforeRetry . ' secondes';
-
-        return sprintf('Trop de tests en une minute. Réessayez dans %s.', $secondsLabel);
     }
 }

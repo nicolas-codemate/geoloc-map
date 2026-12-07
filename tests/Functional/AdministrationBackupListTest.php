@@ -710,10 +710,7 @@ class AdministrationBackupListTest extends WebTestCase
         $statusStore = static::getContainer()->get(BackupDestinationStatusStore::class);
         $this->assertInstanceOf(BackupDestinationStatusStore::class, $statusStore);
 
-        $describedDestinations = array_keys($statusesByDescribedDestination);
-        foreach ($statusesByDescribedDestination as $describedDestination => $status) {
-            $statusStore->saveOne($describedDestination, $status, $describedDestinations);
-        }
+        $statusStore->saveAll($statusesByDescribedDestination);
     }
 
     private function assertResponseHoldsNoDestinationCredential(string $responseContent): void

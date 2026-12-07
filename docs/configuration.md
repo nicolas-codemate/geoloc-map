@@ -985,7 +985,7 @@ sftp://<user>@<host>[:<port>]/<directory>?private_key=<path of the key in the co
 ```
 
 - The host is a name or an IP address, an IPv6 address between brackets. The port is `22` by default.
-- The directory is the path that the SFTP user sees, inside its chroot when it has one. It must exist: the application does not create it. `/` alone is refused, since the snapshots of the directory are rotated. A final `/` is ignored. A directory that holds `@` or `://` as typed is refused: write an `@` of the directory as `%40`.
+- The directory is the path that the SFTP user sees, inside its chroot when it has one. It must exist: the application does not create it. `/` alone is refused, since the snapshots of the directory are rotated. A final `/` is ignored. Write an `@` of the directory as `%40`: an entry holds one `@` as typed, the one before the host.
 - A password and `private_key` cannot be given together.
 
 | Parameter | Value |
@@ -1001,7 +1001,7 @@ s3://<access key id>:<secret access key>@<bucket>[/<prefix>]?region=<region>
 s3://<access key id>:<secret access key>@<bucket>[/<prefix>]?endpoint=<URL of the provider>[&region=<region>]
 ```
 
-- The prefix is the folder of the bucket where the snapshots go, `geoloc-map` in `s3://…@my-backups/geoloc-map`. Its `/` at both ends are ignored. Without a prefix, the snapshots go to the root of the bucket. The prefix does not need to exist. A prefix that holds `@` or `://` as typed is refused: write an `@` of the prefix as `%40`.
+- The prefix is the folder of the bucket where the snapshots go, `geoloc-map` in `s3://…@my-backups/geoloc-map`. Its `/` at both ends are ignored. Without a prefix, the snapshots go to the root of the bucket. The prefix does not need to exist. Write an `@` of the prefix as `%40`: an entry holds one `@` as typed, the one before the bucket.
 - Without `endpoint`, the destination is Amazon S3, at `https://s3.<region>.amazonaws.com`. A region whose address is different, such as the `cn-*` regions, needs `endpoint`.
 - The `AWS_*` variables of the container, such as `AWS_ENDPOINT_URL`, `AWS_PROFILE` or `AWS_ROLE_ARN`, are ignored: only the URL counts.
 
@@ -1042,11 +1042,13 @@ At each start in `database` mode, `app:configuration-source:prepare` reads every
 GEOLOC_BACKUP_DESTINATIONS entries 1 and 2 point to the same place (sftp://backup.example.com:22/backups/geoloc-map). Remove one of them. See docs/configuration.md, section "Copies outside the server".
 ```
 
-Two destinations joined by a comma or a semicolon would be read as one URL, with the second one, and its password, inside the directory, the region or the endpoint of the first one. The container stops instead: an entry is refused when its directory or prefix holds `://` or `@`, when its host or bucket name holds another character than letters, digits, `.`, `-` and `_` (an IPv6 address goes between brackets), when its region holds another character than lowercase letters, digits and `-`, or when its endpoint holds a second `://`, an `@`, or a host with such another character:
+Two destinations joined by a comma or a semicolon would be read as one URL, with the second one, and its password, inside the directory, a parameter or the endpoint of the first one. The container stops instead. Every entry holds exactly one `@` as typed, between the credentials and the host or bucket: an entry with a second `@`, or without any, is refused. Write an `@` that belongs to a value as `%40` (see [Special characters](#special-characters)):
 
 ```
-GEOLOC_BACKUP_DESTINATIONS entry 1: the path holds "://" or "@" (sftp). Separate two destinations with a space or a line break, not with a comma or a semicolon. Write an "@" that belongs to the path as %40. See docs/configuration.md, section "Copies outside the server".
+GEOLOC_BACKUP_DESTINATIONS entry 1: it holds no "@", or more than one. An entry holds exactly one, between the credentials and the host. Separate two destinations with a space or a line break, not with a comma or a semicolon. Write an "@" inside a value as %40. See docs/configuration.md, section "Copies outside the server".
 ```
+
+An entry is also refused when its host or bucket name holds another character than letters, digits, `.`, `-` and `_` (an IPv6 address goes between brackets), when its region holds another character than lowercase letters, digits and `-`, or when its endpoint is not an `http` or `https` URL, holds a user name or a password, or has a host with such another character.
 
 The messages name the entry by its position, from 1, and never quote it: they never show a password or a secret. An unknown parameter is not named either, since it can be the end of a passphrase whose `&` was not encoded: the message lists the accepted parameters.
 
@@ -1128,7 +1130,7 @@ A snapshot that cannot be read in `backups/`, or that the destination refuses, d
 
 The send after a save or a command has a budget of 10 seconds: no operation (listing, sending or deleting a file) starts after 10 seconds. One operation lasts 8 seconds at most, and a connection gives up after 5 seconds. When the budget is spent, the destination stops, a warning is logged, its `Dernier envoi réussi` and `Dernière erreur` lines do not change (unless a snapshot already failed in this send, which then ends as failed), and the next send continues. The destinations run in order of their last attempt, the least recent first, so a slow destination cannot keep the others from getting the snapshots run after run. The scheduled run and `app:backup:send-to-destinations` have no budget: they send everything.
 
-One send runs at a time, through the lock file `sf.backup-destination-sync.….lock` of `backups/`. A save made during a send does not start another one: the running send makes a new pass for the new snapshot, up to three passes. The scheduled run and `app:backup:send-to-destinations` wait for the running send to end. A snapshot written just as a send ends waits for the next save, scheduled run or command. When a send ends, after its third pass or on its budget, while a snapshot was written since a destination was last compared with `backups/`, that destination does not hold this snapshot: a warning is logged, its `Dernier envoi réussi` line does not change, and the next save, scheduled run or command sends the snapshot.
+One send runs at a time, through the lock file `sf.backup-destination-sync.….lock` of `backups/`. A save made during a send does not start another one: the running send makes a new pass for the new snapshot, up to three passes. The scheduled run and `app:backup:send-to-destinations` wait for the running send to end. A snapshot written just as a send ends waits for the next save, scheduled run or command. Each pass compares every destination with the snapshots that `backups/` held when the pass started. When a send ends, after its third pass or on its budget, while a snapshot was written during its last pass, the destinations that this pass completed do not hold this snapshot: a warning is logged for each of them, their `Dernier envoi réussi` line does not change, and the next save, scheduled run or command sends the snapshot.
 
 ##### Remote rotation
 

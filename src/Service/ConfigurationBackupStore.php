@@ -34,7 +34,7 @@ final readonly class ConfigurationBackupStore
 
     private const string BACKUPS_DIRECTORY_NAME = 'backups';
 
-    public const string BACKUP_FILE_EXTENSION = '.json.enc';
+    private const string BACKUP_FILE_EXTENSION = '.json.enc';
 
     private const string TEMPORARY_FILE_PREFIX = '.tmp-';
 
@@ -44,7 +44,7 @@ final readonly class ConfigurationBackupStore
 
     private const string LOCK_NAME = 'configuration-backup';
 
-    private const string DESTINATION_SYNCHRONIZATION_LOCK_NAME = 'backup-destination-sync';
+    public const string DESTINATION_SYNCHRONIZATION_LOCK_NAME = 'backup-destination-sync';
 
     /**
      * @param Closure(): GeolocDataDirectory $geolocDataDirectoryProvider
@@ -185,18 +185,27 @@ final readonly class ConfigurationBackupStore
         return $backupId;
     }
 
+    public function buildBackupFileName(string $backupId): string
+    {
+        return $backupId . self::BACKUP_FILE_EXTENSION;
+    }
+
     /**
-     * @throws UnreadableConfigurationBackupException
+     * @throws UnreadableConfigurationBackupException with $backupWasNotFound set when the backup does not exist, or no longer does
      */
     public function readEncryptedContents(string $backupId): string
     {
-        if (null === $this->find($backupId)) {
+        if (null === $this->parseBackupId($backupId)) {
             throw UnreadableConfigurationBackupException::notFound($backupId);
         }
 
         try {
             return $this->filesystem->readFile($this->getBackupFilePath($backupId));
         } catch (IOException $exception) {
+            if (null === $this->find($backupId)) {
+                throw UnreadableConfigurationBackupException::notFound($backupId);
+            }
+
             throw UnreadableConfigurationBackupException::cannotBeRead($backupId, $exception);
         }
     }
@@ -365,7 +374,7 @@ final readonly class ConfigurationBackupStore
 
     private function getBackupFilePath(string $backupId): string
     {
-        return $this->getBackupsDirectoryPath() . '/' . $backupId . self::BACKUP_FILE_EXTENSION;
+        return $this->getBackupsDirectoryPath() . '/' . $this->buildBackupFileName($backupId);
     }
 
     private function getBackupsDirectoryPath(): string

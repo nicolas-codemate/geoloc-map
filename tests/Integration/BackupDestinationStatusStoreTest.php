@@ -12,7 +12,6 @@ use App\Service\OwnerOnlyFileWriter;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use DateTimeZone;
-use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Filesystem\Exception\IOException;
@@ -53,7 +52,7 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
             ->withFailure(new DateTimeImmutable('2026-12-07 04:00:00.654321', $parisTimeZone), BackupDestinationFailure::AuthenticationRefused);
         $store = $this->createStore();
 
-        $store->saveOne(self::SFTP_DESTINATION, $status, [self::SFTP_DESTINATION]);
+        $store->saveAll([self::SFTP_DESTINATION => $status]);
 
         $foundStatuses = $store->findAll();
         $this->assertSame([self::SFTP_DESTINATION], array_keys($foundStatuses));
@@ -66,11 +65,10 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
 
     public function testStatusFileHoldsTheDocumentedJsonInConfigurationOrder(): void
     {
-        $store = $this->createStore();
-        $configuredDestinations = [self::SFTP_DESTINATION, self::S3_DESTINATION];
+        $statusesOfRun = $this->createStore()->loadForRun([self::SFTP_DESTINATION, self::S3_DESTINATION]);
 
-        $store->saveOne(self::S3_DESTINATION, BackupDestinationStatus::neverAttempted()->withSuccess($this->createUtcDate('2026-12-07 02:00:00')), $configuredDestinations);
-        $store->saveOne(self::SFTP_DESTINATION, $this->buildSftpStatus(), $configuredDestinations);
+        $statusesOfRun->saveOne(self::S3_DESTINATION, BackupDestinationStatus::neverAttempted()->withSuccess($this->createUtcDate('2026-12-07 02:00:00')));
+        $statusesOfRun->saveOne(self::SFTP_DESTINATION, $this->buildSftpStatus());
 
         $this->assertSame(
             '{' . self::STORED_SFTP_ENTRY . ',"s3://s3.eu-west-3.amazonaws.com/geoloc-backups/production":{"lastAttemptedAt":"2026-12-07T02:00:00.000000Z","lastSucceededAt":"2026-12-07T02:00:00.000000Z","lastFailedAt":null,"lastFailure":null}}',
@@ -78,13 +76,13 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
         );
     }
 
-    public function testSavingOneDestinationKeepsTheOthers(): void
+    public function testSavingOneDestinationDuringARunKeepsTheOthers(): void
     {
         $store = $this->createStore();
         $configuredDestinations = [self::SFTP_DESTINATION, self::S3_DESTINATION];
-        $store->saveOne(self::SFTP_DESTINATION, $this->buildSftpStatus(), $configuredDestinations);
+        $store->saveAll([self::SFTP_DESTINATION => $this->buildSftpStatus()]);
 
-        $store->saveOne(self::S3_DESTINATION, BackupDestinationStatus::neverAttempted()->withFailure($this->createUtcDate('2026-12-07 05:00:00'), BackupDestinationFailure::BucketNotFound), $configuredDestinations);
+        $store->loadForRun($configuredDestinations)->saveOne(self::S3_DESTINATION, BackupDestinationStatus::neverAttempted()->withFailure($this->createUtcDate('2026-12-07 05:00:00'), BackupDestinationFailure::BucketNotFound));
 
         $foundStatuses = $store->findAll();
         $this->assertSame($configuredDestinations, array_keys($foundStatuses));
@@ -92,22 +90,31 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
         $this->assertSame(BackupDestinationFailure::BucketNotFound, $foundStatuses[self::S3_DESTINATION]->lastFailure);
     }
 
-    public function testSavingDropsTheDestinationsNoLongerConfigured(): void
+    public function testTheFirstSaveOfARunDropsTheDestinationsNoLongerConfigured(): void
     {
         $store = $this->createStore();
-        $store->saveOne(self::SFTP_DESTINATION, $this->buildSftpStatus(), [self::SFTP_DESTINATION, self::S3_DESTINATION]);
-        $store->saveOne(self::S3_DESTINATION, $this->buildSftpStatus(), [self::SFTP_DESTINATION, self::S3_DESTINATION]);
+        $store->saveAll([self::SFTP_DESTINATION => $this->buildSftpStatus(), self::S3_DESTINATION => $this->buildSftpStatus()]);
+        $statusesOfRun = $store->loadForRun([self::S3_DESTINATION]);
+        $this->assertNull($statusesOfRun->find(self::SFTP_DESTINATION));
 
-        $store->saveOne(self::S3_DESTINATION, BackupDestinationStatus::neverAttempted()->withSuccess($this->createUtcDate('2026-12-07 05:00:00')), [self::S3_DESTINATION]);
+        $statusesOfRun->saveOne(self::S3_DESTINATION, BackupDestinationStatus::neverAttempted()->withSuccess($this->createUtcDate('2026-12-07 05:00:00')));
 
         $this->assertSame([self::S3_DESTINATION], array_keys($store->findAll()));
     }
 
-    public function testSavingADestinationThatIsNotConfiguredIsRefused(): void
+    public function testARunFindsTheStoredStatusThenTheOneItSavedWithoutReadingTheFileAgain(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $store = $this->createStore();
+        $store->saveAll([self::SFTP_DESTINATION => $this->buildSftpStatus()]);
+        $statusesOfRun = $store->loadForRun([self::SFTP_DESTINATION, self::S3_DESTINATION]);
+        $this->assertSame(BackupDestinationFailure::Unreachable, $statusesOfRun->find(self::SFTP_DESTINATION)?->lastFailure);
+        $this->assertNull($statusesOfRun->find(self::S3_DESTINATION));
+        $savedStatus = BackupDestinationStatus::neverAttempted()->withSuccess($this->createUtcDate('2026-12-07 05:00:00'));
 
-        $this->createStore()->saveOne(self::SFTP_DESTINATION, $this->buildSftpStatus(), [self::S3_DESTINATION]);
+        $statusesOfRun->saveOne(self::S3_DESTINATION, $savedStatus);
+        unlink($this->statusFilePath());
+
+        $this->assertSame($savedStatus, $statusesOfRun->find(self::S3_DESTINATION));
     }
 
     public function testNoStatusFileIsFoundAsNoStatus(): void
@@ -118,8 +125,8 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
     public function testStatusFileIsReadableByItsOwnerOnlyAndNoTemporaryFileIsLeft(): void
     {
         $store = $this->createStore();
-        $store->saveOne(self::SFTP_DESTINATION, $this->buildSftpStatus(), [self::SFTP_DESTINATION]);
-        $store->saveOne(self::SFTP_DESTINATION, $this->buildSftpStatus(), [self::SFTP_DESTINATION]);
+        $store->saveAll([self::SFTP_DESTINATION => $this->buildSftpStatus()]);
+        $store->saveAll([self::SFTP_DESTINATION => $this->buildSftpStatus()]);
 
         $this->assertSame(0o600, fileperms($this->statusFilePath()) & 0o777);
         $this->assertSame([], glob($this->dataDirectory . '/.backup-destination-status.json.tmp-*'));
@@ -130,7 +137,7 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
         mkdir($this->statusFilePath());
 
         try {
-            $this->createStore()->saveOne(self::SFTP_DESTINATION, $this->buildSftpStatus(), [self::SFTP_DESTINATION]);
+            $this->createStore()->saveAll([self::SFTP_DESTINATION => $this->buildSftpStatus()]);
             $this->fail('A status file path that is a directory must refuse the save.');
         } catch (IOException) {
         }

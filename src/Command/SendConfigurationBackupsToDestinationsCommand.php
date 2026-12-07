@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Command;
 
+use App\Enum\BackupDestinationSynchronizationOutcomeStatus;
 use App\Enum\BackupDestinationSynchronizationTrigger;
 use App\Enum\ConfigurationSource;
 use App\Exception\InvalidBackupDestinationException;
@@ -89,23 +90,38 @@ final readonly class SendConfigurationBackupsToDestinationsCommand
 
     private function describeOutcome(BackupDestinationSynchronizationOutcome $outcome): string
     {
-        if (null !== $outcome->failure) {
-            return sprintf('%s: failed (%s)', $outcome->describedDestination, $outcome->failure->value);
-        }
-
-        if (!$outcome->finished) {
-            return sprintf('%s: stopped by the time budget, the next run continues', $outcome->describedDestination);
-        }
-
-        if ($outcome->missedBackupRecordedDuringThePass) {
-            return sprintf('%s: %d sent, %d deleted, a backup recorded during the send is missing, the next run sends it', $outcome->describedDestination, $outcome->sentCount, $outcome->deletedCount);
-        }
-
-        return sprintf('%s: %d sent, %d deleted', $outcome->describedDestination, $outcome->sentCount, $outcome->deletedCount);
+        return match ($outcome->status) {
+            BackupDestinationSynchronizationOutcomeStatus::Succeeded => sprintf(
+                '%s: %d sent, %d deleted',
+                $outcome->describedDestination,
+                $outcome->sentCount,
+                $outcome->deletedCount,
+            ),
+            BackupDestinationSynchronizationOutcomeStatus::Failed => sprintf(
+                '%s: failed (%s)',
+                $outcome->describedDestination,
+                $outcome->failure?->value,
+            ),
+            BackupDestinationSynchronizationOutcomeStatus::StoppedByTimeBudget => sprintf(
+                '%s: stopped by the time budget, the next run continues',
+                $outcome->describedDestination,
+            ),
+            BackupDestinationSynchronizationOutcomeStatus::MissedBackupRecordedDuringRun => sprintf(
+                '%s: %d sent, %d deleted, a backup recorded during the send is missing, the next run sends it',
+                $outcome->describedDestination,
+                $outcome->sentCount,
+                $outcome->deletedCount,
+            ),
+        };
     }
 
     private function isComplete(BackupDestinationSynchronizationOutcome $outcome): bool
     {
-        return null === $outcome->failure && $outcome->finished && !$outcome->missedBackupRecordedDuringThePass;
+        return match ($outcome->status) {
+            BackupDestinationSynchronizationOutcomeStatus::Succeeded => true,
+            BackupDestinationSynchronizationOutcomeStatus::Failed,
+            BackupDestinationSynchronizationOutcomeStatus::StoppedByTimeBudget,
+            BackupDestinationSynchronizationOutcomeStatus::MissedBackupRecordedDuringRun => false,
+        };
     }
 }

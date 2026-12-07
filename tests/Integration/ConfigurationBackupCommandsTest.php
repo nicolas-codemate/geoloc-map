@@ -42,17 +42,8 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
 
     private string $dataDirectory;
 
-    private string $maximumExecutionTimeBeforeTest;
-
-    protected function setUp(): void
-    {
-        $this->maximumExecutionTimeBeforeTest = (string) ini_get('max_execution_time');
-    }
-
     protected function tearDown(): void
     {
-        set_time_limit((int) $this->maximumExecutionTimeBeforeTest);
-
         parent::tearDown();
 
         $this->removeTemporarySqliteDatabase();

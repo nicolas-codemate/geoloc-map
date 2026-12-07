@@ -9,6 +9,7 @@ use App\Scheduler\ConfigurationBackupScheduleProvider;
 use App\Scheduler\Handler\RunScheduledConfigurationBackupHandler;
 use App\Scheduler\Message\RunScheduledConfigurationBackup;
 use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
+use App\Service\BackupDestinationSynchronizationRequest;
 use App\Service\BackupDestinationSynchronizer;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\ConfigurationBackupStore;
@@ -188,6 +189,17 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
         );
     }
 
+    public function testTheRunTakesTheSendRequestOfItsRecordingSoNoSecondSendStartsWhenTheWorkerStops(): void
+    {
+        $this->storeDeliveryVanMap();
+        $clock = $this->mockParisTime('2026-12-07 03:00:00');
+
+        $this->createHandler($clock)(new RunScheduledConfigurationBackup());
+
+        $this->assertCount(1, $this->listScheduledBackupFilePaths());
+        $this->assertFalse($this->getSynchronizationRequest()->takeRequest());
+    }
+
     public function testMessageDispatchedOnTheBusRunsTheHandler(): void
     {
         $this->storeDeliveryVanMap();
@@ -239,6 +251,7 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
             $container->get(ConfigurationBackupRecorder::class),
             $this->getRunStore(),
             $container->get(ConfigurationBackupScheduleProvider::class),
+            $this->getSynchronizationRequest(),
             $container->get(BackupDestinationSynchronizer::class),
             $container->get(EntityManagerInterface::class),
             $clock,
@@ -283,6 +296,14 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
         $this->assertInstanceOf(ScheduledConfigurationBackupRunStore::class, $runStore);
 
         return $runStore;
+    }
+
+    private function getSynchronizationRequest(): BackupDestinationSynchronizationRequest
+    {
+        $synchronizationRequest = static::getContainer()->get(BackupDestinationSynchronizationRequest::class);
+        $this->assertInstanceOf(BackupDestinationSynchronizationRequest::class, $synchronizationRequest);
+
+        return $synchronizationRequest;
     }
 
     private function getAdapterFactory(): InMemoryBackupDestinationFilesystemAdapterFactory

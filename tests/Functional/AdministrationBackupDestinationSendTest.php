@@ -42,8 +42,6 @@ class AdministrationBackupDestinationSendTest extends WebTestCase
 
     protected function tearDown(): void
     {
-        set_time_limit((int) $this->maximumExecutionTimeBeforeTest);
-
         $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
         $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
         $geolocatedObjectsPool->clear();

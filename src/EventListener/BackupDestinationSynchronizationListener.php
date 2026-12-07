@@ -33,22 +33,12 @@ final readonly class BackupDestinationSynchronizationListener
     ) {
     }
 
-    #[AsEventListener(KernelEvents::TERMINATE)]
-    public function synchronizeAfterTheResponse(): void
-    {
-        $this->synchronizeWhenRequested();
-    }
-
-    #[AsEventListener(ConsoleEvents::TERMINATE)]
-    public function synchronizeAfterTheCommand(): void
-    {
-        $this->synchronizeWhenRequested();
-    }
-
     /**
      * Never throws: an exception on kernel.terminate stops the FrankenPHP worker, and one on console.terminate fails a command of the entrypoint.
      */
-    private function synchronizeWhenRequested(): void
+    #[AsEventListener(KernelEvents::TERMINATE)]
+    #[AsEventListener(ConsoleEvents::TERMINATE)]
+    public function synchronizeWhenRequested(): void
     {
         if (!$this->backupDestinationSynchronizationRequest->takeRequest()) {
             return;

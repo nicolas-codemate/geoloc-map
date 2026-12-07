@@ -1,0 +1,44 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service;
+
+use App\Model\BackupDestinationStatus;
+use Symfony\Component\Filesystem\Exception\IOException;
+
+/**
+ * The statuses of the configured destinations during one synchronization run, kept in memory.
+ * The run holds the destination synchronization lock, so no other process writes the status file meanwhile.
+ */
+final class BackupDestinationStatusesOfRun
+{
+    /**
+     * @param array<string, ?BackupDestinationStatus> $statusesByDescribedDestination one entry per configured destination, in configuration order; null when no send was ever attempted
+     */
+    public function __construct(
+        private readonly BackupDestinationStatusStore $backupDestinationStatusStore,
+        private array $statusesByDescribedDestination,
+    ) {
+    }
+
+    /**
+     * Returns null when no send to the destination was ever attempted.
+     */
+    public function find(string $describedDestination): ?BackupDestinationStatus
+    {
+        return $this->statusesByDescribedDestination[$describedDestination] ?? null;
+    }
+
+    /**
+     * Writes the status file at once, with the statuses of the configured destinations only.
+     *
+     * @throws IOException
+     */
+    public function saveOne(string $describedDestination, BackupDestinationStatus $status): void
+    {
+        $this->statusesByDescribedDestination[$describedDestination] = $status;
+
+        $this->backupDestinationStatusStore->saveAll(array_filter($this->statusesByDescribedDestination));
+    }
+}

@@ -69,18 +69,8 @@ class AdministrationBackupRestoreTest extends WebTestCase
 
     private string $adminPasswordHash = '';
 
-    private string $maximumExecutionTimeBeforeTest;
-
-    protected function setUp(): void
-    {
-        $this->maximumExecutionTimeBeforeTest = (string) ini_get('max_execution_time');
-    }
-
     protected function tearDown(): void
     {
-        // A send after a recording restarts the time limit of the request.
-        set_time_limit((int) $this->maximumExecutionTimeBeforeTest);
-
         $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
         $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
         $geolocatedObjectsPool->clear();

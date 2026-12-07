@@ -46,14 +46,8 @@ final readonly class BackupDestinationStatusStore
      */
     public function findAll(): array
     {
-        $statusFilePath = $this->getDataDirectoryPath() . '/' . self::STATUS_FILE_NAME;
-        clearstatcache(true, $statusFilePath);
-        if (!is_file($statusFilePath)) {
-            return [];
-        }
-
         try {
-            $statusFileContents = $this->filesystem->readFile($statusFilePath);
+            $statusFileContents = $this->filesystem->readFile($this->getDataDirectoryPath() . '/' . self::STATUS_FILE_NAME);
         } catch (IOException) {
             return [];
         }
@@ -84,33 +78,36 @@ final readonly class BackupDestinationStatusStore
     }
 
     /**
-     * Replaces the status of one destination and drops the destinations no longer configured.
-     * Call it while holding the destination synchronization lock: two runs saving at once would lose one status.
+     * Reads the statuses once, to keep them in memory for one synchronization run.
+     * The destinations no longer configured are left out, so the first save of the run drops them from the file.
      *
      * @param list<string> $configuredDescribedDestinations BackupDestination::describe() of every configured destination, in configuration order
+     */
+    public function loadForRun(array $configuredDescribedDestinations): BackupDestinationStatusesOfRun
+    {
+        $storedStatusesByDescribedDestination = $this->findAll();
+
+        $statusesByDescribedDestination = [];
+        foreach ($configuredDescribedDestinations as $configuredDescribedDestination) {
+            $statusesByDescribedDestination[$configuredDescribedDestination] = $storedStatusesByDescribedDestination[$configuredDescribedDestination] ?? null;
+        }
+
+        return new BackupDestinationStatusesOfRun($this, $statusesByDescribedDestination);
+    }
+
+    /**
+     * Replaces the whole file.
+     * Call it while holding the destination synchronization lock: two runs saving at once would lose one status.
+     *
+     * @param array<string, BackupDestinationStatus> $statusesByDescribedDestination keyed by BackupDestination::describe()
      *
      * @throws IOException
-     * @throws InvalidArgumentException when $describedDestination is not among $configuredDescribedDestinations
      */
-    public function saveOne(string $describedDestination, BackupDestinationStatus $status, array $configuredDescribedDestinations): void
+    public function saveAll(array $statusesByDescribedDestination): void
     {
-        if (!in_array($describedDestination, $configuredDescribedDestinations, true)) {
-            throw new InvalidArgumentException(sprintf('The backup destination "%s" is not configured: its status would be dropped.', $describedDestination));
-        }
+        $storedEntries = array_map($this->buildStoredValues(...), $statusesByDescribedDestination);
 
-        $statusesByDescribedDestination = $this->findAll();
-        $statusesByDescribedDestination[$describedDestination] = $status;
-
-        $storedEntries = [];
-        foreach ($configuredDescribedDestinations as $configuredDescribedDestination) {
-            if (!array_key_exists($configuredDescribedDestination, $statusesByDescribedDestination)) {
-                continue;
-            }
-
-            $storedEntries[$configuredDescribedDestination] = $this->buildStoredValues($statusesByDescribedDestination[$configuredDescribedDestination]);
-        }
-
-        $this->writeStatusFile(json_encode($storedEntries, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
+        $this->writeStatusFile(json_encode($storedEntries, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_FORCE_OBJECT));
     }
 
     /**

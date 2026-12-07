@@ -8,7 +8,6 @@ use App\Enum\BackupDestinationFailure;
 use App\Model\BackupDestination;
 use App\Model\BackupDestinationTestResult;
 use App\Service\BackupDestinationFailureClassifier;
-use App\Service\BackupDestinationRootDirectoryChecker;
 use App\Service\BackupDestinationTester;
 use App\Service\ConfiguredBackupDestinations;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
@@ -51,7 +50,6 @@ class BackupDestinationTesterTest extends TestCase
         $this->logger = new BufferingLogger();
         $this->tester = new BackupDestinationTester(
             $this->adapterFactory,
-            new BackupDestinationRootDirectoryChecker(),
             new BackupDestinationFailureClassifier(),
             $this->logger,
         );

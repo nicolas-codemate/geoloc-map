@@ -42,9 +42,13 @@ final class InMemoryBackupDestinationFilesystemAdapterFactory implements BackupD
     /** @var array<string, list<Closure(): void>> */
     private array $listingListenersByDescribedDestination = [];
 
+    /** @var array<string, int> */
+    private array $adapterCreationCountsByDescribedDestination = [];
+
     public function createFilesystemAdapter(BackupDestination $backupDestination): FilesystemAdapter
     {
         $describedDestination = $backupDestination->describe();
+        $this->adapterCreationCountsByDescribedDestination[$describedDestination] = $this->countAdapterCreations($describedDestination) + 1;
 
         if (array_key_exists($describedDestination, $this->connectionFailuresByDescribedDestination)) {
             throw $this->connectionFailuresByDescribedDestination[$describedDestination];
@@ -67,6 +71,14 @@ final class InMemoryBackupDestinationFilesystemAdapterFactory implements BackupD
     public function getAdapter(string $describedDestination): InMemoryFilesystemAdapter
     {
         return $this->storedFilesByDescribedDestination[$describedDestination] ??= new InMemoryFilesystemAdapter();
+    }
+
+    /**
+     * Counts the failed creations too.
+     */
+    public function countAdapterCreations(string $describedDestination): int
+    {
+        return $this->adapterCreationCountsByDescribedDestination[$describedDestination] ?? 0;
     }
 
     /**

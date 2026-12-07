@@ -30,9 +30,6 @@ final readonly class ConfiguredBackupDestinations
     // A host name, an IPv4 address, or an IPv6 address between brackets.
     private const string ACCEPTED_HOST_PATTERN = '/^(?:[A-Za-z0-9._-]+|\[[0-9A-Fa-f:.]+\])$/D';
 
-    // Two entries joined by a comma or a semicolon are read as one URL: the second one, with its password, then sits in a path, a region or an endpoint.
-    private const array MARKS_OF_ANOTHER_ENTRY = ['://', '@'];
-
     public function __construct(
         #[Autowire(env: 'GEOLOC_BACKUP_DESTINATIONS')]
         #[SensitiveParameter]
@@ -72,6 +69,11 @@ final readonly class ConfiguredBackupDestinations
 
     private function parseEntry(int $position, #[SensitiveParameter] string $destinationEntry): BackupDestination
     {
+        // Every entry carries credentials, so it holds one "@": a second one comes from two entries joined by a comma or a semicolon, which would be read as one URL.
+        if (1 !== substr_count($destinationEntry, '@')) {
+            throw InvalidBackupDestinationException::notExactlyOneAtSign($position);
+        }
+
         $urlParts = parse_url($destinationEntry);
         if (false === $urlParts || !isset($urlParts['scheme'], $urlParts['host']) || isset($urlParts['fragment'])) {
             throw InvalidBackupDestinationException::malformed($position);
@@ -180,15 +182,7 @@ final readonly class ConfiguredBackupDestinations
             throw InvalidBackupDestinationException::missingPart($position, BackupDestinationType::Sftp, 'the path');
         }
 
-        if ($this->holdsMarkOfAnotherEntry($encodedPath)) {
-            throw InvalidBackupDestinationException::pathHoldsAnotherEntry($position, BackupDestinationType::Sftp);
-        }
-
-        $rootPath = rtrim(rawurldecode($encodedPath), '/');
-        if (!mb_check_encoding($rootPath, 'UTF-8')) {
-            throw InvalidBackupDestinationException::pathIsNotUtf8($position, BackupDestinationType::Sftp);
-        }
-
+        $rootPath = rtrim($this->decodePath($position, BackupDestinationType::Sftp, $encodedPath), '/');
         if ('' === $rootPath) {
             throw InvalidBackupDestinationException::rootPath($position);
         }
@@ -235,15 +229,7 @@ final readonly class ConfiguredBackupDestinations
         }
 
         $bucket = $urlParts['host'];
-        $encodedPrefix = $urlParts['path'] ?? '';
-        if ($this->holdsMarkOfAnotherEntry($encodedPrefix)) {
-            throw InvalidBackupDestinationException::pathHoldsAnotherEntry($position, BackupDestinationType::S3);
-        }
-
-        $prefix = trim(rawurldecode($encodedPrefix), '/');
-        if (!mb_check_encoding($prefix, 'UTF-8')) {
-            throw InvalidBackupDestinationException::pathIsNotUtf8($position, BackupDestinationType::S3);
-        }
+        $prefix = trim($this->decodePath($position, BackupDestinationType::S3, $urlParts['path'] ?? ''), '/');
 
         $endpoint = $queryParameters['endpoint'] ?? null;
         $region = $queryParameters['region'] ?? null;
@@ -290,8 +276,8 @@ final readonly class ConfiguredBackupDestinations
         }
 
         $hasAcceptedScheme = in_array(strtolower($endpointParts['scheme']), self::ACCEPTED_ENDPOINT_SCHEMES, true);
-        $endpointAfterScheme = substr($endpoint, strlen($endpointParts['scheme'] . '://'));
-        if (!$hasAcceptedScheme || $this->holdsMarkOfAnotherEntry($endpointAfterScheme) || !$this->isAcceptedHost($endpointParts['host'])) {
+        $holdsCredentials = isset($endpointParts['user']) || isset($endpointParts['pass']);
+        if (!$hasAcceptedScheme || $holdsCredentials || !$this->isAcceptedHost($endpointParts['host'])) {
             throw InvalidBackupDestinationException::invalidEndpoint($position);
         }
 
@@ -307,12 +293,17 @@ final readonly class ConfiguredBackupDestinations
         return 1 === preg_match(self::ACCEPTED_HOST_PATTERN, $host);
     }
 
-    private function holdsMarkOfAnotherEntry(#[SensitiveParameter] string $entryPart): bool
+    /**
+     * @throws InvalidBackupDestinationException when the decoded bytes are not UTF-8
+     */
+    private function decodePath(int $position, BackupDestinationType $destinationType, string $encodedPath): string
     {
-        return array_any(
-            self::MARKS_OF_ANOTHER_ENTRY,
-            static fn (string $markOfAnotherEntry): bool => str_contains($entryPart, $markOfAnotherEntry),
-        );
+        $decodedPath = rawurldecode($encodedPath);
+        if (!mb_check_encoding($decodedPath, 'UTF-8')) {
+            throw InvalidBackupDestinationException::pathIsNotUtf8($position, $destinationType);
+        }
+
+        return $decodedPath;
     }
 
     private function parsePathStyle(int $position, ?string $configuredPathStyle, bool $defaultPathStyle): bool

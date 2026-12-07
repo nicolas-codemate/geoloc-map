@@ -10,7 +10,6 @@ use App\Enum\ConfigurationBackupReason;
 use App\Model\BackupDestinationSynchronizationOutcome;
 use App\Service\BackupDestinationFailureClassifier;
 use App\Service\BackupDestinationFilesystemAdapterFactory;
-use App\Service\BackupDestinationRootDirectoryChecker;
 use App\Service\BackupDestinationStatusStore;
 use App\Service\BackupDestinationSynchronizer;
 use App\Service\ConfigurationBackup;
@@ -167,7 +166,6 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
             $this->backupStore,
             new ConfigurationBackupRetentionCount((string) $retentionCount),
             new BackupDestinationFilesystemAdapterFactory(),
-            new BackupDestinationRootDirectoryChecker(),
             new BackupDestinationFailureClassifier(),
             $this->statusStore,
             new NativeClock(),
@@ -223,7 +221,7 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
     {
         $contentsByFileName = [];
         foreach ($snapshots as $snapshot) {
-            $fileName = $snapshot->id . ConfigurationBackupStore::BACKUP_FILE_EXTENSION;
+            $fileName = $this->backupStore->buildBackupFileName($snapshot->id);
             $contentsByFileName[$fileName] = $this->backupStore->readEncryptedContents($snapshot->id);
         }
         ksort($contentsByFileName);

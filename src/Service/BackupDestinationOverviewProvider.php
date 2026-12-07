@@ -39,9 +39,7 @@ final readonly class BackupDestinationOverviewProvider
         foreach ($destinations as $destination) {
             $overviews[] = new BackupDestinationOverview(
                 position: $destination->position,
-                type: $destination->type,
-                displayedHost: $destination->displayedHost,
-                displayedPath: $destination->displayedPath,
+                frenchLabel: $destination->getFrenchLabel(),
                 status: $statusesByDescribedDestination[$destination->describe()] ?? null,
             );
         }

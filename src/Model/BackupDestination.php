@@ -27,4 +27,12 @@ final readonly class BackupDestination
     {
         return sprintf('%s://%s%s', $this->type->value, $this->displayedHost, $this->displayedPath);
     }
+
+    /**
+     * Type, host and path only, never a credential: "SFTP – backup.example.com:22 – /srv/geoloc".
+     */
+    public function getFrenchLabel(): string
+    {
+        return sprintf('%s – %s – %s', $this->type->getFrenchLabel(), $this->displayedHost, $this->displayedPath);
+    }
 }

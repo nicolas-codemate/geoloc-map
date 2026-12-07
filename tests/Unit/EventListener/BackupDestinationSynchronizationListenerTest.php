@@ -7,7 +7,6 @@ namespace App\Tests\Unit\EventListener;
 use App\EventListener\BackupDestinationSynchronizationListener;
 use App\Service\BackupDestinationFailureClassifier;
 use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
-use App\Service\BackupDestinationRootDirectoryChecker;
 use App\Service\BackupDestinationStatusStore;
 use App\Service\BackupDestinationSynchronizationRequest;
 use App\Service\BackupDestinationSynchronizer;
@@ -51,32 +50,19 @@ class BackupDestinationSynchronizationListenerTest extends TestCase
     {
         $listener = $this->createListener($this->createCountingSynchronizerProvider());
 
-        $listener->synchronizeAfterTheResponse();
-        $listener->synchronizeAfterTheCommand();
+        $listener->synchronizeWhenRequested();
 
         $this->assertSame(0, $this->synchronizerProviderCallCount);
         $this->assertSame([], $this->logger->cleanLogs());
     }
 
-    public function testARequestRunsOneSynchronizationAfterTheResponseAndIsCleared(): void
+    public function testARequestRunsOneSynchronizationAndIsCleared(): void
     {
         $listener = $this->createListener($this->createCountingSynchronizerProvider());
         $this->backupDestinationSynchronizationRequest->markAsRequested();
 
-        $listener->synchronizeAfterTheResponse();
-        $listener->synchronizeAfterTheResponse();
-
-        $this->assertSame(1, $this->synchronizerProviderCallCount);
-        $this->assertFalse($this->backupDestinationSynchronizationRequest->takeRequest());
-    }
-
-    public function testARequestRunsOneSynchronizationAfterTheCommandAndIsCleared(): void
-    {
-        $listener = $this->createListener($this->createCountingSynchronizerProvider());
-        $this->backupDestinationSynchronizationRequest->markAsRequested();
-
-        $listener->synchronizeAfterTheCommand();
-        $listener->synchronizeAfterTheCommand();
+        $listener->synchronizeWhenRequested();
+        $listener->synchronizeWhenRequested();
 
         $this->assertSame(1, $this->synchronizerProviderCallCount);
         $this->assertFalse($this->backupDestinationSynchronizationRequest->takeRequest());
@@ -87,7 +73,7 @@ class BackupDestinationSynchronizationListenerTest extends TestCase
         $listener = $this->createListener(static fn (): BackupDestinationSynchronizer => throw new RuntimeException('sftp://user:secret@backup.example.com'));
         $this->backupDestinationSynchronizationRequest->markAsRequested();
 
-        $listener->synchronizeAfterTheResponse();
+        $listener->synchronizeWhenRequested();
 
         $this->assertSame(
             [[LogLevel::ERROR, 'Backup destinations: the synchronization after the recording failed (RuntimeException)', []]],
@@ -125,7 +111,6 @@ class BackupDestinationSynchronizationListenerTest extends TestCase
             ),
             new ConfigurationBackupRetentionCount('30'),
             $this->createStub(BackupDestinationFilesystemAdapterFactoryInterface::class),
-            new BackupDestinationRootDirectoryChecker(),
             new BackupDestinationFailureClassifier(),
             new BackupDestinationStatusStore(new Filesystem(), new OwnerOnlyFileWriter(new Filesystem()), $unusedGeolocDataDirectoryProvider),
             new MockClock(),

@@ -35,8 +35,6 @@ class ConfigurationBackupStoreTest extends KernelTestCase
 
     private const string BACKUP_ID_AT_MOCKED_NOW = '20261207T090000.000000Z-manual-1maps';
 
-    private const string DESTINATION_SYNCHRONIZATION_LOCK_NAME = 'backup-destination-sync';
-
     private string $dataDirectory;
 
     private string $backupsDirectory;
@@ -242,7 +240,7 @@ class ConfigurationBackupStoreTest extends KernelTestCase
         $store = $this->createStore();
         $this->writeBackup($store, '[1]', ConfigurationBackupReason::Manual, 1);
 
-        $this->assertNull($store->parseBackupFileName($forgedBackupId . ConfigurationBackupStore::BACKUP_FILE_EXTENSION));
+        $this->assertNull($store->parseBackupFileName($store->buildBackupFileName($forgedBackupId)));
         try {
             $store->readEncryptedContents($forgedBackupId);
             $this->fail('A forged id must not be read.');
@@ -401,7 +399,7 @@ class ConfigurationBackupStoreTest extends KernelTestCase
 
         $operationRan = $store->runWhileSynchronizingDestinations(function () use ($store): void {
             $lockFactory = new LockFactory(new FlockStore($this->backupsDirectory));
-            $competingSynchronizationLock = $lockFactory->createLock(self::DESTINATION_SYNCHRONIZATION_LOCK_NAME);
+            $competingSynchronizationLock = $lockFactory->createLock(ConfigurationBackupStore::DESTINATION_SYNCHRONIZATION_LOCK_NAME);
             $this->assertFalse($competingSynchronizationLock->acquire(false), 'The synchronization lock is free during the operation.');
             // Checked without waiting first: a save sharing the synchronization lock would wait forever.
             $saveLock = $lockFactory->createLock('configuration-backup');
@@ -414,7 +412,7 @@ class ConfigurationBackupStoreTest extends KernelTestCase
         $this->assertTrue($operationRan);
         $this->assertSame([self::BACKUP_ID_AT_MOCKED_NOW], $this->listBackupIds($store));
         $this->assertSame(0o700, fileperms($this->backupsDirectory) & 0o777);
-        $lockAfterOperation = (new LockFactory(new FlockStore($this->backupsDirectory)))->createLock(self::DESTINATION_SYNCHRONIZATION_LOCK_NAME);
+        $lockAfterOperation = (new LockFactory(new FlockStore($this->backupsDirectory)))->createLock(ConfigurationBackupStore::DESTINATION_SYNCHRONIZATION_LOCK_NAME);
         $this->assertTrue($lockAfterOperation->acquire(false));
         $lockAfterOperation->release();
     }

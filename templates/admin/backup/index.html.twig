@@ -69,7 +69,7 @@
             {% for backupDestinationOverview in backupDestinationOverviews %}
                 {% set backupDestinationStatus = backupDestinationOverview.status %}
                 <div data-backup-destination>
-                    <h3>{{ backupDestinationOverview.type.frenchLabel }} – {{ backupDestinationOverview.displayedHost }} – {{ backupDestinationOverview.displayedPath }}</h3>
+                    <h3>{{ backupDestinationOverview.frenchLabel }}</h3>
                     {% if backupDestinationStatus is null or backupDestinationStatus.lastSucceededAt is null %}
                         <p>Dernier envoi réussi : jamais</p>
                     {% else %}
@@ -82,7 +82,7 @@
                     {% endif %}
                     <form method="post" action="{{ path('admin_backup_destination_test', {position: backupDestinationOverview.position}) }}">
                         <input type="hidden" name="_token" value="{{ csrf_token('test-backup-destination-' ~ backupDestinationOverview.position) }}">
-                        <button type="submit">Tester la destination<span class="visually-hidden"> {{ backupDestinationOverview.displayedHost }} {{ backupDestinationOverview.displayedPath }}</span></button>
+                        <button type="submit">Tester la destination<span class="visually-hidden"> {{ backupDestinationOverview.frenchLabel }}</span></button>
                     </form>
                 </div>
             {% endfor %}

@@ -280,7 +280,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $exceptionMessage = $this->runPrepareCommandExpectingAnInvalidBackupDestination();
 
         $this->assertStringStartsWith(
-            'GEOLOC_BACKUP_DESTINATIONS entry 1: the path holds "://" or "@" (sftp). Separate two destinations with a space or a line break, not with a comma or a semicolon.',
+            'GEOLOC_BACKUP_DESTINATIONS entry 1: it holds no "@", or more than one. An entry holds exactly one, between the credentials and the host. Separate two destinations with a space or a line break, not with a comma or a semicolon.',
             $exceptionMessage,
         );
         $this->assertStringNotContainsString(self::BACKUP_DESTINATION_PASSWORD, $exceptionMessage);

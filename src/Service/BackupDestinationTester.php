@@ -7,8 +7,6 @@ namespace App\Service;
 use App\Exception\BackupDestinationCheckFailedException;
 use App\Model\BackupDestination;
 use App\Model\BackupDestinationTestResult;
-use League\Flysystem\FileAttributes;
-use League\Flysystem\Filesystem;
 use Monolog\Attribute\WithMonologChannel;
 use Psr\Log\LoggerInterface;
 use Throwable;
@@ -26,7 +24,6 @@ final readonly class BackupDestinationTester
 
     public function __construct(
         private BackupDestinationFilesystemAdapterFactoryInterface $backupDestinationFilesystemAdapterFactory,
-        private BackupDestinationRootDirectoryChecker $backupDestinationRootDirectoryChecker,
         private BackupDestinationFailureClassifier $backupDestinationFailureClassifier,
         private LoggerInterface $logger,
     ) {
@@ -61,64 +58,30 @@ final readonly class BackupDestinationTester
      */
     private function writeListAndDeleteAProbeFile(BackupDestination $destination): void
     {
-        // Inside the try of the caller: the factory throws when the private key file cannot be read.
-        $filesystem = new Filesystem($this->backupDestinationFilesystemAdapterFactory->createFilesystemAdapter($destination));
-
-        $this->backupDestinationRootDirectoryChecker->checkRootDirectoryExists($destination, $filesystem);
-
+        $remoteDirectory = new BackupDestinationRemoteDirectory($destination, $this->backupDestinationFilesystemAdapterFactory);
         $probeFileName = self::PROBE_FILE_NAME_PREFIX . bin2hex(random_bytes(16));
-        $filesystem->write($probeFileName, self::PROBE_FILE_CONTENTS);
 
-        if (!$this->isListedWithItsSize($filesystem, $probeFileName)) {
-            $this->deleteProbeFileLeftBehind($filesystem, $probeFileName);
+        $remoteDirectory->writeFile($probeFileName, self::PROBE_FILE_CONTENTS);
 
-            throw BackupDestinationCheckFailedException::operationsNotConfirmedByListing();
+        try {
+            $remoteDirectory->confirmOperationsByListing([$probeFileName => strlen(self::PROBE_FILE_CONTENTS)], []);
+        } catch (BackupDestinationCheckFailedException $exception) {
+            $this->deleteProbeFileLeftBehind($remoteDirectory, $probeFileName);
+
+            throw $exception;
         }
 
-        $filesystem->delete($probeFileName);
-
-        // The SFTP adapter reports no error when the server refuses a delete: only a new listing tells.
-        if (null !== $this->findListedFile($filesystem, $probeFileName)) {
-            throw BackupDestinationCheckFailedException::operationsNotConfirmedByListing();
-        }
-    }
-
-    /**
-     * A listing without size, which no supported storage gives, counts as the right size, as for a send.
-     */
-    private function isListedWithItsSize(Filesystem $filesystem, string $probeFileName): bool
-    {
-        $listedProbeFile = $this->findListedFile($filesystem, $probeFileName);
-        if (null === $listedProbeFile) {
-            return false;
-        }
-
-        $listedSizeInBytes = $listedProbeFile->fileSize();
-
-        return null === $listedSizeInBytes || strlen(self::PROBE_FILE_CONTENTS) === $listedSizeInBytes;
-    }
-
-    /**
-     * Reads the listing, never fileExists() nor fileSize(): on S3, these ask for one file, which needs s3:GetObject, outside the documented policy.
-     */
-    private function findListedFile(Filesystem $filesystem, string $fileName): ?FileAttributes
-    {
-        foreach ($filesystem->listContents('', false) as $storageAttributes) {
-            if ($storageAttributes instanceof FileAttributes && $fileName === basename($storageAttributes->path())) {
-                return $storageAttributes;
-            }
-        }
-
-        return null;
+        $remoteDirectory->deleteFile($probeFileName);
+        $remoteDirectory->confirmOperationsByListing([], [$probeFileName]);
     }
 
     /**
      * The test already failed: an error here would hide its cause.
      */
-    private function deleteProbeFileLeftBehind(Filesystem $filesystem, string $probeFileName): void
+    private function deleteProbeFileLeftBehind(BackupDestinationRemoteDirectory $remoteDirectory, string $probeFileName): void
     {
         try {
-            $filesystem->delete($probeFileName);
+            $remoteDirectory->deleteFile($probeFileName);
         } catch (Throwable) {
         }
     }
