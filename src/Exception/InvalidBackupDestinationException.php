@@ -15,7 +15,7 @@ class InvalidBackupDestinationException extends InvalidArgumentException
 {
     private const string EXPECTED_FORMATS = 'Expected formats: "sftp://user:password@host:22/path", "sftp://user@host/path?private_key=/absolute/path/to/key", "s3://access-key-id:secret@bucket/prefix?region=eu-west-3", or "s3://access-key-id:secret@bucket/prefix?endpoint=https://s3.example.com" for an S3-compatible storage.';
 
-    private const string DOCUMENTATION_POINTER = 'See docs/administration.md, section "Copies outside the server".';
+    private const string DOCUMENTATION_POINTER = 'See docs/operations.md, section "Copies outside the server".';
 
     public static function malformed(int $position): self
     {
