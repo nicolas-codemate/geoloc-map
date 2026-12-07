@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Controller\Admin;
 
+use App\Enum\ConfigurationBackupReason;
 use App\Repository\MapDefinitionRepository;
+use App\Service\ConfigurationBackupRecorder;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -12,8 +14,12 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationGeolocatedObjectDeleteController extends AbstractController
 {
-    public function __construct(private readonly MapDefinitionRepository $mapDefinitionRepository)
-    {
+    use RecordsConfigurationBackupAfterSaveTrait;
+
+    public function __construct(
+        private readonly MapDefinitionRepository $mapDefinitionRepository,
+        private readonly ConfigurationBackupRecorder $configurationBackupRecorder,
+    ) {
     }
 
     #[Route('/admin/maps/{id}/objects/{objectId}/delete', name: 'admin_map_geolocated_object_delete', requirements: ['id' => '\d+', 'objectId' => '\d+'], methods: ['GET', 'POST'], priority: 1)]
@@ -40,6 +46,7 @@ class AdministrationGeolocatedObjectDeleteController extends AbstractController
         }
 
         $this->mapDefinitionRepository->deleteGeolocatedObjectOfMap($id, $objectId);
+        $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
         $this->addFlash('success', sprintf('L\'objet « %s » a été supprimé de la carte « %s ».', $geolocatedObjectSummary['name'], $mapSummary['name']));
 
         return $this->redirectToRoute('admin_map_edit', ['id' => $id], Response::HTTP_SEE_OTHER);

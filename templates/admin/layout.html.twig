@@ -17,7 +17,7 @@
                 {% set currentRoute = app.current_route|default('') %}
                 <li><a href="{{ path('admin_home') }}"{% if currentRoute == 'admin_home' or currentRoute starts with 'admin_map_' %} aria-current="page"{% endif %}>Cartes</a></li>
                 <li><a href="{{ path('admin_configuration') }}"{% if currentRoute starts with 'admin_configuration' %} aria-current="page"{% endif %}>Export et import</a></li>
-                <li>Sauvegardes</li>
+                <li><a href="{{ path('admin_backups') }}"{% if currentRoute starts with 'admin_backup' %} aria-current="page"{% endif %}>Sauvegardes</a></li>
             </ul>
             <form method="post" action="{{ path('_logout_admin') }}" data-turbo="false">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
@@ -26,9 +26,10 @@
         </nav>
     </header>
 {% endif %}
-{% for flashType, flashMessages in app.flashes(['success', 'error']) %}
+{% set flashRoleByType = {success: 'status', info: 'status', warning: 'alert', error: 'alert'} %}
+{% for flashType, flashMessages in app.flashes(flashRoleByType|keys) %}
     {% for flashMessage in flashMessages %}
-        <p role="{{ flashType == 'error' ? 'alert' : 'status' }}">{{ flashMessage }}</p>
+        <p role="{{ flashRoleByType[flashType] }}">{{ flashMessage }}</p>
     {% endfor %}
 {% endfor %}
 <main>

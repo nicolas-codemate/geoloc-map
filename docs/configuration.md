@@ -249,9 +249,9 @@ The application does not read `DATABASE_URL`. A `DATABASE_URL` line left in an o
 
 At each start, the container entrypoint runs three steps:
 
-1. `app:configuration-source:prepare` checks `GEOLOC_CONFIG_SOURCE`, then checks `GEOLOC_ENCRYPTION_KEY` (see [Encryption key](#encryption-key)) and `ADMIN_PASSWORD_HASH` (see [Administration](#administration)), and creates the data directory when it is missing. A missing or malformed key stops the container. A malformed `ADMIN_PASSWORD_HASH` stops the container too; an empty one does not.
+1. `app:configuration-source:prepare` checks `GEOLOC_CONFIG_SOURCE`, then checks `GEOLOC_ENCRYPTION_KEY` (see [Encryption key](#encryption-key)), `ADMIN_PASSWORD_HASH` (see [Administration](#administration)) and `GEOLOC_BACKUP_RETENTION_COUNT` (see [Retention](#retention)), and creates the data directory when it is missing. A missing or malformed key stops the container. A malformed `ADMIN_PASSWORD_HASH` stops the container too; an empty one does not. A `GEOLOC_BACKUP_RETENTION_COUNT` that is not a whole number of 2 or more stops the container.
 2. The Doctrine migrations create or update the tables of the base. The first start of a version with encryption also encrypts the query parameters already stored in clear.
-3. `app:configuration:import-initial` runs the initial import, which checks `GEOLOC_OBJECTS` with the rules of every import (see [Initial import](#initial-import)).
+3. `app:configuration:import-initial` runs the initial import, which checks `GEOLOC_OBJECTS` with the rules of every import (see [Initial import](#initial-import)), then writes the first snapshot of the configuration (see [Backups](#backups)).
 
 Every `doctrine:migrations:*` command, at startup or run by hand, turns off the SQLite foreign keys while it runs. A migration that rebuilds a table then cannot delete the time ranges and objects of the maps.
 
@@ -274,6 +274,15 @@ The import writes one of these lines in the container logs. Before it, each warn
 | `Initial import skipped: GEOLOC_OBJECTS holds no map to import.` | Empty |
 | `Initial import aborted: GEOLOC_OBJECTS holds invalid values, no map was imported. The errors are logged above.` | Empty |
 | `Initial import aborted: GEOLOC_OBJECTS cannot be read, no map was imported. The error is logged above.` | Empty |
+
+After an import, and at a start where the base holds maps but `backups/` holds no snapshot (the first start of an installation upgraded from a version without backups), the command writes an `Initial` snapshot (see [Backups](#backups)) and logs one more line:
+
+| Log line | Meaning |
+|----------|---------|
+| `Initial backup written: <backup id>.` | The snapshot is written. |
+| `Initial backup skipped: the configuration is identical to backup <backup id>.` | The newest snapshot already holds this configuration, for example when the base file was deleted but `backups/` kept. |
+| `Initial backup skipped: the configuration holds no map.` | Nothing to save. |
+| `Initial backup failed: the error is logged.` | No snapshot. The maps are imported anyway and the container starts. |
 
 Once the base holds maps, it is the reference: the application serves the maps of the base, and a change in the base is visible at the next request, without a restart. To load a new `GEOLOC_OBJECTS` file into the base, import it from the administration or the console (see [Export and import](#export-and-import)): the import replaces every map, and the base does not need to be deleted.
 
@@ -326,7 +335,9 @@ The `json` mode skips or tolerates some of the values above: it skips a time ran
 
 To load another file into a base that holds maps, import it from the administration or the console instead (see [Export and import](#export-and-import)): the import replaces every map, keeps the base, and shows a preview of the changes before anything is written. Redo the initial import only when the base itself must go.
 
-Deleting the base loses every change made in it. Back it up first, or export the configuration (see the [Deployment Guide](deployment.md#backup-and-restore)).
+Deleting the base loses every change made in it. Back it up first, or export the configuration (see the [Deployment Guide](deployment.md#backup-and-restore)). To go back to an earlier configuration, restore one of its snapshots instead (see [Backups](#backups)).
+
+The volume also holds the snapshots of the configuration (`backups/`) and the imports waiting for a confirmation (`pending-imports/`). Deleting the whole volume deletes them too. Delete only the three base files to keep the snapshots.
 
 1. Stop and remove the container.
 2. Delete the base: the whole `geoloc_data` volume, or the files `geoloc-map.sqlite`, `geoloc-map.sqlite-wal` and `geoloc-map.sqlite-shm` in the data directory.
@@ -350,7 +361,7 @@ docker volume rm geoloc_data
 
 ### Data directory
 
-- SQLite writes two files next to the base, `geoloc-map.sqlite-wal` and `geoloc-map.sqlite-shm`. The whole directory must persist and stay writable, not only the `.sqlite` file.
+- SQLite writes two files next to the base, `geoloc-map.sqlite-wal` and `geoloc-map.sqlite-shm`. The directory also holds `backups/`, the encrypted snapshots of the configuration (see [Backups](#backups)), and `pending-imports/`, the imports waiting for a confirmation (see [Import](#import)). The whole directory must persist and stay writable, not only the `.sqlite` file. Deleting the volume deletes the snapshots with the base.
 - Mount a named volume on the data directory. `compose.prod.yaml` mounts the volume `geoloc_data` on `/app/var/data`. With `docker run`, add `-v geoloc_data:/app/var/data`. Without this volume, the base is stored in the anonymous volume of `/app/var`: it is lost when the container is replaced, and the initial import runs again from `GEOLOC_OBJECTS`.
 - Keep `GEOLOC_DATA_DIR` under `/app/var`. At startup, the entrypoint gives the web server write access to `/app/var` only (`setfacl`). Do not use `/data`: it is the Caddy volume that stores the certificates.
 - If you change `GEOLOC_DATA_DIR`, mount the volume on the new path.
@@ -411,6 +422,7 @@ A key with a `+`, a `/`, a final `=` or a space is refused: generate it with the
 - Keep a copy of the key outside the server, in a password manager for example. If the key is lost, the stored query parameters are lost too. To recover, set a new key, then import the last export of the configuration (see [Export and import](#export-and-import)): the import replaces every map, even the maps whose objects cannot be decrypted, and the changes made since that export are lost. Without an export, [redo the initial import](#redo-the-initial-import) from `GEOLOC_OBJECTS`: every change made in the base is lost.
 - Keep the key apart from the copies of the base. A copy of the base stored with its key is not protected. See the [Deployment Guide](deployment.md#backup-and-restore).
 - To restore a base that comes from another instance, use the key of that instance.
+- The snapshots of `backups/` are encrypted with the key too (see [Backups](#backups)). A snapshot can only be read with the key it was written with: after a lost or changed key, the older snapshots stay listed, but they cannot be downloaded or restored. A downloaded snapshot or an export does not depend on the key.
 - The application cannot change the key of a base that holds maps: with another key, the stored query parameters cannot be read. A procedure to change the key is planned in [#34](https://github.com/nicolas-codemate/geoloc-map/issues/34). Until then, export the configuration, set the new key and recreate the container, then import the exported file: the import encrypts the query parameters with the new key.
 
 #### Wrong key
@@ -431,10 +443,10 @@ The page answers normally and shows the other objects. When no object is left, i
 docker compose -f compose.yaml -f compose.prod.yaml exec php bin/console app:encryption:verify
 ```
 
-The file arguments are paths inside the container, for the encrypted backups planned in [#30](https://github.com/nicolas-codemate/geoloc-map/issues/30):
+The file arguments are paths inside the container, such as the snapshots of the configuration (see [Backups](#backups)). To check every snapshot, let a shell inside the container expand the names:
 
 ```bash
-docker compose -f compose.yaml -f compose.prod.yaml exec php bin/console app:encryption:verify /app/var/data/first-backup.enc /app/var/data/second-backup.enc
+docker compose -f compose.yaml -f compose.prod.yaml exec php sh -c 'bin/console app:encryption:verify /app/var/data/backups/*.json.enc'
 ```
 
 When every value is readable, it prints a summary and exits with code 0:
@@ -478,6 +490,7 @@ The administration pages are under `/admin`. They are protected by one password,
 |----------|--------|---------|------|
 | `ADMIN_PASSWORD_HASH` | bcrypt or argon2 password hash | empty | Hash of the administrator password. Read in `database` mode only. Empty: the administration is disabled. See [Generate the password hash](#generate-the-password-hash). |
 | `TRUSTED_PROXIES` | IP addresses and ranges separated by commas, or `PRIVATE_SUBNETS` | empty | Reverse proxies whose `X-Forwarded-*` headers the application trusts. Read in both modes. See [Behind a reverse proxy](#behind-a-reverse-proxy). |
+| `GEOLOC_BACKUP_RETENTION_COUNT` | whole number, 2 or more | `30` | Number of snapshots of the configuration kept in `GEOLOC_DATA_DIR/backups`. Read in `database` mode only, with or without the administration. See [Backups](#backups). |
 
 When `TRUSTED_PROXIES` is not set at all, the application reads `SYMFONY_TRUSTED_PROXIES`, the variable of the Symfony documentation. A `TRUSTED_PROXIES` set to an empty value does not read `SYMFONY_TRUSTED_PROXIES`.
 
@@ -595,7 +608,7 @@ Open map pages follow a saved change at their next refresh, except the default c
 
 Renaming a map changes its public address: `/old_name` answers 404 and the iframes that use it show an error. The edit form refuses a new name until the box confirming the rename is checked.
 
-Deleting a map shows a confirmation page with the number of objects and time rules deleted with it. The deletion needs that page: a request without its token is refused and deletes nothing. It cannot be undone, and its public address answers 404 at once.
+Deleting a map shows a confirmation page with the number of objects and time rules deleted with it. The deletion needs that page: a request without its token is refused and deletes nothing. Its public address answers 404 at once. To get the map back, restore the snapshot written before the deletion (see [Backups](#backups)).
 
 ### Manage time rules
 
@@ -721,6 +734,7 @@ After the import:
 
 - The public address of a map kept in the file does not change. A deleted map answers 404 at once. Open map pages follow the new configuration at their next refresh.
 - Every map, time rule and object gets a new identifier, and the creation dates start again. An administration page left open on a map, its time rules or one of its objects answers 404: go back to the list of maps.
+- An `Import` snapshot of the new configuration is written (see [Backups](#backups)). The configuration before the import is in the snapshot written before it: restore it to undo the import.
 
 The confirmation is refused, and the file must be uploaded again, when the configuration was changed since the upload (in another tab or from the console), or when the file has waited more than one hour. When another file was uploaded in another tab since this preview, the confirmation is refused too, and the page shows the preview of that other file.
 
@@ -750,6 +764,117 @@ docker compose -f compose.yaml -f compose.prod.yaml exec php rm /tmp/geoloc-impo
 ```
 
 Without `--dry-run`, the command does not ask for a confirmation: it shows the preview and replaces the configuration at once. It exits with code 1 when the file is refused, and nothing is written.
+
+### Backups
+
+In `database` mode, the application keeps encrypted snapshots of the configuration, so that a wrong change, deletion or import can be undone. A snapshot holds every map, its time rules and its objects, in the format of an [export](#export), encrypted with `GEOLOC_ENCRYPTION_KEY`. The `json` mode writes no snapshot: the configuration is `GEOLOC_OBJECTS` itself.
+
+#### When a snapshot is written
+
+A snapshot is written after each successful save, never before it and never after a refused or failed one. Its reason is shown in the `Motif` column of the list and written in the file name:
+
+| Reason | In the file name | Written |
+|--------|------------------|---------|
+| `Modification` | `modification` | After a save in the administration: a map created, edited or deleted, its time rules saved, an object created, edited or deleted. |
+| `Import` | `import` | After an import confirmed in the administration, or run with `app:configuration:import` (never with `--dry-run`). |
+| `Avant restauration` | `before-restore` | Just before a restore replaces the configuration: it holds the configuration that the restore replaces. |
+| `Restauration` | `restore` | After a successful restore: it holds the restored configuration. |
+| `Manuel` | `manual` | When the administrator clicks `Créer une sauvegarde`, or runs `app:backup:create`. |
+| `Initial` | `initial` | After the [initial import](#initial-import), and at a start where the base holds maps but `backups/` holds no snapshot, such as the first start of an installation upgraded from a version without backups. |
+
+No file is written when:
+
+- The configuration is the same as in the newest snapshot. The contents are compared, so saving a form without changing anything writes nothing. This applies to every reason except `Avant restauration`, which is always written: each restore keeps its own copy of the configuration it replaces. `Créer une sauvegarde` then shows `La configuration est identique à la sauvegarde du … : aucun fichier créé.`
+- The configuration holds no map, for example after the deletion of the last map. The import refuses a file without any map, so such a snapshot could never be restored. The snapshot written before the deletion holds the map.
+
+When a snapshot fails (full disk, permissions, an object that cannot be decrypted), the save itself is kept and the error is logged (`docker compose logs php`). The administration shows `Les modifications sont enregistrées, mais la sauvegarde automatique a échoué : l'erreur est journalisée.`, and `app:configuration:import` shows `The configuration is imported, but the backup failed: the error is logged.` The next save tries again. An object that cannot be decrypted (see [Wrong key](#wrong-key)) stops every snapshot until `GEOLOC_ENCRYPTION_KEY` is fixed or the object is deleted.
+
+#### Where the snapshots are
+
+- In `GEOLOC_DATA_DIR/backups`, so `/app/var/data/backups` in the Docker image, on the volume `geoloc_data`. The directory is readable by its owner only, and so is each file. The snapshots survive the recreation of the container, like the base.
+- Deleting the volume (`docker volume rm`, `docker compose down -v`) deletes the snapshots with the base. They protect against a mistake in the administration, not against the loss of the server: copy them out of the server (see the [Deployment Guide](deployment.md#automatic-snapshots)).
+- One file per snapshot, named `<date>-<reason>-<number of maps>maps.json.enc`, with the date in UTC, to the microsecond: `20261207T090000.123456Z-modification-2maps.json.enc`. The name without `.json.enc` is the identifier of the snapshot, used by `app:backup:list` and `app:backup:restore`. A new snapshot is always named after the newest one, so the order of the names is the order of creation, even when the clock of the server goes back.
+- Only the files named exactly this way are listed, downloaded, restored, deleted or counted by the retention. Any other file in the directory is left alone, and a renamed snapshot disappears from the list.
+- A snapshot is written under a temporary name starting with `.tmp-`, then renamed once complete, so a snapshot interrupted halfway never shows in the list. A `.tmp-` file left by an interruption is deleted by the first snapshot written more than one hour later.
+- The directory also holds a lock file, `sf.configuration-backup.….lock`. Every container that mounts the volume uses it, so two snapshots are never written at the same time. Leave it there.
+- The web server never serves this directory: Caddy serves `/app/public` only.
+
+#### Retention
+
+`GEOLOC_BACKUP_RETENTION_COUNT` sets how many snapshots are kept, `30` by default. Set it in `.env.prod.local`, then recreate the container:
+
+```bash
+GEOLOC_BACKUP_RETENTION_COUNT=50
+```
+
+- After each snapshot written, the oldest snapshots beyond this number are deleted, whatever their reason, `Manuel` included. After a lower value, the extra snapshots are deleted at the next snapshot written, not at startup.
+- The minimum is 2: a restore writes two snapshots, `Avant restauration` then `Restauration`, and with 1 the second would delete the first at once. Each restore uses up to two places of the retention: choose a number that keeps enough versions behind.
+- In `database` mode, a value that is not a whole number of 2 or more stops the container at startup, with this message:
+
+  ```
+  GEOLOC_BACKUP_RETENTION_COUNT is "1": a whole number of 2 or more is expected (default 30). It is the number of configuration backups kept in GEOLOC_DATA_DIR/backups; a restore writes two of them.
+  ```
+
+#### The "Sauvegardes" page
+
+The page `/admin/backups`, `Sauvegardes` in the menu, lists the snapshots from the newest to the oldest, with their date (in the time zone of the application), reason, number of maps and size. The list reads the file names only: it never decrypts a snapshot.
+
+- `Créer une sauvegarde` writes a `Manuel` snapshot at once, for example before a series of changes.
+- `Télécharger` downloads `geoloc-map-backup-<identifier>.json`: the snapshot decrypted, in the format of an export. It holds the query parameters in clear, like an export: keep it readable by you only and delete it once used (see [Export](#export)). It can be imported on the page `Export et import`, or used as `GEOLOC_OBJECTS`. The download is refused when the snapshot cannot be decrypted (altered file, another key).
+- `Restaurer` opens a confirmation page, then restores the snapshot (see [Restore](#restore)).
+- `Supprimer` opens a confirmation page, then deletes the file. The deletion cannot be undone.
+
+Each action needs the token of its page: a request without it is refused and changes nothing.
+
+#### Restore
+
+A restore replaces the whole configuration with the maps of the snapshot, like an import: the same checks (see [Values that refuse the import](#values-that-refuse-the-import)), one transaction, nothing changed when anything fails, and the same consequences (see [Import](#import)): every map, time rule and object gets a new identifier, and open map pages follow the restored configuration at their next refresh. The confirmation page shows the date and the number of maps of the snapshot; there is no preview of the changes.
+
+A restore runs these steps:
+
+1. The snapshot is read, decrypted and checked. A snapshot that the current rules refuse shows every error on the confirmation page, and nothing changes. This can happen to a snapshot of a base filled by an earlier version, with values that the import now refuses (see [A `GEOLOC_OBJECTS` that the `json` mode accepts can be refused](#a-geoloc_objects-that-the-json-mode-accepts-can-be-refused)): download it, correct the file, and import it.
+2. The current configuration is saved in an `Avant restauration` snapshot, even when it is the same as the newest snapshot. The success message names it (`L'état précédent est dans la sauvegarde « Avant restauration » du …`): restore that snapshot to undo the restore.
+   - When the current configuration holds no map, there is nothing to lose: the restore goes on without this snapshot.
+   - When this snapshot cannot be written (full disk, permissions, lock file), the restore is refused and nothing changes.
+   - When an object of the current configuration cannot be decrypted, the restore is refused too: it would lose that object with no way back. Fix `GEOLOC_ENCRYPTION_KEY` first (see [Wrong key](#wrong-key)). To restore anyway and lose these objects, check `Restaurer même si la configuration actuelle ne peut pas être sauvegardée` on the confirmation page or in the section `Restaurer depuis un fichier`, or add `--without-prior-backup` in the console.
+3. The configuration is replaced. When it was changed since step 1, in another tab or from the console, the restore is refused with `La configuration a changé pendant la restauration : rien n'a été remplacé. Recommencez.`, and nothing is replaced.
+4. A `Restauration` snapshot of the restored configuration is written, unless the newest snapshot already holds it, so the restored configuration is the newest version in the list. When it fails, the restore is kept, with the same warning as after a save.
+
+A restore refused or failed at step 3 keeps the `Avant restauration` snapshot of step 2: it is a snapshot like the others, and can be restored. The snapshot being restored is read at step 1, so the retention may delete it during the restore without harm.
+
+#### Restore from a file
+
+The section `Restaurer depuis un fichier` of the page restores a `.json.enc` snapshot copied from the `backups/` directory of this instance or of another one, for example a copy kept outside the server. Choose the file, 1 MB at most, check `Je confirme le remplacement de toute la configuration actuelle.`, then click `Restaurer depuis le fichier`. The restore runs the same steps, with the same `Avant restauration` and `Restauration` snapshots.
+
+- The file must be encrypted with the key of this instance. A file encrypted with another key, altered, or that is not a snapshot of this application is refused, and nothing changes. To use a snapshot of an instance with another key, download it on that instance and import the JSON file instead.
+- The file is decrypted in memory and never stored on the server.
+- To load a JSON file, an export or a downloaded snapshot, use the import of the page `Export et import` instead (see [Import](#import)).
+- For a file larger than 1 MB, copy it into the `backups/` directory without changing its name, then restore it with `app:backup:restore` (see below).
+
+#### Backups from the console
+
+The three commands run in `database` mode only. In `json` mode, they stop with an error.
+
+`app:backup:list` lists the snapshots from the newest to the oldest, with their identifier, date in UTC, reason (as in the file name), number of maps and size in bytes:
+
+```bash
+docker compose -f compose.yaml -f compose.prod.yaml exec php bin/console app:backup:list
+```
+
+`app:backup:create` writes a `Manuel` snapshot. It prints `Backup <identifier> created.`, or says why no file was written: the configuration is the same as in the newest snapshot, or it holds no map (exit code 0), or an object cannot be decrypted, or the snapshot failed (exit code 1).
+
+```bash
+docker compose -f compose.yaml -f compose.prod.yaml exec php bin/console app:backup:create
+```
+
+`app:backup:restore` restores the snapshot whose identifier it gets, with the steps of [Restore](#restore). Like `app:configuration:import`, it does not ask for a confirmation. It prints the warnings of the check, then the number of maps restored and the identifier of the `Avant restauration` snapshot. It exits with code 1 when the restore is refused, and nothing is replaced:
+
+```bash
+docker compose -f compose.yaml -f compose.prod.yaml exec php bin/console app:backup:restore 20261207T090000.123456Z-modification-2maps
+docker compose -f compose.yaml -f compose.prod.yaml exec php bin/console app:backup:restore 20261207T090000.123456Z-modification-2maps --without-prior-backup
+```
+
+Run `app:encryption:verify` to check that every snapshot can be decrypted with the current key (see [Check the encrypted values](#check-the-encrypted-values)).
 
 ### Behind a reverse proxy
 
@@ -1000,7 +1125,8 @@ The `geoloc.json` file may contain sensitive information (API keys, tokens):
    - Reference them in your API requests if your API supports it
 4. **Read-only mount** - The file is mounted as `:ro` (read-only) in the container
 5. **Secrets in `query_params`, never in `url`** - In `database` mode, the base stores `query_params` encrypted and `url` in clear. Keep `GEOLOC_ENCRYPTION_KEY` apart from the copies of the base (see [Encryption key](#encryption-key))
-6. **Exports hold the secrets in clear** - A file exported from the administration or with `app:configuration:export` holds every `query_params` value in clear, like `geoloc.json`. Apply the same rules: `chmod 600`, never committed, deleted once used (see [Export and import](#export-and-import))
+6. **Exports hold the secrets in clear** - A file exported from the administration or with `app:configuration:export` holds every `query_params` value in clear, like `geoloc.json`. Apply the same rules: `chmod 600`, never committed, deleted once used (see [Export and import](#export-and-import)). So does a snapshot downloaded from the `Sauvegardes` page
+7. **Keep the snapshots apart from the key** - The `.json.enc` files of `backups/` are encrypted with `GEOLOC_ENCRYPTION_KEY`: keep their copies apart from the key, like the copies of the base (see [Backups](#backups))
 
 ### Backup Configuration
 
@@ -1014,7 +1140,7 @@ cp geoloc.json geoloc.json.backup
 cp geoloc.json "geoloc.json.backup.$(date +%Y%m%d_%H%M%S)"
 ```
 
-In `database` mode, the maps changed in the administration are not in `geoloc.json`. An export gives a readable copy of the whole configuration, which can be imported again (see [Export and import](#export-and-import)). It holds the secrets in clear: keep it readable by you only, in a place as safe as the key:
+In `database` mode, the maps changed in the administration are not in `geoloc.json`. The application keeps encrypted snapshots of the configuration after each change, in the volume of the base (see [Backups](#backups)): copy them out of the server, since they are lost with the volume. An export gives a readable copy of the whole configuration, which can be imported again (see [Export and import](#export-and-import)). It holds the secrets in clear: keep it readable by you only, in a place as safe as the key:
 
 ```bash
 (umask 077 && docker compose -f compose.yaml -f compose.prod.yaml exec -T php bin/console app:configuration:export > "geoloc-export-$(date +%Y%m%d_%H%M%S).json")

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Controller\Admin;
 
+use App\Enum\ConfigurationBackupReason;
 use App\Exception\StaleConfigurationImportException;
+use App\Service\ConfigurationBackupRecorder;
 use App\Service\MapConfigurationImporter;
 use App\Service\PendingConfigurationImportSession;
 use Doctrine\DBAL\Exception as DatabaseException;
@@ -19,11 +21,13 @@ use Symfony\Component\Routing\Attribute\Route;
 class AdministrationConfigurationImportConfirmController extends AbstractController
 {
     use DiscardsPendingConfigurationImportTrait;
+    use RecordsConfigurationBackupAfterSaveTrait;
 
     public function __construct(
         private readonly MapConfigurationImporter $mapConfigurationImporter,
         private readonly PendingConfigurationImportSession $pendingConfigurationImportSession,
         private readonly LoggerInterface $logger,
+        private readonly ConfigurationBackupRecorder $configurationBackupRecorder,
     ) {
     }
 
@@ -66,6 +70,7 @@ class AdministrationConfigurationImportConfirmController extends AbstractControl
         }
 
         $this->pendingConfigurationImportSession->discard();
+        $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Import);
         $this->addFlash('success', sprintf(
             'La configuration importée a remplacé la configuration précédente : %d carte(s).',
             count($importAnalysis->normalizedMapConfigurations),

@@ -33,9 +33,24 @@ final readonly class FileEncrypter
     {
         $plainContents = $this->filesystem->readFile($plainFilePath);
 
+        $this->filesystem->dumpFile($encryptedFilePath, $this->encryptContents($plainContents));
+    }
+
+    public function encryptContents(string $plainContents): string
+    {
         $envelope = $this->envelopeEncrypter->encrypt(self::KEY_IDENTIFIER, $plainContents, self::ADDITIONAL_AUTHENTICATED_DATA);
 
-        $this->filesystem->dumpFile($encryptedFilePath, (string) $envelope);
+        return (string) $envelope;
+    }
+
+    /**
+     * @throws KeyManagementExceptionInterface
+     */
+    public function decryptContents(string $encryptedContents): string
+    {
+        $envelope = Envelope::fromBytes($encryptedContents);
+
+        return $this->envelopeDecrypter->decrypt($envelope, self::ADDITIONAL_AUTHENTICATED_DATA);
     }
 
     /**
@@ -50,9 +65,7 @@ final readonly class FileEncrypter
         }
 
         try {
-            $envelope = Envelope::fromBytes($encryptedContents);
-
-            return $this->envelopeDecrypter->decrypt($envelope, self::ADDITIONAL_AUTHENTICATED_DATA);
+            return $this->decryptContents($encryptedContents);
         } catch (KeyManagementExceptionInterface $exception) {
             throw UnreadableEncryptedFileException::cannotBeDecrypted($encryptedFilePath, $exception);
         }

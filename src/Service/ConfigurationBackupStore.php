@@ -1,0 +1,316 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service;
+
+use App\Enum\ConfigurationBackupReason;
+use App\Exception\UnreadableConfigurationBackupException;
+use Closure;
+use DateTimeImmutable;
+use DateTimeZone;
+use Symfony\Component\Clock\ClockInterface;
+use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
+use Symfony\Component\Filesystem\Exception\IOException;
+use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\KeyManagement\Exception\ExceptionInterface as KeyManagementExceptionInterface;
+use Symfony\Component\Lock\Exception\ExceptionInterface as LockExceptionInterface;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\Store\FlockStore;
+use Throwable;
+
+/**
+ * Keeps the encrypted snapshots of the configuration in GEOLOC_DATA_DIR/backups, one file per snapshot.
+ * Only the file names this store writes are listed, read or deleted: any other file in the directory is left alone.
+ */
+final readonly class ConfigurationBackupStore
+{
+    public const string BACKUP_ID_REQUIREMENT = '\d{8}T\d{6}\.\d{6}Z-[a-z]+(?:-[a-z]+)*-\d{1,9}maps';
+
+    private const string BACKUP_ID_PATTERN = '/^(?<createdAt>\d{8}T\d{6}\.\d{6}Z)-(?<reason>[a-z]+(?:-[a-z]+)*)-(?<mapCount>\d{1,9})maps\z/';
+
+    private const string BACKUP_TIMESTAMP_FORMAT = 'Ymd\THis.u\Z';
+
+    private const string BACKUPS_DIRECTORY_NAME = 'backups';
+
+    private const string BACKUP_FILE_EXTENSION = '.json.enc';
+
+    private const string TEMPORARY_FILE_PREFIX = '.tmp-';
+
+    private const int TEMPORARY_FILE_MAXIMUM_AGE_IN_SECONDS = 3600;
+
+    private const int BACKUPS_DIRECTORY_PERMISSIONS = 0o700;
+
+    private const string LOCK_NAME = 'configuration-backup';
+
+    /**
+     * @param Closure(): GeolocDataDirectory $geolocDataDirectoryProvider
+     */
+    public function __construct(
+        private FileEncrypter $fileEncrypter,
+        private Filesystem $filesystem,
+        private OwnerOnlyFileWriter $ownerOnlyFileWriter,
+        private ClockInterface $clock,
+        #[AutowireServiceClosure(GeolocDataDirectory::class)]
+        private Closure $geolocDataDirectoryProvider,
+    ) {
+    }
+
+    /**
+     * Runs the operation while holding a lock file in the backups directory, so every container sharing the volume waits for it.
+     * Never call it from inside an operation it runs.
+     *
+     * @template T
+     *
+     * @param Closure(): T $operation
+     *
+     * @return T
+     *
+     * @throws LockExceptionInterface|IOException
+     */
+    public function runExclusively(Closure $operation): mixed
+    {
+        $backupsDirectoryPath = $this->getBackupsDirectoryPath();
+
+        // FlockStore would create the directory readable by everyone.
+        $this->filesystem->mkdir($backupsDirectoryPath, self::BACKUPS_DIRECTORY_PERMISSIONS);
+
+        $lockFactory = new LockFactory(new FlockStore($backupsDirectoryPath));
+        $lock = $lockFactory->createLock(self::LOCK_NAME);
+        $lock->acquire(true);
+
+        try {
+            return $operation();
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * Never decrypts a file.
+     *
+     * @return list<ConfigurationBackup> newest first
+     */
+    public function list(): array
+    {
+        $backupFilePaths = glob($this->getBackupsDirectoryPath() . '/*' . self::BACKUP_FILE_EXTENSION);
+        if (false === $backupFilePaths) {
+            return [];
+        }
+
+        $backups = [];
+        foreach ($backupFilePaths as $backupFilePath) {
+            $backupId = basename($backupFilePath, self::BACKUP_FILE_EXTENSION);
+            $backup = $this->find($backupId);
+            if (null !== $backup) {
+                $backups[] = $backup;
+            }
+        }
+
+        // The id starts with a fixed-width UTC timestamp, so the id order is the creation order.
+        usort(
+            $backups,
+            static fn (ConfigurationBackup $firstBackup, ConfigurationBackup $secondBackup): int => strcmp($secondBackup->id, $firstBackup->id),
+        );
+
+        return $backups;
+    }
+
+    /**
+     * Returns null when the id is not one this store writes, or when its file does not exist.
+     */
+    public function find(string $backupId): ?ConfigurationBackup
+    {
+        $backupIdParts = $this->parseBackupId($backupId);
+        if (null === $backupIdParts) {
+            return null;
+        }
+
+        $backupFilePath = $this->getBackupFilePath($backupId);
+        clearstatcache(true, $backupFilePath);
+        if (!is_file($backupFilePath)) {
+            return null;
+        }
+
+        // The file can be deleted by another container between is_file() and filesize().
+        $sizeInBytes = @filesize($backupFilePath);
+        if (false === $sizeInBytes) {
+            return null;
+        }
+
+        return new ConfigurationBackup(
+            $backupId,
+            $backupIdParts['createdAt'],
+            $backupIdParts['reason'],
+            $backupIdParts['mapCount'],
+            $sizeInBytes,
+        );
+    }
+
+    /**
+     * @throws UnreadableConfigurationBackupException
+     */
+    public function readDecryptedContents(string $backupId): string
+    {
+        if (null === $this->find($backupId)) {
+            throw UnreadableConfigurationBackupException::notFound($backupId);
+        }
+
+        try {
+            $encryptedContents = $this->filesystem->readFile($this->getBackupFilePath($backupId));
+        } catch (IOException $exception) {
+            throw UnreadableConfigurationBackupException::cannotBeRead($backupId, $exception);
+        }
+
+        try {
+            return $this->fileEncrypter->decryptContents($encryptedContents);
+        } catch (KeyManagementExceptionInterface $exception) {
+            throw UnreadableConfigurationBackupException::cannotBeDecrypted($backupId, $exception);
+        }
+    }
+
+    /**
+     * Call it inside runExclusively(): the new snapshot must stay the newest one.
+     *
+     * @throws IOException
+     */
+    public function write(string $plainConfigurationJson, ConfigurationBackupReason $reason, int $mapCount): ConfigurationBackup
+    {
+        $this->deleteTemporaryFilesOlderThanMaximumAge();
+
+        $createdAt = $this->computeCreatedAtOfNextBackup();
+        $backupId = sprintf('%s-%s-%dmaps', $createdAt->format(self::BACKUP_TIMESTAMP_FORMAT), $reason->value, $mapCount);
+        $encryptedContents = $this->fileEncrypter->encryptContents($plainConfigurationJson);
+
+        // OwnerOnlyFileWriter creates the file empty before writing it: the final name only appears once the file is complete.
+        $temporaryFilePath = $this->getBackupsDirectoryPath() . '/' . self::TEMPORARY_FILE_PREFIX . bin2hex(random_bytes(16));
+
+        try {
+            $this->ownerOnlyFileWriter->write($temporaryFilePath, $encryptedContents);
+            $this->filesystem->rename($temporaryFilePath, $this->getBackupFilePath($backupId));
+        } catch (Throwable $exception) {
+            $this->filesystem->remove($temporaryFilePath);
+
+            throw $exception;
+        }
+
+        return new ConfigurationBackup($backupId, $createdAt, $reason, $mapCount, strlen($encryptedContents));
+    }
+
+    /**
+     * Returns false when the id is not one this store writes, or when its file does not exist.
+     *
+     * @throws LockExceptionInterface|IOException
+     */
+    public function delete(string $backupId): bool
+    {
+        if (null === $this->parseBackupId($backupId)) {
+            return false;
+        }
+
+        return $this->runExclusively(function () use ($backupId): bool {
+            if (null === $this->find($backupId)) {
+                return false;
+            }
+
+            $this->filesystem->remove($this->getBackupFilePath($backupId));
+
+            return true;
+        });
+    }
+
+    /**
+     * Call it inside runExclusively().
+     *
+     * @return list<ConfigurationBackup> the deleted backups
+     *
+     * @throws IOException
+     */
+    public function deleteAllButNewest(int $keptBackupCount): array
+    {
+        $deletedBackups = array_slice($this->list(), $keptBackupCount);
+
+        foreach ($deletedBackups as $deletedBackup) {
+            $this->filesystem->remove($this->getBackupFilePath($deletedBackup->id));
+        }
+
+        return $deletedBackups;
+    }
+
+    /**
+     * A new snapshot is always strictly after the newest one, so the name order stays the creation order when the clock goes back.
+     */
+    private function computeCreatedAtOfNextBackup(): DateTimeImmutable
+    {
+        $createdAt = $this->clock->now()->setTimezone(new DateTimeZone('UTC'));
+
+        $newestBackup = $this->list()[0] ?? null;
+        if (null === $newestBackup || $createdAt > $newestBackup->createdAt) {
+            return $createdAt;
+        }
+
+        return $newestBackup->createdAt->modify('+1 microsecond');
+    }
+
+    /**
+     * Removes what an interrupted write left behind.
+     */
+    private function deleteTemporaryFilesOlderThanMaximumAge(): void
+    {
+        $temporaryFilePaths = glob($this->getBackupsDirectoryPath() . '/' . self::TEMPORARY_FILE_PREFIX . '*');
+        if (false === $temporaryFilePaths) {
+            return;
+        }
+
+        foreach ($temporaryFilePaths as $temporaryFilePath) {
+            clearstatcache(true, $temporaryFilePath);
+            $lastModificationTimestamp = filemtime($temporaryFilePath);
+            if (false === $lastModificationTimestamp) {
+                continue;
+            }
+
+            if (time() - $lastModificationTimestamp > self::TEMPORARY_FILE_MAXIMUM_AGE_IN_SECONDS) {
+                $this->filesystem->remove($temporaryFilePath);
+            }
+        }
+    }
+
+    /**
+     * @return array{createdAt: DateTimeImmutable, reason: ConfigurationBackupReason, mapCount: int}|null
+     */
+    private function parseBackupId(string $backupId): ?array
+    {
+        if (1 !== preg_match(self::BACKUP_ID_PATTERN, $backupId, $backupIdMatches)) {
+            return null;
+        }
+
+        $reason = ConfigurationBackupReason::tryFrom($backupIdMatches['reason']);
+        if (null === $reason) {
+            return null;
+        }
+
+        $createdAt = DateTimeImmutable::createFromFormat(self::BACKUP_TIMESTAMP_FORMAT, $backupIdMatches['createdAt'], new DateTimeZone('UTC'));
+        // A date that does not exist, such as month 13, is shifted by createFromFormat(): formatting it back tells.
+        if (false === $createdAt || $createdAt->format(self::BACKUP_TIMESTAMP_FORMAT) !== $backupIdMatches['createdAt']) {
+            return null;
+        }
+
+        return [
+            'createdAt' => $createdAt,
+            'reason' => $reason,
+            'mapCount' => (int) $backupIdMatches['mapCount'],
+        ];
+    }
+
+    private function getBackupFilePath(string $backupId): string
+    {
+        return $this->getBackupsDirectoryPath() . '/' . $backupId . self::BACKUP_FILE_EXTENSION;
+    }
+
+    private function getBackupsDirectoryPath(): string
+    {
+        $geolocDataDirectory = ($this->geolocDataDirectoryProvider)();
+
+        return $geolocDataDirectory->path . '/' . self::BACKUPS_DIRECTORY_NAME;
+    }
+}

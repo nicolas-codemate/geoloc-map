@@ -154,7 +154,7 @@ The base stores the query parameters of the objects encrypted with `GEOLOC_ENCRY
 docker run --rm --entrypoint php nicolascodemate/geoloc-map:latest bin/console app:encryption-key:generate
 ```
 
-At the first start, the maps of `GEOLOC_OBJECTS` are imported into the base. At the next starts, the base already holds maps, so `GEOLOC_OBJECTS` is ignored. To load another file afterwards, or to get the configuration back as a `GEOLOC_OBJECTS` file, use the export and the import of the administration or of the console (see [Export and import](docs/configuration.md#export-and-import)). Keep the `-v geoloc_data:/app/var/data` volume: without it, the base is stored in the anonymous volume of `/app/var`, it is lost when the container is replaced, and the import runs again from `GEOLOC_OBJECTS`. See [Configuration source](docs/configuration.md#configuration-source).
+At the first start, the maps of `GEOLOC_OBJECTS` are imported into the base. At the next starts, the base already holds maps, so `GEOLOC_OBJECTS` is ignored. To load another file afterwards, or to get the configuration back as a `GEOLOC_OBJECTS` file, use the export and the import of the administration or of the console (see [Export and import](docs/configuration.md#export-and-import)). Keep the `-v geoloc_data:/app/var/data` volume: without it, the base and the snapshots of the configuration are stored in the anonymous volume of `/app/var`, they are lost when the container is replaced, and the import runs again from `GEOLOC_OBJECTS`. Deleting the volume deletes the snapshots too. See [Configuration source](docs/configuration.md#configuration-source).
 
 **Required Environment Variables:**
 - `SERVER_NAME`: Your domain name or `:80` for HTTP-only
@@ -168,6 +168,7 @@ At the first start, the maps of `GEOLOC_OBJECTS` are imported into the base. At 
 - `GEOLOC_ENCRYPTION_KEY`: Required with `GEOLOC_CONFIG_SOURCE=database`, ignored in `json` mode. Key that encrypts the query parameters stored in the base; a missing or malformed key stops the container at startup. See [Encryption key](docs/configuration.md#encryption-key).
 - `ADMIN_PASSWORD_HASH`: Hash of the administrator password, read with `GEOLOC_CONFIG_SOURCE=database` only. Empty (default): every path under `/admin` answers 404. A malformed hash stops the container at startup. Generate it with `bin/console security:hash-password`, and wrap it in single quotes (`-e ADMIN_PASSWORD_HASH='$2y$13$...'`), because each `$` would be read as a variable. See [Administration](docs/configuration.md#administration).
 - `TRUSTED_PROXIES`: Only behind a reverse proxy: the IP address of the proxy, or `PRIVATE_SUBNETS`. Empty by default. See [Behind a reverse proxy](docs/configuration.md#behind-a-reverse-proxy).
+- `GEOLOC_BACKUP_RETENTION_COUNT`: Read with `GEOLOC_CONFIG_SOURCE=database` only. Number of encrypted snapshots of the configuration kept in `backups/` of the data directory, `30` by default, minimum `2`; another value stops the container at startup. A snapshot is written after each change, and can be restored from the administration or with `bin/console app:backup:restore`. See [Backups](docs/configuration.md#backups).
 
 **Configuration Examples:**
 - `geoloc.example.json`: Template file with examples

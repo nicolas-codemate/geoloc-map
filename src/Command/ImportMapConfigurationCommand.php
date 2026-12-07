@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Command;
 
+use App\Enum\ConfigurationBackupReason;
+use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Enum\ConfigurationSource;
 use App\Exception\StaleConfigurationImportException;
+use App\Service\ConfigurationBackupRecorder;
 use App\Service\MapConfigurationImporter;
 use App\Service\MapConfigurationImportPreview;
 use Closure;
@@ -28,12 +31,15 @@ final readonly class ImportMapConfigurationCommand
 {
     /**
      * @param Closure(): MapConfigurationImporter $mapConfigurationImporterProvider
+     * @param Closure(): ConfigurationBackupRecorder $configurationBackupRecorderProvider
      */
     public function __construct(
         #[Autowire(env: 'GEOLOC_CONFIG_SOURCE')]
         private string $configuredSourceValue,
         #[AutowireServiceClosure(MapConfigurationImporter::class)]
         private Closure $mapConfigurationImporterProvider,
+        #[AutowireServiceClosure(ConfigurationBackupRecorder::class)]
+        private Closure $configurationBackupRecorderProvider,
         private Filesystem $filesystem,
     ) {
     }
@@ -94,10 +100,23 @@ final readonly class ImportMapConfigurationCommand
             return Command::FAILURE;
         }
 
+        $backupRecording = ($this->configurationBackupRecorderProvider)()->record(ConfigurationBackupReason::Import);
+
         $io->success(sprintf(
             '%d map(s) imported: the stored configuration is replaced.',
             count($importAnalysis->normalizedMapConfigurations),
         ));
+
+        $backupFailed = match ($backupRecording->status) {
+            ConfigurationBackupRecordingStatus::Created,
+            ConfigurationBackupRecordingStatus::IdenticalToNewest,
+            ConfigurationBackupRecordingStatus::EmptyConfiguration => false,
+            ConfigurationBackupRecordingStatus::UnreadableConfiguration,
+            ConfigurationBackupRecordingStatus::Failed => true,
+        };
+        if ($backupFailed) {
+            $io->warning('The configuration is imported, but the backup failed: the error is logged.');
+        }
 
         return Command::SUCCESS;
     }

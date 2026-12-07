@@ -1,0 +1,76 @@
+{% extends 'admin/layout.html.twig' %}
+
+{% block title %}Sauvegardes{% endblock %}
+
+{% block body %}
+    <h1>Sauvegardes</h1>
+
+    <p>Une sauvegarde chiffrée est créée après chaque modification de la configuration. Les {{ retentionCount }} plus récentes sont conservées.</p>
+
+    <form method="post" action="{{ path('admin_backup_create') }}">
+        <input type="hidden" name="_token" value="{{ csrf_token('create-backup') }}">
+        <button type="submit">Créer une sauvegarde</button>
+    </form>
+
+    {% if backups is empty %}
+        <p>Aucune sauvegarde pour l'instant.</p>
+    {% else %}
+        <p role="note">Le fichier téléchargé contient les secrets en clair (clés d'API, jetons) : conservez-le en lieu sûr et supprimez-le après usage.</p>
+        <table>
+            <caption class="visually-hidden">Sauvegardes de la configuration</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Date</th>
+                    <th scope="col">Motif</th>
+                    <th scope="col">Cartes</th>
+                    <th scope="col">Taille</th>
+                    <th scope="col">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for backup in backups %}
+                    {% set backupCreatedAt = backup.formatCreatedAt(timeZone) %}
+                    <tr>
+                        <th scope="row">{{ backupCreatedAt }}</th>
+                        <td>{{ backup.reason.frenchLabel }}</td>
+                        <td>{{ backup.mapCount }}</td>
+                        <td>{{ (backup.sizeInBytes / 1024)|number_format(1, ',', ' ') }} Ko</td>
+                        <td>
+                            {# A file download is not a page Turbo Drive can render. #}
+                            <form method="post" action="{{ path('admin_backup_download', {backupId: backup.id}) }}" data-turbo="false">
+                                <input type="hidden" name="_token" value="{{ csrf_token('download-backup-' ~ backup.id) }}">
+                                <button type="submit">Télécharger<span class="visually-hidden"> la sauvegarde du {{ backupCreatedAt }}</span></button>
+                            </form>
+                            <a href="{{ path('admin_backup_restore', {backupId: backup.id}) }}">Restaurer<span class="visually-hidden"> la sauvegarde du {{ backupCreatedAt }}</span></a>
+                            <a href="{{ path('admin_backup_delete', {backupId: backup.id}) }}">Supprimer<span class="visually-hidden"> la sauvegarde du {{ backupCreatedAt }}</span></a>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
+
+    <section>
+        <h2>Restaurer depuis un fichier</h2>
+        <p>Déposez une sauvegarde chiffrée copiée depuis le dossier des sauvegardes d'une instance qui utilise la même clé de chiffrement. Toute la configuration actuelle sera remplacée.</p>
+
+        {% if refusedFileErrors is not empty %}
+            <div role="alert" data-refused-file-errors>
+                <h3>Le fichier a été refusé</h3>
+                <ul>
+                    {% for refusedFileError in refusedFileErrors %}
+                        <li>{{ refusedFileError }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        {% endif %}
+
+        {{ form_start(restoreForm) }}
+            {{ form_errors(restoreForm) }}
+            {{ form_row(restoreForm.backupFile) }}
+            {{ form_row(restoreForm.confirmReplacement) }}
+            {{ form_row(restoreForm.allowRestoreWithoutPriorBackup) }}
+            <button type="submit" class="danger">Restaurer depuis le fichier</button>
+        {{ form_end(restoreForm) }}
+    </section>
+{% endblock %}

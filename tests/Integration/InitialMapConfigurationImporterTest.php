@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Enum\ConfigurationBackupReason;
 use App\Enum\InitialImportOutcome;
 use App\Repository\MapDefinitionRepository;
+use App\Service\ConfigurationBackup;
+use App\Service\ConfigurationBackupStore;
 use App\Service\DatabaseMapConfigurationSource;
 use App\Service\InitialMapConfigurationImporter;
 use App\Service\GeolocatedObjectDefinitionLoader;
@@ -32,10 +35,12 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
 
     private BufferingLogger $logger;
 
+    private string $dataDirectory;
+
     protected function setUp(): void
     {
         $this->logger = new BufferingLogger();
-        $this->useTemporarySqliteDatabase('database');
+        $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
     }
 
     protected function tearDown(): void
@@ -200,6 +205,7 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
 
         $this->assertSame(0, $commandTester->getStatusCode());
         $this->assertStringContainsString('GEOLOC_OBJECTS holds invalid values, no map was imported', $commandTester->getDisplay());
+        $this->assertStringNotContainsString('Initial backup', $commandTester->getDisplay());
         $this->assertSame([], $this->findAllStoredMaps());
     }
 
@@ -290,6 +296,57 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
         $this->assertSame(0, $commandTester->getStatusCode());
         $this->assertStringContainsString('Initial import done', $commandTester->getDisplay());
         $this->assertCount(6, $this->findAllStoredMaps());
+        $backups = $this->getConfigurationBackupStore()->list();
+        $this->assertCount(1, $backups);
+        $this->assertSame(ConfigurationBackupReason::Initial, $backups[0]->reason);
+        $this->assertStringContainsString('-initial-6maps', $backups[0]->id);
+        $this->assertStringContainsString(sprintf('Initial backup written: %s.', $backups[0]->id), $commandTester->getDisplay());
+    }
+
+    public function testCommandBacksUpAPopulatedBaseThatHasNoBackupYet(): void
+    {
+        $this->bootKernelWithEmptyDatabase();
+        $this->storeMapConfigurations([['mapName' => 'map_stored_before_backups_existed']]);
+
+        $commandTester = $this->runImportCommand();
+
+        $this->assertSame(0, $commandTester->getStatusCode());
+        $this->assertStringContainsString('the database already holds maps, GEOLOC_OBJECTS is ignored', $commandTester->getDisplay());
+        $backups = $this->getConfigurationBackupStore()->list();
+        $this->assertCount(1, $backups);
+        $this->assertSame(ConfigurationBackupReason::Initial, $backups[0]->reason);
+        $this->assertStringContainsString('-initial-1maps', $backups[0]->id);
+        $this->assertStringContainsString('map_stored_before_backups_existed', $this->getConfigurationBackupStore()->readDecryptedContents($backups[0]->id));
+    }
+
+    public function testCommandWritesNoInitialBackupWhenAPopulatedBaseAlreadyHasOne(): void
+    {
+        $this->bootKernelWithEmptyDatabase();
+        $this->storeMapConfigurations([['mapName' => 'map_changed_since_the_last_backup']]);
+        $configurationBackupStore = $this->getConfigurationBackupStore();
+        $existingBackup = $configurationBackupStore->runExclusively(
+            static fn (): ConfigurationBackup => $configurationBackupStore->write('[{"mapName":"map_of_the_last_backup"}]', ConfigurationBackupReason::Modification, 1),
+        );
+
+        $commandTester = $this->runImportCommand();
+
+        $this->assertSame(0, $commandTester->getStatusCode());
+        $this->assertEquals([$existingBackup], $configurationBackupStore->list());
+        $this->assertStringNotContainsString('Initial backup', $commandTester->getDisplay());
+    }
+
+    public function testCommandSucceedsAndKeepsTheImportWhenTheInitialBackupFails(): void
+    {
+        $this->replaceGeolocObjectsEnvironmentValue('./tests/Fixtures/geoloc_test.json');
+        $this->bootKernelWithEmptyDatabase();
+        touch($this->dataDirectory . '/backups');
+
+        $commandTester = $this->runImportCommand();
+
+        $this->assertSame(0, $commandTester->getStatusCode());
+        $this->assertCount(6, $this->findAllStoredMaps());
+        $this->assertStringContainsString('Initial import done', $commandTester->getDisplay());
+        $this->assertStringContainsString('Initial backup failed: the error is logged.', $commandTester->getDisplay());
     }
 
     private function bootKernelWithEmptyDatabase(): void
@@ -334,6 +391,14 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
                 return $container->get(JsonMapConfigurationSource::class);
             },
         );
+    }
+
+    private function getConfigurationBackupStore(): ConfigurationBackupStore
+    {
+        $configurationBackupStore = static::getContainer()->get(ConfigurationBackupStore::class);
+        $this->assertInstanceOf(ConfigurationBackupStore::class, $configurationBackupStore);
+
+        return $configurationBackupStore;
     }
 
     private function runImportCommand(): CommandTester

@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Entity\MapDefinition;
+use App\Enum\ConfigurationBackupReason;
 use App\Form\Model\TimeRulesSettings;
 use App\Form\TimeRulesType;
 use App\Repository\MapDefinitionRepository;
+use App\Service\ConfigurationBackupRecorder;
 use App\Service\MapScheduleStateCalculator;
 use App\Service\MapScheduleStateDescriber;
 use App\Service\ShadowedTimeRuleDetector;
@@ -22,6 +24,8 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationMapTimeRulesController extends AbstractController
 {
+    use RecordsConfigurationBackupAfterSaveTrait;
+
     public function __construct(
         private readonly MapDefinitionRepository $mapDefinitionRepository,
         private readonly EntityManagerInterface $entityManager,
@@ -30,6 +34,7 @@ class AdministrationMapTimeRulesController extends AbstractController
         private readonly ShadowedTimeRuleDetector $shadowedTimeRuleDetector,
         private readonly MapScheduleStateCalculator $mapScheduleStateCalculator,
         private readonly MapScheduleStateDescriber $mapScheduleStateDescriber,
+        private readonly ConfigurationBackupRecorder $configurationBackupRecorder,
     ) {
     }
 
@@ -49,6 +54,7 @@ class AdministrationMapTimeRulesController extends AbstractController
         if ($form->isSubmitted() && $form->isValid()) {
             $mapDefinition->replaceTimeRules($timeRulesSettings->toTimeRuleValues(), $this->clock->now());
             $this->entityManager->flush();
+            $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
 
             $this->addFlash('success', sprintf('Les plages horaires de la carte « %s » ont été enregistrées.', $mapDefinition->getName()));
 

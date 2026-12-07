@@ -1,0 +1,32 @@
+{% extends 'admin/layout.html.twig' %}
+
+{% set backupCreatedAt = backup.formatCreatedAt(timeZone) %}
+
+{% block title %}Restaurer la sauvegarde du {{ backupCreatedAt }}{% endblock %}
+
+{% block body %}
+    <h1>Restaurer la sauvegarde du {{ backupCreatedAt }} ?</h1>
+
+    <p>Toute la configuration actuelle sera remplacée par celle de la sauvegarde ({{ backup.mapCount }} carte(s)). La configuration actuelle est d'abord sauvegardée (« Avant restauration ») quand elle contient des cartes ; si elle ne peut pas l'être, la restauration est refusée.</p>
+
+    {% if refusedBackupErrors is not empty %}
+        <div role="alert" data-refused-file-errors>
+            <h2>La sauvegarde a été refusée</h2>
+            <ul>
+                {% for refusedBackupError in refusedBackupErrors %}
+                    <li>{{ refusedBackupError }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+    {% endif %}
+
+    <form method="post" action="{{ path('admin_backup_restore', {backupId: backup.id}) }}">
+        <input type="hidden" name="_token" value="{{ csrf_token('restore-backup-' ~ backup.id) }}">
+        <div>
+            <input type="checkbox" id="allowRestoreWithoutPriorBackup" name="allowRestoreWithoutPriorBackup" value="1">
+            <label for="allowRestoreWithoutPriorBackup">{{ constant('App\\Form\\ConfigurationBackupRestoreType::ALLOW_RESTORE_WITHOUT_PRIOR_BACKUP_LABEL') }}</label>
+        </div>
+        <button type="submit" class="danger">Restaurer</button>
+        <a href="{{ path('admin_backups') }}">Annuler</a>
+    </form>
+{% endblock %}

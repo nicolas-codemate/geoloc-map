@@ -1,0 +1,78 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Command;
+
+use App\Enum\ConfigurationBackupReason;
+use App\Enum\ConfigurationBackupRecordingStatus;
+use App\Enum\ConfigurationSource;
+use App\Service\ConfigurationBackupRecorder;
+use App\Service\ConfigurationBackupRecording;
+use Closure;
+use LogicException;
+use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
+use Symfony\Component\Console\Style\SymfonyStyle;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
+
+#[AsCommand(name: 'app:backup:create', description: 'Writes an encrypted backup of the stored configuration, unless it is identical to the newest backup')]
+final readonly class CreateConfigurationBackupCommand
+{
+    /**
+     * @param Closure(): ConfigurationBackupRecorder $configurationBackupRecorderProvider
+     */
+    public function __construct(
+        #[Autowire(env: 'GEOLOC_CONFIG_SOURCE')]
+        private string $configuredSourceValue,
+        #[AutowireServiceClosure(ConfigurationBackupRecorder::class)]
+        private Closure $configurationBackupRecorderProvider,
+    ) {
+    }
+
+    public function __invoke(SymfonyStyle $io): int
+    {
+        $configurationSource = ConfigurationSource::fromEnvironmentValue($this->configuredSourceValue);
+        if (!$configurationSource->storesConfigurationInDatabase()) {
+            $io->error('json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to back up.');
+
+            return Command::FAILURE;
+        }
+
+        $recording = ($this->configurationBackupRecorderProvider)()->record(ConfigurationBackupReason::Manual);
+
+        switch ($recording->status) {
+            case ConfigurationBackupRecordingStatus::Created:
+                $io->success(sprintf('Backup %s created.', $this->getBackupId($recording)));
+
+                return Command::SUCCESS;
+            case ConfigurationBackupRecordingStatus::IdenticalToNewest:
+                $io->note(sprintf('The configuration is identical to backup %s: no file written.', $this->getBackupId($recording)));
+
+                return Command::SUCCESS;
+            case ConfigurationBackupRecordingStatus::EmptyConfiguration:
+                $io->note('The configuration holds no map: no file written.');
+
+                return Command::SUCCESS;
+            case ConfigurationBackupRecordingStatus::UnreadableConfiguration:
+                $io->listing(array_map(OutputFormatter::escape(...), $recording->unreadableObjectLabels));
+                $io->error(sprintf(
+                    'No backup written: %d object(s) cannot be decrypted. Check GEOLOC_ENCRYPTION_KEY.',
+                    count($recording->unreadableObjectLabels),
+                ));
+
+                return Command::FAILURE;
+            case ConfigurationBackupRecordingStatus::Failed:
+                $io->error('No backup written: the error is logged.');
+
+                return Command::FAILURE;
+        }
+    }
+
+    private function getBackupId(ConfigurationBackupRecording $recording): string
+    {
+        return $recording->backup->id ?? throw new LogicException('A created or identical backup recording always holds its backup.');
+    }
+}

@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Entity\MapDefinition;
+use App\Enum\ConfigurationBackupReason;
 use App\Form\MapSettingsType;
 use App\Form\Model\MapSettings;
 use App\Model\MapConfig;
+use App\Service\ConfigurationBackupRecorder;
 use App\Validator\RefreshIntervalRequirements;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -20,9 +22,12 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationMapCreateController extends AbstractController
 {
+    use RecordsConfigurationBackupAfterSaveTrait;
+
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly ClockInterface $clock,
+        private readonly ConfigurationBackupRecorder $configurationBackupRecorder,
     ) {
     }
 
@@ -56,6 +61,7 @@ class AdministrationMapCreateController extends AbstractController
                 return $this->render('admin/map/form.html.twig', ['form' => $form, 'mapSettings' => $mapSettings]);
             }
 
+            $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
             $this->addFlash('success', sprintf('La carte « %s » a été créée.', $mapDefinition->getName()));
 
             return $this->redirectToRoute('admin_home', [], Response::HTTP_SEE_OTHER);

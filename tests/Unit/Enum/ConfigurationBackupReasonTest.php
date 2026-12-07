@@ -1,0 +1,33 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Enum;
+
+use App\Enum\ConfigurationBackupReason;
+use PHPUnit\Framework\TestCase;
+
+class ConfigurationBackupReasonTest extends TestCase
+{
+    public function testCasesUseTheirFileNameValues(): void
+    {
+        $this->assertSame(
+            ['modification', 'import', 'before-restore', 'restore', 'manual', 'initial'],
+            array_map(static fn (ConfigurationBackupReason $reason): string => $reason->value, ConfigurationBackupReason::cases()),
+        );
+    }
+
+    public function testEveryCaseHasADistinctFrenchLabel(): void
+    {
+        $labels = array_map(static fn (ConfigurationBackupReason $reason): string => $reason->getFrenchLabel(), ConfigurationBackupReason::cases());
+
+        $this->assertSame(['Modification', 'Import', 'Avant restauration', 'Restauration', 'Manuel', 'Initial'], $labels);
+    }
+
+    public function testOnlyTheSnapshotBeforeARestoreIsWrittenWhenIdenticalToTheNewest(): void
+    {
+        foreach (ConfigurationBackupReason::cases() as $reason) {
+            $this->assertSame(ConfigurationBackupReason::BeforeRestore !== $reason, $reason->skipsSnapshotIdenticalToNewest(), $reason->name);
+        }
+    }
+}
