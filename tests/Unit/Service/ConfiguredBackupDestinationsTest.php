@@ -225,7 +225,7 @@ class ConfiguredBackupDestinationsTest extends TestCase
 
         $this->assertStringStartsWith('GEOLOC_BACKUP_DESTINATIONS entry ', $refusalMessage);
         $this->assertStringContainsString($expectedMessagePart, $refusalMessage);
-        $this->assertStringContainsString('docs/configuration.md, section "Copies outside the server"', $refusalMessage);
+        $this->assertStringContainsString('docs/administration.md, section "Copies outside the server"', $refusalMessage);
         $this->assertMessageHoldsNoCredential($refusalMessage);
     }
 

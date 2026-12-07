@@ -120,7 +120,7 @@ GEOLOC_OBJECTS=/app/geoloc.json
 
 With `GEOLOC_CONFIG_SOURCE=database`, see [Configuration stored in the database](#configuration-stored-in-the-database).
 
-The administration pages under `/admin` need `ADMIN_PASSWORD_HASH`. Keep the single quotes around the hash: without them, every `$` in the hash is read as a variable. See [Administration](configuration.md#administration).
+The administration pages under `/admin` need `ADMIN_PASSWORD_HASH`. Keep the single quotes around the hash: without them, every `$` in the hash is read as a variable. See [Administration](administration.md#administration).
 
 ### Step 4: Configure Geolocation Objects
 
@@ -228,18 +228,15 @@ The `geoloc.json` file can be modified without rebuilding the image:
 # Edit configuration
 nano geoloc.json
 
-# Clear Symfony cache (without restart)
-docker compose -f compose.yaml -f compose.prod.yaml exec php bin/console cache:clear
-
-# Or restart containers
+# Restart the container: the process reads geoloc.json again
 docker compose -f compose.yaml -f compose.prod.yaml restart
 ```
 
-Changes are visible immediately after cache clear!
+The change is visible once the container has restarted. `cache:clear` does not apply it.
 
 ### Configuration stored in the database
 
-With `GEOLOC_CONFIG_SOURCE=database`, the first start imports `GEOLOC_OBJECTS` into the SQLite base `geoloc-map.sqlite`. After that, the maps are read from the base and a change to `geoloc.json` has no effect: import the file from the administration or with `app:configuration:import` instead. The [Configuration Guide](configuration.md#configuration-source) explains the import rules, and [Export and import](configuration.md#export-and-import) how to load a new file.
+With `GEOLOC_CONFIG_SOURCE=database`, the first start imports `GEOLOC_OBJECTS` into the SQLite base `geoloc-map.sqlite`. After that, the maps are read from the base and a change to `geoloc.json` has no effect: import the file from the administration or with `app:configuration:import` instead. The [Administration Guide](administration.md#configuration-source) explains the import rules, and [Export and import](administration.md#export-and-import) how to load a new file.
 
 `compose.prod.yaml` mounts the named volume `geoloc_data` on `/app/var/data`, the data directory. Compose creates this volume at the first `up` and adds the project name in front of it, for example `geoloc-map_geoloc_data` (`docker volume ls` shows it). You do not need to create it.
 
@@ -253,7 +250,7 @@ The base stores the query parameters of the objects encrypted, so this mode need
 docker compose -f compose.yaml -f compose.prod.yaml run --rm --no-deps --entrypoint php php bin/console app:encryption-key:generate
 ```
 
-The [Configuration Guide](configuration.md#encryption-key) explains how to keep the key, what happens with a wrong key, and how to check the encrypted values.
+The [Administration Guide](administration.md#encryption-key) explains how to keep the key, what happens with a wrong key, and how to check the encrypted values.
 
 ### Environment Variables
 
@@ -263,8 +260,8 @@ If you need to change environment variables in `.env.prod.local`:
 # Edit environment
 nano .env.prod.local
 
-# Restart required for env vars
-docker compose -f compose.yaml -f compose.prod.yaml restart
+# Recreate the container: restart keeps the old environment
+docker compose -f compose.yaml -f compose.prod.yaml up -d
 ```
 
 ---
@@ -345,9 +342,9 @@ docker compose -f compose.yaml -f compose.prod.yaml exec php \
 
 `VACUUM INTO` fails when the target file already exists, so delete the copy after each backup.
 
-The copy of the base holds the query parameters encrypted with `GEOLOC_ENCRYPTION_KEY`. The configuration archive above holds `.env.prod.local`, so it holds the key too. Store the copies of the base in another place than the configuration archive: a copy of the base stored next to its key is not protected. Keep the key itself outside the server as well (see [Encryption key](configuration.md#encryption-key)).
+The copy of the base holds the query parameters encrypted with `GEOLOC_ENCRYPTION_KEY`. The configuration archive above holds `.env.prod.local`, so it holds the key too. Store the copies of the base in another place than the configuration archive: a copy of the base stored next to its key is not protected. Keep the key itself outside the server as well (see [Encryption key](administration.md#encryption-key)).
 
-A JSON export is a readable backup of the configuration: it can be read and edited, and imported again from the administration or the console, even with another key or another version of the image (see [Export and import](configuration.md#export-and-import)). It holds the query parameters in clear, so keep it readable by you only, in a place as safe as the key:
+A JSON export is a readable backup of the configuration: it can be read and edited, and imported again from the administration or the console, even with another key or another version of the image (see [Export and import](administration.md#export-and-import)). It holds the query parameters in clear, so keep it readable by you only, in a place as safe as the key:
 
 ```bash
 (umask 077 && docker compose -f compose.yaml -f compose.prod.yaml exec -T php \
@@ -358,7 +355,7 @@ The export is refused when an object cannot be decrypted: check the key with `ap
 
 ### Automatic snapshots
 
-With `GEOLOC_CONFIG_SOURCE=database`, the application writes an encrypted snapshot of the configuration after each change, in `/app/var/data/backups`, and keeps the 30 newest (`GEOLOC_BACKUP_RETENTION_COUNT`). The [Configuration Guide](configuration.md#backups) describes when they are written and how to restore one.
+With `GEOLOC_CONFIG_SOURCE=database`, the application writes an encrypted snapshot of the configuration after each change, in `/app/var/data/backups`, and keeps the 30 newest (`GEOLOC_BACKUP_RETENTION_COUNT`). The [Administration Guide](administration.md#backups) describes when they are written and how to restore one.
 
 To also write a snapshot every day, uncomment the `scheduler` service in `compose.prod.yaml`, with the same image choice as the `php` service, then start it with the usual command. Every command of this guide then handles both services:
 
@@ -366,7 +363,7 @@ To also write a snapshot every day, uncomment the `scheduler` service in `compos
 docker compose -f compose.yaml -f compose.prod.yaml up -d
 ```
 
-The `Sauvegardes` page shows the date and the result of the last scheduled run. See [Scheduled backups](configuration.md#scheduled-backups) for `GEOLOC_BACKUP_SCHEDULE`, the logs and how to disable it.
+The `Sauvegardes` page shows the date and the result of the last scheduled run. See [Scheduled backups](administration.md#scheduled-backups) for `GEOLOC_BACKUP_SCHEDULE`, the logs and how to disable it.
 
 The snapshots are on the same volume as the base. They undo a wrong change, deletion or import, but they are lost with the volume or the server: `docker compose ... down -v`, `docker volume rm`, a failed disk.
 
@@ -376,9 +373,9 @@ To keep a copy outside the server, set `GEOLOC_BACKUP_DESTINATIONS` in `.env.pro
 docker compose -f compose.yaml -f compose.prod.yaml up -d
 ```
 
-A destination that misses snapshots gets them at the next save, at the next scheduled run, or with `app:backup:send-to-destinations`, which a cron job on the host can run when the `scheduler` service is not used. See [Copies outside the server](configuration.md#copies-outside-the-server) for the URL format, the fingerprint of an SFTP server, the S3 permissions and the causes of failure.
+A destination that misses snapshots gets them at the next save, at the next scheduled run, or with `app:backup:send-to-destinations`, which a cron job on the host can run when the `scheduler` service is not used. See [Copies outside the server](administration.md#copies-outside-the-server) for the URL format, the fingerprint of an SFTP server, the S3 permissions and the causes of failure.
 
-To receive each new snapshot by e-mail instead, or as well, set `GEOLOC_BACKUP_EMAIL_RECIPIENTS`, `GEOLOC_BACKUP_EMAIL_SENDER` and `MAILER_DSN` (the mail server) in `.env.prod.local`, between single quotes, recreate the containers with `up -d`, then click `Envoyer un e-mail de test` on the `Sauvegardes` page. Each e-mail holds the encrypted snapshot as an attachment. A `MAILER_DSN` left at `null://null` stops the container. See [By e-mail](configuration.md#by-e-mail).
+To receive each new snapshot by e-mail instead, or as well, set `GEOLOC_BACKUP_EMAIL_RECIPIENTS`, `GEOLOC_BACKUP_EMAIL_SENDER` and `MAILER_DSN` (the mail server) in `.env.prod.local`, between single quotes, recreate the containers with `up -d`, then click `Envoyer un e-mail de test` on the `Sauvegardes` page. Each e-mail holds the encrypted snapshot as an attachment. A `MAILER_DSN` left at `null://null` stops the container. See [By e-mail](administration.md#by-e-mail).
 
 Without destination, copy the directory to another place by hand:
 
@@ -431,7 +428,7 @@ The restored base needs the key it was encrypted with. A base that comes from an
 docker compose -f compose.yaml -f compose.prod.yaml exec php bin/console app:encryption:verify
 ```
 
-To restore from a JSON export instead, import it from the administration or with `app:configuration:import` while the application runs: it replaces every map (see [Export and import](configuration.md#export-and-import)).
+To restore from a JSON export instead, import it from the administration or with `app:configuration:import` while the application runs: it replaces every map (see [Export and import](administration.md#export-and-import)).
 
 ---
 
@@ -470,8 +467,8 @@ See [Let's Encrypt Documentation](letsencrypt.md) for detailed certificate manag
 ### Configuration Not Applied
 
 ```bash
-# Clear Symfony cache
-docker compose -f compose.yaml -f compose.prod.yaml exec php bin/console cache:clear
+# Restart the container (a change of geoloc.json needs it)
+docker compose -f compose.yaml -f compose.prod.yaml restart
 
 # Verify mounted file
 docker compose -f compose.yaml -f compose.prod.yaml exec php cat /app/geoloc.json
@@ -510,7 +507,7 @@ sudo systemctl stop apache2  # or nginx, etc.
    openssl rand -hex 32
    ```
 
-3. **Administration:** set `ADMIN_PASSWORD_HASH` only with a strong password, and `TRUSTED_PROXIES` only behind a reverse proxy (see [Administration](configuration.md#administration)).
+3. **Administration:** set `ADMIN_PASSWORD_HASH` only with a strong password, and `TRUSTED_PROXIES` only behind a reverse proxy (see [Administration](administration.md#administration)).
 
 4. **Regular updates:**
    ```bash
@@ -642,9 +639,6 @@ docker compose -f compose.yaml -f compose.prod.yaml down
 
 # Logs
 docker compose -f compose.yaml -f compose.prod.yaml logs -f php
-
-# Clear cache
-docker compose -f compose.yaml -f compose.prod.yaml exec php bin/console cache:clear
 
 # Restart
 docker compose -f compose.yaml -f compose.prod.yaml restart
