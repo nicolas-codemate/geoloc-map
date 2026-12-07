@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Enum\BackupDestinationFailure;
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
+use App\Model\BackupDestinationStatus;
+use App\Service\BackupDestinationStatusStore;
 use App\Service\ConfigurationBackup;
 use App\Service\ConfigurationBackupStore;
 use App\Service\MapConfigurationExporter;
@@ -14,6 +17,7 @@ use App\Service\ScheduledConfigurationBackupRunStore;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
+use DateTimeZone;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -32,6 +36,23 @@ class AdministrationBackupListTest extends WebTestCase
     private const string EXPIRED_FORM_SUFFIX = ' : le formulaire a expiré. Recommencez.';
 
     private const string EXISTING_BACKUP_ID_WITHOUT_FILE = '20261206T090000.000000Z-manual-1maps';
+
+    private const string SFTP_USER_NAME = 'sftp-operator-3c81';
+    private const string SFTP_PASSWORD = 'Sftp-Password-List-9a4f';
+    private const string SFTP_PRIVATE_KEY_PATH = '/run/secrets/sftp-key-list-6d2e';
+    private const string SFTP_PRIVATE_KEY_PASSPHRASE = 'Key-Passphrase-List-0b7c';
+    private const string S3_ACCESS_KEY_ID = 'AKIALISTPAGETEST';
+    private const string S3_SECRET_ACCESS_KEY = 'S3-Secret-List-8e5d';
+
+    private const string SFTP_PASSWORD_DESTINATION_DSN = 'sftp://' . self::SFTP_USER_NAME . ':' . self::SFTP_PASSWORD . '@backup.example.com/srv/geoloc';
+    private const string SFTP_PRIVATE_KEY_DESTINATION_DSN = 'sftp://' . self::SFTP_USER_NAME . '@archive.example.com:2222/var/backups/geoloc?private_key=' . self::SFTP_PRIVATE_KEY_PATH . '&passphrase=' . self::SFTP_PRIVATE_KEY_PASSPHRASE;
+    private const string AWS_S3_DESTINATION_DSN = 's3://' . self::S3_ACCESS_KEY_ID . ':' . self::S3_SECRET_ACCESS_KEY . '@geoloc-backups/production?region=eu-west-3';
+    private const string S3_COMPATIBLE_DESTINATION_DSN = 's3://' . self::S3_ACCESS_KEY_ID . ':' . self::S3_SECRET_ACCESS_KEY . '@geoloc?endpoint=https://storage.example.com:9000';
+
+    private const string SFTP_PASSWORD_DESTINATION = 'sftp://backup.example.com:22/srv/geoloc';
+    private const string SFTP_PRIVATE_KEY_DESTINATION = 'sftp://archive.example.com:2222/var/backups/geoloc';
+    private const string AWS_S3_DESTINATION = 's3://s3.eu-west-3.amazonaws.com/geoloc-backups/production';
+    private const string S3_COMPATIBLE_DESTINATION = 's3://storage.example.com:9000/geoloc';
 
     private string $geolocDataDirectory = '';
 
@@ -198,6 +219,150 @@ class AdministrationBackupListTest extends WebTestCase
             ['Dernière exécution planifiée : 07/12/2026 03:00:00, sauvegarde créée.'],
             $this->readScheduledBackupRunLines($refusedCrawler),
         );
+    }
+
+    public function testListWithoutDestinationShowsNoDestinationSection(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap()]);
+        $this->saveBackupDestinationStatuses([
+            self::SFTP_PASSWORD_DESTINATION => BackupDestinationStatus::neverAttempted()->withSuccess($this->createUtcDate('2026-12-07 02:00:00')),
+        ]);
+
+        $crawler = $client->request('GET', '/admin/backups');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame(['Restaurer depuis un fichier'], $crawler->filter('main h2')->each(static fn (Crawler $heading): string => $heading->text()));
+        $this->assertCount(0, $crawler->filter('[data-backup-destination]'));
+    }
+
+    public function testListShowsTheLastSendOfEachDestinationWithoutAnyCredential(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap()], backupDestinations: implode(' ', [
+            self::SFTP_PASSWORD_DESTINATION_DSN,
+            self::SFTP_PRIVATE_KEY_DESTINATION_DSN,
+            self::AWS_S3_DESTINATION_DSN,
+            self::S3_COMPATIBLE_DESTINATION_DSN,
+        ]));
+        $this->saveBackupDestinationStatuses([
+            self::SFTP_PASSWORD_DESTINATION => BackupDestinationStatus::neverAttempted()
+                ->withFailure($this->createUtcDate('2026-12-06 22:00:00'), BackupDestinationFailure::Unreachable)
+                ->withSuccess($this->createUtcDate('2026-12-07 02:00:00')),
+            self::AWS_S3_DESTINATION => BackupDestinationStatus::neverAttempted()
+                ->withSuccess($this->createUtcDate('2026-12-05 02:00:00'))
+                ->withFailure($this->createUtcDate('2026-12-07 02:00:00'), BackupDestinationFailure::AuthenticationRefused),
+            self::S3_COMPATIBLE_DESTINATION => BackupDestinationStatus::neverAttempted()
+                ->withInterruptedAttempt($this->createUtcDate('2026-12-07 02:00:00')),
+        ]);
+
+        $crawler = $client->request('GET', '/admin/backups');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame(
+            ['Destinations externes', 'Restaurer depuis un fichier'],
+            $crawler->filter('main h2')->each(static fn (Crawler $heading): string => $heading->text()),
+        );
+        $this->assertSame(
+            [
+                [
+                    'SFTP – backup.example.com:22 – /srv/geoloc',
+                    'Dernier envoi réussi : 07/12/2026 03:00:00',
+                    'Dernière erreur : 06/12/2026 23:00:00. ' . BackupDestinationFailure::Unreachable->describeInFrench(),
+                ],
+                [
+                    'SFTP – archive.example.com:2222 – /var/backups/geoloc',
+                    'Dernier envoi réussi : jamais',
+                    'Dernière erreur : aucune',
+                ],
+                [
+                    'Stockage S3 – s3.eu-west-3.amazonaws.com – /geoloc-backups/production',
+                    'Dernier envoi réussi : 05/12/2026 03:00:00',
+                    "Dernière erreur : 07/12/2026 03:00:00. L'authentification a été refusée : vérifiez l'identifiant et le mot de passe, la clé privée ou la clé d'accès S3.",
+                ],
+                [
+                    'Stockage S3 – storage.example.com:9000 – /geoloc',
+                    'Dernier envoi réussi : jamais',
+                    'Dernière erreur : aucune',
+                ],
+            ],
+            $this->readBackupDestinationLines($crawler),
+        );
+    }
+
+    public function testFailureSinceTheLastSuccessIsTheOnlyErrorShownAsAWarning(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap()], backupDestinations: implode(' ', [
+            self::SFTP_PASSWORD_DESTINATION_DSN,
+            self::AWS_S3_DESTINATION_DSN,
+            self::S3_COMPATIBLE_DESTINATION_DSN,
+        ]));
+        $this->saveBackupDestinationStatuses([
+            self::SFTP_PASSWORD_DESTINATION => BackupDestinationStatus::neverAttempted()
+                ->withFailure($this->createUtcDate('2026-12-06 22:00:00'), BackupDestinationFailure::Unreachable)
+                ->withSuccess($this->createUtcDate('2026-12-07 02:00:00')),
+            self::AWS_S3_DESTINATION => BackupDestinationStatus::neverAttempted()
+                ->withSuccess($this->createUtcDate('2026-12-05 02:00:00'))
+                ->withFailure($this->createUtcDate('2026-12-07 02:00:00'), BackupDestinationFailure::AuthenticationRefused),
+            self::S3_COMPATIBLE_DESTINATION => BackupDestinationStatus::neverAttempted()
+                ->withFailure($this->createUtcDate('2026-12-07 02:00:00'), BackupDestinationFailure::BucketNotFound),
+        ]);
+
+        $crawler = $client->request('GET', '/admin/backups');
+
+        $warningLinesByDestination = $crawler->filter('[data-backup-destination]')->each(
+            static fn (Crawler $destinationBlock): int => $destinationBlock->filter('p.warning')->count(),
+        );
+        $this->assertSame([0, 1, 1], $warningLinesByDestination);
+        $this->assertStringStartsWith('Dernière erreur : 07/12/2026 03:00:00. ', $crawler->filter('[data-backup-destination] p.warning')->first()->text());
+    }
+
+    public function testListShowsNoDestinationCredential(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap()], backupDestinations: implode(' ', [
+            self::SFTP_PASSWORD_DESTINATION_DSN,
+            self::SFTP_PRIVATE_KEY_DESTINATION_DSN,
+            self::AWS_S3_DESTINATION_DSN,
+        ]));
+        $this->saveBackupDestinationStatuses([
+            self::SFTP_PRIVATE_KEY_DESTINATION => BackupDestinationStatus::neverAttempted()
+                ->withFailure($this->createUtcDate('2026-12-07 02:00:00'), BackupDestinationFailure::PrivateKeyUnreadable),
+        ]);
+
+        $client->request('GET', '/admin/backups');
+
+        self::assertResponseIsSuccessful();
+        $this->assertResponseHoldsNoDestinationCredential((string) $client->getResponse()->getContent());
+    }
+
+    public function testRefusedFileRestoreShowsTheDestinationsToo(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap()], backupDestinations: implode(' ', [
+            self::SFTP_PASSWORD_DESTINATION_DSN,
+            self::AWS_S3_DESTINATION_DSN,
+        ]));
+        $this->saveBackupDestinationStatuses([
+            self::AWS_S3_DESTINATION => BackupDestinationStatus::neverAttempted()->withSuccess($this->createUtcDate('2026-12-07 02:00:00')),
+        ]);
+        $crawler = $client->request('GET', '/admin/backups');
+
+        $refusedCrawler = $client->submit($crawler->selectButton('Restaurer depuis le fichier')->form());
+
+        self::assertResponseStatusCodeSame(422);
+        $this->assertSame(
+            [
+                [
+                    'SFTP – backup.example.com:22 – /srv/geoloc',
+                    'Dernier envoi réussi : jamais',
+                    'Dernière erreur : aucune',
+                ],
+                [
+                    'Stockage S3 – s3.eu-west-3.amazonaws.com – /geoloc-backups/production',
+                    'Dernier envoi réussi : 07/12/2026 03:00:00',
+                    'Dernière erreur : aucune',
+                ],
+            ],
+            $this->readBackupDestinationLines($refusedCrawler),
+        );
+        $this->assertResponseHoldsNoDestinationCredential((string) $client->getResponse()->getContent());
     }
 
     public function testNavigationLinksToThePageAndMarksItAsTheCurrentPage(): void
@@ -525,6 +690,53 @@ class AdministrationBackupListTest extends WebTestCase
         return $crawler->filter('[data-scheduled-backup-run]')->each(static fn (Crawler $line): string => $line->text());
     }
 
+    /**
+     * @return list<list<string>> per destination, its heading then its lines
+     */
+    private function readBackupDestinationLines(Crawler $crawler): array
+    {
+        return $crawler->filter('[data-backup-destination]')->each(
+            static fn (Crawler $destinationBlock): array => $destinationBlock->filter('h3, p')->each(
+                static fn (Crawler $line): string => $line->text(),
+            ),
+        );
+    }
+
+    /**
+     * @param array<string, BackupDestinationStatus> $statusesByDescribedDestination
+     */
+    private function saveBackupDestinationStatuses(array $statusesByDescribedDestination): void
+    {
+        $statusStore = static::getContainer()->get(BackupDestinationStatusStore::class);
+        $this->assertInstanceOf(BackupDestinationStatusStore::class, $statusStore);
+
+        $describedDestinations = array_keys($statusesByDescribedDestination);
+        foreach ($statusesByDescribedDestination as $describedDestination => $status) {
+            $statusStore->saveOne($describedDestination, $status, $describedDestinations);
+        }
+    }
+
+    private function assertResponseHoldsNoDestinationCredential(string $responseContent): void
+    {
+        $destinationCredentials = [
+            self::SFTP_USER_NAME,
+            self::SFTP_PASSWORD,
+            self::SFTP_PRIVATE_KEY_PATH,
+            self::SFTP_PRIVATE_KEY_PASSPHRASE,
+            self::S3_ACCESS_KEY_ID,
+            self::S3_SECRET_ACCESS_KEY,
+        ];
+
+        foreach ($destinationCredentials as $destinationCredential) {
+            $this->assertStringNotContainsString($destinationCredential, $responseContent);
+        }
+    }
+
+    private function createUtcDate(string $date): DateTimeImmutable
+    {
+        return new DateTimeImmutable($date, new DateTimeZone('UTC'));
+    }
+
     private function alterTheStoredConfiguration(): void
     {
         $this->getDatabaseConnection()->executeStatement('UPDATE map_definition SET default_zoom_level = 15');
@@ -583,12 +795,13 @@ class AdministrationBackupListTest extends WebTestCase
     /**
      * @param list<array<string, mixed>> $pivotMapConfigurations
      */
-    private function createLoggedInAdministrationClientWithMaps(array $pivotMapConfigurations, ?string $backupRetentionCount = null): KernelBrowser
+    private function createLoggedInAdministrationClientWithMaps(array $pivotMapConfigurations, ?string $backupRetentionCount = null, string $backupDestinations = ''): KernelBrowser
     {
         $this->geolocDataDirectory = $this->useTemporarySqliteDatabase('database');
         if (null !== $backupRetentionCount) {
             $this->replaceBackupRetentionCountEnvironmentValue($backupRetentionCount);
         }
+        $this->replaceBackupDestinationsEnvironmentValue($backupDestinations);
         $adminPasswordHash = self::hashAdminPassword();
         $this->replaceAdminPasswordHashEnvironmentValue($adminPasswordHash);
         $this->createDatabaseSchema(self::bootKernel());

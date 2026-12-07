@@ -58,6 +58,19 @@ final readonly class BackupDestinationStatus
         return new self($attemptedAt, $this->lastSucceededAt, $this->lastFailedAt, $this->lastFailure);
     }
 
+    public function hasFailedSinceLastSuccess(): bool
+    {
+        if (null === $this->lastFailedAt) {
+            return false;
+        }
+
+        if (null === $this->lastSucceededAt) {
+            return true;
+        }
+
+        return $this->lastFailedAt > $this->lastSucceededAt;
+    }
+
     public function formatLastSucceededAt(DateTimeZone $timeZone): string
     {
         $lastSucceededAt = $this->lastSucceededAt ?? throw new LogicException('A backup destination that never received a snapshot has no success date.');

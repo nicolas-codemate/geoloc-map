@@ -63,6 +63,28 @@
         </table>
     {% endif %}
 
+    {% if backupDestinationOverviews is not empty %}
+        <section>
+            <h2>Destinations externes</h2>
+            {% for backupDestinationOverview in backupDestinationOverviews %}
+                {% set backupDestinationStatus = backupDestinationOverview.status %}
+                <div data-backup-destination>
+                    <h3>{{ backupDestinationOverview.type.frenchLabel }} – {{ backupDestinationOverview.displayedHost }} – {{ backupDestinationOverview.displayedPath }}</h3>
+                    {% if backupDestinationStatus is null or backupDestinationStatus.lastSucceededAt is null %}
+                        <p>Dernier envoi réussi : jamais</p>
+                    {% else %}
+                        <p>Dernier envoi réussi : {{ backupDestinationStatus.formatLastSucceededAt(timeZone) }}</p>
+                    {% endif %}
+                    {% if backupDestinationStatus is null or backupDestinationStatus.lastFailure is null %}
+                        <p>Dernière erreur : aucune</p>
+                    {% else %}
+                        <p{% if backupDestinationStatus.hasFailedSinceLastSuccess() %} class="warning"{% endif %}>Dernière erreur : {{ backupDestinationStatus.formatLastFailedAt(timeZone) }}. {{ backupDestinationStatus.lastFailure.describeInFrench() }}</p>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </section>
+    {% endif %}
+
     <section>
         <h2>Restaurer depuis un fichier</h2>
         <p>Déposez une sauvegarde chiffrée copiée depuis le dossier des sauvegardes d'une instance qui utilise la même clé de chiffrement. Toute la configuration actuelle sera remplacée.</p>

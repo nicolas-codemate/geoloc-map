@@ -97,6 +97,29 @@ class BackupDestinationStatusTest extends TestCase
         yield 'failure without last attempt' => [null, null, $date, BackupDestinationFailure::Unreachable];
     }
 
+    /**
+     * @return iterable<string, array{BackupDestinationStatus, bool}>
+     */
+    public static function failureSinceLastSuccessProvider(): iterable
+    {
+        $earlierDate = new DateTimeImmutable('2026-12-07 02:00:00', new DateTimeZone('UTC'));
+        $laterDate = new DateTimeImmutable('2026-12-07 03:00:00', new DateTimeZone('UTC'));
+        $neverAttempted = BackupDestinationStatus::neverAttempted();
+
+        yield 'never attempted' => [$neverAttempted, false];
+        yield 'success only' => [$neverAttempted->withSuccess($earlierDate), false];
+        yield 'failure only' => [$neverAttempted->withFailure($earlierDate, BackupDestinationFailure::Unreachable), true];
+        yield 'failure then success' => [$neverAttempted->withFailure($earlierDate, BackupDestinationFailure::Unreachable)->withSuccess($laterDate), false];
+        yield 'success then failure' => [$neverAttempted->withSuccess($earlierDate)->withFailure($laterDate, BackupDestinationFailure::Unreachable), true];
+        yield 'interrupted attempt after a success' => [$neverAttempted->withSuccess($earlierDate)->withInterruptedAttempt($laterDate), false];
+    }
+
+    #[DataProvider('failureSinceLastSuccessProvider')]
+    public function testFailureCountsAsCurrentOnlyWhenMoreRecentThanTheLastSuccess(BackupDestinationStatus $status, bool $expectedHasFailedSinceLastSuccess): void
+    {
+        $this->assertSame($expectedHasFailedSinceLastSuccess, $status->hasFailedSinceLastSuccess());
+    }
+
     public function testDatesAreFormattedInTheGivenTimeZone(): void
     {
         $status = BackupDestinationStatus::neverAttempted()

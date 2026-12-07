@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Form\ConfigurationBackupRestoreType;
+use App\Service\BackupDestinationOverviewProvider;
 use App\Service\ConfigurationBackupRestorer;
 use App\Service\ConfigurationBackupRetentionCount;
 use App\Service\ConfigurationBackupStore;
@@ -30,6 +31,7 @@ class AdministrationBackupRestoreFromFileController extends AbstractController
         private readonly ConfigurationBackupStore $configurationBackupStore,
         private readonly ConfigurationBackupRetentionCount $configurationBackupRetentionCount,
         private readonly ScheduledConfigurationBackupRunStore $scheduledConfigurationBackupRunStore,
+        private readonly BackupDestinationOverviewProvider $backupDestinationOverviewProvider,
         private readonly ClockInterface $clock,
     ) {
     }
@@ -93,6 +95,7 @@ class AdministrationBackupRestoreFromFileController extends AbstractController
             'timeZone' => $now->getTimezone(),
             'retentionCount' => $this->configurationBackupRetentionCount->resolve(),
             'lastScheduledBackupRun' => $this->scheduledConfigurationBackupRunStore->findLast(),
+            'backupDestinationOverviews' => $this->backupDestinationOverviewProvider->listOverviews(),
             'restoreForm' => $restoreForm,
             'refusedFileErrors' => $refusedFileErrors,
         ], new Response(status: Response::HTTP_UNPROCESSABLE_ENTITY));
