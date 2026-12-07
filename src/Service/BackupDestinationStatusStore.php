@@ -21,8 +21,6 @@ final readonly class BackupDestinationStatusStore
 {
     private const string STATUS_FILE_NAME = 'backup-destination-status.json';
 
-    private const string TEMPORARY_FILE_PREFIX = '.backup-destination-status.json.tmp-';
-
     /**
      * @param Closure(): GeolocDataDirectory $geolocDataDirectoryProvider
      */
@@ -91,12 +89,7 @@ final readonly class BackupDestinationStatusStore
     {
         $storedEntries = array_map($this->buildStoredValues(...), $statusesByDescribedDestination);
 
-        $this->dataDirectoryJsonFile->write(
-            $this->getStatusFilePath(),
-            self::TEMPORARY_FILE_PREFIX,
-            $storedEntries,
-            JSON_UNESCAPED_SLASHES | JSON_FORCE_OBJECT,
-        );
+        $this->dataDirectoryJsonFile->write($this->getStatusFilePath(), $storedEntries, JSON_UNESCAPED_SLASHES | JSON_FORCE_OBJECT);
     }
 
     /**
@@ -189,16 +182,7 @@ final readonly class BackupDestinationStatusStore
             return null;
         }
 
-        if (!is_string($storedDate)) {
-            return false;
-        }
-
-        $date = DataDirectoryJsonFile::parseStoredDate($storedDate);
-        if (null === $date) {
-            return false;
-        }
-
-        return $date;
+        return DataDirectoryJsonFile::parseStoredDate($storedDate) ?? false;
     }
 
     private function getStatusFilePath(): string

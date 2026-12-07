@@ -57,12 +57,12 @@ final readonly class DataDirectoryJsonFile
      *
      * @throws IOException
      */
-    public function write(string $filePath, string $temporaryFilePrefix, array $values, int $jsonFlags = 0): void
+    public function write(string $filePath, array $values, int $jsonFlags = 0): void
     {
         $fileContents = json_encode($values, $jsonFlags | JSON_THROW_ON_ERROR);
-        $temporaryFilePath = dirname($filePath) . '/' . $temporaryFilePrefix . bin2hex(random_bytes(16));
+        $temporaryFilePrefix = '.' . basename($filePath) . '.tmp-';
 
-        $this->ownerOnlyFileWriter->writeThroughTemporaryFile($temporaryFilePath, $filePath, $fileContents, overwrite: true);
+        $this->ownerOnlyFileWriter->writeThroughTemporaryFile($filePath, $temporaryFilePrefix, $fileContents, overwrite: true);
     }
 
     public static function formatStoredDate(DateTimeImmutable $date): string

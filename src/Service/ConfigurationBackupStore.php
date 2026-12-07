@@ -236,9 +236,7 @@ final readonly class ConfigurationBackupStore
         $backupId = sprintf('%s-%s-%dmaps', $createdAt->format(self::BACKUP_TIMESTAMP_FORMAT), $reason->value, $mapCount);
         $encryptedContents = $this->fileEncrypter->encryptContents($plainConfigurationJson);
 
-        $temporaryFilePath = $this->getBackupsDirectoryPath() . '/' . self::TEMPORARY_FILE_PREFIX . bin2hex(random_bytes(16));
-
-        $this->ownerOnlyFileWriter->writeThroughTemporaryFile($temporaryFilePath, $this->getBackupFilePath($backupId), $encryptedContents, overwrite: false);
+        $this->ownerOnlyFileWriter->writeThroughTemporaryFile($this->getBackupFilePath($backupId), self::TEMPORARY_FILE_PREFIX, $encryptedContents, overwrite: false);
 
         return new ConfigurationBackup($backupId, $createdAt, $reason, $mapCount, strlen($encryptedContents));
     }

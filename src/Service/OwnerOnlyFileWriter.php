@@ -47,12 +47,14 @@ final readonly class OwnerOnlyFileWriter
 
     /**
      * The final name only appears once the file is complete, so a reader never sees a half-written file.
-     * The temporary file is removed when the write or the rename fails.
+     * The temporary file sits in the same directory, so the rename never crosses a file system, and is removed when the write or the rename fails.
      *
      * @throws Throwable
      */
-    public function writeThroughTemporaryFile(string $temporaryFilePath, string $filePath, string $contents, bool $overwrite): void
+    public function writeThroughTemporaryFile(string $filePath, string $temporaryFilePrefix, string $contents, bool $overwrite): void
     {
+        $temporaryFilePath = dirname($filePath) . '/' . $temporaryFilePrefix . bin2hex(random_bytes(16));
+
         try {
             $this->write($temporaryFilePath, $contents);
             $this->filesystem->rename($temporaryFilePath, $filePath, $overwrite);

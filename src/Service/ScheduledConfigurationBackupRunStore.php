@@ -17,8 +17,6 @@ final readonly class ScheduledConfigurationBackupRunStore
 {
     private const string RUN_FILE_NAME = 'scheduled-backup-run.json';
 
-    private const string TEMPORARY_FILE_PREFIX = '.scheduled-backup-run.json.tmp-';
-
     /**
      * @param Closure(): GeolocDataDirectory $geolocDataDirectoryProvider
      */
@@ -40,7 +38,7 @@ final readonly class ScheduledConfigurationBackupRunStore
             'nextRunAt' => DataDirectoryJsonFile::formatStoredDate($run->nextRunAt),
         ];
 
-        $this->dataDirectoryJsonFile->write($this->getRunFilePath(), self::TEMPORARY_FILE_PREFIX, $storedValues);
+        $this->dataDirectoryJsonFile->write($this->getRunFilePath(), $storedValues);
     }
 
     /**
@@ -48,13 +46,7 @@ final readonly class ScheduledConfigurationBackupRunStore
      */
     public function findLast(): ?ScheduledConfigurationBackupRun
     {
-        $runFilePath = $this->getRunFilePath();
-        clearstatcache(true, $runFilePath);
-        if (!is_file($runFilePath)) {
-            return null;
-        }
-
-        $storedValues = $this->dataDirectoryJsonFile->read($runFilePath);
+        $storedValues = $this->dataDirectoryJsonFile->read($this->getRunFilePath());
         if (null === $storedValues) {
             return null;
         }
