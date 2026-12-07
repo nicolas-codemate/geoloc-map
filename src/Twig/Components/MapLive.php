@@ -15,6 +15,7 @@ use App\Model\MapConfigInterface;
 use App\Security\GeolocationSourceUrlRedactor;
 use App\Service\MapConfigBuilder;
 use App\Validator\LastKnownPositionMaxAgeRequirements;
+use App\Validator\RefreshIntervalRequirements;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\ClockAwareTrait;
@@ -147,6 +148,7 @@ final class MapLive
             return;
         }
 
+        $locatedObjectsCount = 0;
         foreach ($mapConfig->geolocatableObjects as $geolocatableObject) {
             $coordinates = $this->getObjectCoordinates($geolocatableObject, $mapConfig);
             if (null === $coordinates) {
@@ -171,9 +173,10 @@ final class MapLive
                         id: $geolocatableObject->name
                     )
                 );
+            ++$locatedObjectsCount;
         }
 
-        $this->hasMarkers = [] !== $map->toArray()['markers'];
+        $this->hasMarkers = $locatedObjectsCount > 0;
     }
 
     private function getObjectCoordinates(GeolocatableObjectInterface $geolocatableObject, MapConfigInterface $mapConfig): ?Coordinates
@@ -270,7 +273,7 @@ final class MapLive
 
     private function refreshIntervalInWholeSeconds(int $refreshIntervalInMilliseconds): int
     {
-        return max(1, (int) ceil($refreshIntervalInMilliseconds / 1000));
+        return max(1, (int) ceil($refreshIntervalInMilliseconds / RefreshIntervalRequirements::MILLISECONDS_PER_SECOND));
     }
 
     private function logFetchFailure(

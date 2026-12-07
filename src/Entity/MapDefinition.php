@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Enum\TimeRuleMode;
+use App\Model\MapConfig;
 use App\Repository\MapDefinitionRepository;
 use DateTimeImmutable;
 use Doctrine\Common\Collections\ArrayCollection;
@@ -37,7 +38,7 @@ class MapDefinition
     #[ORM\Column]
     private int $refreshInterval;
 
-    #[ORM\Column(options: ['default' => 600])]
+    #[ORM\Column(options: ['default' => MapConfig::DEFAULT_LAST_KNOWN_POSITION_MAX_AGE])]
     private int $lastKnownPositionMaxAge;
 
     #[ORM\Column(type: Types::TEXT, nullable: true)]

@@ -11,7 +11,6 @@ use App\Exception\MapConfigNotFoundException;
 use App\Model\Coordinates;
 use App\Model\DayMatcher;
 use App\Model\GeolocatableObject;
-use App\Model\GeolocatableObjectDefinitionFingerprint;
 use App\Model\MapConfig;
 use App\Model\MapConfigInterface;
 use App\Model\TimeRange;
@@ -51,11 +50,7 @@ readonly class MapConfigBuilder
                 'sandbox' => isset($object['enable_sandbox']) && $object['enable_sandbox'],
             ];
 
-            $objects[] = new GeolocatableObject(
-                ...$definitionArguments,
-                httpClient: $this->httpClient,
-                definitionFingerprint: GeolocatableObjectDefinitionFingerprint::compute($mapName, $definitionArguments),
-            );
+            $objects[] = GeolocatableObject::fromDefinition($mapName, $definitionArguments, $this->httpClient);
         }
 
         $timeRanges = $this->buildTimeRanges($config['time_ranges'] ?? [], $mapName);
@@ -92,7 +87,7 @@ readonly class MapConfigBuilder
             return MapConfig::DEFAULT_LAST_KNOWN_POSITION_MAX_AGE;
         }
 
-        if (is_int($maxAge) && $maxAge >= 0 && $maxAge <= LastKnownPositionMaxAgeRequirements::MAXIMUM_IN_SECONDS) {
+        if (is_int($maxAge) && $maxAge >= LastKnownPositionMaxAgeRequirements::MINIMUM_IN_SECONDS && $maxAge <= LastKnownPositionMaxAgeRequirements::MAXIMUM_IN_SECONDS) {
             return $maxAge;
         }
 

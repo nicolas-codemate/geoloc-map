@@ -70,12 +70,12 @@ final class MapSettings
             return null;
         }
 
-        // Clamped just outside the accepted range: a huge value would overflow into a float on the multiplication.
-        $firstRefusedSecondsAbove = intdiv(RefreshIntervalRequirements::MAXIMUM_IN_MILLISECONDS, RefreshIntervalRequirements::MILLISECONDS_PER_SECOND) + 1;
-        $firstRefusedSecondsBelow = intdiv(RefreshIntervalRequirements::MINIMUM_IN_MILLISECONDS, RefreshIntervalRequirements::MILLISECONDS_PER_SECOND) - 1;
-        $clampedSeconds = max($firstRefusedSecondsBelow, min($this->refreshIntervalInSeconds, $firstRefusedSecondsAbove));
-
-        return $clampedSeconds * RefreshIntervalRequirements::MILLISECONDS_PER_SECOND;
+        return self::convertToStoredUnitClampedJustOutsideAcceptedRange(
+            $this->refreshIntervalInSeconds,
+            RefreshIntervalRequirements::MINIMUM_IN_MILLISECONDS,
+            RefreshIntervalRequirements::MAXIMUM_IN_MILLISECONDS,
+            RefreshIntervalRequirements::MILLISECONDS_PER_SECOND,
+        );
     }
 
     #[LastKnownPositionMaxAgeRequirements]
@@ -85,11 +85,26 @@ final class MapSettings
             return null;
         }
 
-        $firstRefusedMinutesAbove = intdiv(LastKnownPositionMaxAgeRequirements::MAXIMUM_IN_SECONDS, LastKnownPositionMaxAgeRequirements::SECONDS_PER_MINUTE) + 1;
-        $firstRefusedMinutesBelow = -1;
-        $clampedMinutes = max($firstRefusedMinutesBelow, min($this->lastKnownPositionMaxAgeInMinutes, $firstRefusedMinutesAbove));
+        return self::convertToStoredUnitClampedJustOutsideAcceptedRange(
+            $this->lastKnownPositionMaxAgeInMinutes,
+            LastKnownPositionMaxAgeRequirements::MINIMUM_IN_SECONDS,
+            LastKnownPositionMaxAgeRequirements::MAXIMUM_IN_SECONDS,
+            LastKnownPositionMaxAgeRequirements::SECONDS_PER_MINUTE,
+        );
+    }
 
-        return $clampedMinutes * LastKnownPositionMaxAgeRequirements::SECONDS_PER_MINUTE;
+    private static function convertToStoredUnitClampedJustOutsideAcceptedRange(
+        int $valueInFormUnit,
+        int $minimumInStoredUnit,
+        int $maximumInStoredUnit,
+        int $storedUnitsPerFormUnit,
+    ): int {
+        // Clamped just outside the accepted range: a huge value would overflow into a float on the multiplication.
+        $firstRefusedValueAbove = intdiv($maximumInStoredUnit, $storedUnitsPerFormUnit) + 1;
+        $firstRefusedValueBelow = intdiv($minimumInStoredUnit, $storedUnitsPerFormUnit) - 1;
+        $clampedValueInFormUnit = max($firstRefusedValueBelow, min($valueInFormUnit, $firstRefusedValueAbove));
+
+        return $clampedValueInFormUnit * $storedUnitsPerFormUnit;
     }
 
     public function getCustomMessageOrNull(): ?string

@@ -17,6 +17,8 @@ use Symfony\Component\Validator\Constraints\Type;
 #[\Attribute(\Attribute::TARGET_PROPERTY | \Attribute::TARGET_METHOD)]
 final class LastKnownPositionMaxAgeRequirements extends Compound
 {
+    public const int MINIMUM_IN_SECONDS = 0;
+
     public const int MAXIMUM_IN_SECONDS = 604_800;
 
     public const int SECONDS_PER_MINUTE = 60;
@@ -29,7 +31,7 @@ final class LastKnownPositionMaxAgeRequirements extends Compound
                 new Type(type: 'int', message: "La durée d'affichage de la dernière position connue doit être un nombre entier de minutes."),
                 new Range(
                     notInRangeMessage: "La durée d'affichage de la dernière position connue doit être comprise entre 0 et 10080 minutes.",
-                    min: 0,
+                    min: self::MINIMUM_IN_SECONDS,
                     max: self::MAXIMUM_IN_SECONDS,
                 ),
                 new DivisibleBy(value: self::SECONDS_PER_MINUTE, message: "La durée d'affichage de la dernière position connue doit être un nombre entier de minutes."),

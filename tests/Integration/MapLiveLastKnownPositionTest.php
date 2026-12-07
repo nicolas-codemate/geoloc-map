@@ -60,7 +60,7 @@ class MapLiveLastKnownPositionTest extends KernelTestCase
 
     public function testMarkerIsKeptDuringTheMaxAgeThenRemoved(): void
     {
-        $mapLive = $this->openPage($this->buildMapConfiguration(maxAgeInSeconds: self::DEFAULT_MAX_AGE_IN_SECONDS));
+        $mapLive = $this->openPage($this->buildMapConfiguration());
         $this->assertSame([self::OBJECT_NAME], $this->getMarkerIds($mapLive));
 
         $this->sourceIsFailing = true;
@@ -82,7 +82,7 @@ class MapLiveLastKnownPositionTest extends KernelTestCase
 
     public function testPageOpenedDuringTheOutageShowsTheLastKnownPosition(): void
     {
-        $configuration = $this->buildMapConfiguration(maxAgeInSeconds: self::DEFAULT_MAX_AGE_IN_SECONDS);
+        $configuration = $this->buildMapConfiguration();
         $this->openPage($configuration);
 
         $this->sourceIsFailing = true;
@@ -120,7 +120,7 @@ class MapLiveLastKnownPositionTest extends KernelTestCase
 
     public function testSingleObjectWithoutPositionLeavesNoMarkerAndNoMarkersFlag(): void
     {
-        $mapLive = $this->openPage($this->buildMapConfiguration(sourceUrl: self::FAILING_SOURCE_URL, maxAgeInSeconds: self::DEFAULT_MAX_AGE_IN_SECONDS));
+        $mapLive = $this->openPage($this->buildMapConfiguration(sourceUrl: self::FAILING_SOURCE_URL));
         $this->sourceIsFailing = true;
 
         $mapLive->refreshMap();
@@ -189,8 +189,7 @@ class MapLiveLastKnownPositionTest extends KernelTestCase
         $mapLive = $this->openPage($this->buildMapConfiguration(refreshIntervalInMilliseconds: 1500));
         $this->assertSame(1, $this->sourceCallsCount);
 
-        $this->clock->sleep(1);
-        $this->clock->sleep(0.5);
+        $this->clock->sleep(1.5);
         $mapLive->refreshMap();
         $this->assertSame(1, $this->sourceCallsCount);
 

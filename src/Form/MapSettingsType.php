@@ -6,6 +6,7 @@ namespace App\Form;
 
 use App\Form\Model\MapSettings;
 use App\Model\MapConfig;
+use App\Validator\LastKnownPositionMaxAgeRequirements;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
 use Symfony\Component\Form\Extension\Core\Type\IntegerType;
@@ -54,7 +55,7 @@ final class MapSettingsType extends AbstractType
                 'label' => 'Afficher la dernière position connue pendant',
                 'help' => 'Au-delà de cette durée sans position, la carte affiche le message hors service.',
                 'invalid_message' => "La durée d'affichage de la dernière position connue doit être un nombre entier de minutes.",
-                'attr' => ['min' => 0],
+                'attr' => ['min' => intdiv(LastKnownPositionMaxAgeRequirements::MINIMUM_IN_SECONDS, LastKnownPositionMaxAgeRequirements::SECONDS_PER_MINUTE)],
             ])
             ->add('customMessage', TextareaType::class, [
                 'label' => 'Message personnalisé',
