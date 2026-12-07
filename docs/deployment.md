@@ -110,6 +110,10 @@ GEOLOC_OBJECTS=/app/geoloc.json
 # GEOLOC_BACKUP_SCHEDULE="0 3 * * *"
 # Optional with GEOLOC_CONFIG_SOURCE=database: SFTP or S3-compatible destinations that receive a copy of each snapshot, separated by spaces, between single quotes
 # GEOLOC_BACKUP_DESTINATIONS='sftp://geoloc:the-password@backup.example.com/backups/geoloc-map?host_fingerprint=SHA256:the-fingerprint'
+# Optional with GEOLOC_CONFIG_SOURCE=database: addresses that receive each new snapshot by e-mail (the three lines go together), between single quotes
+# GEOLOC_BACKUP_EMAIL_RECIPIENTS='admin@example.com backup@example.com'
+# GEOLOC_BACKUP_EMAIL_SENDER='geoloc-map@example.com'
+# MAILER_DSN='smtp://geoloc-map%40example.com:the-password@smtp.example.com:587'
 # Only behind a reverse proxy: IP address of the proxy, or PRIVATE_SUBNETS
 # TRUSTED_PROXIES=
 ```
@@ -374,6 +378,8 @@ docker compose -f compose.yaml -f compose.prod.yaml up -d
 
 A destination that misses snapshots gets them at the next save, at the next scheduled run, or with `app:backup:send-to-destinations`, which a cron job on the host can run when the `scheduler` service is not used. See [Copies outside the server](configuration.md#copies-outside-the-server) for the URL format, the fingerprint of an SFTP server, the S3 permissions and the causes of failure.
 
+To receive each new snapshot by e-mail instead, or as well, set `GEOLOC_BACKUP_EMAIL_RECIPIENTS`, `GEOLOC_BACKUP_EMAIL_SENDER` and `MAILER_DSN` (the mail server) in `.env.prod.local`, between single quotes, recreate the containers with `up -d`, then click `Envoyer un e-mail de test` on the `Sauvegardes` page. Each e-mail holds the encrypted snapshot as an attachment. A `MAILER_DSN` left at `null://null` stops the container. See [By e-mail](configuration.md#by-e-mail).
+
 Without destination, copy the directory to another place by hand:
 
 ```bash
@@ -541,7 +547,7 @@ sudo systemctl stop apache2  # or nginx, etc.
 
 3. **Regular backups:**
    - Schedule daily configuration backups
-   - With `GEOLOC_CONFIG_SOURCE=database`: enable the `scheduler` service for a daily snapshot, and set `GEOLOC_BACKUP_DESTINATIONS` to keep a copy of the snapshots outside the server (see [Automatic snapshots](#automatic-snapshots))
+   - With `GEOLOC_CONFIG_SOURCE=database`: enable the `scheduler` service for a daily snapshot, and set `GEOLOC_BACKUP_DESTINATIONS` or `GEOLOC_BACKUP_EMAIL_RECIPIENTS` to keep a copy of the snapshots outside the server (see [Automatic snapshots](#automatic-snapshots))
    - Weekly certificate backups
    - Test restore procedures
 
@@ -560,6 +566,7 @@ sudo systemctl stop apache2  # or nginx, etc.
 - [ ] With `GEOLOC_CONFIG_SOURCE=database`: `app:encryption:verify` says `Every value is readable`
 - [ ] With `GEOLOC_CONFIG_SOURCE=database`: `app:backup:list` shows at least one snapshot, the same identifiers after `docker compose -f compose.yaml -f compose.prod.yaml up -d --force-recreate`, and a copy of `backups/` outside the server is planned
 - [ ] With `GEOLOC_BACKUP_DESTINATIONS`: `Tester la destination` succeeds for each destination on the `Sauvegardes` page, SFTP destinations have a `host_fingerprint`, and after a save each destination shows a `Dernier envoi réussi` date
+- [ ] With `GEOLOC_BACKUP_EMAIL_RECIPIENTS`: `GEOLOC_BACKUP_EMAIL_SENDER` and `MAILER_DSN` set (`null://null` stops the container), `Envoyer un e-mail de test` reaches every recipient (spam folder included), and after a save the destination `E-mail` shows a `Dernier envoi réussi` date and a backup e-mail arrives
 - [ ] With the `scheduler` service: `docker compose -f compose.yaml -f compose.prod.yaml logs scheduler` shows the `Scheduled backups` line, and the `Sauvegardes` page shows `Exécution planifiée : configurée` (then the last run after the first scheduled time)
 - [ ] With the administration: `ADMIN_PASSWORD_HASH` set between single quotes, `/admin/login` accepts the password, and `TRUSTED_PROXIES` set when a reverse proxy is in front of the container
 - [ ] Sensitive files have restricted permissions (600)
