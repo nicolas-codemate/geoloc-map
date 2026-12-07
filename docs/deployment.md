@@ -229,7 +229,7 @@ Changes are visible immediately after cache clear!
 
 ### Configuration stored in the database
 
-With `GEOLOC_CONFIG_SOURCE=database`, the first start imports `GEOLOC_OBJECTS` into the SQLite base `geoloc-map.sqlite`. After that, the maps are read from the base and a change to `geoloc.json` has no effect. The [Configuration Guide](configuration.md#configuration-source) explains the import rules and how to redo the import.
+With `GEOLOC_CONFIG_SOURCE=database`, the first start imports `GEOLOC_OBJECTS` into the SQLite base `geoloc-map.sqlite`. After that, the maps are read from the base and a change to `geoloc.json` has no effect: import the file from the administration or with `app:configuration:import` instead. The [Configuration Guide](configuration.md#configuration-source) explains the import rules, and [Export and import](configuration.md#export-and-import) how to load a new file.
 
 `compose.prod.yaml` mounts the named volume `geoloc_data` on `/app/var/data`, the data directory. Compose creates this volume at the first `up` and adds the project name in front of it, for example `geoloc-map_geoloc_data` (`docker volume ls` shows it). You do not need to create it.
 
@@ -337,6 +337,15 @@ docker compose -f compose.yaml -f compose.prod.yaml exec php \
 
 The copy of the base holds the query parameters encrypted with `GEOLOC_ENCRYPTION_KEY`. The configuration archive above holds `.env.prod.local`, so it holds the key too. Store the copies of the base in another place than the configuration archive: a copy of the base stored next to its key is not protected. Keep the key itself outside the server as well (see [Encryption key](configuration.md#encryption-key)).
 
+A JSON export is a readable backup of the configuration: it can be read and edited, and imported again from the administration or the console, even with another key or another version of the image (see [Export and import](configuration.md#export-and-import)). It holds the query parameters in clear, so keep it readable by you only, in a place as safe as the key:
+
+```bash
+(umask 077 && docker compose -f compose.yaml -f compose.prod.yaml exec -T php \
+  bin/console app:configuration:export > geoloc-export-$(date +%Y%m%d).json)
+```
+
+The export is refused when an object cannot be decrypted: check the key with `app:encryption:verify` first.
+
 ### Restore
 
 ```bash
@@ -367,6 +376,8 @@ The restored base needs the key it was encrypted with. A base that comes from an
 ```bash
 docker compose -f compose.yaml -f compose.prod.yaml exec php bin/console app:encryption:verify
 ```
+
+To restore from a JSON export instead, import it from the administration or with `app:configuration:import` while the application runs: it replaces every map (see [Export and import](configuration.md#export-and-import)).
 
 ---
 
