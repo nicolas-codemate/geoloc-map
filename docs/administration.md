@@ -1333,7 +1333,7 @@ Apply the rule where the requests arrive first:
 - With a reverse proxy in front of the container (see [Behind a reverse proxy](#behind-a-reverse-proxy)), write the rule on that proxy: an `allow` / `deny` pair on the location `/admin` in nginx, an IP allow list middleware on a router for `/admin` in Traefik. Caddy in the container only sees the address of the proxy, which is on your network, so a rule written there would let everybody in. Cover `/index.php/admin` too if the proxy forwards that path: it reaches the same pages.
 - Without a proxy in front, Caddy in the container sees the address of the client and can apply the rule, as below.
 
-Caddy applies the directives of `CADDY_SERVER_EXTRA_DIRECTIVES` after the line of the Caddyfile that rewrites every URL to `/index.php`. A rule that matches `path /admin*` then sees `/index.php` and never matches. Match the URL as it was received, `{http.request.orig_uri.path}`, as in this file, `restrict-admin.caddy`, to create next to `compose.yaml`:
+A matcher such as `path /admin*` is not enough. It stops `/admin/login`, but not `/index.php/admin/login`: the web server hands the rest of that URL, `/admin/login`, to the application, which answers with the same pages. Match both with an expression on the URL as it was received, `{http.request.orig_uri.path}`, as in this file, `restrict-admin.caddy`, to create next to `compose.yaml`:
 
 ```
 @adminFromOutside {
@@ -1342,7 +1342,7 @@ Caddy applies the directives of `CADDY_SERVER_EXTRA_DIRECTIVES` after the line o
 respond @adminFromOutside "Forbidden" 403
 ```
 
-The expression matches `/admin` and what follows it, in any case, with repeated slashes, and `/index.php/admin`, which Symfony routes as `/admin`. Replace the four address ranges with those of your network: loopback (for the commands run inside the container) and the private ranges. A request sent from the server host itself to the published port reaches the container with the address of the Docker network (`172.16.0.0/12`): add that range if you test from the host.
+The expression matches `/admin` and what follows it, in any case, with repeated slashes, with or without the `/index.php` prefix. Replace the four address ranges with those of your network: loopback (for the commands run inside the container) and the private ranges. A request sent from the server host itself to the published port reaches the container with the address of the Docker network (`172.16.0.0/12`): add that range if you test from the host.
 
 1. Mount the file. In `compose.prod.yaml`, uncomment the line `- ./restrict-admin.caddy:/etc/caddy/restrict-admin.caddy:ro` of the `php` service. With `docker run`, add `-v $(pwd)/restrict-admin.caddy:/etc/caddy/restrict-admin.caddy:ro`.
 2. Set the variable. With `docker run`, add `-e CADDY_SERVER_EXTRA_DIRECTIVES='import /etc/caddy/restrict-admin.caddy'`. With Compose, put this line in the `.env` file next to `compose.yaml` (create it when you downloaded the files one by one), or export it in the shell that runs `docker compose`:
