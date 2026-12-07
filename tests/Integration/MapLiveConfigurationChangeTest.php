@@ -48,13 +48,6 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
         $this->mutableSource = new MutableMapConfigurationSource(new JsonMapConfigurationSource([]));
     }
 
-    protected function tearDown(): void
-    {
-        $this->geolocatedObjectsPool->clear();
-
-        parent::tearDown();
-    }
-
     public function testRefreshAfterCustomMessageChangeReturnsTheNewMessage(): void
     {
         $this->openPageOn([$this->buildObjectConfiguration(self::FIRST_OBJECT_NAME, self::FIRST_SOURCE_URL)], self::INITIAL_CUSTOM_MESSAGE);

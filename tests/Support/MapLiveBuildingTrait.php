@@ -16,7 +16,7 @@ use Symfony\Component\Validator\Validation;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
- * For KernelTestCase classes: call useClearedGeolocatedObjectsPool() in setUp() after booting the kernel, and clear the pool in tearDown().
+ * For KernelTestCase classes: call useClearedGeolocatedObjectsPool() in setUp() after booting the kernel. The trait clears the pool again in tearDown().
  */
 trait MapLiveBuildingTrait
 {
@@ -34,6 +34,13 @@ trait MapLiveBuildingTrait
         $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
         $this->geolocatedObjectsPool = $geolocatedObjectsPool;
         $this->geolocatedObjectsPool->clear();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->geolocatedObjectsPool->clear();
+
+        parent::tearDown();
     }
 
     protected function answerWithThePositionOfTheRequestedSource(string $requestedUrl): MockResponse

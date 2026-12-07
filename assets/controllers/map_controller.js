@@ -31,11 +31,6 @@ const ZoomDirection = Object.freeze({
   Out: 'out',
 });
 
-const ZOOM_DIRECTION_BY_ZOOM_BUTTON_SELECTOR = Object.freeze({
-  '.leaflet-control-zoom-in': ZoomDirection.In,
-  '.leaflet-control-zoom-out': ZoomDirection.Out,
-});
-
 export default class extends Controller {
 
   // define the properties you want to use
@@ -45,11 +40,11 @@ export default class extends Controller {
   isProgrammaticMoveInProgress = false;
   followMaxZoom = null;
   recenterButton = null;
-  zoomControlElement = null;
   liveComponent = null;
   pendingFollowAnimationFrame = null;
   offViewportIndicators = null;
   pendingIndicatorsAnimationFrame = null;
+  mapContainerListenersAbortController = null;
 
   // Bound event handlers (arrow functions preserve 'this' context)
   _boundOnConnect = (event) => this._onConnect(event);
@@ -59,10 +54,6 @@ export default class extends Controller {
   _boundScheduleIndicatorsUpdate = () => this.scheduleOffViewportIndicatorsUpdate();
   _boundOnLiveRenderFinished = () => this._onLiveRenderFinished();
   _boundOnUserGesture = () => this._onUserGesture();
-  _boundOnMapContainerWheel = (event) => this._onMapContainerWheel(event);
-  _boundOnZoomControlClick = (event) => this._onZoomControlClick(event);
-  _boundOnMapContainerTouchStart = (event) => this._onMapContainerTouchStart(event);
-  _boundOnMapContainerKeyDown = (event) => this._onMapContainerKeyDown(event);
 
   connect() {
     // this.element.addEventListener('ux:map:pre-connect', this._onPreConnect);
@@ -112,13 +103,10 @@ export default class extends Controller {
       this.map.off('dragstart dblclick boxzoomend', this._boundOnUserGesture);
       this.map.off('zoomend', this._boundOnMapZoomEnd);
       this.map.off('move zoomend resize', this._boundScheduleIndicatorsUpdate);
-
-      const mapContainer = this.map.getContainer();
-      mapContainer.removeEventListener('wheel', this._boundOnMapContainerWheel);
-      mapContainer.removeEventListener('touchstart', this._boundOnMapContainerTouchStart);
-      mapContainer.removeEventListener('keydown', this._boundOnMapContainerKeyDown);
-      this.zoomControlElement?.removeEventListener('click', this._boundOnZoomControlClick, true);
-      this.zoomControlElement = null;
+    }
+    if (this.mapContainerListenersAbortController) {
+      this.mapContainerListenersAbortController.abort();
+      this.mapContainerListenersAbortController = null;
     }
   }
 
@@ -266,6 +254,10 @@ export default class extends Controller {
   }
 
   _onUserZoomGesture(zoomDirection) {
+    if (!this.isAutoFollowEnabled) {
+      return;
+    }
+
     if (this.canZoomTowards(zoomDirection)) {
       this._onUserGesture();
     }
@@ -273,7 +265,7 @@ export default class extends Controller {
 
   // Leaflet zooms in for a negative deltaY, out for a positive one, and ignores a horizontal scroll
   _onMapContainerWheel(event) {
-    if (event.deltaY === 0) {
+    if (!this.isAutoFollowEnabled || event.deltaY === 0) {
       return;
     }
 
@@ -282,13 +274,12 @@ export default class extends Controller {
 
   // Runs in the capture phase, before Leaflet changes the zoom: a click beside the buttons does not zoom
   _onZoomControlClick(event) {
-    const clickedZoomButtonSelector = Object.keys(ZOOM_DIRECTION_BY_ZOOM_BUTTON_SELECTOR)
-      .find((zoomButtonSelector) => event.target.closest(zoomButtonSelector) !== null);
-    if (clickedZoomButtonSelector === undefined) {
+    const clickedZoomButton = event.target.closest('.leaflet-control-zoom-in, .leaflet-control-zoom-out');
+    if (clickedZoomButton === null) {
       return;
     }
 
-    this._onUserZoomGesture(ZOOM_DIRECTION_BY_ZOOM_BUTTON_SELECTOR[clickedZoomButtonSelector]);
+    this._onUserZoomGesture(clickedZoomButton.classList.contains('leaflet-control-zoom-in') ? ZoomDirection.In : ZoomDirection.Out);
   }
 
   // A one-finger touch can be a tap on a marker: a one-finger drag already gives dragstart
@@ -301,6 +292,10 @@ export default class extends Controller {
   // Keys typed on the buttons inside the map (Recentrer, edge arrows, zoom buttons) do not move it.
   // The Leaflet keyboard handler decides on keyCode, not on key: a keyboard layout changes key, not keyCode.
   _onMapContainerKeyDown(event) {
+    if (!this.isAutoFollowEnabled) {
+      return;
+    }
+
     const isTypedOnMapItself = event.target === this.map.getContainer();
     const hasModifierKey = event.altKey || event.ctrlKey || event.metaKey;
     if (!isTypedOnMapItself || hasModifierKey) {
@@ -374,7 +369,6 @@ export default class extends Controller {
         button.textContent = 'Recentrer';
         button.title = 'Recentrer la carte sur tous les objets';
         button.setAttribute('aria-label', 'Recentrer la carte sur tous les objets');
-        button.setAttribute('aria-disabled', 'true');
         button.hidden = true;
         controller.L.DomEvent.disableClickPropagation(button);
         button.addEventListener('click', () => controller.onRecenterButtonClick());
@@ -408,14 +402,16 @@ export default class extends Controller {
     this.map.on('zoomend', this._boundOnMapZoomEnd);
     this.map.on('move zoomend resize', this._boundScheduleIndicatorsUpdate);
 
+    this.mapContainerListenersAbortController = new AbortController();
+    const { signal } = this.mapContainerListenersAbortController;
     const mapContainer = this.map.getContainer();
-    mapContainer.addEventListener('wheel', this._boundOnMapContainerWheel, { passive: true });
-    mapContainer.addEventListener('touchstart', this._boundOnMapContainerTouchStart, { passive: true });
-    mapContainer.addEventListener('keydown', this._boundOnMapContainerKeyDown);
+    mapContainer.addEventListener('wheel', (event) => this._onMapContainerWheel(event), { passive: true, signal });
+    mapContainer.addEventListener('touchstart', (event) => this._onMapContainerTouchStart(event), { passive: true, signal });
+    mapContainer.addEventListener('keydown', (event) => this._onMapContainerKeyDown(event), { signal });
     // The UX Map bundle adds its zoom control without assigning map.zoomControl,
     // and the zoom buttons stop the propagation of their click: listen in the capture phase
-    this.zoomControlElement = mapContainer.querySelector('.leaflet-control-zoom');
-    this.zoomControlElement?.addEventListener('click', this._boundOnZoomControlClick, true);
+    mapContainer.querySelector('.leaflet-control-zoom')
+      ?.addEventListener('click', (event) => this._onZoomControlClick(event), { capture: true, signal });
 
     this.offViewportIndicators = new OffViewportIndicators(this.map, (marker) => this.centerMapOnMarker(marker));
     this.addRecenterControl();

@@ -46,13 +46,6 @@ class MapLiveLastKnownPositionTest extends KernelTestCase
         $this->mutableSource = new MutableMapConfigurationSource(new JsonMapConfigurationSource([]));
     }
 
-    protected function tearDown(): void
-    {
-        $this->geolocatedObjectsPool->clear();
-
-        parent::tearDown();
-    }
-
     public function testMarkerIsKeptDuringTheMaxAgeThenRemoved(): void
     {
         $mapLive = $this->openPage($this->buildMapConfiguration());

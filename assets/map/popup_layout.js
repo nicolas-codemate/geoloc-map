@@ -36,16 +36,7 @@ const measureOpenPopupSize = (marker) => {
 };
 
 // Leaflet icon options give a size, an anchor or an offset as a number, an [x, y] array or a point
-const toCoordinatePair = (value) => {
-  if (typeof value === 'number') {
-    return { x: value, y: value };
-  }
-  if (Array.isArray(value)) {
-    return { x: value[0], y: value[1] };
-  }
-
-  return { x: value.x, y: value.y };
-};
+const toCoordinatePair = (value) => (typeof value === 'number' ? L.point(value, value) : L.point(value));
 
 const readLeafletDefaultPopupOffsetY = () => toCoordinatePair(L.Popup.prototype.options.offset).y;
 

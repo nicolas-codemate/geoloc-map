@@ -180,7 +180,7 @@ class AdministrationBackupEmailTest extends WebTestCase
 
     private function saveFleetZoomLevel(KernelBrowser $client): void
     {
-        $mapId = (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM map_definition WHERE name = ?', ['fleet']);
+        $mapId = $this->fetchMapId('fleet');
         $crawler = $client->request('GET', '/admin/maps/' . $mapId . '/edit');
         $client->submit($crawler->selectButton('Enregistrer')->form(['map_settings[defaultZoomLevel]' => '15']));
     }

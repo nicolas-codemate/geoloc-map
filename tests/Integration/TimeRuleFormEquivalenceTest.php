@@ -109,7 +109,7 @@ class TimeRuleFormEquivalenceTest extends WebTestCase
      */
     private function submitRulesThroughTheForm(KernelBrowser $client, array $rules): void
     {
-        $mapId = $this->getDatabaseConnection()->fetchOne('SELECT id FROM map_definition WHERE name = ?', [self::MAP_NAME]);
+        $mapId = $this->fetchMapId(self::MAP_NAME);
         $timeRulesUrl = '/admin/maps/' . $mapId . '/time-rules';
 
         $crawler = $client->request('GET', $timeRulesUrl);

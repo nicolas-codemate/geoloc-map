@@ -75,7 +75,7 @@ class GeolocatedObjectFormEquivalenceTest extends WebTestCase
 
     private function submitDocumentedObjectThroughTheForm(KernelBrowser $client): void
     {
-        $mapId = $this->getDatabaseConnection()->fetchOne('SELECT id FROM map_definition WHERE name = ?', [self::MAP_NAME]);
+        $mapId = $this->fetchMapId(self::MAP_NAME);
 
         $crawler = $client->request('GET', '/admin/maps/' . $mapId . '/objects/new');
         $form = $crawler->selectButton("Créer l'objet")->form();

@@ -31,13 +31,6 @@ class MapLiveCacheTest extends KernelTestCase
         $this->mapLive = $this->buildMapLiveOnSource(self::MAP_NAME, self::FIRST_SOURCE_URL);
     }
 
-    protected function tearDown(): void
-    {
-        $this->geolocatedObjectsPool->clear();
-
-        parent::tearDown();
-    }
-
     public function testTwoRefreshesWithinTheRefreshIntervalCallTheSourceOnce(): void
     {
         $this->mapLive->getMap();
