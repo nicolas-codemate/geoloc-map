@@ -15,6 +15,7 @@ Symfony app that shows geolocated objects on Leaflet maps, served by FrankenPHP 
 - Worker mode keeps state between requests, and the `json` source is frozen until restart. `json` mode never builds the EntityManager nor reads a database-only variable (`GEOLOC_DATA_DIR`, `GEOLOC_BACKUP_DESTINATIONS`).
 - Public routes are `stateless: true`: a session only exists under `/admin`, and an admin Live component is routed under `/admin` (`#[AsLiveComponent(route: ...)]`).
 - `/admin` answers 404 unless the mode is `database` and `ADMIN_PASSWORD_HASH` is valid: an admin test sets both. Tests get their encryption key from `phpunit.dist.xml`.
+- `/admin` over HTTP answers 403 before any session starts, and the session cookie is always `Secure`. Test clients speak HTTPS (`HttpsByDefaultKernelBrowser`): request an absolute `http://` URI to test HTTP.
 - The `GEOLOC_OBJECTS` pivot format is the exchange format of every import and export. `PivotMapConfigurationValidator` checks it strictly and must never throw on bad data.
 - Every import replaces all maps in one transaction. A map is deleted with a DQL `DELETE` relying on `ON DELETE CASCADE`, never `remove()`, which would decrypt its objects.
 - Every successful save calls `ConfigurationBackupRecorder::record()` once, after the commit. It never throws. A path under `backups/` comes only from an id that `ConfigurationBackupStore` parsed, never from a browser value.

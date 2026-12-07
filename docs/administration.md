@@ -523,7 +523,8 @@ The login page is `/admin/login`. It asks for the password only. Every other pat
 - A request that does not come from the login page (no valid CSRF token) is refused and does not count as an attempt: another website cannot use up the attempts of the administrator through their browser.
 - Behind a reverse proxy, every client has the IP address of the proxy unless `TRUSTED_PROXIES` is set (see [Behind a reverse proxy](#behind-a-reverse-proxy)).
 - The session is stored in the container. Recreating the container (`up -d` after a change, a new image) logs the administrator out. A login page left open during the recreation shows `Votre session a expiré. Rechargez la page et réessayez.`: reload the page and log in again.
-- The session cookie is `HttpOnly` and `SameSite=Lax`. It is `Secure` when the request reaches the application over HTTPS.
+- The session cookie is `HttpOnly`, `SameSite=Lax` and always `Secure`. HTTPS is mandatory for `/admin`: a request that reaches the application over HTTP answers 403 with the page `Connexion sécurisée requise`, before any session starts, and the log (channel `admin_authentication`) gets a warning. The public maps do not use a session and are not concerned.
+- The attempts and the locks of the login limiter are cleaned by the application: a lock file is removed when the lock is released, and the web server deletes the expired entries of the limiter and of the position cache every 15 minutes. There is nothing to schedule, and the `scheduler` service is not needed.
 
 Each login and each refused login writes one JSON line on the error output of the container (`docker compose logs php`), in the channel `admin_authentication`:
 
@@ -1290,7 +1291,7 @@ When the source of an object fails, the map keeps the marker at the last known p
 
 ### Behind a reverse proxy
 
-By default, Caddy in the container receives the requests and handles HTTPS itself. Leave `TRUSTED_PROXIES` empty in that case.
+By default, Caddy in the container receives the requests and handles HTTPS itself. Leave `TRUSTED_PROXIES` empty in that case. `SERVER_NAME` must then be a host name or start with `https://`: with `:80` or `http://...`, `/admin` answers 403.
 
 When a reverse proxy (Traefik, nginx, a load balancer) receives the requests and forwards them to the container, set `TRUSTED_PROXIES` in `.env.prod.local`, then recreate the container:
 
@@ -1307,7 +1308,11 @@ When `TRUSTED_PROXIES` is not set at all, the application reads `SYMFONY_TRUSTED
 The application then reads the client IP address and the protocol from the `X-Forwarded-*` headers that the proxy sends. Without `TRUSTED_PROXIES`:
 
 - Every client has the IP address of the proxy. 5 failed attempts from anybody refuse the login for everybody for 15 minutes, and the logs show the IP address of the proxy.
-- When the proxy handles HTTPS and forwards the requests in HTTP, the session cookie is not `Secure`.
+- When the proxy handles HTTPS and forwards the requests in HTTP, the application sees HTTP requests and `/admin` answers 403 with `Connexion sécurisée requise`, even though the browser uses HTTPS.
+
+The proxy must also send `X-Forwarded-Proto: https`, and its address must be in `TRUSTED_PROXIES`: the application trusts that header from a trusted proxy only. The log line `Administration: a request over HTTP was refused` tells that a request reached `/admin` without HTTPS.
+
+The development stack (`compose.yaml`) also serves `http://php` next to `https://localhost`: `/admin` answers 403 on `http://php`, use `https://localhost`.
 
 Never set `TRUSTED_PROXIES` without a proxy in front of the container. A client could then send any IP address in `X-Forwarded-For`, change it at each attempt, and escape the limit of attempts.
 

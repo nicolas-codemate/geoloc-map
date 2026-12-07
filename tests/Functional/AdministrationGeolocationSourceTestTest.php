@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Tests\Support\HttpsByDefaultKernelBrowser;
 use App\Tests\Support\ProgrammableHttpClient;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -377,11 +378,11 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
         $this->programSource($client, static fn (): MockResponse => new MockResponse('{"lat": 1, "lng": 2}'));
         $sourceTestUrl = '/admin/maps/' . $this->fetchMapId('fleet') . '/objects/source-test';
 
-        $anonymousClient = new KernelBrowser($client->getKernel());
+        $anonymousClient = new HttpsByDefaultKernelBrowser($client->getKernel());
         $anonymousClient->disableReboot();
         $anonymousClient->request('POST', $sourceTestUrl, ['geolocated_object' => $this->validHttpSourceFields()]);
 
-        $this->assertTrue($anonymousClient->getResponse()->isRedirect('http://localhost/admin/login'));
+        $this->assertTrue($anonymousClient->getResponse()->isRedirect('https://localhost/admin/login'));
         $this->assertSame([], $this->requestedUrls);
     }
 

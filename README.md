@@ -137,7 +137,7 @@ docker run -d \
 At the first start, the maps of `GEOLOC_OBJECTS` are imported into the base. At the next starts, the base already holds maps, so `GEOLOC_OBJECTS` is ignored. To load another file afterwards, or to get the configuration back as a `GEOLOC_OBJECTS` file, use the export and the import of the administration or of the console (see [Export and import](docs/administration.md#export-and-import)). Keep the `-v geoloc_data:/app/var/data` volume: without it, the base and the snapshots of the configuration are stored in the anonymous volume of `/app/var`, they are lost when the container is replaced, and the import runs again from `GEOLOC_OBJECTS`. Deleting the volume deletes the snapshots too. See [Configuration source](docs/administration.md#configuration-source).
 
 **Required Environment Variables:**
-- `SERVER_NAME`: Your domain name or `:80` for HTTP-only
+- `SERVER_NAME`: Your domain name, or an address that starts with `https://`. HTTPS is mandatory: the administration answers 403 over HTTP (see [Behind a reverse proxy](docs/administration.md#behind-a-reverse-proxy) when a proxy handles TLS)
 - `APP_SECRET`: Generate with `openssl rand -hex 32`
 - `GEOLOC_OBJECTS`: JSON configuration string **OR** path to json file
 
@@ -428,7 +428,7 @@ SERVER_NAME=your-domain-name.example.com \
 docker compose -f compose.yaml -f compose.prod.yaml up --wait           
 ```
 
-By default, the application uses Let's Encrypt to automatically generate a TLS certificate for your domain. To disable HTTPS, set `SERVER_NAME` to `:80` instead of your domain name.
+By default, the application uses Let's Encrypt to automatically generate a TLS certificate for your domain. HTTPS is mandatory: `SERVER_NAME` must be a host name or an address that starts with `https://`, and `:80` is not supported. The administration answers 403 to a request that reaches the application over HTTP.
 If your server is behind a firewall, ensure that ports 80 and 443 are open to allow incoming traffic for successful TLS certificate generation with Let's Encrypt.
 
 **⚠️ Important**: To avoid hitting Let's Encrypt rate limits, create persistent volumes before your first deployment:

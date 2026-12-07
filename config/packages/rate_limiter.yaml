@@ -4,13 +4,16 @@ rate_limiter:
         # Keyed on the client IP address by App\Security\AdministratorLoginRateLimiter.
         administrator_login:
             policy: fixed_window
+            lock_factory: lock.rate_limiter.factory
             limit: 5
             interval: '15 minutes'
         geolocation_source_test:
             policy: fixed_window
+            lock_factory: lock.rate_limiter.factory
             limit: 10
             interval: '1 minute'
         backup_destination_test:
             policy: fixed_window
+            lock_factory: lock.rate_limiter.factory
             limit: 5
             interval: '1 minute'

@@ -10,7 +10,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\BrowserKit\Cookie as BrowserKitCookie;
 use Symfony\Component\HttpFoundation\Cookie;
+use Symfony\Component\HttpFoundation\Session\Session;
 
 class AdministrationAuthenticationTest extends WebTestCase
 {
@@ -20,6 +22,14 @@ class AdministrationAuthenticationTest extends WebTestCase
     private const string WRONG_PASSWORD_MESSAGE = 'Mot de passe incorrect.';
 
     private const string TOO_MANY_ATTEMPTS_MESSAGE = 'Trop de tentatives de connexion. Réessayez dans quelques minutes.';
+
+    private const string PROXY_ADDRESS = '192.0.2.10';
+
+    private const array FORWARDED_HTTPS_SERVER_PARAMETERS = [
+        'REMOTE_ADDR' => self::PROXY_ADDRESS,
+        'HTTP_X_FORWARDED_PROTO' => 'https',
+        'HTTP_X_FORWARDED_PORT' => '443',
+    ];
 
     protected function setUp(): void
     {
@@ -119,7 +129,7 @@ class AdministrationAuthenticationTest extends WebTestCase
         $this->assertAdministrationIsClosed($client);
     }
 
-    public function testSessionCookieIsHttpOnlyAndLaxAndNotSecureOverHttp(): void
+    public function testSessionCookieIsHttpOnlyAndLaxAndSecure(): void
     {
         $client = $this->createAdministrationClient();
 
@@ -128,20 +138,105 @@ class AdministrationAuthenticationTest extends WebTestCase
         $sessionCookie = $this->getSingleResponseCookie($client);
         $this->assertTrue($sessionCookie->isHttpOnly());
         $this->assertSame(Cookie::SAMESITE_LAX, $sessionCookie->getSameSite());
-        $this->assertFalse($sessionCookie->isSecure());
+        $this->assertTrue($sessionCookie->isSecure());
     }
 
     /**
-     * The test session storage ignores "auto": only the native storage turns it into Secure on HTTPS requests.
+     * The worker serves its first request with a Secure cookie as well: the setting must not depend on the request.
      */
-    public function testSessionCookieIsSecureOnHttpsRequests(): void
+    public function testSessionCookieIsSecureOnTheFirstRequestOfAFreshKernel(): void
     {
-        self::bootKernel();
+        $client = $this->createAdministrationClient();
 
-        $sessionStorageOptions = static::getContainer()->getParameter('session.storage.options');
+        $client->request('GET', '/admin/login');
 
-        $this->assertIsArray($sessionStorageOptions);
-        $this->assertSame('auto', $sessionStorageOptions['cookie_secure']);
+        $this->assertTrue($this->getSingleResponseCookie($client)->isSecure());
+    }
+
+    public function testLoginPageOverHttpIsRefusedWithoutSession(): void
+    {
+        $client = $this->createAdministrationClient();
+
+        $client->request('GET', 'http://localhost/admin/login');
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertSelectorTextContains('h1', 'Connexion sécurisée requise');
+        self::assertResponseNotHasHeader('Set-Cookie');
+        self::assertResponseHasAdministrationSecurityHeaders($client);
+    }
+
+    /**
+     * A browser can still hold a session cookie without the Secure flag, set before HTTPS was mandatory.
+     */
+    public function testLoginPageOverHttpWithASessionCookieNeverTouchesTheSession(): void
+    {
+        $client = $this->createAdministrationClient();
+        $client->request('GET', '/admin/login');
+        $sessionCookieName = $this->getSingleResponseCookie($client)->getName();
+        $client->getCookieJar()->clear();
+        $client->getCookieJar()->set(new BrowserKitCookie($sessionCookieName, 'clientchosensessionid0001'));
+
+        $client->request('GET', 'http://localhost/admin/login');
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertResponseNotHasHeader('Set-Cookie');
+        $refusedRequestSession = $client->getRequest()->getSession();
+        $this->assertInstanceOf(Session::class, $refusedRequestSession);
+        $this->assertSame(0, $refusedRequestSession->getUsageIndex());
+    }
+
+    public function testLoginFormPostedOverHttpCostsNoAttemptAndOpensNothing(): void
+    {
+        $client = $this->createAdministrationClient();
+
+        for ($requestNumber = 1; $requestNumber <= 6; ++$requestNumber) {
+            $client->request('POST', 'http://localhost/admin/login', [
+                '_username' => 'admin',
+                '_password' => self::ADMIN_PASSWORD,
+            ]);
+
+            self::assertResponseStatusCodeSame(403);
+            self::assertResponseNotHasHeader('Set-Cookie');
+        }
+
+        $this->submitLoginForm($client, self::ADMIN_PASSWORD);
+        self::assertResponseRedirects('/admin');
+        $this->assertAdministrationIsOpen($client);
+    }
+
+    public function testHttpRequestOnDisabledAdministrationStillAnswersNotFound(): void
+    {
+        $this->useTemporarySqliteDatabase('json');
+        $client = static::createClient();
+
+        $client->request('GET', 'http://localhost/admin/login');
+
+        self::assertResponseStatusCodeSame(404);
+    }
+
+    public function testLoginWorksBehindATrustedProxyForwardingHttps(): void
+    {
+        $client = $this->createAdministrationClient(self::PROXY_ADDRESS);
+
+        $client->request('GET', 'http://localhost/admin/login', server: self::FORWARDED_HTTPS_SERVER_PARAMETERS);
+        self::assertResponseIsSuccessful();
+        $this->assertTrue($this->getSingleResponseCookie($client)->isSecure());
+
+        $client->submitForm('Se connecter', ['_password' => self::ADMIN_PASSWORD], serverParameters: self::FORWARDED_HTTPS_SERVER_PARAMETERS);
+        self::assertResponseRedirects('/admin');
+
+        $client->request('GET', 'http://localhost/admin', server: self::FORWARDED_HTTPS_SERVER_PARAMETERS);
+        self::assertResponseIsSuccessful();
+    }
+
+    public function testForwardedHttpsFromAnUntrustedProxyIsRefused(): void
+    {
+        $client = $this->createAdministrationClient();
+
+        $client->request('GET', 'http://localhost/admin/login', server: self::FORWARDED_HTTPS_SERVER_PARAMETERS);
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertResponseNotHasHeader('Set-Cookie');
     }
 
     public function testLoginWithAnInvalidCsrfTokenIsRefused(): void
@@ -260,10 +355,13 @@ class AdministrationAuthenticationTest extends WebTestCase
         self::assertResponseRedirects('/admin/login');
     }
 
-    private function createAdministrationClient(): KernelBrowser
+    private function createAdministrationClient(?string $trustedProxies = null): KernelBrowser
     {
         $this->useTemporarySqliteDatabase('database');
         $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
+        if (null !== $trustedProxies) {
+            $this->replaceTrustedProxiesEnvironmentValue($trustedProxies);
+        }
         $this->createDatabaseSchema(self::bootKernel());
         self::ensureKernelShutdown();
 

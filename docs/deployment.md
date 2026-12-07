@@ -114,7 +114,7 @@ GEOLOC_OBJECTS=/app/geoloc.json
 # GEOLOC_BACKUP_EMAIL_RECIPIENTS='admin@example.com backup@example.com'
 # GEOLOC_BACKUP_EMAIL_SENDER='geoloc-map@example.com'
 # MAILER_DSN='smtp://geoloc-map%40example.com:the-password@smtp.example.com:587'
-# Only behind a reverse proxy: IP address of the proxy, or PRIVATE_SUBNETS
+# Only behind a reverse proxy: IP address of the proxy, or PRIVATE_SUBNETS (the proxy must also send X-Forwarded-Proto: https)
 # TRUSTED_PROXIES=
 ```
 
@@ -509,7 +509,7 @@ sudo systemctl stop apache2  # or nginx, etc.
    openssl rand -hex 32
    ```
 
-3. **Administration:** set `ADMIN_PASSWORD_HASH` only with a strong password, and `TRUSTED_PROXIES` only behind a reverse proxy (see [Administration](administration.md#administration)).
+3. **Administration:** HTTPS is mandatory: `/admin` answers 403 over HTTP. Set `ADMIN_PASSWORD_HASH` only with a strong password, and `TRUSTED_PROXIES` only behind a reverse proxy. A proxy that handles TLS must send `X-Forwarded-Proto: https` and be listed in `TRUSTED_PROXIES`, otherwise `/admin` answers 403 (see [Behind a reverse proxy](administration.md#behind-a-reverse-proxy)).
 
 4. **Regular updates:**
    ```bash
@@ -567,7 +567,8 @@ sudo systemctl stop apache2  # or nginx, etc.
 - [ ] With `GEOLOC_BACKUP_DESTINATIONS`: `Tester la destination` succeeds for each destination on the `Sauvegardes` page, SFTP destinations have a `host_fingerprint`, and after a save each destination shows a `Dernier envoi réussi` date
 - [ ] With `GEOLOC_BACKUP_EMAIL_RECIPIENTS`: `GEOLOC_BACKUP_EMAIL_SENDER` and `MAILER_DSN` set (`null://null` stops the container), `Envoyer un e-mail de test` reaches every recipient (spam folder included), and after a save the destination `E-mail` shows a `Dernier envoi réussi` date and a backup e-mail arrives
 - [ ] With the `scheduler` service: `docker compose -f compose.yaml -f compose.prod.yaml logs scheduler` shows the `Scheduled backups` line, and the `Sauvegardes` page shows `Exécution planifiée : configurée` (then the last run after the first scheduled time)
-- [ ] With the administration: `ADMIN_PASSWORD_HASH` set between single quotes, `/admin/login` accepts the password, and `TRUSTED_PROXIES` set when a reverse proxy is in front of the container
+- [ ] With the administration: `ADMIN_PASSWORD_HASH` set between single quotes, `/admin/login` accepts the password, and `TRUSTED_PROXIES` set when a reverse proxy is in front of the container (which then sends `X-Forwarded-Proto: https`)
+- [ ] With the administration: `/admin/login` over HTTP never shows the login form: Caddy redirects to HTTPS, or the application answers 403
 - [ ] Sensitive files have restricted permissions (600)
 - [ ] Image pulled from DockerHub
 - [ ] Containers started successfully

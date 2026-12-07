@@ -63,12 +63,12 @@ class AdministrationMapListTest extends WebTestCase
 
         $publicLink = $fleetRow->filter('a[target="_blank"]');
         $this->assertCount(1, $publicLink);
-        $this->assertSame('http://localhost/fleet', $publicLink->attr('href'));
+        $this->assertSame('https://localhost/fleet', $publicLink->attr('href'));
         $this->assertSame('noopener noreferrer', $publicLink->attr('rel'));
 
         $embedCode = $fleetRow->filter('input[readonly]')->attr('value');
         $this->assertSame(
-            '<iframe src="http://localhost/fleet" width="100%" height="400" style="border:0" loading="lazy" title="Carte fleet"></iframe>',
+            '<iframe src="https://localhost/fleet" width="100%" height="400" style="border:0" loading="lazy" title="Carte fleet"></iframe>',
             $embedCode,
         );
         $copyButton = $fleetRow->filter('button[data-copy-target]');

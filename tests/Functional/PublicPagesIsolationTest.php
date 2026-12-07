@@ -38,6 +38,15 @@ class PublicPagesIsolationTest extends WebTestCase
         $this->assertSame([], $client->getCookieJar()->all());
     }
 
+    public function testMapPageOverHttpIsServedWithoutCookie(): void
+    {
+        $client = static::createClient();
+        $client->request('GET', 'http://localhost/test_map_always_open');
+
+        self::assertResponseIsSuccessful();
+        self::assertResponseNotHasHeader('Set-Cookie');
+    }
+
     public function testMapPageLoadsNoAdministrationAsset(): void
     {
         $client = static::createClient();

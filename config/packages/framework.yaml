@@ -6,6 +6,7 @@ framework:
 
     # Note that the session will be started ONLY if you read or write from it.
     session:
+        cookie_secure: true
         isolate_attributes: true
 
     #esi: true
