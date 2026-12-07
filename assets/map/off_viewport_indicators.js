@@ -17,22 +17,25 @@ export class OffViewportIndicators {
 
   update(markers) {
     const mapSize = this.map.getSize();
-    const markersOutsideView = markers.filter((marker) => !this.isInsideView(marker, mapSize));
-    const objectNamesOutsideView = new Set(markersOutsideView.map((marker) => marker.options.title));
+    const markersOutsideView = markers
+      .map((marker) => ({ marker, markerPoint: this.map.latLngToContainerPoint(marker.getLatLng()) }))
+      .filter(({ markerPoint }) => !this.isInsideView(markerPoint, mapSize));
+    const objectNamesOutsideView = new Set(markersOutsideView.map(({ marker }) => marker.options.title));
 
     this.removeIndicatorsNotIn(objectNamesOutsideView);
+    if (markersOutsideView.length === 0) {
+      return;
+    }
+
     const bottomRightControlsBox = this.measureBottomRightControlsBox();
-    markersOutsideView.forEach((marker) => this.placeIndicator(marker, mapSize, bottomRightControlsBox));
+    markersOutsideView.forEach(({ marker, markerPoint }) => this.placeIndicator(marker, markerPoint, mapSize, bottomRightControlsBox));
   }
 
   destroy() {
-    this.indicatorsByObjectName.clear();
     this.container.remove();
   }
 
-  isInsideView(marker, mapSize) {
-    const point = this.map.latLngToContainerPoint(marker.getLatLng());
-
+  isInsideView(point, mapSize) {
     return point.x >= 0 && point.x <= mapSize.x && point.y >= 0 && point.y <= mapSize.y;
   }
 
@@ -91,13 +94,12 @@ export class OffViewportIndicators {
     return isOnRightEdge ? movedUpAlongRightEdge : movedLeftAlongBottomEdge;
   }
 
-  placeIndicator(marker, mapSize, bottomRightControlsBox) {
+  placeIndicator(marker, markerPoint, mapSize, bottomRightControlsBox) {
     const objectName = marker.options.title;
     const indicator = this.indicatorsByObjectName.get(objectName) ?? this.createIndicator(objectName);
     indicator.marker = marker;
 
     const center = { x: mapSize.x / 2, y: mapSize.y / 2 };
-    const markerPoint = this.map.latLngToContainerPoint(marker.getLatLng());
     const deltaX = markerPoint.x - center.x;
     const deltaY = markerPoint.y - center.y;
 

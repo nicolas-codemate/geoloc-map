@@ -42,7 +42,6 @@ export default class extends Controller {
   pendingFollowAnimationFrame = null;
   offViewportIndicators = null;
   pendingIndicatorsAnimationFrame = null;
-  isRecenterButtonKeptAfterClick = false;
   recenterButtonKeptAfterClickTimeout = null;
 
   // Bound event handlers (arrow functions preserve 'this' context)
@@ -50,7 +49,7 @@ export default class extends Controller {
   _boundOnMarkerAfterCreate = (event) => this._onMarkerAfterCreate(event);
   _boundOnInfoWindowAfterCreate = (event) => this._onInfoWindowAfterCreate(event);
   _boundOnMapMoveStart = () => this._onMapMoveStart();
-  _boundOnMapZoomEnd = () => this.placePopups();
+  _boundOnMapZoomEnd = () => this._onMapZoomEnd();
   _boundScheduleIndicatorsUpdate = () => this.scheduleOffViewportIndicatorsUpdate();
   _boundOnLiveRenderFinished = () => this._onLiveRenderFinished();
 
@@ -172,8 +171,7 @@ export default class extends Controller {
   }
 
   centerMapOnMarker(marker) {
-    this.isAutoFollowEnabled = false;
-    this.updateRecenterButtonVisibility();
+    this.disableAutoFollow();
     this.moveMapProgrammatically(() => this.map.setView(marker.getLatLng(), this.map.getZoom()));
   }
 
@@ -238,6 +236,19 @@ export default class extends Controller {
       return;
     }
 
+    this.disableAutoFollow();
+  }
+
+  _onMapZoomEnd() {
+    // A programmatic move places the popups on its moveend, which follows this zoomend
+    if (this.isProgrammaticMoveInProgress) {
+      return;
+    }
+
+    this.placePopups();
+  }
+
+  disableAutoFollow() {
     this.isAutoFollowEnabled = false;
     this.updateRecenterButtonVisibility();
   }
@@ -249,13 +260,11 @@ export default class extends Controller {
   }
 
   onRecenterButtonClick() {
-    this.isRecenterButtonKeptAfterClick = true;
     if (this.recenterButtonKeptAfterClickTimeout !== null) {
       clearTimeout(this.recenterButtonKeptAfterClickTimeout);
     }
     this.recenterButtonKeptAfterClickTimeout = setTimeout(() => {
       this.recenterButtonKeptAfterClickTimeout = null;
-      this.isRecenterButtonKeptAfterClick = false;
       this.updateRecenterButtonVisibility();
     }, RECENTER_BUTTON_KEPT_AFTER_CLICK_MS);
 
@@ -268,7 +277,7 @@ export default class extends Controller {
     }
 
     const hasMarkers = getMarkersFromMap(this.map).length > 0;
-    const isHiddenByAutoFollow = this.isAutoFollowEnabled && !this.isRecenterButtonKeptAfterClick;
+    const isHiddenByAutoFollow = this.isAutoFollowEnabled && this.recenterButtonKeptAfterClickTimeout === null;
     const shouldBeHidden = isHiddenByAutoFollow || !hasMarkers;
     if (this.recenterButton.hidden === shouldBeHidden) {
       return;
@@ -370,11 +379,8 @@ export default class extends Controller {
       return;
     }
 
-    // On refresh, only open popup if user hasn't manually closed it
-    if (marker.getPopup() && !userClosedPopups.has(markerId)) {
-      marker.openPopup();
-      applyKeptPopupPlacement(marker);
-    }
+    this.openPopupsNotClosedByUser([marker]);
+    applyKeptPopupPlacement(marker);
   }
 
   /**

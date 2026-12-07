@@ -9,7 +9,7 @@ const MAX_PADDING_RATIO_OF_MAP_SIZE = 0.8;
 const MAXIMUM_FIT_PLACEMENT_ROUNDS = 3;
 const POPUP_PLACEMENT_CLASS_PREFIX = 'map-popup-';
 
-export const PopupPlacement = Object.freeze({
+const PopupPlacement = Object.freeze({
   Above: 'above',
   Below: 'below',
   Right: 'right',
@@ -43,6 +43,7 @@ const computePopupOffset = (placement, popupSize) => {
   const halfIconWidth = MARKER_ICON_WIDTH / 2;
   const distanceToMarkerSide = halfIconWidth + POPUP_GAP_TO_MARKER;
   const popupHalfWidth = Math.round(popupSize.width / 2);
+  const sideOffsetY = popupSize.height / 2 + MARKER_ICON_HEIGHT / 2 + POPUP_TIP_HEIGHT;
 
   switch (placement) {
     case PopupPlacement.Above:
@@ -50,9 +51,9 @@ const computePopupOffset = (placement, popupSize) => {
     case PopupPlacement.Below:
       return [0, popupSize.height + POPUP_GAP_TO_MARKER + POPUP_TIP_HEIGHT + MARKER_ICON_HEIGHT + POPUP_TIP_HEIGHT];
     case PopupPlacement.Right:
-      return [distanceToMarkerSide + popupHalfWidth, popupSize.height / 2 + MARKER_ICON_HEIGHT / 2 + POPUP_TIP_HEIGHT];
+      return [distanceToMarkerSide + popupHalfWidth, sideOffsetY];
     case PopupPlacement.Left:
-      return [popupHalfWidth - popupSize.width - distanceToMarkerSide, popupSize.height / 2 + MARKER_ICON_HEIGHT / 2 + POPUP_TIP_HEIGHT];
+      return [popupHalfWidth - popupSize.width - distanceToMarkerSide, sideOffsetY];
     default:
       throw new Error(`Unhandled popup placement: ${placement}`);
   }
@@ -83,18 +84,11 @@ const boxesIntersect = (firstBox, secondBox) => (
 
 const getKeptPlacement = (marker) => popupPlacementByObjectName.get(marker.options.title) ?? PopupPlacement.Above;
 
-export const applyPopupPlacement = (popup, placement) => {
-  const popupSize = measurePopupElementSize(popup);
-  if (popupSize === null) {
-    return;
-  }
-
+const applyPopupPlacement = (popup, placement, popupSize) => {
   popup.options.offset = computePopupOffset(placement, popupSize);
 
   const popupClassList = popup.getElement().classList;
-  PLACEMENTS_IN_TRY_ORDER.forEach((otherPlacement) => {
-    popupClassList.remove(`${POPUP_PLACEMENT_CLASS_PREFIX}${otherPlacement}`);
-  });
+  popupClassList.remove(...PLACEMENTS_IN_TRY_ORDER.map((otherPlacement) => `${POPUP_PLACEMENT_CLASS_PREFIX}${otherPlacement}`));
   popupClassList.add(`${POPUP_PLACEMENT_CLASS_PREFIX}${placement}`);
 
   popup.update();
@@ -102,11 +96,16 @@ export const applyPopupPlacement = (popup, placement) => {
 
 export const applyKeptPopupPlacement = (marker) => {
   const keptPlacement = popupPlacementByObjectName.get(marker.options.title);
-  if (keptPlacement === undefined || !marker.isPopupOpen()) {
+  if (keptPlacement === undefined) {
     return;
   }
 
-  applyPopupPlacement(marker.getPopup(), keptPlacement);
+  const popupSize = measureOpenPopupSize(marker);
+  if (popupSize === null) {
+    return;
+  }
+
+  applyPopupPlacement(marker.getPopup(), keptPlacement, popupSize);
 };
 
 const isBoxInsideMap = (box, mapSize) => (
@@ -166,9 +165,10 @@ export const placePopupsWithoutOverlap = (map, markers) => {
   );
 
   popupPlacementByObjectName.clear();
-  placementByMarker.forEach((placement, marker) => {
+  markersWithOpenPopup.forEach(({ marker, popupSize }) => {
+    const placement = placementByMarker.get(marker);
     popupPlacementByObjectName.set(marker.options.title, placement);
-    applyPopupPlacement(marker.getPopup(), placement);
+    applyPopupPlacement(marker.getPopup(), placement, popupSize);
   });
 };
 

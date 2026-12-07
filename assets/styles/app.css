@@ -27,10 +27,6 @@ html, body {
     outline-offset: 2px;
 }
 
-.map-recenter-button[hidden] {
-    display: none;
-}
-
 .leaflet-popup.map-popup-below .leaflet-popup-tip-container {
     top: -19px;
     bottom: auto;
