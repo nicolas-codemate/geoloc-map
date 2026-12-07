@@ -6,6 +6,7 @@ const POPUP_GAP_TO_MARKER = 4;
 const POPUP_BOTTOM_MARGIN = 10;
 const FIT_SAFETY_MARGIN = 10;
 const MAX_PADDING_RATIO_OF_MAP_SIZE = 0.8;
+const MAXIMUM_FIT_PLACEMENT_ROUNDS = 3;
 const POPUP_PLACEMENT_CLASS_PREFIX = 'map-popup-';
 
 export const PopupPlacement = Object.freeze({
@@ -108,34 +109,66 @@ export const applyKeptPopupPlacement = (marker) => {
   applyPopupPlacement(marker.getPopup(), keptPlacement);
 };
 
-export const placePopupsWithoutOverlap = (map, markers) => {
-  const markersWithOpenPopup = markers.filter((marker) => measureOpenPopupSize(marker) !== null);
-  const markerPointByMarker = new Map(
-    markersWithOpenPopup.map((marker) => [marker, map.latLngToContainerPoint(marker.getLatLng())]),
-  );
-  markersWithOpenPopup.sort((first, second) => markerPointByMarker.get(first).y - markerPointByMarker.get(second).y);
+const isBoxInsideMap = (box, mapSize) => (
+  box.left >= 0
+  && box.top >= 0
+  && box.right <= mapSize.x
+  && box.bottom <= mapSize.y
+);
 
-  popupPlacementByObjectName.clear();
+// A popup cut by the map edge is worse than two popups overlapping: inside the map comes first, then free of other popups
+const choosePopupPlacements = (markersWithPopupSize, markerPointOf, mapSize) => {
+  const markerPointByMarker = new Map(
+    markersWithPopupSize.map(({ marker }) => [marker, markerPointOf(marker)]),
+  );
+  const markersFromTopToBottom = [...markersWithPopupSize].sort(
+    (first, second) => markerPointByMarker.get(first.marker).y - markerPointByMarker.get(second.marker).y,
+  );
+
+  const placementByMarker = new Map();
   const placedBoxes = [];
 
-  markersWithOpenPopup.forEach((marker) => {
-    const popupSize = measureOpenPopupSize(marker);
+  markersFromTopToBottom.forEach(({ marker, popupSize }) => {
     const markerPoint = markerPointByMarker.get(marker);
-
     const boxByPlacement = new Map(
       PLACEMENTS_IN_TRY_ORDER.map((placement) => [
         placement,
         translateBox(computePopupBoxAroundMarker(placement, popupSize), markerPoint),
       ]),
     );
-    const freePlacement = PLACEMENTS_IN_TRY_ORDER.find((placement) => (
+    const isInsideMap = (placement) => isBoxInsideMap(boxByPlacement.get(placement), mapSize);
+    const isFreeOfOtherPopups = (placement) => (
       placedBoxes.every((placedBox) => !boxesIntersect(boxByPlacement.get(placement), placedBox))
-    ));
-    const chosenPlacement = freePlacement ?? PopupPlacement.Above;
+    );
+
+    const chosenPlacement = PLACEMENTS_IN_TRY_ORDER.find((placement) => isInsideMap(placement) && isFreeOfOtherPopups(placement))
+      ?? PLACEMENTS_IN_TRY_ORDER.find(isInsideMap)
+      ?? PLACEMENTS_IN_TRY_ORDER.find(isFreeOfOtherPopups)
+      ?? PopupPlacement.Above;
 
     placedBoxes.push(boxByPlacement.get(chosenPlacement));
-    popupPlacementByObjectName.set(marker.options.title, chosenPlacement);
-    applyPopupPlacement(marker.getPopup(), chosenPlacement);
+    placementByMarker.set(marker, chosenPlacement);
+  });
+
+  return placementByMarker;
+};
+
+const measureMarkersWithOpenPopup = (markers) => markers
+  .map((marker) => ({ marker, popupSize: measureOpenPopupSize(marker) }))
+  .filter(({ popupSize }) => popupSize !== null);
+
+export const placePopupsWithoutOverlap = (map, markers) => {
+  const markersWithOpenPopup = measureMarkersWithOpenPopup(markers);
+  const placementByMarker = choosePopupPlacements(
+    markersWithOpenPopup,
+    (marker) => map.latLngToContainerPoint(marker.getLatLng()),
+    map.getSize(),
+  );
+
+  popupPlacementByObjectName.clear();
+  placementByMarker.forEach((placement, marker) => {
+    popupPlacementByObjectName.set(marker.options.title, placement);
+    applyPopupPlacement(marker.getPopup(), placement);
   });
 };
 
@@ -151,8 +184,18 @@ const scalePaddingToMapSize = (paddingStart, paddingEnd, mapLength) => {
   return [paddingStart * scaleRatio, paddingEnd * scaleRatio];
 };
 
-const computeMarkerAndPopupExtents = (marker, popupSize) => {
-  const popupBox = computePopupBoxAroundMarker(getKeptPlacement(marker), popupSize);
+const scaleFitPaddingToMapSize = (mapSize, { left, top, right, bottom }) => {
+  const [scaledLeft, scaledRight] = scalePaddingToMapSize(left, right, mapSize.x);
+  const [scaledTop, scaledBottom] = scalePaddingToMapSize(top, bottom, mapSize.y);
+
+  return {
+    paddingTopLeft: [scaledLeft, scaledTop],
+    paddingBottomRight: [scaledRight, scaledBottom],
+  };
+};
+
+const computeMarkerAndPopupExtents = (placement, popupSize) => {
+  const popupBox = computePopupBoxAroundMarker(placement, popupSize);
 
   return {
     left: Math.max(MARKER_ICON_WIDTH / 2, -popupBox.left),
@@ -162,25 +205,86 @@ const computeMarkerAndPopupExtents = (marker, popupSize) => {
   };
 };
 
-export const computeFitPaddingForPopups = (map, markers, fallbackPadding) => {
-  const extentsOfOpenPopups = markers
-    .map((marker) => {
-      const popupSize = measureOpenPopupSize(marker);
-      return popupSize === null ? null : computeMarkerAndPopupExtents(marker, popupSize);
-    })
-    .filter((extents) => extents !== null);
-  if (extentsOfOpenPopups.length === 0) {
-    return { paddingTopLeft: fallbackPadding, paddingBottomRight: fallbackPadding };
-  }
-
+const computeFitPaddingForPlacements = (mapSize, markersWithOpenPopup, placementByMarker) => {
+  const extentsOfOpenPopups = markersWithOpenPopup.map(({ marker, popupSize }) => (
+    computeMarkerAndPopupExtents(placementByMarker.get(marker), popupSize)
+  ));
   const largestExtentOf = (side) => Math.max(...extentsOfOpenPopups.map((extents) => extents[side])) + FIT_SAFETY_MARGIN;
 
+  return scaleFitPaddingToMapSize(mapSize, {
+    left: largestExtentOf('left'),
+    top: largestExtentOf('top'),
+    right: largestExtentOf('right'),
+    bottom: largestExtentOf('bottom'),
+  });
+};
+
+// Same center and zoom as Leaflet's fitBounds() computes for these options
+const computeFitView = (map, bounds, { paddingTopLeft, paddingBottomRight }, maxZoom) => {
+  const totalPadding = [paddingTopLeft[0] + paddingBottomRight[0], paddingTopLeft[1] + paddingBottomRight[1]];
+  const zoom = Math.min(maxZoom, map.getBoundsZoom(bounds, false, totalPadding));
+  if (zoom === Infinity) {
+    return { center: bounds.getCenter(), zoom };
+  }
+
+  const paddingOffset = [
+    (paddingBottomRight[0] - paddingTopLeft[0]) / 2,
+    (paddingBottomRight[1] - paddingTopLeft[1]) / 2,
+  ];
+  const southWestPoint = map.project(bounds.getSouthWest(), zoom);
+  const northEastPoint = map.project(bounds.getNorthEast(), zoom);
+  const center = map.unproject(southWestPoint.add(northEastPoint).divideBy(2).add(paddingOffset), zoom);
+
+  return { center, zoom };
+};
+
+const computeContainerPointInView = (map, latLng, view) => {
   const mapSize = map.getSize();
-  const [scaledLeft, scaledRight] = scalePaddingToMapSize(largestExtentOf('left'), largestExtentOf('right'), mapSize.x);
-  const [scaledTop, scaledBottom] = scalePaddingToMapSize(largestExtentOf('top'), largestExtentOf('bottom'), mapSize.y);
+  const projectedPoint = map.project(latLng, view.zoom);
+  const projectedCenter = map.project(view.center, view.zoom);
 
   return {
-    paddingTopLeft: [scaledLeft, scaledTop],
-    paddingBottomRight: [scaledRight, scaledBottom],
+    x: projectedPoint.x - projectedCenter.x + mapSize.x / 2,
+    y: projectedPoint.y - projectedCenter.y + mapSize.y / 2,
   };
+};
+
+const havePlacementsChanged = (previousPlacementByMarker, nextPlacementByMarker) => (
+  [...nextPlacementByMarker].some(([marker, placement]) => previousPlacementByMarker.get(marker) !== placement)
+);
+
+// The placements depend on the view, and the view on the padding the placements need: a few rounds settle both
+export const computeFitPaddingForPopups = (map, markers, bounds, fallbackPadding, maxZoom) => {
+  const mapSize = map.getSize();
+  const markersWithOpenPopup = measureMarkersWithOpenPopup(markers);
+  if (markersWithOpenPopup.length === 0) {
+    const [horizontalPadding, verticalPadding] = fallbackPadding;
+
+    return scaleFitPaddingToMapSize(mapSize, {
+      left: horizontalPadding,
+      top: verticalPadding,
+      right: horizontalPadding,
+      bottom: verticalPadding,
+    });
+  }
+
+  let placementByMarker = new Map(markersWithOpenPopup.map(({ marker }) => [marker, getKeptPlacement(marker)]));
+  let fitPadding = computeFitPaddingForPlacements(mapSize, markersWithOpenPopup, placementByMarker);
+
+  for (let round = 0; round < MAXIMUM_FIT_PLACEMENT_ROUNDS; round++) {
+    const fitView = computeFitView(map, bounds, fitPadding, maxZoom);
+    const placementByMarkerInFitView = choosePopupPlacements(
+      markersWithOpenPopup,
+      (marker) => computeContainerPointInView(map, marker.getLatLng(), fitView),
+      mapSize,
+    );
+    if (!havePlacementsChanged(placementByMarker, placementByMarkerInFitView)) {
+      break;
+    }
+
+    placementByMarker = placementByMarkerInFitView;
+    fitPadding = computeFitPaddingForPlacements(mapSize, markersWithOpenPopup, placementByMarker);
+  }
+
+  return fitPadding;
 };

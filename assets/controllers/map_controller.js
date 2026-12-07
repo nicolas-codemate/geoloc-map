@@ -26,6 +26,9 @@ const getMarkersFromMap = (map) => {
 // Fallback padding for map bounds, used when no popup is open: [horizontal, vertical]
 const MAP_BOUNDS_PADDING = [120, 80];
 
+// Longer than the usual double-click interval, so the second click of a double-click still lands on the button
+const RECENTER_BUTTON_KEPT_AFTER_CLICK_MS = 500;
+
 export default class extends Controller {
 
   // define the properties you want to use
@@ -39,6 +42,8 @@ export default class extends Controller {
   pendingFollowAnimationFrame = null;
   offViewportIndicators = null;
   pendingIndicatorsAnimationFrame = null;
+  isRecenterButtonKeptAfterClick = false;
+  recenterButtonKeptAfterClickTimeout = null;
 
   // Bound event handlers (arrow functions preserve 'this' context)
   _boundOnConnect = (event) => this._onConnect(event);
@@ -89,6 +94,10 @@ export default class extends Controller {
       cancelAnimationFrame(this.pendingIndicatorsAnimationFrame);
       this.pendingIndicatorsAnimationFrame = null;
     }
+    if (this.recenterButtonKeptAfterClickTimeout !== null) {
+      clearTimeout(this.recenterButtonKeptAfterClickTimeout);
+      this.recenterButtonKeptAfterClickTimeout = null;
+    }
     if (this.offViewportIndicators) {
       this.offViewportIndicators.destroy();
       this.offViewportIndicators = null;
@@ -133,7 +142,11 @@ export default class extends Controller {
     // One frame later, so the Stimulus value callbacks that update the markers have run
     this.pendingFollowAnimationFrame = requestAnimationFrame(() => {
       this.pendingFollowAnimationFrame = null;
-      this.followMarkers({ animate: true });
+      if (this.isAutoFollowEnabled) {
+        this.followMarkers({ animate: true });
+      } else {
+        this.placePopups();
+      }
       this.updateRecenterButtonVisibility();
       this.updateOffViewportIndicators();
     });
@@ -186,7 +199,13 @@ export default class extends Controller {
     this.openPopupsNotClosedByUser(markers);
 
     const bounds = this.L.latLngBounds(markers.map((marker) => marker.getLatLng()));
-    const { paddingTopLeft, paddingBottomRight } = computeFitPaddingForPopups(this.map, markers, MAP_BOUNDS_PADDING);
+    const { paddingTopLeft, paddingBottomRight } = computeFitPaddingForPopups(
+      this.map,
+      markers,
+      bounds,
+      MAP_BOUNDS_PADDING,
+      this.followMaxZoom,
+    );
     this.moveMapProgrammatically(() => {
       this.map.fitBounds(bounds, {
         paddingTopLeft,
@@ -198,6 +217,9 @@ export default class extends Controller {
   }
 
   moveMapProgrammatically(moveMap) {
+    // A running pan (glide after a drag, previous fit) fires its moveend when stopped, which must not end this move.
+    // Not the public stop(): its setZoom() can start a pan of its own, with a movestart taken for a gesture.
+    this.map._stop();
     this.isProgrammaticMoveInProgress = true;
     // Registered before the move: a fit that does not move the map fires moveend synchronously
     this.map.once('moveend', () => {
@@ -226,13 +248,34 @@ export default class extends Controller {
     this.updateRecenterButtonVisibility();
   }
 
+  onRecenterButtonClick() {
+    this.isRecenterButtonKeptAfterClick = true;
+    if (this.recenterButtonKeptAfterClickTimeout !== null) {
+      clearTimeout(this.recenterButtonKeptAfterClickTimeout);
+    }
+    this.recenterButtonKeptAfterClickTimeout = setTimeout(() => {
+      this.recenterButtonKeptAfterClickTimeout = null;
+      this.isRecenterButtonKeptAfterClick = false;
+      this.updateRecenterButtonVisibility();
+    }, RECENTER_BUTTON_KEPT_AFTER_CLICK_MS);
+
+    this.enableAutoFollow();
+  }
+
   updateRecenterButtonVisibility() {
     if (!this.recenterButton) {
       return;
     }
 
     const hasMarkers = getMarkersFromMap(this.map).length > 0;
-    this.recenterButton.hidden = this.isAutoFollowEnabled || !hasMarkers;
+    const isHiddenByAutoFollow = this.isAutoFollowEnabled && !this.isRecenterButtonKeptAfterClick;
+    const shouldBeHidden = isHiddenByAutoFollow || !hasMarkers;
+    if (this.recenterButton.hidden === shouldBeHidden) {
+      return;
+    }
+
+    this.recenterButton.hidden = shouldBeHidden;
+    this.scheduleOffViewportIndicatorsUpdate();
   }
 
   addRecenterControl() {
@@ -246,7 +289,7 @@ export default class extends Controller {
         button.setAttribute('aria-label', 'Recentrer la carte sur tous les objets');
         button.hidden = true;
         controller.L.DomEvent.disableClickPropagation(button);
-        button.addEventListener('click', () => controller.enableAutoFollow());
+        button.addEventListener('click', () => controller.onRecenterButtonClick());
         controller.recenterButton = button;
 
         return button;
@@ -307,6 +350,9 @@ export default class extends Controller {
     // When user clicks on marker, they want to see the popup again
     marker.on('click', () => {
       userClosedPopups.delete(markerId);
+      if (this.map) {
+        this.placePopups();
+      }
     });
 
     // Attach close button listener when popup opens to track manual closure
