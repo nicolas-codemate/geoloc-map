@@ -1,0 +1,387 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Integration;
+
+use App\Enum\ConfigurationBackupReason;
+use App\Enum\ConfigurationBackupRecordingStatus;
+use App\Repository\MapDefinitionRepository;
+use App\Service\ConfigurationBackup;
+use App\Service\ConfigurationBackupRecorder;
+use App\Service\ConfigurationBackupRecording;
+use App\Service\ConfigurationBackupRetentionCount;
+use App\Service\ConfigurationBackupStore;
+use App\Service\FileEncrypter;
+use App\Service\GeolocDataDirectory;
+use App\Service\GeolocatedObjectDefinitionLoader;
+use App\Service\MapConfigurationExporter;
+use App\Service\MapDefinitionConverter;
+use App\Service\OwnerOnlyFileWriter;
+use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use Doctrine\Persistence\ManagerRegistry;
+use Psr\Log\LogLevel;
+use RuntimeException;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Clock\MockClock;
+use Symfony\Component\ErrorHandler\BufferingLogger;
+use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\Store\FlockStore;
+
+class ConfigurationBackupRecorderTest extends KernelTestCase
+{
+    use TemporarySqliteDatabaseTrait;
+
+    private const string SECRET_API_KEY = 'secret-api-key-recorder-7d2e91';
+
+    private const string DEFAULT_RETENTION_COUNT = '30';
+
+    private string $backupsDirectory;
+
+    private BufferingLogger $logger;
+
+    private MockClock $clock;
+
+    protected function setUp(): void
+    {
+        $dataDirectory = $this->useTemporarySqliteDatabase('database');
+        $this->backupsDirectory = $dataDirectory . '/backups';
+        $this->logger = new BufferingLogger();
+        $this->clock = new MockClock('2026-12-07 09:00:00', 'UTC');
+        $this->createDatabaseSchema(self::bootKernel());
+    }
+
+    protected function tearDown(): void
+    {
+        $this->logger->cleanLogs();
+
+        parent::tearDown();
+
+        $this->removeTemporarySqliteDatabase();
+    }
+
+    public function testFirstRecordWritesTheExportedConfiguration(): void
+    {
+        $this->storeDeliveryVanMap();
+
+        $recording = $this->createRecorder()->record(ConfigurationBackupReason::Modification);
+
+        $this->assertSame(ConfigurationBackupRecordingStatus::Created, $recording->status);
+        $this->assertNotNull($recording->backup);
+        $this->assertSame(ConfigurationBackupReason::Modification, $recording->backup->reason);
+        $this->assertSame(1, $recording->backup->mapCount);
+        $this->assertSame([$recording->backup->id], $this->listBackupIds());
+        $this->assertSame($this->createExporter()->exportAsJson(), $this->createStore()->readDecryptedContents($recording->backup->id));
+        $this->assertStringNotContainsString(self::SECRET_API_KEY, $this->readBackupFile($recording->backup->id));
+        $this->assertContains(
+            sprintf('Configuration backup "%s" created, deleted by rotation: none', $recording->backup->id),
+            $this->cleanLogMessages(LogLevel::INFO),
+        );
+    }
+
+    public function testSameConfigurationRecordedAgainWritesNothing(): void
+    {
+        $this->storeDeliveryVanMap();
+        $recorder = $this->createRecorder();
+        $firstRecording = $recorder->record(ConfigurationBackupReason::Modification);
+
+        $secondRecording = $recorder->record(ConfigurationBackupReason::Modification);
+        $manualRecording = $recorder->record(ConfigurationBackupReason::Manual);
+
+        $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $secondRecording->status);
+        $this->assertEquals($firstRecording->backup, $secondRecording->backup);
+        $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $manualRecording->status);
+        $this->assertEquals($firstRecording->backup, $manualRecording->backup);
+        $this->assertCount(1, $this->listBackupIds());
+    }
+
+    public function testBeforeRestoreIsWrittenEvenWhenIdenticalToTheNewest(): void
+    {
+        $this->storeDeliveryVanMap();
+        $recorder = $this->createRecorder();
+        $firstRecording = $recorder->record(ConfigurationBackupReason::Modification);
+
+        $beforeRestoreRecording = $recorder->record(ConfigurationBackupReason::BeforeRestore);
+
+        $this->assertSame(ConfigurationBackupRecordingStatus::Created, $beforeRestoreRecording->status);
+        $this->assertNotNull($firstRecording->backup);
+        $this->assertNotNull($beforeRestoreRecording->backup);
+        $this->assertSame(ConfigurationBackupReason::BeforeRestore, $beforeRestoreRecording->backup->reason);
+        $this->assertSame([$beforeRestoreRecording->backup->id, $firstRecording->backup->id], $this->listBackupIds());
+    }
+
+    public function testStoredChangeWritesANewBackup(): void
+    {
+        $this->storeDeliveryVanMap();
+        $recorder = $this->createRecorder();
+        $recorder->record(ConfigurationBackupReason::Modification);
+        $this->storeMapConfigurations([['mapName' => 'bike_fleet', 'custom_message' => 'Vélos au dépôt']]);
+
+        $recording = $recorder->record(ConfigurationBackupReason::Modification);
+
+        $this->assertSame(ConfigurationBackupRecordingStatus::Created, $recording->status);
+        $this->assertNotNull($recording->backup);
+        $this->assertSame(2, $recording->backup->mapCount);
+        $this->assertCount(2, $this->listBackupIds());
+        $this->assertStringContainsString('Vélos au dépôt', $this->createStore()->readDecryptedContents($recording->backup->id));
+    }
+
+    public function testNewestBackupThatCannotBeDecryptedCountsAsDifferent(): void
+    {
+        $this->storeDeliveryVanMap();
+        $recorder = $this->createRecorder();
+        $firstRecording = $recorder->record(ConfigurationBackupReason::Modification);
+        $this->assertNotNull($firstRecording->backup);
+        $firstBackupFilePath = $this->backupFilePath($firstRecording->backup->id);
+        $encryptedContents = $this->readBackupFile($firstRecording->backup->id);
+        $encryptedContents[-1] = chr(ord($encryptedContents[-1]) ^ 0x01);
+        file_put_contents($firstBackupFilePath, $encryptedContents);
+
+        $recording = $recorder->record(ConfigurationBackupReason::Modification);
+
+        $this->assertSame(ConfigurationBackupRecordingStatus::Created, $recording->status);
+        $this->assertCount(2, $this->listBackupIds());
+        $this->assertContains(
+            sprintf('Configuration backup "%s" cannot be decrypted: it is altered, truncated, or encrypted with another key than GEOLOC_ENCRYPTION_KEY. A new backup is written.', $firstRecording->backup->id),
+            $this->cleanLogMessages(LogLevel::WARNING),
+        );
+    }
+
+    public function testRotationKeepsTheNewestBackupsAndLeavesForeignFiles(): void
+    {
+        $this->storeDeliveryVanMap();
+        $foreignFilePath = $this->backupsDirectory . '/notes.txt';
+        (new Filesystem())->dumpFile($foreignFilePath, 'foreign');
+        $recorder = $this->createRecorder('3');
+
+        $recordings = [];
+        for ($recordingNumber = 1; $recordingNumber <= 4; ++$recordingNumber) {
+            $recordings[] = $recorder->record(ConfigurationBackupReason::BeforeRestore);
+        }
+
+        $writtenBackupIds = array_map(
+            static fn (ConfigurationBackupRecording $recording): string => $recording->backup?->id ?? '',
+            $recordings,
+        );
+        $this->assertSame(array_reverse(array_slice($writtenBackupIds, 1)), $this->listBackupIds());
+        $this->assertFileDoesNotExist($this->backupFilePath($writtenBackupIds[0]));
+        $this->assertFileExists($foreignFilePath);
+        $this->assertContains(
+            sprintf('Configuration backup "%s" created, deleted by rotation: %s', $writtenBackupIds[3], $writtenBackupIds[0]),
+            $this->cleanLogMessages(LogLevel::INFO),
+        );
+    }
+
+    public function testRetentionCountBelowTwoWritesNothing(): void
+    {
+        $this->storeDeliveryVanMap();
+
+        $recording = $this->createRecorder('1')->record(ConfigurationBackupReason::Modification);
+
+        $this->assertSame(ConfigurationBackupRecordingStatus::Failed, $recording->status);
+        $this->assertSame([], $this->listBackupIds());
+        $errorMessages = $this->cleanLogMessages(LogLevel::ERROR);
+        $this->assertCount(1, $errorMessages);
+        $this->assertStringStartsWith('Configuration backup "modification" failed, the configuration itself is saved: App\Exception\InvalidBackupRetentionCountException: ', $errorMessages[0]);
+    }
+
+    public function testFailingExportGivesAFailedRecordingWithoutThrowing(): void
+    {
+        $this->storeDeliveryVanMap();
+        $failingRepository = new class (self::getManagerRegistry()) extends MapDefinitionRepository {
+            public function findAllWithTimeRules(): array
+            {
+                throw new RuntimeException('Simulated export failure');
+            }
+        };
+
+        $recording = $this->createRecorder(mapDefinitionRepository: $failingRepository)->record(ConfigurationBackupReason::Modification);
+
+        $this->assertSame(ConfigurationBackupRecordingStatus::Failed, $recording->status);
+        $this->assertNull($recording->backup);
+        $this->assertSame([], $this->listBackupIds());
+        $this->assertSame(
+            ['Configuration backup "modification" failed, the configuration itself is saved: RuntimeException: Simulated export failure'],
+            $this->cleanLogMessages(LogLevel::ERROR),
+        );
+    }
+
+    public function testExportRunsWhileTheLockIsHeld(): void
+    {
+        $this->storeDeliveryVanMap();
+        $lockProbingRepository = new class (self::getManagerRegistry(), $this->backupsDirectory) extends MapDefinitionRepository {
+            public ?bool $lockWasFreeDuringExport = null;
+
+            public function __construct(ManagerRegistry $registry, private readonly string $backupsDirectory)
+            {
+                parent::__construct($registry);
+            }
+
+            public function findAllWithTimeRules(): array
+            {
+                $competingLock = (new LockFactory(new FlockStore($this->backupsDirectory)))->createLock('configuration-backup');
+                $this->lockWasFreeDuringExport = $competingLock->acquire(false);
+                if ($this->lockWasFreeDuringExport) {
+                    $competingLock->release();
+                }
+
+                return parent::findAllWithTimeRules();
+            }
+        };
+
+        $recording = $this->createRecorder(mapDefinitionRepository: $lockProbingRepository)->record(ConfigurationBackupReason::Modification);
+
+        $this->assertSame(ConfigurationBackupRecordingStatus::Created, $recording->status);
+        $this->assertFalse($lockProbingRepository->lockWasFreeDuringExport, 'The export ran without the backup lock.');
+    }
+
+    public function testLockFileSitsInTheBackupsDirectory(): void
+    {
+        $this->storeDeliveryVanMap();
+
+        $this->createRecorder()->record(ConfigurationBackupReason::Modification);
+
+        $lockFilePaths = glob($this->backupsDirectory . '/sf.configuration-backup.*.lock');
+        $this->assertIsArray($lockFilePaths);
+        $this->assertCount(1, $lockFilePaths, 'The lock file is not in the backups directory.');
+        $this->assertSame([], glob(sys_get_temp_dir() . '/sf.configuration-backup.*.lock'));
+    }
+
+    public function testConfigurationWithoutAnyMapWritesNothing(): void
+    {
+        $recording = $this->createRecorder()->record(ConfigurationBackupReason::Modification);
+
+        $this->assertSame(ConfigurationBackupRecordingStatus::EmptyConfiguration, $recording->status);
+        $this->assertNull($recording->backup);
+        $this->assertSame([], $this->listBackupIds());
+    }
+
+    public function testConfigurationWithAnObjectThatCannotBeDecryptedWritesNothing(): void
+    {
+        $this->storeDeliveryVanMap();
+        $this->alterStoredQueryParameters('Van');
+
+        $recording = $this->createRecorder()->record(ConfigurationBackupReason::Modification);
+
+        $this->assertSame(ConfigurationBackupRecordingStatus::UnreadableConfiguration, $recording->status);
+        $this->assertSame(['carte « delivery_van », objet « Van »'], $recording->unreadableObjectLabels);
+        $this->assertSame([], $this->listBackupIds());
+        $this->assertSame(
+            ['Configuration backup "modification" not written: 1 objects cannot be decrypted (carte « delivery_van », objet « Van »)'],
+            $this->cleanLogMessages(LogLevel::ERROR),
+        );
+    }
+
+    public function testBackupsPathThatIsARegularFileGivesAFailedRecordingWithoutThrowing(): void
+    {
+        $this->storeDeliveryVanMap();
+        (new Filesystem())->dumpFile($this->backupsDirectory, 'not a directory');
+
+        $recording = $this->createRecorder()->record(ConfigurationBackupReason::Modification);
+
+        $this->assertSame(ConfigurationBackupRecordingStatus::Failed, $recording->status);
+        $errorMessages = $this->cleanLogMessages(LogLevel::ERROR);
+        $this->assertCount(1, $errorMessages);
+        $this->assertStringStartsWith('Configuration backup "modification" failed, the configuration itself is saved: Symfony\Component\Filesystem\Exception\IOException: ', $errorMessages[0]);
+        $this->assertStringNotContainsString(self::SECRET_API_KEY, $errorMessages[0]);
+    }
+
+    private function createRecorder(
+        string $configuredRetentionCount = self::DEFAULT_RETENTION_COUNT,
+        ?MapDefinitionRepository $mapDefinitionRepository = null,
+    ): ConfigurationBackupRecorder {
+        return new ConfigurationBackupRecorder(
+            $this->createExporter($mapDefinitionRepository),
+            $this->createStore(),
+            new ConfigurationBackupRetentionCount($configuredRetentionCount),
+            $this->logger,
+        );
+    }
+
+    private function createExporter(?MapDefinitionRepository $mapDefinitionRepository = null): MapConfigurationExporter
+    {
+        $container = static::getContainer();
+
+        return new MapConfigurationExporter(
+            $mapDefinitionRepository ?? $container->get(MapDefinitionRepository::class),
+            $container->get(GeolocatedObjectDefinitionLoader::class),
+            $container->get(MapDefinitionConverter::class),
+            $this->clock,
+        );
+    }
+
+    private function createStore(): ConfigurationBackupStore
+    {
+        $container = static::getContainer();
+        $fileEncrypter = $container->get(FileEncrypter::class);
+        $this->assertInstanceOf(FileEncrypter::class, $fileEncrypter);
+        $geolocDataDirectory = $container->get(GeolocDataDirectory::class);
+        $this->assertInstanceOf(GeolocDataDirectory::class, $geolocDataDirectory);
+
+        return new ConfigurationBackupStore(
+            $fileEncrypter,
+            new Filesystem(),
+            new OwnerOnlyFileWriter(new Filesystem()),
+            $this->clock,
+            static fn (): GeolocDataDirectory => $geolocDataDirectory,
+        );
+    }
+
+    private static function getManagerRegistry(): ManagerRegistry
+    {
+        $managerRegistry = static::getContainer()->get('doctrine');
+        self::assertInstanceOf(ManagerRegistry::class, $managerRegistry);
+
+        return $managerRegistry;
+    }
+
+    private function storeDeliveryVanMap(): void
+    {
+        $this->storeMapConfigurations([[
+            'mapName' => 'delivery_van',
+            'objects' => [
+                ['name' => 'Van', 'url' => 'https://api.example.com/van', 'query_params' => ['api_key' => self::SECRET_API_KEY], 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lng'],
+            ],
+        ]]);
+    }
+
+    /**
+     * @return list<string> newest first
+     */
+    private function listBackupIds(): array
+    {
+        return array_map(
+            static fn (ConfigurationBackup $backup): string => $backup->id,
+            $this->createStore()->list(),
+        );
+    }
+
+    private function readBackupFile(string $backupId): string
+    {
+        $encryptedContents = file_get_contents($this->backupFilePath($backupId));
+        $this->assertIsString($encryptedContents);
+
+        return $encryptedContents;
+    }
+
+    private function backupFilePath(string $backupId): string
+    {
+        return $this->backupsDirectory . '/' . $backupId . '.json.enc';
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function cleanLogMessages(string $logLevel): array
+    {
+        $logMessages = [];
+        foreach ($this->logger->cleanLogs() as [$loggedLevel, $loggedMessage]) {
+            if ($loggedLevel === $logLevel) {
+                $logMessages[] = $loggedMessage;
+            }
+        }
+
+        return $logMessages;
+    }
+}
