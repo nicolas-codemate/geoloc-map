@@ -11,6 +11,7 @@ use App\Model\BackupDestinationStatus;
 use App\Model\BackupDestinationSynchronizationOutcome;
 use App\Service\BackupDestinationFailureClassifier;
 use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
+use App\Service\BackupDestinationRootDirectoryChecker;
 use App\Service\BackupDestinationStatusStore;
 use App\Service\BackupDestinationSynchronizer;
 use App\Service\ConfigurationBackup;
@@ -487,6 +488,7 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
             $this->backupStore,
             new ConfigurationBackupRetentionCount((string) $retentionCount),
             $this->adapterFactory,
+            new BackupDestinationRootDirectoryChecker(),
             new BackupDestinationFailureClassifier(),
             $this->statusStore,
             $this->clock,

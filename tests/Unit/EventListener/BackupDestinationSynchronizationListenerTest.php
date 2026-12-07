@@ -7,6 +7,7 @@ namespace App\Tests\Unit\EventListener;
 use App\EventListener\BackupDestinationSynchronizationListener;
 use App\Service\BackupDestinationFailureClassifier;
 use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
+use App\Service\BackupDestinationRootDirectoryChecker;
 use App\Service\BackupDestinationStatusStore;
 use App\Service\BackupDestinationSynchronizationRequest;
 use App\Service\BackupDestinationSynchronizer;
@@ -124,6 +125,7 @@ class BackupDestinationSynchronizationListenerTest extends TestCase
             ),
             new ConfigurationBackupRetentionCount('30'),
             $this->createStub(BackupDestinationFilesystemAdapterFactoryInterface::class),
+            new BackupDestinationRootDirectoryChecker(),
             new BackupDestinationFailureClassifier(),
             new BackupDestinationStatusStore(new Filesystem(), new OwnerOnlyFileWriter(new Filesystem()), $unusedGeolocDataDirectoryProvider),
             new MockClock(),

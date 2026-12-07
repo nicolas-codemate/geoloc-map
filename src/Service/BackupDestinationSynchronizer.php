@@ -12,8 +12,6 @@ use App\Model\BackupDestination;
 use App\Model\BackupDestinationStatus;
 use App\Model\BackupDestinationSynchronizationOutcome;
 use App\Model\BackupDestinationTimeBudget;
-use App\Model\S3ConnectionSettings;
-use App\Model\SftpConnectionSettings;
 use Closure;
 use League\Flysystem\FileAttributes;
 use League\Flysystem\Filesystem;
@@ -44,6 +42,7 @@ final readonly class BackupDestinationSynchronizer
         private ConfigurationBackupStore $configurationBackupStore,
         private ConfigurationBackupRetentionCount $configurationBackupRetentionCount,
         private BackupDestinationFilesystemAdapterFactoryInterface $backupDestinationFilesystemAdapterFactory,
+        private BackupDestinationRootDirectoryChecker $backupDestinationRootDirectoryChecker,
         private BackupDestinationFailureClassifier $backupDestinationFailureClassifier,
         private BackupDestinationStatusStore $backupDestinationStatusStore,
         private ClockInterface $clock,
@@ -183,7 +182,7 @@ final readonly class BackupDestinationSynchronizer
             // Inside the try: the factory throws when the private key file cannot be read.
             $filesystem = new Filesystem($this->backupDestinationFilesystemAdapterFactory->createFilesystemAdapter($destination));
 
-            $this->checkRootDirectoryExists($destination, $filesystem);
+            $this->backupDestinationRootDirectoryChecker->checkRootDirectoryExists($destination, $filesystem);
 
             $this->assertTimeBudgetLeft($timeBudget);
             $remoteBackupSizesById = $this->listRemoteBackupSizesById($filesystem);
@@ -247,21 +246,6 @@ final readonly class BackupDestinationSynchronizer
         $this->saveStatus($describedDestination, $previousStatus->withSuccess($this->clock->now()), $configuredDescribedDestinations);
 
         return new BackupDestinationSynchronizationOutcome($describedDestination, count($sentBackupSizesById), count($deletedBackupIds), null, true);
-    }
-
-    private function checkRootDirectoryExists(BackupDestination $destination, Filesystem $filesystem): void
-    {
-        $connectionSettings = $destination->connectionSettings;
-
-        // A bucket has no directory: a prefix without any file simply lists nothing.
-        $rootDirectoryExists = match (true) {
-            $connectionSettings instanceof SftpConnectionSettings => $filesystem->directoryExists(''),
-            $connectionSettings instanceof S3ConnectionSettings => true,
-        };
-
-        if (!$rootDirectoryExists) {
-            throw BackupDestinationCheckFailedException::rootDirectoryNotFound();
-        }
     }
 
     /**

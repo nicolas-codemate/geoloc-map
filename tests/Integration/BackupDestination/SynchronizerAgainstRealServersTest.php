@@ -10,6 +10,7 @@ use App\Enum\ConfigurationBackupReason;
 use App\Model\BackupDestinationSynchronizationOutcome;
 use App\Service\BackupDestinationFailureClassifier;
 use App\Service\BackupDestinationFilesystemAdapterFactory;
+use App\Service\BackupDestinationRootDirectoryChecker;
 use App\Service\BackupDestinationStatusStore;
 use App\Service\BackupDestinationSynchronizer;
 use App\Service\ConfigurationBackup;
@@ -166,6 +167,7 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
             $this->backupStore,
             new ConfigurationBackupRetentionCount((string) $retentionCount),
             new BackupDestinationFilesystemAdapterFactory(),
+            new BackupDestinationRootDirectoryChecker(),
             new BackupDestinationFailureClassifier(),
             $this->statusStore,
             new NativeClock(),

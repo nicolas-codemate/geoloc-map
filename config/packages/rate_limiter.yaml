@@ -10,3 +10,7 @@ rate_limiter:
             policy: fixed_window
             limit: 10
             interval: '1 minute'
+        backup_destination_test:
+            policy: fixed_window
+            limit: 5
+            interval: '1 minute'
