@@ -7,6 +7,7 @@ namespace App\Tests\Support;
 use App\Model\BackupDestination;
 use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
 use Closure;
+use League\Flysystem\FileAttributes;
 use League\Flysystem\FilesystemAdapter;
 use League\Flysystem\InMemory\InMemoryFilesystemAdapter;
 use Symfony\Component\Clock\MockClock;
@@ -62,6 +63,22 @@ final class InMemoryBackupDestinationFilesystemAdapterFactory implements BackupD
     public function getAdapter(string $describedDestination): InMemoryFilesystemAdapter
     {
         return $this->storedFilesByDescribedDestination[$describedDestination] ??= new InMemoryFilesystemAdapter();
+    }
+
+    /**
+     * @return list<string> the files at the root of the destination, sorted by name
+     */
+    public function listStoredFileNames(string $describedDestination): array
+    {
+        $storedFileNames = [];
+        foreach ($this->getAdapter($describedDestination)->listContents('', false) as $storageAttributes) {
+            if ($storageAttributes instanceof FileAttributes) {
+                $storedFileNames[] = $storageAttributes->path();
+            }
+        }
+        sort($storedFileNames);
+
+        return $storedFileNames;
     }
 
     public function failConnectionsTo(string $describedDestination, Throwable $connectionFailure): void

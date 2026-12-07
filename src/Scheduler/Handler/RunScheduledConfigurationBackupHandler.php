@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Scheduler\Handler;
 
+use App\Enum\BackupDestinationSynchronizationTrigger;
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Scheduler\ConfigurationBackupScheduleProvider;
 use App\Scheduler\Message\RunScheduledConfigurationBackup;
+use App\Service\BackupDestinationSynchronizer;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\ConfigurationBackupRecording;
 use App\Service\ScheduledConfigurationBackupRun;
@@ -29,6 +31,7 @@ final readonly class RunScheduledConfigurationBackupHandler
         private ConfigurationBackupRecorder $configurationBackupRecorder,
         private ScheduledConfigurationBackupRunStore $scheduledConfigurationBackupRunStore,
         private ConfigurationBackupScheduleProvider $configurationBackupScheduleProvider,
+        private BackupDestinationSynchronizer $backupDestinationSynchronizer,
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
         private LoggerInterface $logger,
@@ -48,6 +51,9 @@ final readonly class RunScheduledConfigurationBackupHandler
 
         $this->storeRun($ranAt, $recording->status);
         $this->logger->info($this->describeRecording($recording));
+
+        // Runs whatever the recording gave, so a destination that failed at an earlier run gets the snapshots it missed.
+        $this->backupDestinationSynchronizer->synchronize(BackupDestinationSynchronizationTrigger::Scheduled);
     }
 
     private function storeRun(DateTimeImmutable $ranAt, ConfigurationBackupRecordingStatus $status): void

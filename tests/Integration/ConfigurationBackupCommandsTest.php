@@ -4,13 +4,21 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Enum\BackupDestinationFailure;
 use App\Enum\ConfigurationBackupReason;
+use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
+use App\Service\BackupDestinationStatusStore;
 use App\Service\ConfigurationBackup;
 use App\Service\ConfigurationBackupStore;
 use App\Service\MapConfigurationExporter;
+use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use League\Flysystem\PhpseclibV3\UnableToConnectToSftpHost;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
 
 class ConfigurationBackupCommandsTest extends KernelTestCase
 {
@@ -20,10 +28,23 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
 
     private const string ANOTHER_VALID_ENCRYPTION_KEY = 'dTgcnM0BFjqNDkk24tOKjVdqGC3b7PHXqxdsakH_Vbs';
 
+    private const string SFTP_DESTINATION_DSN = 'sftp://geoloc:Sftp-Password-Commands-6b1f@backup.example.com/srv/geoloc';
+
+    private const string SFTP_DESTINATION = 'sftp://backup.example.com:22/srv/geoloc';
+
     private string $dataDirectory;
+
+    private string $maximumExecutionTimeBeforeTest;
+
+    protected function setUp(): void
+    {
+        $this->maximumExecutionTimeBeforeTest = (string) ini_get('max_execution_time');
+    }
 
     protected function tearDown(): void
     {
+        set_time_limit((int) $this->maximumExecutionTimeBeforeTest);
+
         parent::tearDown();
 
         $this->removeTemporarySqliteDatabase();
@@ -66,6 +87,31 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         foreach ([$createExecutionResult, $listExecutionResult, $restoreExecutionResult] as $executionResult) {
             $this->assertTextHoldsNoSecret($executionResult->getDisplay());
         }
+    }
+
+    public function testCreatePutsTheSnapshotOnTheDestinationOnceTheCommandHasFinished(): void
+    {
+        $this->useDatabaseModeWithOneDestination();
+        $this->storeDeliveryVanMap();
+
+        $exitCode = $this->runCommandThroughTheConsoleApplication('app:backup:create');
+
+        $this->assertSame(0, $exitCode);
+        $this->assertSame([$this->getNewestBackup()->id . '.json.enc'], $this->getAdapterFactory()->listStoredFileNames(self::SFTP_DESTINATION));
+    }
+
+    public function testCreateStillSucceedsWhenTheDestinationFails(): void
+    {
+        $this->useDatabaseModeWithOneDestination();
+        $this->storeDeliveryVanMap();
+        $this->getAdapterFactory()->failConnectionsTo(self::SFTP_DESTINATION, UnableToConnectToSftpHost::atHostname('backup.example.com'));
+
+        $exitCode = $this->runCommandThroughTheConsoleApplication('app:backup:create');
+
+        $this->assertSame(0, $exitCode);
+        $this->assertCount(1, $this->getStore()->list());
+        $this->assertSame([], $this->getAdapterFactory()->listStoredFileNames(self::SFTP_DESTINATION));
+        $this->assertSame(BackupDestinationFailure::Unreachable, $this->getStatusStore()->findAll()[self::SFTP_DESTINATION]->lastFailure);
     }
 
     public function testCreatingTwiceWritesOneBackupAndPrintsANote(): void
@@ -267,6 +313,41 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
     {
         $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
         $this->createDatabaseSchema(self::bootKernel());
+    }
+
+    private function useDatabaseModeWithOneDestination(): void
+    {
+        $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
+        $this->replaceBackupDestinationsEnvironmentValue(self::SFTP_DESTINATION_DSN);
+        $this->createDatabaseSchema(self::bootKernel());
+    }
+
+    /**
+     * Unlike runCommand(), the console application dispatches console.terminate, where the snapshots are sent.
+     */
+    private function runCommandThroughTheConsoleApplication(string $commandName): int
+    {
+        $this->assertNotNull(self::$kernel);
+        $application = new Application(self::$kernel);
+        $application->setAutoExit(false);
+
+        return $application->run(new ArrayInput(['command' => $commandName]), new BufferedOutput());
+    }
+
+    private function getAdapterFactory(): InMemoryBackupDestinationFilesystemAdapterFactory
+    {
+        $adapterFactory = static::getContainer()->get(BackupDestinationFilesystemAdapterFactoryInterface::class);
+        $this->assertInstanceOf(InMemoryBackupDestinationFilesystemAdapterFactory::class, $adapterFactory);
+
+        return $adapterFactory;
+    }
+
+    private function getStatusStore(): BackupDestinationStatusStore
+    {
+        $statusStore = static::getContainer()->get(BackupDestinationStatusStore::class);
+        $this->assertInstanceOf(BackupDestinationStatusStore::class, $statusStore);
+
+        return $statusStore;
     }
 
     private function storeDeliveryVanMap(): void

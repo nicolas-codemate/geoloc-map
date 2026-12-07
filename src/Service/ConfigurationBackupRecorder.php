@@ -20,6 +20,7 @@ final readonly class ConfigurationBackupRecorder
         private MapConfigurationExporter $mapConfigurationExporter,
         private ConfigurationBackupStore $configurationBackupStore,
         private ConfigurationBackupRetentionCount $configurationBackupRetentionCount,
+        private BackupDestinationSynchronizationRequest $backupDestinationSynchronizationRequest,
         private LoggerInterface $logger,
     ) {
     }
@@ -33,9 +34,20 @@ final readonly class ConfigurationBackupRecorder
             $retentionCount = $this->configurationBackupRetentionCount->resolve();
 
             // The export runs under the lock too, so the newest snapshot is the configuration seen by the last recording.
-            return $this->configurationBackupStore->runExclusively(
+            $recording = $this->configurationBackupStore->runExclusively(
                 fn (): ConfigurationBackupRecording => $this->recordWhileHoldingTheLock($reason, $retentionCount),
             );
+
+            // An identical snapshot is sent too: the destinations may have missed it at the save that wrote it.
+            match ($recording->status) {
+                ConfigurationBackupRecordingStatus::Created,
+                ConfigurationBackupRecordingStatus::IdenticalToNewest => $this->backupDestinationSynchronizationRequest->markAsRequested(),
+                ConfigurationBackupRecordingStatus::EmptyConfiguration,
+                ConfigurationBackupRecordingStatus::UnreadableConfiguration,
+                ConfigurationBackupRecordingStatus::Failed => null,
+            };
+
+            return $recording;
         } catch (Throwable $exception) {
             $this->logger->error(sprintf(
                 'Configuration backup "%s" failed, the configuration itself is saved: %s: %s',
