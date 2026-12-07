@@ -8,9 +8,8 @@ use App\Entity\GeolocatedObjectDefinition;
 use App\Entity\MapDefinition;
 use App\Enum\GeolocationSourceType;
 use App\Security\SecretQueryParameterKey;
-use App\Validator\CoordinateJsonPathRequirements;
 use App\Validator\GeolocatedObjectNameRequirements;
-use App\Validator\GeolocatedObjectUrlRequirements;
+use App\Validator\HttpSourceRequirements;
 use App\Validator\QueryParameterKeyRequirements;
 use App\Validator\UniqueGeolocatedObjectName;
 use Symfony\Component\Validator\Constraint;
@@ -21,6 +20,12 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 final class GeolocatedObjectSettings
 {
     public const string SOURCE_TEST_VALIDATION_GROUP = 'source_test';
+
+    private const array HTTP_SOURCE_PROPERTY_BY_PIVOT_KEY = [
+        'url' => 'url',
+        'latitude_json_path' => 'latitudeJsonPath',
+        'longitude_json_path' => 'longitudeJsonPath',
+    ];
 
     public ?int $mapDefinitionId = null;
 
@@ -84,9 +89,11 @@ final class GeolocatedObjectSettings
         }
 
         $validator = $context->getValidator();
-        $validator->inContext($context)->atPath('url')->validate($this->url, new GeolocatedObjectUrlRequirements(), Constraint::DEFAULT_GROUP);
-        $validator->inContext($context)->atPath('latitudeJsonPath')->validate($this->latitudeJsonPath, new CoordinateJsonPathRequirements(), Constraint::DEFAULT_GROUP);
-        $validator->inContext($context)->atPath('longitudeJsonPath')->validate($this->longitudeJsonPath, new CoordinateJsonPathRequirements(), Constraint::DEFAULT_GROUP);
+
+        foreach (HttpSourceRequirements::constraintsByPivotKey() as $pivotKey => $constraint) {
+            $propertyName = self::HTTP_SOURCE_PROPERTY_BY_PIVOT_KEY[$pivotKey];
+            $validator->inContext($context)->atPath($propertyName)->validate($this->{$propertyName}, $constraint, Constraint::DEFAULT_GROUP);
+        }
     }
 
     #[Assert\Callback]

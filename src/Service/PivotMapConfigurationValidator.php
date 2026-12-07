@@ -14,6 +14,7 @@ use App\Validator\DefaultZoomLevelRequirements;
 use App\Validator\ExistingTimeRuleDays;
 use App\Validator\GeolocatedObjectNameRequirements;
 use App\Validator\GeolocatedObjectUrlRequirements;
+use App\Validator\HttpSourceRequirements;
 use App\Validator\LastKnownPositionMaxAgeRequirements;
 use App\Validator\MapNameRequirements;
 use App\Validator\QueryParameterKeyRequirements;
@@ -509,9 +510,9 @@ final readonly class PivotMapConfigurationValidator
             return;
         }
 
-        $this->reportViolations($normalizedObject['url'] ?? null, new GeolocatedObjectUrlRequirements(), $objectPath . '.url', $errors);
-        $this->reportViolations($normalizedObject['latitude_json_path'] ?? null, new CoordinateJsonPathRequirements(), $objectPath . '.latitude_json_path', $errors);
-        $this->reportViolations($normalizedObject['longitude_json_path'] ?? null, new CoordinateJsonPathRequirements(), $objectPath . '.longitude_json_path', $errors);
+        foreach (HttpSourceRequirements::constraintsByPivotKey() as $pivotKey => $constraint) {
+            $this->reportViolations($normalizedObject[$pivotKey] ?? null, $constraint, $objectPath . '.' . $pivotKey, $errors);
+        }
     }
 
     /**

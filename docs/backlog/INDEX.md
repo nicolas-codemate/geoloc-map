@@ -10,7 +10,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Alléger le replacement des popups à chaque rafraîchissement](alleger-le-replacement-des-popups-a-chaque-rafraichissement.md) | technical_debt | #11 |
 | [Construire une seule fois les variables de la page « Sauvegardes »](construire-une-seule-fois-les-variables-de-la-page-sauvegard.md) | technical_debt | #32 |
 | [Corriger le lien mort `/README.md#getting-started` de `docs/makefile.md`](corriger-le-lien-mort-readme-md-getting-started-de-docs-make.md) | bug | #34 |
-| [Écrire une seule fois la règle « url et chemins requis pour une source HTTP »](ecrire-une-seule-fois-la-regle-url-et-chemins-requis-pour-un.md) | technical_debt | #29 |
 | [Écrire une seule fois le chemin du guide d'administration dans les messages d'exception](ecrire-une-seule-fois-le-chemin-du-guide-d-administration-da.md) | technical_debt | #34 |
 | [En mode worker, le drapeau `Secure` du cookie de session passe d'une requête HTTPS aux requêtes HTTP suivantes](en-mode-worker-le-drapeau-secure-du-cookie-de-session-passe.md) | bug | #23 |
 | [Les verrous `flock` du limiteur de connexion et les entrées expirées du pool `cache.rate_limiter` ne sont jamais supprimés](les-verrous-flock-du-limiteur-de-connexion-et-les-entrees-ex.md) | bug | #23 |
