@@ -6,6 +6,7 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 
 | Entry | Category | Origin |
 |---|---|---|
+| [Alléger le replacement des popups à chaque rafraîchissement](alleger-le-replacement-des-popups-a-chaque-rafraichissement.md) | technical_debt | #11 |
 | [Calculer l'empreinte de cache d'un objet à un seul endroit](calculer-l-empreinte-de-cache-d-un-objet-a-un-seul-endroit.md) | technical_debt | #18 |
 | [Construire une seule fois les variables de la page « Sauvegardes »](construire-une-seule-fois-les-variables-de-la-page-sauvegard.md) | technical_debt | #32 |
 | [Corriger les consignes qui appliquent une variable d'environnement avec `docker compose restart`](corriger-les-consignes-qui-appliquent-une-variable-d-environ.md) | bug | #23 |
@@ -14,11 +15,13 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [La commande `cache:clear` ne recharge pas la configuration en mode worker FrankenPHP](la-commande-cache-clear-ne-recharge-pas-la-configuration-en.md) | bug | #19 |
 | [La durée de vie du cache des positions ne suit pas une baisse de `refresh_interval`](la-duree-de-vie-du-cache-des-positions-ne-suit-pas-une-baiss.md) | bug | #19 |
 | [Les verrous `flock` du limiteur de connexion et les entrées expirées du pool `cache.rate_limiter` ne sont jamais supprimés](les-verrous-flock-du-limiteur-de-connexion-et-les-entrees-ex.md) | bug | #23 |
+| [Lire les dimensions de l'icône du marker au lieu de constantes figées](lire-les-dimensions-de-l-icone-du-marker-au-lieu-de-constant.md) | technical_debt | #11 |
 | [Lire une carte stockée au format pivot en un seul endroit](lire-une-carte-stockee-au-format-pivot-en-un-seul-endroit.md) | technical_debt | #29 |
 | [Partager l'écriture atomique et la lecture JSON des fichiers d'état de GEOLOC_DATA_DIR](partager-l-ecriture-atomique-et-la-lecture-json-des-fichiers.md) | technical_debt | #32 |
 | [Partager la mise en place des tests d'intégration et fonctionnels de `MapLive`](partager-la-mise-en-place-des-tests-d-integration-et-fonctio.md) | technical_debt | #19 |
 | [Partager le chiffrement de contenu entre FileEncrypter et le stockage de l'import en attente](partager-le-chiffrement-de-contenu-entre-fileencrypter-et-le.md) | technical_debt | #29 |
 | [Partager le renumérotage des collections entre les deux éditeurs JS de l'administration](partager-le-renumerotage-des-collections-entre-les-deux-edit.md) | technical_debt | #27 |
+| [Reconnaître le geste de l'utilisateur plutôt que deviner nos propres déplacements](reconnaitre-le-geste-de-l-utilisateur-plutot-que-deviner-nos.md) | technical_debt | #11 |
 | [Reconnaître une erreur TLS sans lire le texte du message de transport](reconnaitre-une-erreur-tls-sans-lire-le-texte-du-message-de.md) | technical_debt | #28 |
 | [Refuser les coordonnées infinies ou hors plage renvoyées par une source](refuser-les-coordonnees-infinies-ou-hors-plage-renvoyees-par.md) | bug | #28 |
 | [Regrouper les aides des tests fonctionnels de l'administration dans tests/Support](regrouper-les-aides-des-tests-fonctionnels-de-l-administrati.md) | technical_debt | #27 |
