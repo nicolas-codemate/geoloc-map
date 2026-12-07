@@ -32,6 +32,7 @@ class GeolocatableObjectTest extends TestCase
             longitudeJsonPath: $longitudeJsonPath,
             httpClient: $httpClient,
             sandbox: false,
+            definitionFingerprint: 'test-fingerprint',
         );
     }
 

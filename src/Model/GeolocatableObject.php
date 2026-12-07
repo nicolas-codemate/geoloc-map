@@ -25,6 +25,7 @@ class GeolocatableObject implements GeolocatableObjectInterface
         public string $longitudeJsonPath,
         public HttpClientInterface $httpClient,
         public bool $sandbox,
+        public string $definitionFingerprint,
     ) {
     }
 

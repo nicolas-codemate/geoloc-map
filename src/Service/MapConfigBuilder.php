@@ -11,11 +11,13 @@ use App\Exception\MapConfigNotFoundException;
 use App\Model\Coordinates;
 use App\Model\DayMatcher;
 use App\Model\GeolocatableObject;
+use App\Model\GeolocatableObjectDefinitionFingerprint;
 use App\Model\MapConfig;
 use App\Model\MapConfigInterface;
 use App\Model\TimeRange;
 use App\Model\TimeRangeContainer;
 use App\Model\TimeSlot;
+use App\Validator\LastKnownPositionMaxAgeRequirements;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -39,15 +41,20 @@ readonly class MapConfigBuilder
 
         $objects = [];
         foreach ($config['objects'] ?? [] as $object) {
+            $definitionArguments = [
+                'name' => $object['name'] ?? '',
+                'url' => $object['url'] ?? '',
+                'method' => 'GET',
+                'queryParams' => $object['query_params'] ?? [],
+                'latitudeJsonPath' => $object['latitude_json_path'] ?? '',
+                'longitudeJsonPath' => $object['longitude_json_path'] ?? '',
+                'sandbox' => isset($object['enable_sandbox']) && $object['enable_sandbox'],
+            ];
+
             $objects[] = new GeolocatableObject(
-                name: $object['name'] ?? '',
-                url: $object['url'] ?? '',
-                method: 'GET',
-                queryParams: $object['query_params'] ?? [],
-                latitudeJsonPath: $object['latitude_json_path'] ?? '',
-                longitudeJsonPath: $object['longitude_json_path'] ?? '',
+                ...$definitionArguments,
                 httpClient: $this->httpClient,
-                sandbox: isset($object['enable_sandbox']) && $object['enable_sandbox']
+                definitionFingerprint: GeolocatableObjectDefinitionFingerprint::compute($mapName, $definitionArguments),
             );
         }
 
@@ -65,6 +72,7 @@ readonly class MapConfigBuilder
             ),
             $config['default_zoom_level'] ?? MapConfig::DEFAULT_ZOOM_LEVEL,
             $config['refresh_interval'] ?? MapConfig::DEFAULT_REFRESH_INTERVAL,
+            $this->readLastKnownPositionMaxAge($config, $mapName),
             new TimeRangeContainer(
                 $this->holidayCalculator,
                 ...array_values($timeRanges),
@@ -72,6 +80,30 @@ readonly class MapConfigBuilder
             $customMessage,
             ...$objects,
         );
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     */
+    private function readLastKnownPositionMaxAge(array $config, string $mapName): int
+    {
+        $maxAge = $config['last_known_position_max_age'] ?? null;
+        if (null === $maxAge) {
+            return MapConfig::DEFAULT_LAST_KNOWN_POSITION_MAX_AGE;
+        }
+
+        if (is_int($maxAge) && $maxAge >= 0 && $maxAge <= LastKnownPositionMaxAgeRequirements::MAXIMUM_IN_SECONDS) {
+            return $maxAge;
+        }
+
+        $this->logger->warning(sprintf(
+            'Map "%s": "last_known_position_max_age" must be a whole number of seconds from 0 to %d, the default of %d seconds is used',
+            $mapName,
+            LastKnownPositionMaxAgeRequirements::MAXIMUM_IN_SECONDS,
+            MapConfig::DEFAULT_LAST_KNOWN_POSITION_MAX_AGE,
+        ), ['map_name' => $mapName]);
+
+        return MapConfig::DEFAULT_LAST_KNOWN_POSITION_MAX_AGE;
     }
 
     /**

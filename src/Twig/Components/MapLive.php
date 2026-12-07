@@ -18,6 +18,7 @@ use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\ClockAwareTrait;
 use Symfony\Component\Clock\DatePoint;
+use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpClientExceptionInterface;
 use Symfony\Contracts\HttpClient\Exception\HttpExceptionInterface;
 use Symfony\UX\LiveComponent\Attribute\AsLiveComponent;
@@ -40,6 +41,9 @@ final class MapLive
     use ComponentWithMapTrait;
     use ClockAwareTrait;
 
+    private const string POSITION_CACHE_KEY_PREFIX = 'geoloc_position_';
+    private const string LAST_KNOWN_CACHE_KEY_PREFIX = 'geoloc_last_known_';
+
     #[LiveProp]
     public ?string $mapName = null;
     #[LiveProp]
@@ -56,6 +60,7 @@ final class MapLive
     public function __construct(
         private readonly MapConfigBuilder $mapConfigBuilder,
         private readonly LoggerInterface $logger,
+        #[Target('geolocated_objects')]
         private readonly CacheItemPoolInterface $geolocatedObjectsCache,
     ) {
     }
@@ -141,10 +146,11 @@ final class MapLive
             return;
         }
 
-        $locatedObjectsCount = 0;
         foreach ($mapConfig->geolocatableObjects as $geolocatableObject) {
             $coordinates = $this->getObjectCoordinates($geolocatableObject, $mapConfig);
             if (null === $coordinates) {
+                $map->removeMarker($geolocatableObject->name);
+
                 continue;
             }
 
@@ -164,22 +170,22 @@ final class MapLive
                         id: $geolocatableObject->name
                     )
                 );
-            ++$locatedObjectsCount;
         }
 
-        $this->hasMarkers = $locatedObjectsCount > 0;
+        $this->hasMarkers = [] !== $map->toArray()['markers'];
     }
 
     private function getObjectCoordinates(GeolocatableObjectInterface $geolocatableObject, MapConfigInterface $mapConfig): ?Coordinates
     {
-        $cacheKey = $this->generateCacheKey($mapConfig, $geolocatableObject);
+        $positionCacheKey = self::POSITION_CACHE_KEY_PREFIX . $geolocatableObject->definitionFingerprint;
+        $refreshIntervalInSeconds = $this->refreshIntervalInWholeSeconds($mapConfig->refreshInterval);
 
         if ($geolocatableObject->sandbox) {
             // if the object is sandboxed, we mock the coordinates base either on the default coordinates or on the previously cached coordinates
             $baseMockCoordinates = $mapConfig->defaultCoordinates;
 
             // check if the object is already cached
-            $cachedItem = $this->geolocatedObjectsCache->getItem($cacheKey);
+            $cachedItem = $this->geolocatedObjectsCache->getItem($positionCacheKey);
             if ($cachedItem->isHit()) {
                 // if cached, use the cached coordinates as base for mocking
                 $baseMockCoordinates = $cachedItem->get();
@@ -193,11 +199,10 @@ final class MapLive
             return $coordinates;
         }
 
-        // check if the object is already cached. If it is, we return the cached coordinates, no need to fetch, to reduce load on the API. Cache is shared across all instances.
-        $cachedItem = $this->geolocatedObjectsCache->getItem($cacheKey);
-        if ($cachedItem->isHit()) {
-            // if cached, return the cached coordinates
-            return $cachedItem->get();
+        // A fresh cached position spares the API: the cache is shared across all instances.
+        $positionItem = $this->geolocatedObjectsCache->getItem($positionCacheKey);
+        if ($positionItem->isHit() && $this->ageInSeconds($positionItem->get()) < $refreshIntervalInSeconds) {
+            return $positionItem->get();
         }
 
         try {
@@ -205,11 +210,11 @@ final class MapLive
         } catch (HttpClientExceptionInterface $exception) {
             $this->logFetchFailure($exception, $geolocatableObject, $mapConfig);
 
-            return null;
+            return $this->findLastKnownPosition($geolocatableObject, $mapConfig);
         } catch (InvalidCoordinatePathException|InvalidCoordinateException $exception) {
             $this->logger->critical($exception->getMessage());
 
-            return null;
+            return $this->findLastKnownPosition($geolocatableObject, $mapConfig);
         } catch (Throwable $exception) {
             $this->logger->critical(sprintf('Unexpected error: %s', $exception->getMessage()), [
                 'url' => GeolocationSourceUrlRedactor::redactConfiguredUrl($geolocatableObject->url),
@@ -217,16 +222,54 @@ final class MapLive
                 'exception' => $exception,
             ]);
 
-            return null;
+            return $this->findLastKnownPosition($geolocatableObject, $mapConfig);
         }
 
         $this->geolocatedObjectsCache->save(
-            $cachedItem
+            $positionItem
                 ->set($coordinates)
-                ->expiresAfter($mapConfig->refreshInterval / 1000)
+                ->expiresAfter($refreshIntervalInSeconds)
         );
 
+        if ($mapConfig->lastKnownPositionMaxAge > 0) {
+            $lastKnownItem = $this->geolocatedObjectsCache->getItem(self::LAST_KNOWN_CACHE_KEY_PREFIX . $geolocatableObject->definitionFingerprint);
+            $this->geolocatedObjectsCache->save(
+                $lastKnownItem
+                    ->set($coordinates)
+                    ->expiresAfter($mapConfig->lastKnownPositionMaxAge)
+            );
+        }
+
         return $coordinates;
+    }
+
+    private function findLastKnownPosition(GeolocatableObjectInterface $geolocatableObject, MapConfigInterface $mapConfig): ?Coordinates
+    {
+        $lastKnownItem = $this->geolocatedObjectsCache->getItem(self::LAST_KNOWN_CACHE_KEY_PREFIX . $geolocatableObject->definitionFingerprint);
+        if (!$lastKnownItem->isHit()) {
+            return null;
+        }
+
+        $lastKnownCoordinates = $lastKnownItem->get();
+        if ($this->ageInSeconds($lastKnownCoordinates) < $mapConfig->lastKnownPositionMaxAge) {
+            return $lastKnownCoordinates;
+        }
+
+        return null;
+    }
+
+    private function ageInSeconds(Coordinates $coordinates): float
+    {
+        if (null === $coordinates->dateTime) {
+            return INF;
+        }
+
+        return (float) $this->now()->format('U.u') - (float) $coordinates->dateTime->format('U.u');
+    }
+
+    private function refreshIntervalInWholeSeconds(int $refreshIntervalInMilliseconds): int
+    {
+        return max(1, (int) ceil($refreshIntervalInMilliseconds / 1000));
     }
 
     private function logFetchFailure(
@@ -252,20 +295,5 @@ final class MapLive
             sprintf('Error fetching geolocation data of object "%s" on map "%s": %s', $geolocatableObject->name, $mapConfig->mapName, $failure),
             $logContext,
         );
-    }
-
-    private function generateCacheKey(MapConfigInterface $mapConfig, GeolocatableObjectInterface $geolocatableObject): string
-    {
-        $cacheKeyParts = [
-            $mapConfig->mapName,
-            $geolocatableObject->name,
-            $geolocatableObject->url,
-            $geolocatableObject->queryParams,
-            $geolocatableObject->latitudeJsonPath,
-            $geolocatableObject->longitudeJsonPath,
-            $geolocatableObject->sandbox,
-        ];
-
-        return 'geoloc_' . md5(json_encode($cacheKeyParts, JSON_THROW_ON_ERROR));
     }
 }

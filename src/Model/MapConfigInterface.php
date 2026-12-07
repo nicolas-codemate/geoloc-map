@@ -24,6 +24,10 @@ interface MapConfigInterface
         get;
     }
 
+    public int $lastKnownPositionMaxAge {
+        get;
+    }
+
     /**
      * @var GeolocatableObjectInterface[]
      */

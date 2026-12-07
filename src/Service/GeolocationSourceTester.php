@@ -8,6 +8,7 @@ use App\Enum\GeolocationSourceTestFailure;
 use App\Exception\InvalidCoordinateException;
 use App\Exception\InvalidCoordinatePathException;
 use App\Model\GeolocatableObject;
+use App\Model\GeolocatableObjectDefinitionFingerprint;
 use App\Model\GeolocationSourceTestResult;
 use App\Security\GeolocationSourceUrlRedactor;
 use Monolog\Attribute\WithMonologChannel;
@@ -44,19 +45,24 @@ final readonly class GeolocationSourceTester
         string $latitudeJsonPath,
         string $longitudeJsonPath,
     ): GeolocationSourceTestResult {
+        $definitionArguments = [
+            'name' => $objectName ?? '',
+            'url' => $url,
+            'method' => 'GET',
+            'queryParams' => $queryParameters,
+            'latitudeJsonPath' => $latitudeJsonPath,
+            'longitudeJsonPath' => $longitudeJsonPath,
+            'sandbox' => false,
+        ];
+
         $geolocatableObject = new GeolocatableObject(
-            name: $objectName ?? '',
-            url: $url,
-            method: 'GET',
-            queryParams: $queryParameters,
-            latitudeJsonPath: $latitudeJsonPath,
-            longitudeJsonPath: $longitudeJsonPath,
+            ...$definitionArguments,
             httpClient: $this->httpClient->withOptions([
                 'timeout' => self::TIMEOUT_IN_SECONDS,
                 'max_duration' => self::TIMEOUT_IN_SECONDS,
                 'max_redirects' => self::MAXIMUM_REDIRECTS,
             ]),
-            sandbox: false,
+            definitionFingerprint: GeolocatableObjectDefinitionFingerprint::compute($mapName, $definitionArguments),
         );
 
         $result = $this->fetchAndClassify(

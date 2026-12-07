@@ -341,6 +341,138 @@ class MapConfigBuilderTest extends TestCase
         $this->assertFalse($mapConfig->timeRangeContainer->matches(new DatePoint('2025-05-06 10:00')));
     }
 
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function definitionChangeProvider(): iterable
+    {
+        yield 'url' => [['url' => 'https://other.test/position']];
+        yield 'query_params' => [['query_params' => ['api_key' => 'abc']]];
+        yield 'latitude_json_path' => [['latitude_json_path' => 'data.lat']];
+        yield 'longitude_json_path' => [['longitude_json_path' => 'data.lng']];
+        yield 'enable_sandbox' => [['enable_sandbox' => true]];
+        yield 'name' => [['name' => 'Another vehicle']];
+    }
+
+    /**
+     * @param array<string, mixed> $objectChange
+     */
+    #[DataProvider('definitionChangeProvider')]
+    public function testChangingTheObjectDefinitionChangesItsFingerprint(array $objectChange): void
+    {
+        $initialFingerprint = $this->buildFingerprintOfTheOnlyObject($this->buildObjectConfiguration());
+
+        $changedFingerprint = $this->buildFingerprintOfTheOnlyObject([...$this->buildObjectConfiguration(), ...$objectChange]);
+
+        $this->assertNotSame($initialFingerprint, $changedFingerprint);
+    }
+
+    public function testRawEntryAndItsNormalizedFormGiveTheSameFingerprint(): void
+    {
+        $rawObject = $this->buildObjectConfiguration();
+        $normalizedObject = [...$rawObject, 'enable_sandbox' => false, 'query_params' => []];
+
+        $this->assertSame(
+            $this->buildFingerprintOfTheOnlyObject($rawObject),
+            $this->buildFingerprintOfTheOnlyObject($normalizedObject),
+        );
+    }
+
+    public function testMapNameChangesTheFingerprintOfAnIdenticalObject(): void
+    {
+        $firstMapFingerprint = $this->buildFingerprintOfTheOnlyObject($this->buildObjectConfiguration(), 'first_map');
+        $secondMapFingerprint = $this->buildFingerprintOfTheOnlyObject($this->buildObjectConfiguration(), 'second_map');
+
+        $this->assertNotSame($firstMapFingerprint, $secondMapFingerprint);
+    }
+
+    public function testLastKnownPositionMaxAgeIsReadWithoutWarning(): void
+    {
+        [$mapConfig, $logs] = $this->buildMapConfigWithLastKnownPositionMaxAge(1200);
+
+        $this->assertSame(1200, $mapConfig->lastKnownPositionMaxAge);
+        $this->assertSame([], $logs);
+    }
+
+    public function testMissingLastKnownPositionMaxAgeIsTheDefaultWithoutWarning(): void
+    {
+        [$mapConfig, $logs] = $this->buildMapConfigWithLastKnownPositionMaxAge(null);
+
+        $this->assertSame(MapConfig::DEFAULT_LAST_KNOWN_POSITION_MAX_AGE, $mapConfig->lastKnownPositionMaxAge);
+        $this->assertSame([], $logs);
+    }
+
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function invalidLastKnownPositionMaxAgeProvider(): iterable
+    {
+        yield 'negative' => [-1];
+        yield 'string' => ['600'];
+        yield 'float' => [1.5];
+        yield 'above seven days' => [604_801];
+    }
+
+    #[DataProvider('invalidLastKnownPositionMaxAgeProvider')]
+    public function testInvalidLastKnownPositionMaxAgeIsTheDefaultWithOneWarning(mixed $invalidMaxAge): void
+    {
+        [$mapConfig, $logs] = $this->buildMapConfigWithLastKnownPositionMaxAge($invalidMaxAge);
+
+        $this->assertSame(MapConfig::DEFAULT_LAST_KNOWN_POSITION_MAX_AGE, $mapConfig->lastKnownPositionMaxAge);
+        $this->assertCount(1, $logs);
+        $this->assertSame('warning', $logs[0][0]);
+        $this->assertSame(['map_name' => 'test_map'], $logs[0][2]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildObjectConfiguration(): array
+    {
+        return [
+            'name' => 'Vehicle',
+            'url' => 'https://example.test/position',
+            'latitude_json_path' => 'lat',
+            'longitude_json_path' => 'lng',
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $objectConfiguration
+     */
+    private function buildFingerprintOfTheOnlyObject(array $objectConfiguration, string $mapName = 'test_map'): string
+    {
+        $builder = new MapConfigBuilder(
+            new JsonMapConfigurationSource([['mapName' => $mapName, 'objects' => [$objectConfiguration]]]),
+            $this->httpClient,
+            $this->holidayCalculator,
+            new NullLogger(),
+        );
+
+        return $builder->buildMapConfig($mapName)->geolocatableObjects[0]->definitionFingerprint;
+    }
+
+    /**
+     * @return array{MapConfigInterface, list<array{string, string, array<string, mixed>}>}
+     */
+    private function buildMapConfigWithLastKnownPositionMaxAge(mixed $maxAge): array
+    {
+        $mapConfiguration = ['mapName' => 'test_map', 'objects' => []];
+        if (null !== $maxAge) {
+            $mapConfiguration['last_known_position_max_age'] = $maxAge;
+        }
+
+        $logger = new BufferingLogger();
+        $builder = new MapConfigBuilder(
+            new JsonMapConfigurationSource([$mapConfiguration]),
+            $this->httpClient,
+            $this->holidayCalculator,
+            $logger,
+        );
+
+        return [$builder->buildMapConfig('test_map'), array_values($logger->cleanLogs())];
+    }
+
     private function buildExampleMapConfig(string $exampleFileName, string $mapName, LoggerInterface $logger = new NullLogger()): MapConfigInterface
     {
         $exampleFilePath = dirname(__DIR__, 3) . '/' . $exampleFileName;
