@@ -65,6 +65,15 @@ class SqliteConnectionSettingsTest extends KernelTestCase
         $this->assertTrue($transactionActiveWhileMigrationsRun);
         $this->assertSame('0', $foreignKeysWhileMigrationsRun);
         $this->assertSame('1', $this->fetchPragma('foreign_keys'));
-        $this->assertSame(2, $this->countRows('doctrine_migration_versions'));
+        $this->assertSame($this->countMigrationFiles(), $this->countRows('doctrine_migration_versions'));
+    }
+
+    private function countMigrationFiles(): int
+    {
+        $migrationFiles = glob(\dirname(__DIR__, 2).'/src/Migrations/Version*.php');
+        $this->assertNotFalse($migrationFiles);
+        $this->assertNotEmpty($migrationFiles);
+
+        return \count($migrationFiles);
     }
 }
