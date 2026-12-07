@@ -1,8 +1,13 @@
+import {
+    cloneFromPrototype,
+    focusFirstField,
+    removeItemAndFocusNeighbour,
+    rewriteIndexedAttributes,
+} from './indexed_collection.js';
+
 const TIME_SLOTS_MODE_VALUE = 'time_slots';
 const RULE_INDEX_PATTERN = /(\[timeRules\]\[|_timeRules_)(\d+|__rule__)(?=\]|_|$)/g;
 const SLOT_INDEX_PATTERN = /(\[timeSlots\]\[|_timeSlots_)(\d+|__slot__)(?=\]|_|$)/g;
-const INDEXED_ATTRIBUTE_NAMES = ['name', 'id', 'for', 'aria-describedby', 'aria-labelledby'];
-const FIRST_FIELD_SELECTOR = 'input:not([type="hidden"]):not(:disabled)';
 
 function findRuleList() {
     return document.querySelector('[data-time-rule-list]');
@@ -14,30 +19,6 @@ function listRules() {
 
 function listSlots(ruleItem) {
     return Array.from(ruleItem.querySelectorAll('[data-time-slot-list] > [data-time-slot]'));
-}
-
-function rewriteIndexedAttributes(rootElement, indexPattern, newIndex) {
-    const elements = [rootElement, ...rootElement.querySelectorAll('*')];
-
-    for (const element of elements) {
-        for (const attributeName of INDEXED_ATTRIBUTE_NAMES) {
-            const attributeValue = element.getAttribute(attributeName);
-            if (attributeValue === null) {
-                continue;
-            }
-
-            const rewrittenValue = attributeValue.replace(indexPattern, `$1${newIndex}`);
-            if (rewrittenValue !== attributeValue) {
-                element.setAttribute(attributeName, rewrittenValue);
-            }
-        }
-    }
-}
-
-function cloneFromPrototype(prototypeTemplate, itemSelector) {
-    const prototypeContent = document.importNode(prototypeTemplate.content, true);
-
-    return prototypeContent.querySelector(itemSelector);
 }
 
 function renumberRulesAndSlots() {
@@ -79,10 +60,6 @@ function hideOutdatedSavedFeedback() {
     });
 }
 
-function focusFirstField(containerElement) {
-    containerElement.querySelector(FIRST_FIELD_SELECTOR)?.focus();
-}
-
 function addSlot(ruleItem) {
     const slotPrototype = ruleItem.querySelector('[data-time-slot-prototype]');
     const slotItem = cloneFromPrototype(slotPrototype, '[data-time-slot]');
@@ -104,18 +81,12 @@ function addRule() {
 }
 
 function removeRule(ruleItem) {
-    const rules = listRules();
-    const removedRuleIndex = rules.indexOf(ruleItem);
-    const neighbourRule = rules[removedRuleIndex + 1] ?? rules[removedRuleIndex - 1];
-
-    ruleItem.remove();
-    renumberRulesAndSlots();
-
-    if (neighbourRule) {
-        focusFirstField(neighbourRule);
-        return;
-    }
-    document.querySelector('[data-time-rule-action="add-rule"]').focus();
+    removeItemAndFocusNeighbour(
+        ruleItem,
+        listRules(),
+        renumberRulesAndSlots,
+        document.querySelector('[data-time-rule-action="add-rule"]'),
+    );
 }
 
 function moveRule(ruleItem, direction) {
@@ -134,18 +105,13 @@ function moveRule(ruleItem, direction) {
 
 function removeSlot(slotItem) {
     const ruleItem = slotItem.closest('[data-time-rule]');
-    const slots = listSlots(ruleItem);
-    const removedSlotIndex = slots.indexOf(slotItem);
-    const neighbourSlot = slots[removedSlotIndex + 1] ?? slots[removedSlotIndex - 1];
 
-    slotItem.remove();
-    renumberRulesAndSlots();
-
-    if (neighbourSlot) {
-        focusFirstField(neighbourSlot);
-        return;
-    }
-    ruleItem.querySelector('[data-time-rule-action="add-slot"]').focus();
+    removeItemAndFocusNeighbour(
+        slotItem,
+        listSlots(ruleItem),
+        renumberRulesAndSlots,
+        ruleItem.querySelector('[data-time-rule-action="add-slot"]'),
+    );
 }
 
 function focusMovedRuleButton(actionButton) {
