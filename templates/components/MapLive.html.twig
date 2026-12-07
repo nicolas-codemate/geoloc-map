@@ -27,18 +27,22 @@
             overflow: hidden;
         }
 
-        /* Hide markers and tooltips during loading */
+        /* Hide markers, tooltips, edge arrows and the Recentrer button while loading or without data (closed map) */
         .map-loading .leaflet-marker-pane,
         .map-loading .leaflet-tooltip-pane,
         .map-loading .leaflet-popup-pane,
-        .map-loading .leaflet-shadow-pane {
+        .map-loading .leaflet-shadow-pane,
+        .map-loading .map-off-viewport-indicators,
+        .map-loading .map-recenter-button {
             visibility: hidden;
         }
 
         .map-loading.map-loaded .leaflet-marker-pane,
         .map-loading.map-loaded .leaflet-tooltip-pane,
         .map-loading.map-loaded .leaflet-popup-pane,
-        .map-loading.map-loaded .leaflet-shadow-pane {
+        .map-loading.map-loaded .leaflet-shadow-pane,
+        .map-loading.map-loaded .map-off-viewport-indicators,
+        .map-loading.map-loaded .map-recenter-button {
             visibility: visible;
         }
 

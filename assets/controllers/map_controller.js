@@ -1,6 +1,9 @@
 // assets/controllers/mymap_controller.js
 
 import {Controller} from '@hotwired/stimulus';
+import {getComponent} from '@symfony/ux-live-component';
+import {OffViewportIndicators} from '../map/off_viewport_indicators.js';
+import {applyKeptPopupPlacement, computeFitPaddingForPopups, placePopupsWithoutOverlap} from '../map/popup_layout.js';
 
 // Module-level state: tracks popups manually closed by user (click on X button)
 // Persists across Live Component re-renders, cleared on page refresh
@@ -20,98 +23,35 @@ const getMarkersFromMap = (map) => {
   return markers;
 }
 
-const openPopupsWhenMapReady = (map, markers) => {
-  // Wait for the map to finish all animations and rendering
-  const openPopups = () => {
-    // Use requestAnimationFrame to ensure the DOM is fully rendered
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        markers.forEach(marker => {
-          if (marker.getPopup()) {
-            marker.openPopup();
-          }
-        });
-      });
-    });
-  };
-
-  // Check if map is currently animating
-  if (map._animatingZoom || map._panAnim) {
-    // Wait for the map to finish moving/zooming
-    map.once('moveend', openPopups);
-  } else {
-    // Map is already stable, open popups immediately
-    openPopups();
-  }
-};
-
-// Padding for map bounds: [top, right, bottom, left] or [vertical, horizontal]
-// Extra top padding to ensure tooltips/popups above markers are visible
+// Fallback padding for map bounds, used when no popup is open: [horizontal, vertical]
 const MAP_BOUNDS_PADDING = [120, 80];
 
-const centerMapOnMarkers = (map, L, newMarker, shouldOpenPopups = true) => {
-  const markers = getMarkersFromMap(map);
-
-  if (markers.length && map) {
-    const bounds = L.latLngBounds();
-
-    // Add all markers to bounds
-    markers.forEach(marker => {
-      bounds.extend(marker.getLatLng());
-    });
-
-    if (bounds.isValid()) {
-      if (markers.length === 1) {
-
-        const currentBounds = map.getBounds().pad(0.05);
-
-        if (newMarker) {
-          // Check if the new marker is already in the current view
-          const newMarkerPosition = newMarker.getLatLng();
-          const isMarkerInView = currentBounds.contains(newMarkerPosition);
-
-          if (isMarkerInView) {
-            // Marker is already visible, just open popups without moving map
-            if (shouldOpenPopups) {
-              openPopupsWhenMapReady(map, markers);
-            }
-            return;
-          }
-        }
-
-        map.flyToBounds(bounds, {
-          padding: MAP_BOUNDS_PADDING,
-          duration: 0.5,
-          maxZoom: map._zoom,
-          animate: true,
-        });
-      } else {
-        map.fitBounds(bounds, {
-          padding: MAP_BOUNDS_PADDING,
-          maxZoom: map._zoom,
-          animate: true,
-        });
-      }
-
-      // Open popups after map finishes moving (only on initial load)
-      if (shouldOpenPopups) {
-        openPopupsWhenMapReady(map, markers);
-      }
-    }
-  }
-}
+// Longer than the usual double-click interval, so the second click of a double-click still lands on the button
+const RECENTER_BUTTON_KEPT_AFTER_CLICK_MS = 500;
 
 export default class extends Controller {
 
   // define the properties you want to use
   map = null;
   L = null;
-  initialLoadComplete = false;
+  isAutoFollowEnabled = true;
+  isProgrammaticMoveInProgress = false;
+  followMaxZoom = null;
+  recenterButton = null;
+  liveComponent = null;
+  pendingFollowAnimationFrame = null;
+  offViewportIndicators = null;
+  pendingIndicatorsAnimationFrame = null;
+  recenterButtonKeptAfterClickTimeout = null;
 
   // Bound event handlers (arrow functions preserve 'this' context)
   _boundOnConnect = (event) => this._onConnect(event);
   _boundOnMarkerAfterCreate = (event) => this._onMarkerAfterCreate(event);
   _boundOnInfoWindowAfterCreate = (event) => this._onInfoWindowAfterCreate(event);
+  _boundOnMapMoveStart = () => this._onMapMoveStart();
+  _boundOnMapZoomEnd = () => this._onMapZoomEnd();
+  _boundScheduleIndicatorsUpdate = () => this.scheduleOffViewportIndicatorsUpdate();
+  _boundOnLiveRenderFinished = () => this._onLiveRenderFinished();
 
   connect() {
     // this.element.addEventListener('ux:map:pre-connect', this._onPreConnect);
@@ -124,6 +64,8 @@ export default class extends Controller {
     // this.element.addEventListener('ux:map:polygon:after-create', this._onPolygonAfterCreate);
     // this.element.addEventListener('ux:map:polyline:before-create', this._onPolylineBeforeCreate);
     // this.element.addEventListener('ux:map:polyline:after-create', this._onPolylineAfterCreate);
+
+    this._listenToLiveRenders();
   }
 
   disconnect() {
@@ -138,6 +80,232 @@ export default class extends Controller {
     // this.element.removeEventListener('ux:map:polygon:after-create', this._onPolygonAfterCreate);
     // this.element.removeEventListener('ux:map:polyline:before-create', this._onPolylineBeforeCreate);
     // this.element.removeEventListener('ux:map:polyline:after-create', this._onPolylineAfterCreate);
+
+    if (this.liveComponent) {
+      this.liveComponent.off('render:finished', this._boundOnLiveRenderFinished);
+      this.liveComponent = null;
+    }
+    if (this.pendingFollowAnimationFrame !== null) {
+      cancelAnimationFrame(this.pendingFollowAnimationFrame);
+      this.pendingFollowAnimationFrame = null;
+    }
+    if (this.pendingIndicatorsAnimationFrame !== null) {
+      cancelAnimationFrame(this.pendingIndicatorsAnimationFrame);
+      this.pendingIndicatorsAnimationFrame = null;
+    }
+    if (this.recenterButtonKeptAfterClickTimeout !== null) {
+      clearTimeout(this.recenterButtonKeptAfterClickTimeout);
+      this.recenterButtonKeptAfterClickTimeout = null;
+    }
+    if (this.offViewportIndicators) {
+      this.offViewportIndicators.destroy();
+      this.offViewportIndicators = null;
+    }
+    if (this.map) {
+      this.map.off('movestart zoomstart', this._boundOnMapMoveStart);
+      this.map.off('zoomend', this._boundOnMapZoomEnd);
+      this.map.off('move zoomend resize', this._boundScheduleIndicatorsUpdate);
+    }
+  }
+
+  async _listenToLiveRenders() {
+    const liveRootElement = this.element.closest('[data-controller~="live"]');
+    if (!liveRootElement) {
+      return;
+    }
+
+    let liveComponent;
+    try {
+      liveComponent = await getComponent(liveRootElement);
+    } catch (error) {
+      return;
+    }
+
+    if (!this.element.isConnected) {
+      return;
+    }
+
+    this.liveComponent = liveComponent;
+    this.liveComponent.on('render:finished', this._boundOnLiveRenderFinished);
+  }
+
+  _onLiveRenderFinished() {
+    if (!this.map) {
+      return;
+    }
+
+    if (this.pendingFollowAnimationFrame !== null) {
+      cancelAnimationFrame(this.pendingFollowAnimationFrame);
+    }
+
+    // One frame later, so the Stimulus value callbacks that update the markers have run
+    this.pendingFollowAnimationFrame = requestAnimationFrame(() => {
+      this.pendingFollowAnimationFrame = null;
+      if (this.isAutoFollowEnabled) {
+        this.followMarkers({ animate: true });
+      } else {
+        this.placePopups();
+      }
+      this.updateRecenterButtonVisibility();
+      this.updateOffViewportIndicators();
+    });
+  }
+
+  scheduleOffViewportIndicatorsUpdate() {
+    if (this.pendingIndicatorsAnimationFrame !== null) {
+      return;
+    }
+
+    this.pendingIndicatorsAnimationFrame = requestAnimationFrame(() => {
+      this.pendingIndicatorsAnimationFrame = null;
+      this.updateOffViewportIndicators();
+    });
+  }
+
+  updateOffViewportIndicators() {
+    if (!this.offViewportIndicators) {
+      return;
+    }
+
+    this.offViewportIndicators.update(getMarkersFromMap(this.map));
+  }
+
+  centerMapOnMarker(marker) {
+    this.disableAutoFollow();
+    this.moveMapProgrammatically(() => this.map.setView(marker.getLatLng(), this.map.getZoom()));
+  }
+
+  openPopupsNotClosedByUser(markers) {
+    markers.forEach((marker) => {
+      const hasPopupToOpen = marker.getPopup() && !marker.isPopupOpen();
+      if (hasPopupToOpen && !userClosedPopups.has(marker.options.title)) {
+        marker.openPopup();
+      }
+    });
+  }
+
+  followMarkers({ animate }) {
+    if (!this.isAutoFollowEnabled || !this.map) {
+      return;
+    }
+
+    const markers = getMarkersFromMap(this.map);
+    if (markers.length === 0) {
+      return;
+    }
+
+    this.openPopupsNotClosedByUser(markers);
+
+    const bounds = this.L.latLngBounds(markers.map((marker) => marker.getLatLng()));
+    const { paddingTopLeft, paddingBottomRight } = computeFitPaddingForPopups(
+      this.map,
+      markers,
+      bounds,
+      MAP_BOUNDS_PADDING,
+      this.followMaxZoom,
+    );
+    this.moveMapProgrammatically(() => {
+      this.map.fitBounds(bounds, {
+        paddingTopLeft,
+        paddingBottomRight,
+        maxZoom: this.followMaxZoom,
+        animate,
+      });
+    });
+  }
+
+  moveMapProgrammatically(moveMap) {
+    // A running pan (glide after a drag, previous fit) fires its moveend when stopped, which must not end this move.
+    // Not the public stop(): its setZoom() can start a pan of its own, with a movestart taken for a gesture.
+    this.map._stop();
+    this.isProgrammaticMoveInProgress = true;
+    // Registered before the move: a fit that does not move the map fires moveend synchronously
+    this.map.once('moveend', () => {
+      this.isProgrammaticMoveInProgress = false;
+      this.placePopups();
+    });
+    moveMap();
+  }
+
+  placePopups() {
+    placePopupsWithoutOverlap(this.map, getMarkersFromMap(this.map));
+  }
+
+  _onMapMoveStart() {
+    if (this.isProgrammaticMoveInProgress || !this.isAutoFollowEnabled) {
+      return;
+    }
+
+    this.disableAutoFollow();
+  }
+
+  _onMapZoomEnd() {
+    // A programmatic move places the popups on its moveend, which follows this zoomend
+    if (this.isProgrammaticMoveInProgress) {
+      return;
+    }
+
+    this.placePopups();
+  }
+
+  disableAutoFollow() {
+    this.isAutoFollowEnabled = false;
+    this.updateRecenterButtonVisibility();
+  }
+
+  enableAutoFollow() {
+    this.isAutoFollowEnabled = true;
+    this.followMarkers({ animate: true });
+    this.updateRecenterButtonVisibility();
+  }
+
+  onRecenterButtonClick() {
+    if (this.recenterButtonKeptAfterClickTimeout !== null) {
+      clearTimeout(this.recenterButtonKeptAfterClickTimeout);
+    }
+    this.recenterButtonKeptAfterClickTimeout = setTimeout(() => {
+      this.recenterButtonKeptAfterClickTimeout = null;
+      this.updateRecenterButtonVisibility();
+    }, RECENTER_BUTTON_KEPT_AFTER_CLICK_MS);
+
+    this.enableAutoFollow();
+  }
+
+  updateRecenterButtonVisibility() {
+    if (!this.recenterButton) {
+      return;
+    }
+
+    const hasMarkers = getMarkersFromMap(this.map).length > 0;
+    const isHiddenByAutoFollow = this.isAutoFollowEnabled && this.recenterButtonKeptAfterClickTimeout === null;
+    const shouldBeHidden = isHiddenByAutoFollow || !hasMarkers;
+    if (this.recenterButton.hidden === shouldBeHidden) {
+      return;
+    }
+
+    this.recenterButton.hidden = shouldBeHidden;
+    this.scheduleOffViewportIndicatorsUpdate();
+  }
+
+  addRecenterControl() {
+    const controller = this;
+    const RecenterControl = this.L.Control.extend({
+      onAdd() {
+        const button = controller.L.DomUtil.create('button', 'map-recenter-button');
+        button.type = 'button';
+        button.textContent = 'Recentrer';
+        button.title = 'Recentrer la carte sur tous les objets';
+        button.setAttribute('aria-label', 'Recentrer la carte sur tous les objets');
+        button.hidden = true;
+        controller.L.DomEvent.disableClickPropagation(button);
+        button.addEventListener('click', () => controller.onRecenterButtonClick());
+        controller.recenterButton = button;
+
+        return button;
+      },
+    });
+
+    new RecenterControl({ position: 'bottomright' }).addTo(this.map);
   }
 
   /**
@@ -155,9 +323,16 @@ export default class extends Controller {
   _onConnect(event) {
     this.map = event.detail.map;
     this.L = event.detail.L;
+    this.followMaxZoom = this.map.getZoom();
 
-    centerMapOnMarkers(this.map, this.L, null, true);
-    this.initialLoadComplete = true;
+    this.map.on('movestart zoomstart', this._boundOnMapMoveStart);
+    this.map.on('zoomend', this._boundOnMapZoomEnd);
+    this.map.on('move zoomend resize', this._boundScheduleIndicatorsUpdate);
+    this.offViewportIndicators = new OffViewportIndicators(this.map, (marker) => this.centerMapOnMarker(marker));
+    this.addRecenterControl();
+    this.followMarkers({ animate: false });
+    this.updateRecenterButtonVisibility();
+    this.updateOffViewportIndicators();
   }
 
   /**
@@ -178,17 +353,15 @@ export default class extends Controller {
    * You can access the created marker instance, which depends on the renderer you are using.
    */
   _onMarkerAfterCreate(event) {
-
-    if (!this.map) {
-      return;
-    }
-
     const marker = event.detail.marker;
     const markerId = marker.options.title;
 
     // When user clicks on marker, they want to see the popup again
     marker.on('click', () => {
       userClosedPopups.delete(markerId);
+      if (this.map) {
+        this.placePopups();
+      }
     });
 
     // Attach close button listener when popup opens to track manual closure
@@ -201,16 +374,13 @@ export default class extends Controller {
       }
     });
 
-    // On refresh, only open popup if user hasn't manually closed it
-    if (this.initialLoadComplete) {
-      if (marker.getPopup() && !userClosedPopups.has(markerId)) {
-        marker.openPopup();
-      }
+    // Before the map is connected, followMarkers() opens the popups
+    if (!this.map) {
       return;
     }
 
-    // On initial load, center map and open popups
-    centerMapOnMarkers(this.map, this.L, marker, true);
+    this.openPopupsNotClosedByUser([marker]);
+    applyKeptPopupPlacement(marker);
   }
 
   /**
@@ -232,6 +402,7 @@ export default class extends Controller {
     if (popup) {
       popup.options.autoClose = false;
       popup.options.closeOnClick = false;
+      popup.options.autoPan = false;
     }
 
   }
