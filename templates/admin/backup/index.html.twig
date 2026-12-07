@@ -41,6 +41,7 @@
                                 <input type="hidden" name="_token" value="{{ csrf_token('download-backup-' ~ backup.id) }}">
                                 <button type="submit">Télécharger<span class="visually-hidden"> la sauvegarde du {{ backupCreatedAt }}</span></button>
                             </form>
+                            <a href="{{ path('admin_backup_restore', {backupId: backup.id}) }}">Restaurer<span class="visually-hidden"> la sauvegarde du {{ backupCreatedAt }}</span></a>
                             <a href="{{ path('admin_backup_delete', {backupId: backup.id}) }}">Supprimer<span class="visually-hidden"> la sauvegarde du {{ backupCreatedAt }}</span></a>
                         </td>
                     </tr>
@@ -48,4 +49,28 @@
             </tbody>
         </table>
     {% endif %}
+
+    <section>
+        <h2>Restaurer depuis un fichier</h2>
+        <p>Déposez une sauvegarde chiffrée copiée depuis le dossier des sauvegardes d'une instance qui utilise la même clé de chiffrement. Toute la configuration actuelle sera remplacée.</p>
+
+        {% if refusedFileErrors is not empty %}
+            <div role="alert" data-refused-file-errors>
+                <h3>Le fichier a été refusé</h3>
+                <ul>
+                    {% for refusedFileError in refusedFileErrors %}
+                        <li>{{ refusedFileError }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        {% endif %}
+
+        {{ form_start(restoreForm) }}
+            {{ form_errors(restoreForm) }}
+            {{ form_row(restoreForm.backupFile) }}
+            {{ form_row(restoreForm.confirmReplacement) }}
+            {{ form_row(restoreForm.allowRestoreWithoutPriorBackup) }}
+            <button type="submit" class="danger">Restaurer depuis le fichier</button>
+        {{ form_end(restoreForm) }}
+    </section>
 {% endblock %}

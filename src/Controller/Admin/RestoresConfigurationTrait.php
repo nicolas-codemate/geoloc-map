@@ -1,0 +1,112 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controller\Admin;
+
+use App\Enum\ConfigurationBackupRecordingStatus;
+use App\Enum\ConfigurationRestoreStatus;
+use App\Form\ConfigurationBackupRestoreType;
+use App\Service\ConfigurationRestoreOutcome;
+use Closure;
+use LogicException;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * For an AbstractController that holds the ClockInterface in $clock.
+ */
+trait RestoresConfigurationTrait
+{
+    use WarnsWhenConfigurationBackupFailedTrait;
+
+    /**
+     * Every outcome but a refusal by the validation answers with a redirect: after a failed replacement the EntityManager is closed.
+     *
+     * @param string                   $restoredMessage                          e.g. La sauvegarde du 06/12/2026 10:00:00 a été restaurée : 2 carte(s).
+     * @param Closure(): Response      $renderRefusedByValidation
+     * @param string                   $refusedUnreadableRedirectRouteName       the page holding the checkbox that allows the restore anyway
+     * @param array<string, string>    $refusedUnreadableRedirectRouteParameters
+     */
+    private function respondToConfigurationRestoreOutcome(
+        ConfigurationRestoreOutcome $restoreOutcome,
+        string $restoredMessage,
+        Closure $renderRefusedByValidation,
+        string $refusedUnreadableRedirectRouteName,
+        array $refusedUnreadableRedirectRouteParameters = [],
+    ): Response {
+        return match ($restoreOutcome->status) {
+            ConfigurationRestoreStatus::Restored => $this->redirectAfterSuccessfulRestore($restoreOutcome, $restoredMessage),
+            ConfigurationRestoreStatus::RefusedByValidation => $renderRefusedByValidation(),
+            ConfigurationRestoreStatus::RefusedUnreadableCurrentConfiguration => $this->redirectWithRestoreError(
+                sprintf(
+                    "La restauration a été refusée : la configuration actuelle ne peut pas être sauvegardée d'abord, car des objets ne peuvent pas être déchiffrés (%s). La restaurer les perdrait sans retour possible. Cochez « %s » pour restaurer quand même.",
+                    implode(' ; ', $restoreOutcome->beforeRestoreRecording->unreadableObjectLabels ?? []),
+                    ConfigurationBackupRestoreType::ALLOW_RESTORE_WITHOUT_PRIOR_BACKUP_LABEL,
+                ),
+                $refusedUnreadableRedirectRouteName,
+                $refusedUnreadableRedirectRouteParameters,
+            ),
+            ConfigurationRestoreStatus::BeforeRestoreBackupFailed => $this->redirectWithRestoreError(
+                "La restauration a été refusée : la sauvegarde « Avant restauration » n'a pas pu être écrite. La configuration n'a pas été modifiée.",
+            ),
+            ConfigurationRestoreStatus::ConfigurationChanged => $this->redirectWithRestoreError(
+                "La configuration a changé pendant la restauration : rien n'a été remplacé. Recommencez.",
+            ),
+            ConfigurationRestoreStatus::StorageFailed => $this->redirectWithRestoreError(
+                "La restauration a échoué : la configuration n'a pas été modifiée.",
+            ),
+        };
+    }
+
+    private function redirectAfterSuccessfulRestore(ConfigurationRestoreOutcome $restoreOutcome, string $restoredMessage): Response
+    {
+        $beforeRestoreRecording = $restoreOutcome->beforeRestoreRecording
+            ?? throw new LogicException('A restored configuration always has its before-restore recording.');
+
+        /** @var list<array{string, string}> $restoreFlashes */
+        $restoreFlashes = match ($beforeRestoreRecording->status) {
+            ConfigurationBackupRecordingStatus::Created,
+            ConfigurationBackupRecordingStatus::IdenticalToNewest => [[
+                'success',
+                sprintf(
+                    "%s L'état précédent est dans la sauvegarde « Avant restauration » du %s.",
+                    $restoredMessage,
+                    ($beforeRestoreRecording->backup ?? throw new LogicException('A created backup recording always holds its backup.'))
+                        ->formatCreatedAt($this->clock->now()->getTimezone()),
+                ),
+            ]],
+            ConfigurationBackupRecordingStatus::EmptyConfiguration => [
+                ['success', $restoredMessage],
+                ['info', 'Aucune sauvegarde « Avant restauration » : la configuration remplacée ne contenait aucune carte.'],
+            ],
+            ConfigurationBackupRecordingStatus::UnreadableConfiguration => [
+                ['success', $restoredMessage],
+                ['warning', sprintf(
+                    'Aucune sauvegarde « Avant restauration » : la configuration remplacée contenait des objets illisibles (%s).',
+                    implode(' ; ', $beforeRestoreRecording->unreadableObjectLabels),
+                )],
+            ],
+            ConfigurationBackupRecordingStatus::Failed => throw new LogicException('A restore never goes on after a failed backup of the current configuration.'),
+        };
+
+        foreach ($restoreFlashes as [$flashType, $flashMessage]) {
+            $this->addFlash($flashType, $flashMessage);
+        }
+
+        $afterRestoreRecording = $restoreOutcome->afterRestoreRecording
+            ?? throw new LogicException('A restored configuration always has its after-restore recording.');
+        $this->warnWhenConfigurationBackupFailed($afterRestoreRecording);
+
+        return $this->redirectToRoute('admin_backups', [], Response::HTTP_SEE_OTHER);
+    }
+
+    /**
+     * @param array<string, string> $routeParameters
+     */
+    private function redirectWithRestoreError(string $errorMessage, string $routeName = 'admin_backups', array $routeParameters = []): Response
+    {
+        $this->addFlash('error', $errorMessage);
+
+        return $this->redirectToRoute($routeName, $routeParameters, Response::HTTP_SEE_OTHER);
+    }
+}
