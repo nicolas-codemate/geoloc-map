@@ -9,12 +9,18 @@ use Symfony\Component\Clock\DatePoint;
 
 class Coordinates
 {
+    public const int MINIMUM_LATITUDE = -90;
+
+    public const int MAXIMUM_LATITUDE = 90;
+
+    public const int MINIMUM_LONGITUDE = -180;
+
+    public const int MAXIMUM_LONGITUDE = 180;
+
     public function __construct(
         public float $latitude,
         public float $longitude,
         public ?DatePoint $dateTime = null,
     ) {
     }
-
-
 }

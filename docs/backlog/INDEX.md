@@ -21,7 +21,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Partager le renumérotage des collections entre les deux éditeurs JS de l'administration](partager-le-renumerotage-des-collections-entre-les-deux-edit.md) | technical_debt | #27 |
 | [Reconnaître le geste de l'utilisateur plutôt que deviner nos propres déplacements](reconnaitre-le-geste-de-l-utilisateur-plutot-que-deviner-nos.md) | technical_debt | #11 |
 | [Reconnaître une erreur TLS sans lire le texte du message de transport](reconnaitre-une-erreur-tls-sans-lire-le-texte-du-message-de.md) | technical_debt | #28 |
-| [Refuser les coordonnées infinies ou hors plage renvoyées par une source](refuser-les-coordonnees-infinies-ou-hors-plage-renvoyees-par.md) | bug | #28 |
 | [Refuser proprement un paramètre de requête non UTF-8 à l'enregistrement d'un objet](refuser-proprement-un-parametre-de-requete-non-utf-8-a-l-enreg.md) | bug | #56 |
 | [Regrouper les aides des tests fonctionnels de l'administration dans tests/Support](regrouper-les-aides-des-tests-fonctionnels-de-l-administrati.md) | technical_debt | #27 |
 | [Retirer les marqueurs de la carte quand elle sort de ses plages horaires](retirer-les-marqueurs-de-la-carte-quand-elle-sort-de-ses-plag.md) | bug | #56 |

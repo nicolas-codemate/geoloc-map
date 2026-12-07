@@ -14,4 +14,5 @@ enum GeolocationSourceTestFailure: string
     case JsonNeitherObjectNorList = 'json_neither_object_nor_list';
     case CoordinatePathNotFound = 'coordinate_path_not_found';
     case NonNumericValue = 'non_numeric_value';
+    case CoordinateOutOfRange = 'coordinate_out_of_range';
 }

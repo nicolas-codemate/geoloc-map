@@ -210,6 +210,20 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
         $this->assertStringNotContainsString(self::STORED_SECRET, (string) $client->getResponse()->getContent());
     }
 
+    public function testCoordinateOutsideItsRangeNamesTheCauseAndTheValue(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITH_A_SECRET_OBJECT]);
+        $this->programSource($client, static fn (): MockResponse => new MockResponse('{"lat": 48.8575, "lng": 181}'));
+        $crawler = $client->request('GET', $this->editObjectUrl('fleet', 'Truck'));
+
+        $fragmentCrawler = $this->postSourceTest($client, $crawler, self::SAVE_BUTTON_LABEL, []);
+
+        self::assertResponseStatusCodeSame(200);
+        $alertText = $fragmentCrawler->filter('[role="alert"]')->text();
+        $this->assertStringContainsString('Coordonnée hors plage', $alertText);
+        $this->assertStringContainsString('181', $alertText);
+    }
+
     public function testStoredSecretEchoedByTheSourceAsAKeyIsMaskedInTheResult(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITH_A_SECRET_OBJECT]);

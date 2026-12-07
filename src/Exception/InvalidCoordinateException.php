@@ -7,7 +7,7 @@ namespace App\Exception;
 
 class InvalidCoordinateException extends \Exception
 {
-    private function __construct(
+    protected function __construct(
         string $message,
         public readonly mixed $latitudeValue,
         public readonly mixed $longitudeValue,

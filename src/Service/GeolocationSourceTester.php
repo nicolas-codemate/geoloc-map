@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Enum\GeolocationSourceTestFailure;
+use App\Exception\CoordinateOutOfRangeException;
 use App\Exception\InvalidCoordinateException;
 use App\Exception\InvalidCoordinatePathException;
 use App\Model\GeolocatableObject;
@@ -113,6 +114,15 @@ final readonly class GeolocationSourceTester
                 failedJsonPath: $exception->jsonPath,
                 missingSegment: $exception->missingSegment,
                 availableKeys: $exception->availableKeys,
+            );
+        } catch (CoordinateOutOfRangeException $exception) {
+            return $this->failedWithResponse(
+                GeolocationSourceTestFailure::CoordinateOutOfRange,
+                $response,
+                $requestedUrlDescription,
+                $secretValuesToMask,
+                failedCoordinateLabel: $exception->coordinateLabel,
+                receivedValue: $exception->receivedValue,
             );
         } catch (InvalidCoordinateException $exception) {
             $latitudeIsNumeric = is_numeric($exception->latitudeValue);

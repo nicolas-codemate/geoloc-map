@@ -117,6 +117,15 @@ final readonly class GeolocationSourceTestResult
                 $this->failedCoordinateLabel,
                 $this->receivedValue,
             ),
+            GeolocationSourceTestFailure::CoordinateOutOfRange => sprintf(
+                'Coordonnée hors plage : la %s reçue vaut %s. Une latitude va de %d à %d, une longitude de %d à %d.',
+                $this->failedCoordinateLabel,
+                $this->receivedValue,
+                Coordinates::MINIMUM_LATITUDE,
+                Coordinates::MAXIMUM_LATITUDE,
+                Coordinates::MINIMUM_LONGITUDE,
+                Coordinates::MAXIMUM_LONGITUDE,
+            ),
         };
     }
 
@@ -190,11 +199,26 @@ final readonly class GeolocationSourceTestResult
      */
     private static function describeReceivedValue(GeolocationSourceTestFailure $failure, mixed $receivedValue, array $secretValuesToMask): ?string
     {
-        if (GeolocationSourceTestFailure::NonNumericValue !== $failure) {
-            return null;
+        return match ($failure) {
+            GeolocationSourceTestFailure::NonNumericValue,
+            GeolocationSourceTestFailure::CoordinateOutOfRange => self::maskSecretValuesThenTruncate(self::encodeReceivedValue($receivedValue), DisplayedValueFormatter::MAXIMUM_DISPLAYED_VALUE_LENGTH, $secretValuesToMask),
+            GeolocationSourceTestFailure::Unreachable,
+            GeolocationSourceTestFailure::TlsCertificate,
+            GeolocationSourceTestFailure::HttpStatus,
+            GeolocationSourceTestFailure::EmptyBody,
+            GeolocationSourceTestFailure::NotJson,
+            GeolocationSourceTestFailure::JsonNeitherObjectNorList,
+            GeolocationSourceTestFailure::CoordinatePathNotFound => null,
+        };
+    }
+
+    private static function encodeReceivedValue(mixed $receivedValue): string
+    {
+        if (is_float($receivedValue) && !is_finite($receivedValue)) {
+            return (string) $receivedValue;
         }
 
-        return self::maskSecretValuesThenTruncate(DisplayedValueFormatter::encodeAsJsonText($receivedValue), DisplayedValueFormatter::MAXIMUM_DISPLAYED_VALUE_LENGTH, $secretValuesToMask);
+        return DisplayedValueFormatter::encodeAsJsonText($receivedValue);
     }
 
     /**

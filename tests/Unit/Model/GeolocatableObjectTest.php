@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Model;
 
+use App\Exception\CoordinateOutOfRangeException;
 use App\Exception\InvalidCoordinateException;
 use App\Exception\InvalidCoordinatePathException;
 use App\Model\GeolocatableObject;
@@ -55,6 +56,53 @@ class GeolocatableObjectTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{string, string, mixed}>
+     */
+    public static function coordinatesOutOfRangeProvider(): iterable
+    {
+        yield 'infinite latitude' => ['{"lat": 1e999, "lng": 2.1}', 'latitude', INF];
+        yield 'latitude above the maximum' => ['{"lat": 123.4, "lng": 2.1}', 'latitude', 123.4];
+        yield 'latitude below the minimum' => ['{"lat": -90.5, "lng": 2.1}', 'latitude', -90.5];
+        yield 'longitude above the maximum' => ['{"lat": 48.1, "lng": 181}', 'longitude', 181];
+        yield 'longitude below the minimum' => ['{"lat": 48.1, "lng": "-180.1"}', 'longitude', '-180.1'];
+        yield 'infinite longitude' => ['{"lat": 48.1, "lng": -1e999}', 'longitude', -INF];
+    }
+
+    #[DataProvider('coordinatesOutOfRangeProvider')]
+    public function testCoordinateOutsideItsRangeIsRefused(string $responseBody, string $expectedCoordinateLabel, mixed $expectedReceivedValue): void
+    {
+        $geolocatableObject = new GeolocatableObject(
+            name: 'Test object',
+            url: 'https://example.test/position',
+            method: 'GET',
+            queryParams: [],
+            latitudeJsonPath: 'lat',
+            longitudeJsonPath: 'lng',
+            httpClient: new MockHttpClient(new MockResponse($responseBody)),
+            sandbox: false,
+            definitionFingerprint: 'test-fingerprint',
+        );
+
+        try {
+            $geolocatableObject->fetchGeolocationData();
+            $this->fail('A CoordinateOutOfRangeException was expected.');
+        } catch (CoordinateOutOfRangeException $exception) {
+            $this->assertSame($expectedCoordinateLabel, $exception->coordinateLabel);
+            $this->assertSame($expectedReceivedValue, $exception->receivedValue);
+        }
+    }
+
+    public function testCoordinatesOnTheBoundsAreAccepted(): void
+    {
+        $geolocatableObject = $this->buildObjectAnswering(['lat' => -90, 'lng' => 180], 'lat', 'lng');
+
+        $coordinates = $geolocatableObject->fetchGeolocationData();
+
+        $this->assertSame(-90.0, $coordinates->latitude);
+        $this->assertSame(180.0, $coordinates->longitude);
+    }
+
+    /**
      * @param array<mixed> $responseBody
      */
     #[DataProvider('readablePathProvider')]
@@ -69,7 +117,6 @@ class GeolocatableObjectTest extends TestCase
 
         $coordinates = $geolocatableObject->fetchGeolocationData();
 
-        $this->assertNotNull($coordinates);
         $this->assertSame($expectedLatitude, $coordinates->latitude);
         $this->assertSame($expectedLongitude, $coordinates->longitude);
     }

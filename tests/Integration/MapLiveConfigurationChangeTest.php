@@ -120,6 +120,19 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
         $this->logger->cleanLogs();
     }
 
+    public function testSourceAnsweringACoordinateOutOfRangePlacesNoMarker(): void
+    {
+        $answerLatitudeOutOfRange = static fn(string $requestedUrl): MockResponse => new MockResponse('{"lat": 123.4, "lng": 2.1}');
+
+        $this->openPageOn(
+            [$this->buildObjectConfiguration(self::FIRST_OBJECT_NAME, self::FIRST_SOURCE_URL)],
+            sourceResponder: $answerLatitudeOutOfRange,
+        );
+
+        $this->assertSame([], $this->getMarkerIds());
+        $this->assertCount(1, $this->findCriticalLogs($this->logger->cleanLogs()));
+    }
+
     public function testRefreshOnDeletedMapDoesNotThrowAndShowsNoData(): void
     {
         $this->openPageOn([$this->buildObjectConfiguration(self::FIRST_OBJECT_NAME, self::FIRST_SOURCE_URL)], self::INITIAL_CUSTOM_MESSAGE);

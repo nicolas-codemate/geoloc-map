@@ -5,6 +5,7 @@ declare(strict_types=1);
 
 namespace App\Model;
 
+use App\Exception\CoordinateOutOfRangeException;
 use App\Exception\InvalidCoordinateException;
 use App\Exception\InvalidCoordinatePathException;
 use Symfony\Component\Clock\DatePoint;
@@ -75,9 +76,20 @@ class GeolocatableObject implements GeolocatableObjectInterface
             throw InvalidCoordinateException::nonNumericValues($latitude, $longitude);
         }
 
+        $latitudeAsFloat = (float)$latitude;
+        $longitudeAsFloat = (float)$longitude;
+
+        if (!is_finite($latitudeAsFloat) || $latitudeAsFloat < Coordinates::MINIMUM_LATITUDE || $latitudeAsFloat > Coordinates::MAXIMUM_LATITUDE) {
+            throw CoordinateOutOfRangeException::outOfRange('latitude', $latitude, $latitude, $longitude);
+        }
+
+        if (!is_finite($longitudeAsFloat) || $longitudeAsFloat < Coordinates::MINIMUM_LONGITUDE || $longitudeAsFloat > Coordinates::MAXIMUM_LONGITUDE) {
+            throw CoordinateOutOfRangeException::outOfRange('longitude', $longitude, $latitude, $longitude);
+        }
+
         return new Coordinates(
-            latitude: (float)$latitude,
-            longitude: (float)$longitude,
+            latitude: $latitudeAsFloat,
+            longitude: $longitudeAsFloat,
             dateTime: new DatePoint(),
         );
     }
