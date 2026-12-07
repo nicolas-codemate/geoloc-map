@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Entity\MapDefinition;
+use App\Enum\ConfigurationBackupReason;
 use App\Form\GeolocatedObjectType;
 use App\Form\Model\GeolocatedObjectSettings;
 use App\Repository\MapDefinitionRepository;
+use App\Service\ConfigurationBackupRecorder;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -16,9 +18,12 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationGeolocatedObjectCreateController extends AbstractController
 {
+    use RecordsConfigurationBackupAfterSaveTrait;
+
     public function __construct(
         private readonly MapDefinitionRepository $mapDefinitionRepository,
         private readonly EntityManagerInterface $entityManager,
+        private readonly ConfigurationBackupRecorder $configurationBackupRecorder,
     ) {
     }
 
@@ -42,6 +47,7 @@ class AdministrationGeolocatedObjectCreateController extends AbstractController
             );
             $this->entityManager->persist($geolocatedObject);
             $this->entityManager->flush();
+            $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
 
             $this->addFlash('success', sprintf('L\'objet « %s » a été ajouté à la carte « %s ».', $geolocatedObject->getName(), $mapDefinition->getName()));
 

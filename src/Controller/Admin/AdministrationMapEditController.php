@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Entity\MapDefinition;
+use App\Enum\ConfigurationBackupReason;
 use App\Form\MapSettingsType;
 use App\Form\Model\MapSettings;
 use App\Repository\MapDefinitionRepository;
+use App\Service\ConfigurationBackupRecorder;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -20,10 +22,13 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationMapEditController extends AbstractController
 {
+    use RecordsConfigurationBackupAfterSaveTrait;
+
     public function __construct(
         private readonly MapDefinitionRepository $mapDefinitionRepository,
         private readonly EntityManagerInterface $entityManager,
         private readonly ClockInterface $clock,
+        private readonly ConfigurationBackupRecorder $configurationBackupRecorder,
     ) {
     }
 
@@ -60,6 +65,7 @@ class AdministrationMapEditController extends AbstractController
                 return $this->renderMapForm($form, $mapSettings, $geolocatedObjectSummaries);
             }
 
+            $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
             $this->addFlash('success', sprintf('La carte « %s » a été modifiée.', $mapDefinition->getName()));
 
             return $this->redirectToRoute('admin_home', [], Response::HTTP_SEE_OTHER);

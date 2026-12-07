@@ -26,9 +26,10 @@
         </nav>
     </header>
 {% endif %}
-{% for flashType, flashMessages in app.flashes(['success', 'error']) %}
+{% set flashRoleByType = {success: 'status', info: 'status', warning: 'alert', error: 'alert'} %}
+{% for flashType, flashMessages in app.flashes(flashRoleByType|keys) %}
     {% for flashMessage in flashMessages %}
-        <p role="{{ flashType == 'error' ? 'alert' : 'status' }}">{{ flashMessage }}</p>
+        <p role="{{ flashRoleByType[flashType] }}">{{ flashMessage }}</p>
     {% endfor %}
 {% endfor %}
 <main>

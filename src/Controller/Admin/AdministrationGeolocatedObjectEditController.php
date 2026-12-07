@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Entity\GeolocatedObjectDefinition;
+use App\Enum\ConfigurationBackupReason;
 use App\Form\GeolocatedObjectType;
 use App\Form\Model\GeolocatedObjectSettings;
 use App\Repository\MapDefinitionRepository;
+use App\Service\ConfigurationBackupRecorder;
 use Doctrine\DBAL\Types\Exception\ValueNotConvertible;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -18,9 +20,12 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationGeolocatedObjectEditController extends AbstractController
 {
+    use RecordsConfigurationBackupAfterSaveTrait;
+
     public function __construct(
         private readonly MapDefinitionRepository $mapDefinitionRepository,
         private readonly EntityManagerInterface $entityManager,
+        private readonly ConfigurationBackupRecorder $configurationBackupRecorder,
     ) {
     }
 
@@ -46,6 +51,7 @@ class AdministrationGeolocatedObjectEditController extends AbstractController
         if ($form->isSubmitted() && $form->isValid()) {
             $geolocatedObjectSettings->applyTo($geolocatedObject);
             $this->entityManager->flush();
+            $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
 
             $this->addFlash('success', sprintf('L\'objet « %s » a été modifié.', $geolocatedObject->getName()));
 
