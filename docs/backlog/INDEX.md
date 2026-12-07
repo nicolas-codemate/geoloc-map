@@ -8,15 +8,10 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 |---|---|---|
 | [Alléger le replacement des popups à chaque rafraîchissement](alleger-le-replacement-des-popups-a-chaque-rafraichissement.md) | technical_debt | #11 |
 | [Calculer les changements d'état d'un créneau depuis ses bornes](calculer-les-changements-d-etat-d-un-creneau-depuis-ses-born.md) | technical_debt | #59 |
-| [Construire une seule fois les variables de la page « Sauvegardes »](construire-une-seule-fois-les-variables-de-la-page-sauvegard.md) | technical_debt | #32 |
-| [Écrire une seule fois le chemin du guide d'administration dans les messages d'exception](ecrire-une-seule-fois-le-chemin-du-guide-d-administration-da.md) | technical_debt | #34 |
 | [Faire du mode tolérant une réaction du parcours strict plutôt qu'un second parcours](faire-du-mode-tolerant-une-reaction-du-parcours-strict-pluto.md) | technical_debt | #59 |
 | [Lire les dimensions de l'icône du marker au lieu de constantes figées](lire-les-dimensions-de-l-icone-du-marker-au-lieu-de-constant.md) | technical_debt | #11 |
-| [Lire une carte stockée au format pivot en un seul endroit](lire-une-carte-stockee-au-format-pivot-en-un-seul-endroit.md) | technical_debt | #29 |
 | [Lire une seule fois par worker chaque carte du mode json et ses avertissements](lire-une-seule-fois-par-worker-chaque-carte-du-mode-json-et.md) | technical_debt | #59 |
-| [Partager l'écriture atomique et la lecture JSON des fichiers d'état de GEOLOC_DATA_DIR](partager-l-ecriture-atomique-et-la-lecture-json-des-fichiers.md) | technical_debt | #32 |
 | [Partager la mise en place des tests d'intégration et fonctionnels de `MapLive`](partager-la-mise-en-place-des-tests-d-integration-et-fonctio.md) | technical_debt | #19 |
-| [Partager le chiffrement de contenu entre FileEncrypter et le stockage de l'import en attente](partager-le-chiffrement-de-contenu-entre-fileencrypter-et-le.md) | technical_debt | #29 |
 | [Partager le renumérotage des collections entre les deux éditeurs JS de l'administration](partager-le-renumerotage-des-collections-entre-les-deux-edit.md) | technical_debt | #27 |
 | [Purger tous les pools de cache prunables plutôt qu'une liste écrite en dur](purger-tous-les-pools-de-cache-prunables-plutot-qu-une-liste.md) | technical_debt | #61 |
 | [Reconnaître le geste de l'utilisateur plutôt que deviner nos propres déplacements](reconnaitre-le-geste-de-l-utilisateur-plutot-que-deviner-nos.md) | technical_debt | #11 |
@@ -25,4 +20,3 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Regrouper les aides des tests fonctionnels de l'administration dans tests/Support](regrouper-les-aides-des-tests-fonctionnels-de-l-administrati.md) | technical_debt | #27 |
 | [Retirer les marqueurs de la carte quand elle sort de ses plages horaires](retirer-les-marqueurs-de-la-carte-quand-elle-sort-de-ses-plag.md) | bug | #56 |
 | [Séparer la contrainte « URL absolue » de la contrainte « URL requise pour une source HTTP »](separer-la-contrainte-url-absolue-de-la-contrainte-url-requi.md) | technical_debt | #59 |
-| [Une seule règle pour la position d'un nouvel objet géolocalisé](une-seule-regle-pour-la-position-d-un-nouvel-objet-geolocali.md) | technical_debt | #27 |

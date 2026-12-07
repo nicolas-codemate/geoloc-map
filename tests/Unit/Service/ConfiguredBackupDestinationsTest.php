@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service;
 
 use App\Enum\BackupDestinationType;
+use App\Enum\DocumentationSection;
 use App\Exception\InvalidBackupDestinationException;
 use App\Exception\InvalidBackupEmailConfigurationException;
 use App\Model\BackupDestination;
@@ -225,7 +226,7 @@ class ConfiguredBackupDestinationsTest extends TestCase
 
         $this->assertStringStartsWith('GEOLOC_BACKUP_DESTINATIONS entry ', $refusalMessage);
         $this->assertStringContainsString($expectedMessagePart, $refusalMessage);
-        $this->assertStringContainsString('docs/operations.md, section "Copies outside the server"', $refusalMessage);
+        $this->assertStringContainsString(DocumentationSection::CopiesOutsideTheServer->pointer(), $refusalMessage);
         $this->assertMessageHoldsNoCredential($refusalMessage);
     }
 

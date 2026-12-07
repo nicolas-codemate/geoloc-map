@@ -5,12 +5,8 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Form\ConfigurationBackupRestoreType;
-use App\Service\BackupDestinationOverviewProvider;
 use App\Service\ConfigurationBackupRestorer;
-use App\Service\ConfigurationBackupRetentionCount;
-use App\Service\ConfigurationBackupStore;
 use App\Service\FileEncrypter;
-use App\Service\ScheduledConfigurationBackupRunStore;
 use LogicException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Clock\ClockInterface;
@@ -28,10 +24,7 @@ class AdministrationBackupRestoreFromFileController extends AbstractController
     public function __construct(
         private readonly FileEncrypter $fileEncrypter,
         private readonly ConfigurationBackupRestorer $configurationBackupRestorer,
-        private readonly ConfigurationBackupStore $configurationBackupStore,
-        private readonly ConfigurationBackupRetentionCount $configurationBackupRetentionCount,
-        private readonly ScheduledConfigurationBackupRunStore $scheduledConfigurationBackupRunStore,
-        private readonly BackupDestinationOverviewProvider $backupDestinationOverviewProvider,
+        private readonly BackupListPageVariables $backupListPageVariables,
         private readonly ClockInterface $clock,
     ) {
     }
@@ -87,17 +80,10 @@ class AdministrationBackupRestoreFromFileController extends AbstractController
      */
     private function renderBackupList(FormInterface $restoreForm, array $refusedFileErrors = []): Response
     {
-        $now = $this->clock->now();
-
-        return $this->render('admin/backup/index.html.twig', [
-            'backups' => $this->configurationBackupStore->list(),
-            'now' => $now,
-            'timeZone' => $now->getTimezone(),
-            'retentionCount' => $this->configurationBackupRetentionCount->resolve(),
-            'lastScheduledBackupRun' => $this->scheduledConfigurationBackupRunStore->findLast(),
-            'backupDestinationOverviews' => $this->backupDestinationOverviewProvider->listOverviews(),
-            'restoreForm' => $restoreForm,
-            'refusedFileErrors' => $refusedFileErrors,
-        ], new Response(status: Response::HTTP_UNPROCESSABLE_ENTITY));
+        return $this->render(
+            'admin/backup/index.html.twig',
+            $this->backupListPageVariables->build($restoreForm, $refusedFileErrors),
+            new Response(status: Response::HTTP_UNPROCESSABLE_ENTITY),
+        );
     }
 }

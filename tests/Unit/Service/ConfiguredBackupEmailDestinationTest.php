@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service;
 
 use App\Enum\BackupDestinationType;
+use App\Enum\DocumentationSection;
 use App\Exception\InvalidBackupEmailConfigurationException;
 use App\Model\EmailConnectionSettings;
 use App\Service\ConfiguredBackupEmailDestination;
@@ -101,7 +102,7 @@ class ConfiguredBackupEmailDestinationTest extends TestCase
         $this->assertStringStartsWith(sprintf('GEOLOC_BACKUP_EMAIL_RECIPIENTS: recipient %d is not a valid e-mail address.', $expectedRank), $refusalMessage);
         $this->assertStringNotContainsString('not-an-address-value', $refusalMessage);
         $this->assertStringNotContainsString('leaky', $refusalMessage);
-        $this->assertStringContainsString('section "By e-mail"', $refusalMessage);
+        $this->assertStringContainsString(DocumentationSection::BackupByEmail->pointer(), $refusalMessage);
     }
 
     public function testARepeatedRecipientIsRefusedAfterLowercasing(): void

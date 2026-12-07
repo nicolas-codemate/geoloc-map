@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Enum\DocumentationSection;
 use App\Exception\InvalidAdministratorPasswordHashException;
 use App\Exception\InvalidBackupDestinationException;
 use App\Exception\InvalidBackupEmailConfigurationException;
@@ -133,7 +134,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
 
         $this->assertStringStartsWith('GEOLOC_ENCRYPTION_KEY is empty.', $exceptionMessage);
         $this->assertStringContainsString('php bin/console app:encryption-key:generate', $exceptionMessage);
-        $this->assertStringContainsString('docs/operations.md', $exceptionMessage);
+        $this->assertStringContainsString(DocumentationSection::EncryptionKey->pointer(), $exceptionMessage);
         $this->assertDirectoryDoesNotExist($dataDirectory);
     }
 
@@ -147,7 +148,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
 
         $this->assertStringStartsWith('GEOLOC_ENCRYPTION_KEY is not a valid key:', $exceptionMessage);
         $this->assertStringContainsString('php bin/console app:encryption-key:generate', $exceptionMessage);
-        $this->assertStringContainsString('docs/operations.md', $exceptionMessage);
+        $this->assertStringContainsString(DocumentationSection::EncryptionKey->pointer(), $exceptionMessage);
         $this->assertStringNotContainsString(trim($malformedEncryptionKey), $exceptionMessage);
         $this->assertDirectoryDoesNotExist($dataDirectory);
     }
@@ -200,7 +201,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $this->assertStringContainsString('security:hash-password', $exceptionMessage);
         $this->assertStringContainsString('single quotes', $exceptionMessage);
         $this->assertStringContainsString('"$$"', $exceptionMessage);
-        $this->assertStringContainsString('docs/installation.md', $exceptionMessage);
+        $this->assertStringContainsString(DocumentationSection::PasswordHashDollarSign->pointer(), $exceptionMessage);
         $this->assertStringNotContainsString(trim($malformedHash), $exceptionMessage);
         $this->assertDirectoryDoesNotExist($dataDirectory);
     }
@@ -365,7 +366,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $exceptionMessage = $this->runPrepareCommandExpectingAnInvalidBackupEmailConfiguration();
 
         $this->assertStringStartsWith('GEOLOC_BACKUP_EMAIL_SENDER: it is empty while GEOLOC_BACKUP_EMAIL_RECIPIENTS is set.', $exceptionMessage);
-        $this->assertStringContainsString('docs/operations.md', $exceptionMessage);
+        $this->assertStringContainsString(DocumentationSection::BackupByEmail->pointer(), $exceptionMessage);
         $this->assertDirectoryDoesNotExist($dataDirectory);
     }
 

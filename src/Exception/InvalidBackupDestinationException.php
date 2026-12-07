@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Exception;
 
 use App\Enum\BackupDestinationType;
+use App\Enum\DocumentationSection;
 use InvalidArgumentException;
 use LogicException;
 
@@ -14,8 +15,6 @@ use LogicException;
 class InvalidBackupDestinationException extends InvalidArgumentException
 {
     private const string EXPECTED_FORMATS = 'Expected formats: "sftp://user:password@host:22/path", "sftp://user@host/path?private_key=/absolute/path/to/key", "s3://access-key-id:secret@bucket/prefix?region=eu-west-3", or "s3://access-key-id:secret@bucket/prefix?endpoint=https://s3.example.com" for an S3-compatible storage.';
-
-    private const string DOCUMENTATION_POINTER = 'See docs/operations.md, section "Copies outside the server".';
 
     public static function malformed(int $position): self
     {
@@ -155,12 +154,17 @@ class InvalidBackupDestinationException extends InvalidArgumentException
             $firstPosition,
             $secondPosition,
             $destinationDescription,
-            self::DOCUMENTATION_POINTER,
+            self::documentationPointer(),
         ));
     }
 
     private static function forEntry(int $position, string $reason): self
     {
-        return new self(sprintf('GEOLOC_BACKUP_DESTINATIONS entry %d: %s %s', $position, $reason, self::DOCUMENTATION_POINTER));
+        return new self(sprintf('GEOLOC_BACKUP_DESTINATIONS entry %d: %s %s', $position, $reason, self::documentationPointer()));
+    }
+
+    private static function documentationPointer(): string
+    {
+        return sprintf('See %s.', DocumentationSection::CopiesOutsideTheServer->pointer());
     }
 }
