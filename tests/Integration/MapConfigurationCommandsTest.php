@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Enum\ConfigurationBackupReason;
 use App\Form\ConfigurationImportType;
+use App\Service\ConfigurationBackupStore;
 use App\Service\MapConfigurationExporter;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -253,6 +255,53 @@ class MapConfigurationCommandsTest extends KernelTestCase
         $this->assertStringContainsString(self::SECRET_API_KEY, $this->getMapConfigurationExporter()->exportAsJson());
     }
 
+    public function testImportWritesOneImportBackupOfTheImportedConfiguration(): void
+    {
+        $this->useDatabaseMode();
+        $this->storeMapConfigurations([['mapName' => 'previous_map']]);
+        $importFilePath = $this->writeImportFile([$this->buildDeliveryVanMap()]);
+
+        $executionResult = self::runCommand('app:configuration:import', ['file-path' => $importFilePath]);
+
+        $this->assertCommandIsSuccessful($executionResult);
+        $backups = $this->getConfigurationBackupStore()->list();
+        $this->assertCount(1, $backups);
+        $this->assertSame(ConfigurationBackupReason::Import, $backups[0]->reason);
+        $this->assertStringContainsString('-import-1maps', $backups[0]->id);
+        $this->assertSame(
+            $this->getMapConfigurationExporter()->exportAsJson(),
+            $this->getConfigurationBackupStore()->readDecryptedContents($backups[0]->id),
+        );
+        $this->assertStringNotContainsString('[WARNING]', $executionResult->getDisplay());
+    }
+
+    public function testDryRunWritesNoBackup(): void
+    {
+        $this->useDatabaseMode();
+        $importFilePath = $this->writeImportFile([$this->buildDeliveryVanMap()]);
+
+        $executionResult = self::runCommand('app:configuration:import', ['file-path' => $importFilePath, '--dry-run' => true]);
+
+        $this->assertCommandIsSuccessful($executionResult);
+        $this->assertSame([], $this->getConfigurationBackupStore()->list());
+        $this->assertDirectoryDoesNotExist($this->dataDirectory . '/backups');
+    }
+
+    public function testImportIsKeptWithAWarningWhenTheBackupCannotBeWritten(): void
+    {
+        $this->useDatabaseMode();
+        touch($this->dataDirectory . '/backups');
+        $importFilePath = $this->writeImportFile([$this->buildDeliveryVanMap()]);
+
+        $executionResult = self::runCommand('app:configuration:import', ['file-path' => $importFilePath]);
+
+        $this->assertCommandIsSuccessful($executionResult);
+        $this->assertSame(['delivery_van'], $this->fetchStoredMapNamesOrderedBy('id'));
+        $display = $this->flattenText($executionResult->getDisplay());
+        $this->assertStringContainsString('1 map(s) imported: the stored configuration is replaced.', $display);
+        $this->assertStringContainsString('[WARNING] The configuration is imported, but the backup failed: the error is logged.', $display);
+    }
+
     public function testJsonModeRefusesBothCommandsWithoutCreatingTheDataDirectory(): void
     {
         $this->dataDirectory = $this->useTemporarySqliteDatabase('json');
@@ -310,6 +359,14 @@ class MapConfigurationCommandsTest extends KernelTestCase
         $this->assertInstanceOf(MapConfigurationExporter::class, $mapConfigurationExporter);
 
         return $mapConfigurationExporter;
+    }
+
+    private function getConfigurationBackupStore(): ConfigurationBackupStore
+    {
+        $configurationBackupStore = static::getContainer()->get(ConfigurationBackupStore::class);
+        $this->assertInstanceOf(ConfigurationBackupStore::class, $configurationBackupStore);
+
+        return $configurationBackupStore;
     }
 
     /**
