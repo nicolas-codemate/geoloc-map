@@ -19,7 +19,6 @@ parameters:
     env(GEOLOC_BACKUP_DESTINATIONS): ''
     env(GEOLOC_BACKUP_EMAIL_RECIPIENTS): ''
     env(GEOLOC_BACKUP_EMAIL_SENDER): ''
-    env(SERVER_NAME): ''
     env(GEOLOC_ENCRYPTION_KEY): ''
     env(ADMIN_PASSWORD_HASH): ''
     env(TRUSTED_PROXIES): '%env(default::SYMFONY_TRUSTED_PROXIES)%'
@@ -45,6 +44,9 @@ services:
 
     Doctrine\DBAL\Driver\AbstractSQLiteDriver\Middleware\EnableForeignKeys:
         tags: [doctrine.middleware]
+
+    App\Service\BackupEmailInstanceName:
+        factory: [null, 'fromProcessEnvironment']
 
 when@test:
     services:

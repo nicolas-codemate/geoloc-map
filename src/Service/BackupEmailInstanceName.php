@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Service;
 
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
-
 /**
  * The name that tells, in a backup e-mail, which geoloc-map instance sent it: the first host of SERVER_NAME, the host name of the server otherwise.
  */
@@ -17,9 +15,18 @@ final readonly class BackupEmailInstanceName
     private const string FIRST_SERVER_ADDRESS_PATTERN = '~^(?:[a-z][a-z0-9+.-]*://)?(?<host>\[[0-9a-f:.]+\]|[a-z0-9._*-]+)(?::\d+)?(?:/.*)?$~i';
 
     public function __construct(
-        #[Autowire(env: 'SERVER_NAME')]
         private string $serverName,
     ) {
+    }
+
+    /**
+     * Reads the process environment: in the FrankenPHP worker, $_SERVER['SERVER_NAME'] (hence env(SERVER_NAME)) holds the host of the current request.
+     */
+    public static function fromProcessEnvironment(): self
+    {
+        $serverName = getenv('SERVER_NAME');
+
+        return new self(false === $serverName ? '' : $serverName);
     }
 
     /**

@@ -47,4 +47,23 @@ class BackupEmailInstanceNameTest extends TestCase
     {
         $this->assertSame((string) gethostname(), (new BackupEmailInstanceName($serverName))->resolve());
     }
+
+    public function testReadsTheProcessEnvironmentRatherThanTheHostOfTheRequest(): void
+    {
+        $serverNameBeforeTest = getenv('SERVER_NAME');
+        $serverSuperglobalBeforeTest = $_SERVER['SERVER_NAME'] ?? null;
+        putenv('SERVER_NAME=carte.example.fr:443, php:80');
+        $_SERVER['SERVER_NAME'] = 'php';
+
+        try {
+            $this->assertSame('carte.example.fr', BackupEmailInstanceName::fromProcessEnvironment()->resolve());
+        } finally {
+            putenv(false === $serverNameBeforeTest ? 'SERVER_NAME' : 'SERVER_NAME=' . $serverNameBeforeTest);
+            if (null === $serverSuperglobalBeforeTest) {
+                unset($_SERVER['SERVER_NAME']);
+            } else {
+                $_SERVER['SERVER_NAME'] = $serverSuperglobalBeforeTest;
+            }
+        }
+    }
 }

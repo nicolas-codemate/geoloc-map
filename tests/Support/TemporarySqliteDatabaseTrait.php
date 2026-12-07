@@ -134,6 +134,7 @@ trait TemporarySqliteDatabaseTrait
     protected function replaceServerNameEnvironmentValue(string $value): void
     {
         $this->setTestEnvironmentVariable('SERVER_NAME', $value);
+        putenv('SERVER_NAME=' . $value);
     }
 
     /**
