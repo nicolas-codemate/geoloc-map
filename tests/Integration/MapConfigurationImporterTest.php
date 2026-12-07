@@ -414,6 +414,7 @@ class MapConfigurationImporterTest extends KernelTestCase
             $container->get(GeolocatedObjectDefinitionLoader::class),
             $container->get(MapDefinitionConverter::class),
             new MockClock('2026-12-07 10:00:00'),
+            $this->getDatabaseConnection(),
         );
     }
 }

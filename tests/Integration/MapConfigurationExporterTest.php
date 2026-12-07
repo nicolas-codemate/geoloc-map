@@ -10,6 +10,8 @@ use App\Service\GeolocatedObjectDefinitionLoader;
 use App\Service\MapConfigurationExporter;
 use App\Service\MapDefinitionConverter;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use Doctrine\DBAL\DriverManager;
+use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\MockClock;
 
@@ -19,9 +21,11 @@ class MapConfigurationExporterTest extends KernelTestCase
 
     private const string SECRET_API_KEY = 'secret-api-key-4f9c2b';
 
+    private string $dataDirectory;
+
     protected function setUp(): void
     {
-        $this->useTemporarySqliteDatabase('database');
+        $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
         $this->createDatabaseSchema(self::bootKernel());
     }
 
@@ -118,6 +122,35 @@ class MapConfigurationExporterTest extends KernelTestCase
         }
     }
 
+    public function testObjectsDeletedByAnotherConnectionDuringTheExportStayInTheExport(): void
+    {
+        $this->storeDeliveryVanMap();
+        $managerRegistry = static::getContainer()->get('doctrine');
+        $this->assertInstanceOf(ManagerRegistry::class, $managerRegistry);
+        $objectsDeletingRepository = new class ($managerRegistry, $this->dataDirectory . '/geoloc-map.sqlite') extends MapDefinitionRepository {
+            public function __construct(ManagerRegistry $managerRegistry, private readonly string $sqliteFilePath)
+            {
+                parent::__construct($managerRegistry);
+            }
+
+            public function findAllWithTimeRules(): array
+            {
+                $mapDefinitions = parent::findAllWithTimeRules();
+
+                $concurrentConnection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'path' => $this->sqliteFilePath]);
+                $concurrentConnection->executeStatement('DELETE FROM geolocated_object_definition');
+                $concurrentConnection->close();
+
+                return $mapDefinitions;
+            }
+        };
+
+        $exportedMapConfigurations = json_decode($this->createExporter($objectsDeletingRepository)->exportAsJson(), true, flags: JSON_THROW_ON_ERROR);
+
+        $this->assertSame(0, $this->countRows('geolocated_object_definition'));
+        $this->assertSame(['Van'], array_column($exportedMapConfigurations[0]['objects'], 'name'));
+    }
+
     public function testExportFileNameHoldsTheCurrentDateAndTime(): void
     {
         $this->assertSame('geoloc-map-configuration-20261206-100000.json', $this->createExporter()->buildExportFileName());
@@ -133,15 +166,16 @@ class MapConfigurationExporterTest extends KernelTestCase
         ]]);
     }
 
-    private function createExporter(): MapConfigurationExporter
+    private function createExporter(?MapDefinitionRepository $mapDefinitionRepository = null): MapConfigurationExporter
     {
         $container = static::getContainer();
 
         return new MapConfigurationExporter(
-            $container->get(MapDefinitionRepository::class),
+            $mapDefinitionRepository ?? $container->get(MapDefinitionRepository::class),
             $container->get(GeolocatedObjectDefinitionLoader::class),
             $container->get(MapDefinitionConverter::class),
             new MockClock('2026-12-06 10:00:00'),
+            $this->getDatabaseConnection(),
         );
     }
 

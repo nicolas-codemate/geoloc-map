@@ -354,6 +354,7 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
             $container->get(GeolocatedObjectDefinitionLoader::class),
             $container->get(MapDefinitionConverter::class),
             $this->clock,
+            $this->getDatabaseConnection(),
         );
     }
 
