@@ -173,7 +173,8 @@ final readonly class MapDefinitionConverter
         if (null !== $geolocatedObject->getUrl()) {
             $pivotObject['url'] = $geolocatedObject->getUrl();
         }
-        if (null !== $geolocatedObject->getQueryParameters()) {
+        // Rows stored before the import was strict may hold an empty list, which json mode reads like a missing key.
+        if (null !== $geolocatedObject->getQueryParameters() && [] !== $geolocatedObject->getQueryParameters()) {
             $pivotObject['query_params'] = $geolocatedObject->getQueryParameters();
         }
         if (null !== $geolocatedObject->getLatitudeJsonPath()) {

@@ -23,6 +23,11 @@ final readonly class MapConfigurationImporter
 
     public const string FILE_TOO_LARGE_MESSAGE = 'Le fichier dépasse la taille maximale de 1 Mo.';
 
+    private const string BYTE_ORDER_MARK_MESSAGE = "Le fichier doit être encodé en UTF-8 sans marque d'ordre des octets (BOM) : enregistrez-le de nouveau en UTF-8.";
+
+    // UTF-8, UTF-16 little endian, UTF-16 big endian: json mode refuses these files too, so the import does not strip the mark.
+    private const array BYTE_ORDER_MARKS = ["\xEF\xBB\xBF", "\xFF\xFE", "\xFE\xFF"];
+
     public function __construct(
         private PivotMapConfigurationValidator $pivotMapConfigurationValidator,
         private MapDefinitionRepository $mapDefinitionRepository,
@@ -33,10 +38,13 @@ final readonly class MapConfigurationImporter
     ) {
     }
 
+    /**
+     * Applies no size limit: the administration upload checks MAXIMUM_FILE_SIZE_IN_BYTES itself, while the console imports a file of any size.
+     */
     public function analyseFileContents(string $fileContents): MapConfigurationImportAnalysis
     {
-        if (strlen($fileContents) > self::MAXIMUM_FILE_SIZE_IN_BYTES) {
-            return $this->refuseFile(self::FILE_TOO_LARGE_MESSAGE);
+        if ($this->startsWithByteOrderMark($fileContents)) {
+            return $this->refuseFile(self::BYTE_ORDER_MARK_MESSAGE);
         }
 
         try {
@@ -105,6 +113,17 @@ final readonly class MapConfigurationImporter
         });
     }
 
+    private function startsWithByteOrderMark(string $fileContents): bool
+    {
+        foreach (self::BYTE_ORDER_MARKS as $byteOrderMark) {
+            if (str_starts_with($fileContents, $byteOrderMark)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private function refuseFile(string $message): MapConfigurationImportAnalysis
     {
         return new MapConfigurationImportAnalysis(
@@ -129,11 +148,11 @@ final readonly class MapConfigurationImporter
         $modifiedMapNames = [];
         $unchangedMapNames = [];
         $notes = [];
-        $importedMapNames = [];
+        $importedMapNameSet = [];
 
         foreach ($normalizedMapConfigurations as $normalizedMapConfiguration) {
             $mapName = $normalizedMapConfiguration['mapName'];
-            $importedMapNames[] = $mapName;
+            $importedMapNameSet[$mapName] = true;
             $storedMap = $storedMapsByName[$mapName] ?? null;
 
             if (null === $storedMap) {
@@ -165,7 +184,7 @@ final readonly class MapConfigurationImporter
 
         $deletedMapNames = [];
         foreach ($storedMapsByName as $storedMap) {
-            if (!in_array($storedMap['mapName'], $importedMapNames, true)) {
+            if (!isset($importedMapNameSet[$storedMap['mapName']])) {
                 $deletedMapNames[] = $storedMap['mapName'];
             }
         }

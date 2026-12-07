@@ -125,9 +125,17 @@ class MapConfigurationImporterTest extends KernelTestCase
         yield 'malformed json' => ['[{"mapName": ', "fichier : Le fichier n'est pas un JSON valide (Syntax error near location 1:14)."];
         yield 'empty list' => ['[]', 'fichier : Le fichier ne contient aucune carte.'];
         yield 'root object' => ['{"mapName": "x"}', 'fichier : La racine du fichier doit être un tableau de cartes.'];
-        yield 'file too large' => [
-            str_repeat(' ', MapConfigurationImporter::MAXIMUM_FILE_SIZE_IN_BYTES + 1),
-            'fichier : Le fichier dépasse la taille maximale de 1 Mo.',
+        yield 'UTF-8 with a byte order mark' => [
+            "\xEF\xBB\xBF[{\"mapName\": \"x\"}]",
+            "fichier : Le fichier doit être encodé en UTF-8 sans marque d'ordre des octets (BOM) : enregistrez-le de nouveau en UTF-8.",
+        ];
+        yield 'UTF-16LE with a byte order mark' => [
+            "\xFF\xFE[\x00]\x00",
+            "fichier : Le fichier doit être encodé en UTF-8 sans marque d'ordre des octets (BOM) : enregistrez-le de nouveau en UTF-8.",
+        ];
+        yield 'UTF-16BE with a byte order mark' => [
+            "\xFE\xFF\x00[\x00]",
+            "fichier : Le fichier doit être encodé en UTF-8 sans marque d'ordre des octets (BOM) : enregistrez-le de nouveau en UTF-8.",
         ];
     }
 
@@ -141,10 +149,10 @@ class MapConfigurationImporterTest extends KernelTestCase
         $this->assertNull($importAnalysis->preview);
     }
 
-    public function testFileOfTheMaximumSizeIsRead(): void
+    public function testFileLargerThanTheUploadLimitIsRead(): void
     {
         $validFileContents = '[{"mapName": "map_of_a_large_file"}]';
-        $paddedFileContents = str_pad($validFileContents, MapConfigurationImporter::MAXIMUM_FILE_SIZE_IN_BYTES);
+        $paddedFileContents = str_pad($validFileContents, MapConfigurationImporter::MAXIMUM_FILE_SIZE_IN_BYTES + 1);
 
         $importAnalysis = $this->createImporter()->analyseFileContents($paddedFileContents);
 
@@ -205,6 +213,20 @@ class MapConfigurationImporterTest extends KernelTestCase
         $this->assertSame(['map_a'], $preview->deletedMapNames);
         $this->assertSame(['map_c'], $preview->unchangedMapNames);
         $this->assertSame([], $preview->notes);
+    }
+
+    public function testExportOfAnObjectStoredWithEmptyQueryParametersIsPreviewedAsUnchanged(): void
+    {
+        $this->storeMapConfigurations([[
+            'mapName' => 'delivery_van',
+            'objects' => [['name' => 'Van', 'url' => 'https://api.example.com/van', 'query_params' => [], 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lng']],
+        ]]);
+
+        $preview = $this->createImporter()->analyseFileContents($this->createExporter()->exportAsJson())->preview;
+
+        $this->assertNotNull($preview);
+        $this->assertSame([], $preview->modifiedMapNames);
+        $this->assertSame(['delivery_van'], $preview->unchangedMapNames);
     }
 
     public function testMapNamesDifferingByCaseAreNotTheSameMap(): void

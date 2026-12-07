@@ -293,7 +293,8 @@ The messages name maps, objects, keys, days and times. They never show a URL or 
 
 The import refuses the whole file when one value breaks the rules of the [Configuration Parameters](#configuration-parameters). It lists every refused value, one message each, and writes no map. Among them:
 
-- The file is not valid JSON, is larger than 1 MB, is not a list of maps, or holds no map.
+- The file is not valid JSON, is not a list of maps, or holds no map. A file uploaded in the administration is also refused above 1 MB; the console import has no size limit.
+- The file starts with a byte order mark (BOM): saved as "UTF-8 with BOM" or in UTF-16. Save it again in UTF-8 without BOM; `json` mode refuses these files too.
 - An entry of the list, a time range, a slot or an object is not a JSON object; `time_ranges`, `objects`, `days` or `timeSlots` is not a list; `query_params` is not an object.
 - A value has the wrong type: a `mapName` or a `custom_message` that is not a string, a number written as a string, an `enable_sandbox` that is not `true` or `false`.
 - A map without `mapName`, a malformed or reserved `mapName`, or two maps with the same name in any case.
@@ -706,11 +707,13 @@ The export is refused when an object cannot be decrypted (see [Wrong key](#wrong
 
 An export of a base filled by an earlier version can hold values that the import now refuses, such as a slot that ends at `24:00`. Importing that file again shows them: correct them in the file, or in the administration before exporting again.
 
+The export is indented and writes every setting, default values included, so it can be larger than the file it came from. An export larger than 1 MB cannot be uploaded in the administration: import it with `app:configuration:import` (see [From the console](#from-the-console)).
+
 #### Import
 
 The import replaces the whole configuration with the maps of the file. It never merges: a stored map that is not in the file is deleted, with its objects and time rules.
 
-1. Choose a JSON file, 1 MB at most, and click `Voir l'aperçu`. The file is checked with the rules of [Values that refuse the import](#values-that-refuse-the-import). A refused file shows every error, with its place in the file (see [Messages of the import](#messages-of-the-import)), and nothing is kept.
+1. Choose a JSON file, 1 MB at most (import a larger file [from the console](#from-the-console)), and click `Voir l'aperçu`. The file is checked with the rules of [Values that refuse the import](#values-that-refuse-the-import). A refused file shows every error, with its place in the file (see [Messages of the import](#messages-of-the-import)), and nothing is kept.
 2. The preview lists the maps by name: added, modified, deleted, and the number of unchanged maps. A map of the file matches a stored map with exactly the same name, in the same case, since the name is the public address. The warnings of [Values imported with a warning](#values-imported-with-a-warning) follow. A stored map with an object that cannot be decrypted cannot be compared: it counts as modified, with a remark.
 3. `Remplacer la configuration` replaces the configuration in one transaction. When anything fails, nothing is changed. `Annuler` forgets the file.
 
@@ -723,7 +726,7 @@ The confirmation is refused, and the file must be uploaded again, when the confi
 
 While it waits for the confirmation, the file is stored encrypted with `GEOLOC_ENCRYPTION_KEY` in `GEOLOC_DATA_DIR/pending-imports`. The session holds only its random identifier. The file is deleted at the confirmation, at `Annuler`, and when it is found older than one hour. The values of the file never stay in clear on the disk of the server.
 
-After a lost key, the import is the way back: set a new key, then import the last export (see [Keep the key](#keep-the-key)).
+After a lost key, the import is the way back: set a new key, then import the last export (see [Keep the key](#keep-the-key)), from the console when it is larger than 1 MB.
 
 #### From the console
 
@@ -735,9 +738,9 @@ Both commands run in `database` mode only. In `json` mode, they stop with an err
 (umask 077 && docker compose -f compose.yaml -f compose.prod.yaml exec -T php bin/console app:configuration:export > geoloc-export.json)
 ```
 
-With a path as argument, the command writes the file inside the container instead, readable by its owner only. It fails, and writes nothing, when an object cannot be decrypted.
+With a path as argument, the command writes the file inside the container instead, readable by its owner only. It fails, and writes nothing, when an object cannot be decrypted or when the path is a directory.
 
-`app:configuration:import` reads a file inside the container. Copy the file into the container, check it with `--dry-run`, which shows the errors, the warnings and the preview without writing anything, then import it and delete the copy:
+`app:configuration:import` reads a file inside the container, of any size: the 1 MB limit applies to the administration upload only. Copy the file into the container, check it with `--dry-run`, which shows the errors, the warnings and the preview without writing anything, then import it and delete the copy:
 
 ```bash
 docker compose -f compose.yaml -f compose.prod.yaml cp geoloc-export.json php:/tmp/geoloc-import.json

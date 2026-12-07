@@ -7,6 +7,7 @@ namespace App\Command;
 use App\Enum\ConfigurationSource;
 use App\Exception\UnreadableConfigurationExportException;
 use App\Service\MapConfigurationExporter;
+use App\Service\OwnerOnlyFileWriter;
 use Closure;
 use Symfony\Component\Console\Attribute\Argument;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -17,7 +18,6 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\Filesystem\Exception\IOException;
-use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * Without a file path, prints only the JSON on stdout, so that it can be redirected to a file; the other lines go to stderr.
@@ -27,8 +27,6 @@ final readonly class ExportMapConfigurationCommand
 {
     private const string PLAINTEXT_WARNING = 'The export holds the query parameters (API keys) in clear: keep it out of shared folders and backups, and delete it once used.';
 
-    private const int EXPORT_FILE_PERMISSIONS = 0o600;
-
     /**
      * @param Closure(): MapConfigurationExporter $mapConfigurationExporterProvider
      */
@@ -37,7 +35,7 @@ final readonly class ExportMapConfigurationCommand
         private string $configuredSourceValue,
         #[AutowireServiceClosure(MapConfigurationExporter::class)]
         private Closure $mapConfigurationExporterProvider,
-        private Filesystem $filesystem,
+        private OwnerOnlyFileWriter $ownerOnlyFileWriter,
     ) {
     }
 
@@ -83,7 +81,7 @@ final readonly class ExportMapConfigurationCommand
         }
 
         try {
-            $this->writeExportFile($filePath, $exportedJson);
+            $this->ownerOnlyFileWriter->write($filePath, $exportedJson);
         } catch (IOException $ioException) {
             $errorIo->error(OutputFormatter::escape($ioException->getMessage()));
 
@@ -94,15 +92,5 @@ final readonly class ExportMapConfigurationCommand
         $errorIo->warning(self::PLAINTEXT_WARNING);
 
         return Command::SUCCESS;
-    }
-
-    /**
-     * Restricts the permissions before writing, so the API keys are never readable by other users, even for a moment.
-     */
-    private function writeExportFile(string $filePath, string $exportedJson): void
-    {
-        $this->filesystem->touch($filePath);
-        $this->filesystem->chmod($filePath, self::EXPORT_FILE_PERMISSIONS);
-        $this->filesystem->dumpFile($filePath, $exportedJson);
     }
 }

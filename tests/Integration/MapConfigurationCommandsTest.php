@@ -104,6 +104,26 @@ class MapConfigurationCommandsTest extends KernelTestCase
         $this->assertSame($this->getMapConfigurationExporter()->exportAsJson(), file_get_contents($exportFilePath));
     }
 
+    public function testExportToADirectoryIsRefusedAndLeavesItsPermissionsUntouched(): void
+    {
+        $this->useDatabaseMode();
+        $this->storeMapConfigurations([$this->buildDeliveryVanMap()]);
+        $directoryPath = $this->dataDirectory . '/existing_directory';
+        mkdir($directoryPath);
+        chmod($directoryPath, 0o755);
+
+        $executionResult = self::runCommand('app:configuration:export', ['file-path' => $directoryPath]);
+
+        $this->assertCommandFailed($executionResult);
+        clearstatcache();
+        $this->assertSame(0o755, fileperms($directoryPath) & 0o777);
+        $this->assertSame(
+            sprintf('[ERROR] %s is a directory: give the path of the file to write.', $directoryPath),
+            trim($this->flattenText($executionResult->getErrorOutput())),
+        );
+        $this->assertSame(['existing_directory', 'geoloc-map.sqlite'], $this->listDataDirectoryEntriesOtherThanSqliteJournals());
+    }
+
     public function testExportIsRefusedWhenAnObjectCannotBeDecrypted(): void
     {
         $this->useDatabaseMode();
@@ -211,16 +231,16 @@ class MapConfigurationCommandsTest extends KernelTestCase
         $this->assertStringContainsString(sprintf('Cannot read the file %s.', $missingFilePath), $this->flattenText($executionResult->getDisplay()));
     }
 
-    public function testFileLargerThanTheLimitIsRefusedWithTheImporterMessage(): void
+    public function testFileLargerThanTheUploadLimitIsImported(): void
     {
         $this->useDatabaseMode();
-        $importFilePath = $this->dataDirectory . '/too-large.json';
-        file_put_contents($importFilePath, str_repeat(' ', MapConfigurationImporter::MAXIMUM_FILE_SIZE_IN_BYTES + 1));
+        $importFilePath = $this->dataDirectory . '/large.json';
+        file_put_contents($importFilePath, str_pad('[{"mapName": "map_of_a_large_file"}]', MapConfigurationImporter::MAXIMUM_FILE_SIZE_IN_BYTES + 1));
 
         $executionResult = self::runCommand('app:configuration:import', ['file-path' => $importFilePath]);
 
-        $this->assertCommandFailed($executionResult);
-        $this->assertStringContainsString(' * fichier : Le fichier dépasse la taille maximale de 1 Mo.', $executionResult->getDisplay());
+        $this->assertCommandIsSuccessful($executionResult);
+        $this->assertSame(['map_of_a_large_file'], $this->fetchStoredMapNames());
     }
 
     public function testImportStoresTheQueryParametersWithoutPrintingThem(): void
@@ -324,6 +344,17 @@ class MapConfigurationCommandsTest extends KernelTestCase
         $this->assertIsString($projectFileContents);
 
         return json_decode($projectFileContents, true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function listDataDirectoryEntriesOtherThanSqliteJournals(): array
+    {
+        $entryNames = scandir($this->dataDirectory);
+        $this->assertIsArray($entryNames);
+
+        return array_values(array_diff($entryNames, ['.', '..', 'geoloc-map.sqlite-shm', 'geoloc-map.sqlite-wal']));
     }
 
     /**

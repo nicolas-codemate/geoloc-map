@@ -33,8 +33,6 @@ final readonly class PendingConfigurationImportStore
 
     private const int PENDING_IMPORTS_DIRECTORY_PERMISSIONS = 0o700;
 
-    private const int PENDING_IMPORT_FILE_PERMISSIONS = 0o600;
-
     /**
      * @param Closure(): GeolocDataDirectory $geolocDataDirectoryProvider
      */
@@ -42,6 +40,7 @@ final readonly class PendingConfigurationImportStore
         private EnvelopeEncrypterInterface $envelopeEncrypter,
         private EnvelopeDecrypterInterface $envelopeDecrypter,
         private Filesystem $filesystem,
+        private OwnerOnlyFileWriter $ownerOnlyFileWriter,
         #[AutowireServiceClosure(GeolocDataDirectory::class)]
         private Closure $geolocDataDirectoryProvider,
     ) {
@@ -60,9 +59,7 @@ final readonly class PendingConfigurationImportStore
         $pendingImportFilePath = $this->getPendingImportFilePath($pendingImportId);
         $envelope = $this->envelopeEncrypter->encrypt(self::KEY_IDENTIFIER, $fileContents, self::ADDITIONAL_AUTHENTICATED_DATA);
 
-        $this->filesystem->touch($pendingImportFilePath);
-        $this->filesystem->chmod($pendingImportFilePath, self::PENDING_IMPORT_FILE_PERMISSIONS);
-        $this->filesystem->dumpFile($pendingImportFilePath, (string) $envelope);
+        $this->ownerOnlyFileWriter->write($pendingImportFilePath, (string) $envelope);
 
         return $pendingImportId;
     }

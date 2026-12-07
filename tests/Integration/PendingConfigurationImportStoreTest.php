@@ -6,6 +6,7 @@ namespace App\Tests\Integration;
 
 use App\Service\FileEncrypter;
 use App\Service\GeolocDataDirectory;
+use App\Service\OwnerOnlyFileWriter;
 use App\Service\PendingConfigurationImportStore;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -177,6 +178,7 @@ class PendingConfigurationImportStoreTest extends KernelTestCase
             $envelopeEncrypter,
             $envelopeDecrypter,
             new Filesystem(),
+            new OwnerOnlyFileWriter(new Filesystem()),
             static fn(): GeolocDataDirectory => $geolocDataDirectory,
         );
     }

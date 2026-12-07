@@ -103,7 +103,7 @@ final readonly class ImportMapConfigurationCommand
     }
 
     /**
-     * Reads one byte past the size limit at most, so the importer refuses a larger file without it being loaded whole.
+     * Reads the file whole, without the size limit of the administration upload, so an export of any size can be imported back.
      */
     private function readFileContents(string $filePath): ?string
     {
@@ -111,7 +111,7 @@ final readonly class ImportMapConfigurationCommand
             return null;
         }
 
-        $fileContents = file_get_contents($filePath, false, null, 0, MapConfigurationImporter::MAXIMUM_FILE_SIZE_IN_BYTES + 1);
+        $fileContents = file_get_contents($filePath);
         if (false === $fileContents) {
             return null;
         }
