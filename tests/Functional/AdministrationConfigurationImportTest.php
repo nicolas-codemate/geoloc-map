@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
-use App\Repository\MapDefinitionRepository;
+use App\Form\ConfigurationImportType;
 use App\Service\MapConfigurationExporter;
-use App\Service\MapConfigurationImporter;
 use App\Service\PendingConfigurationImportStore;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
@@ -106,7 +105,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $client->followRedirect();
         self::assertSelectorTextSame('p[role="status"]', 'La configuration importée a remplacé la configuration précédente : 2 carte(s).');
 
-        $this->assertSame(['first_map', 'second_map'], $this->fetchStoredMapNames());
+        $this->assertSame(['first_map', 'second_map'], $this->fetchStoredMapNamesOrderedBy('name'));
         $rawQueryParameters = (string) $this->getDatabaseConnection()->fetchOne('SELECT query_parameters FROM geolocated_object_definition');
         $this->assertStringNotContainsString(self::SECRET_API_KEY, $rawQueryParameters);
         $mapConfigurationExporter = static::getContainer()->get(MapConfigurationExporter::class);
@@ -133,7 +132,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
             $crawler->filter('[data-refused-file-errors] li')->each(static fn(Crawler $errorItem): string => $errorItem->text()),
         );
         $this->assertNothingIsWaitingForConfirmation($client);
-        $this->assertSame(['kept_map'], $this->fetchStoredMapNames());
+        $this->assertSame(['kept_map'], $this->fetchStoredMapNamesOrderedBy('name'));
     }
 
     /**
@@ -144,7 +143,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         yield 'malformed JSON' => ['[{"mapName": "car",}]', "fichier : Le fichier n'est pas un JSON valide"];
         yield 'empty list' => ['[]', 'fichier : Le fichier ne contient aucune carte.'];
         yield 'root object' => ['{"mapName": "car"}', 'fichier : La racine du fichier doit être un tableau de cartes.'];
-        yield 'file over the size limit' => [str_repeat(' ', MapConfigurationImporter::MAXIMUM_FILE_SIZE_IN_BYTES + 1), 'Le fichier dépasse la taille maximale de 1 Mo.'];
+        yield 'file over the size limit' => [str_repeat(' ', ConfigurationImportType::MAXIMUM_FILE_SIZE_IN_BYTES + 1), 'Le fichier dépasse la taille maximale de 1 Mo.'];
     }
 
     #[DataProvider('refusedFileProvider')]
@@ -214,7 +213,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $client->submit($previewCrawler->selectButton('Remplacer la configuration')->form());
 
         self::assertResponseRedirects('/admin');
-        $this->assertSame(['broken_map'], $this->fetchStoredMapNames());
+        $this->assertSame(['broken_map'], $this->fetchStoredMapNamesOrderedBy('name'));
         $this->assertSame(0, $this->countRows('geolocated_object_definition'));
     }
 
@@ -265,7 +264,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         self::assertResponseRedirects(self::PREVIEW_PATH);
         $client->followRedirect();
         self::assertSelectorTextSame('p[role="alert"]', "L'import a été refusé : le formulaire a expiré. Recommencez.");
-        $this->assertSame(['kept_map'], $this->fetchStoredMapNames());
+        $this->assertSame(['kept_map'], $this->fetchStoredMapNamesOrderedBy('name'));
     }
 
     public function testConfigurationChangedBetweenPreviewAndConfirmationIsNotReplaced(): void
@@ -278,7 +277,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $client->submit($previewCrawler->selectButton('Remplacer la configuration')->form());
 
         $this->assertRedirectedToTheConfigurationPageWithError($client, "La configuration a changé depuis l'aperçu : déposez à nouveau le fichier.");
-        $this->assertSame(['kept_map', 'map_created_meanwhile'], $this->fetchStoredMapNames());
+        $this->assertSame(['kept_map', 'map_created_meanwhile'], $this->fetchStoredMapNamesOrderedBy('name'));
         $this->assertSame([], $this->findPendingImportFilePaths());
     }
 
@@ -310,7 +309,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $previewCrawler = $client->followRedirect();
         self::assertSelectorTextSame('p[role="alert"]', 'Un autre fichier a été déposé depuis cet aperçu : vérifiez le nouvel aperçu.');
         $this->assertSame(['second_file_map'], $this->readPreviewMapNames($previewCrawler, 'added'));
-        $this->assertSame(['kept_map'], $this->fetchStoredMapNames());
+        $this->assertSame(['kept_map'], $this->fetchStoredMapNamesOrderedBy('name'));
     }
 
     public function testCancellationDeletesThePendingFile(): void
@@ -326,7 +325,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $client->followRedirect();
         self::assertSelectorTextSame('p[role="status"]', "L'import a été annulé : la configuration n'a pas changé.");
         $this->assertNothingIsWaitingForConfirmation($client);
-        $this->assertSame(['kept_map'], $this->fetchStoredMapNames());
+        $this->assertSame(['kept_map'], $this->fetchStoredMapNamesOrderedBy('name'));
     }
 
     public function testCancellationWithoutAValidTokenKeepsThePendingFile(): void
@@ -367,7 +366,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $client->submit($confirmationForm);
 
         $this->assertRedirectedToTheConfigurationPageWithError($client, self::NO_PENDING_IMPORT_MESSAGE);
-        $this->assertSame(['kept_map'], $this->fetchStoredMapNames());
+        $this->assertSame(['kept_map'], $this->fetchStoredMapNamesOrderedBy('name'));
     }
 
     /**
@@ -469,24 +468,6 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertFileExists($sessionFilePath);
 
         return (string) file_get_contents($sessionFilePath);
-    }
-
-    private function computeStoredConfigurationFingerprint(): string
-    {
-        $mapDefinitionRepository = static::getContainer()->get(MapDefinitionRepository::class);
-        $this->assertInstanceOf(MapDefinitionRepository::class, $mapDefinitionRepository);
-
-        return $mapDefinitionRepository->computeConfigurationFingerprint();
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function fetchStoredMapNames(): array
-    {
-        $storedMapNames = $this->getDatabaseConnection()->fetchFirstColumn('SELECT name FROM map_definition ORDER BY name');
-
-        return array_map(static fn(mixed $storedMapName): string => (string) $storedMapName, $storedMapNames);
     }
 
     /**

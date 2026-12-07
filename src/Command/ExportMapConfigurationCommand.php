@@ -48,13 +48,7 @@ final readonly class ExportMapConfigurationCommand
         $errorIo = $io->getErrorStyle();
 
         $configurationSource = ConfigurationSource::fromEnvironmentValue($this->configuredSourceValue);
-
-        $exportIsPossible = match ($configurationSource) {
-            ConfigurationSource::Json => false,
-            ConfigurationSource::Database => true,
-        };
-
-        if (!$exportIsPossible) {
+        if (!$configurationSource->storesConfigurationInDatabase()) {
             $errorIo->error('json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to export.');
 
             return Command::FAILURE;

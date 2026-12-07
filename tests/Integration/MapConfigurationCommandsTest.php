@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Form\ConfigurationImportType;
 use App\Service\MapConfigurationExporter;
-use App\Service\MapConfigurationImporter;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -20,8 +20,6 @@ class MapConfigurationCommandsTest extends KernelTestCase
     private const string CUSTOM_MESSAGE_HOLDING_TAGS = 'Fermé <info>voir</info> C:\\<dossier>';
 
     private const string QUERY_PARAMETER_HOLDING_TAGS = 'ab</>cd<fg=red>ef';
-
-    private const array CONFIGURATION_TABLE_NAMES = ['map_definition', 'time_rule_definition', 'geolocated_object_definition'];
 
     private string $dataDirectory;
 
@@ -154,7 +152,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
         $executionResult = self::runCommand('app:configuration:import', ['file-path' => $importFilePath]);
 
         $this->assertCommandIsSuccessful($executionResult);
-        $this->assertSame(array_column($fixtureMapConfigurations, 'mapName'), $this->fetchStoredMapNames());
+        $this->assertSame(array_column($fixtureMapConfigurations, 'mapName'), $this->fetchStoredMapNamesOrderedBy('id'));
         $this->assertStringContainsString(' * Deleted (1): previous_map', $executionResult->getDisplay());
         $this->assertStringContainsString(
             sprintf('%d map(s) imported: the stored configuration is replaced.', count($fixtureMapConfigurations)),
@@ -181,7 +179,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
 
         $this->assertCommandIsSuccessful($executionResult);
         $this->assertSame($rowCountsBeforeImport, $this->countConfigurationRows());
-        $this->assertSame(['map_a', 'map_b', 'map_c'], $this->fetchStoredMapNames());
+        $this->assertSame(['map_a', 'map_b', 'map_c'], $this->fetchStoredMapNamesOrderedBy('id'));
         $display = $executionResult->getDisplay();
         $this->assertStringContainsString(' * Added (1): delivery_van', $display);
         $this->assertStringContainsString(' * Modified (1): map_b', $display);
@@ -235,12 +233,12 @@ class MapConfigurationCommandsTest extends KernelTestCase
     {
         $this->useDatabaseMode();
         $importFilePath = $this->dataDirectory . '/large.json';
-        file_put_contents($importFilePath, str_pad('[{"mapName": "map_of_a_large_file"}]', MapConfigurationImporter::MAXIMUM_FILE_SIZE_IN_BYTES + 1));
+        file_put_contents($importFilePath, str_pad('[{"mapName": "map_of_a_large_file"}]', ConfigurationImportType::MAXIMUM_FILE_SIZE_IN_BYTES + 1));
 
         $executionResult = self::runCommand('app:configuration:import', ['file-path' => $importFilePath]);
 
         $this->assertCommandIsSuccessful($executionResult);
-        $this->assertSame(['map_of_a_large_file'], $this->fetchStoredMapNames());
+        $this->assertSame(['map_of_a_large_file'], $this->fetchStoredMapNamesOrderedBy('id'));
     }
 
     public function testImportStoresTheQueryParametersWithoutPrintingThem(): void
@@ -312,38 +310,6 @@ class MapConfigurationCommandsTest extends KernelTestCase
         $this->assertInstanceOf(MapConfigurationExporter::class, $mapConfigurationExporter);
 
         return $mapConfigurationExporter;
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function fetchStoredMapNames(): array
-    {
-        return $this->getDatabaseConnection()->fetchFirstColumn('SELECT name FROM map_definition ORDER BY id');
-    }
-
-    /**
-     * @return array<string, int>
-     */
-    private function countConfigurationRows(): array
-    {
-        $rowCountsByTableName = [];
-        foreach (self::CONFIGURATION_TABLE_NAMES as $tableName) {
-            $rowCountsByTableName[$tableName] = $this->countRows($tableName);
-        }
-
-        return $rowCountsByTableName;
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    private function readProjectJsonFile(string $projectFileRelativePath): array
-    {
-        $projectFileContents = file_get_contents(dirname(__DIR__, 2) . '/' . $projectFileRelativePath);
-        $this->assertIsString($projectFileContents);
-
-        return json_decode($projectFileContents, true, flags: JSON_THROW_ON_ERROR);
     }
 
     /**

@@ -7,7 +7,6 @@ namespace App\Controller\Admin;
 use App\Exception\StaleConfigurationImportException;
 use App\Service\MapConfigurationImporter;
 use App\Service\PendingConfigurationImportSession;
-use App\Service\PendingConfigurationImportStore;
 use Doctrine\DBAL\Exception as DatabaseException;
 use Doctrine\ORM\Exception\ORMException;
 use Psr\Log\LoggerInterface;
@@ -19,12 +18,11 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationConfigurationImportConfirmController extends AbstractController
 {
-    private const string NO_PENDING_IMPORT_MESSAGE = 'Aucun import en attente : déposez à nouveau le fichier.';
+    use DiscardsPendingConfigurationImportTrait;
 
     public function __construct(
         private readonly MapConfigurationImporter $mapConfigurationImporter,
         private readonly PendingConfigurationImportSession $pendingConfigurationImportSession,
-        private readonly PendingConfigurationImportStore $pendingConfigurationImportStore,
         private readonly LoggerInterface $logger,
     ) {
     }
@@ -39,30 +37,25 @@ class AdministrationConfigurationImportConfirmController extends AbstractControl
             return $this->redirectToRoute('admin_configuration_import_preview', [], Response::HTTP_SEE_OTHER);
         }
 
-        $pendingImport = $this->pendingConfigurationImportSession->find();
+        $pendingImport = $this->pendingConfigurationImportSession->findReadable();
         if (null === $pendingImport) {
             return $this->discardPendingImportAndRedirect(self::NO_PENDING_IMPORT_MESSAGE);
         }
 
-        if ($payload->getString('pendingImportId') !== $pendingImport['id']) {
+        if ($payload->getString('pendingImportId') !== $pendingImport->id) {
             $this->addFlash('error', 'Un autre fichier a été déposé depuis cet aperçu : vérifiez le nouvel aperçu.');
 
             return $this->redirectToRoute('admin_configuration_import_preview', [], Response::HTTP_SEE_OTHER);
         }
 
-        $pendingFileContents = $this->pendingConfigurationImportStore->read($pendingImport['id']);
-        if (null === $pendingFileContents) {
-            return $this->discardPendingImportAndRedirect(self::NO_PENDING_IMPORT_MESSAGE);
-        }
-
-        $importAnalysis = $this->mapConfigurationImporter->analyseFileContents($pendingFileContents);
+        $importAnalysis = $this->mapConfigurationImporter->analyseFileContents($pendingImport->fileContents);
         if ($importAnalysis->hasErrors()) {
-            return $this->discardPendingImportAndRedirect('Le fichier en attente a été refusé : déposez-le à nouveau pour voir les erreurs.');
+            return $this->discardPendingImportAndRedirect(self::REFUSED_PENDING_IMPORT_MESSAGE);
         }
 
         // After a failure the EntityManager is closed: answer with a redirect only, so the next request gets a new one.
         try {
-            $this->mapConfigurationImporter->replaceConfiguration($importAnalysis, $pendingImport['fingerprint']);
+            $this->mapConfigurationImporter->replaceConfiguration($importAnalysis, $pendingImport->configurationFingerprint);
         } catch (StaleConfigurationImportException) {
             return $this->discardPendingImportAndRedirect("La configuration a changé depuis l'aperçu : déposez à nouveau le fichier.");
         } catch (DatabaseException|ORMException|KeyManagementExceptionInterface $exception) {
@@ -79,13 +72,5 @@ class AdministrationConfigurationImportConfirmController extends AbstractControl
         ));
 
         return $this->redirectToRoute('admin_home', [], Response::HTTP_SEE_OTHER);
-    }
-
-    private function discardPendingImportAndRedirect(string $errorMessage): Response
-    {
-        $this->pendingConfigurationImportSession->discard();
-        $this->addFlash('error', $errorMessage);
-
-        return $this->redirectToRoute('admin_configuration', [], Response::HTTP_SEE_OTHER);
     }
 }

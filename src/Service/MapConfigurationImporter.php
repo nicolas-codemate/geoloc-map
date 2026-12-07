@@ -19,10 +19,6 @@ use Symfony\Component\KeyManagement\Exception\ExceptionInterface as KeyManagemen
  */
 final readonly class MapConfigurationImporter
 {
-    public const int MAXIMUM_FILE_SIZE_IN_BYTES = 1_048_576;
-
-    public const string FILE_TOO_LARGE_MESSAGE = 'Le fichier dépasse la taille maximale de 1 Mo.';
-
     private const string BYTE_ORDER_MARK_MESSAGE = "Le fichier doit être encodé en UTF-8 sans marque d'ordre des octets (BOM) : enregistrez-le de nouveau en UTF-8.";
 
     // UTF-8, UTF-16 little endian, UTF-16 big endian: json mode refuses these files too, so the import does not strip the mark.
@@ -39,7 +35,7 @@ final readonly class MapConfigurationImporter
     }
 
     /**
-     * Applies no size limit: the administration upload checks MAXIMUM_FILE_SIZE_IN_BYTES itself, while the console imports a file of any size.
+     * Applies no size limit: ConfigurationImportType limits the administration upload, while the console imports a file of any size.
      */
     public function analyseFileContents(string $fileContents): MapConfigurationImportAnalysis
     {
@@ -58,90 +54,26 @@ final readonly class MapConfigurationImporter
 
     public function analyseDecodedConfiguration(mixed $decodedConfiguration): MapConfigurationImportAnalysis
     {
-        // Taken before the stored maps are read for the preview, so a change made while the preview is built is detected too.
-        $configurationFingerprint = $this->mapDefinitionRepository->computeConfigurationFingerprint();
         $validationResult = $this->pivotMapConfigurationValidator->validate($decodedConfiguration);
 
-        if ([] !== $validationResult->errors) {
-            return new MapConfigurationImportAnalysis(
-                errors: $validationResult->errors,
-                warnings: $validationResult->warnings,
-                normalizedMapConfigurations: [],
-                preview: null,
-                configurationFingerprint: $configurationFingerprint,
-            );
-        }
-
         return new MapConfigurationImportAnalysis(
-            errors: [],
+            errors: $validationResult->errors,
             warnings: $validationResult->warnings,
             normalizedMapConfigurations: $validationResult->acceptedMapConfigurations,
-            preview: $this->buildPreview($validationResult->acceptedMapConfigurations),
-            configurationFingerprint: $configurationFingerprint,
         );
     }
 
     /**
-     * Deletes the maps through a DQL DELETE, so a base whose objects cannot be decrypted can still be replaced.
-     * Any failure rolls the whole replacement back and closes the EntityManager.
-     *
-     * @param string|null $expectedConfigurationFingerprint the fingerprint the stored configuration must still have, null to replace whatever is stored
-     *
-     * @throws StaleConfigurationImportException when the stored configuration changed since that fingerprint
-     * @throws DatabaseException|ORMException|KeyManagementExceptionInterface when the base cannot be written or a query parameter cannot be encrypted
+     * Decrypts the stored objects to compare them with the file. Matches maps by exact name, since the public URL of a map is case-sensitive.
      */
-    public function replaceConfiguration(MapConfigurationImportAnalysis $analysis, ?string $expectedConfigurationFingerprint): void
+    public function buildPreview(MapConfigurationImportAnalysis $analysis): MapConfigurationImportPreview
     {
         if ($analysis->hasErrors()) {
-            throw new LogicException('An import analysis with errors cannot replace the stored configuration.');
+            throw new LogicException('An import analysis with errors has no preview.');
         }
 
-        $importedAt = $this->clock->now();
-
-        $this->entityManager->wrapInTransaction(function () use ($analysis, $expectedConfigurationFingerprint, $importedAt): void {
-            if (null !== $expectedConfigurationFingerprint
-                && $this->mapDefinitionRepository->computeConfigurationFingerprint() !== $expectedConfigurationFingerprint) {
-                throw new StaleConfigurationImportException();
-            }
-
-            $this->mapDefinitionRepository->deleteAllMapDefinitions();
-            $this->entityManager->clear();
-
-            foreach ($analysis->normalizedMapConfigurations as $normalizedMapConfiguration) {
-                $this->entityManager->persist($this->mapDefinitionConverter->toMapDefinition($normalizedMapConfiguration, $importedAt));
-            }
-        });
-    }
-
-    private function startsWithByteOrderMark(string $fileContents): bool
-    {
-        foreach (self::BYTE_ORDER_MARKS as $byteOrderMark) {
-            if (str_starts_with($fileContents, $byteOrderMark)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private function refuseFile(string $message): MapConfigurationImportAnalysis
-    {
-        return new MapConfigurationImportAnalysis(
-            errors: [PivotMapConfigurationValidator::formatFileMessage($message)],
-            warnings: [],
-            normalizedMapConfigurations: [],
-            preview: null,
-            configurationFingerprint: $this->mapDefinitionRepository->computeConfigurationFingerprint(),
-        );
-    }
-
-    /**
-     * Matches maps by exact name, since the public URL of a map is case-sensitive.
-     *
-     * @param list<array<string, mixed>> $normalizedMapConfigurations
-     */
-    private function buildPreview(array $normalizedMapConfigurations): MapConfigurationImportPreview
-    {
+        // Taken before the stored maps are read, so a change made while the preview is built makes the replacement fail too.
+        $configurationFingerprint = $this->mapDefinitionRepository->computeConfigurationFingerprint();
         $storedMapsByName = $this->readStoredMapsByName();
 
         $addedMapNames = [];
@@ -150,7 +82,7 @@ final readonly class MapConfigurationImporter
         $notes = [];
         $importedMapNameSet = [];
 
-        foreach ($normalizedMapConfigurations as $normalizedMapConfiguration) {
+        foreach ($analysis->normalizedMapConfigurations as $normalizedMapConfiguration) {
             $mapName = $normalizedMapConfiguration['mapName'];
             $importedMapNameSet[$mapName] = true;
             $storedMap = $storedMapsByName[$mapName] ?? null;
@@ -183,17 +115,71 @@ final readonly class MapConfigurationImporter
         }
 
         $deletedMapNames = [];
-        foreach ($storedMapsByName as $storedMap) {
-            if (!isset($importedMapNameSet[$storedMap['mapName']])) {
-                $deletedMapNames[] = $storedMap['mapName'];
+        foreach (array_keys($storedMapsByName) as $storedMapName) {
+            if (!isset($importedMapNameSet[$storedMapName])) {
+                // An array key turns a numeric map name such as "2024" into an integer.
+                $deletedMapNames[] = (string) $storedMapName;
             }
         }
 
-        return new MapConfigurationImportPreview($addedMapNames, $modifiedMapNames, $deletedMapNames, $unchangedMapNames, $notes);
+        return new MapConfigurationImportPreview(
+            addedMapNames: $addedMapNames,
+            modifiedMapNames: $modifiedMapNames,
+            deletedMapNames: $deletedMapNames,
+            unchangedMapNames: $unchangedMapNames,
+            notes: $notes,
+            configurationFingerprint: $configurationFingerprint,
+        );
     }
 
     /**
-     * @return array<string, array{mapName: string, pivotMapConfiguration: array<string, mixed>, unreadableObjectNames: list<string>}>
+     * Deletes the maps through a DQL DELETE, so a base whose objects cannot be decrypted can still be replaced.
+     * Any failure rolls the whole replacement back and closes the EntityManager.
+     *
+     * @throws StaleConfigurationImportException when the stored configuration no longer has the expected fingerprint
+     * @throws DatabaseException|ORMException|KeyManagementExceptionInterface when the base cannot be written or a query parameter cannot be encrypted
+     */
+    public function replaceConfiguration(MapConfigurationImportAnalysis $analysis, string $expectedConfigurationFingerprint): void
+    {
+        if ($analysis->hasErrors()) {
+            throw new LogicException('An import analysis with errors cannot replace the stored configuration.');
+        }
+
+        $importedAt = $this->clock->now();
+
+        $this->entityManager->wrapInTransaction(function () use ($analysis, $expectedConfigurationFingerprint, $importedAt): void {
+            if ($this->mapDefinitionRepository->computeConfigurationFingerprint() !== $expectedConfigurationFingerprint) {
+                throw new StaleConfigurationImportException();
+            }
+
+            $this->mapDefinitionRepository->deleteAllMapDefinitions();
+            $this->entityManager->clear();
+
+            foreach ($analysis->normalizedMapConfigurations as $normalizedMapConfiguration) {
+                $this->entityManager->persist($this->mapDefinitionConverter->toMapDefinition($normalizedMapConfiguration, $importedAt));
+            }
+        });
+    }
+
+    private function startsWithByteOrderMark(string $fileContents): bool
+    {
+        return array_any(
+            self::BYTE_ORDER_MARKS,
+            static fn(string $byteOrderMark): bool => str_starts_with($fileContents, $byteOrderMark),
+        );
+    }
+
+    private function refuseFile(string $message): MapConfigurationImportAnalysis
+    {
+        return new MapConfigurationImportAnalysis(
+            errors: [PivotMapConfigurationValidator::formatFileMessage($message)],
+            warnings: [],
+            normalizedMapConfigurations: [],
+        );
+    }
+
+    /**
+     * @return array<string, array{pivotMapConfiguration: array<string, mixed>, unreadableObjectNames: list<string>}>
      */
     private function readStoredMapsByName(): array
     {
@@ -207,7 +193,6 @@ final readonly class MapConfigurationImporter
             );
 
             $storedMapsByName[$storedMapDefinition->getName()] = [
-                'mapName' => $storedMapDefinition->getName(),
                 'pivotMapConfiguration' => $this->mapDefinitionConverter->toPivot($storedMapDefinition, $geolocatedObjectsLoadResult->readableGeolocatedObjects),
                 'unreadableObjectNames' => $unreadableObjectNames,
             ];

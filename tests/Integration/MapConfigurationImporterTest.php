@@ -6,6 +6,7 @@ namespace App\Tests\Integration;
 
 use App\DependencyInjection\SmartJsonEnvVarProcessor;
 use App\Exception\StaleConfigurationImportException;
+use App\Form\ConfigurationImportType;
 use App\Repository\MapDefinitionRepository;
 use App\Service\FrenchHolidayCalculator;
 use App\Service\GeolocatedObjectDefinitionLoader;
@@ -13,6 +14,7 @@ use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
 use App\Service\MapConfigurationExporter;
 use App\Service\MapConfigurationImporter;
+use App\Service\MapConfigurationImportPreview;
 use App\Service\MapDefinitionConverter;
 use App\Service\PivotMapConfigurationValidator;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
@@ -31,8 +33,6 @@ class MapConfigurationImporterTest extends KernelTestCase
     use TemporarySqliteDatabaseTrait;
 
     private const string SECRET_API_KEY = 'secret-api-key-import-8e3d51';
-
-    private const array CONFIGURATION_TABLE_NAMES = ['map_definition', 'time_rule_definition', 'geolocated_object_definition'];
 
     private string $dataDirectory;
 
@@ -105,11 +105,16 @@ class MapConfigurationImporterTest extends KernelTestCase
         $importAnalysis = $importer->analyseFileContents($invalidFileContents);
 
         $this->assertSame(["cartes[1].time_ranges[0].days[2] : « Mondy » n'est pas un jour reconnu."], $importAnalysis->errors);
-        $this->assertNull($importAnalysis->preview);
         $this->assertSame([], $importAnalysis->normalizedMapConfigurations);
 
         try {
-            $importer->replaceConfiguration($importAnalysis, $importAnalysis->configurationFingerprint);
+            $importer->buildPreview($importAnalysis);
+            $this->fail('An analysis with errors was previewed.');
+        } catch (LogicException) {
+        }
+
+        try {
+            $importer->replaceConfiguration($importAnalysis, $this->computeStoredConfigurationFingerprint());
             $this->fail('An analysis with errors replaced the configuration.');
         } catch (LogicException) {
         }
@@ -146,13 +151,13 @@ class MapConfigurationImporterTest extends KernelTestCase
 
         $this->assertSame([$expectedError], $importAnalysis->errors);
         $this->assertTrue($importAnalysis->hasErrors());
-        $this->assertNull($importAnalysis->preview);
+        $this->assertSame([], $importAnalysis->normalizedMapConfigurations);
     }
 
     public function testFileLargerThanTheUploadLimitIsRead(): void
     {
         $validFileContents = '[{"mapName": "map_of_a_large_file"}]';
-        $paddedFileContents = str_pad($validFileContents, MapConfigurationImporter::MAXIMUM_FILE_SIZE_IN_BYTES + 1);
+        $paddedFileContents = str_pad($validFileContents, ConfigurationImportType::MAXIMUM_FILE_SIZE_IN_BYTES + 1);
 
         $importAnalysis = $this->createImporter()->analyseFileContents($paddedFileContents);
 
@@ -200,14 +205,12 @@ class MapConfigurationImporterTest extends KernelTestCase
             ['mapName' => 'map_c', 'custom_message' => 'Fermé'],
         ]);
 
-        $importAnalysis = $this->createImporter()->analyseFileContents(json_encode([
+        $preview = $this->previewFileContents($this->createImporter(), json_encode([
             ['mapName' => 'map_b', 'default_zoom_level' => 14],
             ['mapName' => 'map_c', 'custom_message' => 'Fermé'],
             ['mapName' => 'map_d'],
         ], JSON_THROW_ON_ERROR));
 
-        $preview = $importAnalysis->preview;
-        $this->assertNotNull($preview);
         $this->assertSame(['map_d'], $preview->addedMapNames);
         $this->assertSame(['map_b'], $preview->modifiedMapNames);
         $this->assertSame(['map_a'], $preview->deletedMapNames);
@@ -222,9 +225,8 @@ class MapConfigurationImporterTest extends KernelTestCase
             'objects' => [['name' => 'Van', 'url' => 'https://api.example.com/van', 'query_params' => [], 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lng']],
         ]]);
 
-        $preview = $this->createImporter()->analyseFileContents($this->createExporter()->exportAsJson())->preview;
+        $preview = $this->previewFileContents($this->createImporter(), $this->createExporter()->exportAsJson());
 
-        $this->assertNotNull($preview);
         $this->assertSame([], $preview->modifiedMapNames);
         $this->assertSame(['delivery_van'], $preview->unchangedMapNames);
     }
@@ -233,9 +235,8 @@ class MapConfigurationImporterTest extends KernelTestCase
     {
         $this->storeMapConfigurations([['mapName' => 'my_car']]);
 
-        $preview = $this->createImporter()->analyseFileContents('[{"mapName": "My_Car"}]')->preview;
+        $preview = $this->previewFileContents($this->createImporter(), '[{"mapName": "My_Car"}]');
 
-        $this->assertNotNull($preview);
         $this->assertSame(['My_Car'], $preview->addedMapNames);
         $this->assertSame(['my_car'], $preview->deletedMapNames);
     }
@@ -258,15 +259,14 @@ class MapConfigurationImporterTest extends KernelTestCase
 
         $importAnalysis = $importer->analyseFileContents(json_encode([$deliveryVanMap], JSON_THROW_ON_ERROR));
 
-        $preview = $importAnalysis->preview;
-        $this->assertNotNull($preview);
+        $preview = $importer->buildPreview($importAnalysis);
         $this->assertSame(['delivery_van'], $preview->modifiedMapNames);
         $this->assertSame(
             ["carte « delivery_van » : l'objet « Van » ne peut pas être déchiffré, la carte est comptée comme modifiée."],
             $preview->notes,
         );
 
-        $importer->replaceConfiguration($importAnalysis, $importAnalysis->configurationFingerprint);
+        $importer->replaceConfiguration($importAnalysis, $preview->configurationFingerprint);
 
         $this->assertStringContainsString(self::SECRET_API_KEY, $this->createExporter()->exportAsJson());
     }
@@ -279,7 +279,7 @@ class MapConfigurationImporterTest extends KernelTestCase
 
         $this->assertSame(
             ['map_z', 'map_b', 'map_c'],
-            $this->getDatabaseConnection()->fetchFirstColumn('SELECT name FROM map_definition ORDER BY id'),
+            $this->fetchStoredMapNamesOrderedBy('id'),
         );
     }
 
@@ -300,7 +300,7 @@ class MapConfigurationImporterTest extends KernelTestCase
         );
 
         try {
-            $importer->replaceConfiguration($importAnalysis, $importAnalysis->configurationFingerprint);
+            $importer->replaceConfiguration($importAnalysis, $this->computeStoredConfigurationFingerprint());
             $this->fail('The simulated failure did not stop the replacement.');
         } catch (RuntimeException $exception) {
             $this->assertSame('Simulated failure while storing the maps.', $exception->getMessage());
@@ -314,11 +314,12 @@ class MapConfigurationImporterTest extends KernelTestCase
         $this->storeMapConfigurations([['mapName' => 'map_a'], ['mapName' => 'map_b']]);
         $importer = $this->createImporter();
         $importAnalysis = $importer->analyseFileContents('[{"mapName": "map_replacing_everything"}]');
+        $fingerprintBeforeTheChange = $this->computeStoredConfigurationFingerprint();
         $this->getDatabaseConnection()->executeStatement("UPDATE map_definition SET custom_message = 'Modifié ailleurs' WHERE name = 'map_b'");
         $rowCountsBeforeReplacement = $this->countConfigurationRows();
 
         try {
-            $importer->replaceConfiguration($importAnalysis, $importAnalysis->configurationFingerprint);
+            $importer->replaceConfiguration($importAnalysis, $fingerprintBeforeTheChange);
             $this->fail('A configuration changed since the analysis was replaced.');
         } catch (StaleConfigurationImportException) {
         }
@@ -335,21 +336,16 @@ class MapConfigurationImporterTest extends KernelTestCase
         $importAnalysis = $importer->analyseFileContents($fileContents);
         $this->assertSame([], $importAnalysis->errors);
 
-        $importer->replaceConfiguration($importAnalysis, $importAnalysis->configurationFingerprint);
+        $importer->replaceConfiguration($importAnalysis, $this->computeStoredConfigurationFingerprint());
         static::getContainer()->get(EntityManagerInterface::class)->clear();
     }
 
-    /**
-     * @return array<string, int>
-     */
-    private function countConfigurationRows(): array
+    private function previewFileContents(MapConfigurationImporter $importer, string $fileContents): MapConfigurationImportPreview
     {
-        $rowCountsByTableName = [];
-        foreach (self::CONFIGURATION_TABLE_NAMES as $tableName) {
-            $rowCountsByTableName[$tableName] = $this->countRows($tableName);
-        }
+        $importAnalysis = $importer->analyseFileContents($fileContents);
+        $this->assertSame([], $importAnalysis->errors);
 
-        return $rowCountsByTableName;
+        return $importer->buildPreview($importAnalysis);
     }
 
     private function assertDatabaseFilesHoldTheMapNameButNoSecret(string $mapName): void
@@ -407,21 +403,5 @@ class MapConfigurationImporterTest extends KernelTestCase
             $container->get(MapDefinitionConverter::class),
             new MockClock('2026-12-07 10:00:00'),
         );
-    }
-
-    private function readProjectFile(string $projectFileRelativePath): string
-    {
-        $projectFileContents = file_get_contents(dirname(__DIR__, 2) . '/' . $projectFileRelativePath);
-        $this->assertIsString($projectFileContents);
-
-        return $projectFileContents;
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    private function readProjectJsonFile(string $projectFileRelativePath): array
-    {
-        return json_decode($this->readProjectFile($projectFileRelativePath), true, flags: JSON_THROW_ON_ERROR);
     }
 }

@@ -17,6 +17,8 @@ use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
+use Symfony\Component\Filesystem\Exception\IOException;
+use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * Replaces every stored map with the maps of the file: a stored map missing from the file is deleted.
@@ -32,6 +34,7 @@ final readonly class ImportMapConfigurationCommand
         private string $configuredSourceValue,
         #[AutowireServiceClosure(MapConfigurationImporter::class)]
         private Closure $mapConfigurationImporterProvider,
+        private Filesystem $filesystem,
     ) {
     }
 
@@ -43,21 +46,17 @@ final readonly class ImportMapConfigurationCommand
         bool $dryRun = false,
     ): int {
         $configurationSource = ConfigurationSource::fromEnvironmentValue($this->configuredSourceValue);
-
-        $importIsPossible = match ($configurationSource) {
-            ConfigurationSource::Json => false,
-            ConfigurationSource::Database => true,
-        };
-
-        if (!$importIsPossible) {
+        if (!$configurationSource->storesConfigurationInDatabase()) {
             $io->error('json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to import into.');
 
             return Command::FAILURE;
         }
 
-        $fileContents = $this->readFileContents($filePath);
-        if (null === $fileContents) {
-            $io->error(sprintf('Cannot read the file %s.', OutputFormatter::escape($filePath)));
+        // Reads the file whole, without the size limit of the administration upload, so an export of any size can be imported back.
+        try {
+            $fileContents = $this->filesystem->readFile($filePath);
+        } catch (IOException $ioException) {
+            $io->error(sprintf('Cannot read the file %s. %s', OutputFormatter::escape($filePath), OutputFormatter::escape($ioException->getMessage())));
 
             return Command::FAILURE;
         }
@@ -70,7 +69,7 @@ final readonly class ImportMapConfigurationCommand
             $io->listing($this->escapeLines($importAnalysis->warnings));
         }
 
-        if ($importAnalysis->hasErrors() || null === $importAnalysis->preview) {
+        if ($importAnalysis->hasErrors()) {
             $io->section('Errors');
             $io->listing($this->escapeLines($importAnalysis->errors));
             $io->error('No map was imported.');
@@ -78,7 +77,8 @@ final readonly class ImportMapConfigurationCommand
             return Command::FAILURE;
         }
 
-        $this->displayPreview($io, $importAnalysis->preview);
+        $importPreview = $mapConfigurationImporter->buildPreview($importAnalysis);
+        $this->displayPreview($io, $importPreview);
 
         if ($dryRun) {
             $io->note('Dry run: nothing was written.');
@@ -87,7 +87,7 @@ final readonly class ImportMapConfigurationCommand
         }
 
         try {
-            $mapConfigurationImporter->replaceConfiguration($importAnalysis, $importAnalysis->configurationFingerprint);
+            $mapConfigurationImporter->replaceConfiguration($importAnalysis, $importPreview->configurationFingerprint);
         } catch (StaleConfigurationImportException) {
             $io->error('The stored configuration changed during the import: no map was replaced. Run the import again.');
 
@@ -100,23 +100,6 @@ final readonly class ImportMapConfigurationCommand
         ));
 
         return Command::SUCCESS;
-    }
-
-    /**
-     * Reads the file whole, without the size limit of the administration upload, so an export of any size can be imported back.
-     */
-    private function readFileContents(string $filePath): ?string
-    {
-        if (!is_file($filePath) || !is_readable($filePath)) {
-            return null;
-        }
-
-        $fileContents = file_get_contents($filePath);
-        if (false === $fileContents) {
-            return null;
-        }
-
-        return $fileContents;
     }
 
     private function displayPreview(SymfonyStyle $io, MapConfigurationImportPreview $preview): void

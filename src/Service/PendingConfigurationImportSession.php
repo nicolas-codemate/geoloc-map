@@ -35,9 +35,44 @@ final readonly class PendingConfigurationImportSession
     }
 
     /**
+     * Returns null, after discarding the pending import, when no file waits or its file expired or cannot be decrypted.
+     */
+    public function findReadable(): ?PendingConfigurationImport
+    {
+        $pendingImportReference = $this->findReference();
+        if (null === $pendingImportReference) {
+            $this->discard();
+
+            return null;
+        }
+
+        $fileContents = $this->pendingConfigurationImportStore->read($pendingImportReference['id']);
+        if (null === $fileContents) {
+            $this->discard();
+
+            return null;
+        }
+
+        return new PendingConfigurationImport($pendingImportReference['id'], $pendingImportReference['fingerprint'], $fileContents);
+    }
+
+    /**
+     * Deletes the file waiting for confirmation and forgets it.
+     */
+    public function discard(): void
+    {
+        $pendingImportReference = $this->findReference();
+        if (null !== $pendingImportReference) {
+            $this->pendingConfigurationImportStore->delete($pendingImportReference['id']);
+        }
+
+        $this->requestStack->getSession()->remove(self::SESSION_KEY);
+    }
+
+    /**
      * @return array{id: string, fingerprint: string}|null
      */
-    public function find(): ?array
+    private function findReference(): ?array
     {
         $pendingImport = $this->requestStack->getSession()->get(self::SESSION_KEY);
         if (!is_array($pendingImport)) {
@@ -51,18 +86,5 @@ final readonly class PendingConfigurationImportSession
         }
 
         return ['id' => $pendingImportId, 'fingerprint' => $configurationFingerprint];
-    }
-
-    /**
-     * Deletes the file waiting for confirmation and forgets it.
-     */
-    public function discard(): void
-    {
-        $pendingImport = $this->find();
-        if (null !== $pendingImport) {
-            $this->pendingConfigurationImportStore->delete($pendingImport['id']);
-        }
-
-        $this->requestStack->getSession()->remove(self::SESSION_KEY);
     }
 }
