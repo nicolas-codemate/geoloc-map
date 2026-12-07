@@ -34,6 +34,7 @@ final readonly class ConfiguredBackupDestinations
         #[Autowire(env: 'GEOLOC_BACKUP_DESTINATIONS')]
         #[SensitiveParameter]
         private string $configuredDestinations,
+        private ConfiguredBackupEmailDestination $configuredBackupEmailDestination,
     ) {
     }
 
@@ -64,6 +65,11 @@ final readonly class ConfiguredBackupDestinations
             $destinations[] = $destination;
         }
 
+        $emailDestination = $this->configuredBackupEmailDestination->resolve(count($destinations) + 1);
+        if (null !== $emailDestination) {
+            $destinations[] = $emailDestination;
+        }
+
         return $destinations;
     }
 
@@ -80,7 +86,11 @@ final readonly class ConfiguredBackupDestinations
         }
 
         $scheme = strtolower($urlParts['scheme']);
-        $destinationType = BackupDestinationType::tryFrom($scheme) ?? throw InvalidBackupDestinationException::unknownScheme($position, $scheme);
+        $parsedDestinationType = BackupDestinationType::tryFrom($scheme) ?? throw InvalidBackupDestinationException::unknownScheme($position, $scheme);
+        $destinationType = match ($parsedDestinationType) {
+            BackupDestinationType::Sftp, BackupDestinationType::S3 => $parsedDestinationType,
+            BackupDestinationType::Email => throw InvalidBackupDestinationException::unknownScheme($position, $scheme),
+        };
         if (!$this->isAcceptedHost($urlParts['host'])) {
             throw InvalidBackupDestinationException::invalidHost($position, $destinationType);
         }
@@ -142,6 +152,7 @@ final readonly class ConfiguredBackupDestinations
         return match ($destinationType) {
             BackupDestinationType::Sftp => ['private_key', 'passphrase', 'host_fingerprint'],
             BackupDestinationType::S3 => ['region', 'endpoint', 'path_style'],
+            BackupDestinationType::Email => throw new LogicException('Refused by parseEntry().'),
         };
     }
 

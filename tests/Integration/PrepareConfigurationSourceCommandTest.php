@@ -6,6 +6,7 @@ namespace App\Tests\Integration;
 
 use App\Exception\InvalidAdministratorPasswordHashException;
 use App\Exception\InvalidBackupDestinationException;
+use App\Exception\InvalidBackupEmailConfigurationException;
 use App\Exception\InvalidBackupRetentionCountException;
 use App\Exception\InvalidConfigurationSourceException;
 use App\Exception\InvalidEncryptionKeyException;
@@ -24,6 +25,8 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
     use TemporarySqliteDatabaseTrait;
 
     private const string BACKUP_DESTINATION_PASSWORD = 'Destination-Pa55word';
+
+    private const string MAILER_PASSWORD = 'Mailer-Pa55word';
 
     protected function tearDown(): void
     {
@@ -352,6 +355,98 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $this->assertSame("json\n", $commandTester->getDisplay());
     }
 
+    public function testDatabaseSourceRefusesBackupEmailRecipientsWithoutASender(): void
+    {
+        $dataDirectory = $this->useMissingDataDirectory('database');
+        $this->replaceBackupEmailRecipientsEnvironmentValue('admin@example.com');
+        $this->replaceMailerDsnEnvironmentValue('smtp://mail-user:' . self::MAILER_PASSWORD . '@smtp.example.com:587');
+
+        $exceptionMessage = $this->runPrepareCommandExpectingAnInvalidBackupEmailConfiguration();
+
+        $this->assertStringStartsWith('GEOLOC_BACKUP_EMAIL_SENDER: it is empty while GEOLOC_BACKUP_EMAIL_RECIPIENTS is set.', $exceptionMessage);
+        $this->assertStringContainsString('docs/configuration.md', $exceptionMessage);
+        $this->assertDirectoryDoesNotExist($dataDirectory);
+    }
+
+    public function testDatabaseSourceRefusesAnInvalidBackupEmailRecipientByRankWithoutQuotingIt(): void
+    {
+        $this->useMissingDataDirectory('database');
+        $this->replaceBackupEmailRecipientsEnvironmentValue("admin@example.com\nnot-an-address-value");
+        $this->replaceBackupEmailSenderEnvironmentValue('geoloc-map@example.com');
+        $this->replaceMailerDsnEnvironmentValue('smtp://mail-user:' . self::MAILER_PASSWORD . '@smtp.example.com:587');
+
+        $exceptionMessage = $this->runPrepareCommandExpectingAnInvalidBackupEmailConfiguration();
+
+        $this->assertStringStartsWith('GEOLOC_BACKUP_EMAIL_RECIPIENTS: recipient 2 is not a valid e-mail address.', $exceptionMessage);
+        $this->assertStringNotContainsString('not-an-address-value', $exceptionMessage);
+    }
+
+    public function testDatabaseSourceRefusesTheDefaultMailerDsnWhenBackupEmailRecipientsAreSet(): void
+    {
+        $this->useMissingDataDirectory('database');
+        $this->replaceBackupEmailRecipientsEnvironmentValue('admin@example.com');
+        $this->replaceBackupEmailSenderEnvironmentValue('geoloc-map@example.com');
+        $this->replaceMailerDsnEnvironmentValue('null://null');
+
+        $exceptionMessage = $this->runPrepareCommandExpectingAnInvalidBackupEmailConfiguration();
+
+        $this->assertStringStartsWith('MAILER_DSN: it sends no mail', $exceptionMessage);
+    }
+
+    public function testDatabaseSourceRefusesAnInvalidMailerDsnWithoutPrintingThePassword(): void
+    {
+        $this->useMissingDataDirectory('database');
+        $this->replaceBackupEmailRecipientsEnvironmentValue('admin@example.com');
+        $this->replaceBackupEmailSenderEnvironmentValue('geoloc-map@example.com');
+        $this->replaceMailerDsnEnvironmentValue('unknownscheme://mail-user:' . self::MAILER_PASSWORD . '@leaky-smtp.invalid:587');
+
+        $exceptionMessage = $this->runPrepareCommandExpectingAnInvalidBackupEmailConfiguration();
+
+        $this->assertStringStartsWith('MAILER_DSN: it is not a valid mailer DSN.', $exceptionMessage);
+        $this->assertStringNotContainsString(self::MAILER_PASSWORD, $exceptionMessage);
+        $this->assertStringNotContainsString('leaky-smtp', $exceptionMessage);
+    }
+
+    public function testDatabaseSourceAcceptsBackupEmailRecipientsWithASenderAndASmtpMailerDsn(): void
+    {
+        $dataDirectory = $this->useMissingDataDirectory('database');
+        $this->replaceBackupEmailRecipientsEnvironmentValue('admin@example.com, backup@example.com');
+        $this->replaceBackupEmailSenderEnvironmentValue('geoloc-map@example.com');
+        $this->replaceMailerDsnEnvironmentValue('smtp://localhost:25');
+
+        $commandTester = $this->runPrepareCommand();
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
+        $this->assertSame("database\n", $commandTester->getDisplay());
+        $this->assertDirectoryExists($dataDirectory);
+    }
+
+    public function testDatabaseSourceIgnoresTheMailerDsnAndTheSenderWithoutBackupEmailRecipients(): void
+    {
+        $this->useMissingDataDirectory('database');
+        $this->replaceBackupEmailRecipientsEnvironmentValue(" \n ");
+        $this->replaceBackupEmailSenderEnvironmentValue('not an address');
+        $this->replaceMailerDsnEnvironmentValue('null://null');
+
+        $commandTester = $this->runPrepareCommand();
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
+        $this->assertSame("database\n", $commandTester->getDisplay());
+    }
+
+    public function testJsonSourceIgnoresTheBackupEmailVariables(): void
+    {
+        $this->useMissingDataDirectory('json');
+        $this->replaceBackupEmailRecipientsEnvironmentValue('not an address');
+        $this->replaceBackupEmailSenderEnvironmentValue('');
+        $this->replaceMailerDsnEnvironmentValue('null://null');
+
+        $commandTester = $this->runPrepareCommand();
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
+        $this->assertSame("json\n", $commandTester->getDisplay());
+    }
+
     private function useEncryptionKey(?string $encryptionKey): void
     {
         if (null === $encryptionKey) {
@@ -402,6 +497,17 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         }
 
         $this->fail('The prepare command accepted an invalid backup destination.');
+    }
+
+    private function runPrepareCommandExpectingAnInvalidBackupEmailConfiguration(): string
+    {
+        try {
+            $this->runPrepareCommand();
+        } catch (InvalidBackupEmailConfigurationException $invalidBackupEmailConfigurationException) {
+            return $invalidBackupEmailConfigurationException->getMessage();
+        }
+
+        $this->fail('The prepare command accepted an invalid backup e-mail configuration.');
     }
 
     private function runPrepareCommand(): CommandTester

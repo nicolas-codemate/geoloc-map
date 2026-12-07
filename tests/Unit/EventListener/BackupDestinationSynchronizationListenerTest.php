@@ -16,6 +16,7 @@ use App\Service\ConfiguredBackupDestinations;
 use App\Service\FileEncrypter;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
+use App\Tests\Support\ConfiguredBackupEmailDestinationBuilder;
 use Closure;
 use LogicException;
 use PHPUnit\Framework\TestCase;
@@ -101,7 +102,7 @@ class BackupDestinationSynchronizationListenerTest extends TestCase
     {
         $unusedGeolocDataDirectoryProvider = static fn (): GeolocDataDirectory => throw new LogicException('No destination: the data directory is never read.');
         $synchronizerWithoutDestination = new BackupDestinationSynchronizer(
-            static fn (): ConfiguredBackupDestinations => new ConfiguredBackupDestinations(''),
+            static fn (): ConfiguredBackupDestinations => new ConfiguredBackupDestinations('', ConfiguredBackupEmailDestinationBuilder::buildInactive()),
             new ConfigurationBackupStore(
                 new FileEncrypter($this->createStub(EnvelopeEncrypterInterface::class), $this->createStub(EnvelopeDecrypterInterface::class), new Filesystem()),
                 new Filesystem(),

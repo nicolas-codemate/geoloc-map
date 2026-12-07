@@ -10,6 +10,7 @@ use App\Model\BackupDestinationTestResult;
 use App\Service\BackupDestinationFailureClassifier;
 use App\Service\BackupDestinationTester;
 use App\Service\ConfiguredBackupDestinations;
+use App\Tests\Support\ConfiguredBackupEmailDestinationBuilder;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
 use League\Flysystem\PhpseclibV3\UnableToAuthenticate;
 use League\Flysystem\PhpseclibV3\UnableToConnectToSftpHost;
@@ -220,7 +221,7 @@ class BackupDestinationTesterTest extends TestCase
 
     private function resolveDestination(string $destinationDsn): BackupDestination
     {
-        return new ConfiguredBackupDestinations($destinationDsn)->resolve()[0];
+        return new ConfiguredBackupDestinations($destinationDsn, ConfiguredBackupEmailDestinationBuilder::buildInactive())->resolve()[0];
     }
 
     /**

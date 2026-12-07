@@ -6,10 +6,12 @@ namespace App\Tests\Unit\Service;
 
 use App\Enum\BackupDestinationType;
 use App\Exception\InvalidBackupDestinationException;
+use App\Exception\InvalidBackupEmailConfigurationException;
 use App\Model\BackupDestination;
 use App\Model\S3ConnectionSettings;
 use App\Model\SftpConnectionSettings;
 use App\Service\ConfiguredBackupDestinations;
+use App\Tests\Support\ConfiguredBackupEmailDestinationBuilder;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -37,7 +39,7 @@ class ConfiguredBackupDestinationsTest extends TestCase
     #[DataProvider('emptyConfigurationProvider')]
     public function testEmptyVariableGivesNoDestination(string $configuredDestinations): void
     {
-        $this->assertSame([], (new ConfiguredBackupDestinations($configuredDestinations))->resolve());
+        $this->assertSame([], (new ConfiguredBackupDestinations($configuredDestinations, ConfiguredBackupEmailDestinationBuilder::buildInactive()))->resolve());
     }
 
     public function testSftpDestinationWithPasswordIsParsed(): void
@@ -162,7 +164,7 @@ class ConfiguredBackupDestinationsTest extends TestCase
             self::PASSWORD,
         );
 
-        $destinations = (new ConfiguredBackupDestinations($configuredDestinations))->resolve();
+        $destinations = (new ConfiguredBackupDestinations($configuredDestinations, ConfiguredBackupEmailDestinationBuilder::buildInactive()))->resolve();
 
         $this->assertSame([1, 2, 3], array_map(static fn (BackupDestination $destination): int => $destination->position, $destinations));
         $this->assertSame(
@@ -186,6 +188,7 @@ class ConfiguredBackupDestinationsTest extends TestCase
         yield 'no scheme' => ["{$s3Credentials}@bucket/prefix", 'entry 1: it is not a valid URL'];
         yield 'fragment' => ["sftp://{$sftpCredentials}@backup.example.com/backups#Pa55wordValue", 'entry 1: it is not a valid URL'];
         yield 'unknown scheme' => ["ftp://{$sftpCredentials}@backup.example.com/backups", 'entry 1: unknown scheme "ftp", accepted: sftp, s3.'];
+        yield 'e-mail scheme' => ["email://{$sftpCredentials}@backup.example.com", 'entry 1: unknown scheme "email", accepted: sftp, s3.'];
         yield 'sftp without user name' => ['sftp://:' . self::PASSWORD . '@backup.example.com/backups', 'entry 1: the user name is missing (sftp).'];
         yield 'sftp without password nor private key' => ["sftp://{$sftpUserName}@backup.example.com/backups", 'entry 1: the password or the private_key parameter is missing (sftp).'];
         yield 'sftp with password and private key' => ["sftp://{$sftpCredentials}@backup.example.com/backups?private_key=/run/secrets/key", 'entry 1: both a password and the private_key parameter are given (sftp).'];
@@ -308,9 +311,47 @@ class ConfiguredBackupDestinationsTest extends TestCase
         $this->assertMessageHoldsNoCredential($refusalMessage);
     }
 
+    public function testEmailDestinationIsAppendedAfterTheUrlEntriesWithTheNextPosition(): void
+    {
+        $configuredDestinations = sprintf(
+            'sftp://%s:%s@backup.example.com/backups s3://%s:%s@bucket?region=eu-west-3',
+            self::USER_NAME,
+            self::PASSWORD,
+            self::ACCESS_KEY_ID,
+            self::SECRET_ACCESS_KEY,
+        );
+        $configuredBackupEmailDestination = ConfiguredBackupEmailDestinationBuilder::build('b@example.com a@example.com', 'sender@example.com');
+
+        $destinations = (new ConfiguredBackupDestinations($configuredDestinations, $configuredBackupEmailDestination))->resolve();
+
+        $this->assertCount(3, $destinations);
+        $this->assertSame([BackupDestinationType::Sftp, BackupDestinationType::S3, BackupDestinationType::Email], array_map(static fn (BackupDestination $destination): BackupDestinationType => $destination->type, $destinations));
+        $this->assertSame(3, $destinations[2]->position);
+        $this->assertSame('email://a@example.com,b@example.com', $destinations[2]->describe());
+    }
+
+    public function testEmailDestinationAloneGetsTheFirstPosition(): void
+    {
+        $configuredBackupEmailDestination = ConfiguredBackupEmailDestinationBuilder::build('a@example.com', 'sender@example.com');
+
+        $destinations = (new ConfiguredBackupDestinations('', $configuredBackupEmailDestination))->resolve();
+
+        $this->assertCount(1, $destinations);
+        $this->assertSame(1, $destinations[0]->position);
+    }
+
+    public function testEmailDestinationErrorIsRaisedByResolve(): void
+    {
+        $configuredBackupEmailDestination = ConfiguredBackupEmailDestinationBuilder::build('a@example.com', '');
+
+        $this->expectException(InvalidBackupEmailConfigurationException::class);
+
+        (new ConfiguredBackupDestinations('', $configuredBackupEmailDestination))->resolve();
+    }
+
     private function resolveSingleDestination(string $configuredDestinations): BackupDestination
     {
-        $destinations = (new ConfiguredBackupDestinations($configuredDestinations))->resolve();
+        $destinations = (new ConfiguredBackupDestinations($configuredDestinations, ConfiguredBackupEmailDestinationBuilder::buildInactive()))->resolve();
         $this->assertCount(1, $destinations);
 
         return $destinations[0];
@@ -319,7 +360,7 @@ class ConfiguredBackupDestinationsTest extends TestCase
     private function resolveAndCatchRefusalMessage(string $configuredDestinations): string
     {
         try {
-            (new ConfiguredBackupDestinations($configuredDestinations))->resolve();
+            (new ConfiguredBackupDestinations($configuredDestinations, ConfiguredBackupEmailDestinationBuilder::buildInactive()))->resolve();
         } catch (InvalidBackupDestinationException $refusal) {
             return $refusal->getMessage();
         }

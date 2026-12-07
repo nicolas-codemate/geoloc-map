@@ -19,6 +19,7 @@ use App\Service\ConfiguredBackupDestinations;
 use App\Service\FileEncrypter;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
+use App\Tests\Support\ConfiguredBackupEmailDestinationBuilder;
 use App\Tests\Support\RealBackupDestinationTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use League\Flysystem\Filesystem as FlysystemFilesystem;
@@ -162,7 +163,7 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
     private function createSynchronizer(string $configuredDestinations, int $retentionCount = 30): BackupDestinationSynchronizer
     {
         return new BackupDestinationSynchronizer(
-            static fn (): ConfiguredBackupDestinations => new ConfiguredBackupDestinations($configuredDestinations),
+            static fn (): ConfiguredBackupDestinations => new ConfiguredBackupDestinations($configuredDestinations, ConfiguredBackupEmailDestinationBuilder::buildInactive()),
             $this->backupStore,
             new ConfigurationBackupRetentionCount((string) $retentionCount),
             new BackupDestinationFilesystemAdapterFactory(),
