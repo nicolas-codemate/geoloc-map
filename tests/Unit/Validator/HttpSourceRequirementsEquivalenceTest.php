@@ -18,12 +18,6 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 class HttpSourceRequirementsEquivalenceTest extends TestCase
 {
-    private const array PROPERTY_BY_PIVOT_KEY = [
-        'url' => 'url',
-        'latitude_json_path' => 'latitudeJsonPath',
-        'longitude_json_path' => 'longitudeJsonPath',
-    ];
-
     private ValidatorInterface $validator;
 
     protected function setUp(): void
@@ -71,7 +65,7 @@ class HttpSourceRequirementsEquivalenceTest extends TestCase
     public function testEveryPivotKeyOfTheRuleHasAFormProperty(): void
     {
         $this->assertSame(
-            array_keys(self::PROPERTY_BY_PIVOT_KEY),
+            array_keys(GeolocatedObjectSettings::HTTP_SOURCE_PROPERTY_BY_PIVOT_KEY),
             array_keys(HttpSourceRequirements::constraintsByPivotKey()),
         );
     }
@@ -87,7 +81,7 @@ class HttpSourceRequirementsEquivalenceTest extends TestCase
         $geolocatedObjectSettings->name = 'truck';
         $geolocatedObjectSettings->sourceType = GeolocationSourceType::Http;
 
-        foreach (self::PROPERTY_BY_PIVOT_KEY as $pivotKey => $propertyName) {
+        foreach (GeolocatedObjectSettings::HTTP_SOURCE_PROPERTY_BY_PIVOT_KEY as $pivotKey => $propertyName) {
             $geolocatedObjectSettings->{$propertyName} = $httpSource[$pivotKey];
         }
 

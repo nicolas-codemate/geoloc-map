@@ -21,7 +21,7 @@ final class GeolocatedObjectSettings
 {
     public const string SOURCE_TEST_VALIDATION_GROUP = 'source_test';
 
-    private const array HTTP_SOURCE_PROPERTY_BY_PIVOT_KEY = [
+    public const array HTTP_SOURCE_PROPERTY_BY_PIVOT_KEY = [
         'url' => 'url',
         'latitude_json_path' => 'latitudeJsonPath',
         'longitude_json_path' => 'longitudeJsonPath',

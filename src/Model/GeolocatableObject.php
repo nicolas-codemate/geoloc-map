@@ -79,12 +79,12 @@ class GeolocatableObject implements GeolocatableObjectInterface
         $latitudeAsFloat = (float)$latitude;
         $longitudeAsFloat = (float)$longitude;
 
-        if (!is_finite($latitudeAsFloat) || $latitudeAsFloat < Coordinates::MINIMUM_LATITUDE || $latitudeAsFloat > Coordinates::MAXIMUM_LATITUDE) {
-            throw CoordinateOutOfRangeException::outOfRange('latitude', $latitude, $latitude, $longitude);
+        if (!self::isCoordinateWithinRange($latitudeAsFloat, Coordinates::MINIMUM_LATITUDE, Coordinates::MAXIMUM_LATITUDE)) {
+            throw CoordinateOutOfRangeException::latitudeOutOfRange($latitude, $longitude);
         }
 
-        if (!is_finite($longitudeAsFloat) || $longitudeAsFloat < Coordinates::MINIMUM_LONGITUDE || $longitudeAsFloat > Coordinates::MAXIMUM_LONGITUDE) {
-            throw CoordinateOutOfRangeException::outOfRange('longitude', $longitude, $latitude, $longitude);
+        if (!self::isCoordinateWithinRange($longitudeAsFloat, Coordinates::MINIMUM_LONGITUDE, Coordinates::MAXIMUM_LONGITUDE)) {
+            throw CoordinateOutOfRangeException::longitudeOutOfRange($latitude, $longitude);
         }
 
         return new Coordinates(
@@ -92,6 +92,11 @@ class GeolocatableObject implements GeolocatableObjectInterface
             longitude: $longitudeAsFloat,
             dateTime: new DatePoint(),
         );
+    }
+
+    private static function isCoordinateWithinRange(float $coordinate, float $minimum, float $maximum): bool
+    {
+        return is_finite($coordinate) && $coordinate >= $minimum && $coordinate <= $maximum;
     }
 
     /**

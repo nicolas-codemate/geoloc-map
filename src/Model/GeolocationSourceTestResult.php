@@ -217,13 +217,15 @@ final readonly class GeolocationSourceTestResult
      */
     private static function encodeReceivedValue(mixed $receivedValue, array $secretValuesToMask): string
     {
+        $encodedReceivedValue = DisplayedValueFormatter::encodeNonFiniteNumberAsTextOrAsJsonText($receivedValue);
+
         // INF and -INF are written by the application from the decoded number, so they cannot hold a secret echoed by the source.
-        if (is_float($receivedValue) && !is_finite($receivedValue)) {
-            return (string) $receivedValue;
+        if (DisplayedValueFormatter::isNonFiniteNumber($receivedValue)) {
+            return $encodedReceivedValue;
         }
 
         return self::maskSecretValuesThenTruncate(
-            DisplayedValueFormatter::encodeAsJsonText($receivedValue),
+            $encodedReceivedValue,
             DisplayedValueFormatter::MAXIMUM_DISPLAYED_VALUE_LENGTH,
             $secretValuesToMask,
         );

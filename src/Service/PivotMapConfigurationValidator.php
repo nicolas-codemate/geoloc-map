@@ -380,9 +380,7 @@ final readonly class PivotMapConfigurationValidator
         $errors = [];
         $this->validateDays($days, $daysPath, $errors);
 
-        foreach ($errors as $error) {
-            $warnings[] = $error . ' ' . self::TIME_RANGE_IGNORED_MESSAGE;
-        }
+        self::appendErrorsAsWarnings($errors, self::TIME_RANGE_IGNORED_MESSAGE, $warnings);
     }
 
     /**
@@ -406,11 +404,7 @@ final readonly class PivotMapConfigurationValidator
         foreach ($timeSlots as $timeSlotIndex => $timeSlot) {
             $timeSlotPath = sprintf('%s[%d]', $timeSlotsPath, $timeSlotIndex);
 
-            $normalizedTimeSlot = $timeSlot;
-            if (self::isJsonObject($timeSlot)) {
-                $this->warnAboutUnknownKeys($timeSlot, self::TIME_SLOT_KEYS, $timeSlotPath, $warnings);
-                $normalizedTimeSlot = self::keepKnownKeysWithAValue($timeSlot, self::TIME_SLOT_KEYS);
-            }
+            $normalizedTimeSlot = $this->normalizeTimeSlot($timeSlot, $timeSlotPath, $warnings);
 
             $violationMessages = $this->listViolationMessages([...$keptTimeSlots, $normalizedTimeSlot], new TimeSlotsRequirements());
             if ([] !== $violationMessages) {
@@ -450,9 +444,7 @@ final readonly class PivotMapConfigurationValidator
 
         $errors = [];
         if (!self::reportBoundsThatAreNotStrings($normalizedTimeRange, $timeRangePath, $errors)) {
-            foreach ($errors as $error) {
-                $warnings[] = $error . ' ' . self::TIME_RANGE_IGNORED_MESSAGE;
-            }
+            self::appendErrorsAsWarnings($errors, self::TIME_RANGE_IGNORED_MESSAGE, $warnings);
 
             return null;
         }
@@ -556,9 +548,7 @@ final readonly class PivotMapConfigurationValidator
             }
 
             $pathsByLowercasedObjectName = $pathsBeforeThisObject;
-            foreach ($blockingErrors as $blockingError) {
-                $warnings[] = $blockingError . ' ' . self::OBJECT_IGNORED_MESSAGE;
-            }
+            self::appendErrorsAsWarnings($blockingErrors, self::OBJECT_IGNORED_MESSAGE, $warnings);
         }
 
         return $keptObjects;
@@ -812,11 +802,7 @@ final readonly class PivotMapConfigurationValidator
         foreach ($timeSlots as $timeSlotIndex => $timeSlot) {
             $timeSlotPath = sprintf('%s[%d]', $timeSlotsPath, $timeSlotIndex);
 
-            $normalizedTimeSlot = $timeSlot;
-            if (self::isJsonObject($timeSlot)) {
-                $this->warnAboutUnknownKeys($timeSlot, self::TIME_SLOT_KEYS, $timeSlotPath, $warnings);
-                $normalizedTimeSlot = self::keepKnownKeysWithAValue($timeSlot, self::TIME_SLOT_KEYS);
-            }
+            $normalizedTimeSlot = $this->normalizeTimeSlot($timeSlot, $timeSlotPath, $warnings);
 
             $timeSlotIsValid = $this->reportViolations([$normalizedTimeSlot], new TimeSlotsRequirements(), $timeSlotPath, $errors);
             $everyTimeSlotIsValid = $everyTimeSlotIsValid && $timeSlotIsValid;
@@ -1098,6 +1084,31 @@ final readonly class PivotMapConfigurationValidator
         }
 
         return $violationMessages;
+    }
+
+    /**
+     * @param list<string> $errors
+     * @param list<string> $warnings
+     */
+    private static function appendErrorsAsWarnings(array $errors, string $consequenceMessage, array &$warnings): void
+    {
+        foreach ($errors as $error) {
+            $warnings[] = $error . ' ' . $consequenceMessage;
+        }
+    }
+
+    /**
+     * @param list<string> $warnings
+     */
+    private function normalizeTimeSlot(mixed $timeSlot, string $timeSlotPath, array &$warnings): mixed
+    {
+        if (!self::isJsonObject($timeSlot)) {
+            return $timeSlot;
+        }
+
+        $this->warnAboutUnknownKeys($timeSlot, self::TIME_SLOT_KEYS, $timeSlotPath, $warnings);
+
+        return self::keepKnownKeysWithAValue($timeSlot, self::TIME_SLOT_KEYS);
     }
 
     /**
