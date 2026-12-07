@@ -288,6 +288,46 @@ class AdministrationBackupListTest extends WebTestCase
         );
     }
 
+    public function testListShowsTheEmailDestinationAfterTheUrlOnesWithoutTheMailerSettings(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps(
+            [$this->buildDeliveryVanMap()],
+            backupDestinations: self::SFTP_PASSWORD_DESTINATION_DSN,
+            backupEmailRecipients: 'Ops@Example.com, backup@example.org',
+        );
+        $this->saveBackupDestinationStatuses([
+            'email://backup@example.org,ops@example.com' => BackupDestinationStatus::neverAttempted()
+                ->withSuccess($this->createUtcDate('2026-12-07 02:00:00')),
+        ]);
+
+        $crawler = $client->request('GET', '/admin/backups');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame(
+            [
+                [
+                    'SFTP – backup.example.com:22 – /srv/geoloc',
+                    'Dernier envoi réussi : jamais',
+                    'Dernière erreur : aucune',
+                ],
+                [
+                    'E-mail – backup@example.org, ops@example.com',
+                    'Dernier envoi réussi : 07/12/2026 03:00:00',
+                    'Dernière erreur : aucune',
+                ],
+            ],
+            $this->readBackupDestinationLines($crawler),
+        );
+        $this->assertSame(
+            ['Tester la destination SFTP – backup.example.com:22 – /srv/geoloc', 'Envoyer un e-mail de test E-mail – backup@example.org, ops@example.com'],
+            $crawler->filter('[data-backup-destination] button')->each(static fn (Crawler $button): string => $button->text()),
+        );
+        $responseContent = (string) $client->getResponse()->getContent();
+        foreach (['smtp.secret-host.example', 'Mail-Password-List-1f6b', 'mail-user', 'geoloc-map@example.fr'] as $mailerSetting) {
+            $this->assertStringNotContainsString($mailerSetting, $responseContent);
+        }
+    }
+
     public function testFailureSinceTheLastSuccessIsTheOnlyErrorShownAsAWarning(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap()], backupDestinations: implode(' ', [
@@ -792,13 +832,18 @@ class AdministrationBackupListTest extends WebTestCase
     /**
      * @param list<array<string, mixed>> $pivotMapConfigurations
      */
-    private function createLoggedInAdministrationClientWithMaps(array $pivotMapConfigurations, ?string $backupRetentionCount = null, string $backupDestinations = ''): KernelBrowser
+    private function createLoggedInAdministrationClientWithMaps(array $pivotMapConfigurations, ?string $backupRetentionCount = null, string $backupDestinations = '', string $backupEmailRecipients = ''): KernelBrowser
     {
         $this->geolocDataDirectory = $this->useTemporarySqliteDatabase('database');
         if (null !== $backupRetentionCount) {
             $this->replaceBackupRetentionCountEnvironmentValue($backupRetentionCount);
         }
         $this->replaceBackupDestinationsEnvironmentValue($backupDestinations);
+        if ('' !== $backupEmailRecipients) {
+            $this->replaceBackupEmailRecipientsEnvironmentValue($backupEmailRecipients);
+            $this->replaceBackupEmailSenderEnvironmentValue('geoloc-map@example.fr');
+            $this->replaceMailerDsnEnvironmentValue('smtp://mail-user:Mail-Password-List-1f6b@smtp.secret-host.example:587');
+        }
         $adminPasswordHash = self::hashAdminPassword();
         $this->replaceAdminPasswordHashEnvironmentValue($adminPasswordHash);
         $this->createDatabaseSchema(self::bootKernel());

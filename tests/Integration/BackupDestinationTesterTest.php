@@ -5,13 +5,20 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Enum\BackupDestinationFailure;
+use App\Enum\BackupDestinationType;
 use App\Model\BackupDestination;
 use App\Model\BackupDestinationTestResult;
 use App\Service\BackupDestinationFailureClassifier;
 use App\Service\BackupDestinationTester;
 use App\Service\ConfiguredBackupDestinations;
+use App\Service\ConfigurationBackupStore;
+use App\Service\FileEncrypter;
+use App\Service\GeolocDataDirectory;
+use App\Service\OwnerOnlyFileWriter;
+use App\Tests\Support\BackupEmailSenderBuilder;
 use App\Tests\Support\ConfiguredBackupEmailDestinationBuilder;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
+use App\Tests\Support\ProgrammableMailerTransport;
 use League\Flysystem\PhpseclibV3\UnableToAuthenticate;
 use League\Flysystem\PhpseclibV3\UnableToConnectToSftpHost;
 use League\Flysystem\PhpseclibV3\UnableToEstablishAuthenticityOfHost;
@@ -20,8 +27,15 @@ use League\Flysystem\UnableToWriteFile;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LogLevel;
+use LogicException;
 use RuntimeException;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\ErrorHandler\BufferingLogger;
+use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\KeyManagement\EnvelopeDecrypterInterface;
+use Symfony\Component\KeyManagement\EnvelopeEncrypterInterface;
+use Symfony\Component\Mailer\Exception\TransportException;
+use Symfony\Component\Mailer\Transport\NullTransport;
 use Throwable;
 
 class BackupDestinationTesterTest extends TestCase
@@ -43,15 +57,26 @@ class BackupDestinationTesterTest extends TestCase
 
     private BufferingLogger $logger;
 
+    private ProgrammableMailerTransport $mailerTransport;
+
     private BackupDestinationTester $tester;
 
     protected function setUp(): void
     {
         $this->adapterFactory = new InMemoryBackupDestinationFilesystemAdapterFactory();
         $this->logger = new BufferingLogger();
+        $this->mailerTransport = new ProgrammableMailerTransport(new NullTransport());
+        $unusedConfigurationBackupStore = new ConfigurationBackupStore(
+            new FileEncrypter($this->createStub(EnvelopeEncrypterInterface::class), $this->createStub(EnvelopeDecrypterInterface::class), new Filesystem()),
+            new Filesystem(),
+            new OwnerOnlyFileWriter(new Filesystem()),
+            new MockClock(),
+            static fn (): GeolocDataDirectory => throw new LogicException('A test e-mail never reads the data directory.'),
+        );
         $this->tester = new BackupDestinationTester(
             $this->adapterFactory,
             new BackupDestinationFailureClassifier(),
+            BackupEmailSenderBuilder::build($unusedConfigurationBackupStore, new MockClock(), $this->mailerTransport),
             $this->logger,
         );
     }
@@ -78,15 +103,43 @@ class BackupDestinationTesterTest extends TestCase
             $writtenPaths[] = $path;
         });
 
-        $result = $this->tester->test($this->resolveDestination($destinationDsn));
+        $destination = $this->resolveDestination($destinationDsn);
 
-        $this->assertEquals(BackupDestinationTestResult::succeeded(), $result);
+        $result = $this->tester->test($destination);
+
+        $this->assertEquals(BackupDestinationTestResult::succeeded($destination->type), $result);
         $this->assertTrue($result->isSuccessful());
         $this->assertSame('La destination répond : un fichier témoin a été écrit, listé puis supprimé.', $result->describeInFrench());
         $this->assertCount(1, $writtenPaths);
         $this->assertMatchesRegularExpression(self::PROBE_FILE_NAME_PATTERN, $writtenPaths[0]);
         $this->assertSame([], $this->adapterFactory->listStoredFileNames($describedDestination));
         $this->assertSame([sprintf('Backup destination "%s" test: success', $describedDestination)], $this->cleanLogMessages(LogLevel::INFO));
+    }
+
+    public function testAnEmailDestinationReceivesATestEmailWithoutAttachment(): void
+    {
+        $result = $this->tester->test($this->resolveEmailDestination());
+
+        $this->assertEquals(BackupDestinationTestResult::succeeded(BackupDestinationType::Email), $result);
+        $this->assertSame('L\'e-mail de test a été accepté par le serveur d\'envoi : vérifiez qu\'il est arrivé chez chaque destinataire, indésirables compris.', $result->describeInFrench());
+        $sentEmails = $this->mailerTransport->listSentEmails();
+        $this->assertCount(1, $sentEmails);
+        $this->assertSame([], $sentEmails[0]->getAttachments());
+        $this->assertSame([], $this->adapterFactory->listStoredFileNames(self::SFTP_DESTINATION));
+        $this->assertSame(['Backup destination "email://ops@example.com" test: success'], $this->cleanLogMessages(LogLevel::INFO));
+    }
+
+    public function testAnEmailDestinationTheServerRefusesGivesItsCauseWithoutTheServerAddress(): void
+    {
+        $this->mailerTransport->failSendsWith(new TransportException('Failed to authenticate on SMTP server at smtp.secret-host.example', 535));
+
+        $result = $this->tester->test($this->resolveEmailDestination());
+
+        $this->assertSame(BackupDestinationFailure::MailAuthenticationRefused, $result->failure);
+        $this->assertSame(BackupDestinationFailure::MailAuthenticationRefused->describeInFrench(), $result->describeInFrench());
+        $logMessages = $this->cleanLogMessages(LogLevel::INFO);
+        $this->assertSame(['Backup destination "email://ops@example.com" test: mail_authentication_refused (Symfony\Component\Mailer\Exception\TransportException; smtp code 535)'], $logMessages);
+        $this->assertStringNotContainsString('secret-host', implode($logMessages));
     }
 
     public function testEachTestWritesAProbeWithAnotherName(): void
@@ -222,6 +275,13 @@ class BackupDestinationTesterTest extends TestCase
     private function resolveDestination(string $destinationDsn): BackupDestination
     {
         return new ConfiguredBackupDestinations($destinationDsn, ConfiguredBackupEmailDestinationBuilder::buildInactive())->resolve()[0];
+    }
+
+    private function resolveEmailDestination(): BackupDestination
+    {
+        $emailDestination = ConfiguredBackupEmailDestinationBuilder::build('ops@example.com', 'backup@example.org');
+
+        return new ConfiguredBackupDestinations('', $emailDestination)->resolve()[0];
     }
 
     /**

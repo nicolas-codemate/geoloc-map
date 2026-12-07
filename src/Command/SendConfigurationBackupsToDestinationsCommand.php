@@ -22,7 +22,7 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 /**
  * Exits with 1 when a destination failed, so a cron job on the host sees it.
  */
-#[AsCommand(name: 'app:backup:send-to-destinations', description: 'Sends the missing backups to each destination of GEOLOC_BACKUP_DESTINATIONS and deletes there the backups beyond the retention')]
+#[AsCommand(name: 'app:backup:send-to-destinations', description: 'Sends the missing backups to each destination of GEOLOC_BACKUP_DESTINATIONS and GEOLOC_BACKUP_EMAIL_RECIPIENTS and deletes there the backups beyond the retention')]
 final readonly class SendConfigurationBackupsToDestinationsCommand
 {
     /**
@@ -57,7 +57,7 @@ final readonly class SendConfigurationBackupsToDestinationsCommand
         }
 
         if ([] === $destinations) {
-            $io->note('GEOLOC_BACKUP_DESTINATIONS is empty: there is no destination to send the backups to.');
+            $io->note('GEOLOC_BACKUP_DESTINATIONS and GEOLOC_BACKUP_EMAIL_RECIPIENTS are empty: there is no destination to send the backups to.');
 
             return Command::SUCCESS;
         }

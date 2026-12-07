@@ -13,6 +13,7 @@ use App\Service\MapConfigurationExporter;
 use App\Service\PendingConfigurationImportStore;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
+use App\Tests\Support\ProgrammableMailerTransport;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use Doctrine\DBAL\Driver\PDO\Exception as PdoDriverException;
@@ -351,6 +352,37 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->replaceTheStoredConfigurationWith([self::DEPOT_WITHOUT_OBJECT]);
 
         $this->submitRestoreFromFile($client, $fetchedBackupContents);
+
+        self::assertResponseRedirects('/admin/backups');
+        $this->assertSame($backedUpConfigurationJson, $this->getExporter()->exportAsJson());
+        $restoredCrawler = $client->followRedirect();
+        $this->assertStringStartsWith('Le fichier de sauvegarde a été restauré : 2 carte(s).', $this->readFlashMessages($restoredCrawler, 'status')[0] ?? '');
+    }
+
+    public function testRestoringTheAttachmentOfABackupEmailAfterTheLossOfTheLocalSnapshots(): void
+    {
+        $this->prepareDatabaseWithMaps([self::FLEET_WITH_SANDBOX_TRUCK, $this->buildDeliveryVanMap()]);
+        $this->replaceBackupEmailRecipientsEnvironmentValue('ops@example.com');
+        $this->replaceBackupEmailSenderEnvironmentValue('geoloc-map@example.fr');
+        $client = $this->createLoggedInAdministrationClient();
+        $client->disableReboot();
+        $listCrawler = $client->request('GET', '/admin/backups');
+        $client->submit($listCrawler->selectButton('Créer une sauvegarde')->form());
+        self::assertResponseRedirects('/admin/backups');
+        $backedUpConfigurationJson = $this->getExporter()->exportAsJson();
+        $mailerTransport = $client->getContainer()->get(ProgrammableMailerTransport::class);
+        $this->assertInstanceOf(ProgrammableMailerTransport::class, $mailerTransport);
+        $sentEmails = $mailerTransport->listSentEmails();
+        $this->assertCount(1, $sentEmails);
+        $attachments = $sentEmails[0]->getAttachments();
+        $this->assertCount(1, $attachments);
+        $attachedBackupContents = $attachments[0]->getBody();
+        foreach ($this->listBackupIds() as $localBackupId) {
+            $this->getStore()->delete($localBackupId);
+        }
+        $this->replaceTheStoredConfigurationWith([self::DEPOT_WITHOUT_OBJECT]);
+
+        $this->submitRestoreFromFile($client, $attachedBackupContents);
 
         self::assertResponseRedirects('/admin/backups');
         $this->assertSame($backedUpConfigurationJson, $this->getExporter()->exportAsJson());

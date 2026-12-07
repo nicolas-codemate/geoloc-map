@@ -12,6 +12,7 @@ use App\Service\ConfigurationBackup;
 use App\Service\ConfigurationBackupStore;
 use App\Service\MapConfigurationExporter;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
+use App\Tests\Support\ProgrammableMailerTransport;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use League\Flysystem\PhpseclibV3\UnableToConnectToSftpHost;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -140,10 +141,31 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
 
         $this->assertCommandIsSuccessful($executionResult);
         $this->assertStringContainsString(
-            'GEOLOC_BACKUP_DESTINATIONS is empty: there is no destination to send the backups to.',
+            'GEOLOC_BACKUP_DESTINATIONS and GEOLOC_BACKUP_EMAIL_RECIPIENTS are empty: there is no destination to send the backups to.',
             $this->flattenText($executionResult->getDisplay()),
         );
         $this->assertFileDoesNotExist($this->dataDirectory . '/backup-destination-status.json');
+    }
+
+    public function testSendToDestinationsWithOnlyEmailRecipientsSendsTheNewestBackupByEmail(): void
+    {
+        $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
+        $this->replaceBackupEmailRecipientsEnvironmentValue('ops@example.com');
+        $this->replaceBackupEmailSenderEnvironmentValue('geoloc-map@example.fr');
+        $this->createDatabaseSchema(self::bootKernel());
+        $this->storeDeliveryVanMap();
+        self::runCommand('app:backup:create');
+        $mailerTransport = self::getContainer()->get(ProgrammableMailerTransport::class);
+        $this->assertInstanceOf(ProgrammableMailerTransport::class, $mailerTransport);
+        $this->assertSame([], $mailerTransport->listSentEmails());
+
+        $executionResult = self::runCommand('app:backup:send-to-destinations');
+
+        $this->assertCommandIsSuccessful($executionResult);
+        $display = $this->flattenText($executionResult->getDisplay());
+        $this->assertStringContainsString('email://ops@example.com: 1 sent, 0 deleted', $display);
+        $this->assertStringContainsString('Every destination holds the backups.', $display);
+        $this->assertCount(1, $mailerTransport->listSentEmails());
     }
 
     public function testSendToDestinationsFailsWhenOneDestinationFailsAndStillSendsToTheOther(): void
