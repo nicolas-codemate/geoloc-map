@@ -2,6 +2,7 @@
 
 import {Controller} from '@hotwired/stimulus';
 import {getComponent} from '@symfony/ux-live-component';
+import {computeFitPaddingForPopups} from '../map/popup_layout.js';
 
 // Module-level state: tracks popups manually closed by user (click on X button)
 // Persists across Live Component re-renders, cleared on page refresh
@@ -21,8 +22,7 @@ const getMarkersFromMap = (map) => {
   return markers;
 }
 
-// Padding for map bounds: [top, right, bottom, left] or [vertical, horizontal]
-// Extra top padding to ensure tooltips/popups above markers are visible
+// Fallback padding for map bounds, used when no popup is open: [horizontal, vertical]
 const MAP_BOUNDS_PADDING = [120, 80];
 
 export default class extends Controller {
@@ -145,9 +145,11 @@ export default class extends Controller {
     this.openPopupsNotClosedByUser(markers);
 
     const bounds = this.L.latLngBounds(markers.map((marker) => marker.getLatLng()));
+    const { paddingTopLeft, paddingBottomRight } = computeFitPaddingForPopups(this.map, markers, MAP_BOUNDS_PADDING);
     this.moveMapProgrammatically(() => {
       this.map.fitBounds(bounds, {
-        padding: MAP_BOUNDS_PADDING,
+        paddingTopLeft,
+        paddingBottomRight,
         maxZoom: this.followMaxZoom,
         animate,
       });
