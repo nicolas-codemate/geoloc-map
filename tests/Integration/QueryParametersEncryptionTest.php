@@ -118,10 +118,12 @@ class QueryParametersEncryptionTest extends KernelTestCase
             $this->assertSame(self::QUERY_PARAMETERS_WITH_SECRETS, $geolocatedObject->getQueryParameters());
         }
 
+        self::ensureKernelShutdown();
+        $kernelWithFreshMigrations = self::bootKernel();
         $revertOutput = new BufferedOutput();
-        $this->assertNotSame(0, $this->runMigrationsTo($kernel, self::MIGRATION_BEFORE_ENCRYPTION, $revertOutput));
+        $this->assertNotSame(0, $this->runMigrationsTo($kernelWithFreshMigrations, self::MIGRATION_BEFORE_ENCRYPTION, $revertOutput));
         $this->assertStringContainsString('Decrypting would write the API keys of the sources back in clear.', $revertOutput->fetch());
-        $this->assertSame(2, $this->countRows('doctrine_migration_versions'));
+        $this->assertSame(3, $this->countRows('doctrine_migration_versions'));
         $this->assertFalse(json_validate($this->fetchRawQueryParameters('Van')));
     }
 

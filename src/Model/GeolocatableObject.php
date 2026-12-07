@@ -25,7 +25,28 @@ class GeolocatableObject implements GeolocatableObjectInterface
         public string $longitudeJsonPath,
         public HttpClientInterface $httpClient,
         public bool $sandbox,
+        public string $definitionFingerprint,
     ) {
+    }
+
+    /**
+     * @param array{
+     *     name: string,
+     *     url: string,
+     *     method: string,
+     *     queryParams: array<string, mixed>,
+     *     latitudeJsonPath: string,
+     *     longitudeJsonPath: string,
+     *     sandbox: bool,
+     * } $definitionArguments
+     */
+    public static function fromDefinition(string $mapName, array $definitionArguments, HttpClientInterface $httpClient): self
+    {
+        return new self(
+            ...$definitionArguments,
+            httpClient: $httpClient,
+            definitionFingerprint: GeolocatableObjectDefinitionFingerprint::compute($mapName, $definitionArguments),
+        );
     }
 
     public function fetchGeolocationData(): Coordinates

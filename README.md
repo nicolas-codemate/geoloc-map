@@ -256,6 +256,7 @@ docker run -d \
 * `default_longitude`: The default longitude for the map when no object is visible.
 * `default_zoom_level`: The default zoom level for the map when no object is visible.
 * `refresh_interval`: The interval (in milliseconds) at which the map will refresh to fetch new geolocation data.
+* `last_known_position_max_age`: The duration (in seconds, `600` by default) during which the map keeps the last known position of an object whose source fails. `0` removes the marker at the first failure.
 * Optional `time_ranges`: An array of time ranges with priority-based matching (first match wins).
     * If omitted, objects will always be visible (24/7).
     * Outside the specified time ranges, the map will display the default latitude and longitude with a message indicating no geolocatable objects.

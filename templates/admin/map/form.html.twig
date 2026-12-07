@@ -25,6 +25,12 @@
             {% set roundedSeconds = (mapSettings.storedRefreshIntervalInMilliseconds / 1000)|round(0, 'ceil') %}
             <p>Valeur enregistrée : {{ mapSettings.storedRefreshIntervalInMilliseconds }} ms, affichée arrondie à {{ roundedSeconds }} s. Elle sera enregistrée à {{ roundedSeconds }} s si vous validez.</p>
         {% endif %}
+        <div>
+            {{ form_label(form.lastKnownPositionMaxAgeInMinutes) }}
+            {{ form_widget(form.lastKnownPositionMaxAgeInMinutes) }} minutes
+            {{ form_help(form.lastKnownPositionMaxAgeInMinutes) }}
+            {{ form_errors(form.lastKnownPositionMaxAgeInMinutes) }}
+        </div>
         {{ form_row(form.customMessage) }}
 
         <button type="submit">{{ isEdit ? 'Enregistrer' : 'Créer la carte' }}</button>

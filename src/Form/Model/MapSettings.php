@@ -9,6 +9,7 @@ use App\Validator\CustomMessageRequirements;
 use App\Validator\DefaultLatitudeRequirements;
 use App\Validator\DefaultLongitudeRequirements;
 use App\Validator\DefaultZoomLevelRequirements;
+use App\Validator\LastKnownPositionMaxAgeRequirements;
 use App\Validator\MapNameRequirements;
 use App\Validator\RefreshIntervalRequirements;
 use App\Validator\UniqueMapName;
@@ -38,6 +39,8 @@ final class MapSettings
 
     public ?int $refreshIntervalInSeconds = null;
 
+    public ?int $lastKnownPositionMaxAgeInMinutes = null;
+
     #[CustomMessageRequirements]
     public ?string $customMessage = null;
 
@@ -54,6 +57,7 @@ final class MapSettings
         $mapSettings->defaultLongitude = $mapDefinition->getDefaultLongitude();
         $mapSettings->defaultZoomLevel = $mapDefinition->getDefaultZoomLevel();
         $mapSettings->refreshIntervalInSeconds = (int) ceil($mapDefinition->getRefreshInterval() / RefreshIntervalRequirements::MILLISECONDS_PER_SECOND);
+        $mapSettings->lastKnownPositionMaxAgeInMinutes = intdiv($mapDefinition->getLastKnownPositionMaxAge(), LastKnownPositionMaxAgeRequirements::SECONDS_PER_MINUTE);
         $mapSettings->customMessage = $mapDefinition->getCustomMessage();
 
         return $mapSettings;
@@ -66,12 +70,41 @@ final class MapSettings
             return null;
         }
 
-        // Clamped just outside the accepted range: a huge value would overflow into a float on the multiplication.
-        $firstRefusedSecondsAbove = intdiv(RefreshIntervalRequirements::MAXIMUM_IN_MILLISECONDS, RefreshIntervalRequirements::MILLISECONDS_PER_SECOND) + 1;
-        $firstRefusedSecondsBelow = intdiv(RefreshIntervalRequirements::MINIMUM_IN_MILLISECONDS, RefreshIntervalRequirements::MILLISECONDS_PER_SECOND) - 1;
-        $clampedSeconds = max($firstRefusedSecondsBelow, min($this->refreshIntervalInSeconds, $firstRefusedSecondsAbove));
+        return self::convertToStoredUnitClampedJustOutsideAcceptedRange(
+            $this->refreshIntervalInSeconds,
+            RefreshIntervalRequirements::MINIMUM_IN_MILLISECONDS,
+            RefreshIntervalRequirements::MAXIMUM_IN_MILLISECONDS,
+            RefreshIntervalRequirements::MILLISECONDS_PER_SECOND,
+        );
+    }
 
-        return $clampedSeconds * RefreshIntervalRequirements::MILLISECONDS_PER_SECOND;
+    #[LastKnownPositionMaxAgeRequirements]
+    public function getLastKnownPositionMaxAge(): ?int
+    {
+        if (null === $this->lastKnownPositionMaxAgeInMinutes) {
+            return null;
+        }
+
+        return self::convertToStoredUnitClampedJustOutsideAcceptedRange(
+            $this->lastKnownPositionMaxAgeInMinutes,
+            LastKnownPositionMaxAgeRequirements::MINIMUM_IN_SECONDS,
+            LastKnownPositionMaxAgeRequirements::MAXIMUM_IN_SECONDS,
+            LastKnownPositionMaxAgeRequirements::SECONDS_PER_MINUTE,
+        );
+    }
+
+    private static function convertToStoredUnitClampedJustOutsideAcceptedRange(
+        int $valueInFormUnit,
+        int $minimumInStoredUnit,
+        int $maximumInStoredUnit,
+        int $storedUnitsPerFormUnit,
+    ): int {
+        // Clamped just outside the accepted range: a huge value would overflow into a float on the multiplication.
+        $firstRefusedValueAbove = intdiv($maximumInStoredUnit, $storedUnitsPerFormUnit) + 1;
+        $firstRefusedValueBelow = intdiv($minimumInStoredUnit, $storedUnitsPerFormUnit) - 1;
+        $clampedValueInFormUnit = max($firstRefusedValueBelow, min($valueInFormUnit, $firstRefusedValueAbove));
+
+        return $clampedValueInFormUnit * $storedUnitsPerFormUnit;
     }
 
     public function getCustomMessageOrNull(): ?string

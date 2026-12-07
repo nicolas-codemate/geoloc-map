@@ -148,7 +148,7 @@ class GeolocatedObjectSettingsTest extends TestCase
 
     public function testSettingsFromAStoredObjectNeverHoldASecretValue(): void
     {
-        $mapDefinition = new MapDefinition('fleet', 48.8575, 2.3514, 12, 5000, null, new DateTimeImmutable('2026-12-06 10:00:00'));
+        $mapDefinition = new MapDefinition('fleet', 48.8575, 2.3514, 12, 5000, 600, null, new DateTimeImmutable('2026-12-06 10:00:00'));
         $geolocatedObject = new GeolocatedObjectDefinition(
             $mapDefinition,
             0,
@@ -187,7 +187,7 @@ class GeolocatedObjectSettingsTest extends TestCase
 
     public function testSettingsFromAStoredSimulationObject(): void
     {
-        $mapDefinition = new MapDefinition('fleet', 48.8575, 2.3514, 12, 5000, null, new DateTimeImmutable('2026-12-06 10:00:00'));
+        $mapDefinition = new MapDefinition('fleet', 48.8575, 2.3514, 12, 5000, 600, null, new DateTimeImmutable('2026-12-06 10:00:00'));
         $geolocatedObject = new GeolocatedObjectDefinition($mapDefinition, 0, 'Demo', null, null, null, null, true);
 
         $geolocatedObjectSettings = GeolocatedObjectSettings::fromGeolocatedObjectDefinition($mapDefinition, $geolocatedObject);

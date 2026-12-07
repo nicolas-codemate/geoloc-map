@@ -67,6 +67,7 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
             'default_longitude' => 0.0,
             'default_zoom_level' => 14,
             'refresh_interval' => 5000,
+            'last_known_position_max_age' => 600,
             'time_ranges' => [],
             'objects' => [],
         ], $mapConfiguration);

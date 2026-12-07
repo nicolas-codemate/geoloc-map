@@ -11,6 +11,7 @@ use App\Validator\CustomMessageRequirements;
 use App\Validator\DefaultLatitudeRequirements;
 use App\Validator\DefaultLongitudeRequirements;
 use App\Validator\DefaultZoomLevelRequirements;
+use App\Validator\LastKnownPositionMaxAgeRequirements;
 use App\Validator\MapNameRequirements;
 use App\Validator\RefreshIntervalRequirements;
 use App\Validator\UniqueMapNameValidator;
@@ -156,6 +157,49 @@ class MapSettingsConstraintsTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{int, string|null}>
+     */
+    public static function lastKnownPositionMaxAgeInMinutesProvider(): iterable
+    {
+        $rangeMessage = "La durée d'affichage de la dernière position connue doit être comprise entre 0 et 10080 minutes.";
+
+        yield 'lower bound' => [0, null];
+        yield 'upper bound' => [10080, null];
+        yield 'below lower bound' => [-1, $rangeMessage];
+        yield 'above upper bound' => [10081, $rangeMessage];
+        yield 'far above upper bound, no overflow' => [PHP_INT_MAX, $rangeMessage];
+        yield 'far below lower bound, no overflow' => [PHP_INT_MIN, $rangeMessage];
+    }
+
+    #[DataProvider('lastKnownPositionMaxAgeInMinutesProvider')]
+    public function testLastKnownPositionMaxAgeBoundsInMinutes(int $lastKnownPositionMaxAgeInMinutes, ?string $expectedMessage): void
+    {
+        $mapSettings = $this->createValidMapSettings();
+        $mapSettings->lastKnownPositionMaxAgeInMinutes = $lastKnownPositionMaxAgeInMinutes;
+
+        $this->assertSame(self::expectedMessagesAt('lastKnownPositionMaxAge', $expectedMessage), $this->collectMessagesByPath($mapSettings));
+    }
+
+    public function testMissingLastKnownPositionMaxAgeIsRefused(): void
+    {
+        $mapSettings = $this->createValidMapSettings();
+        $mapSettings->lastKnownPositionMaxAgeInMinutes = null;
+
+        $this->assertSame(
+            ['lastKnownPositionMaxAge' => ["La durée d'affichage de la dernière position connue est obligatoire."]],
+            $this->collectMessagesByPath($mapSettings),
+        );
+    }
+
+    public function testLastKnownPositionMaxAgeIsConvertedToSeconds(): void
+    {
+        $mapSettings = $this->createValidMapSettings();
+        $mapSettings->lastKnownPositionMaxAgeInMinutes = 15;
+
+        $this->assertSame(900, $mapSettings->getLastKnownPositionMaxAge());
+    }
+
+    /**
      * @return iterable<string, array{string|null, string|null}>
      */
     public static function customMessageProvider(): iterable
@@ -293,7 +337,7 @@ class MapSettingsConstraintsTest extends TestCase
         int $expectedSeconds,
         bool $expectedRounded,
     ): void {
-        $mapDefinition = new MapDefinition('fleet', 48.8575, 2.3514, 12, $storedRefreshIntervalInMilliseconds, 'Hors service', new DateTimeImmutable('2026-12-06 10:00:00'));
+        $mapDefinition = new MapDefinition('fleet', 48.8575, 2.3514, 12, $storedRefreshIntervalInMilliseconds, 600, 'Hors service', new DateTimeImmutable('2026-12-06 10:00:00'));
 
         $mapSettings = MapSettings::fromMapDefinition($mapDefinition);
 
@@ -304,6 +348,7 @@ class MapSettingsConstraintsTest extends TestCase
         $this->assertSame(12, $mapSettings->defaultZoomLevel);
         $this->assertSame('Hors service', $mapSettings->customMessage);
         $this->assertSame($expectedSeconds, $mapSettings->refreshIntervalInSeconds);
+        $this->assertSame(10, $mapSettings->lastKnownPositionMaxAgeInMinutes);
         $this->assertSame($storedRefreshIntervalInMilliseconds, $mapSettings->storedRefreshIntervalInMilliseconds);
         $this->assertSame($expectedRounded, $mapSettings->isStoredRefreshIntervalRounded());
     }
@@ -340,6 +385,44 @@ class MapSettingsConstraintsTest extends TestCase
             'default_longitude' => 2.3514,
             'default_zoom_level' => 12,
             'refresh_interval' => $pivotRefreshInterval,
+            'last_known_position_max_age' => 600,
+            'custom_message' => null,
+            'objects' => [],
+        ];
+
+        $violations = $this->validator->validate($pivotMapConfiguration, $this->createPivotCollectionConstraint());
+
+        $this->assertSame(null === $expectedMessage ? [] : [$expectedMessage], $this->extractMessages($violations));
+    }
+
+    /**
+     * @return iterable<string, array{int|float|string|null, string|null}>
+     */
+    public static function pivotLastKnownPositionMaxAgeProvider(): iterable
+    {
+        $rangeMessage = "La durée d'affichage de la dernière position connue doit être comprise entre 0 et 10080 minutes.";
+        $wholeMinutesMessage = "La durée d'affichage de la dernière position connue doit être un nombre entier de minutes.";
+
+        yield 'lower bound' => [0, null];
+        yield 'upper bound' => [604_800, null];
+        yield 'below lower bound' => [-60, $rangeMessage];
+        yield 'above upper bound' => [604_860, $rangeMessage];
+        yield 'not a whole number of minutes' => [90, $wholeMinutesMessage];
+        yield 'string' => ['600', $wholeMinutesMessage];
+        yield 'float' => [600.0, $wholeMinutesMessage];
+        yield 'absent' => [null, "La durée d'affichage de la dernière position connue est obligatoire."];
+    }
+
+    #[DataProvider('pivotLastKnownPositionMaxAgeProvider')]
+    public function testLastKnownPositionMaxAgeRequirementsApplyToRawPivotValues(int|float|string|null $pivotLastKnownPositionMaxAge, ?string $expectedMessage): void
+    {
+        $pivotMapConfiguration = [
+            'mapName' => 'fleet',
+            'default_latitude' => 48.8575,
+            'default_longitude' => 2.3514,
+            'default_zoom_level' => 12,
+            'refresh_interval' => 5000,
+            'last_known_position_max_age' => $pivotLastKnownPositionMaxAge,
             'custom_message' => null,
             'objects' => [],
         ];
@@ -357,6 +440,7 @@ class MapSettingsConstraintsTest extends TestCase
             'default_longitude' => -181,
             'default_zoom_level' => 20,
             'refresh_interval' => 0,
+            'last_known_position_max_age' => 90,
             'custom_message' => str_repeat('a', 501),
         ];
 
@@ -369,6 +453,7 @@ class MapSettingsConstraintsTest extends TestCase
                 '[default_longitude]' => ['La longitude doit être comprise entre -180 et 180.'],
                 '[default_zoom_level]' => ['Le niveau de zoom doit être compris entre 0 et 19.'],
                 '[refresh_interval]' => ["L'intervalle de rafraîchissement doit être compris entre 1 et 86400 secondes."],
+                '[last_known_position_max_age]' => ["La durée d'affichage de la dernière position connue doit être un nombre entier de minutes."],
                 '[custom_message]' => ['Le message ne peut pas dépasser 500 caractères.'],
             ],
             $this->groupMessagesByPath($violations),
@@ -383,6 +468,7 @@ class MapSettingsConstraintsTest extends TestCase
         $mapSettings->defaultLongitude = 2.3514;
         $mapSettings->defaultZoomLevel = 12;
         $mapSettings->refreshIntervalInSeconds = 5;
+        $mapSettings->lastKnownPositionMaxAgeInMinutes = 10;
         $mapSettings->customMessage = null;
 
         return $mapSettings;
@@ -397,6 +483,7 @@ class MapSettingsConstraintsTest extends TestCase
                 'default_longitude' => new DefaultLongitudeRequirements(),
                 'default_zoom_level' => new DefaultZoomLevelRequirements(),
                 'refresh_interval' => new RefreshIntervalRequirements(),
+                'last_known_position_max_age' => new LastKnownPositionMaxAgeRequirements(),
                 'custom_message' => new CustomMessageRequirements(),
             ],
             allowExtraFields: true,

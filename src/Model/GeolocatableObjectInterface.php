@@ -28,19 +28,15 @@ interface GeolocatableObjectInterface
         get;
     }
 
-    public string $latitudeJsonPath {
-        get;
-    }
-
-    public string $longitudeJsonPath {
-        get;
-    }
-
     public HttpClientInterface $httpClient {
         get;
     }
 
     public bool $sandbox {
+        get;
+    }
+
+    public string $definitionFingerprint {
         get;
     }
 

@@ -14,6 +14,7 @@ use App\Validator\DefaultZoomLevelRequirements;
 use App\Validator\ExistingTimeRuleDays;
 use App\Validator\GeolocatedObjectNameRequirements;
 use App\Validator\GeolocatedObjectUrlRequirements;
+use App\Validator\LastKnownPositionMaxAgeRequirements;
 use App\Validator\MapNameRequirements;
 use App\Validator\QueryParameterKeyRequirements;
 use App\Validator\RefreshIntervalRequirements;
@@ -36,6 +37,7 @@ final readonly class PivotMapConfigurationValidator
         'default_longitude',
         'default_zoom_level',
         'refresh_interval',
+        'last_known_position_max_age',
         'custom_message',
         'time_ranges',
         'objects',
@@ -50,10 +52,11 @@ final readonly class PivotMapConfigurationValidator
     private const array OBJECT_KEYS = ['name', 'url', 'query_params', 'latitude_json_path', 'longitude_json_path', 'enable_sandbox'];
 
     private const array MAP_DEFAULT_VALUES = [
-        'default_latitude' => MapConfig::DEFAULT_COORDINATE,
-        'default_longitude' => MapConfig::DEFAULT_COORDINATE,
-        'default_zoom_level' => MapConfig::DEFAULT_ZOOM_LEVEL,
-        'refresh_interval' => MapConfig::DEFAULT_REFRESH_INTERVAL,
+        'default_latitude' => [MapConfig::DEFAULT_COORDINATE, ''],
+        'default_longitude' => [MapConfig::DEFAULT_COORDINATE, ''],
+        'default_zoom_level' => [MapConfig::DEFAULT_ZOOM_LEVEL, ''],
+        'refresh_interval' => [MapConfig::DEFAULT_REFRESH_INTERVAL, ' ms'],
+        'last_known_position_max_age' => [MapConfig::DEFAULT_LAST_KNOWN_POSITION_MAX_AGE, ' s'],
     ];
 
     private const array HTTP_SOURCE_STRING_KEYS = [
@@ -120,13 +123,12 @@ final readonly class PivotMapConfigurationValidator
         $this->warnAboutUnknownKeys($mapConfiguration, self::MAP_KEYS, $mapPath, $warnings);
         $normalizedMapConfiguration = self::keepKnownKeysWithAValue($mapConfiguration, self::MAP_KEYS);
 
-        foreach (self::MAP_DEFAULT_VALUES as $mapKey => $defaultValue) {
+        foreach (self::MAP_DEFAULT_VALUES as $mapKey => [$defaultValue, $defaultValueUnit]) {
             if (array_key_exists($mapKey, $normalizedMapConfiguration)) {
                 continue;
             }
 
             $normalizedMapConfiguration[$mapKey] = $defaultValue;
-            $defaultValueUnit = 'refresh_interval' === $mapKey ? ' ms' : '';
             $warnings[] = self::formatMessage(
                 $mapPath . '.' . $mapKey,
                 sprintf('valeur absente, la valeur par défaut %s%s est appliquée.', $defaultValue, $defaultValueUnit),
@@ -147,7 +149,20 @@ final readonly class PivotMapConfigurationValidator
         $this->reportViolations($normalizedMapConfiguration['default_latitude'], new DefaultLatitudeRequirements(), $mapPath . '.default_latitude', $errors);
         $this->reportViolations($normalizedMapConfiguration['default_longitude'], new DefaultLongitudeRequirements(), $mapPath . '.default_longitude', $errors);
         $this->reportViolations($normalizedMapConfiguration['default_zoom_level'], new DefaultZoomLevelRequirements(), $mapPath . '.default_zoom_level', $errors);
-        $this->reportRefreshIntervalViolations($normalizedMapConfiguration['refresh_interval'], $mapPath . '.refresh_interval', $errors);
+        $this->reportViolationsWithValueRead(
+            $normalizedMapConfiguration['refresh_interval'],
+            new RefreshIntervalRequirements(),
+            self::MAP_DEFAULT_VALUES['refresh_interval'][1],
+            $mapPath . '.refresh_interval',
+            $errors,
+        );
+        $this->reportViolationsWithValueRead(
+            $normalizedMapConfiguration['last_known_position_max_age'],
+            new LastKnownPositionMaxAgeRequirements(),
+            self::MAP_DEFAULT_VALUES['last_known_position_max_age'][1],
+            $mapPath . '.last_known_position_max_age',
+            $errors,
+        );
 
         if (array_key_exists('custom_message', $normalizedMapConfiguration)) {
             $this->reportViolations($normalizedMapConfiguration['custom_message'], new CustomMessageRequirements(), $mapPath . '.custom_message', $errors);
@@ -168,16 +183,16 @@ final readonly class PivotMapConfigurationValidator
     }
 
     /**
-     * The constraint speaks of seconds as the form does, while the file holds milliseconds.
+     * The constraint speaks in the unit of the form, while the file holds a smaller unit: the message adds the value read.
      *
      * @param list<string> $errors
      */
-    private function reportRefreshIntervalViolations(mixed $refreshInterval, string $refreshIntervalPath, array &$errors): void
+    private function reportViolationsWithValueRead(mixed $value, Constraint $constraint, string $unit, string $path, array &$errors): void
     {
-        $valueReadSuffix = is_int($refreshInterval) ? sprintf(' (valeur lue : %d ms)', $refreshInterval) : '';
+        $valueReadSuffix = is_int($value) ? sprintf(' (valeur lue : %d%s)', $value, $unit) : '';
 
-        foreach ($this->validator->validate($refreshInterval, new RefreshIntervalRequirements()) as $violation) {
-            $errors[] = self::formatMessage($refreshIntervalPath, (string) $violation->getMessage() . $valueReadSuffix);
+        foreach ($this->validator->validate($value, $constraint) as $violation) {
+            $errors[] = self::formatMessage($path, (string) $violation->getMessage() . $valueReadSuffix);
         }
     }
 

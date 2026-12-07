@@ -5,6 +5,7 @@
         "default_longitude": 2.3514,
         "default_zoom_level": 12,
         "refresh_interval": 5000,
+        "last_known_position_max_age": 600,
         "time_ranges": [],
         "objects": [
             {
@@ -22,6 +23,7 @@
         "default_longitude": 2.3514,
         "default_zoom_level": 12,
         "refresh_interval": 5000,
+        "last_known_position_max_age": 600,
         "time_ranges": [
             {
                 "days": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
@@ -49,6 +51,7 @@
         "default_longitude": 2.3514,
         "default_zoom_level": 12,
         "refresh_interval": 5000,
+        "last_known_position_max_age": 600,
         "time_ranges": [
             {
                 "days": ["bastille_day"],
@@ -81,6 +84,7 @@
         "default_longitude": 2.3514,
         "default_zoom_level": 12,
         "refresh_interval": 5000,
+        "last_known_position_max_age": 600,
         "custom_message": "Service temporairement indisponible",
         "time_ranges": [
             {
@@ -106,6 +110,7 @@
         "default_longitude": 2.3514,
         "default_zoom_level": 12,
         "refresh_interval": 5000,
+        "last_known_position_max_age": 600,
         "time_ranges": [
             {
                 "days": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
@@ -125,6 +130,7 @@
         "default_longitude": 2.3514,
         "default_zoom_level": 12,
         "refresh_interval": 5000,
+        "last_known_position_max_age": 600,
         "custom_message": "Aucun véhicule disponible",
         "time_ranges": [],
         "objects": []

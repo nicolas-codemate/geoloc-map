@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Enum\TimeRuleMode;
+use App\Model\MapConfig;
 use App\Repository\MapDefinitionRepository;
 use DateTimeImmutable;
 use Doctrine\Common\Collections\ArrayCollection;
@@ -37,6 +38,9 @@ class MapDefinition
     #[ORM\Column]
     private int $refreshInterval;
 
+    #[ORM\Column(options: ['default' => MapConfig::DEFAULT_LAST_KNOWN_POSITION_MAX_AGE])]
+    private int $lastKnownPositionMaxAge;
+
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $customMessage;
 
@@ -62,6 +66,7 @@ class MapDefinition
         float $defaultLongitude,
         int $defaultZoomLevel,
         int $refreshInterval,
+        int $lastKnownPositionMaxAge,
         ?string $customMessage,
         DateTimeImmutable $createdAt,
     ) {
@@ -70,6 +75,7 @@ class MapDefinition
         $this->defaultLongitude = $defaultLongitude;
         $this->defaultZoomLevel = $defaultZoomLevel;
         $this->refreshInterval = $refreshInterval;
+        $this->lastKnownPositionMaxAge = $lastKnownPositionMaxAge;
         $this->customMessage = $customMessage;
         $this->createdAt = $createdAt;
         $this->updatedAt = $createdAt;
@@ -83,6 +89,7 @@ class MapDefinition
         float $defaultLongitude,
         int $defaultZoomLevel,
         int $refreshInterval,
+        int $lastKnownPositionMaxAge,
         ?string $customMessage,
         DateTimeImmutable $updatedAt,
     ): void {
@@ -91,6 +98,7 @@ class MapDefinition
         $this->defaultLongitude = $defaultLongitude;
         $this->defaultZoomLevel = $defaultZoomLevel;
         $this->refreshInterval = $refreshInterval;
+        $this->lastKnownPositionMaxAge = $lastKnownPositionMaxAge;
         $this->customMessage = $customMessage;
         $this->updatedAt = $updatedAt;
     }
@@ -177,6 +185,11 @@ class MapDefinition
     public function getRefreshInterval(): int
     {
         return $this->refreshInterval;
+    }
+
+    public function getLastKnownPositionMaxAge(): int
+    {
+        return $this->lastKnownPositionMaxAge;
     }
 
     public function getCustomMessage(): ?string

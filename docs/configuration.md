@@ -115,6 +115,7 @@ A value set to `null` counts as a missing value. When a value with a default is 
 | `default_longitude` | number | ❌ (default `0`) | Default map center longitude, from -180 to 180 |
 | `default_zoom_level` | integer | ❌ (default `12`) | Default zoom level, from 0 to 19 |
 | `refresh_interval` | integer | ❌ (default `5000`) | Refresh interval in milliseconds: a whole number of seconds, from `1000` to `86400000`. `1500` is refused. |
+| `last_known_position_max_age` | integer | ❌ (default `600`) | Duration in seconds during which the map keeps showing the last known position of an object whose source fails: a whole number of minutes (a multiple of `60`), from `0` to `604800` (7 days). `0` removes the marker at the first failure. In `json` mode, any integer from `0` to `604800` is accepted. See [When a source fails](#when-a-source-fails). |
 | `custom_message` | string | ❌ | Message displayed when no data is available, 500 characters at most (default: "Aucune donnée de géolocalisation") |
 | `time_ranges` | array | ❌ | Visibility time windows (see below) |
 | `objects` | array | ❌ (default: no object) | Array of geolocatable objects |
@@ -143,6 +144,12 @@ A coordinate path is a top-level key of the response, or keys separated by dots.
 | `{"positions": [{"lat": 48.85}]}` | `positions.0.lat` |
 
 When the response has a top-level key equal to the whole path (for example `"data.latitude"` or `"779"`), that key is used first.
+
+#### When a source fails
+
+When the source of an object does not answer, answers with an error or sends coordinates that cannot be read, the map keeps the marker at the last position it fetched. The marker stays for `last_known_position_max_age` seconds, counted from the time of that position. Past that duration the marker is removed. When no object has a position left, the page shows the custom message.
+
+A visitor who opens the page during an outage sees the last known position too, as long as it is younger than `last_known_position_max_age`. Changing the `url`, the `query_params` or the coordinate paths of an object, or its sandbox mode, never shows the position fetched with the old values.
 
 ### Time Range Configuration
 
@@ -280,6 +287,7 @@ Access at: `https://your-domain.com/demo`
     "default_longitude": 2.3514,
     "default_zoom_level": 10,
     "refresh_interval": 30000,
+    "last_known_position_max_age": 1200,
     "objects": [
       {
         "name": "Vehicle 001",

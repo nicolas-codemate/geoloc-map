@@ -44,19 +44,24 @@ final readonly class GeolocationSourceTester
         string $latitudeJsonPath,
         string $longitudeJsonPath,
     ): GeolocationSourceTestResult {
-        $geolocatableObject = new GeolocatableObject(
-            name: $objectName ?? '',
-            url: $url,
-            method: 'GET',
-            queryParams: $queryParameters,
-            latitudeJsonPath: $latitudeJsonPath,
-            longitudeJsonPath: $longitudeJsonPath,
-            httpClient: $this->httpClient->withOptions([
+        $definitionArguments = [
+            'name' => $objectName ?? '',
+            'url' => $url,
+            'method' => 'GET',
+            'queryParams' => $queryParameters,
+            'latitudeJsonPath' => $latitudeJsonPath,
+            'longitudeJsonPath' => $longitudeJsonPath,
+            'sandbox' => false,
+        ];
+
+        $geolocatableObject = GeolocatableObject::fromDefinition(
+            $mapName,
+            $definitionArguments,
+            $this->httpClient->withOptions([
                 'timeout' => self::TIMEOUT_IN_SECONDS,
                 'max_duration' => self::TIMEOUT_IN_SECONDS,
                 'max_redirects' => self::MAXIMUM_REDIRECTS,
             ]),
-            sandbox: false,
         );
 
         $result = $this->fetchAndClassify(

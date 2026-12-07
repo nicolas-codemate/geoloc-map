@@ -251,7 +251,7 @@ class MapScheduleStateCalculatorTest extends TestCase
 
     public function testOpenStateOfAMapDefinitionIsTheStateOfItsRulesAtThisMoment(): void
     {
-        $mapDefinition = new MapDefinition(self::MAP_NAME, 48.8575, 2.3514, 12, 5000, null, $this->at('2025-01-01 00:00'));
+        $mapDefinition = new MapDefinition(self::MAP_NAME, 48.8575, 2.3514, 12, 5000, 600, null, $this->at('2025-01-01 00:00'));
         $mapDefinition->appendTimeRule(['french_holidays'], TimeRuleMode::ClosedAllDay, []);
         $mapDefinition->appendTimeRule(self::WEEKDAYS, TimeRuleMode::TimeSlots, [['startTime' => '08:00', 'endTime' => '18:00']]);
 
@@ -262,7 +262,7 @@ class MapScheduleStateCalculatorTest extends TestCase
 
     public function testStateFromMapDefinitionEqualsStateFromItsPivotTimeRanges(): void
     {
-        $mapDefinition = new MapDefinition(self::MAP_NAME, 48.8575, 2.3514, 12, 5000, null, $this->at('2025-01-01 00:00'));
+        $mapDefinition = new MapDefinition(self::MAP_NAME, 48.8575, 2.3514, 12, 5000, 600, null, $this->at('2025-01-01 00:00'));
         $mapDefinition->appendTimeRule(['french_holidays'], TimeRuleMode::ClosedAllDay, []);
         $mapDefinition->appendTimeRule(self::WEEKDAYS, TimeRuleMode::TimeSlots, [['startTime' => '08:00', 'endTime' => '18:00']]);
         $pivotTimeRanges = [
