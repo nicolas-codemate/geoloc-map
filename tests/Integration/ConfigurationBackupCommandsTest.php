@@ -28,9 +28,17 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
 
     private const string ANOTHER_VALID_ENCRYPTION_KEY = 'dTgcnM0BFjqNDkk24tOKjVdqGC3b7PHXqxdsakH_Vbs';
 
-    private const string SFTP_DESTINATION_DSN = 'sftp://geoloc:Sftp-Password-Commands-6b1f@backup.example.com/srv/geoloc';
+    private const string SFTP_DESTINATION_PASSWORD = 'Sftp-Password-Commands-6b1f';
+
+    private const string SFTP_DESTINATION_DSN = 'sftp://geoloc:' . self::SFTP_DESTINATION_PASSWORD . '@backup.example.com/srv/geoloc';
+
+    private const string S3_DESTINATION_SECRET_ACCESS_KEY = 'S3-Secret-Commands-8c3e';
+
+    private const string S3_DESTINATION_DSN = 's3://AKIACOMMANDSTEST:' . self::S3_DESTINATION_SECRET_ACCESS_KEY . '@geoloc-backups/production?region=eu-west-3';
 
     private const string SFTP_DESTINATION = 'sftp://backup.example.com:22/srv/geoloc';
+
+    private const string S3_DESTINATION = 's3://s3.eu-west-3.amazonaws.com/geoloc-backups/production';
 
     private string $dataDirectory;
 
@@ -112,6 +120,103 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $this->assertCount(1, $this->getStore()->list());
         $this->assertSame([], $this->getAdapterFactory()->listStoredFileNames(self::SFTP_DESTINATION));
         $this->assertSame(BackupDestinationFailure::Unreachable, $this->getStatusStore()->findAll()[self::SFTP_DESTINATION]->lastFailure);
+    }
+
+    public function testSendToDestinationsSendsThePendingBackup(): void
+    {
+        $this->useDatabaseModeWithOneDestination();
+        $this->storeDeliveryVanMap();
+        self::runCommand('app:backup:create');
+        $this->assertSame([], $this->getAdapterFactory()->listStoredFileNames(self::SFTP_DESTINATION));
+
+        $executionResult = self::runCommand('app:backup:send-to-destinations');
+
+        $this->assertCommandIsSuccessful($executionResult);
+        $this->assertSame([$this->getNewestBackup()->id . '.json.enc'], $this->getAdapterFactory()->listStoredFileNames(self::SFTP_DESTINATION));
+        $display = $this->flattenText($executionResult->getDisplay());
+        $this->assertStringContainsString(self::SFTP_DESTINATION . ': 1 sent, 0 deleted', $display);
+        $this->assertStringContainsString('Every destination holds the backups.', $display);
+        $this->assertNotNull($this->getStatusStore()->findAll()[self::SFTP_DESTINATION]->lastSucceededAt);
+    }
+
+    public function testSendToDestinationsWithoutAnyDestinationPrintsANote(): void
+    {
+        $this->useDatabaseMode();
+        $this->storeDeliveryVanMap();
+        self::runCommand('app:backup:create');
+
+        $executionResult = self::runCommand('app:backup:send-to-destinations');
+
+        $this->assertCommandIsSuccessful($executionResult);
+        $this->assertStringContainsString(
+            'GEOLOC_BACKUP_DESTINATIONS is empty: there is no destination to send the backups to.',
+            $this->flattenText($executionResult->getDisplay()),
+        );
+        $this->assertFileDoesNotExist($this->dataDirectory . '/backup-destination-status.json');
+    }
+
+    public function testSendToDestinationsFailsWhenOneDestinationFailsAndStillSendsToTheOther(): void
+    {
+        $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
+        $this->replaceBackupDestinationsEnvironmentValue(self::SFTP_DESTINATION_DSN . ' ' . self::S3_DESTINATION_DSN);
+        $this->createDatabaseSchema(self::bootKernel());
+        $this->storeDeliveryVanMap();
+        self::runCommand('app:backup:create');
+        $this->getAdapterFactory()->failConnectionsTo(self::SFTP_DESTINATION, UnableToConnectToSftpHost::atHostname('backup.example.com'));
+
+        $executionResult = self::runCommand('app:backup:send-to-destinations');
+
+        $this->assertCommandFailed($executionResult);
+        $this->assertSame([], $this->getAdapterFactory()->listStoredFileNames(self::SFTP_DESTINATION));
+        $this->assertSame([$this->getNewestBackup()->id . '.json.enc'], $this->getAdapterFactory()->listStoredFileNames(self::S3_DESTINATION));
+        $display = $this->flattenText($executionResult->getDisplay());
+        $this->assertStringContainsString(self::SFTP_DESTINATION . ': failed (unreachable)', $display);
+        $this->assertStringContainsString(self::S3_DESTINATION . ': 1 sent, 0 deleted', $display);
+        $this->assertStringContainsString('1 destination(s) did not receive every backup: the errors are logged.', $display);
+        $this->assertDisplayHoldsNoDestinationSecret($executionResult->getDisplay());
+    }
+
+    public function testSendToDestinationsRefusesAnInvalidConfigurationWithoutPrintingItsSecrets(): void
+    {
+        $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
+        $this->replaceBackupDestinationsEnvironmentValue(self::SFTP_DESTINATION_DSN . '?unknown_option=' . self::SFTP_DESTINATION_PASSWORD);
+        $this->createDatabaseSchema(self::bootKernel());
+
+        $executionResult = self::runCommand('app:backup:send-to-destinations');
+
+        $this->assertCommandFailed($executionResult);
+        $this->assertStringContainsString('GEOLOC_BACKUP_DESTINATIONS entry 1:', $this->flattenText($executionResult->getDisplay()));
+        $this->assertDisplayHoldsNoDestinationSecret($executionResult->getDisplay());
+        $this->assertFileDoesNotExist($this->dataDirectory . '/backup-destination-status.json');
+    }
+
+    public function testSendToDestinationsFailsWhenTheSynchronizationCannotRun(): void
+    {
+        $this->useDatabaseModeWithOneDestination();
+        $this->storeDeliveryVanMap();
+        file_put_contents($this->dataDirectory . '/backups', 'not a directory');
+
+        $executionResult = self::runCommand('app:backup:send-to-destinations');
+
+        $this->assertCommandFailed($executionResult);
+        $this->assertStringContainsString('The backups were not sent: the error is logged.', $this->flattenText($executionResult->getDisplay()));
+    }
+
+    public function testJsonModeRefusesSendToDestinationsWithoutReadingTheDestinations(): void
+    {
+        $this->dataDirectory = $this->useTemporarySqliteDatabase('json');
+        rmdir($this->dataDirectory);
+        $this->replaceBackupDestinationsEnvironmentValue('not-a-destination');
+        self::bootKernel();
+
+        $executionResult = self::runCommand('app:backup:send-to-destinations');
+
+        $this->assertCommandFailed($executionResult);
+        $this->assertStringContainsString(
+            'json mode: the configuration is GEOLOC_OBJECTS itself, there is no backup to send.',
+            $this->flattenText($executionResult->getDisplay()),
+        );
+        $this->assertDirectoryDoesNotExist($this->dataDirectory);
     }
 
     public function testCreatingTwiceWritesOneBackupAndPrintsANote(): void
@@ -401,5 +506,12 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
     private function assertTextHoldsNoSecret(string $text): void
     {
         $this->assertStringNotContainsString(self::SECRET_API_KEY, (string) preg_replace('/\s+/', '', $text));
+    }
+
+    private function assertDisplayHoldsNoDestinationSecret(string $display): void
+    {
+        $displayWithoutWhitespace = (string) preg_replace('/\s+/', '', $display);
+        $this->assertStringNotContainsString(self::SFTP_DESTINATION_PASSWORD, $displayWithoutWhitespace);
+        $this->assertStringNotContainsString(self::S3_DESTINATION_SECRET_ACCESS_KEY, $displayWithoutWhitespace);
     }
 }
