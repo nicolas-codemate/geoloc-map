@@ -25,6 +25,14 @@ final readonly class ConfiguredBackupDestinations
 
     private const array ACCEPTED_ENDPOINT_SCHEMES = ['http', 'https'];
 
+    private const string ACCEPTED_REGION_PATTERN = '/^[a-z0-9-]+$/D';
+
+    // A host name, an IPv4 address, or an IPv6 address between brackets.
+    private const string ACCEPTED_HOST_PATTERN = '/^(?:[A-Za-z0-9._-]+|\[[0-9A-Fa-f:.]+\])$/D';
+
+    // Two entries joined by a comma or a semicolon are read as one URL: the second one, with its password, then sits in a path, a region or an endpoint.
+    private const array MARKS_OF_ANOTHER_ENTRY = ['://', '@'];
+
     public function __construct(
         #[Autowire(env: 'GEOLOC_BACKUP_DESTINATIONS')]
         #[SensitiveParameter]
@@ -71,6 +79,10 @@ final readonly class ConfiguredBackupDestinations
 
         $scheme = strtolower($urlParts['scheme']);
         $destinationType = BackupDestinationType::tryFrom($scheme) ?? throw InvalidBackupDestinationException::unknownScheme($position, $scheme);
+        if (!$this->isAcceptedHost($urlParts['host'])) {
+            throw InvalidBackupDestinationException::invalidHost($position, $destinationType);
+        }
+
         $queryParameters = $this->parseQueryParameters($position, $destinationType, $urlParts['query'] ?? '');
 
         return match ($destinationType) {
@@ -168,6 +180,10 @@ final readonly class ConfiguredBackupDestinations
             throw InvalidBackupDestinationException::missingPart($position, BackupDestinationType::Sftp, 'the path');
         }
 
+        if ($this->holdsMarkOfAnotherEntry($encodedPath)) {
+            throw InvalidBackupDestinationException::pathHoldsAnotherEntry($position, BackupDestinationType::Sftp);
+        }
+
         $rootPath = rtrim(rawurldecode($encodedPath), '/');
         if (!mb_check_encoding($rootPath, 'UTF-8')) {
             throw InvalidBackupDestinationException::pathIsNotUtf8($position, BackupDestinationType::Sftp);
@@ -219,13 +235,21 @@ final readonly class ConfiguredBackupDestinations
         }
 
         $bucket = $urlParts['host'];
-        $prefix = trim(rawurldecode($urlParts['path'] ?? ''), '/');
+        $encodedPrefix = $urlParts['path'] ?? '';
+        if ($this->holdsMarkOfAnotherEntry($encodedPrefix)) {
+            throw InvalidBackupDestinationException::pathHoldsAnotherEntry($position, BackupDestinationType::S3);
+        }
+
+        $prefix = trim(rawurldecode($encodedPrefix), '/');
         if (!mb_check_encoding($prefix, 'UTF-8')) {
             throw InvalidBackupDestinationException::pathIsNotUtf8($position, BackupDestinationType::S3);
         }
 
         $endpoint = $queryParameters['endpoint'] ?? null;
         $region = $queryParameters['region'] ?? null;
+        if (null !== $region && 1 !== preg_match(self::ACCEPTED_REGION_PATTERN, $region)) {
+            throw InvalidBackupDestinationException::invalidRegion($position);
+        }
 
         if (null === $endpoint) {
             if (null === $region) {
@@ -265,9 +289,9 @@ final readonly class ConfiguredBackupDestinations
             throw InvalidBackupDestinationException::invalidEndpoint($position);
         }
 
-        $hasUserNameOrPassword = isset($endpointParts['user']) || isset($endpointParts['pass']);
         $hasAcceptedScheme = in_array(strtolower($endpointParts['scheme']), self::ACCEPTED_ENDPOINT_SCHEMES, true);
-        if ($hasUserNameOrPassword || !$hasAcceptedScheme) {
+        $endpointAfterScheme = substr($endpoint, strlen($endpointParts['scheme'] . '://'));
+        if (!$hasAcceptedScheme || $this->holdsMarkOfAnotherEntry($endpointAfterScheme) || !$this->isAcceptedHost($endpointParts['host'])) {
             throw InvalidBackupDestinationException::invalidEndpoint($position);
         }
 
@@ -276,6 +300,19 @@ final readonly class ConfiguredBackupDestinations
         }
 
         return sprintf('%s:%d', $endpointParts['host'], $endpointParts['port']);
+    }
+
+    private function isAcceptedHost(string $host): bool
+    {
+        return 1 === preg_match(self::ACCEPTED_HOST_PATTERN, $host);
+    }
+
+    private function holdsMarkOfAnotherEntry(#[SensitiveParameter] string $entryPart): bool
+    {
+        return array_any(
+            self::MARKS_OF_ANOTHER_ENTRY,
+            static fn (string $markOfAnotherEntry): bool => str_contains($entryPart, $markOfAnotherEntry),
+        );
     }
 
     private function parsePathStyle(int $position, ?string $configuredPathStyle, bool $defaultPathStyle): bool

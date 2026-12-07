@@ -64,7 +64,7 @@ class AdministrationBackupDestinationSendTest extends WebTestCase
         $this->assertCount(1, $backupFileNames);
         $this->assertSame($backupFileNames, $this->getAdapterFactory($client)->listStoredFileNames(self::SFTP_DESTINATION));
         $this->assertSame($backupFileNames, $this->getAdapterFactory($client)->listStoredFileNames(self::S3_DESTINATION));
-        $this->assertSame('60', ini_get('max_execution_time'), 'The send after a recording restarts the time limit of the request.');
+        $this->assertSame($this->maximumExecutionTimeBeforeTest, ini_get('max_execution_time'), 'The time limit of the send does not outlive the send.');
     }
 
     public function testFailingDestinationKeepsTheSuccessMessageAndTheOtherDestinationReceivesTheSnapshot(): void

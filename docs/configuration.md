@@ -969,7 +969,7 @@ The variable is read in `database` mode only. Empty, its default, nothing is sen
 
 ##### Format
 
-Each destination is a URL. Separate several destinations with spaces, and write the whole value between single quotes in `.env.prod.local`:
+Each destination is a URL. Separate several destinations with spaces or line breaks, never with a comma or a semicolon, and write the whole value between single quotes in `.env.prod.local`:
 
 ```bash
 GEOLOC_BACKUP_DESTINATIONS='sftp://geoloc:the-password@backup.example.com:22/backups/geoloc-map?host_fingerprint=SHA256:xa9SRlo3HbqwLLtU2iPA2Fu+ibn0hM21gdpvxflxbHM s3://AKIAIOSFODNN7EXAMPLE:the-secret@my-backups/geoloc-map?region=eu-west-3'
@@ -984,8 +984,8 @@ sftp://<user>:<password>@<host>[:<port>]/<directory>[?host_fingerprint=…]
 sftp://<user>@<host>[:<port>]/<directory>?private_key=<path of the key in the container>[&passphrase=…][&host_fingerprint=…]
 ```
 
-- The port is `22` by default.
-- The directory is the path that the SFTP user sees, inside its chroot when it has one. It must exist: the application does not create it. `/` alone is refused, since the snapshots of the directory are rotated. A final `/` is ignored.
+- The host is a name or an IP address, an IPv6 address between brackets. The port is `22` by default.
+- The directory is the path that the SFTP user sees, inside its chroot when it has one. It must exist: the application does not create it. `/` alone is refused, since the snapshots of the directory are rotated. A final `/` is ignored. A directory that holds `@` or `://` as typed is refused: write an `@` of the directory as `%40`.
 - A password and `private_key` cannot be given together.
 
 | Parameter | Value |
@@ -1001,13 +1001,13 @@ s3://<access key id>:<secret access key>@<bucket>[/<prefix>]?region=<region>
 s3://<access key id>:<secret access key>@<bucket>[/<prefix>]?endpoint=<URL of the provider>[&region=<region>]
 ```
 
-- The prefix is the folder of the bucket where the snapshots go, `geoloc-map` in `s3://…@my-backups/geoloc-map`. Its `/` at both ends are ignored. Without a prefix, the snapshots go to the root of the bucket. The prefix does not need to exist.
+- The prefix is the folder of the bucket where the snapshots go, `geoloc-map` in `s3://…@my-backups/geoloc-map`. Its `/` at both ends are ignored. Without a prefix, the snapshots go to the root of the bucket. The prefix does not need to exist. A prefix that holds `@` or `://` as typed is refused: write an `@` of the prefix as `%40`.
 - Without `endpoint`, the destination is Amazon S3, at `https://s3.<region>.amazonaws.com`. A region whose address is different, such as the `cn-*` regions, needs `endpoint`.
 - The `AWS_*` variables of the container, such as `AWS_ENDPOINT_URL`, `AWS_PROFILE` or `AWS_ROLE_ARN`, are ignored: only the URL counts.
 
 | Parameter | Value |
 |-----------|-------|
-| `region` | Region of the bucket, such as `eu-west-3`. Required without `endpoint`. With `endpoint`, `us-east-1` by default; give the region of the provider when it asks for one, such as `fr-par` at Scaleway. |
+| `region` | Region of the bucket, such as `eu-west-3`: lowercase letters, digits and `-` only. Required without `endpoint`. With `endpoint`, `us-east-1` by default; give the region of the provider when it asks for one, such as `fr-par` at Scaleway. |
 | `endpoint` | `http` or `https` URL of an S3-compatible storage, with its port if needed, without a user name or password: `https://s3.fr-par.scw.cloud`, `http://minio.example.com:9000`. |
 | `path_style` | `true` or `false`. `true` addresses the bucket as `<endpoint>/<bucket>`, which most S3-compatible storages expect; `false` as `<bucket>.<host>`. `true` by default with `endpoint`, `false` without. |
 
@@ -1015,7 +1015,7 @@ No other parameter is accepted. A parameter given twice, or with an empty value,
 
 ##### Special characters
 
-The user name, the password, the access key, the secret and the parameter values are percent-decoded. A character that has a meaning in a URL must be written as its code:
+The user name, the password, the access key, the secret, the directory, the prefix and the parameter values are percent-decoded. A character that has a meaning in a URL must be written as its code:
 
 | Character | Write |
 |-----------|-------|
@@ -1040,6 +1040,12 @@ At each start in `database` mode, `app:configuration-source:prepare` reads every
 
 ```
 GEOLOC_BACKUP_DESTINATIONS entries 1 and 2 point to the same place (sftp://backup.example.com:22/backups/geoloc-map). Remove one of them. See docs/configuration.md, section "Copies outside the server".
+```
+
+Two destinations joined by a comma or a semicolon would be read as one URL, with the second one, and its password, inside the directory, the region or the endpoint of the first one. The container stops instead: an entry is refused when its directory or prefix holds `://` or `@`, when its host or bucket name holds another character than letters, digits, `.`, `-` and `_` (an IPv6 address goes between brackets), when its region holds another character than lowercase letters, digits and `-`, or when its endpoint holds a second `://`, an `@`, or a host with such another character:
+
+```
+GEOLOC_BACKUP_DESTINATIONS entry 1: the path holds "://" or "@" (sftp). Separate two destinations with a space or a line break, not with a comma or a semicolon. Write an "@" that belongs to the path as %40. See docs/configuration.md, section "Copies outside the server".
 ```
 
 The messages name the entry by its position, from 1, and never quote it: they never show a password or a secret. An unknown parameter is not named either, since it can be the end of a passphrase whose `&` was not encoded: the message lists the accepted parameters.
@@ -1118,9 +1124,11 @@ A save, `Créer une sauvegarde` or a command starts a send only when it writes a
 
 Each send compares the names and sizes of the snapshots of `backups/` with those listed on the destination. It sends the snapshots that the destination lacks, or holds with another size, newest first; then it deletes the snapshots outside the [rotation](#remote-rotation); then it lists the destination again, and fails with `permission_denied` when a sent file is missing or has another size, or a deleted file is still there. Some SFTP servers refuse a delete without the SFTP client noticing it: this second listing does. Nothing records what was sent: a snapshot missed while a destination was unreachable is sent by the next send.
 
-The send after a save or a command has a budget of 10 seconds: no operation (listing, sending or deleting a file) starts after 10 seconds. One operation lasts 8 seconds at most, and a connection gives up after 5 seconds. When the budget is spent, the destination stops, a warning is logged, its `Dernier envoi réussi` and `Dernière erreur` lines do not change, and the next send continues. The destinations run in order of their last attempt, the least recent first, so a slow destination cannot keep the others from getting the snapshots run after run. The scheduled run and `app:backup:send-to-destinations` have no budget: they send everything.
+A snapshot that cannot be read in `backups/`, or that the destination refuses, does not stop the send: the other snapshots are sent and the rotation runs. The send then ends as failed, with the cause of the first failure, and the next send tries that snapshot again. A failure that concerns the whole destination (`unreachable`, `authentication_refused`, `private_key_unreadable`, `host_fingerprint_mismatch`, `directory_not_found`, `bucket_not_found`) stops the send to that destination at once.
 
-One send runs at a time, through the lock file `sf.backup-destination-sync.….lock` of `backups/`. A save made during a send does not start another one: the running send makes a new pass for the new snapshot, up to three passes. The scheduled run and `app:backup:send-to-destinations` wait for the running send to end. A snapshot written just as a send ends waits for the next save, scheduled run or command.
+The send after a save or a command has a budget of 10 seconds: no operation (listing, sending or deleting a file) starts after 10 seconds. One operation lasts 8 seconds at most, and a connection gives up after 5 seconds. When the budget is spent, the destination stops, a warning is logged, its `Dernier envoi réussi` and `Dernière erreur` lines do not change (unless a snapshot already failed in this send, which then ends as failed), and the next send continues. The destinations run in order of their last attempt, the least recent first, so a slow destination cannot keep the others from getting the snapshots run after run. The scheduled run and `app:backup:send-to-destinations` have no budget: they send everything.
+
+One send runs at a time, through the lock file `sf.backup-destination-sync.….lock` of `backups/`. A save made during a send does not start another one: the running send makes a new pass for the new snapshot, up to three passes. The scheduled run and `app:backup:send-to-destinations` wait for the running send to end. A snapshot written just as a send ends waits for the next save, scheduled run or command. When a send ends, after its third pass or on its budget, while a snapshot was written since a destination was last compared with `backups/`, that destination does not hold this snapshot: a warning is logged, its `Dernier envoi réussi` line does not change, and the next save, scheduled run or command sends the snapshot.
 
 ##### Remote rotation
 
@@ -1181,11 +1189,12 @@ Backup destination "sftp://backup.example.com:22/backups/geoloc-map": 1 snapshot
 Backup destination "sftp://backup.example.com:22/backups/geoloc-map" failed: unreachable (League\Flysystem\UnableToCheckDirectoryExistence < League\Flysystem\PhpseclibV3\UnableToConnectToSftpHost < phpseclib3\Exception\UnableToConnectException)
 Backup destination "s3://s3.eu-west-3.amazonaws.com/my-backups/geoloc-map" failed: bucket_not_found (League\Flysystem\UnableToListContents < League\Flysystem\UnableToListContents < AsyncAws\S3\Exception\NoSuchBucketException; aws code NoSuchBucket)
 Backup destination "sftp://backup.example.com:22/backups/geoloc-map": time budget of 10 s spent, the next run continues
+Backup destination "sftp://backup.example.com:22/backups/geoloc-map": a snapshot recorded during this run was not sent, the next run sends it
 Backup destinations: a synchronization is already running
 Backup destination "sftp://backup.example.com:22/backups/geoloc-map" test: success
 ```
 
-- A success is logged at level `INFO`, a failure at level `ERROR`, a spent budget at level `WARNING`. A test is logged at level `INFO`, with its result or its cause.
+- A success is logged at level `INFO`, a failure at level `ERROR`, a spent budget and a snapshot recorded during the run and not sent at level `WARNING`. A test is logged at level `INFO`, with its result or its cause.
 - `Backup destinations: the synchronization failed (…)` and `Backup destination "…": the send result could not be saved (…)` report a failure on the server itself, such as a `backups/` directory or a data directory that cannot be written.
 - The lines never hold a user name, password, passphrase, access key, secret, URL of a request or message of the SFTP or S3 library: only the classes of the errors and the AWS error code, which identify the cause.
 

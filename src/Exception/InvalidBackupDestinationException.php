@@ -16,6 +16,8 @@ class InvalidBackupDestinationException extends InvalidArgumentException
 
     private const string DOCUMENTATION_POINTER = 'See docs/configuration.md, section "Copies outside the server".';
 
+    private const string SEPARATOR_REMINDER = 'Separate two destinations with a space or a line break, not with a comma or a semicolon.';
+
     public static function malformed(int $position): self
     {
         return self::forEntry($position, sprintf(
@@ -42,6 +44,30 @@ class InvalidBackupDestinationException extends InvalidArgumentException
     public static function missingPart(int $position, BackupDestinationType $destinationType, string $missingPartDescription): self
     {
         return self::forEntry($position, sprintf('%s is missing (%s). %s', $missingPartDescription, $destinationType->value, self::EXPECTED_FORMATS));
+    }
+
+    public static function invalidHost(int $position, BackupDestinationType $destinationType): self
+    {
+        $describedHost = match ($destinationType) {
+            BackupDestinationType::Sftp => 'the host',
+            BackupDestinationType::S3 => 'the bucket name',
+        };
+
+        return self::forEntry($position, sprintf(
+            '%s is neither a name made of letters, digits, ".", "-" and "_", nor an IPv6 address between brackets (%s). %s',
+            $describedHost,
+            $destinationType->value,
+            self::SEPARATOR_REMINDER,
+        ));
+    }
+
+    public static function pathHoldsAnotherEntry(int $position, BackupDestinationType $destinationType): self
+    {
+        return self::forEntry($position, sprintf(
+            'the path holds "://" or "@" (%s). %s Write an "@" that belongs to the path as %%40.',
+            $destinationType->value,
+            self::SEPARATOR_REMINDER,
+        ));
     }
 
     public static function rootPath(int $position): self
@@ -79,9 +105,20 @@ class InvalidBackupDestinationException extends InvalidArgumentException
         return self::forEntry($position, 'the region parameter is missing (s3). It is required without the endpoint parameter, such as "region=eu-west-3" for Amazon S3.');
     }
 
+    public static function invalidRegion(int $position): self
+    {
+        return self::forEntry($position, sprintf(
+            'the region parameter holds a character other than lowercase letters, digits and "-" (s3), such as "region=eu-west-3". %s',
+            self::SEPARATOR_REMINDER,
+        ));
+    }
+
     public static function invalidEndpoint(int $position): self
     {
-        return self::forEntry($position, 'the endpoint parameter is not an http or https URL without a user name and password (s3), such as "endpoint=https://s3.fr-par.scw.cloud".');
+        return self::forEntry($position, sprintf(
+            'the endpoint parameter is not an http or https URL without a user name and password (s3), such as "endpoint=https://s3.fr-par.scw.cloud". %s',
+            self::SEPARATOR_REMINDER,
+        ));
     }
 
     public static function invalidPathStyle(int $position): self

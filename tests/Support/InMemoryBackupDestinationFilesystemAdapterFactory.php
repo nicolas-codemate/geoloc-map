@@ -39,6 +39,9 @@ final class InMemoryBackupDestinationFilesystemAdapterFactory implements BackupD
     /** @var array<string, list<Closure(string): void>> */
     private array $writeListenersByDescribedDestination = [];
 
+    /** @var array<string, list<Closure(): void>> */
+    private array $listingListenersByDescribedDestination = [];
+
     public function createFilesystemAdapter(BackupDestination $backupDestination): FilesystemAdapter
     {
         $describedDestination = $backupDestination->describe();
@@ -54,6 +57,7 @@ final class InMemoryBackupDestinationFilesystemAdapterFactory implements BackupD
             array_key_exists($describedDestination, $this->describedDestinationsListingNothing),
             array_key_exists($describedDestination, $this->describedDestinationsWithoutRootDirectory),
             $this->writeListenersByDescribedDestination[$describedDestination] ?? [],
+            $this->listingListenersByDescribedDestination[$describedDestination] ?? [],
         );
     }
 
@@ -127,5 +131,12 @@ final class InMemoryBackupDestinationFilesystemAdapterFactory implements BackupD
         $this->runBeforeEachWrite($describedDestination, static function () use ($clock, $seconds): void {
             $clock->sleep($seconds);
         });
+    }
+
+    public function advanceClockOnEachListing(string $describedDestination, MockClock $clock, int $seconds): void
+    {
+        $this->listingListenersByDescribedDestination[$describedDestination][] = static function () use ($clock, $seconds): void {
+            $clock->sleep($seconds);
+        };
     }
 }

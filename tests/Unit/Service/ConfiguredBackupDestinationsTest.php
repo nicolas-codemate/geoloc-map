@@ -192,6 +192,7 @@ class ConfiguredBackupDestinationsTest extends TestCase
         yield 'sftp relative private key path' => ["sftp://{$sftpUserName}@backup.example.com/backups?private_key=keys/id_ed25519", 'entry 1: the private_key parameter is not an absolute path (sftp).'];
         yield 'sftp without path' => ["sftp://{$sftpCredentials}@backup.example.com", 'entry 1: the path is missing (sftp).'];
         yield 'sftp root path' => ["sftp://{$sftpCredentials}@backup.example.com/", 'entry 1: the path is "/" (sftp).'];
+        yield 'sftp path with an at sign that is not percent-encoded' => ["sftp://{$sftpCredentials}@backup.example.com/backups/{$sftpUserName}@site", 'entry 1: the path holds "://" or "@" (sftp).'];
         yield 'sftp path that is not UTF-8' => ["sftp://{$sftpCredentials}@backup.example.com/backups%FF", 'entry 1: the path decodes to bytes that are not UTF-8 (sftp).'];
         yield 'sftp unknown query key' => ["sftp://{$sftpCredentials}@backup.example.com/backups?region=eu-west-3", 'entry 1: a query parameter is unknown (sftp), accepted: private_key, passphrase, host_fingerprint.'];
         yield 'sftp passphrase with a raw ampersand' => ["sftp://{$sftpUserName}@backup.example.com/backups?private_key=/run/secrets/key&passphrase=Pa55&phraseValue=1", 'entry 1: a query parameter is unknown (sftp)'];
@@ -202,6 +203,7 @@ class ConfiguredBackupDestinationsTest extends TestCase
         yield 's3 without secret access key' => ['s3://' . self::ACCESS_KEY_ID . '@bucket?region=eu-west-3', 'entry 1: the secret access key is missing (s3).'];
         yield 's3 without region nor endpoint' => ["s3://{$s3Credentials}@bucket/prefix", 'entry 1: the region parameter is missing (s3).'];
         yield 's3 prefix that is not UTF-8' => ["s3://{$s3Credentials}@bucket/prefix%FF?region=eu-west-3", 'entry 1: the path decodes to bytes that are not UTF-8 (s3).'];
+        yield 's3 region with upper case letters' => ["s3://{$s3Credentials}@bucket?region=EU-WEST-3", 'entry 1: the region parameter holds a character other than lowercase letters, digits and "-" (s3)'];
         yield 's3 port after the bucket' => ["s3://{$s3Credentials}@bucket:9000?region=eu-west-3", 'entry 1: a port follows the bucket name (s3).'];
         yield 's3 endpoint with another scheme' => ["s3://{$s3Credentials}@bucket?endpoint=ftp://storage.example.com", 'entry 1: the endpoint parameter is not an http or https URL'];
         yield 's3 endpoint with user info' => ["s3://{$s3Credentials}@bucket?endpoint=https://" . self::ACCESS_KEY_ID . ':' . self::SECRET_ACCESS_KEY . '@storage.example.com', 'entry 1: the endpoint parameter is not an http or https URL'];
@@ -220,6 +222,43 @@ class ConfiguredBackupDestinationsTest extends TestCase
         $this->assertStringContainsString($expectedMessagePart, $refusalMessage);
         $this->assertStringContainsString('docs/configuration.md, section "Copies outside the server"', $refusalMessage);
         $this->assertMessageHoldsNoCredential($refusalMessage);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function entriesJoinedWithoutASpaceProvider(): iterable
+    {
+        $sftpCredentials = self::USER_NAME . ':' . self::PASSWORD;
+        $s3Credentials = self::ACCESS_KEY_ID . ':' . self::SECRET_ACCESS_KEY;
+        $secondSftpEntry = "sftp://{$sftpCredentials}@other.example.com/backups";
+        $secondS3Entry = "s3://{$s3Credentials}@other-bucket/prefix?region=eu-west-3";
+
+        yield 'sftp path then a comma' => ["sftp://{$sftpCredentials}@backup.example.com/backups,{$secondSftpEntry}", 'the path holds "://" or "@" (sftp).'];
+        yield 'sftp path then a semicolon' => ["sftp://{$sftpCredentials}@backup.example.com/backups;{$secondSftpEntry}", 'the path holds "://" or "@" (sftp).'];
+        yield 'sftp path then a vertical bar' => ["sftp://{$sftpCredentials}@backup.example.com/backups|{$secondSftpEntry}", 'the path holds "://" or "@" (sftp).'];
+        yield 'sftp host then a comma' => ["sftp://{$sftpCredentials}@backup.example.com,{$secondSftpEntry}", 'the host is neither a name made of letters, digits, ".", "-" and "_", nor an IPv6 address between brackets (sftp).'];
+        yield 's3 bucket then a comma' => ["s3://{$s3Credentials}@bucket,{$secondS3Entry}", 'the bucket name is neither a name made of letters, digits, ".", "-" and "_", nor an IPv6 address between brackets (s3).'];
+        yield 's3 prefix then a comma' => ["s3://{$s3Credentials}@bucket/prefix,{$secondSftpEntry}?region=eu-west-3", 'the path holds "://" or "@" (s3).'];
+        yield 's3 region then a comma' => ["s3://{$s3Credentials}@bucket/prefix?region=eu-west-3,{$secondSftpEntry}", 'the region parameter holds a character other than lowercase letters, digits and "-" (s3), such as "region=eu-west-3".'];
+        yield 's3 region then a semicolon' => ["s3://{$s3Credentials}@bucket/prefix?region=eu-west-3;{$secondS3Entry}", 'the region parameter holds a character other than lowercase letters, digits and "-" (s3), such as "region=eu-west-3".'];
+        yield 's3 endpoint then a comma' => ["s3://{$s3Credentials}@bucket?endpoint=https://storage.example.com,{$secondSftpEntry}", 'the endpoint parameter is not an http or https URL without a user name and password (s3), such as "endpoint=https://s3.fr-par.scw.cloud".'];
+        yield 's3 endpoint with a port then a comma' => ["s3://{$s3Credentials}@bucket?endpoint=http://storage.example.com:9000,{$secondSftpEntry}", 'the endpoint parameter is not an http or https URL without a user name and password (s3), such as "endpoint=https://s3.fr-par.scw.cloud".'];
+        yield 's3 endpoint with a path then a comma' => ["s3://{$s3Credentials}@bucket?endpoint=https://storage.example.com/storage/v1/s3,{$secondSftpEntry}", 'the endpoint parameter is not an http or https URL without a user name and password (s3), such as "endpoint=https://s3.fr-par.scw.cloud".'];
+    }
+
+    #[DataProvider('entriesJoinedWithoutASpaceProvider')]
+    public function testTwoEntriesJoinedWithoutASpaceAreRefusedWithoutQuotingThem(string $configuredDestinations, string $expectedReason): void
+    {
+        $refusalMessage = $this->resolveAndCatchRefusalMessage($configuredDestinations);
+
+        $this->assertStringStartsWith(
+            'GEOLOC_BACKUP_DESTINATIONS entry 1: ' . $expectedReason . ' Separate two destinations with a space or a line break, not with a comma or a semicolon.',
+            $refusalMessage,
+        );
+        $this->assertMessageHoldsNoCredential($refusalMessage);
+        $this->assertStringNotContainsString('other.example.com', $refusalMessage);
+        $this->assertStringNotContainsString('other-bucket', $refusalMessage);
     }
 
     public function testMalformedEntryExplainsPercentEncoding(): void

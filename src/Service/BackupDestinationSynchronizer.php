@@ -57,6 +57,8 @@ final readonly class BackupDestinationSynchronizer
      */
     public function synchronize(BackupDestinationSynchronizationTrigger $trigger): array
     {
+        $timeLimitBeforeTheRun = null;
+
         try {
             $destinations = ($this->configuredBackupDestinationsProvider)()->resolve();
             if ([] === $destinations) {
@@ -68,6 +70,7 @@ final readonly class BackupDestinationSynchronizer
             $timeBudget = null;
             $timeBudgetInSeconds = $trigger->getTimeBudgetInSeconds();
             if (null !== $timeBudgetInSeconds) {
+                $timeLimitBeforeTheRun = (int) ini_get('max_execution_time');
                 // In the FrankenPHP worker, the time limit of the request goes on after the response: set_time_limit() restarts it.
                 set_time_limit(self::TIME_LIMIT_OF_A_RUN_WITH_A_BUDGET_IN_SECONDS);
                 $timeBudget = BackupDestinationTimeBudget::startingAt($this->clock->now(), $timeBudgetInSeconds);
@@ -95,6 +98,11 @@ final readonly class BackupDestinationSynchronizer
             ));
 
             return [];
+        } finally {
+            // The worker thread serves other requests and a command may go on after the run: they keep their own time limit.
+            if (null !== $timeLimitBeforeTheRun) {
+                set_time_limit($timeLimitBeforeTheRun);
+            }
         }
     }
 
@@ -127,7 +135,15 @@ final readonly class BackupDestinationSynchronizer
 
         $outcomes = [];
         foreach ($destinations as $destination) {
-            $outcomes[] = $outcomesByDescribedDestination[$destination->describe()];
+            $outcome = $outcomesByDescribedDestination[$destination->describe()];
+            if ($outcome->missedBackupRecordedDuringThePass) {
+                $this->logger->warning(sprintf(
+                    'Backup destination "%s": a snapshot recorded during this run was not sent, the next run sends it',
+                    $outcome->describedDestination,
+                ));
+            }
+
+            $outcomes[] = $outcome;
         }
 
         return $outcomes;
@@ -177,6 +193,8 @@ final readonly class BackupDestinationSynchronizer
         $describedDestination = $destination->describe();
         $sentBackupSizesById = [];
         $deletedBackupIds = [];
+        $newestListedLocalBackupId = null;
+        $firstFailure = null;
 
         try {
             // Inside the try: the factory throws when the private key file cannot be read.
@@ -187,6 +205,7 @@ final readonly class BackupDestinationSynchronizer
             $this->assertTimeBudgetLeft($timeBudget);
             $remoteBackupSizesById = $this->listRemoteBackupSizesById($filesystem);
             $localBackupsById = $this->listLocalBackupsById();
+            $newestListedLocalBackupId = array_key_first($localBackupsById);
             $targetBackupIds = $this->computeTargetBackupIds(array_keys($remoteBackupSizesById), array_keys($localBackupsById), $retentionCount);
 
             foreach ($targetBackupIds as $targetBackupId) {
@@ -196,13 +215,21 @@ final readonly class BackupDestinationSynchronizer
                 }
 
                 $this->assertTimeBudgetLeft($timeBudget);
-                $encryptedContents = $this->readLocalEncryptedContents($targetBackupId);
-                if (null === $encryptedContents) {
-                    continue;
-                }
 
-                $filesystem->write($targetBackupId . ConfigurationBackupStore::BACKUP_FILE_EXTENSION, $encryptedContents);
-                $sentBackupSizesById[$targetBackupId] = strlen($encryptedContents);
+                try {
+                    $encryptedContents = $this->readLocalEncryptedContents($targetBackupId);
+                    if (null !== $encryptedContents) {
+                        $filesystem->write($targetBackupId . ConfigurationBackupStore::BACKUP_FILE_EXTENSION, $encryptedContents);
+                        $sentBackupSizesById[$targetBackupId] = strlen($encryptedContents);
+                    }
+                } catch (Throwable $exception) {
+                    if ($this->backupDestinationFailureClassifier->classify($exception)->concernsTheWholeDestination()) {
+                        throw $exception;
+                    }
+
+                    // One snapshot that cannot be read or written keeps neither the other ones from being sent nor the rotation from running.
+                    $firstFailure ??= $exception;
+                }
             }
 
             foreach (array_keys($remoteBackupSizesById) as $remoteBackupId) {
@@ -221,16 +248,23 @@ final readonly class BackupDestinationSynchronizer
             }
         } catch (BackupDestinationTimeBudgetSpentException $exception) {
             $this->logTimeBudgetSpent($describedDestination, $exception->timeBudget);
-            $this->saveStatus($describedDestination, $previousStatus->withInterruptedAttempt($this->clock->now()), $configuredDescribedDestinations);
 
-            return new BackupDestinationSynchronizationOutcome($describedDestination, count($sentBackupSizesById), count($deletedBackupIds), null, false);
+            if (null === $firstFailure) {
+                $this->saveStatus($describedDestination, $previousStatus->withInterruptedAttempt($this->clock->now()), $configuredDescribedDestinations);
+
+                return new BackupDestinationSynchronizationOutcome($describedDestination, count($sentBackupSizesById), count($deletedBackupIds), null, false);
+            }
         } catch (Throwable $exception) {
-            $failure = $this->backupDestinationFailureClassifier->classify($exception);
+            $firstFailure ??= $exception;
+        }
+
+        if (null !== $firstFailure) {
+            $failure = $this->backupDestinationFailureClassifier->classify($firstFailure);
             $this->logger->error(sprintf(
                 'Backup destination "%s" failed: %s (%s)',
                 $describedDestination,
                 $failure->value,
-                $this->backupDestinationFailureClassifier->describeForLog($exception),
+                $this->backupDestinationFailureClassifier->describeForLog($firstFailure),
             ));
             $this->saveStatus($describedDestination, $previousStatus->withFailure($this->clock->now(), $failure), $configuredDescribedDestinations);
 
@@ -243,6 +277,14 @@ final readonly class BackupDestinationSynchronizer
             count($sentBackupSizesById),
             count($deletedBackupIds),
         ));
+
+        if ($this->isLocalBackupRecordedAfter($newestListedLocalBackupId)) {
+            // A success dated now would cover a snapshot that the destination does not hold.
+            $this->saveStatus($describedDestination, $previousStatus->withInterruptedAttempt($this->clock->now()), $configuredDescribedDestinations);
+
+            return new BackupDestinationSynchronizationOutcome($describedDestination, count($sentBackupSizesById), count($deletedBackupIds), null, true, missedBackupRecordedDuringThePass: true);
+        }
+
         $this->saveStatus($describedDestination, $previousStatus->withSuccess($this->clock->now()), $configuredDescribedDestinations);
 
         return new BackupDestinationSynchronizationOutcome($describedDestination, count($sentBackupSizesById), count($deletedBackupIds), null, true);
@@ -420,6 +462,17 @@ final readonly class BackupDestinationSynchronizer
         $newestLocalBackup = $this->configurationBackupStore->list()[0] ?? null;
 
         return $newestLocalBackup?->id;
+    }
+
+    private function isLocalBackupRecordedAfter(?string $newestListedLocalBackupId): bool
+    {
+        $newestLocalBackupId = $this->findNewestLocalBackupId();
+        if (null === $newestLocalBackupId) {
+            return false;
+        }
+
+        // The id starts with a fixed-width UTC timestamp, so the id order is the creation order.
+        return null === $newestListedLocalBackupId || strcmp($newestLocalBackupId, $newestListedLocalBackupId) > 0;
     }
 
     /**

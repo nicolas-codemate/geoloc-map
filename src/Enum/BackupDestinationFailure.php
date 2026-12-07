@@ -15,6 +15,23 @@ enum BackupDestinationFailure: string
     case BucketNotFound = 'bucket_not_found';
     case Unexpected = 'unexpected';
 
+    /**
+     * False when the failure may come from one snapshot only, such as a file that cannot be read or a refused write.
+     */
+    public function concernsTheWholeDestination(): bool
+    {
+        return match ($this) {
+            self::Unreachable,
+            self::AuthenticationRefused,
+            self::PrivateKeyUnreadable,
+            self::HostFingerprintMismatch,
+            self::DirectoryNotFound,
+            self::BucketNotFound => true,
+            self::PermissionDenied,
+            self::Unexpected => false,
+        };
+    }
+
     public function describeInFrench(): string
     {
         return match ($this) {

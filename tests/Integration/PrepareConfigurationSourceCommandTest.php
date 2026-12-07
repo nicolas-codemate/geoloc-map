@@ -268,6 +268,26 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $this->assertDirectoryDoesNotExist($dataDirectory);
     }
 
+    public function testDatabaseSourceRefusesTwoBackupDestinationsJoinedByACommaWithoutPrintingThePassword(): void
+    {
+        $dataDirectory = $this->useMissingDataDirectory('database');
+        $this->replaceBackupDestinationsEnvironmentValue(
+            'sftp://backup-user:first-password@backup.example.com/backups'
+            . ','
+            . 'sftp://other-user:' . self::BACKUP_DESTINATION_PASSWORD . '@archive.example.com/backups',
+        );
+
+        $exceptionMessage = $this->runPrepareCommandExpectingAnInvalidBackupDestination();
+
+        $this->assertStringStartsWith(
+            'GEOLOC_BACKUP_DESTINATIONS entry 1: the path holds "://" or "@" (sftp). Separate two destinations with a space or a line break, not with a comma or a semicolon.',
+            $exceptionMessage,
+        );
+        $this->assertStringNotContainsString(self::BACKUP_DESTINATION_PASSWORD, $exceptionMessage);
+        $this->assertStringNotContainsString('archive.example.com', $exceptionMessage);
+        $this->assertDirectoryDoesNotExist($dataDirectory);
+    }
+
     public function testDatabaseSourceRefusesTwoBackupDestinationsPointingToTheSamePlace(): void
     {
         $this->useMissingDataDirectory('database');

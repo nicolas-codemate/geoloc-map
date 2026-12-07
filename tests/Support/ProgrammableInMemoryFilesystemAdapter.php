@@ -17,6 +17,7 @@ final readonly class ProgrammableInMemoryFilesystemAdapter implements Filesystem
 {
     /**
      * @param list<Closure(string): void> $writeListeners called with the path before each write
+     * @param list<Closure(): void> $listingListeners called before each listing
      */
     public function __construct(
         private InMemoryFilesystemAdapter $storedFiles,
@@ -25,6 +26,7 @@ final readonly class ProgrammableInMemoryFilesystemAdapter implements Filesystem
         private bool $listsNothing,
         private bool $rootDirectoryIsMissing,
         private array $writeListeners,
+        private array $listingListeners,
     ) {
     }
 
@@ -114,6 +116,10 @@ final readonly class ProgrammableInMemoryFilesystemAdapter implements Filesystem
 
     public function listContents(string $path, bool $deep): iterable
     {
+        foreach ($this->listingListeners as $listingListener) {
+            $listingListener();
+        }
+
         if ($this->listsNothing) {
             return [];
         }

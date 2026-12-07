@@ -22,6 +22,7 @@ use App\Service\FileEncrypter;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
 use App\Tests\Support\DestinationSynchronizationLockHolderTrait;
+use App\Tests\Support\FilesystemWithUnreadableFiles;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use League\Flysystem\FileAttributes;
@@ -66,6 +67,8 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
 
     private InMemoryBackupDestinationFilesystemAdapterFactory $adapterFactory;
 
+    private FilesystemWithUnreadableFiles $backupFilesystem;
+
     private string $maximumExecutionTimeBeforeTest;
 
     protected function setUp(): void
@@ -87,7 +90,8 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->adapterFactory = $adapterFactory;
 
         $geolocDataDirectoryProvider = static fn (): GeolocDataDirectory => $geolocDataDirectory;
-        $this->backupStore = new ConfigurationBackupStore($fileEncrypter, new Filesystem(), new OwnerOnlyFileWriter(new Filesystem()), $this->clock, $geolocDataDirectoryProvider);
+        $this->backupFilesystem = new FilesystemWithUnreadableFiles();
+        $this->backupStore = new ConfigurationBackupStore($fileEncrypter, $this->backupFilesystem, new OwnerOnlyFileWriter(new Filesystem()), $this->clock, $geolocDataDirectoryProvider);
         $this->statusStore = new BackupDestinationStatusStore(new Filesystem(), new OwnerOnlyFileWriter(new Filesystem()), $geolocDataDirectoryProvider);
     }
 
@@ -172,6 +176,90 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $sftpStatus = $this->findStatus(self::SFTP_DESTINATION);
         $this->assertEquals($this->clock->now(), $sftpStatus->lastSucceededAt);
         $this->assertSame(BackupDestinationFailure::Unreachable, $sftpStatus->lastFailure);
+    }
+
+    public function testASnapshotRefusedByTheDestinationStopsNeitherTheOtherSnapshotsNorTheRotationAndIsSentAtTheNextRun(): void
+    {
+        $this->writeRemoteFile(self::SFTP_DESTINATION, '20200101T000000.000000Z-manual-1maps.json.enc', 'old snapshot');
+        $oldestLocalSnapshot = $this->writeLocalSnapshot();
+        $refusedLocalSnapshot = $this->writeLocalSnapshot();
+        $newestLocalSnapshot = $this->writeLocalSnapshot();
+        $refusedFileName = $this->buildFileName($refusedLocalSnapshot);
+        $destinationRefusesTheSnapshot = true;
+        $this->adapterFactory->runBeforeEachWrite(self::SFTP_DESTINATION, static function (string $path) use ($refusedFileName, &$destinationRefusesTheSnapshot): void {
+            if ($destinationRefusesTheSnapshot && $path === $refusedFileName) {
+                throw new RuntimeException('The server refuses this file');
+            }
+        });
+        $synchronizer = $this->createSynchronizer(self::SFTP_DESTINATION_DSN, retentionCount: 3);
+
+        $outcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+
+        $this->assertEquals([new BackupDestinationSynchronizationOutcome(self::SFTP_DESTINATION, 2, 1, BackupDestinationFailure::Unexpected, true)], $outcomes);
+        $this->assertSame(
+            [$this->buildFileName($oldestLocalSnapshot), $this->buildFileName($newestLocalSnapshot)],
+            array_keys($this->readRemoteFileContentsByPath(self::SFTP_DESTINATION)),
+        );
+        $statusAfterTheRefusal = $this->findStatus(self::SFTP_DESTINATION);
+        $this->assertSame(BackupDestinationFailure::Unexpected, $statusAfterTheRefusal->lastFailure);
+        $this->assertNull($statusAfterTheRefusal->lastSucceededAt);
+        $this->assertSame(
+            ['Backup destination "sftp://backup.example.com:22/srv/geoloc" failed: unexpected (RuntimeException)'],
+            $this->cleanLogMessages(LogLevel::ERROR),
+        );
+
+        $destinationRefusesTheSnapshot = false;
+        $nextRunOutcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+
+        $this->assertEquals([new BackupDestinationSynchronizationOutcome(self::SFTP_DESTINATION, 1, 0, null, true)], $nextRunOutcomes);
+        $this->assertSame(
+            $this->readLocalSnapshotContentsByFileName([$oldestLocalSnapshot, $refusedLocalSnapshot, $newestLocalSnapshot]),
+            $this->readRemoteFileContentsByPath(self::SFTP_DESTINATION),
+        );
+    }
+
+    public function testALocalSnapshotThatCannotBeReadStopsNeitherTheOtherSnapshotsNorTheRotation(): void
+    {
+        $this->writeRemoteFile(self::SFTP_DESTINATION, '20200101T000000.000000Z-manual-1maps.json.enc', 'old snapshot');
+        $oldestLocalSnapshot = $this->writeLocalSnapshot();
+        $unreadableLocalSnapshot = $this->writeLocalSnapshot();
+        $newestLocalSnapshot = $this->writeLocalSnapshot();
+        $this->backupFilesystem->makeUnreadable($this->dataDirectory . '/backups/' . $this->buildFileName($unreadableLocalSnapshot));
+
+        $outcomes = $this->createSynchronizer(self::SFTP_DESTINATION_DSN, retentionCount: 3)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+
+        $this->assertEquals([new BackupDestinationSynchronizationOutcome(self::SFTP_DESTINATION, 2, 1, BackupDestinationFailure::Unexpected, true)], $outcomes);
+        $this->assertSame(
+            [$this->buildFileName($oldestLocalSnapshot), $this->buildFileName($newestLocalSnapshot)],
+            array_keys($this->readRemoteFileContentsByPath(self::SFTP_DESTINATION)),
+        );
+        $this->assertSame(BackupDestinationFailure::Unexpected, $this->findStatus(self::SFTP_DESTINATION)->lastFailure);
+        $this->assertSame(
+            ['Backup destination "sftp://backup.example.com:22/srv/geoloc" failed: unexpected (App\Exception\UnreadableConfigurationBackupException < Symfony\Component\Filesystem\Exception\IOException)'],
+            $this->cleanLogMessages(LogLevel::ERROR),
+        );
+    }
+
+    public function testAHostThatBecomesUnreachableStopsTheSendAfterASnapshotThatFailedAlone(): void
+    {
+        $this->writeLocalSnapshot();
+        $snapshotTriedOnceTheHostIsUnreachable = $this->writeLocalSnapshot();
+        $refusedLocalSnapshot = $this->writeLocalSnapshot();
+        $refusedFileName = $this->buildFileName($refusedLocalSnapshot);
+        $attemptedFileNames = [];
+        $this->adapterFactory->runBeforeEachWrite(self::SFTP_DESTINATION, static function (string $path) use ($refusedFileName, &$attemptedFileNames): void {
+            $attemptedFileNames[] = $path;
+            if ($path === $refusedFileName) {
+                throw new RuntimeException('The server refuses this file');
+            }
+
+            throw UnableToConnectToSftpHost::atHostname('backup.example.com');
+        });
+
+        $outcomes = $this->createSynchronizer(self::SFTP_DESTINATION_DSN)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+
+        $this->assertSame([$refusedFileName, $this->buildFileName($snapshotTriedOnceTheHostIsUnreachable)], $attemptedFileNames);
+        $this->assertEquals([new BackupDestinationSynchronizationOutcome(self::SFTP_DESTINATION, 0, 0, BackupDestinationFailure::Unexpected, true)], $outcomes);
     }
 
     public function testARemoteSnapshotWithAnotherSizeIsSentAgain(): void
@@ -386,14 +474,19 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
     }
 
     #[DataProvider('triggerProvider')]
-    public function testOnlyARunAfterARecordingRestartsThePhpTimeLimit(BackupDestinationSynchronizationTrigger $trigger, bool $restartsTheTimeLimit): void
+    public function testOnlyARunAfterARecordingRestartsThePhpTimeLimitAndThePreviousLimitIsBackAfterTheRun(BackupDestinationSynchronizationTrigger $trigger, bool $restartsTheTimeLimit): void
     {
         $this->writeLocalSnapshot();
+        set_time_limit(300);
+        $maximumExecutionTimesDuringTheRun = [];
+        $this->adapterFactory->runBeforeEachWrite(self::SFTP_DESTINATION, static function () use (&$maximumExecutionTimesDuringTheRun): void {
+            $maximumExecutionTimesDuringTheRun[] = ini_get('max_execution_time');
+        });
 
         $this->createSynchronizer(self::SFTP_DESTINATION_DSN)->synchronize($trigger);
 
-        $expectedMaximumExecutionTime = $restartsTheTimeLimit ? '60' : $this->maximumExecutionTimeBeforeTest;
-        $this->assertSame($expectedMaximumExecutionTime, ini_get('max_execution_time'));
+        $this->assertSame([$restartsTheTimeLimit ? '60' : '300'], $maximumExecutionTimesDuringTheRun);
+        $this->assertSame('300', ini_get('max_execution_time'));
     }
 
     public function testARunAfterARecordingIsSkippedWhileAnotherProcessHoldsTheLock(): void
@@ -431,6 +524,110 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->assertSame(
             $this->readLocalSnapshotContentsByFileName([$firstLocalSnapshot, ...$snapshotsWrittenDuringThePass]),
             $this->readRemoteFileContentsByPath(self::SFTP_DESTINATION),
+        );
+    }
+
+    public function testASnapshotRecordedDuringTheLastPassIsNotCoveredByTheLastSuccessAndIsSentAtTheNextRun(): void
+    {
+        $this->writeLocalSnapshot();
+        $synchronizer = $this->createSynchronizer(self::SFTP_DESTINATION_DSN);
+        $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $lastCompleteSendAt = $this->clock->now();
+        $this->writeLocalSnapshot();
+        $snapshotsRecordedDuringTheRun = [];
+        $anotherProcessRecordsSnapshots = true;
+        $this->adapterFactory->runBeforeEachWrite(self::SFTP_DESTINATION, function () use (&$snapshotsRecordedDuringTheRun, &$anotherProcessRecordsSnapshots): void {
+            if ($anotherProcessRecordsSnapshots) {
+                $this->clock->sleep(1);
+                $snapshotsRecordedDuringTheRun[] = $this->writeLocalSnapshot();
+            }
+        });
+        $this->logger->cleanLogs();
+
+        $outcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+
+        $this->assertCount(3, $snapshotsRecordedDuringTheRun);
+        $this->assertEquals(
+            [new BackupDestinationSynchronizationOutcome(self::SFTP_DESTINATION, 3, 0, null, true, missedBackupRecordedDuringThePass: true)],
+            $outcomes,
+        );
+        $this->assertArrayNotHasKey($this->buildFileName($snapshotsRecordedDuringTheRun[2]), $this->readRemoteFileContentsByPath(self::SFTP_DESTINATION));
+        $this->assertSame(
+            ['Backup destination "sftp://backup.example.com:22/srv/geoloc": a snapshot recorded during this run was not sent, the next run sends it'],
+            $this->cleanLogMessages(LogLevel::WARNING),
+        );
+        $statusAfterTheRun = $this->findStatus(self::SFTP_DESTINATION);
+        $this->assertEquals($lastCompleteSendAt, $statusAfterTheRun->lastSucceededAt);
+        $this->assertNull($statusAfterTheRun->lastFailure);
+        $this->assertEquals($this->clock->now(), $statusAfterTheRun->lastAttemptedAt);
+
+        $anotherProcessRecordsSnapshots = false;
+        $nextRunOutcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+
+        $this->assertEquals([new BackupDestinationSynchronizationOutcome(self::SFTP_DESTINATION, 1, 0, null, true)], $nextRunOutcomes);
+        $this->assertCount(5, $this->readRemoteFileContentsByPath(self::SFTP_DESTINATION));
+        $this->assertEquals($this->clock->now(), $this->findStatus(self::SFTP_DESTINATION)->lastSucceededAt);
+        $this->assertSame([], $this->cleanLogMessages(LogLevel::WARNING));
+    }
+
+    public function testASnapshotRecordedBeforeTheNextDestinationSpendsTheTimeBudgetIsNotCoveredByTheLastSuccess(): void
+    {
+        $this->writeLocalSnapshot();
+        $snapshotsRecordedDuringTheRun = [];
+        $this->adapterFactory->runBeforeEachWrite(self::SFTP_DESTINATION, function () use (&$snapshotsRecordedDuringTheRun): void {
+            $this->clock->sleep(1);
+            $snapshotsRecordedDuringTheRun[] = $this->writeLocalSnapshot();
+        });
+        $this->adapterFactory->advanceClockOnEachWrite(self::S3_DESTINATION, $this->clock, 10);
+
+        $outcomes = $this->createSynchronizer(self::BOTH_DESTINATION_DSNS)->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
+
+        $this->assertCount(1, $snapshotsRecordedDuringTheRun);
+        $this->assertEquals(
+            [
+                new BackupDestinationSynchronizationOutcome(self::SFTP_DESTINATION, 1, 0, null, true, missedBackupRecordedDuringThePass: true),
+                new BackupDestinationSynchronizationOutcome(self::S3_DESTINATION, 1, 0, null, false),
+            ],
+            $outcomes,
+        );
+        $this->assertArrayNotHasKey($this->buildFileName($snapshotsRecordedDuringTheRun[0]), $this->readRemoteFileContentsByPath(self::SFTP_DESTINATION));
+        $sftpStatus = $this->findStatus(self::SFTP_DESTINATION);
+        $this->assertNull($sftpStatus->lastSucceededAt);
+        $this->assertNull($sftpStatus->lastFailure);
+        $this->assertSame(
+            [
+                'Backup destination "s3://s3.eu-west-3.amazonaws.com/geoloc-backups/production": time budget of 10 s spent, the next run continues',
+                'Backup destination "sftp://backup.example.com:22/srv/geoloc": a snapshot recorded during this run was not sent, the next run sends it',
+            ],
+            $this->cleanLogMessages(LogLevel::WARNING),
+        );
+    }
+
+    public function testASnapshotRecordedDuringAPassThatEndsAfterTheTimeBudgetIsNotCoveredByTheLastSuccess(): void
+    {
+        $this->writeLocalSnapshot();
+        $snapshotsRecordedDuringTheRun = [];
+        $this->adapterFactory->runBeforeEachWrite(self::SFTP_DESTINATION, function () use (&$snapshotsRecordedDuringTheRun): void {
+            $this->clock->sleep(1);
+            $snapshotsRecordedDuringTheRun[] = $this->writeLocalSnapshot();
+        });
+        $this->adapterFactory->advanceClockOnEachListing(self::SFTP_DESTINATION, $this->clock, 6);
+
+        $outcomes = $this->createSynchronizer(self::SFTP_DESTINATION_DSN)->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
+
+        $this->assertCount(1, $snapshotsRecordedDuringTheRun);
+        $this->assertEquals(
+            [new BackupDestinationSynchronizationOutcome(self::SFTP_DESTINATION, 1, 0, null, true, missedBackupRecordedDuringThePass: true)],
+            $outcomes,
+        );
+        $this->assertArrayNotHasKey($this->buildFileName($snapshotsRecordedDuringTheRun[0]), $this->readRemoteFileContentsByPath(self::SFTP_DESTINATION));
+        $statusAfterTheRun = $this->findStatus(self::SFTP_DESTINATION);
+        $this->assertNull($statusAfterTheRun->lastSucceededAt);
+        $this->assertNull($statusAfterTheRun->lastFailure);
+        $this->assertEquals($this->clock->now(), $statusAfterTheRun->lastAttemptedAt);
+        $this->assertSame(
+            ['Backup destination "sftp://backup.example.com:22/srv/geoloc": a snapshot recorded during this run was not sent, the next run sends it'],
+            $this->cleanLogMessages(LogLevel::WARNING),
         );
     }
 
