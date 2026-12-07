@@ -22,5 +22,33 @@ services:
       # Ensure that host.docker.internal is correctly defined on Linux
       - host.docker.internal:host-gateway
 
+  # Test servers for the backup destinations, started by "make test-backup-destinations" only.
+  # The keys under tests/Fixtures/backup_destinations/ are test-only: never use them outside these containers.
+  sftp:
+    image: atmoz/sftp:alpine
+    profiles: [backup-destinations]
+    command: tester:tester-password:1001::upload
+    volumes:
+      - ./tests/Fixtures/backup_destinations/ssh_host_ed25519_key:/etc/ssh/ssh_host_ed25519_key:ro
+      - ./tests/Fixtures/backup_destinations/client_key.pub:/home/tester/.ssh/keys/client_key.pub:ro
+      - ./tests/Fixtures/backup_destinations/client_key_with_passphrase.pub:/home/tester/.ssh/keys/client_key_with_passphrase.pub:ro
+      - ./tests/Fixtures/backup_destinations/create_read_only_directory.sh:/etc/sftp.d/create_read_only_directory.sh:ro
+    healthcheck:
+      test: ["CMD", "grep", "-qx", "sshd", "/proc/1/comm"]
+      interval: 1s
+      timeout: 2s
+      retries: 30
+
+  s3:
+    image: adobe/s3mock:5
+    profiles: [backup-destinations]
+    environment:
+      COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: geoloc-backups
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/"]
+      interval: 1s
+      timeout: 2s
+      retries: 60
+
 ###> symfony/mercure-bundle ###
 ###< symfony/mercure-bundle ###
