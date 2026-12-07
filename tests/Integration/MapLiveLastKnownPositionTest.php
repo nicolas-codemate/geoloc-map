@@ -13,6 +13,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -139,6 +140,34 @@ class MapLiveLastKnownPositionTest extends KernelTestCase
 
         $this->assertSame([], $this->getMarkerIds($mapLive));
         $this->assertFalse($mapLive->hasMarkers);
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function maxAgeAtTheTimeOfTheSuccessProvider(): iterable
+    {
+        yield 'shorter max age' => [60];
+        yield 'no conservation' => [0];
+    }
+
+    #[DataProvider('maxAgeAtTheTimeOfTheSuccessProvider')]
+    public function testRaisingTheMaxAgeKeepsAPositionYoungerThanTheNewMaxAge(int $maxAgeAtTheTimeOfTheSuccessInSeconds): void
+    {
+        // The container pool expires entries on real time: this pool follows the mocked clock, as the real one follows real time.
+        $this->geolocatedObjectsPool = new ArrayAdapter(clock: $this->clock);
+        $mapLive = $this->openPage($this->buildMapConfiguration(maxAgeInSeconds: $maxAgeAtTheTimeOfTheSuccessInSeconds));
+        $this->assertSame([self::OBJECT_NAME], $this->getMarkerIds($mapLive));
+
+        $this->mutableSource->replaceMapConfigurations([
+            $this->buildMapConfiguration(maxAgeInSeconds: 600),
+        ]);
+        $this->sourceIsFailing = true;
+        $this->clock->sleep(120);
+        $mapLive->refreshMap();
+
+        $this->assertSame([self::OBJECT_NAME], $this->getMarkerIds($mapLive));
+        $this->assertTrue($mapLive->hasMarkers);
     }
 
     public function testMissingMaxAgeBehavesAsTheDefaultOfTenMinutes(): void

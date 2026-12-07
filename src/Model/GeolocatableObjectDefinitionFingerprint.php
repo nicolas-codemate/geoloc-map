@@ -11,6 +11,7 @@ final class GeolocatableObjectDefinitionFingerprint
      */
     public static function compute(string $mapName, array $definitionArguments): string
     {
-        return hash('xxh128', json_encode([$mapName, $definitionArguments], JSON_THROW_ON_ERROR));
+        // serialize() accepts any bytes, where json_encode() rejects a value that is not valid UTF-8.
+        return hash('xxh128', serialize([$mapName, $definitionArguments]));
     }
 }

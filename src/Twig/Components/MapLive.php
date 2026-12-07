@@ -14,6 +14,7 @@ use App\Model\MapConfig;
 use App\Model\MapConfigInterface;
 use App\Security\GeolocationSourceUrlRedactor;
 use App\Service\MapConfigBuilder;
+use App\Validator\LastKnownPositionMaxAgeRequirements;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\ClockAwareTrait;
@@ -231,14 +232,14 @@ final class MapLive
                 ->expiresAfter($refreshIntervalInSeconds)
         );
 
-        if ($mapConfig->lastKnownPositionMaxAge > 0) {
-            $lastKnownItem = $this->geolocatedObjectsCache->getItem(self::LAST_KNOWN_CACHE_KEY_PREFIX . $geolocatableObject->definitionFingerprint);
-            $this->geolocatedObjectsCache->save(
-                $lastKnownItem
-                    ->set($coordinates)
-                    ->expiresAfter($mapConfig->lastKnownPositionMaxAge)
-            );
-        }
+        // Kept for the longest allowed max age, whatever the current one: the max age of the map may be raised later,
+        // and findLastKnownPosition() decides by the date of the position.
+        $lastKnownItem = $this->geolocatedObjectsCache->getItem(self::LAST_KNOWN_CACHE_KEY_PREFIX . $geolocatableObject->definitionFingerprint);
+        $this->geolocatedObjectsCache->save(
+            $lastKnownItem
+                ->set($coordinates)
+                ->expiresAfter(LastKnownPositionMaxAgeRequirements::MAXIMUM_IN_SECONDS)
+        );
 
         return $coordinates;
     }

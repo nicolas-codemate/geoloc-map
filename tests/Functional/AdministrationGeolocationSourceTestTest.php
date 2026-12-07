@@ -106,6 +106,23 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
         $this->assertSame([self::SOURCE_URL . '?device_id=abc'], $this->requestedUrls);
     }
 
+    public function testQueryParameterValueThatIsNotUtf8StillGivesATestResult(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+        $this->programSource($client, static fn (): MockResponse => new MockResponse('{"lat": 48.8575, "lng": 2.3514}'));
+        $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
+
+        $sourceFieldsWithAnInvalidUtf8Value = [
+            ...$this->validHttpSourceFields(),
+            'queryParameters' => [['key' => 'device_id', 'value' => "ab\xC3\x28c", 'storedKey' => '']],
+        ];
+        $fragmentCrawler = $this->postSourceTest($client, $crawler, self::CREATE_BUTTON_LABEL, $sourceFieldsWithAnInvalidUtf8Value);
+
+        self::assertResponseStatusCodeSame(200);
+        $this->assertStringContainsString('La source répond.', $fragmentCrawler->filter('[role="status"]')->text());
+        $this->assertCount(1, $this->requestedUrls);
+    }
+
     public function testSourceAnsweringUnauthorizedShowsTheStatusAndTheApiKeyHint(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
