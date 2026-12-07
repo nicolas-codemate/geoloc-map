@@ -262,6 +262,7 @@ The import refuses the whole file when one value breaks the rules of the [Config
 - A value has the wrong type: a `mapName` or a `custom_message` that is not a string, a number written as a string, an `enable_sandbox` that is not `true` or `false`.
 - A map without `mapName`, a malformed or reserved `mapName`, or two maps with the same name in any case.
 - A latitude, a longitude or a zoom level out of its range, or a `refresh_interval` that is not a whole number of seconds from 1 to 86400 (`1500` is refused).
+- A `last_known_position_max_age` that is not a whole number of minutes, in seconds, from 0 to 604800 (`90` is refused).
 - A `custom_message` longer than 500 characters.
 - A time range without day (missing `days` or empty list), or with an unknown day (`"Mondy"`) or a date that does not exist (`02-30`).
 - A time that is not `HH:MM` from `00:00` to `23:59` (`18h00` and `24:00` are refused), a slot whose start is not before its end, a slot that crosses midnight (`22:00` to `06:00`), overlapping slots, `open` or `closed` in a slot, or an empty `timeSlots`.
@@ -272,7 +273,7 @@ The import refuses the whole file when one value breaks the rules of the [Config
 
 The import accepts these values, logs or shows a warning, and stores the map as the `json` mode serves it:
 
-- A missing `default_latitude` or `default_longitude` is stored as `0`, a missing `default_zoom_level` as `12`, a missing `refresh_interval` as `5000` ms, and a missing `objects` as no object.
+- A missing `default_latitude` or `default_longitude` is stored as `0`, a missing `default_zoom_level` as `12`, a missing `refresh_interval` as `5000` ms, a missing `last_known_position_max_age` as `600` s, and a missing `objects` as no object.
 - In a time range without `timeSlots`, a missing `startTime` is stored as `00:00` and a missing `endTime` as `23:59`.
 - An unknown key of a map, a time range, a slot or an object is ignored. The warning names the key, never its value.
 - The `start` and `end` keys of a time range are ignored, with a dedicated warning: an older version of `geoloc.example.json` used them by mistake. Use `startTime` and `endTime`.
@@ -283,7 +284,7 @@ Without a warning: an empty `query_params` (`{}`) is stored as no parameter, and
 
 #### A `GEOLOC_OBJECTS` that the `json` mode accepts can be refused
 
-The `json` mode skips or tolerates some of the values above: it skips a time range without day, a slot that breaks the rules, a map without name, a second map with the same name, and it opens a slot that ends at `24:00` until midnight. The import refuses them. A `GEOLOC_OBJECTS` that works in `json` mode, or that an earlier version imported, can then leave the base empty at the first start in `database` mode: every map answers 404 until a corrected file is imported. Read the `Initial import: ` lines of the container logs, correct the values they name (for example `23:59` instead of `24:00`, two slots instead of one that crosses midnight), then start the import again as described in [Initial import](#initial-import), or import the corrected file. A base that already holds maps is not affected.
+The `json` mode skips or tolerates some of the values above: it accepts a `last_known_position_max_age` that is not a whole number of minutes (`90`), it skips a time range without day, a slot that breaks the rules, a map without name, a second map with the same name, and it opens a slot that ends at `24:00` until midnight. The import refuses them. A `GEOLOC_OBJECTS` that works in `json` mode, or that an earlier version imported, can then leave the base empty at the first start in `database` mode: every map answers 404 until a corrected file is imported. Read the `Initial import: ` lines of the container logs, correct the values they name (for example `23:59` instead of `24:00`, two slots instead of one that crosses midnight), then start the import again as described in [Initial import](#initial-import), or import the corrected file. A base that already holds maps is not affected.
 
 ### Redo the initial import
 
@@ -535,7 +536,7 @@ The password is never written in the logs.
 
 The home page of the administration, `/admin`, lists the maps in `database` mode, by name. Each row shows the current state of the map (`Ouverte` or `Fermée`, computed from its time rules when the page is displayed), the public address, the number of geolocated objects and of time rules, and the iframe code to embed the map in a website, with a button to copy it. Without any map, the page offers to create the first one.
 
-The create and edit pages change the settings of a map: name, default latitude and longitude, default zoom level, refresh interval and custom message. Geolocated objects have their own pages, described in [Manage geolocated objects](#manage-geolocated-objects), and so do time rules, described in [Manage time rules](#manage-time-rules). Every value is checked when the form is sent:
+The create and edit pages change the settings of a map: name, default latitude and longitude, default zoom level, refresh interval, duration of the last known position and custom message. Geolocated objects have their own pages, described in [Manage geolocated objects](#manage-geolocated-objects), and so do time rules, described in [Manage time rules](#manage-time-rules). Every value is checked when the form is sent:
 
 | Field | Rule |
 |-------|------|
@@ -544,6 +545,7 @@ The create and edit pages change the settings of a map: name, default latitude a
 | Longitude | A number from -180 to 180. |
 | Zoom level | A whole number from 0 to 19. |
 | Refresh interval | A whole number of seconds from 1 to 86400. It is stored in milliseconds, as `refresh_interval` of `GEOLOC_OBJECTS`. |
+| Show the last known position for | A whole number of minutes from 0 to 10080 (7 days). It is stored in seconds, as `last_known_position_max_age` of `GEOLOC_OBJECTS`. `0` removes the marker of an object at the first failure of its source. |
 | Custom message | 500 characters at most. Left empty, the map shows `Aucune donnée de géolocalisation`. |
 
 A map imported with a refresh interval that is not a whole number of seconds (for example 1500 ms) is shown rounded up (2 s) in the edit form, with the stored value named under the field. Nothing changes until the form is saved, and rounding up never polls the source faster than configured.
@@ -1279,7 +1281,9 @@ When an object is outside the visible part of the map, a round blue arrow on the
 
 The default center, the default zoom level and how often the page asks the server apply only after the page is reloaded.
 
-The refresh interval also sets how long a fetched position stays in the server cache. A new interval changes that lifetime from the next fetch on; a position already cached keeps the lifetime it was stored with.
+The refresh interval also sets how long a fetched position stays in the server cache, and a new interval applies at once: a cached position older than the new interval is fetched again at the next refresh.
+
+When the source of an object fails, the map keeps the marker at the last known position for the duration set by `last_known_position_max_age` (600 s by default), then removes it. A page opened during the outage shows that position too. A source whose `url`, `query_params`, coordinate paths or sandbox mode changed never shows the position fetched with the old values.
 
 ## Security
 

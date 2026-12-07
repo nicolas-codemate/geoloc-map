@@ -50,6 +50,12 @@ final class MapSettingsType extends AbstractType
                 'invalid_message' => "L'intervalle de rafraîchissement doit être un nombre entier de secondes.",
                 'attr' => ['min' => 1],
             ])
+            ->add('lastKnownPositionMaxAgeInMinutes', IntegerType::class, [
+                'label' => 'Afficher la dernière position connue pendant',
+                'help' => 'Au-delà de cette durée sans position, la carte affiche le message hors service.',
+                'invalid_message' => "La durée d'affichage de la dernière position connue doit être un nombre entier de minutes.",
+                'attr' => ['min' => 0],
+            ])
             ->add('customMessage', TextareaType::class, [
                 'label' => 'Message personnalisé',
                 'required' => false,
@@ -71,7 +77,10 @@ final class MapSettingsType extends AbstractType
             'data_class' => MapSettings::class,
             'is_edit' => false,
             'csrf_message' => 'Le formulaire a expiré. Rechargez la page et recommencez.',
-            'error_mapping' => ['refreshInterval' => 'refreshIntervalInSeconds'],
+            'error_mapping' => [
+                'refreshInterval' => 'refreshIntervalInSeconds',
+                'lastKnownPositionMaxAge' => 'lastKnownPositionMaxAgeInMinutes',
+            ],
         ]);
         $resolver->setAllowedTypes('is_edit', 'bool');
     }

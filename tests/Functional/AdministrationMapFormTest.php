@@ -25,6 +25,7 @@ class AdministrationMapFormTest extends WebTestCase
         'defaultLongitude' => '2.3514',
         'defaultZoomLevel' => '12',
         'refreshIntervalInSeconds' => '5',
+        'lastKnownPositionMaxAgeInMinutes' => '10',
         'customMessage' => '',
     ];
 
@@ -68,7 +69,37 @@ class AdministrationMapFormTest extends WebTestCase
         self::assertResponseIsSuccessful();
         $this->assertSame('12', $crawler->filter('#map_settings_defaultZoomLevel')->attr('value'));
         $this->assertSame('5', $crawler->filter('#map_settings_refreshIntervalInSeconds')->attr('value'));
+        $this->assertSame('10', $crawler->filter('#map_settings_lastKnownPositionMaxAgeInMinutes')->attr('value'));
         $this->assertCount(0, $crawler->filter('#map_settings_renameConfirmed'));
+    }
+
+    public function testLastKnownPositionDurationInMinutesIsStoredInSecondsAndShownInMinutesOnTheEditPage(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+
+        $this->submitCreateForm($client, ['lastKnownPositionMaxAgeInMinutes' => '15']);
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame(900, $this->fetchStoredLastKnownPositionMaxAge('new_map'));
+        $crawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('new_map') . '/edit');
+        $this->assertSame('15', $crawler->filter('#map_settings_lastKnownPositionMaxAgeInMinutes')->attr('value'));
+    }
+
+    public function testEditingTheLastKnownPositionDurationKeepsTheOtherSettings(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            ['mapName' => 'fleet', 'refresh_interval' => 7000, 'last_known_position_max_age' => 1200],
+        ]);
+        $mapId = $this->fetchMapId('fleet');
+
+        $crawler = $client->request('GET', '/admin/maps/' . $mapId . '/edit');
+        $this->assertSame('20', $crawler->filter('#map_settings_lastKnownPositionMaxAgeInMinutes')->attr('value'));
+
+        $this->submitEditForm($client, $mapId, ['lastKnownPositionMaxAgeInMinutes' => '0']);
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame(0, $this->fetchStoredLastKnownPositionMaxAge('fleet'));
+        $this->assertSame(7000, $this->fetchStoredSettings('fleet')[3]);
     }
 
     /**
@@ -90,6 +121,11 @@ class AdministrationMapFormTest extends WebTestCase
         yield 'interval above one day' => [['refreshIntervalInSeconds' => '86401'], 'refreshIntervalInSeconds', "L'intervalle de rafraîchissement doit être compris entre 1 et 86400 secondes."];
         yield 'interval overflowing milliseconds' => [['refreshIntervalInSeconds' => '9223372036854775807'], 'refreshIntervalInSeconds', "L'intervalle de rafraîchissement doit être compris entre 1 et 86400 secondes."];
         yield 'interval not an integer' => [['refreshIntervalInSeconds' => '2.5'], 'refreshIntervalInSeconds', "L'intervalle de rafraîchissement doit être un nombre entier de secondes."];
+        yield 'last known position duration below 0' => [['lastKnownPositionMaxAgeInMinutes' => '-1'], 'lastKnownPositionMaxAgeInMinutes', "La durée d'affichage de la dernière position connue doit être comprise entre 0 et 10080 minutes."];
+        yield 'last known position duration above 7 days' => [['lastKnownPositionMaxAgeInMinutes' => '10081'], 'lastKnownPositionMaxAgeInMinutes', "La durée d'affichage de la dernière position connue doit être comprise entre 0 et 10080 minutes."];
+        yield 'last known position duration overflowing seconds' => [['lastKnownPositionMaxAgeInMinutes' => '9223372036854775807'], 'lastKnownPositionMaxAgeInMinutes', "La durée d'affichage de la dernière position connue doit être comprise entre 0 et 10080 minutes."];
+        yield 'last known position duration not an integer' => [['lastKnownPositionMaxAgeInMinutes' => '1.5'], 'lastKnownPositionMaxAgeInMinutes', "La durée d'affichage de la dernière position connue doit être un nombre entier de minutes."];
+        yield 'last known position duration not a number' => [['lastKnownPositionMaxAgeInMinutes' => 'abc'], 'lastKnownPositionMaxAgeInMinutes', "La durée d'affichage de la dernière position connue doit être un nombre entier de minutes."];
         yield 'message above 500 characters' => [['customMessage' => str_repeat('a', 501)], 'customMessage', 'Le message ne peut pas dépasser 500 caractères.'];
         yield 'name empty' => [['name' => ''], 'name', 'Le nom de la carte est obligatoire.'];
         yield 'name above 255 characters' => [['name' => str_repeat('a', 256)], 'name', 'Le nom ne peut pas dépasser 255 caractères.'];
@@ -482,6 +518,11 @@ class AdministrationMapFormTest extends WebTestCase
             (int) $row['refresh_interval'],
             $row['custom_message'],
         ];
+    }
+
+    private function fetchStoredLastKnownPositionMaxAge(string $mapName): int
+    {
+        return (int) $this->getDatabaseConnection()->fetchOne('SELECT last_known_position_max_age FROM map_definition WHERE name = ?', [$mapName]);
     }
 
     private function fetchMapId(string $mapName): int

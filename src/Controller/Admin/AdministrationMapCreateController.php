@@ -10,6 +10,7 @@ use App\Form\MapSettingsType;
 use App\Form\Model\MapSettings;
 use App\Model\MapConfig;
 use App\Service\ConfigurationBackupRecorder;
+use App\Validator\LastKnownPositionMaxAgeRequirements;
 use App\Validator\RefreshIntervalRequirements;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -37,6 +38,7 @@ class AdministrationMapCreateController extends AbstractController
         $mapSettings = new MapSettings();
         $mapSettings->defaultZoomLevel = MapConfig::DEFAULT_ZOOM_LEVEL;
         $mapSettings->refreshIntervalInSeconds = intdiv(MapConfig::DEFAULT_REFRESH_INTERVAL, RefreshIntervalRequirements::MILLISECONDS_PER_SECOND);
+        $mapSettings->lastKnownPositionMaxAgeInMinutes = intdiv(MapConfig::DEFAULT_LAST_KNOWN_POSITION_MAX_AGE, LastKnownPositionMaxAgeRequirements::SECONDS_PER_MINUTE);
 
         $form = $this->createForm(MapSettingsType::class, $mapSettings);
         $form->handleRequest($request);
@@ -48,7 +50,7 @@ class AdministrationMapCreateController extends AbstractController
                 (float) $mapSettings->defaultLongitude,
                 (int) $mapSettings->defaultZoomLevel,
                 (int) $mapSettings->getRefreshInterval(),
-                MapConfig::DEFAULT_LAST_KNOWN_POSITION_MAX_AGE,
+                (int) $mapSettings->getLastKnownPositionMaxAge(),
                 $mapSettings->getCustomMessageOrNull(),
                 $this->clock->now(),
             );

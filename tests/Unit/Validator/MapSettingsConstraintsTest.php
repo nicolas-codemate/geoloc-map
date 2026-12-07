@@ -157,6 +157,49 @@ class MapSettingsConstraintsTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{int, string|null}>
+     */
+    public static function lastKnownPositionMaxAgeInMinutesProvider(): iterable
+    {
+        $rangeMessage = "La durée d'affichage de la dernière position connue doit être comprise entre 0 et 10080 minutes.";
+
+        yield 'lower bound' => [0, null];
+        yield 'upper bound' => [10080, null];
+        yield 'below lower bound' => [-1, $rangeMessage];
+        yield 'above upper bound' => [10081, $rangeMessage];
+        yield 'far above upper bound, no overflow' => [PHP_INT_MAX, $rangeMessage];
+        yield 'far below lower bound, no overflow' => [PHP_INT_MIN, $rangeMessage];
+    }
+
+    #[DataProvider('lastKnownPositionMaxAgeInMinutesProvider')]
+    public function testLastKnownPositionMaxAgeBoundsInMinutes(int $lastKnownPositionMaxAgeInMinutes, ?string $expectedMessage): void
+    {
+        $mapSettings = $this->createValidMapSettings();
+        $mapSettings->lastKnownPositionMaxAgeInMinutes = $lastKnownPositionMaxAgeInMinutes;
+
+        $this->assertSame(self::expectedMessagesAt('lastKnownPositionMaxAge', $expectedMessage), $this->collectMessagesByPath($mapSettings));
+    }
+
+    public function testMissingLastKnownPositionMaxAgeIsRefused(): void
+    {
+        $mapSettings = $this->createValidMapSettings();
+        $mapSettings->lastKnownPositionMaxAgeInMinutes = null;
+
+        $this->assertSame(
+            ['lastKnownPositionMaxAge' => ["La durée d'affichage de la dernière position connue est obligatoire."]],
+            $this->collectMessagesByPath($mapSettings),
+        );
+    }
+
+    public function testLastKnownPositionMaxAgeIsConvertedToSeconds(): void
+    {
+        $mapSettings = $this->createValidMapSettings();
+        $mapSettings->lastKnownPositionMaxAgeInMinutes = 15;
+
+        $this->assertSame(900, $mapSettings->getLastKnownPositionMaxAge());
+    }
+
+    /**
      * @return iterable<string, array{string|null, string|null}>
      */
     public static function customMessageProvider(): iterable
@@ -305,6 +348,7 @@ class MapSettingsConstraintsTest extends TestCase
         $this->assertSame(12, $mapSettings->defaultZoomLevel);
         $this->assertSame('Hors service', $mapSettings->customMessage);
         $this->assertSame($expectedSeconds, $mapSettings->refreshIntervalInSeconds);
+        $this->assertSame(10, $mapSettings->lastKnownPositionMaxAgeInMinutes);
         $this->assertSame($storedRefreshIntervalInMilliseconds, $mapSettings->storedRefreshIntervalInMilliseconds);
         $this->assertSame($expectedRounded, $mapSettings->isStoredRefreshIntervalRounded());
     }
@@ -424,6 +468,7 @@ class MapSettingsConstraintsTest extends TestCase
         $mapSettings->defaultLongitude = 2.3514;
         $mapSettings->defaultZoomLevel = 12;
         $mapSettings->refreshIntervalInSeconds = 5;
+        $mapSettings->lastKnownPositionMaxAgeInMinutes = 10;
         $mapSettings->customMessage = null;
 
         return $mapSettings;

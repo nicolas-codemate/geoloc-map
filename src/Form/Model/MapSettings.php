@@ -9,6 +9,7 @@ use App\Validator\CustomMessageRequirements;
 use App\Validator\DefaultLatitudeRequirements;
 use App\Validator\DefaultLongitudeRequirements;
 use App\Validator\DefaultZoomLevelRequirements;
+use App\Validator\LastKnownPositionMaxAgeRequirements;
 use App\Validator\MapNameRequirements;
 use App\Validator\RefreshIntervalRequirements;
 use App\Validator\UniqueMapName;
@@ -38,6 +39,8 @@ final class MapSettings
 
     public ?int $refreshIntervalInSeconds = null;
 
+    public ?int $lastKnownPositionMaxAgeInMinutes = null;
+
     #[CustomMessageRequirements]
     public ?string $customMessage = null;
 
@@ -54,6 +57,7 @@ final class MapSettings
         $mapSettings->defaultLongitude = $mapDefinition->getDefaultLongitude();
         $mapSettings->defaultZoomLevel = $mapDefinition->getDefaultZoomLevel();
         $mapSettings->refreshIntervalInSeconds = (int) ceil($mapDefinition->getRefreshInterval() / RefreshIntervalRequirements::MILLISECONDS_PER_SECOND);
+        $mapSettings->lastKnownPositionMaxAgeInMinutes = intdiv($mapDefinition->getLastKnownPositionMaxAge(), LastKnownPositionMaxAgeRequirements::SECONDS_PER_MINUTE);
         $mapSettings->customMessage = $mapDefinition->getCustomMessage();
 
         return $mapSettings;
@@ -72,6 +76,20 @@ final class MapSettings
         $clampedSeconds = max($firstRefusedSecondsBelow, min($this->refreshIntervalInSeconds, $firstRefusedSecondsAbove));
 
         return $clampedSeconds * RefreshIntervalRequirements::MILLISECONDS_PER_SECOND;
+    }
+
+    #[LastKnownPositionMaxAgeRequirements]
+    public function getLastKnownPositionMaxAge(): ?int
+    {
+        if (null === $this->lastKnownPositionMaxAgeInMinutes) {
+            return null;
+        }
+
+        $firstRefusedMinutesAbove = intdiv(LastKnownPositionMaxAgeRequirements::MAXIMUM_IN_SECONDS, LastKnownPositionMaxAgeRequirements::SECONDS_PER_MINUTE) + 1;
+        $firstRefusedMinutesBelow = -1;
+        $clampedMinutes = max($firstRefusedMinutesBelow, min($this->lastKnownPositionMaxAgeInMinutes, $firstRefusedMinutesAbove));
+
+        return $clampedMinutes * LastKnownPositionMaxAgeRequirements::SECONDS_PER_MINUTE;
     }
 
     public function getCustomMessageOrNull(): ?string

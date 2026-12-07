@@ -53,7 +53,7 @@ class AdministrationMapEditController extends AbstractController
                 (float) $mapSettings->defaultLongitude,
                 (int) $mapSettings->defaultZoomLevel,
                 (int) $mapSettings->getRefreshInterval(),
-                $mapDefinition->getLastKnownPositionMaxAge(),
+                (int) $mapSettings->getLastKnownPositionMaxAge(),
                 $mapSettings->getCustomMessageOrNull(),
                 $this->clock->now(),
             );
