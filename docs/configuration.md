@@ -1,6 +1,6 @@
 # Configuration Guide
 
-This guide explains the format of the maps and how to configure them with the `GEOLOC_OBJECTS` environment variable, either as inline JSON or as the path of an external JSON file.
+This guide is the reference of the format of the maps: the JSON of `GEOLOC_OBJECTS`, of `geoloc.json`, and of the exports and imports of the administration. It also describes the `json` source and the rules of the import.
 
 ## Configuration Methods
 
@@ -11,50 +11,23 @@ The application reads the maps from one of two sources, chosen by `GEOLOC_CONFIG
 | JSON (default) | `json`, or the variable unset | `GEOLOC_OBJECTS`, read at each start: inline JSON or the path of a JSON file | Edit the file or the variable, then restart or recreate the container (see [Modifying Configuration at Runtime](#modifying-configuration-at-runtime)) |
 | Database | `database` | A SQLite base, filled from `GEOLOC_OBJECTS` once and then edited in the administration under `/admin` | At the next request, without a restart |
 
-This guide describes the format of `GEOLOC_OBJECTS` and the `json` source. The `database` source, the administration, the migration from `json` and the rollback are in the [Administration Guide](administration.md).
+This guide describes the format of `GEOLOC_OBJECTS` and the `json` source. The installation of each source, the migration from `json` and the rollback are in the [Installation guide](installation.md), the administration in the [Administration guide](administration.md).
 
-## Option 1: Environment Variable (Inline JSON)
+## Inline JSON or file
 
-### Usage
-
-Set the `GEOLOC_OBJECTS` environment variable with inline JSON:
+`GEOLOC_OBJECTS` holds the maps as inline JSON, on one line, or the path of a file in the container that ends with `.json`:
 
 ```bash
-# In .env.prod.local
+# In .env: inline JSON, between single quotes
 GEOLOC_OBJECTS='[{"mapName":"my_car","default_latitude":48.8575,"default_longitude":2.3514,"default_zoom_level":12,"refresh_interval":5000,"objects":[{"name":"My Car","enable_sandbox":true}]}]'
+
+# In .env: the file config/geoloc.json of the installation folder
+GEOLOC_OBJECTS=/etc/geoloc-map/geoloc.json
 ```
 
-### Pros & Cons
+A file is easier to read, to check and to edit than a single line of JSON: use a file beyond a map or two. Start from [geoloc.example.json](../geoloc.example.json). The installation folder mounts the file read-only (see [The `config` folder](installation.md#the-config-folder) and [Without administration](installation.md#without-administration)).
 
-✅ **Pros:**
-- Simple for small configurations
-- No additional files needed
-- Works well for environment-based deployments
-
-❌ **Cons:**
-- Hard to read and maintain for complex configurations
-- Difficult to validate JSON syntax
-- No IDE syntax highlighting
-- Multiline formatting is tricky
-
-## Option 2: External JSON File ⭐ Recommended
-
-### Setup
-
-1. **Copy the example file:**
-   ```bash
-   cp geoloc.example.json geoloc.json
-   ```
-
-2. **Edit your configuration:**
-   ```bash
-   nano geoloc.json
-   # Or use your preferred editor
-   ```
-
-3. **Enable the volume mount** in `compose.prod.yaml` (uncomment the geoloc.json line)
-
-### File Structure
+The rest of this guide shows the maps as a file:
 
 ```json
 [
@@ -87,22 +60,11 @@ GEOLOC_OBJECTS='[{"mapName":"my_car","default_latitude":48.8575,"default_longitu
 ]
 ```
 
-### Pros & Cons
-
-✅ **Pros:**
-- **Easy to read and edit** - Proper JSON formatting with indentation
-- **IDE support** - Syntax highlighting and validation
-- **Better for complex configs** - Multiple maps, time ranges, objects
-- **Easier debugging** - Clear structure and comments possible
-- **Runtime modification** - Edit without rebuilding image
-
-❌ **Cons:**
-- Requires file on the host system
-- Needs a container restart to see changes
+The map answers at `https://carte.example.com/my_car`. Add `?height=<pixels>` to the address to set the height of the map, for example in an iframe.
 
 ## Configuration Parameters
 
-The rules of these tables are the rules of the administration forms. The import into the base (`database` mode: initial import, import from the administration or the console) checks every value with them, and refuses the whole file when one value breaks them (see [Values that refuse the import](administration.md#values-that-refuse-the-import)). The `json` mode reads the same rules but never refuses the file: an invalid value gets its default, an invalid day, slot, rule or object is skipped, and each one is a warning in the logs. See [Warnings of the `json` mode](#warnings-of-the-json-mode).
+The rules of these tables are the rules of the administration forms. The import into the base (`database` mode: initial import, import from the administration or the console) checks every value with them, and refuses the whole file when one value breaks them (see [Values that refuse the import](#values-that-refuse-the-import)). The `json` mode reads the same rules but never refuses the file: an invalid value gets its default, an invalid day, slot, rule or object is skipped, and each one is a warning in the logs. See [Warnings of the `json` mode](#warnings-of-the-json-mode).
 
 A value set to `null` counts as a missing value. When a value with a default is missing, the import uses the default and logs a warning.
 
@@ -126,7 +88,7 @@ A value set to `null` counts as a missing value. When a value with a default is 
 |-----------|------|----------|-------------|
 | `name` | string | ✅ | Display name for the object, 1 to 255 characters. Two objects of the same map cannot have the same name, in any case (`Truck` and `truck` are the same name). |
 | `url` | string | ⚠️ | API endpoint URL: an absolute address in `http` or `https`. Never put a secret in it: in `database` mode, the URL is stored in clear. |
-| `query_params` | object | ❌ | Query parameters for the API request. A key cannot be empty. Put the API keys and tokens here: in `database` mode, they are stored encrypted (see [Encryption key](administration.md#encryption-key)). |
+| `query_params` | object | ❌ | Query parameters for the API request. A key cannot be empty. Put the API keys and tokens here: in `database` mode, they are stored encrypted (see [Encryption key](operations.md#encryption-key)). |
 | `latitude_json_path` | string | ⚠️ | Path to latitude in API response, 255 characters at most (see [Coordinate paths](#coordinate-paths)) |
 | `longitude_json_path` | string | ⚠️ | Path to longitude in API response, 255 characters at most (see [Coordinate paths](#coordinate-paths)) |
 | `enable_sandbox` | boolean | ❌ | `true` uses fake random coordinates for testing. Only `true` or `false` is accepted. |
@@ -160,7 +122,73 @@ A visitor who opens the page during an outage sees the last known position too, 
 | `endTime` | string | ❌ (default `23:59`) | End time (`HH:MM`, from `00:00` to `23:59`), after the start. Ignored with `open` or `closed`. |
 | `timeSlots` | array | ❌ | Several time slots for the same days. Each item has a `startTime` and an `endTime`. |
 
-**Note:** Outside time ranges, the map shows default coordinates instead of object positions.
+Without `time_ranges`, the objects are visible at all times. Outside the time ranges, the map shows the default coordinates and the custom message instead of the objects.
+
+#### Days
+
+A day of `days` is one of:
+
+- A day of the week: `"Monday"`, `"Tuesday"`... `"Sunday"`.
+- An annual date, `MM-DD`: `"05-01"` for May 1st of every year.
+- A precise date, `YYYY-MM-DD`: `"2025-12-24"`.
+- `"french_holidays"`: the 11 French public holidays at once.
+- One French public holiday, computed for each year:
+
+| Keyword | Holiday |
+|---------|---------|
+| `new_year` | January 1st |
+| `easter_monday` | Monday after Easter (changes each year) |
+| `labor_day` | May 1st |
+| `victory_day` | May 8th |
+| `ascension` | 39 days after Easter (changes each year) |
+| `whit_monday` | 50 days after Easter (changes each year) |
+| `bastille_day` | July 14th |
+| `assumption` | August 15th |
+| `all_saints` | November 1st |
+| `armistice` | November 11th |
+| `christmas` | December 25th |
+
+#### Order of the rules
+
+The rules are read in order, and the first rule whose days match the current date decides: its times say whether the objects are visible, and the next rules are not read. On a date that no rule matches, the objects are hidden. `"startTime": "closed"` hides the objects for the whole day, and `"startTime": "open"` shows them for the whole day. Put the specific rules (holidays, precise dates) before the general rules (days of the week):
+
+```json
+"time_ranges": [
+    {
+        "days": ["bastille_day", "assumption"],
+        "startTime": "10:00",
+        "endTime": "14:00"
+    },
+    {
+        "days": ["french_holidays"],
+        "startTime": "closed"
+    },
+    {
+        "days": ["2025-12-24"],
+        "startTime": "08:00",
+        "endTime": "12:00"
+    },
+    {
+        "days": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
+        "timeSlots": [
+            { "startTime": "08:00", "endTime": "12:00" },
+            { "startTime": "14:00", "endTime": "18:00" }
+        ]
+    },
+    {
+        "days": ["Saturday", "Sunday"],
+        "startTime": "closed"
+    }
+]
+```
+
+In this example:
+
+1. Bastille Day and Assumption: open from 10:00 to 14:00, before the rule that closes the other holidays.
+2. The other French holidays: closed.
+3. December 24, 2025: open from 08:00 to 12:00.
+4. Monday to Friday: open from 08:00 to 12:00 and from 14:00 to 18:00.
+5. Saturday and Sunday: closed.
 
 #### Several time slots in one rule
 
@@ -187,7 +215,7 @@ The rule is open when the current time is in one of its slots. The rules for slo
 - `open` and `closed` are not valid in a slot. Use them as the `startTime` of the rule, without `timeSlots`.
 - A rule with `startTime` and `endTime` and no `timeSlots` works as before.
 
-The skipped slots and rules above describe the `json` mode. The import into the base does not skip them: an invalid slot or rule refuses the whole file (see [Values that refuse the import](administration.md#values-that-refuse-the-import)).
+The skipped slots and rules above describe the `json` mode. The import into the base does not skip them: an invalid slot or rule refuses the whole file (see [Values that refuse the import](#values-that-refuse-the-import)).
 
 ### Warnings of the `json` mode
 
@@ -206,63 +234,83 @@ Three values that the import refuses stay served as they have always been, with 
 
 A single slot written with `startTime` and `endTime` that break the rules of a slot keeps opening the minutes it has always opened, and the warning gives the slot applied: `08:00` to `24:00` opens `08:00` to `23:59`, `08:00` to `18h00` opens `08:00` to `18:59`, and a slot that crosses midnight (`22:00` to `06:00`) never opens, like a `closed` rule. A slot that opens one minute (`10:00` to `10:00`) is applied as a `closed` rule too, since a slot must end after it starts.
 
+## Import rules
+
+In `database` mode, every import checks the file with the rules of the [Configuration Parameters](#configuration-parameters): the initial import at startup (see [Initial import](installation.md#initial-import)), and the import from the administration or the console (see [Export and import](administration.md#export-and-import)).
+
+### Messages of the import
+
+Every import (initial import, administration, console) gives its errors and warnings in French, the language of the administration forms. Each message starts with the place of the value in the file, with indexes that start at 0: `cartes[1]` is the second map of the file, `time_ranges[0]` its first time range. A message about the whole file starts with `fichier`:
+
+```
+cartes[1].time_ranges[0].days[2] : « Mondy » n'est pas un jour reconnu.
+cartes[0].refresh_interval : L'intervalle de rafraîchissement doit être un nombre entier de secondes. (valeur lue : 1500 ms)
+fichier : Le fichier ne contient aucune carte.
+```
+
+The messages name maps, objects, keys, days and times. They never show a URL or the value of a query parameter.
+
+### Values that refuse the import
+
+The import refuses the whole file when one value breaks the rules of the [Configuration Parameters](#configuration-parameters). It lists every refused value, one message each, and writes no map. Among them:
+
+- The file is not valid JSON, is not a list of maps, or holds no map. A file uploaded in the administration is also refused above 1 MB; the console import has no size limit.
+- The file starts with a byte order mark (BOM): saved as "UTF-8 with BOM" or in UTF-16. Save it again in UTF-8 without BOM; `json` mode refuses these files too.
+- An entry of the list, a time range, a slot or an object is not a JSON object; `time_ranges`, `objects`, `days` or `timeSlots` is not a list; `query_params` is not an object.
+- A value has the wrong type: a `mapName` or a `custom_message` that is not a string, a number written as a string, an `enable_sandbox` that is not `true` or `false`.
+- A map without `mapName`, a malformed or reserved `mapName`, or two maps with the same name in any case.
+- A latitude, a longitude or a zoom level out of its range, or a `refresh_interval` that is not a whole number of seconds from 1 to 86400 (`1500` is refused).
+- A `last_known_position_max_age` that is not a whole number of minutes, in seconds, from 0 to 604800 (`90` is refused).
+- A `custom_message` longer than 500 characters.
+- A time range without day (missing `days` or empty list), or with an unknown day (`"Mondy"`) or a date that does not exist (`02-30`).
+- A time that is not `HH:MM` from `00:00` to `23:59` (`18h00` and `24:00` are refused), a slot whose start is not before its end, a slot that crosses midnight (`22:00` to `06:00`), overlapping slots, `open` or `closed` in a slot, or an empty `timeSlots`.
+- An object without name, two objects of the same map with the same name in any case, or an object that is not in sandbox mode and has no `url`, `latitude_json_path` or `longitude_json_path`, or a `url` that is not an absolute `http` or `https` address.
+- An empty key in `query_params`, or a number too large to be stored (for example `1e999`) at any depth of a parameter value.
+
+### Values imported with a warning
+
+The import accepts these values, logs or shows a warning, and stores the map as the `json` mode serves it:
+
+- A missing `default_latitude` or `default_longitude` is stored as `0`, a missing `default_zoom_level` as `12`, a missing `refresh_interval` as `5000` ms, a missing `last_known_position_max_age` as `600` s, and a missing `objects` as no object.
+- In a time range without `timeSlots`, a missing `startTime` is stored as `00:00` and a missing `endTime` as `23:59`.
+- An unknown key of a map, a time range, a slot or an object is ignored. The warning names the key, never its value.
+- The `start` and `end` keys of a time range are ignored, with a dedicated warning: an older version of `geoloc.example.json` used them by mistake. Use `startTime` and `endTime`.
+- When a time range has both `timeSlots` and `startTime` / `endTime`, only `timeSlots` is kept.
+- With `startTime` set to `open` or `closed`, `endTime` is ignored.
+
+Without a warning: an empty `query_params` (`{}`) is stored as no parameter, and an empty `custom_message` is kept, so the map shows an empty message.
+
+### A `GEOLOC_OBJECTS` that the `json` mode accepts can be refused
+
+The `json` mode skips or tolerates some of the values above, with a warning in the logs: it accepts a `refresh_interval` that is not a whole number of seconds (`1500`), a `last_known_position_max_age` that is not a whole number of minutes (`90`) and a URL that is not an absolute address, it skips a time range without day, a slot that breaks the rules, an object that breaks a rule, and it opens a slot that ends at `24:00` until midnight. It also serves a map without name, or a second map with the same name, that the import refuses. The import refuses them. A `GEOLOC_OBJECTS` that works in `json` mode, or that an earlier version imported, can then leave the base empty at the first start in `database` mode: every map answers 404 until a corrected file is imported. Read the `Initial import: ` lines of the container logs, correct the values they name (for example `23:59` instead of `24:00`, two slots instead of one that crosses midnight), then start the import again as described in [Initial import](installation.md#initial-import), or import the corrected file. A base that already holds maps is not affected.
+
 ## Modifying Configuration at Runtime
 
 This section applies to the `json` source only. With the `database` source, a change to `geoloc.json` or `GEOLOC_OBJECTS` has no effect once the base holds maps: import the file instead (see [Export and import](administration.md#export-and-import)).
 
-The application runs as a long-lived FrankenPHP worker: it reads `GEOLOC_OBJECTS` when the process starts and keeps it until the process stops. `cache:clear` does not apply a change of configuration.
+The application runs as a long-lived FrankenPHP worker: it reads `GEOLOC_OBJECTS` when the process starts and keeps it until the process stops. `cache:clear` does not apply a change of configuration. After a change of `config/geoloc.json`, run `docker compose restart`. After a change of `GEOLOC_OBJECTS` in `.env`, run `docker compose up -d`: `restart` keeps the environment of the old container. A page that is already open follows the configuration at each refresh (see [When a change applies](#when-a-change-applies)).
 
-### For External JSON File Users
+## When a change applies
 
-After editing `geoloc.json`, restart the container so that the process reads the file again:
+In `database` mode, a change saved in the administration applies without a restart. In `json` mode, a change of `geoloc.json` needs a restart (see [Modifying Configuration at Runtime](#modifying-configuration-at-runtime)).
 
-```bash
-docker compose -f compose.yaml -f compose.prod.yaml restart
-```
+An open map page asks the server for fresh data at each refresh interval. On that refresh it applies the current configuration:
 
-### For Environment Variable Users
+- objects that were added, removed or moved to another URL,
+- time ranges,
+- the custom message.
 
-If using `GEOLOC_OBJECTS` environment variable:
+If the map was deleted or renamed, the page shows the "no data" state with the default message.
 
-1. Edit `.env.prod.local`
-2. Recreate the container. `docker compose restart` keeps the environment of the old container, so only `up -d` applies the new value:
-   ```bash
-   docker compose -f compose.yaml -f compose.prod.yaml up -d
-   ```
+The map follows the objects: at each refresh it fits all of them in the view, and it never zooms in closer than the default zoom level. The follow stops as soon as the visitor drags, zooms or otherwise moves the map. A `Recentrer` button then appears in the bottom right corner, and a click on it brings the follow back. A reload of the page restarts the follow.
 
-### Open pages
+When an object is outside the visible part of the map, a round blue arrow on the edge of the map points toward it. A click on the arrow centers the map on that object, keeps the zoom, and stops the follow like any other move.
 
-A page that is already open follows the configuration at each refresh. See [When a change applies](administration.md#when-a-change-applies).
+The default center, the default zoom level and how often the page asks the server apply only after the page is reloaded.
 
-## Development vs Production
+The refresh interval also sets how long a fetched position stays in the server cache, and a new interval applies at once: a cached position older than the new interval is fetched again at the next refresh.
 
-### Development (compose.yaml)
-
-```yaml
-environment:
-  GEOLOC_OBJECTS: ${GEOLOC_OBJECTS:-[]}
-```
-
-No bind mount by default. You can:
-- Use `GEOLOC_OBJECTS` env var with inline JSON
-- Or set `GEOLOC_OBJECTS=/app/geoloc.json` and add a bind mount in `compose.override.yaml`
-
-### Production (compose.prod.yaml)
-
-To use an external JSON file, uncomment the volume mount in `compose.prod.yaml`:
-
-```yaml
-volumes:
-  - ./frankenphp/certs:/etc/caddy/certs:ro
-  # Uncomment the line below to use external JSON config file
-  - ./geoloc.json:/app/geoloc.json:ro
-```
-
-Then set in `.env.prod.local`:
-
-```bash
-GEOLOC_OBJECTS=/app/geoloc.json
-```
+When the source of an object fails, the map keeps the marker at the last known position for the duration set by `last_known_position_max_age` (600 s by default), then removes it. A page opened during the outage shows that position too. A source whose `url`, `query_params`, coordinate paths or sandbox mode changed never shows the position fetched with the old values.
 
 ## Examples
 
@@ -406,136 +454,40 @@ Access at:
 
 ## Troubleshooting
 
-### Changes Not Visible
+The problems of the installation (a change with no effect, a map that answers 404, `/admin` that answers 404) are in the [Troubleshooting](installation.md#troubleshooting) table of the Installation guide.
 
-**Problem:** Modified `geoloc.json` but no changes appear
+### Invalid JSON
 
-**Solutions:**
-1. Check file is mounted: `docker compose exec php cat /app/geoloc.json`
-2. Restart container: `docker compose restart`. After a change in `.env.prod.local`, use `docker compose up -d` instead, since `restart` keeps the old environment.
-
-### Invalid JSON Error
-
-**Problem:** Application shows error about invalid JSON
-
-**Solutions:**
-1. Validate your JSON: https://jsonlint.com/
-2. Check for:
-   - Missing commas
-   - Trailing commas (not allowed in JSON)
-   - Unescaped quotes in strings
-   - Incorrect brackets/braces matching
-
-### Map Not Found (404)
-
-**Problem:** Accessing `https://domain.com/mapName` returns 404
-
-**Solutions:**
-1. Check `mapName` matches exactly (case-sensitive)
-2. Verify configuration is loaded: check the logs, then restart the container
-3. Ensure JSON file is properly mounted
-
-### File Not Mounted
-
-**Problem:** `docker compose exec php cat /app/geoloc.json` shows error
-
-**Solutions:**
-1. Check `geoloc.json` exists in project root
-2. Verify volume mount in `compose.prod.yaml`
-3. Check file permissions (should be readable)
-
-## Security Considerations
-
-### Protecting API Keys
-
-The `geoloc.json` file may contain sensitive information (API keys, tokens):
-
-1. **Never commit** `geoloc.json` to version control (already in `.gitignore`)
-2. **Use file permissions** on the host:
-   ```bash
-   chmod 600 geoloc.json
-   ```
-3. **Consider environment variables** for secrets:
-   - Store API keys in `.env.prod.local`
-   - Reference them in your API requests if your API supports it
-4. **Read-only mount** - The file is mounted as `:ro` (read-only) in the container
-5. **Secrets in `query_params`, never in `url`** - In `database` mode, the base stores `query_params` encrypted and `url` in clear. Keep `GEOLOC_ENCRYPTION_KEY` apart from the copies of the base (see [Encryption key](administration.md#encryption-key))
-6. **Exports hold the secrets in clear** - A file exported from the administration or with `app:configuration:export` holds every `query_params` value in clear, like `geoloc.json`. Apply the same rules: `chmod 600`, never committed, deleted once used (see [Export and import](administration.md#export-and-import)). So does a snapshot downloaded from the `Sauvegardes` page
-7. **Keep the snapshots apart from the key** - The `.json.enc` files of `backups/` are encrypted with `GEOLOC_ENCRYPTION_KEY`: keep their copies apart from the key, like the copies of the base (see [Backups](administration.md#backups))
-8. **Credentials of the backup destinations** - `GEOLOC_BACKUP_DESTINATIONS` holds passwords and S3 secrets: keep it in `.env.prod.local`, readable by you only (`chmod 600`), and the SFTP private key file likewise. The application never shows them and never logs them: the `Sauvegardes` page, the messages and the logs show the type, host and path only. The destinations receive the encrypted snapshots only. Never store `GEOLOC_ENCRYPTION_KEY`, nor `.env.prod.local`, which holds it, on a destination: whoever reads that destination could decrypt the snapshots. Give each destination an account limited to its directory or prefix (see [Permissions on the destination](administration.md#permissions-on-the-destination)). Like any environment variable, their values show in the Symfony profiler (development only) and in the output of `bin/console debug:container --env-vars`, to anyone with a shell in the container
-9. **Backups sent by e-mail** - The attachment is the encrypted snapshot, as in `backups/`: a mailbox that holds it cannot read it without `GEOLOC_ENCRYPTION_KEY`, which never goes by e-mail. Keep the key apart from that mailbox, like from any other copy. `MAILER_DSN` holds the password of the mail server: keep it in `.env.prod.local` with the other secrets; the application never shows it and never logs it, and the startup messages never quote it. The recipients are not secrets: they appear on the `Sauvegardes` page, in the logs and in the status file. The e-mail text gives the instance name, the date, the reason and the number of maps, and the e-mail travels over the channel that `MAILER_DSN` sets: prefer a server that uses TLS. Nothing deletes the e-mails of a mailbox
-
-### Backup Configuration
-
-Always backup your `geoloc.json`:
+`GEOLOC_OBJECTS` must be valid JSON. Check the file before a restart, with `jq` or the JSON check of your editor:
 
 ```bash
-# Create backup
-cp geoloc.json geoloc.json.backup
-
-# Or with timestamp
-cp geoloc.json "geoloc.json.backup.$(date +%Y%m%d_%H%M%S)"
+jq . config/geoloc.json > /dev/null && echo valid
 ```
 
-In `database` mode, the maps changed in the administration are not in `geoloc.json`. The application keeps encrypted snapshots of the configuration after each change, in the volume of the base (see [Backups](administration.md#backups)): send them out of the server with `GEOLOC_BACKUP_DESTINATIONS` or `GEOLOC_BACKUP_EMAIL_RECIPIENTS` (see [Copies outside the server](administration.md#copies-outside-the-server)), or copy them, since they are lost with the volume. An export gives a readable copy of the whole configuration, which can be imported again (see [Export and import](administration.md#export-and-import)). It holds the secrets in clear: keep it readable by you only, in a place as safe as the key:
+The usual mistakes are a missing comma, a comma after the last item of a list or an object, a quote that is not escaped in a string, and brackets that do not match. In `json` mode, a `GEOLOC_OBJECTS` that is not valid JSON makes every map page answer 500, and the logs give the error. In `database` mode, the import names each refused value (see [Messages of the import](#messages-of-the-import)).
 
-```bash
-(umask 077 && docker compose -f compose.yaml -f compose.prod.yaml exec -T php bin/console app:configuration:export > "geoloc-export-$(date +%Y%m%d_%H%M%S).json")
-```
+### File not mounted
 
-## Migration from Environment Variable
+`docker compose exec php cat /etc/geoloc-map/geoloc.json` must print the file. If it answers `No such file or directory`, check that the file is `config/geoloc.json`, next to `compose.yaml`, and that `GEOLOC_OBJECTS` gives the path in the container, `/etc/geoloc-map/geoloc.json`, not the path on the server (see [The `config` folder](installation.md#the-config-folder)).
 
-If you're currently using `GEOLOC_OBJECTS` environment variable and want to migrate:
+## Secrets in the configuration
 
-1. **Extract current config:**
-   ```bash
-   # From .env.prod.local, copy the value of GEOLOC_OBJECTS
-   echo $GEOLOC_OBJECTS | jq '.' > geoloc.json
-   ```
+The `query_params` of the objects often hold API keys and tokens:
 
-2. **Validate the file:**
-   ```bash
-   cat geoloc.json | jq '.'
-   ```
+1. Never commit `geoloc.json` to version control: the `.gitignore` of the repository already excludes it.
+2. Keep the file readable by you only, with `chmod 600 config/geoloc.json`. The `config` folder is mounted read-only in the container.
+3. Put the secrets in `query_params`, never in `url`: in `database` mode, the base stores `query_params` encrypted and `url` in clear (see [Encryption key](operations.md#encryption-key)).
+4. An export, and a snapshot downloaded from the `Sauvegardes` page, hold every `query_params` value in clear, like `geoloc.json`: apply the same rules, and delete them once used (see [Export and import](administration.md#export-and-import)).
 
-3. **Update deployment:**
-   - Mount `geoloc.json` in the container (uncomment the `geoloc.json` volume line in `compose.prod.yaml`)
-   - Replace the value of `GEOLOC_OBJECTS` in `.env.prod.local` with the path of the file, `GEOLOC_OBJECTS=/app/geoloc.json`. There is only one variable: it holds either the JSON or the path of a file ending with `.json`, so the old inline value is no longer read. Keep a copy of it outside `.env.prod.local` if you want a backup
-
-4. **Test:**
-   ```bash
-   docker compose -f compose.yaml -f compose.prod.yaml up -d
-   ```
-
-5. **Once confirmed working, delete the copy of the old inline value**
+The snapshots, the copies of the base, the backup destinations and `.env` are covered in the [Operations guide](operations.md): see [Keep the key](operations.md#keep-the-key), [Back up the server files](operations.md#back-up-the-server-files) and [Secrets in `.env`](operations.md#secrets-in-env).
 
 ## Best Practices
 
-1. **Start with example file:**
-   - Always copy `geoloc.example.json` as a base
-   - Don't edit the example file directly
-
-2. **Use sandbox mode for testing:**
-   - Test map configuration with `enable_sandbox: true` first
-   - Switch to real API once layout is confirmed
-
-3. **Set appropriate refresh intervals:**
-   - Too short: Excessive API calls, potential rate limiting
-   - Too long: Stale position data
-   - Recommended: 10000-60000ms (10-60 seconds) for real-time tracking
-
-4. **Validate JSON before deployment:**
-   - Use an online validator or `jq`
-   - IDEs like VS Code have built-in JSON validation
-
-5. **Document your configuration:**
-   - Add comments in a separate README
-   - JSON doesn't support comments, so document externally
-
-6. **Version control strategy:**
-   - Commit `geoloc.example.json` with sanitized examples
-   - Never commit `geoloc.json` (contains secrets)
-   - Document configuration in README or wiki
+1. Start from `geoloc.example.json`, and keep the example file unchanged.
+2. Try a new map with `enable_sandbox: true` first, then switch to the real source once the map looks right.
+3. Choose the refresh interval for the source: too short, it sends many requests and can reach the limits of the API; too long, the positions are old. 10000 to 60000 ms (10 to 60 seconds) suits most trackers.
+4. Check the JSON before each restart or import (see [Invalid JSON](#invalid-json)).
+5. JSON has no comments: describe the maps in a separate file.
 
 ## Additional Resources
 

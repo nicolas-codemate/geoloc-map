@@ -1,13 +1,13 @@
 # CLAUDE.md
 
-Symfony app that shows geolocated objects on Leaflet maps, served by FrankenPHP in worker mode, embeddable as iframes. Versions are in `composer.json`. Operator documentation: `docs/configuration.md` (JSON format, `json` mode), `docs/administration.md` (`database` mode, backups, security), `docs/deployment.md`.
+Symfony app that shows geolocated objects on Leaflet maps, served by FrankenPHP in worker mode, embeddable as iframes. Versions are in `composer.json`. Operator documentation: `docs/installation.md` (install, variables, update), `docs/operations.md` (backups, key, security), `docs/administration.md` (`/admin` pages), `docs/configuration.md` (JSON format).
 
 ## Commands
 
 - PHP is not installed locally: everything runs in Docker. `make up|down|build|logs|sh`, `make sf c="..."` (console), `make composer c="..."`, `make cc`, `make test c="..."`.
 - `make test-backup-destinations` runs the real SFTP and S3 tests (group `backup-destinations`), which `make test` skips.
 - Console commands: `app:configuration-source:prepare`, `app:configuration:import-initial|import|export`, `app:backup:create|list|restore|send-to-destinations|check-schedule`, `app:encryption-key:generate`, `app:encryption:verify`.
-- The entrypoint refuses to start without a key or a valid hash, so run `app:encryption-key:generate` and `security:hash-password` with `--entrypoint php` (`docs/administration.md#enable-the-administration`).
+- The entrypoint refuses to start without a key or a valid hash, so run `app:encryption-key:generate` and `security:hash-password` with `--entrypoint php` (`docs/installation.md#install`).
 - KeyManagement is experimental: run `app:encryption:verify` before and after any upgrade of `symfony/*`.
 
 ## Constraints

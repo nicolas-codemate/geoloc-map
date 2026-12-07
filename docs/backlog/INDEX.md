@@ -6,11 +6,9 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 
 | Entry | Category | Origin |
 |---|---|---|
-| [Aligner `compose.prod.yaml` sur son commentaire « image publiée sur DockerHub »](aligner-compose-prod-yaml-sur-son-commentaire-image-publiee.md) | technical_debt | #34 |
 | [Alléger le replacement des popups à chaque rafraîchissement](alleger-le-replacement-des-popups-a-chaque-rafraichissement.md) | technical_debt | #11 |
 | [Calculer les changements d'état d'un créneau depuis ses bornes](calculer-les-changements-d-etat-d-un-creneau-depuis-ses-born.md) | technical_debt | #59 |
 | [Construire une seule fois les variables de la page « Sauvegardes »](construire-une-seule-fois-les-variables-de-la-page-sauvegard.md) | technical_debt | #32 |
-| [Corriger le lien mort `/README.md#getting-started` de `docs/makefile.md`](corriger-le-lien-mort-readme-md-getting-started-de-docs-make.md) | bug | #34 |
 | [Écrire une seule fois le chemin du guide d'administration dans les messages d'exception](ecrire-une-seule-fois-le-chemin-du-guide-d-administration-da.md) | technical_debt | #34 |
 | [Faire du mode tolérant une réaction du parcours strict plutôt qu'un second parcours](faire-du-mode-tolerant-une-reaction-du-parcours-strict-pluto.md) | technical_debt | #59 |
 | [Lire les dimensions de l'icône du marker au lieu de constantes figées](lire-les-dimensions-de-l-icone-du-marker-au-lieu-de-constant.md) | technical_debt | #11 |
@@ -28,4 +26,3 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Retirer les marqueurs de la carte quand elle sort de ses plages horaires](retirer-les-marqueurs-de-la-carte-quand-elle-sort-de-ses-plag.md) | bug | #56 |
 | [Séparer la contrainte « URL absolue » de la contrainte « URL requise pour une source HTTP »](separer-la-contrainte-url-absolue-de-la-contrainte-url-requi.md) | technical_debt | #59 |
 | [Une seule règle pour la position d'un nouvel objet géolocalisé](une-seule-regle-pour-la-position-d-un-nouvel-objet-geolocali.md) | technical_debt | #27 |
-| [Une valeur de `CADDY_SERVER_EXTRA_DIRECTIVES` écrite dans `.env.prod.local` est ignorée sans message](une-valeur-de-caddy-server-extra-directives-ecrite-dans-env.md) | product | #34 |
