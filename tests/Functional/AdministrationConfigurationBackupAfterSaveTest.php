@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Service\DatabaseMapConfigurationSource;
+use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Cache\CacheItemPoolInterface;
@@ -12,10 +13,10 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\DomCrawler\Field\FileFormField;
-use Symfony\Component\Security\Core\User\InMemoryUser;
 
 class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
 {
+    use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string BACKUP_FAILED_WARNING = "Les modifications sont enregistrées, mais la sauvegarde automatique a échoué : l'erreur est journalisée.";
@@ -33,8 +34,6 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
     ];
 
     private const array DEPOT_WITHOUT_OBJECT = ['mapName' => 'depot'];
-
-    private string $geolocDataDirectory = '';
 
     protected function tearDown(): void
     {
@@ -104,7 +103,7 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
     public function testBackupThatCannotBeWrittenShowsAWarningAndKeepsTheSave(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([self::DEPOT_WITHOUT_OBJECT]);
-        touch($this->geolocDataDirectory . '/backups');
+        touch($this->getTemporarySqliteDirectory() . '/backups');
 
         $crawler = $client->request('GET', $this->timeRulesUrl('depot'));
         $this->submitTimeRules($client, $crawler, [['weekdays' => ['Sunday'], 'mode' => 'open_all_day']]);
@@ -204,7 +203,7 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
 
     private function confirmImport(KernelBrowser $client): void
     {
-        $importedFilePath = $this->geolocDataDirectory . '/imported-configuration.json';
+        $importedFilePath = $this->getTemporarySqliteDirectory() . '/imported-configuration.json';
         file_put_contents($importedFilePath, json_encode([['mapName' => 'imported_map', 'objects' => []]], JSON_THROW_ON_ERROR));
 
         $crawler = $client->request('GET', '/admin/configuration');
@@ -287,7 +286,7 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
      */
     private function findBackupFileNames(): array
     {
-        $backupFilePaths = glob($this->geolocDataDirectory . '/backups/*.json.enc');
+        $backupFilePaths = glob($this->getTemporarySqliteDirectory() . '/backups/*.json.enc');
         $this->assertIsArray($backupFilePaths);
 
         return array_map(basename(...), $backupFilePaths);
@@ -303,28 +302,5 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
         $objectId = (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM geolocated_object_definition WHERE name = ?', [$objectName]);
 
         return '/admin/maps/' . $this->fetchMapId($mapName) . '/objects/' . $objectId;
-    }
-
-    private function fetchMapId(string $mapName): int
-    {
-        return (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM map_definition WHERE name = ?', [$mapName]);
-    }
-
-    /**
-     * @param list<array<string, mixed>> $pivotMapConfigurations
-     */
-    private function createLoggedInAdministrationClientWithMaps(array $pivotMapConfigurations): KernelBrowser
-    {
-        $this->geolocDataDirectory = $this->useTemporarySqliteDatabase('database');
-        $adminPasswordHash = self::hashAdminPassword();
-        $this->replaceAdminPasswordHashEnvironmentValue($adminPasswordHash);
-        $this->createDatabaseSchema(self::bootKernel());
-        $this->storeMapConfigurations($pivotMapConfigurations);
-        self::ensureKernelShutdown();
-
-        $client = static::createClient();
-        $client->loginUser(new InMemoryUser('admin', $adminPasswordHash, ['ROLE_ADMIN']), 'admin');
-
-        return $client;
     }
 }

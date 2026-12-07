@@ -9,17 +9,18 @@ use App\Service\FrenchHolidayCalculator;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
 use App\Service\PivotMapConfigurationValidator;
+use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
-use Symfony\Component\Security\Core\User\InMemoryUser;
 use Symfony\Component\Validator\Validation;
 
 class GeolocatedObjectFormEquivalenceTest extends WebTestCase
 {
+    use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string MAP_NAME = 'fleet';
@@ -97,16 +98,6 @@ class GeolocatedObjectFormEquivalenceTest extends WebTestCase
 
     private function createLoggedInAdministrationClientWithAnEmptyMap(): KernelBrowser
     {
-        $this->useTemporarySqliteDatabase('database');
-        $adminPasswordHash = self::hashAdminPassword();
-        $this->replaceAdminPasswordHashEnvironmentValue($adminPasswordHash);
-        $this->createDatabaseSchema(self::bootKernel());
-        $this->storeMapConfigurations([['mapName' => self::MAP_NAME]]);
-        self::ensureKernelShutdown();
-
-        $client = static::createClient();
-        $client->loginUser(new InMemoryUser('admin', $adminPasswordHash, ['ROLE_ADMIN']), 'admin');
-
-        return $client;
+        return $this->createLoggedInAdministrationClientWithMaps([['mapName' => self::MAP_NAME]]);
     }
 }

@@ -110,11 +110,6 @@ class AdministrationBackupDestinationSendTest extends WebTestCase
         return array_map(basename(...), $backupFilePaths);
     }
 
-    private function fetchMapId(string $mapName): int
-    {
-        return (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM map_definition WHERE name = ?', [$mapName]);
-    }
-
     private function getAdapterFactory(KernelBrowser $client): InMemoryBackupDestinationFilesystemAdapterFactory
     {
         $adapterFactory = $client->getContainer()->get(BackupDestinationFilesystemAdapterFactoryInterface::class);

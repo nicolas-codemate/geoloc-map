@@ -7,6 +7,7 @@ namespace App\Tests\Functional;
 use App\Enum\BackupDestinationFailure;
 use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
+use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use League\Flysystem\PhpseclibV3\UnableToAuthenticate;
 use League\Flysystem\PhpseclibV3\UnableToConnectToSftpHost;
@@ -15,11 +16,11 @@ use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\DomCrawler\Crawler;
-use Symfony\Component\Security\Core\User\InMemoryUser;
 use Throwable;
 
 class AdministrationBackupDestinationTestTest extends WebTestCase
 {
+    use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SFTP_USER_NAME = 'sftp-operator-5e19';
@@ -304,17 +305,11 @@ class AdministrationBackupDestinationTestTest extends WebTestCase
      */
     private function createLoggedInAdministrationClientWithDestinations(string $backupDestinations): KernelBrowser
     {
-        $this->useTemporarySqliteDatabase('database');
-        $adminPasswordHash = self::hashAdminPassword();
-        $this->replaceAdminPasswordHashEnvironmentValue($adminPasswordHash);
-        $this->replaceBackupDestinationsEnvironmentValue($backupDestinations);
-        $this->createDatabaseSchema(self::bootKernel());
-        $this->storeMapConfigurations([self::DELIVERY_VAN_MAP]);
-        self::ensureKernelShutdown();
-
-        $client = static::createClient();
-        $client->disableReboot();
-        $client->loginUser(new InMemoryUser('admin', $adminPasswordHash, ['ROLE_ADMIN']), 'admin');
+        $client = $this->createLoggedInAdministrationClientWithMaps(
+            [self::DELIVERY_VAN_MAP],
+            fn () => $this->replaceBackupDestinationsEnvironmentValue($backupDestinations),
+            keepKernelBetweenRequests: true,
+        );
 
         foreach ([self::SFTP_DESTINATION, self::S3_DESTINATION] as $describedDestination) {
             $this->getAdapterFactory($client)->runBeforeEachWrite($describedDestination, function () use ($describedDestination): void {

@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
-use Symfony\Component\Security\Core\User\InMemoryUser;
 use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
 class PublicPagesIsolationTest extends WebTestCase
 {
     use InteractsWithLiveComponents;
+    use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
 
     protected function tearDown(): void
@@ -85,16 +86,9 @@ class PublicPagesIsolationTest extends WebTestCase
 
     public function testMapPageSendsNoCookieToALoggedInAdministrator(): void
     {
-        $this->useTemporarySqliteDatabase('database');
-        $adminPasswordHash = self::hashAdminPassword();
-        $this->replaceAdminPasswordHashEnvironmentValue($adminPasswordHash);
-        $this->createDatabaseSchema(self::bootKernel());
-        $this->storeMapConfigurations([
+        $client = $this->createLoggedInAdministrationClientWithMaps([
             ['mapName' => 'fleet', 'objects' => [['name' => 'Sandbox car', 'enable_sandbox' => true]]],
         ]);
-        self::ensureKernelShutdown();
-        $client = static::createClient();
-        $client->loginUser(new InMemoryUser('admin', $adminPasswordHash, ['ROLE_ADMIN']), 'admin');
         $client->request('GET', '/admin');
         self::assertResponseIsSuccessful();
 

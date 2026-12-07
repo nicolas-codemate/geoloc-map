@@ -4,14 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
-use App\Service\FrenchHolidayCalculator;
-use App\Service\PivotMapConfigurationValidator;
+use App\Tests\Support\MapLiveBuildingTrait;
 use App\Tests\Support\MutableMapConfigurationSource;
 use App\Service\JsonMapConfigurationSource;
-use App\Service\MapConfigBuilder;
 use App\Twig\Components\MapLive;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -19,11 +16,11 @@ use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
-use Symfony\Component\Validator\Validation;
 
 class MapLiveLastKnownPositionTest extends KernelTestCase
 {
     use ClockSensitiveTrait;
+    use MapLiveBuildingTrait;
 
     private const MAP_NAME = 'last_known_position_map';
     private const OBJECT_NAME = 'Tracked vehicle';
@@ -32,7 +29,6 @@ class MapLiveLastKnownPositionTest extends KernelTestCase
     private const REFRESH_INTERVAL_IN_MILLISECONDS = 5000;
     private const DEFAULT_MAX_AGE_IN_SECONDS = 600;
 
-    private CacheItemPoolInterface $geolocatedObjectsPool;
     private MutableMapConfigurationSource $mutableSource;
     private ClockInterface $clock;
     private bool $sourceIsFailing = false;
@@ -42,10 +38,7 @@ class MapLiveLastKnownPositionTest extends KernelTestCase
     {
         self::bootKernel();
 
-        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
-        $this->geolocatedObjectsPool = $geolocatedObjectsPool;
-        $this->geolocatedObjectsPool->clear();
+        $this->useClearedGeolocatedObjectsPool();
 
         $this->clock = static::mockTime(new \DateTimeImmutable('2026-03-10 10:00:00'));
         $this->sourceIsFailing = false;
@@ -231,16 +224,7 @@ class MapLiveLastKnownPositionTest extends KernelTestCase
             return new MockResponse(json_encode(['lat' => 48.1, 'lng' => 2.1], JSON_THROW_ON_ERROR));
         });
 
-        $mapConfigBuilder = new MapConfigBuilder(
-            $this->mutableSource,
-            $sourceHttpClient,
-            new FrenchHolidayCalculator(),
-            new NullLogger(),
-            new PivotMapConfigurationValidator(Validation::createValidator()),
-        );
-
-        $mapLive = new MapLive($mapConfigBuilder, new NullLogger(), $this->geolocatedObjectsPool);
-        $mapLive->mapName = self::MAP_NAME;
+        $mapLive = $this->buildMapLive($this->mutableSource, $sourceHttpClient, new NullLogger(), self::MAP_NAME);
         $mapLive->getMap();
 
         return $mapLive;
@@ -276,13 +260,5 @@ class MapLiveLastKnownPositionTest extends KernelTestCase
         }
 
         return $mapConfiguration;
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function getMarkerIds(MapLive $mapLive): array
-    {
-        return array_column($mapLive->getMap()->toArray()['markers'], 'id');
     }
 }
