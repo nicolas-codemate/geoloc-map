@@ -127,7 +127,6 @@ class MapConfigurationImporterTest extends KernelTestCase
      */
     public static function unreadableFileProvider(): iterable
     {
-        yield 'malformed json' => ['[{"mapName": ', "fichier : Le fichier n'est pas un JSON valide (Syntax error near location 1:14)."];
         yield 'empty list' => ['[]', 'fichier : Le fichier ne contient aucune carte.'];
         yield 'root object' => ['{"mapName": "x"}', 'fichier : La racine du fichier doit être un tableau de cartes.'];
         yield 'UTF-8 with a byte order mark' => [
@@ -151,6 +150,19 @@ class MapConfigurationImporterTest extends KernelTestCase
 
         $this->assertSame([$expectedError], $importAnalysis->errors);
         $this->assertTrue($importAnalysis->hasErrors());
+        $this->assertSame([], $importAnalysis->normalizedMapConfigurations);
+    }
+
+    public function testMalformedJsonGivesOneClearMessageNamingTheSyntaxError(): void
+    {
+        $importAnalysis = $this->createImporter()->analyseFileContents('[{"mapName": ');
+
+        $this->assertCount(1, $importAnalysis->errors);
+        // PHP 8.5 and later append the position of the error ("near location 1:14") to the parser message.
+        $this->assertMatchesRegularExpression(
+            "/^fichier : Le fichier n'est pas un JSON valide \\(Syntax error( near location \\d+:\\d+)?\\)\\.$/",
+            $importAnalysis->errors[0],
+        );
         $this->assertSame([], $importAnalysis->normalizedMapConfigurations);
     }
 
