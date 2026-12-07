@@ -12,7 +12,7 @@ class ConfigurationBackupReasonTest extends TestCase
     public function testCasesUseTheirFileNameValues(): void
     {
         $this->assertSame(
-            ['modification', 'import', 'before-restore', 'restore', 'manual', 'initial'],
+            ['modification', 'import', 'before-restore', 'restore', 'manual', 'initial', 'scheduled'],
             array_map(static fn (ConfigurationBackupReason $reason): string => $reason->value, ConfigurationBackupReason::cases()),
         );
     }
@@ -21,7 +21,7 @@ class ConfigurationBackupReasonTest extends TestCase
     {
         $labels = array_map(static fn (ConfigurationBackupReason $reason): string => $reason->getFrenchLabel(), ConfigurationBackupReason::cases());
 
-        $this->assertSame(['Modification', 'Import', 'Avant restauration', 'Restauration', 'Manuel', 'Initial'], $labels);
+        $this->assertSame(['Modification', 'Import', 'Avant restauration', 'Restauration', 'Manuel', 'Initial', 'Planifiée'], $labels);
     }
 
     public function testOnlyTheSnapshotBeforeARestoreIsWrittenWhenIdenticalToTheNewest(): void

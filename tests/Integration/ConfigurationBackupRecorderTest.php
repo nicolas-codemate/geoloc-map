@@ -173,6 +173,52 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
         );
     }
 
+    public function testIdenticalRecordingStillDeletesBackupsBeyondTheRetention(): void
+    {
+        $this->storeDeliveryVanMap();
+        $recorder = $this->createRecorder();
+        $recordings = [];
+        for ($recordingNumber = 1; $recordingNumber <= 4; ++$recordingNumber) {
+            $recordings[] = $recorder->record(ConfigurationBackupReason::BeforeRestore);
+        }
+        $writtenBackupIds = array_map(
+            static fn (ConfigurationBackupRecording $recording): string => $recording->backup->id ?? '',
+            $recordings,
+        );
+
+        $scheduledRecording = $this->createRecorder('2')->record(ConfigurationBackupReason::Scheduled);
+
+        $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $scheduledRecording->status);
+        $this->assertSame($writtenBackupIds[3], $scheduledRecording->backup?->id);
+        $this->assertSame([$writtenBackupIds[3], $writtenBackupIds[2]], $this->listBackupIds());
+        $this->assertContains(
+            sprintf(
+                'Configuration backup "scheduled" not written: the configuration is identical to the newest backup "%s", deleted by rotation: %s, %s',
+                $writtenBackupIds[3],
+                $writtenBackupIds[1],
+                $writtenBackupIds[0],
+            ),
+            $this->cleanLogMessages(LogLevel::INFO),
+        );
+    }
+
+    public function testIdenticalRecordingWithinTheRetentionDeletesNothing(): void
+    {
+        $this->storeDeliveryVanMap();
+        $recorder = $this->createRecorder();
+        $firstRecording = $recorder->record(ConfigurationBackupReason::Modification);
+        $this->assertNotNull($firstRecording->backup);
+
+        $scheduledRecording = $recorder->record(ConfigurationBackupReason::Scheduled);
+
+        $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $scheduledRecording->status);
+        $this->assertSame([$firstRecording->backup->id], $this->listBackupIds());
+        $this->assertContains(
+            sprintf('Configuration backup "scheduled" not written: the configuration is identical to the newest backup "%s", deleted by rotation: none', $firstRecording->backup->id),
+            $this->cleanLogMessages(LogLevel::INFO),
+        );
+    }
+
     public function testRetentionCountBelowTwoWritesNothing(): void
     {
         $this->storeDeliveryVanMap();

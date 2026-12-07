@@ -12,7 +12,7 @@ use Psr\Log\LoggerInterface;
 use Throwable;
 
 /**
- * Writes one encrypted snapshot of the current configuration, unless it holds no map or the same configuration as the newest snapshot, then keeps the newest ones.
+ * Writes one encrypted snapshot of the current configuration, unless it holds no map or the same configuration as the newest snapshot. Written or skipped as identical, it then deletes the snapshots beyond the retention.
  */
 final readonly class ConfigurationBackupRecorder
 {
@@ -81,10 +81,12 @@ final readonly class ConfigurationBackupRecorder
             $identicalNewestBackup = $this->findNewestBackupHoldingTheSameConfiguration($plainConfigurationJson);
 
             if (null !== $identicalNewestBackup) {
+                $deletedBackupIdList = $this->deleteBackupsBeyondTheRetention($retentionCount);
                 $this->logger->info(sprintf(
-                    'Configuration backup "%s" not written: the configuration is identical to the newest backup "%s"',
+                    'Configuration backup "%s" not written: the configuration is identical to the newest backup "%s", deleted by rotation: %s',
                     $reason->value,
                     $identicalNewestBackup->id,
+                    $deletedBackupIdList,
                 ));
 
                 return new ConfigurationBackupRecording(ConfigurationBackupRecordingStatus::IdenticalToNewest, $identicalNewestBackup);
@@ -92,16 +94,25 @@ final readonly class ConfigurationBackupRecorder
         }
 
         $createdBackup = $this->configurationBackupStore->write($plainConfigurationJson, $reason, $mapCount);
-        $deletedBackups = $this->configurationBackupStore->deleteAllButNewest($retentionCount);
-
-        $deletedBackupIds = array_map(static fn (ConfigurationBackup $deletedBackup): string => $deletedBackup->id, $deletedBackups);
+        $deletedBackupIdList = $this->deleteBackupsBeyondTheRetention($retentionCount);
         $this->logger->info(sprintf(
             'Configuration backup "%s" created, deleted by rotation: %s',
             $createdBackup->id,
-            [] === $deletedBackupIds ? 'none' : implode(', ', $deletedBackupIds),
+            $deletedBackupIdList,
         ));
 
         return new ConfigurationBackupRecording(ConfigurationBackupRecordingStatus::Created, $createdBackup);
+    }
+
+    /**
+     * @return string the deleted backup ids, comma-separated, or "none"
+     */
+    private function deleteBackupsBeyondTheRetention(int $retentionCount): string
+    {
+        $deletedBackups = $this->configurationBackupStore->deleteAllButNewest($retentionCount);
+        $deletedBackupIds = array_map(static fn (ConfigurationBackup $deletedBackup): string => $deletedBackup->id, $deletedBackups);
+
+        return [] === $deletedBackupIds ? 'none' : implode(', ', $deletedBackupIds);
     }
 
     private function findNewestBackupHoldingTheSameConfiguration(string $plainConfigurationJson): ?ConfigurationBackup

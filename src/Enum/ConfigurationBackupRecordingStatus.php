@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Enum;
 
-enum ConfigurationBackupRecordingStatus
+enum ConfigurationBackupRecordingStatus: string
 {
-    case Created;
-    case IdenticalToNewest;
-    case EmptyConfiguration;
-    case UnreadableConfiguration;
-    case Failed;
+    case Created = 'created';
+    case IdenticalToNewest = 'identical-to-newest';
+    case EmptyConfiguration = 'empty-configuration';
+    case UnreadableConfiguration = 'unreadable-configuration';
+    case Failed = 'failed';
 }
