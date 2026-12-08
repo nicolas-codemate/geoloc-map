@@ -24,4 +24,3 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Retirer les marqueurs de la carte quand elle sort de ses plages horaires](retirer-les-marqueurs-de-la-carte-quand-elle-sort-de-ses-plag.md) | bug | #56 |
 | [Réutiliser une seule session SMTP pour tous les destinataires d'un envoi](reutiliser-une-seule-session-smtp-pour-tous-les-destinataire.md) | technical_debt | #79 |
 | [Séparer la contrainte « URL absolue » de la contrainte « URL requise pour une source HTTP »](separer-la-contrainte-url-absolue-de-la-contrainte-url-requi.md) | technical_debt | #59 |
-| [Un destinataire retiré puis remis dans la liste reçoit toutes les sauvegardes manquées](un-destinataire-retire-puis-remis-dans-la-liste-recoit-toute.md) | product | #82 |
