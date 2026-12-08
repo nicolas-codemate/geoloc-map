@@ -55,7 +55,6 @@ class AdministrationMapTimeRulesController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            $mapName = $mapDefinition->getName();
             $isSaved = null !== $timeRulesSettings->timeRulesVersion && $this->mapTimeRulesReplacer->replaceTimeRulesIfUnchanged(
                 $id,
                 $timeRulesSettings->timeRulesVersion,
@@ -66,7 +65,7 @@ class AdministrationMapTimeRulesController extends AbstractController
             if ($isSaved) {
                 $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
 
-                $this->addFlash('success', sprintf('Les plages horaires de la carte « %s » ont été enregistrées.', $mapName));
+                $this->addFlash('success', sprintf('Les plages horaires de la carte « %s » ont été enregistrées.', $mapDefinition->getName()));
 
                 return $this->redirectToRoute('admin_map_time_rules', ['id' => $id], Response::HTTP_SEE_OTHER);
             }

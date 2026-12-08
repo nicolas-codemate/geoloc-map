@@ -115,8 +115,7 @@ final readonly class ShadowedTimeRuleDetector
 
     private function areAllFrenchHolidaysCovered(CoveredDays $coverage): bool
     {
-        return $coverage->coversAllFrenchHolidays()
-            || array_all(FrenchHoliday::cases(), fn (FrenchHoliday $holiday): bool => $this->isHolidayCovered($holiday, $coverage));
+        return array_all(FrenchHoliday::cases(), fn (FrenchHoliday $holiday): bool => $this->isHolidayCovered($holiday, $coverage));
     }
 
     private function isMonthDayCovered(string $monthDay, CoveredDays $coverage): bool

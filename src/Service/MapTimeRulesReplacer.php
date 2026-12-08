@@ -19,7 +19,6 @@ final readonly class MapTimeRulesReplacer
     }
 
     /**
-     * Checks the time rules version first: when it moved, a save made from an older page changes nothing.
      * Clears the entity manager because the backup recorder exports through it after the commit and must not read the old rules.
      *
      * @param list<array{days: list<string>, mode: TimeRuleMode, timeSlots: list<array{startTime: string, endTime: string}>}> $timeRuleValues
