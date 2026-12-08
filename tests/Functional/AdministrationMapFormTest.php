@@ -323,6 +323,25 @@ class AdministrationMapFormTest extends WebTestCase
         $this->assertSame($backupFileNamesBeforeSave, $this->findBackupFileNames());
     }
 
+    public function testSavingMapsImportedWithMoreThanSevenDecimalsWritesNoSnapshot(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            ['mapName' => 'fleet', 'default_latitude' => 48.123456789, 'default_longitude' => 2.987654321],
+        ]);
+        $mapId = $this->fetchMapId('fleet');
+        $configurationBackupRecorder = static::getContainer()->get(ConfigurationBackupRecorder::class);
+        $this->assertInstanceOf(ConfigurationBackupRecorder::class, $configurationBackupRecorder);
+        $configurationBackupRecorder->record(ConfigurationBackupReason::Modification);
+        $backupFileNamesBeforeSave = $this->findBackupFileNames();
+        $this->assertCount(1, $backupFileNamesBeforeSave);
+
+        $this->submitEditForm($client, $mapId, []);
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame([48.1234568, 2.9876543], array_slice($this->fetchStoredSettings('fleet'), 0, 2));
+        $this->assertSame($backupFileNamesBeforeSave, $this->findBackupFileNames());
+    }
+
     public function testStoredIntervalThatIsNotAWholeNumberOfSecondsIsShownRoundedUpWithAHelpText(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet', 'refresh_interval' => 1500]]);

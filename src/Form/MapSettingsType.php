@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Form;
 
 use App\Form\Model\MapSettings;
+use App\Model\Coordinates;
 use App\Model\MapConfig;
 use App\Validator\LastKnownPositionMaxAgeRequirements;
 use Symfony\Component\Form\AbstractType;
@@ -29,14 +30,14 @@ final class MapSettingsType extends AbstractType
             ->add('defaultLatitude', NumberType::class, [
                 'label' => 'Latitude du centre par défaut',
                 'html5' => true,
-                'scale' => 7,
+                'scale' => Coordinates::DEFAULT_COORDINATE_DECIMALS,
                 'invalid_message' => 'La latitude doit être un nombre.',
                 'attr' => ['step' => 'any', 'min' => -90, 'max' => 90],
             ])
             ->add('defaultLongitude', NumberType::class, [
                 'label' => 'Longitude du centre par défaut',
                 'html5' => true,
-                'scale' => 7,
+                'scale' => Coordinates::DEFAULT_COORDINATE_DECIMALS,
                 'invalid_message' => 'La longitude doit être un nombre.',
                 'attr' => ['step' => 'any', 'min' => -180, 'max' => 180],
             ])

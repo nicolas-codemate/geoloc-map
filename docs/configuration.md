@@ -73,8 +73,8 @@ A value set to `null` counts as a missing value. When a value with a default is 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `mapName` | string | ✅ | Unique identifier for the map, used in the URL (case-sensitive). 1 to 255 characters among letters, digits, `_` and `-`. `admin` (in any case) and any name starting with `_` are reserved. Two names that differ only by case (`fleet` and `Fleet`) are the same name. |
-| `default_latitude` | number | ❌ (default `0`) | Default map center latitude, from -90 to 90 |
-| `default_longitude` | number | ❌ (default `0`) | Default map center longitude, from -180 to 180 |
+| `default_latitude` | number | ❌ (default `0`) | Default map center latitude, from -90 to 90. Rounded to 7 decimal places (about 1 cm) by the import, the `json` mode and the form. The rounding is not a warning. |
+| `default_longitude` | number | ❌ (default `0`) | Default map center longitude, from -180 to 180. Rounded to 7 decimal places (about 1 cm) by the import, the `json` mode and the form. The rounding is not a warning. |
 | `default_zoom_level` | integer | ❌ (default `12`) | Default zoom level, from 0 to 19 |
 | `refresh_interval` | integer | ❌ (default `5000`) | Refresh interval in milliseconds: a whole number of seconds, from `1000` to `86400000`. `1500` is refused. In `json` mode, any integer from `1000` to `86400000` is accepted. |
 | `last_known_position_max_age` | integer | ❌ (default `600`) | Duration in seconds during which the map keeps showing the last known position of an object whose source fails: a whole number of minutes (a multiple of `60`), from `0` to `604800` (7 days). `0` removes the marker at the first failure. In `json` mode, any integer from `0` to `604800` is accepted. See [When a source fails](#when-a-source-fails). |

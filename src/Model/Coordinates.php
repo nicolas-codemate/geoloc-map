@@ -17,10 +17,17 @@ class Coordinates
 
     public const int MAXIMUM_LONGITUDE = 180;
 
+    public const int DEFAULT_COORDINATE_DECIMALS = 7;
+
     public function __construct(
         public float $latitude,
         public float $longitude,
         public ?DatePoint $dateTime = null,
     ) {
+    }
+
+    public static function roundDefaultCoordinate(float $coordinate): float
+    {
+        return round($coordinate, self::DEFAULT_COORDINATE_DECIMALS);
     }
 }

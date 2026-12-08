@@ -264,6 +264,50 @@ class MapConfigurationImporterTest extends KernelTestCase
         $this->assertSame(['delivery_van'], $preview->unchangedMapNames);
     }
 
+    public function testDefaultCoordinatesAreRoundedToSevenDecimalsWithoutErrorNorWarning(): void
+    {
+        $importer = $this->createImporter();
+        $importAnalysis = $importer->analyseFileContents(json_encode([
+            [
+                'mapName' => 'fleet',
+                'default_latitude' => 48.123456789,
+                'default_longitude' => 2.987654321,
+                'default_zoom_level' => 12,
+                'refresh_interval' => 5000,
+                'last_known_position_max_age' => 600,
+                'objects' => [],
+            ],
+        ], JSON_THROW_ON_ERROR));
+
+        $this->assertSame([], $importAnalysis->errors);
+        $this->assertSame([], $importAnalysis->warnings);
+
+        $importer->replaceConfiguration($importAnalysis, $this->computeStoredConfigurationFingerprint());
+
+        $storedCoordinates = $this->getDatabaseConnection()->fetchAssociative("SELECT default_latitude, default_longitude FROM map_definition WHERE name = 'fleet'");
+        $this->assertIsArray($storedCoordinates);
+        $this->assertSame([48.1234568, 2.9876543], [(float) $storedCoordinates['default_latitude'], (float) $storedCoordinates['default_longitude']]);
+    }
+
+    public function testFileWithMoreThanSevenDecimalsIsPreviewedAsUnchangedOverTheStoredRoundedMap(): void
+    {
+        $this->storeMapConfigurations([['mapName' => 'fleet', 'default_latitude' => 48.1234568, 'default_longitude' => 2.9876543]]);
+        $importer = $this->createImporter();
+        $exporter = $this->createExporter();
+
+        $preview = $this->previewFileContents($importer, json_encode([
+            ['mapName' => 'fleet', 'default_latitude' => 48.123456789, 'default_longitude' => 2.987654321],
+        ], JSON_THROW_ON_ERROR));
+
+        $this->assertSame([], $preview->modifiedMapNames);
+        $this->assertSame(['fleet'], $preview->unchangedMapNames);
+
+        $firstExport = $exporter->exportAsJson();
+        $this->importFileContents($importer, $firstExport);
+
+        $this->assertSame($firstExport, $exporter->exportAsJson());
+    }
+
     public function testMapNamesDifferingByCaseAreNotTheSameMap(): void
     {
         $this->storeMapConfigurations([['mapName' => 'my_car']]);

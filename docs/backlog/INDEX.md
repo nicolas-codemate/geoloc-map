@@ -6,7 +6,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 
 | Entry | Category | Origin |
 |---|---|---|
-| [Aligner la précision des coordonnées importées sur les 7 décimales du formulaire](aligner-la-precision-des-coordonnees-importees-sur-les-7-dec.md) | product | #71 |
 | [Calculer les changements d'état d'un créneau depuis ses bornes](calculer-les-changements-d-etat-d-un-creneau-depuis-ses-born.md) | technical_debt | #59 |
 | [Faire du mode tolérant une réaction du parcours strict plutôt qu'un second parcours](faire-du-mode-tolerant-une-reaction-du-parcours-strict-pluto.md) | technical_debt | #59 |
 | [Isoler un destinataire refusé dans l'envoi des sauvegardes par e-mail](isoler-un-destinataire-refuse-dans-l-envoi-des-sauvegardes-p.md) | bug | #73 |
