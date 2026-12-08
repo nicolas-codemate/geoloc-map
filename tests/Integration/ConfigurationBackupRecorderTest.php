@@ -17,11 +17,11 @@ use App\Service\FileEncrypter;
 use App\Service\GeolocDataDirectory;
 use App\Service\GeolocatedObjectDefinitionLoader;
 use App\Service\MapConfigurationExporter;
+use App\Service\MapConfigurationImporter;
 use App\Service\MapDefinitionConverter;
 use App\Service\OwnerOnlyFileWriter;
 use App\Service\StoredMapPivotReader;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
-use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\LogLevel;
@@ -190,6 +190,24 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
 
         $this->assertSame(ConfigurationBackupRecordingStatus::Created, $recording->status);
         $this->assertCount(2, $this->listBackupIds());
+    }
+
+    public function testNewestBackupWithABoundTheImportFillsInCountsAsIdenticalToTheBase(): void
+    {
+        $this->storeMapConfigurations([['mapName' => 'fleet', 'time_ranges' => [['days' => ['Saturday'], 'startTime' => '09:00', 'endTime' => '23:59']]]]);
+        $storedConfigurationJson = $this->createExporter()->exportAsJson();
+        $this->assertStringContainsString('"endTime": "23:59"', $storedConfigurationJson);
+        $configurationJsonWithoutEndTime = preg_replace('/,\s*"endTime": "23:59"/', '', $storedConfigurationJson);
+        $this->assertIsString($configurationJsonWithoutEndTime);
+        $this->assertNotSame($storedConfigurationJson, $configurationJsonWithoutEndTime);
+        (new Filesystem())->mkdir($this->backupsDirectory);
+        $backupWithoutEndTime = $this->createStore()->write($configurationJsonWithoutEndTime, ConfigurationBackupReason::Modification, 1);
+
+        $recording = $this->createRecorder()->record(ConfigurationBackupReason::Modification);
+
+        $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $recording->status);
+        $this->assertEquals($backupWithoutEndTime, $recording->backup);
+        $this->assertSame([$backupWithoutEndTime->id], $this->listBackupIds());
     }
 
     /**
@@ -438,6 +456,7 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
         return new ConfigurationBackupRecorder(
             $this->createExporter($mapDefinitionRepository),
             $this->createStore(),
+            static::getContainer()->get(MapConfigurationImporter::class),
             new ConfigurationBackupRetentionCount($configuredRetentionCount),
             $this->backupDestinationSynchronizationRequest,
             $this->logger,
@@ -456,7 +475,6 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
             ),
             $this->clock,
             $this->getDatabaseConnection(),
-            $container->get(EntityManagerInterface::class),
         );
     }
 

@@ -6,7 +6,6 @@ namespace App\Service;
 
 use App\Exception\UnreadableConfigurationExportException;
 use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Clock\ClockInterface;
 
 final readonly class MapConfigurationExporter
@@ -17,7 +16,6 @@ final readonly class MapConfigurationExporter
         private StoredMapPivotReader $storedMapPivotReader,
         private ClockInterface $clock,
         private Connection $connection,
-        private EntityManagerInterface $entityManager,
     ) {
     }
 
@@ -28,9 +26,6 @@ final readonly class MapConfigurationExporter
      */
     public function exportAsJson(): string
     {
-        // SQLite gives back 15 significant digits and 0.0 for -0.0, while a managed entity keeps the value it was saved with: a snapshot must hold what the base holds.
-        $this->entityManager->clear();
-
         // One transaction reads one state of the base: an import committed during the export cannot mix two configurations.
         return $this->connection->transactional(fn(): string => $this->buildConfigurationJson());
     }

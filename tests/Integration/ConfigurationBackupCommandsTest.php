@@ -303,6 +303,43 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $this->assertSame($this->getExporter()->exportAsJson(), $this->getStore()->readDecryptedContents($newestBackup->id));
     }
 
+    public function testRecordKeepsTheSavedEntitiesManagedAndTheSnapshotEqualToAFreshExport(): void
+    {
+        $this->useDatabaseMode();
+        $entityManager = static::getContainer()->get(EntityManagerInterface::class);
+        $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
+        $mapDefinitionConverter = static::getContainer()->get(MapDefinitionConverter::class);
+        $this->assertInstanceOf(MapDefinitionConverter::class, $mapDefinitionConverter);
+        $recorder = static::getContainer()->get(ConfigurationBackupRecorder::class);
+        $this->assertInstanceOf(ConfigurationBackupRecorder::class, $recorder);
+        $mapDefinition = $mapDefinitionConverter->toMapDefinition(
+            [
+                'mapName' => 'delivery_van',
+                'default_latitude' => 48.85751234567891,
+                'default_longitude' => -0.0,
+                'objects' => [[
+                    'name' => 'Van',
+                    'url' => 'https://api.example.com/van',
+                    'query_params' => ['api_key' => self::SECRET_API_KEY],
+                    'latitude_json_path' => 'lat',
+                    'longitude_json_path' => 'lng',
+                ]],
+                'time_ranges' => [['days' => ['Saturday'], 'startTime' => '09:00', 'endTime' => '12:00']],
+            ],
+            new DateTimeImmutable('2026-12-06 10:00:00'),
+        );
+        $entityManager->persist($mapDefinition);
+        $entityManager->flush();
+
+        $recorder->record(ConfigurationBackupReason::Modification);
+
+        $this->assertTrue($entityManager->contains($mapDefinition));
+        $this->assertTrue($entityManager->contains($mapDefinition->getGeolocatedObjects()->first()));
+        self::ensureKernelShutdown();
+        self::bootKernel();
+        $this->assertSame($this->getExporter()->exportAsJson(), $this->getStore()->readDecryptedContents($this->getNewestBackup()->id));
+    }
+
     public function testCreateWithoutAnyMapWritesNothing(): void
     {
         $this->useDatabaseMode();

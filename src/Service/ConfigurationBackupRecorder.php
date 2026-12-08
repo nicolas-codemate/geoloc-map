@@ -8,7 +8,6 @@ use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Exception\UnreadableConfigurationBackupException;
 use App\Exception\UnreadableConfigurationExportException;
-use App\Model\Coordinates;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -20,6 +19,7 @@ final readonly class ConfigurationBackupRecorder
     public function __construct(
         private MapConfigurationExporter $mapConfigurationExporter,
         private ConfigurationBackupStore $configurationBackupStore,
+        private MapConfigurationImporter $mapConfigurationImporter,
         private ConfigurationBackupRetentionCount $configurationBackupRetentionCount,
         private BackupDestinationSynchronizationRequest $backupDestinationSynchronizationRequest,
         private LoggerInterface $logger,
@@ -149,33 +149,21 @@ final readonly class ConfigurationBackupRecorder
         }
 
         $holdsTheSameConfiguration = $newestBackupContents === $plainConfigurationJson
-            || $this->decodeWithRoundedDefaultCoordinates($newestBackupContents) === $exportedMapConfigurations;
+            || $this->holdsTheSameMapsAfterImportNormalisation($newestBackupContents, $exportedMapConfigurations);
 
         return $holdsTheSameConfiguration ? $newestBackup : null;
     }
 
     /**
-     * A snapshot written before the default coordinates were rounded to 7 decimals restores the same maps as the rounded base: it is not a change.
+     * A snapshot written by an older version restores the same maps as the base: it is not a change.
+     *
+     * @param list<array<string, mixed>> $exportedMapConfigurations
      */
-    private function decodeWithRoundedDefaultCoordinates(string $backupContents): mixed
+    private function holdsTheSameMapsAfterImportNormalisation(string $backupContents, array $exportedMapConfigurations): bool
     {
-        $decodedBackup = json_decode($backupContents, true);
-        if (!is_array($decodedBackup)) {
-            return $decodedBackup;
-        }
+        $analysis = $this->mapConfigurationImporter->analyseDecodedConfiguration(json_decode($backupContents, true));
 
-        foreach ($decodedBackup as $mapIndex => $pivotMapConfiguration) {
-            if (!is_array($pivotMapConfiguration)) {
-                continue;
-            }
-
-            foreach (['default_latitude', 'default_longitude'] as $coordinateKey) {
-                if (is_float($pivotMapConfiguration[$coordinateKey] ?? null)) {
-                    $decodedBackup[$mapIndex][$coordinateKey] = Coordinates::roundDefaultCoordinate($pivotMapConfiguration[$coordinateKey]);
-                }
-            }
-        }
-
-        return $decodedBackup;
+        return !$analysis->hasErrors()
+            && $this->mapConfigurationImporter->convertToStoredPivots($analysis) === $exportedMapConfigurations;
     }
 }

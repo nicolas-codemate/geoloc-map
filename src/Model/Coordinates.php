@@ -28,6 +28,9 @@ class Coordinates
 
     public static function roundDefaultCoordinate(float $coordinate): float
     {
-        return round($coordinate, self::DEFAULT_COORDINATE_DECIMALS);
+        $roundedCoordinate = round($coordinate, self::DEFAULT_COORDINATE_DECIMALS);
+
+        // SQLite reads -0.0 back as 0.0.
+        return 0.0 === $roundedCoordinate ? 0.0 : $roundedCoordinate;
     }
 }
