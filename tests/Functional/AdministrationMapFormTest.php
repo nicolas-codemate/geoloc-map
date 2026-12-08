@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Enum\ConfigurationBackupReason;
 use App\Model\MapConfig;
+use App\Service\ConfigurationBackupRecorder;
 use App\Tests\Support\LivePropsExtractionTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
@@ -295,6 +297,32 @@ class AdministrationMapFormTest extends WebTestCase
         $this->assertStringContainsString('La carte « fleet » a été modifiée.', $listCrawler->filter('[role="status"]')->text());
     }
 
+    public function testEditShowsAndSavesTheCoordinatesWithoutLoss(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            ['mapName' => 'fleet', 'default_latitude' => 48.857512, 'default_longitude' => 2.351423],
+        ]);
+        $mapId = $this->fetchMapId('fleet');
+
+        $crawler = $client->request('GET', '/admin/maps/' . $mapId . '/edit');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame(48.857512, (float) $crawler->filter('#map_settings_defaultLatitude')->attr('value'));
+        $this->assertSame(2.351423, (float) $crawler->filter('#map_settings_defaultLongitude')->attr('value'));
+
+        $configurationBackupRecorder = static::getContainer()->get(ConfigurationBackupRecorder::class);
+        $this->assertInstanceOf(ConfigurationBackupRecorder::class, $configurationBackupRecorder);
+        $configurationBackupRecorder->record(ConfigurationBackupReason::Modification);
+        $backupFileNamesBeforeSave = $this->findBackupFileNames();
+        $this->assertCount(1, $backupFileNamesBeforeSave);
+
+        $this->submitEditForm($client, $mapId, []);
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame([48.857512, 2.351423], array_slice($this->fetchStoredSettings('fleet'), 0, 2));
+        $this->assertSame($backupFileNamesBeforeSave, $this->findBackupFileNames());
+    }
+
     public function testStoredIntervalThatIsNotAWholeNumberOfSecondsIsShownRoundedUpWithAHelpText(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet', 'refresh_interval' => 1500]]);
@@ -521,6 +549,17 @@ class AdministrationMapFormTest extends WebTestCase
             (int) $row['refresh_interval'],
             $row['custom_message'],
         ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function findBackupFileNames(): array
+    {
+        $backupFilePaths = glob($this->getTemporarySqliteDirectory() . '/backups/*.json.enc');
+        $this->assertIsArray($backupFilePaths);
+
+        return array_map(basename(...), $backupFilePaths);
     }
 
     private function fetchStoredLastKnownPositionMaxAge(string $mapName): int
