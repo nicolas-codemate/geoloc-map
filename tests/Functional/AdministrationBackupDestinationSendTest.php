@@ -99,17 +99,6 @@ class AdministrationBackupDestinationSendTest extends WebTestCase
         $client->submit($crawler->selectButton('Enregistrer')->form(['map_settings[defaultZoomLevel]' => '15']));
     }
 
-    /**
-     * @return list<string>
-     */
-    private function findBackupFileNames(): array
-    {
-        $backupFilePaths = glob($this->geolocDataDirectory . '/backups/*.json.enc');
-        $this->assertIsArray($backupFilePaths);
-
-        return array_map(basename(...), $backupFilePaths);
-    }
-
     private function getAdapterFactory(KernelBrowser $client): InMemoryBackupDestinationFilesystemAdapterFactory
     {
         $adapterFactory = $client->getContainer()->get(BackupDestinationFilesystemAdapterFactoryInterface::class);

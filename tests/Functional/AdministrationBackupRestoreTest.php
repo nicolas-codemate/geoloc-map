@@ -192,7 +192,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         self::assertResponseRedirects('/admin/backups');
         $this->assertSame(['depot'], $this->fetchStoredMapNamesOrderedBy('id'));
         $this->assertSame(
-            [ConfigurationBackupReason::Restore, ConfigurationBackupReason::Manual],
+            [ConfigurationBackupReason::Manual],
             array_map(static fn (ConfigurationBackup $listedBackup): ConfigurationBackupReason => $listedBackup->reason, $this->getStore()->list()),
         );
         $listCrawler = $client->followRedirect();

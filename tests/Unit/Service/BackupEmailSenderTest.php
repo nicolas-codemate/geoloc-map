@@ -44,18 +44,18 @@ class BackupEmailSenderTest extends TestCase
     {
         yield 'test e-mail' => [
             static function (BackupEmailSender $sender, BackupDestination $destination): void {
-                $sender->sendTestEmail($destination);
+                $sender->sendTestEmail($destination, 'ops@example.com');
             },
         ];
         yield 'snapshot of a run whose time budget is larger than the limit' => [
             static function (BackupEmailSender $sender, BackupDestination $destination, ConfigurationBackup $backup): void {
                 $timeBudgetLargerThanTheLimit = BackupDestinationTimeBudget::startingAt(new DateTimeImmutable(self::CLOCK_NOW, new DateTimeZone('UTC')), 10);
-                $sender->sendSnapshot($destination, $backup, 'encrypted bytes', $timeBudgetLargerThanTheLimit);
+                $sender->sendSnapshot($destination, 'ops@example.com', $backup, 'encrypted bytes', $timeBudgetLargerThanTheLimit);
             },
         ];
         yield 'snapshot of a run without time budget' => [
             static function (BackupEmailSender $sender, BackupDestination $destination, ConfigurationBackup $backup): void {
-                $sender->sendSnapshot($destination, $backup, 'encrypted bytes', BackupDestinationTimeBudget::unlimited());
+                $sender->sendSnapshot($destination, 'ops@example.com', $backup, 'encrypted bytes', BackupDestinationTimeBudget::unlimited());
             },
         ];
     }
@@ -85,7 +85,7 @@ class BackupEmailSenderTest extends TestCase
         $mailerTransport = $this->createTransportRecordingTheSecondsLeft($smtpSendDeadline, $secondsLeftSeenBySends);
 
         $this->createSender($mailerTransport, smtpSendDeadline: $smtpSendDeadline)
-            ->sendSnapshot($this->createEmailDestination(), $this->createBackup(), 'encrypted bytes', $this->createTimeBudgetWithThreeSecondsLeft());
+            ->sendSnapshot($this->createEmailDestination(), 'ops@example.com', $this->createBackup(), 'encrypted bytes', $this->createTimeBudgetWithThreeSecondsLeft());
 
         $this->assertCount(1, $secondsLeftSeenBySends);
         $this->assertGreaterThan(2.9, $secondsLeftSeenBySends[0]);
@@ -99,7 +99,7 @@ class BackupEmailSenderTest extends TestCase
         $mailerTransport->failSendsWith(new TransportException('Connection could not be established'));
 
         try {
-            $this->createSender($mailerTransport, smtpSendDeadline: $smtpSendDeadline)->sendTestEmail($this->createEmailDestination());
+            $this->createSender($mailerTransport, smtpSendDeadline: $smtpSendDeadline)->sendTestEmail($this->createEmailDestination(), 'ops@example.com');
             $this->fail('The transport failure must reach the caller.');
         } catch (TransportException) {
             $this->assertNull($smtpSendDeadline->findSecondsLeft());
@@ -110,7 +110,7 @@ class BackupEmailSenderTest extends TestCase
     {
         $mailerTransport = new ProgrammableMailerTransport(new NullTransport());
 
-        $this->createSender($mailerTransport)->sendTestEmail($this->createEmailDestination());
+        $this->createSender($mailerTransport)->sendTestEmail($this->createEmailDestination(), 'ops@example.com');
 
         $sentEmails = $mailerTransport->listSentEmails();
         $this->assertCount(1, $sentEmails);
@@ -126,14 +126,51 @@ class BackupEmailSenderTest extends TestCase
 
         $this->expectException(LogicException::class);
 
-        $this->createSender(new ProgrammableMailerTransport(new NullTransport()))->sendTestEmail($destinationWithoutEmailSettings);
+        $this->createSender(new ProgrammableMailerTransport(new NullTransport()))->sendTestEmail($destinationWithoutEmailSettings, 'ops@example.com');
+    }
+
+    public function testTheEmailIsSentToTheGivenRecipientOnly(): void
+    {
+        $mailerTransport = new ProgrammableMailerTransport(new NullTransport());
+        $destinationWithTwoRecipients = $this->createEmailDestination(['ops@example.com', 'tech@example.com']);
+        $sender = $this->createSender($mailerTransport);
+
+        $sender->sendSnapshot($destinationWithTwoRecipients, 'tech@example.com', $this->createBackup(), 'encrypted bytes', BackupDestinationTimeBudget::unlimited());
+        $sender->sendTestEmail($destinationWithTwoRecipients, 'ops@example.com');
+
+        $sentEmails = $mailerTransport->listSentEmails();
+        $this->assertCount(2, $sentEmails);
+        $this->assertSame(['tech@example.com'], ProgrammableMailerTransport::listRecipientAddresses($sentEmails[0]));
+        $this->assertSame(['ops@example.com'], ProgrammableMailerTransport::listRecipientAddresses($sentEmails[1]));
+    }
+
+    public function testTheTestEmailDoesNotAddressSeveralRecipients(): void
+    {
+        $mailerTransport = new ProgrammableMailerTransport(new NullTransport());
+
+        $this->createSender($mailerTransport)->sendTestEmail($this->createEmailDestination(), 'ops@example.com');
+
+        $this->assertStringContainsString('cette adresse', (string) $mailerTransport->listSentEmails()[0]->getTextBody());
+        $this->assertStringNotContainsString('ces destinataires', (string) $mailerTransport->listSentEmails()[0]->getTextBody());
+    }
+
+    public function testAnAddressThatIsNotARecipientOfTheDestinationIsRefused(): void
+    {
+        $mailerTransport = new ProgrammableMailerTransport(new NullTransport());
+
+        try {
+            $this->createSender($mailerTransport)->sendSnapshot($this->createEmailDestination(), 'stranger@example.org', $this->createBackup(), 'encrypted bytes', BackupDestinationTimeBudget::unlimited());
+            $this->fail('An address outside the recipients must be refused.');
+        } catch (LogicException) {
+            $this->assertSame([], $mailerTransport->listSentEmails());
+        }
     }
 
     public function testASnapshotEmailNamesTheDateInTheZoneOfTheClock(): void
     {
         $mailerTransport = new ProgrammableMailerTransport(new NullTransport());
 
-        $this->createSender($mailerTransport, 'Europe/Paris')->sendSnapshot($this->createEmailDestination(), $this->createBackup(), 'encrypted bytes', BackupDestinationTimeBudget::unlimited());
+        $this->createSender($mailerTransport, 'Europe/Paris')->sendSnapshot($this->createEmailDestination(), 'ops@example.com', $this->createBackup(), 'encrypted bytes', BackupDestinationTimeBudget::unlimited());
 
         $sentEmail = $mailerTransport->listSentEmails()[0];
         $this->assertStringContainsString('Date : 07/12/2026 10:00:00 (Europe/Paris)', (string) $sentEmail->getTextBody());
@@ -185,14 +222,17 @@ class BackupEmailSenderTest extends TestCase
         return $mailerTransport;
     }
 
-    private function createEmailDestination(): BackupDestination
+    /**
+     * @param list<string> $recipientAddresses
+     */
+    private function createEmailDestination(array $recipientAddresses = ['ops@example.com']): BackupDestination
     {
         return new BackupDestination(
             1,
             BackupDestinationType::Email,
-            'ops@example.com',
+            implode(',', $recipientAddresses),
             '',
-            new EmailConnectionSettings(['ops@example.com'], 'geoloc-map@example.fr'),
+            new EmailConnectionSettings($recipientAddresses, 'geoloc-map@example.fr'),
         );
     }
 }

@@ -80,6 +80,12 @@
                     {% else %}
                         <p{% if backupDestinationStatus.hasFailedSinceLastSuccess() %} class="warning"{% endif %}>Dernière erreur : {{ backupDestinationStatus.formatLastFailedAt(timeZone) }}. {{ backupDestinationStatus.lastFailure.describeInFrench() }}</p>
                     {% endif %}
+                    {% set refusedRecipientAddresses = backupDestinationStatus is null ? [] : backupDestinationStatus.listRefusedRecipientAddresses() %}
+                    {% if refusedRecipientAddresses|length == 1 %}
+                        <p class="warning">{{ backupDestinationStatus.describeRefusedRecipientsInFrench() }} Corrigez l'adresse dans GEOLOC_BACKUP_EMAIL_RECIPIENTS : elle recevra ensuite les sauvegardes manquées.</p>
+                    {% elseif refusedRecipientAddresses|length > 1 %}
+                        <p class="warning">{{ backupDestinationStatus.describeRefusedRecipientsInFrench() }} Corrigez les adresses dans GEOLOC_BACKUP_EMAIL_RECIPIENTS : elles recevront ensuite les sauvegardes manquées.</p>
+                    {% endif %}
                     <form method="post" action="{{ path('admin_backup_destination_test', {position: backupDestinationOverview.position}) }}">
                         <input type="hidden" name="_token" value="{{ csrf_token('test-backup-destination-' ~ backupDestinationOverview.position) }}">
                         <button type="submit">{{ backupDestinationOverview.type.getTestButtonFrenchLabel() }}<span class="visually-hidden"> {{ backupDestinationOverview.frenchLabel }}</span></button>

@@ -8,6 +8,7 @@ use Closure;
 use Symfony\Component\Mailer\Envelope;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\TransportInterface;
+use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Mime\RawMessage;
 use Throwable;
@@ -17,6 +18,9 @@ final class ProgrammableMailerTransport implements TransportInterface
     private ?Throwable $sendFailure = null;
 
     private ?Closure $beforeEachSend = null;
+
+    /** @var array<string, Throwable> keyed by recipient address */
+    private array $refusalsByRecipientAddress = [];
 
     /** @var list<Email> */
     private array $sentEmails = [];
@@ -29,6 +33,16 @@ final class ProgrammableMailerTransport implements TransportInterface
     public function failSendsWith(?Throwable $sendFailure): void
     {
         $this->sendFailure = $sendFailure;
+    }
+
+    public function refuseRecipient(string $recipientAddress, Throwable $refusal): void
+    {
+        $this->refusalsByRecipientAddress[$recipientAddress] = $refusal;
+    }
+
+    public function acceptEveryRecipient(): void
+    {
+        $this->refusalsByRecipientAddress = [];
     }
 
     /**
@@ -47,6 +61,14 @@ final class ProgrammableMailerTransport implements TransportInterface
         return $this->sentEmails;
     }
 
+    /**
+     * @return list<string>
+     */
+    public static function listRecipientAddresses(Email $email): array
+    {
+        return array_map(static fn (Address $recipient): string => $recipient->getAddress(), $email->getTo());
+    }
+
     public function send(RawMessage $message, ?Envelope $envelope = null): ?SentMessage
     {
         if (null !== $this->beforeEachSend) {
@@ -55,6 +77,15 @@ final class ProgrammableMailerTransport implements TransportInterface
 
         if (null !== $this->sendFailure) {
             throw $this->sendFailure;
+        }
+
+        if ($message instanceof Email) {
+            foreach ($message->getTo() as $recipient) {
+                $refusal = $this->refusalsByRecipientAddress[$recipient->getAddress()] ?? null;
+                if (null !== $refusal) {
+                    throw $refusal;
+                }
+            }
         }
 
         $sentMessage = $this->decoratedTransport->send($message, $envelope);

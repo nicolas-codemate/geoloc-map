@@ -64,6 +64,23 @@ final readonly class MapConfigurationImporter
     }
 
     /**
+     * The maps of the file in the shape a stored map is read back with, so they can be compared with a stored map or a snapshot.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function convertToStoredPivots(MapConfigurationImportAnalysis $analysis): array
+    {
+        if ($analysis->hasErrors()) {
+            throw new LogicException('An import analysis with errors cannot be converted.');
+        }
+
+        return array_map(
+            fn(array $normalizedMapConfiguration): array => $this->convertToStoredPivot($normalizedMapConfiguration),
+            $analysis->normalizedMapConfigurations,
+        );
+    }
+
+    /**
      * Decrypts the stored objects to compare them with the file. Matches maps by exact name, since the public URL of a map is case-sensitive.
      */
     public function buildPreview(MapConfigurationImportAnalysis $analysis): MapConfigurationImportPreview

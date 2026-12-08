@@ -137,8 +137,28 @@ class BackupDestinationFailureClassifierTest extends TestCase
             new UnexpectedResponseException('Expected response code "235" but got code "530"', 530),
             BackupDestinationFailure::MailAuthenticationRefused,
         ];
-        yield 'mail refused by the mail server' => [
-            new UnexpectedResponseException('Expected response code "250/251/252" but got code "550"', 550),
+        yield 'recipient refused by the mail server' => [
+            new UnexpectedResponseException('Expected response code "250/251/252" but got code "550", with message "550 5.1.1 No such user".', 550),
+            BackupDestinationFailure::RecipientRejected,
+        ];
+        yield 'recipient refused by the mail server, wrapped' => [
+            new RuntimeException('wrapper', 0, new UnexpectedResponseException('Expected response code "250/251/252" but got code "553".', 553)),
+            BackupDestinationFailure::RecipientRejected,
+        ];
+        yield 'recipient refused for now by the mail server' => [
+            new UnexpectedResponseException('Expected response code "250/251/252" but got code "450", with message "450 4.2.0 Greylisted".', 450),
+            BackupDestinationFailure::MailRejected,
+        ];
+        yield 'mail server closing the connection at the recipient' => [
+            new UnexpectedResponseException('Expected response code "250/251/252" but got code "421".', 421),
+            BackupDestinationFailure::MailRejected,
+        ];
+        yield 'mail server too busy at the greeting' => [
+            new UnexpectedResponseException('Expected response code "220" but got code "421", with message "421 4.7.0 Too many connections".', 421),
+            BackupDestinationFailure::MailRejected,
+        ];
+        yield 'sender refused by the mail server' => [
+            new UnexpectedResponseException('Expected response code "250" but got code "553", with message "553 5.7.1 Sender address rejected: 250/251/252".', 553),
             BackupDestinationFailure::MailRejected,
         ];
         yield 'mail refused by the mail server, wrapped' => [

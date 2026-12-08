@@ -9,20 +9,32 @@ use App\Enum\BackupDestinationType;
 
 final readonly class BackupDestinationTestResult
 {
+    /**
+     * @param list<string> $refusedRecipientAddresses the recipients of an e-mail destination whose test e-mail the sending server refused
+     */
     private function __construct(
         public BackupDestinationType $type,
         public ?BackupDestinationFailure $failure,
+        public array $refusedRecipientAddresses,
     ) {
     }
 
     public static function succeeded(BackupDestinationType $type): self
     {
-        return new self($type, null);
+        return new self($type, null, []);
     }
 
     public static function failed(BackupDestinationType $type, BackupDestinationFailure $failure): self
     {
-        return new self($type, $failure);
+        return new self($type, $failure, []);
+    }
+
+    /**
+     * @param non-empty-list<string> $refusedRecipientAddresses
+     */
+    public static function failedForRecipients(array $refusedRecipientAddresses): self
+    {
+        return new self(BackupDestinationType::Email, BackupDestinationFailure::RecipientRejected, $refusedRecipientAddresses);
     }
 
     public function isSuccessful(): bool
@@ -39,6 +51,10 @@ final readonly class BackupDestinationTestResult
             };
         }
 
-        return $this->failure->describeInFrench();
+        if ([] === $this->refusedRecipientAddresses) {
+            return $this->failure->describeInFrench();
+        }
+
+        return BackupDestinationStatus::describeRefusedRecipientAddressesInFrench($this->refusedRecipientAddresses) . ' ' . $this->failure->describeInFrench();
     }
 }

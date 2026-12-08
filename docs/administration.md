@@ -99,7 +99,7 @@ Every value is checked when the form is sent. Nothing is saved while one rule is
 | Days | At least one day per rule. |
 | Slots | At least one slot in `Créneaux horaires` mode, each with a start and an end. |
 | Times | `HH:MM`, from `00:00` to `23:59`. |
-| Slot | The start is before the end. A slot cannot cross midnight: for a night from `22:00` to `06:00`, enter two slots, `22:00` to `23:59` and `00:00` to `06:00`. A slot that ends at `00:00` is refused: enter `23:59` as its end. A slot from `23:59` to `00:00` is refused as empty. |
+| Slot | The start is before the end. A slot cannot cross midnight: for a night from `22:00` to `06:00`, enter two slots, `22:00` to `23:59` and `00:00` to `06:00`. A slot that ends at `00:00` is refused: enter `23:59` as its end. A slot from `23:59` to `00:00` is refused as empty, and a slot that starts at `23:59` and crosses midnight is refused with the advice to start it at `00:00`. |
 | Slots of a rule | No overlap. The start and the end are included: `08:00` to `12:00` and `12:00` to `18:00` overlap. |
 | Annual dates | The date exists. `02-29` is accepted and applies each 29 February; `02-30` is refused. |
 | Precise dates | The date exists in that year: `2025-02-29` is refused. |

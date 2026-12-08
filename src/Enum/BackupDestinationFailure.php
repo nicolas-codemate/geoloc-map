@@ -16,6 +16,7 @@ enum BackupDestinationFailure: string
     case MailServerUnreachable = 'mail_server_unreachable';
     case MailAuthenticationRefused = 'mail_authentication_refused';
     case MailRejected = 'mail_rejected';
+    case RecipientRejected = 'recipient_rejected';
     case Unexpected = 'unexpected';
 
     /**
@@ -32,8 +33,51 @@ enum BackupDestinationFailure: string
             self::BucketNotFound,
             self::MailServerUnreachable,
             self::MailAuthenticationRefused,
-            self::MailRejected => true,
+            self::MailRejected,
+            self::RecipientRejected => true,
             self::PermissionDenied,
+            self::Unexpected => false,
+        };
+    }
+
+    /**
+     * True when the sending server refused the address of one recipient: the e-mails of the other recipients can still be sent.
+     */
+    public function concernsOneEmailRecipientOnly(): bool
+    {
+        return match ($this) {
+            self::RecipientRejected => true,
+            self::Unreachable,
+            self::AuthenticationRefused,
+            self::PrivateKeyUnreadable,
+            self::HostFingerprintMismatch,
+            self::DirectoryNotFound,
+            self::PermissionDenied,
+            self::BucketNotFound,
+            self::MailServerUnreachable,
+            self::MailAuthenticationRefused,
+            self::MailRejected,
+            self::Unexpected => false,
+        };
+    }
+
+    /**
+     * True when the failure may come from a refused recipient. Before the recipients were sent one e-mail each, a refused recipient failed the whole destination with MailRejected.
+     */
+    public function mayComeFromARefusedEmailRecipient(): bool
+    {
+        return match ($this) {
+            self::MailRejected,
+            self::RecipientRejected => true,
+            self::Unreachable,
+            self::AuthenticationRefused,
+            self::PrivateKeyUnreadable,
+            self::HostFingerprintMismatch,
+            self::DirectoryNotFound,
+            self::PermissionDenied,
+            self::BucketNotFound,
+            self::MailServerUnreachable,
+            self::MailAuthenticationRefused,
             self::Unexpected => false,
         };
     }
@@ -51,6 +95,7 @@ enum BackupDestinationFailure: string
             self::MailServerUnreachable => 'Le serveur d\'envoi est injoignable (hôte introuvable, connexion refusée ou délai dépassé). Vérifiez MAILER_DSN et que le serveur est accessible depuis le conteneur.',
             self::MailAuthenticationRefused => 'Le serveur d\'envoi a refusé l\'authentification : vérifiez l\'identifiant et le mot de passe de MAILER_DSN.',
             self::MailRejected => 'Le serveur d\'envoi a refusé le message : vérifiez que l\'adresse d\'expéditeur est autorisée, les adresses des destinataires et la taille maximale des messages.',
+            self::RecipientRejected => 'Le serveur d\'envoi a refusé l\'adresse d\'au moins un destinataire : corrigez-la dans GEOLOC_BACKUP_EMAIL_RECIPIENTS. Les autres destinataires reçoivent leurs e-mails.',
             self::Unexpected => 'L\'envoi a échoué pour une cause non reconnue : l\'erreur est journalisée.',
         };
     }

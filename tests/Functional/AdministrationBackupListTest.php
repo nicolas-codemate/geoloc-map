@@ -8,6 +8,7 @@ use App\Enum\BackupDestinationFailure;
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Model\BackupDestinationStatus;
+use App\Model\EmailRecipientDeliveryStatus;
 use App\Service\BackupDestinationStatusStore;
 use App\Service\ConfigurationBackup;
 use App\Service\ConfigurationBackupStore;
@@ -15,6 +16,7 @@ use App\Service\MapConfigurationExporter;
 use App\Service\ScheduledConfigurationBackupRun;
 use App\Service\ScheduledConfigurationBackupRunStore;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
+use App\Tests\Support\BackupsDirectoryLockHolderTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
@@ -28,6 +30,7 @@ use Symfony\Component\DomCrawler\Crawler;
 class AdministrationBackupListTest extends WebTestCase
 {
     use AdministrationSecurityHeadersAssertionsTrait;
+    use BackupsDirectoryLockHolderTrait;
     use ClockSensitiveTrait;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
@@ -343,6 +346,49 @@ class AdministrationBackupListTest extends WebTestCase
         }
     }
 
+    public function testListNamesTheRecipientsTheMailServerRefusedBelowTheLastErrorAsAWarning(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings(
+            [$this->buildDeliveryVanMap()],
+            backupEmailRecipients: 'ops@example.com, a-typo@example.org, b-typo@example.org',
+        );
+        $refusedAt = $this->createUtcDate('2026-12-07 03:00:00');
+        $this->saveBackupDestinationStatuses([
+            'email://a-typo@example.org,b-typo@example.org,ops@example.com' => BackupDestinationStatus::neverAttempted()
+                ->withSuccess($this->createUtcDate('2026-12-07 02:00:00'))
+                ->withFailure($refusedAt, BackupDestinationFailure::RecipientRejected)
+                ->withRecipientStatus('ops@example.com', new EmailRecipientDeliveryStatus('20261207T020000.000000Z-manual-1maps', null, null))
+                ->withRecipientStatus('a-typo@example.org', new EmailRecipientDeliveryStatus(null, '20261207T020000.000000Z-manual-1maps', $refusedAt))
+                ->withRecipientStatus('b-typo@example.org', new EmailRecipientDeliveryStatus(null, '20261207T020000.000000Z-manual-1maps', $refusedAt)),
+        ]);
+
+        $crawler = $client->request('GET', '/admin/backups');
+
+        self::assertResponseIsSuccessful();
+        $lines = $this->readBackupDestinationLines($crawler)[0];
+        $this->assertCount(4, $lines);
+        $this->assertSame(
+            'Destinataires refusés par le serveur d\'envoi : a-typo@example.org, b-typo@example.org. Corrigez les adresses dans GEOLOC_BACKUP_EMAIL_RECIPIENTS : elles recevront ensuite les sauvegardes manquées.',
+            $lines[3],
+        );
+        $this->assertCount(2, $crawler->filter('[data-backup-destination] p.warning'));
+    }
+
+    public function testListShowsNoRefusedRecipientLineWhenNoRecipientIsRefused(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()], backupEmailRecipients: 'ops@example.com');
+        $this->saveBackupDestinationStatuses([
+            'email://ops@example.com' => BackupDestinationStatus::neverAttempted()
+                ->withSuccess($this->createUtcDate('2026-12-07 02:00:00'))
+                ->withRecipientStatus('ops@example.com', new EmailRecipientDeliveryStatus('20261207T020000.000000Z-manual-1maps', null, null)),
+        ]);
+
+        $crawler = $client->request('GET', '/admin/backups');
+
+        $this->assertCount(3, $this->readBackupDestinationLines($crawler)[0]);
+        $this->assertSelectorTextNotContains('[data-backup-destination]', 'refusé');
+    }
+
     public function testFailureSinceTheLastSuccessIsTheOnlyErrorShownAsAWarning(): void
     {
         $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()], backupDestinations: implode(' ', [
@@ -561,6 +607,28 @@ class AdministrationBackupListTest extends WebTestCase
         $this->assertSame([$keptBackup->id . '.json.enc'], $this->findBackupFileNames());
         $client->followRedirect();
         self::assertSelectorTextSame('p[role="status"]', 'La sauvegarde du 06/12/2026 10:00:00 a été supprimée.');
+    }
+
+    public function testDeletionWhileAnotherProcessHoldsTheBackupLockShowsAnErrorAndKeepsTheFile(): void
+    {
+        static::mockTime(new DateTimeImmutable('2026-12-06 10:00:00'));
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()]);
+        $backup = $this->writeBackupOfTheCurrentConfiguration(ConfigurationBackupReason::Modification);
+        $crawler = $client->request('GET', '/admin/backups/' . $backup->id . '/delete');
+        $deleteForm = $crawler->selectButton('Supprimer définitivement')->form();
+        $lockHolderProcess = $this->startBackupsDirectoryLockHolderProcess($this->getTemporarySqliteDirectory() . '/backups', ConfigurationBackupStore::CONFIGURATION_BACKUP_LOCK_NAME);
+
+        try {
+            $client->submit($deleteForm);
+        } finally {
+            $lockHolderProcess->stop(0);
+        }
+
+        self::assertResponseStatusCodeSame(303);
+        self::assertResponseRedirects('/admin/backups/' . $backup->id . '/delete');
+        $this->assertSame([$backup->id . '.json.enc'], $this->findBackupFileNames());
+        $client->followRedirect();
+        self::assertSelectorTextSame('p[role="alert"]', 'La suppression a échoué : une autre opération sur les sauvegardes est en cours. Réessayez dans un instant.');
     }
 
     /**
@@ -797,17 +865,6 @@ class AdministrationBackupListTest extends WebTestCase
     private function formatSizeInKilobytes(ConfigurationBackup $backup): string
     {
         return number_format($backup->sizeInBytes / 1024, 1, ',', ' ') . ' Ko';
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function findBackupFileNames(): array
-    {
-        $backupFilePaths = glob($this->getTemporarySqliteDirectory() . '/backups/*.json.enc');
-        $this->assertIsArray($backupFilePaths);
-
-        return array_map(basename(...), $backupFilePaths);
     }
 
     private function getBackupFilePath(ConfigurationBackup $backup): string

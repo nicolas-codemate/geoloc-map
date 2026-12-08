@@ -44,7 +44,7 @@ final readonly class BackupEmailSender
      *
      * @throws MailerException
      */
-    public function sendSnapshot(BackupDestination $destination, ConfigurationBackup $backup, string $encryptedContents, BackupDestinationTimeBudget $timeBudget): void
+    public function sendSnapshot(BackupDestination $destination, string $recipientAddress, ConfigurationBackup $backup, string $encryptedContents, BackupDestinationTimeBudget $timeBudget): void
     {
         $timeZone = $this->clock->now()->getTimezone();
         $instanceName = $this->backupEmailInstanceName->resolve();
@@ -66,7 +66,7 @@ final readonly class BackupEmailSender
             ),
         ];
 
-        $email = $this->createEmailTo($destination)
+        $email = $this->createEmailTo($destination, $recipientAddress)
             ->subject(sprintf('Sauvegarde geoloc-map – %s – %s', $instanceName, $createdAt))
             ->text(implode("\n", $bodyLines) . "\n")
             ->attach($encryptedContents, $backupFileName, 'application/octet-stream');
@@ -82,7 +82,7 @@ final readonly class BackupEmailSender
     /**
      * @throws MailerException
      */
-    public function sendTestEmail(BackupDestination $destination): void
+    public function sendTestEmail(BackupDestination $destination, string $recipientAddress): void
     {
         $instanceName = $this->backupEmailInstanceName->resolve();
 
@@ -91,26 +91,30 @@ final readonly class BackupEmailSender
             '',
             'Instance : ' . $instanceName,
             '',
-            'Si vous le recevez, les prochaines sauvegardes de la configuration arriveront à ces destinataires, chacune dans un e-mail avec la sauvegarde chiffrée en pièce jointe.',
+            'Si vous le recevez, les prochaines sauvegardes de la configuration arriveront à cette adresse, chacune dans un e-mail avec la sauvegarde chiffrée en pièce jointe.',
         ];
 
-        $email = $this->createEmailTo($destination)
+        $email = $this->createEmailTo($destination, $recipientAddress)
             ->subject(sprintf('Test de l\'envoi des sauvegardes geoloc-map – %s', $instanceName))
             ->text(implode("\n", $bodyLines) . "\n");
 
         $this->send($email, self::SEND_TIME_LIMIT_IN_SECONDS);
     }
 
-    private function createEmailTo(BackupDestination $destination): Email
+    private function createEmailTo(BackupDestination $destination, string $recipientAddress): Email
     {
         $connectionSettings = $destination->connectionSettings;
         if (!$connectionSettings instanceof EmailConnectionSettings) {
             throw new LogicException('Only an e-mail destination receives backup e-mails.');
         }
 
+        if (!in_array($recipientAddress, $connectionSettings->recipientAddresses, true)) {
+            throw new LogicException('Only a recipient of the e-mail destination receives its backup e-mails.');
+        }
+
         return (new Email())
             ->from($connectionSettings->senderAddress)
-            ->to(...$connectionSettings->recipientAddresses);
+            ->to($recipientAddress);
     }
 
     /**

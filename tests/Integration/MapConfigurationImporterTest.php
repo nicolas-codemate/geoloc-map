@@ -490,13 +490,10 @@ class MapConfigurationImporterTest extends KernelTestCase
 
     private function createExporter(): MapConfigurationExporter
     {
-        $container = static::getContainer();
-
         return new MapConfigurationExporter(
             $this->createStoredMapPivotReader(),
             new MockClock('2026-12-07 10:00:00'),
             $this->getDatabaseConnection(),
-            $container->get(EntityManagerInterface::class),
         );
     }
 
