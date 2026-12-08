@@ -220,7 +220,7 @@ class GeolocationSourceTesterTest extends TestCase
         );
 
         $this->assertSame(GeolocationSourceTestFailure::NotJson, $result->failure);
-        $this->assertSame('La réponse n\'est pas du JSON (type de contenu reçu : text/html).', $result->describeInFrench());
+        $this->assertSame('La réponse n\'est pas du JSON (type de contenu reçu : text/html).', $result->describeInFrench());
     }
 
     public function testNotJsonWithoutContentType(): void
@@ -228,7 +228,7 @@ class GeolocationSourceTesterTest extends TestCase
         $result = $this->testSourceAnswering(new MockResponse('not json'));
 
         $this->assertSame(GeolocationSourceTestFailure::NotJson, $result->failure);
-        $this->assertSame('La réponse n\'est pas du JSON (type de contenu reçu : aucun).', $result->describeInFrench());
+        $this->assertSame('La réponse n\'est pas du JSON (type de contenu reçu : aucun).', $result->describeInFrench());
     }
 
     public function testTruncatedJsonIsNotJson(): void
@@ -260,7 +260,7 @@ class GeolocationSourceTesterTest extends TestCase
 
         $this->assertSame(GeolocationSourceTestFailure::JsonNeitherObjectNorList, $result->failure);
         $this->assertSame(
-            'La réponse est du JSON, mais ni un objet ni une liste : aucune position ne peut y être lue.',
+            'La réponse est du JSON, mais ni un objet ni une liste : aucune position ne peut y être lue.',
             $result->describeInFrench(),
         );
     }
@@ -283,7 +283,7 @@ class GeolocationSourceTesterTest extends TestCase
 
         $this->assertSame(GeolocationSourceTestFailure::EmptyBody, $result->failure);
         $this->assertSame(
-            sprintf('La réponse de la source est vide (statut HTTP %d, type de contenu reçu : application/json).', $httpStatusCode),
+            sprintf('La réponse de la source est vide (statut HTTP %d, type de contenu reçu : application/json).', $httpStatusCode),
             $result->describeInFrench(),
         );
     }
@@ -307,7 +307,7 @@ class GeolocationSourceTesterTest extends TestCase
         $this->assertSame('lat', $result->missingSegment);
         $this->assertSame(['latitude', 'longitude'], $result->availableKeys);
         $this->assertSame(
-            'Le segment « lat » du chemin de la latitude « lat » est introuvable. Clés présentes à ce niveau : latitude, longitude.',
+            'Le segment « lat » du chemin de la latitude « lat » est introuvable. Clés présentes à ce niveau : latitude, longitude.',
             $result->describeInFrench(),
         );
     }
@@ -322,7 +322,7 @@ class GeolocationSourceTesterTest extends TestCase
         $this->assertSame('longitude', $result->failedCoordinateLabel);
         $this->assertSame('data', $result->missingSegment);
         $this->assertSame(
-            'Le segment « data » du chemin de la longitude « data.lng » est introuvable. Clés présentes à ce niveau : latitude, longitude.',
+            'Le segment « data » du chemin de la longitude « data.lng » est introuvable. Clés présentes à ce niveau : latitude, longitude.',
             $result->describeInFrench(),
         );
     }
@@ -336,7 +336,7 @@ class GeolocationSourceTesterTest extends TestCase
 
         $this->assertNull($result->availableKeys);
         $this->assertSame(
-            'Le segment « lat » du chemin de la latitude « position.lat » est introuvable : la valeur qui le précède n\'est ni un objet ni une liste.',
+            'Le segment « lat » du chemin de la latitude « position.lat » est introuvable : la valeur qui le précède n\'est ni un objet ni une liste.',
             $result->describeInFrench(),
         );
     }
@@ -357,14 +357,14 @@ class GeolocationSourceTesterTest extends TestCase
         $result = $this->testSourceAnswering(new MockResponse('{"latitude": "abc", "longitude": 2}'));
 
         $this->assertSame(GeolocationSourceTestFailure::NonNumericValue, $result->failure);
-        $this->assertSame('La latitude reçue n\'est pas un nombre : "abc".', $result->describeInFrench());
+        $this->assertSame('La latitude reçue n\'est pas un nombre : "abc".', $result->describeInFrench());
     }
 
     public function testNonNumericLongitude(): void
     {
         $result = $this->testSourceAnswering(new MockResponse('{"latitude": 48.8, "longitude": null}'));
 
-        $this->assertSame('La longitude reçue n\'est pas un nombre : null.', $result->describeInFrench());
+        $this->assertSame('La longitude reçue n\'est pas un nombre : null.', $result->describeInFrench());
     }
 
     public function testLatitudeOutsideItsRange(): void
@@ -373,7 +373,7 @@ class GeolocationSourceTesterTest extends TestCase
 
         $this->assertSame(GeolocationSourceTestFailure::CoordinateOutOfRange, $result->failure);
         $this->assertSame(
-            'Coordonnée hors plage : la latitude reçue vaut 123.4. Une latitude va de -90 à 90, une longitude de -180 à 180.',
+            'Coordonnée hors plage : la latitude reçue vaut 123.4. Une latitude va de -90 à 90, une longitude de -180 à 180.',
             $result->describeInFrench(),
         );
     }
@@ -384,7 +384,7 @@ class GeolocationSourceTesterTest extends TestCase
 
         $this->assertSame(GeolocationSourceTestFailure::CoordinateOutOfRange, $result->failure);
         $this->assertSame(
-            'Coordonnée hors plage : la longitude reçue vaut INF. Une latitude va de -90 à 90, une longitude de -180 à 180.',
+            'Coordonnée hors plage : la longitude reçue vaut INF. Une latitude va de -90 à 90, une longitude de -180 à 180.',
             $result->describeInFrench(),
         );
     }
@@ -411,7 +411,7 @@ class GeolocationSourceTesterTest extends TestCase
         );
 
         $this->assertSame(
-            'Coordonnée hors plage : la longitude reçue vaut ' . $expectedDisplayedValue . '. Une latitude va de -90 à 90, une longitude de -180 à 180.',
+            'Coordonnée hors plage : la longitude reçue vaut ' . $expectedDisplayedValue . '. Une latitude va de -90 à 90, une longitude de -180 à 180.',
             $result->describeInFrench(),
         );
     }
@@ -475,22 +475,22 @@ class GeolocationSourceTesterTest extends TestCase
         yield 'as the value read' => [
             self::createJsonResponse(['args' => ['apikey' => self::SECRET_VALUE], 'longitude' => 2]),
             'args.apikey',
-            'La latitude reçue n\'est pas un nombre : "[masqué]".',
+            'La latitude reçue n\'est pas un nombre : "[masqué]".',
         ];
         yield 'inside the value read' => [
             self::createJsonResponse(['args' => ['apikey' => self::SECRET_VALUE], 'longitude' => 2]),
             'args',
-            'La latitude reçue n\'est pas un nombre : {"apikey":"[masqué]"}.',
+            'La latitude reçue n\'est pas un nombre : {"apikey":"[masqué]"}.',
         ];
         yield 'as a key' => [
             self::createJsonResponse(['devices' => [self::SECRET_VALUE => ['lat' => 48.1]], 'longitude' => 2]),
             'devices.lat',
-            'Le segment « lat » du chemin de la latitude « devices.lat » est introuvable. Clés présentes à ce niveau : [masqué].',
+            'Le segment « lat » du chemin de la latitude « devices.lat » est introuvable. Clés présentes à ce niveau : [masqué].',
         ];
         yield 'in the content type' => [
             new MockResponse('nope', ['response_headers' => ['content-type' => 'text/plain; request-key=' . self::SECRET_VALUE]]),
             'latitude',
-            'La réponse n\'est pas du JSON (type de contenu reçu : text/plain; request-key=[masqué]).',
+            'La réponse n\'est pas du JSON (type de contenu reçu : text/plain; request-key=[masqué]).',
         ];
     }
 
@@ -519,7 +519,7 @@ class GeolocationSourceTesterTest extends TestCase
             queryParameters: [],
         );
 
-        $this->assertSame('La latitude reçue n\'est pas un nombre : "[masqué]".', $result->describeInFrench());
+        $this->assertSame('La latitude reçue n\'est pas un nombre : "[masqué]".', $result->describeInFrench());
         $this->assertStringNotContainsString(self::SECRET_VALUE, serialize($result));
     }
 
@@ -535,7 +535,7 @@ class GeolocationSourceTesterTest extends TestCase
         $valueResult = $this->testSourceAnswering($createEchoingResponse(), queryParameters: ['apikey' => $longSecretValue]);
         $keyResult = $this->testSourceAnswering($createEchoingResponse(), latitudeJsonPath: 'devices.lat', queryParameters: ['apikey' => $longSecretValue]);
 
-        $this->assertSame('La latitude reçue n\'est pas un nombre : "[masqué]".', $valueResult->describeInFrench());
+        $this->assertSame('La latitude reçue n\'est pas un nombre : "[masqué]".', $valueResult->describeInFrench());
         $this->assertSame(['[masqué]'], $keyResult->availableKeys);
         $this->assertStringNotContainsString('LONG-SECRET', serialize($valueResult) . serialize($keyResult));
     }
@@ -551,7 +551,7 @@ class GeolocationSourceTesterTest extends TestCase
             queryParameters: ['password' => $secretValueWithAQuoteAndABackslash],
         );
 
-        $this->assertSame('La latitude reçue n\'est pas un nombre : {"echo":"[masqué]"}.', $result->describeInFrench());
+        $this->assertSame('La latitude reçue n\'est pas un nombre : {"echo":"[masqué]"}.', $result->describeInFrench());
     }
 
     /**

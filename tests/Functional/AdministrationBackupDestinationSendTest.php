@@ -76,7 +76,7 @@ class AdministrationBackupDestinationSendTest extends WebTestCase
         $this->assertSame([], $this->getAdapterFactory($client)->listStoredFileNames(self::SFTP_DESTINATION));
         $this->assertSame($this->findBackupFileNames(), $this->getAdapterFactory($client)->listStoredFileNames(self::S3_DESTINATION));
         $redirectedCrawler = $client->followRedirect();
-        $this->assertSame('La carte « fleet » a été modifiée.', $redirectedCrawler->filter('p[role="status"]')->text());
+        $this->assertSame('La carte « fleet » a été modifiée.', $redirectedCrawler->filter('p[role="status"]')->text());
         $this->assertCount(0, $redirectedCrawler->filter('p[role="alert"]'));
     }
 

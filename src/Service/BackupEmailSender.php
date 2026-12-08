@@ -54,13 +54,13 @@ final readonly class BackupEmailSender
         $bodyLines = [
             'Une nouvelle sauvegarde de la configuration a été créée.',
             '',
-            'Instance : ' . $instanceName,
-            sprintf('Date : %s (%s)', $createdAt, $timeZone->getName()),
-            'Motif : ' . $backup->reason->getFrenchLabel(),
-            'Cartes : ' . $backup->mapCount,
+            'Instance : ' . $instanceName,
+            sprintf('Date : %s (%s)', $createdAt, $timeZone->getName()),
+            'Motif : ' . $backup->reason->getFrenchLabel(),
+            'Cartes : ' . $backup->mapCount,
             '',
             sprintf(
-                'La pièce jointe %s est chiffrée. Pour la restaurer, utilisez « Restaurer depuis un fichier » sur la page « Sauvegardes » de l\'administration, '
+                'La pièce jointe %s est chiffrée. Pour la restaurer, utilisez « Restaurer depuis un fichier » sur la page « Sauvegardes » de l\'administration, '
                 . 'sur une instance qui utilise la même clé de chiffrement (GEOLOC_ENCRYPTION_KEY) que celle-ci. Sans cette clé, la sauvegarde ne peut pas être restaurée.',
                 $backupFileName,
             ),
@@ -87,9 +87,9 @@ final readonly class BackupEmailSender
         $instanceName = $this->backupEmailInstanceName->resolve();
 
         $bodyLines = [
-            'Ceci est un e-mail de test, envoyé depuis la page « Sauvegardes » de l\'administration de geoloc-map.',
+            'Ceci est un e-mail de test, envoyé depuis la page « Sauvegardes » de l\'administration de geoloc-map.',
             '',
-            'Instance : ' . $instanceName,
+            'Instance : ' . $instanceName,
             '',
             'Si vous le recevez, les prochaines sauvegardes de la configuration arriveront à cette adresse, chacune dans un e-mail avec la sauvegarde chiffrée en pièce jointe.',
         ];

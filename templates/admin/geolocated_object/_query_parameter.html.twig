@@ -2,7 +2,7 @@
     {{ form_errors(parameter) }}
     {{ form_row(parameter.key) }}
     {% if parameter.vars.typed_secret_value_was_discarded %}
-        {% set valueHelp = "Saisissez à nouveau la valeur : elle n'est pas réaffichée." %}
+        {% set valueHelp = "Saisissez à nouveau la valeur : elle n'est pas réaffichée." %}
     {% elseif parameter.vars.has_stored_secret_value %}
         {% set valueHelp = 'Laissez vide pour conserver la valeur enregistrée.' %}
     {% else %}

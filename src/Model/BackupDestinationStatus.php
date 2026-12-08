@@ -137,8 +137,8 @@ final readonly class BackupDestinationStatus
     public static function describeRefusedRecipientAddressesInFrench(array $refusedRecipientAddresses): string
     {
         $refusedRecipientsSentence = 1 === count($refusedRecipientAddresses)
-            ? 'Destinataire refusé par le serveur d\'envoi : %s.'
-            : 'Destinataires refusés par le serveur d\'envoi : %s.';
+            ? 'Destinataire refusé par le serveur d\'envoi : %s.'
+            : 'Destinataires refusés par le serveur d\'envoi : %s.';
 
         return sprintf($refusedRecipientsSentence, implode(', ', $refusedRecipientAddresses));
     }

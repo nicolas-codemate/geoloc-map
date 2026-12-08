@@ -43,7 +43,7 @@ class AdministrationBackupDownloadController extends AbstractController
         try {
             $plainConfigurationJson = $this->configurationBackupStore->readDecryptedContents($backup->id);
         } catch (UnreadableConfigurationBackupException) {
-            $this->addFlash('error', 'La sauvegarde ne peut pas être déchiffrée : elle est altérée ou chiffrée avec une autre clé que celle de cette instance.');
+            $this->addFlash('error', 'La sauvegarde ne peut pas être déchiffrée : elle est altérée ou chiffrée avec une autre clé que celle de cette instance.');
 
             return $this->redirectToRoute('admin_backups', [], Response::HTTP_SEE_OTHER);
         }

@@ -750,10 +750,10 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $sentEmail = $this->mailerTransport->listSentEmails()[0];
         $emailBody = (string) $sentEmail->getTextBody();
         $this->assertSame('Sauvegarde geoloc-map – carte.example.fr – 07/12/2026 10:00:00', $sentEmail->getSubject());
-        $this->assertStringContainsString('Instance : carte.example.fr', $emailBody);
-        $this->assertStringContainsString('Date : 07/12/2026 10:00:00 (UTC)', $emailBody);
-        $this->assertStringContainsString('Motif : Import', $emailBody);
-        $this->assertStringContainsString('Cartes : 1', $emailBody);
+        $this->assertStringContainsString('Instance : carte.example.fr', $emailBody);
+        $this->assertStringContainsString('Date : 07/12/2026 10:00:00 (UTC)', $emailBody);
+        $this->assertStringContainsString('Motif : Import', $emailBody);
+        $this->assertStringContainsString('Cartes : 1', $emailBody);
         $this->assertStringContainsString('GEOLOC_ENCRYPTION_KEY', $emailBody);
         $this->assertStringContainsString($this->buildFileName($localSnapshot), $emailBody);
         $this->assertStringNotContainsString('delivery_van_', $emailBody . $sentEmail->getAttachments()[0]->getBody());

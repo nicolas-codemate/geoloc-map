@@ -125,7 +125,7 @@ class MapConfigurationImporterTest extends KernelTestCase
 
         $importAnalysis = $importer->analyseFileContents($invalidFileContents);
 
-        $this->assertSame(["cartes[1].time_ranges[0].days[2] : « Mondy » n'est pas un jour reconnu."], $importAnalysis->errors);
+        $this->assertSame(["cartes[1].time_ranges[0].days[2] : « Mondy » n'est pas un jour reconnu."], $importAnalysis->errors);
         $this->assertSame([], $importAnalysis->normalizedMapConfigurations);
 
         try {
@@ -148,19 +148,19 @@ class MapConfigurationImporterTest extends KernelTestCase
      */
     public static function unreadableFileProvider(): iterable
     {
-        yield 'empty list' => ['[]', 'fichier : Le fichier ne contient aucune carte.'];
-        yield 'root object' => ['{"mapName": "x"}', 'fichier : La racine du fichier doit être un tableau de cartes.'];
+        yield 'empty list' => ['[]', 'fichier : Le fichier ne contient aucune carte.'];
+        yield 'root object' => ['{"mapName": "x"}', 'fichier : La racine du fichier doit être un tableau de cartes.'];
         yield 'UTF-8 with a byte order mark' => [
             "\xEF\xBB\xBF[{\"mapName\": \"x\"}]",
-            "fichier : Le fichier doit être encodé en UTF-8 sans marque d'ordre des octets (BOM) : enregistrez-le de nouveau en UTF-8.",
+            "fichier : Le fichier doit être encodé en UTF-8 sans marque d'ordre des octets (BOM) : enregistrez-le de nouveau en UTF-8.",
         ];
         yield 'UTF-16LE with a byte order mark' => [
             "\xFF\xFE[\x00]\x00",
-            "fichier : Le fichier doit être encodé en UTF-8 sans marque d'ordre des octets (BOM) : enregistrez-le de nouveau en UTF-8.",
+            "fichier : Le fichier doit être encodé en UTF-8 sans marque d'ordre des octets (BOM) : enregistrez-le de nouveau en UTF-8.",
         ];
         yield 'UTF-16BE with a byte order mark' => [
             "\xFE\xFF\x00[\x00]",
-            "fichier : Le fichier doit être encodé en UTF-8 sans marque d'ordre des octets (BOM) : enregistrez-le de nouveau en UTF-8.",
+            "fichier : Le fichier doit être encodé en UTF-8 sans marque d'ordre des octets (BOM) : enregistrez-le de nouveau en UTF-8.",
         ];
     }
 
@@ -181,7 +181,7 @@ class MapConfigurationImporterTest extends KernelTestCase
         $this->assertCount(1, $importAnalysis->errors);
         // PHP 8.5 and later append the position of the error ("near location 1:14") to the parser message.
         $this->assertMatchesRegularExpression(
-            "/^fichier : Le fichier n'est pas un JSON valide \\(Syntax error( near location \\d+:\\d+)?\\)\\.$/",
+            "/^fichier : Le fichier n'est pas un JSON valide \\(Syntax error( near location \\d+:\\d+)?\\)\\.$/",
             $importAnalysis->errors[0],
         );
         $this->assertSame([], $importAnalysis->normalizedMapConfigurations);
@@ -206,7 +206,7 @@ class MapConfigurationImporterTest extends KernelTestCase
 
         $this->assertSame([], $importAnalysis->errors);
         $this->assertContains(
-            "cartes[0].time_ranges[0] : les clés « start » et « end » sont ignorées : utilisez « startTime » et « endTime » (erreur d'une ancienne version du fichier d'exemple).",
+            "cartes[0].time_ranges[0] : les clés « start » et « end » sont ignorées : utilisez « startTime » et « endTime » (erreur d'une ancienne version du fichier d'exemple).",
             $importAnalysis->warnings,
         );
     }
@@ -339,7 +339,7 @@ class MapConfigurationImporterTest extends KernelTestCase
         $preview = $importer->buildPreview($importAnalysis);
         $this->assertSame(['delivery_van'], $preview->modifiedMapNames);
         $this->assertSame(
-            ["carte « delivery_van » : l'objet « Van » ne peut pas être déchiffré, la carte est comptée comme modifiée."],
+            ["carte « delivery_van » : l'objet « Van » ne peut pas être déchiffré, la carte est comptée comme modifiée."],
             $preview->notes,
         );
 

@@ -57,7 +57,7 @@ class AdministrationGeolocationSourceTestController extends AbstractController
             try {
                 $storedGeolocatedObject = $this->mapDefinitionRepository->findGeolocatedObjectOfMap($id, $objectId);
             } catch (KeyManagementExceptionInterface|ValueNotConvertible) {
-                return $this->renderErrorMessages(['Les paramètres enregistrés de cet objet n\'ont pas pu être déchiffrés : le test est impossible.'], Response::HTTP_UNPROCESSABLE_ENTITY);
+                return $this->renderErrorMessages(['Les paramètres enregistrés de cet objet n\'ont pas pu être déchiffrés : le test est impossible.'], Response::HTTP_UNPROCESSABLE_ENTITY);
             }
             if (!$storedGeolocatedObject instanceof GeolocatedObjectDefinition) {
                 throw $this->createNotFoundException();
@@ -75,7 +75,7 @@ class AdministrationGeolocationSourceTestController extends AbstractController
         $this->createForm(GeolocatedObjectType::class, $geolocatedObjectSettings, ['validation_groups' => false])->handleRequest($request);
 
         if ($geolocatedObjectSettings->isSandboxEnabled()) {
-            return $this->renderErrorMessages(['La simulation n\'appelle aucune source : il n\'y a rien à tester.'], Response::HTTP_UNPROCESSABLE_ENTITY);
+            return $this->renderErrorMessages(['La simulation n\'appelle aucune source : il n\'y a rien à tester.'], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
         $violationMessages = [];

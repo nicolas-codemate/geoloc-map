@@ -45,7 +45,7 @@ final readonly class MapConfigurationExporter
 
         foreach ($this->storedMapPivotReader->readAll() as $storedMapPivot) {
             foreach ($storedMapPivot->unreadableGeolocatedObjects as $unreadableGeolocatedObject) {
-                $unreadableObjectLabels[] = sprintf('carte « %s », objet « %s »', $storedMapPivot->mapName, $unreadableGeolocatedObject->name);
+                $unreadableObjectLabels[] = sprintf('carte « %s », objet « %s »', $storedMapPivot->mapName, $unreadableGeolocatedObject->name);
             }
 
             $pivotMapConfigurations[] = $storedMapPivot->pivotMapConfiguration;

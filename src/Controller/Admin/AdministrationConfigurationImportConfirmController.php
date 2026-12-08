@@ -49,7 +49,7 @@ class AdministrationConfigurationImportConfirmController extends AbstractControl
         }
 
         if ($payload->getString('pendingImportId') !== $pendingImport->id) {
-            $this->addFlash('error', 'Un autre fichier a été déposé depuis cet aperçu : vérifiez le nouvel aperçu.');
+            $this->addFlash('error', 'Un autre fichier a été déposé depuis cet aperçu : vérifiez le nouvel aperçu.');
 
             return $this->redirectToRoute('admin_configuration_import_preview', [], Response::HTTP_SEE_OTHER);
         }
@@ -63,10 +63,10 @@ class AdministrationConfigurationImportConfirmController extends AbstractControl
         try {
             $this->mapConfigurationImporter->replaceConfiguration($importAnalysis, $pendingImport->configurationFingerprint);
         } catch (StaleConfigurationImportException) {
-            return $this->discardPendingImportAndRedirect("La configuration a changé depuis l'aperçu : déposez à nouveau le fichier.");
+            return $this->discardPendingImportAndRedirect("La configuration a changé depuis l'aperçu : déposez à nouveau le fichier.");
         } catch (DatabaseException|ORMException|KeyManagementExceptionInterface $exception) {
             $this->logger->error(sprintf('Configuration import failed, nothing was replaced: %s', ThrowableLogDescriber::describe($exception)));
-            $this->addFlash('error', "L'import a échoué : aucune modification n'a été enregistrée.");
+            $this->addFlash('error', "L'import a échoué : aucune modification n'a été enregistrée.");
 
             return $this->redirectToRoute('admin_configuration_import_preview', [], Response::HTTP_SEE_OTHER);
         }
@@ -74,7 +74,7 @@ class AdministrationConfigurationImportConfirmController extends AbstractControl
         $this->pendingConfigurationImportSession->discard();
         $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Import);
         $this->addFlash('success', sprintf(
-            'La configuration importée a remplacé la configuration précédente : %d carte(s).',
+            'La configuration importée a remplacé la configuration précédente : %d carte(s).',
             count($importAnalysis->normalizedMapConfigurations),
         ));
 

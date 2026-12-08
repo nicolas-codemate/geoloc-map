@@ -99,9 +99,9 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(200);
         $this->assertStringContainsString('La source répond.', $fragmentCrawler->filter('[role="status"]')->text());
-        $this->assertStringContainsString('Statut HTTP : 200', $fragmentCrawler->text());
-        $this->assertStringContainsString('Latitude : 48.8575', $fragmentCrawler->text());
-        $this->assertStringContainsString('Longitude : 2.3514', $fragmentCrawler->text());
+        $this->assertStringContainsString('Statut HTTP : 200', $fragmentCrawler->text());
+        $this->assertStringContainsString('Latitude : 48.8575', $fragmentCrawler->text());
+        $this->assertStringContainsString('Longitude : 2.3514', $fragmentCrawler->text());
         $mapLink = $fragmentCrawler->selectLink('Voir ce point sur OpenStreetMap');
         $this->assertStringStartsWith('https://www.openstreetmap.org/', $mapLink->attr('href'));
         $this->assertSame('noopener noreferrer', $mapLink->attr('rel'));
@@ -146,7 +146,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
 
         $fragmentCrawler = $this->postSourceTest($client, $crawler, self::CREATE_BUTTON_LABEL, $this->validHttpSourceFields());
 
-        $this->assertStringContainsString('La réponse n\'est pas du JSON (type de contenu reçu : text/html).', $fragmentCrawler->filter('[role="alert"]')->text());
+        $this->assertStringContainsString('La réponse n\'est pas du JSON (type de contenu reçu : text/html).', $fragmentCrawler->filter('[role="alert"]')->text());
     }
 
     public function testWrongLatitudePathListsTheKeysFoundAtThatLevel(): void
@@ -158,7 +158,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
         $fragmentCrawler = $this->postSourceTest($client, $crawler, self::CREATE_BUTTON_LABEL, [...$this->validHttpSourceFields(), 'latitudeJsonPath' => 'data.lat']);
 
         $this->assertStringContainsString(
-            'Le segment « data » du chemin de la latitude « data.lat » est introuvable. Clés présentes à ce niveau : latitude, longitude.',
+            'Le segment « data » du chemin de la latitude « data.lat » est introuvable. Clés présentes à ce niveau : latitude, longitude.',
             $fragmentCrawler->filter('[role="alert"]')->text(),
         );
     }
@@ -209,7 +209,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
         self::assertResponseStatusCodeSame(200);
         $this->assertCount(1, $this->requestedUrls);
         $this->assertStringContainsString('apikey=' . self::STORED_SECRET, $this->requestedUrls[0]);
-        $this->assertStringContainsString('La latitude reçue n\'est pas un nombre : "[masqué]".', $fragmentCrawler->filter('[role="alert"]')->text());
+        $this->assertStringContainsString('La latitude reçue n\'est pas un nombre : "[masqué]".', $fragmentCrawler->filter('[role="alert"]')->text());
         $this->assertStringNotContainsString(self::STORED_SECRET, (string) $client->getResponse()->getContent());
     }
 
@@ -245,7 +245,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
         self::assertResponseStatusCodeSame(200);
         $this->assertCount(1, $this->requestedUrls);
         $this->assertStringContainsString('apikey=' . self::STORED_SECRET, $this->requestedUrls[0]);
-        $this->assertStringContainsString('Clés présentes à ce niveau : [masqué].', $fragmentCrawler->filter('[role="alert"]')->text());
+        $this->assertStringContainsString('Clés présentes à ce niveau : [masqué].', $fragmentCrawler->filter('[role="alert"]')->text());
         $this->assertStringNotContainsString(self::STORED_SECRET, (string) $client->getResponse()->getContent());
     }
 
@@ -272,7 +272,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(200);
         $this->assertSame([self::SOURCE_URL . '?device_id=abc'], $this->requestedUrls);
-        $this->assertStringContainsString('URL appelée : https://[redacted]@api.example.com/truck?device_id=abc', $fragmentCrawler->text());
+        $this->assertStringContainsString('URL appelée : https://[redacted]@api.example.com/truck?device_id=abc', $fragmentCrawler->text());
         $this->assertStringNotContainsString(self::URL_PASSWORD, (string) $client->getResponse()->getContent());
     }
 
@@ -295,7 +295,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
         ];
         yield 'simulation' => [
             ['sourceType' => 'sandbox'],
-            'La simulation n\'appelle aucune source : il n\'y a rien à tester.',
+            'La simulation n\'appelle aucune source : il n\'y a rien à tester.',
         ];
     }
 

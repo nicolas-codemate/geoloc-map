@@ -21,7 +21,7 @@ final readonly class TimeRuleSummaryFormatter
      */
     public function summarize(array $pivotDays, TimeRuleMode $mode, array $timeSlots): string
     {
-        $summary = sprintf('%s : %s', $this->describeDays($pivotDays), $this->describeMode($mode, $timeSlots));
+        $summary = sprintf('%s : %s', $this->describeDays($pivotDays), $this->describeMode($mode, $timeSlots));
 
         return mb_strtoupper(mb_substr($summary, 0, 1)) . mb_substr($summary, 1);
     }

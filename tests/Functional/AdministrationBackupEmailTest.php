@@ -131,7 +131,7 @@ class AdministrationBackupEmailTest extends WebTestCase
         $this->assertCount(1, $this->findBackupFileNames());
         $this->assertSame([], $this->getMailerTransport($client)->listSentEmails());
         $redirectedCrawler = $client->followRedirect();
-        $this->assertSame('La carte « fleet » a été modifiée.', $redirectedCrawler->filter('p[role="status"]')->text());
+        $this->assertSame('La carte « fleet » a été modifiée.', $redirectedCrawler->filter('p[role="status"]')->text());
         $this->assertCount(0, $redirectedCrawler->filter('p[role="alert"]'));
 
         $this->assertTheOnlyDestinationWarningIsAnUnreachableMailServer($client);
@@ -207,7 +207,7 @@ class AdministrationBackupEmailTest extends WebTestCase
         $backupsCrawler = $client->request('GET', '/admin/backups');
         $warnings = $backupsCrawler->filter('[data-backup-destination] p.warning')->each(static fn (Crawler $warning): string => $warning->text());
         $this->assertContains(
-            'Destinataire refusé par le serveur d\'envoi : zz-typo@example.org. Corrigez l\'adresse dans GEOLOC_BACKUP_EMAIL_RECIPIENTS : une adresse de nouveau acceptée reçoit les sauvegardes manquées, une nouvelle adresse reçoit la plus récente.',
+            'Destinataire refusé par le serveur d\'envoi : zz-typo@example.org. Corrigez l\'adresse dans GEOLOC_BACKUP_EMAIL_RECIPIENTS : une adresse de nouveau acceptée reçoit les sauvegardes manquées, une nouvelle adresse reçoit la plus récente.',
             $warnings,
         );
         $this->assertResponseHoldsNoMailerSetting($client);
@@ -285,7 +285,7 @@ class AdministrationBackupEmailTest extends WebTestCase
         $backupsCrawler = $client->request('GET', '/admin/backups');
         $warnings = $backupsCrawler->filter('[data-backup-destination] p.warning')->each(static fn (Crawler $warning): string => $warning->text());
         $this->assertContains(
-            'Destinataires refusés par le serveur d\'envoi : a-typo@example.org, b-typo@example.org. Corrigez les adresses dans GEOLOC_BACKUP_EMAIL_RECIPIENTS : une adresse de nouveau acceptée reçoit les sauvegardes manquées, une nouvelle adresse reçoit la plus récente.',
+            'Destinataires refusés par le serveur d\'envoi : a-typo@example.org, b-typo@example.org. Corrigez les adresses dans GEOLOC_BACKUP_EMAIL_RECIPIENTS : une adresse de nouveau acceptée reçoit les sauvegardes manquées, une nouvelle adresse reçoit la plus récente.',
             $warnings,
         );
     }
@@ -298,7 +298,7 @@ class AdministrationBackupEmailTest extends WebTestCase
         $redirectedCrawler = $this->clickTestButton($client);
 
         $this->assertSame(
-            ['Test de la destination E-mail – ops@example.com, zz-typo@example.org. Destinataire refusé par le serveur d\'envoi : zz-typo@example.org. ' . BackupDestinationFailure::RecipientRejected->describeInFrench()],
+            ['Test de la destination E-mail – ops@example.com, zz-typo@example.org. Destinataire refusé par le serveur d\'envoi : zz-typo@example.org. ' . BackupDestinationFailure::RecipientRejected->describeInFrench()],
             $this->readFlashMessages($redirectedCrawler, 'alert'),
         );
         $sentEmails = $this->getMailerTransport($client)->listSentEmails();
@@ -314,7 +314,7 @@ class AdministrationBackupEmailTest extends WebTestCase
         $redirectedCrawler = $this->clickTestButton($client);
 
         $this->assertSame(
-            ['Test de la destination ' . self::EMAIL_DESTINATION_LABEL . '. L\'e-mail de test a été accepté par le serveur d\'envoi : vérifiez qu\'il est arrivé chez chaque destinataire, indésirables compris.'],
+            ['Test de la destination ' . self::EMAIL_DESTINATION_LABEL . '. L\'e-mail de test a été accepté par le serveur d\'envoi : vérifiez qu\'il est arrivé chez chaque destinataire, indésirables compris.'],
             $this->readFlashMessages($redirectedCrawler, 'status'),
         );
         $this->assertSame([], $this->readFlashMessages($redirectedCrawler, 'alert'));
@@ -338,7 +338,7 @@ class AdministrationBackupEmailTest extends WebTestCase
         );
         $this->assertSame([], $this->readFlashMessages($redirectedCrawler, 'status'));
         $this->assertSame(
-            ['Dernier envoi réussi : jamais', 'Dernière erreur : aucune'],
+            ['Dernier envoi réussi : jamais', 'Dernière erreur : aucune'],
             $redirectedCrawler->filter('[data-backup-destination] p')->each(static fn (Crawler $line): string => $line->text()),
         );
         $this->assertSame([], $this->getStatusStore($client)->findAll());
@@ -411,7 +411,7 @@ class AdministrationBackupEmailTest extends WebTestCase
         $backupsCrawler = $client->request('GET', '/admin/backups');
         $warnings = $backupsCrawler->filter('[data-backup-destination] p.warning')->each(static fn (Crawler $warning): string => $warning->text());
         $this->assertCount(1, $warnings);
-        $this->assertStringStartsWith('Dernière erreur : ', $warnings[0]);
+        $this->assertStringStartsWith('Dernière erreur : ', $warnings[0]);
         $this->assertStringEndsWith(BackupDestinationFailure::MailServerUnreachable->describeInFrench(), $warnings[0]);
     }
 

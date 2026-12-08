@@ -77,7 +77,7 @@ class AdministrationGeolocatedObjectFormTest extends WebTestCase
 
         self::assertResponseRedirects('/admin/maps/' . $this->fetchMapId('fleet') . '/edit', 303);
         $mapPageCrawler = $client->followRedirect();
-        $this->assertStringContainsString("L'objet « Van » a été ajouté à la carte « fleet ».", $mapPageCrawler->filter('[role="status"]')->text());
+        $this->assertStringContainsString("L'objet « Van » a été ajouté à la carte « fleet ».", $mapPageCrawler->filter('[role="status"]')->text());
         $listedNames = $mapPageCrawler->filter('ol[data-geolocated-object-list] [data-geolocated-object-name]')->each(
             static fn (Crawler $nameElement): string => $nameElement->text(),
         );
@@ -239,7 +239,7 @@ class AdministrationGeolocatedObjectFormTest extends WebTestCase
         ]);
 
         self::assertResponseStatusCodeSame(422);
-        $this->assertStringContainsString('Deux paramètres portent la clé « device_id ».', $submittedCrawler->filter('main')->text());
+        $this->assertStringContainsString('Deux paramètres portent la clé « device_id ».', $submittedCrawler->filter('main')->text());
     }
 
     public function testASecretValueIsNeverSentBackToTheBrowser(): void
@@ -429,7 +429,7 @@ class AdministrationGeolocatedObjectFormTest extends WebTestCase
         ]);
         self::assertResponseStatusCodeSame(422);
         $this->assertStringNotContainsString(self::TYPED_SECRET, $refusedCrawler->html());
-        $this->assertStringContainsString("Saisissez à nouveau la valeur : elle n'est pas réaffichée.", $refusedCrawler->filter('li[data-query-parameter]')->text());
+        $this->assertStringContainsString("Saisissez à nouveau la valeur : elle n'est pas réaffichée.", $refusedCrawler->filter('li[data-query-parameter]')->text());
 
         $resubmittedCrawler = $this->submitObjectForm($client, $refusedCrawler, self::CREATE_BUTTON_LABEL, [
             'queryParameters' => $this->readSubmittedParameters($refusedCrawler, self::CREATE_BUTTON_LABEL),
@@ -453,7 +453,7 @@ class AdministrationGeolocatedObjectFormTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(422);
         $secretRowText = $refusedCrawler->filter('li[data-query-parameter]')->eq(1)->text();
-        $this->assertStringContainsString("Saisissez à nouveau la valeur : elle n'est pas réaffichée.", $secretRowText);
+        $this->assertStringContainsString("Saisissez à nouveau la valeur : elle n'est pas réaffichée.", $secretRowText);
         $this->assertStringNotContainsString('Laissez vide pour conserver la valeur enregistrée.', $secretRowText);
         $this->assertStringNotContainsString(self::TYPED_SECRET, $refusedCrawler->html());
     }
@@ -533,7 +533,7 @@ class AdministrationGeolocatedObjectFormTest extends WebTestCase
         $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
 
         self::assertResponseIsSuccessful();
-        $this->assertStringContainsString('Nouvel objet de la carte « fleet »', $crawler->filter('h1')->text());
+        $this->assertStringContainsString('Nouvel objet de la carte « fleet »', $crawler->filter('h1')->text());
         $this->assertFalse($crawler->filter('[data-http-source-fields]')->getNode(0)->hasAttribute('hidden'));
         $this->assertCount(1, $crawler->filter('template[data-query-parameter-prototype]'));
         $this->assertStringContainsString('__parameter__', $crawler->filter('template[data-query-parameter-prototype]')->html());

@@ -5,9 +5,9 @@
 {% block title %}Restaurer la sauvegarde du {{ backupCreatedAt }}{% endblock %}
 
 {% block body %}
-    <h1>Restaurer la sauvegarde du {{ backupCreatedAt }} ?</h1>
+    <h1>Restaurer la sauvegarde du {{ backupCreatedAt }} ?</h1>
 
-    <p>Toute la configuration actuelle sera remplacée par celle de la sauvegarde ({{ backup.mapCount }} carte(s)). La configuration actuelle est d'abord sauvegardée (« Avant restauration ») quand elle contient des cartes ; si elle ne peut pas l'être, la restauration est refusée.</p>
+    <p>Toute la configuration actuelle sera remplacée par celle de la sauvegarde ({{ backup.mapCount }} carte(s)). La configuration actuelle est d'abord sauvegardée (« Avant restauration ») quand elle contient des cartes ; si elle ne peut pas l'être, la restauration est refusée.</p>
 
     {% if refusedBackupErrors is not empty %}
         <div role="alert" data-refused-file-errors>

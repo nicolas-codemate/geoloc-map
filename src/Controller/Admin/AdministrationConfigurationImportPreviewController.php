@@ -37,7 +37,7 @@ class AdministrationConfigurationImportPreviewController extends AbstractControl
 
         // The confirmation is checked against the stored configuration of the upload, so the preview must show that one.
         if ($importPreview->configurationFingerprint !== $pendingImport->configurationFingerprint) {
-            return $this->discardPendingImportAndRedirect('La configuration a changé depuis le dépôt du fichier : déposez à nouveau le fichier.');
+            return $this->discardPendingImportAndRedirect('La configuration a changé depuis le dépôt du fichier : déposez à nouveau le fichier.');
         }
 
         return $this->render('admin/configuration/preview.html.twig', [

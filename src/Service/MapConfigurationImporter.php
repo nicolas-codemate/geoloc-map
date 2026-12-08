@@ -19,7 +19,7 @@ use Symfony\Component\KeyManagement\Exception\ExceptionInterface as KeyManagemen
  */
 final readonly class MapConfigurationImporter
 {
-    private const string BYTE_ORDER_MARK_MESSAGE = "Le fichier doit être encodé en UTF-8 sans marque d'ordre des octets (BOM) : enregistrez-le de nouveau en UTF-8.";
+    private const string BYTE_ORDER_MARK_MESSAGE = "Le fichier doit être encodé en UTF-8 sans marque d'ordre des octets (BOM) : enregistrez-le de nouveau en UTF-8.";
 
     // UTF-8, UTF-16 little endian, UTF-16 big endian: json mode refuses these files too, so the import does not strip the mark.
     private const array BYTE_ORDER_MARKS = ["\xEF\xBB\xBF", "\xFF\xFE", "\xFE\xFF"];
@@ -115,7 +115,7 @@ final readonly class MapConfigurationImporter
                 $modifiedMapNames[] = $mapName;
                 foreach ($storedMap['unreadableObjectNames'] as $unreadableObjectName) {
                     $notes[] = sprintf(
-                        "carte « %s » : l'objet « %s » ne peut pas être déchiffré, la carte est comptée comme modifiée.",
+                        "carte « %s » : l'objet « %s » ne peut pas être déchiffré, la carte est comptée comme modifiée.",
                         $mapName,
                         $unreadableObjectName,
                     );

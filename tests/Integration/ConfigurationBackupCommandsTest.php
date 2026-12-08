@@ -361,7 +361,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
 
         $this->assertCommandFailed($executionResult);
         $this->assertSame([], $this->getStore()->list());
-        $this->assertStringContainsString(' * carte « delivery_van », objet « Van »', $executionResult->getDisplay());
+        $this->assertStringContainsString(' * carte « delivery_van », objet « Van »', $executionResult->getDisplay());
         $this->assertStringContainsString('No backup written: 1 object(s) cannot be decrypted. Check GEOLOC_ENCRYPTION_KEY.', $this->flattenText($executionResult->getDisplay()));
     }
 
@@ -389,7 +389,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
 
         $this->assertCommandFailed($refusedExecutionResult);
         $this->assertSame($fingerprintBeforeRestore, $this->computeStoredConfigurationFingerprint());
-        $this->assertStringContainsString(' * carte « delivery_van », objet « Van »', $refusedExecutionResult->getDisplay());
+        $this->assertStringContainsString(' * carte « delivery_van », objet « Van »', $refusedExecutionResult->getDisplay());
         $this->assertStringContainsString(
             'Restore refused: 1 object(s) of the current configuration cannot be decrypted, so it cannot be backed up first. Check GEOLOC_ENCRYPTION_KEY, or run again with --without-prior-backup to lose them.',
             $this->flattenText($refusedExecutionResult->getDisplay()),

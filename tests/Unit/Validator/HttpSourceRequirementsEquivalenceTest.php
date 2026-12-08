@@ -108,7 +108,7 @@ class HttpSourceRequirementsEquivalenceTest extends TestCase
 
         $messages = [];
         foreach ($pivotValidator->validate([$mapConfiguration])->errors as $error) {
-            $messages[] = preg_replace('/^cartes\[0\]\.objects\[0\]\.[a-z_]+ : /', '', $error) ?? $error;
+            $messages[] = preg_replace('/^cartes\[0\]\.objects\[0\]\.[a-z_]+ : /', '', $error) ?? $error;
         }
 
         return $messages;

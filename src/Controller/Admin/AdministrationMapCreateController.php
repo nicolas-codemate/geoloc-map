@@ -65,7 +65,7 @@ class AdministrationMapCreateController extends AbstractController
             }
 
             $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
-            $this->addFlash('success', sprintf('La carte « %s » a été créée.', $mapDefinition->getName()));
+            $this->addFlash('success', sprintf('La carte « %s » a été créée.', $mapDefinition->getName()));
 
             return $this->redirectToRoute('admin_home', [], Response::HTTP_SEE_OTHER);
         }

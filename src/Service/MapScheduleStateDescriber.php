@@ -65,7 +65,7 @@ final readonly class MapScheduleStateDescriber
 
         return match ($nextChange->direction) {
             ScheduleChangeDirection::Opening => sprintf(
-                'Prochaine ouverture : %s à %s.',
+                'Prochaine ouverture : %s à %s.',
                 $this->describeDay($nextChange->changeAt, $now),
                 $nextChange->changeAt->format('H:i'),
             ),
@@ -78,7 +78,7 @@ final readonly class MapScheduleStateDescriber
         $lastOpenMinute = $nextChange->changeAt->setTimestamp($nextChange->changeAt->getTimestamp() - self::SECONDS_PER_MINUTE);
 
         return sprintf(
-            'Prochaine fermeture : %s après %s.',
+            'Prochaine fermeture : %s après %s.',
             $this->describeDay($lastOpenMinute, $now),
             $lastOpenMinute->format('H:i'),
         );

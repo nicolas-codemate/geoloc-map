@@ -29,7 +29,7 @@ class AdministrationMapDeleteTest extends WebTestCase
         $crawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('fleet') . '/delete');
 
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('h1', 'Supprimer la carte « fleet » ?');
+        self::assertSelectorTextContains('h1', 'Supprimer la carte « fleet » ?');
         self::assertSelectorTextContains('main p', '1 objet géolocalisé');
         self::assertSelectorTextContains('main p', '2 règles horaires');
         self::assertSelectorTextContains('main p', '/fleet répondra 404');
@@ -51,7 +51,7 @@ class AdministrationMapDeleteTest extends WebTestCase
         self::assertResponseStatusCodeSame(303);
         self::assertResponseRedirects('/admin');
         $crawler = $client->followRedirect();
-        self::assertSelectorTextContains('p[role="status"]', 'La carte « fleet » a été supprimée.');
+        self::assertSelectorTextContains('p[role="status"]', 'La carte « fleet » a été supprimée.');
         $this->assertCount(0, $crawler->filter('tbody th:contains("fleet")'));
 
         $client->request('GET', '/fleet');

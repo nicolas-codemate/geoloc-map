@@ -224,8 +224,8 @@ class MapSettingsConstraintsTest extends TestCase
      */
     public static function mapNameProvider(): iterable
     {
-        $forbiddenCharactersMessage = 'Le nom ne peut contenir que des lettres, des chiffres, « _ » et « - ».';
-        $reservedMessage = 'Ce nom est réservé : choisissez-en un autre.';
+        $forbiddenCharactersMessage = 'Le nom ne peut contenir que des lettres, des chiffres, « _ » et « - ».';
+        $reservedMessage = 'Ce nom est réservé : choisissez-en un autre.';
 
         yield 'exactly 255 characters' => [str_repeat('a', 255), null];
         yield '256 characters' => [str_repeat('a', 256), 'Le nom ne peut pas dépasser 255 caractères.'];
@@ -448,7 +448,7 @@ class MapSettingsConstraintsTest extends TestCase
 
         $this->assertSame(
             [
-                '[mapName]' => ['Ce nom est réservé : choisissez-en un autre.'],
+                '[mapName]' => ['Ce nom est réservé : choisissez-en un autre.'],
                 '[default_latitude]' => ['La latitude doit être comprise entre -90 et 90.'],
                 '[default_longitude]' => ['La longitude doit être comprise entre -180 et 180.'],
                 '[default_zoom_level]' => ['Le niveau de zoom doit être compris entre 0 et 19.'],

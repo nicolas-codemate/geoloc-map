@@ -51,7 +51,7 @@ class AdministrationBackupDeleteController extends AbstractController
         try {
             $deleted = $this->configurationBackupStore->delete($backup->id);
         } catch (LockConflictedException) {
-            $this->addFlash('error', 'La suppression a échoué : une autre opération sur les sauvegardes est en cours. Réessayez dans un instant.');
+            $this->addFlash('error', 'La suppression a échoué : une autre opération sur les sauvegardes est en cours. Réessayez dans un instant.');
 
             return $this->redirectToRoute('admin_backup_delete', ['backupId' => $backup->id], Response::HTTP_SEE_OTHER);
         }

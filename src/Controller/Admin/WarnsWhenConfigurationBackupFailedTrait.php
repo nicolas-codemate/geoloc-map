@@ -12,7 +12,7 @@ use App\Service\ConfigurationBackupRecording;
  */
 trait WarnsWhenConfigurationBackupFailedTrait
 {
-    private const string BACKUP_FAILED_AFTER_SAVE_MESSAGE = "Les modifications sont enregistrées, mais la sauvegarde automatique a échoué : l'erreur est journalisée.";
+    private const string BACKUP_FAILED_AFTER_SAVE_MESSAGE = "Les modifications sont enregistrées, mais la sauvegarde automatique a échoué : l'erreur est journalisée.";
 
     private function warnWhenConfigurationBackupFailed(ConfigurationBackupRecording $configurationBackupRecording): void
     {

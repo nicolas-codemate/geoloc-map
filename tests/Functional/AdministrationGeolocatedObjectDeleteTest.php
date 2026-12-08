@@ -48,7 +48,7 @@ class AdministrationGeolocatedObjectDeleteTest extends WebTestCase
         $crawler = $client->request('GET', $this->deleteUrl('fleet', 'Van'));
 
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('h1', 'Supprimer l\'objet « Van » de la carte « fleet » ?');
+        self::assertSelectorTextContains('h1', 'Supprimer l\'objet « Van » de la carte « fleet » ?');
         self::assertSelectorTextContains('main p', 'Son marqueur disparaît des pages publiques ouvertes à leur prochain rafraîchissement.');
         $this->assertSame(self::DELETE_BUTTON_LABEL, $crawler->filter('form button.danger')->text());
         $this->assertSame('/admin/maps/' . $mapId . '/edit', $crawler->selectLink('Annuler')->attr('href'));
@@ -82,7 +82,7 @@ class AdministrationGeolocatedObjectDeleteTest extends WebTestCase
 
         self::assertResponseRedirects('/admin/maps/' . $this->fetchMapId('fleet') . '/edit', 303);
         $mapPageCrawler = $client->followRedirect();
-        $this->assertStringContainsString('L\'objet « Truck » a été supprimé de la carte « fleet ».', $mapPageCrawler->filter('[role="status"]')->text());
+        $this->assertStringContainsString('L\'objet « Truck » a été supprimé de la carte « fleet ».', $mapPageCrawler->filter('[role="status"]')->text());
         $this->assertFalse($openPage->call('refreshMap')->component()->hasMarkers);
     }
 

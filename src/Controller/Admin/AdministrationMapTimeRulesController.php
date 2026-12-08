@@ -65,7 +65,7 @@ class AdministrationMapTimeRulesController extends AbstractController
             if ($isSaved) {
                 $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
 
-                $this->addFlash('success', sprintf('Les règles horaires de la carte « %s » ont été enregistrées.', $mapDefinition->getName()));
+                $this->addFlash('success', sprintf('Les règles horaires de la carte « %s » ont été enregistrées.', $mapDefinition->getName()));
 
                 return $this->redirectToRoute('admin_map_time_rules', ['id' => $id], Response::HTTP_SEE_OTHER);
             }

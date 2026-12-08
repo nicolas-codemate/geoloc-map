@@ -55,7 +55,7 @@ class AdministrationBackupRestoreFromFileController extends AbstractController
             $plainConfigurationJson = $this->fileEncrypter->decryptContents($uploadedFile->getContent());
         } catch (KeyManagementExceptionInterface) {
             return $this->renderBackupList($restoreForm, [
-                "Le fichier ne peut pas être déchiffré : il est altéré, n'est pas une sauvegarde de cette application, ou a été chiffré avec une autre clé que celle de cette instance (GEOLOC_ENCRYPTION_KEY).",
+                "Le fichier ne peut pas être déchiffré : il est altéré, n'est pas une sauvegarde de cette application, ou a été chiffré avec une autre clé que celle de cette instance (GEOLOC_ENCRYPTION_KEY).",
             ]);
         }
 
@@ -67,7 +67,7 @@ class AdministrationBackupRestoreFromFileController extends AbstractController
         return $this->respondToConfigurationRestoreOutcome(
             $restoreOutcome,
             sprintf(
-                'Le fichier de sauvegarde a été restauré : %d carte(s).',
+                'Le fichier de sauvegarde a été restauré : %d carte(s).',
                 count($restoreOutcome->analysis->normalizedMapConfigurations),
             ),
             fn (): Response => $this->renderBackupList($restoreForm, $restoreOutcome->analysis->errors),

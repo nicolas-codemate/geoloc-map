@@ -28,7 +28,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
 
     private const string SECRET_API_KEY = 'secret-api-key-4c9b2f';
 
-    private const string NO_PENDING_IMPORT_MESSAGE = 'Aucun import en attente : déposez à nouveau le fichier.';
+    private const string NO_PENDING_IMPORT_MESSAGE = 'Aucun import en attente : déposez à nouveau le fichier.';
 
     private const string PREVIEW_PATH = '/admin/configuration/import/preview';
 
@@ -105,7 +105,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         self::assertResponseStatusCodeSame(303);
         self::assertResponseRedirects('/admin');
         $client->followRedirect();
-        self::assertSelectorTextSame('p[role="status"]', 'La configuration importée a remplacé la configuration précédente : 2 carte(s).');
+        self::assertSelectorTextSame('p[role="status"]', 'La configuration importée a remplacé la configuration précédente : 2 carte(s).');
 
         $this->assertSame(['first_map', 'second_map'], $this->fetchStoredMapNamesOrderedBy('name'));
         $rawQueryParameters = (string) $this->getDatabaseConnection()->fetchOne('SELECT query_parameters FROM geolocated_object_definition');
@@ -130,7 +130,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         self::assertResponseStatusCodeSame(422);
         $this->assertSame('Le fichier a été refusé', $crawler->filter('[data-refused-file-errors] h3')->text());
         $this->assertSame(
-            ["cartes[1].time_ranges[0].days[0] : « Mondy » n'est pas un jour reconnu."],
+            ["cartes[1].time_ranges[0].days[0] : « Mondy » n'est pas un jour reconnu."],
             $crawler->filter('[data-refused-file-errors] li')->each(static fn(Crawler $errorItem): string => $errorItem->text()),
         );
         $this->assertNothingIsWaitingForConfirmation($client);
@@ -142,9 +142,9 @@ class AdministrationConfigurationImportTest extends WebTestCase
      */
     public static function refusedFileProvider(): iterable
     {
-        yield 'malformed JSON' => ['[{"mapName": "car",}]', "fichier : Le fichier n'est pas un JSON valide"];
-        yield 'empty list' => ['[]', 'fichier : Le fichier ne contient aucune carte.'];
-        yield 'root object' => ['{"mapName": "car"}', 'fichier : La racine du fichier doit être un tableau de cartes.'];
+        yield 'malformed JSON' => ['[{"mapName": "car",}]', "fichier : Le fichier n'est pas un JSON valide"];
+        yield 'empty list' => ['[]', 'fichier : Le fichier ne contient aucune carte.'];
+        yield 'root object' => ['{"mapName": "car"}', 'fichier : La racine du fichier doit être un tableau de cartes.'];
         yield 'file over the size limit' => [str_repeat(' ', ConfigurationImportType::MAXIMUM_FILE_SIZE_IN_BYTES + 1), 'Le fichier dépasse la taille maximale de 1 Mo.'];
     }
 
@@ -180,7 +180,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(422);
         $this->assertStringNotContainsString('<script>alert(1)</script>', (string) $client->getResponse()->getContent());
-        $this->assertStringContainsString('« <script>alert(1)</script> »', $crawler->filter('[data-refused-file-errors] li')->text());
+        $this->assertStringContainsString('« <script>alert(1)</script> »', $crawler->filter('[data-refused-file-errors] li')->text());
     }
 
     public function testWarningsAreShownInThePreviewAndEscaped(): void
@@ -196,8 +196,8 @@ class AdministrationConfigurationImportTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         $warnings = $previewCrawler->filter('[data-import-warnings] li')->each(static fn(Crawler $warningItem): string => $warningItem->text());
-        $this->assertContains("cartes[0].time_ranges[0] : les clés « start » et « end » sont ignorées : utilisez « startTime » et « endTime » (erreur d'une ancienne version du fichier d'exemple).", $warnings);
-        $this->assertContains('cartes[0] : la clé « <b>color</b> » est inconnue et sera ignorée.', $warnings);
+        $this->assertContains("cartes[0].time_ranges[0] : les clés « start » et « end » sont ignorées : utilisez « startTime » et « endTime » (erreur d'une ancienne version du fichier d'exemple).", $warnings);
+        $this->assertContains('cartes[0] : la clé « <b>color</b> » est inconnue et sera ignorée.', $warnings);
         $this->assertStringNotContainsString('<b>color</b>', (string) $client->getResponse()->getContent());
     }
 
@@ -210,7 +210,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $previewCrawler = $client->followRedirect();
 
         $this->assertSame(['broken_map'], $this->readPreviewMapNames($previewCrawler, 'modified'));
-        self::assertSelectorTextSame('[data-import-notes] li', "carte « broken_map » : l'objet « Van » ne peut pas être déchiffré, la carte est comptée comme modifiée.");
+        self::assertSelectorTextSame('[data-import-notes] li', "carte « broken_map » : l'objet « Van » ne peut pas être déchiffré, la carte est comptée comme modifiée.");
 
         $client->submit($previewCrawler->selectButton('Remplacer la configuration')->form());
 
@@ -278,7 +278,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->storeMapConfigurations([$this->buildMap('map_created_meanwhile')]);
         $client->submit($previewCrawler->selectButton('Remplacer la configuration')->form());
 
-        $this->assertRedirectedToTheConfigurationPageWithError($client, "La configuration a changé depuis l'aperçu : déposez à nouveau le fichier.");
+        $this->assertRedirectedToTheConfigurationPageWithError($client, "La configuration a changé depuis l'aperçu : déposez à nouveau le fichier.");
         $this->assertSame(['kept_map', 'map_created_meanwhile'], $this->fetchStoredMapNamesOrderedBy('name'));
         $this->assertSame([], $this->findPendingImportFilePaths());
     }
@@ -319,7 +319,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->storeMapConfigurations([$this->buildMap('map_created_meanwhile')]);
         $client->request('GET', self::PREVIEW_PATH);
 
-        $this->assertRedirectedToTheConfigurationPageWithError($client, 'La configuration a changé depuis le dépôt du fichier : déposez à nouveau le fichier.');
+        $this->assertRedirectedToTheConfigurationPageWithError($client, 'La configuration a changé depuis le dépôt du fichier : déposez à nouveau le fichier.');
         $this->assertSame([], $this->findPendingImportFilePaths());
     }
 
@@ -337,7 +337,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         self::assertResponseStatusCodeSame(303);
         self::assertResponseRedirects(self::PREVIEW_PATH);
         $previewCrawler = $client->followRedirect();
-        self::assertSelectorTextSame('p[role="alert"]', 'Un autre fichier a été déposé depuis cet aperçu : vérifiez le nouvel aperçu.');
+        self::assertSelectorTextSame('p[role="alert"]', 'Un autre fichier a été déposé depuis cet aperçu : vérifiez le nouvel aperçu.');
         $this->assertSame(['second_file_map'], $this->readPreviewMapNames($previewCrawler, 'added'));
         $this->assertSame(['kept_map'], $this->fetchStoredMapNamesOrderedBy('name'));
     }
@@ -353,7 +353,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         self::assertResponseStatusCodeSame(303);
         self::assertResponseRedirects('/admin/configuration');
         $client->followRedirect();
-        self::assertSelectorTextSame('p[role="status"]', "L'import a été annulé : la configuration n'a pas changé.");
+        self::assertSelectorTextSame('p[role="status"]', "L'import a été annulé : la configuration n'a pas changé.");
         $this->assertNothingIsWaitingForConfirmation($client);
         $this->assertSame(['kept_map'], $this->fetchStoredMapNamesOrderedBy('name'));
     }

@@ -24,7 +24,7 @@ final class MapSettingsType extends AbstractType
         $builder
             ->add('name', TextType::class, [
                 'label' => 'Nom',
-                'help' => "Lettres, chiffres, « _ » et « - ». Le nom fait partie de l'adresse publique.",
+                'help' => "Lettres, chiffres, « _ » et « - ». Le nom fait partie de l'adresse publique.",
                 'attr' => ['maxlength' => 255],
             ])
             ->add('defaultLatitude', NumberType::class, [
@@ -61,13 +61,13 @@ final class MapSettingsType extends AbstractType
             ->add('customMessage', TextareaType::class, [
                 'label' => 'Message personnalisé',
                 'required' => false,
-                'help' => sprintf('Vide : « %s ».', MapConfig::DEFAULT_CUSTOM_MESSAGE),
+                'help' => sprintf('Vide : « %s ».', MapConfig::DEFAULT_CUSTOM_MESSAGE),
                 'attr' => ['maxlength' => 500, 'rows' => 3],
             ]);
 
         if ($options['is_edit']) {
             $builder->add('renameConfirmed', CheckboxType::class, [
-                'label' => "Je confirme le renommage : l'ancienne adresse ne répondra plus",
+                'label' => "Je confirme le renommage : l'ancienne adresse ne répondra plus",
                 'required' => false,
             ]);
         }

@@ -111,7 +111,7 @@ class BackupDestinationTesterTest extends TestCase
 
         $this->assertEquals(BackupDestinationTestResult::succeeded($destination->type), $result);
         $this->assertTrue($result->isSuccessful());
-        $this->assertSame('La destination répond : un fichier témoin a été écrit, listé puis supprimé.', $result->describeInFrench());
+        $this->assertSame('La destination répond : un fichier témoin a été écrit, listé puis supprimé.', $result->describeInFrench());
         $this->assertCount(1, $writtenPaths);
         $this->assertMatchesRegularExpression(self::PROBE_FILE_NAME_PATTERN, $writtenPaths[0]);
         $this->assertSame([], $this->adapterFactory->listStoredFileNames($describedDestination));
@@ -123,7 +123,7 @@ class BackupDestinationTesterTest extends TestCase
         $result = $this->tester->test($this->resolveEmailDestination());
 
         $this->assertEquals(BackupDestinationTestResult::succeeded(BackupDestinationType::Email), $result);
-        $this->assertSame('L\'e-mail de test a été accepté par le serveur d\'envoi : vérifiez qu\'il est arrivé chez chaque destinataire, indésirables compris.', $result->describeInFrench());
+        $this->assertSame('L\'e-mail de test a été accepté par le serveur d\'envoi : vérifiez qu\'il est arrivé chez chaque destinataire, indésirables compris.', $result->describeInFrench());
         $sentEmails = $this->mailerTransport->listSentEmails();
         $this->assertCount(1, $sentEmails);
         $this->assertSame([], $sentEmails[0]->getAttachments());
@@ -152,7 +152,7 @@ class BackupDestinationTesterTest extends TestCase
         $this->assertSame(BackupDestinationFailure::RecipientRejected, $result->failure);
         $this->assertSame(['a-typo@example.org'], $result->refusedRecipientAddresses);
         $this->assertSame(
-            'Destinataire refusé par le serveur d\'envoi : a-typo@example.org. ' . BackupDestinationFailure::RecipientRejected->describeInFrench(),
+            'Destinataire refusé par le serveur d\'envoi : a-typo@example.org. ' . BackupDestinationFailure::RecipientRejected->describeInFrench(),
             $result->describeInFrench(),
         );
         $sentEmails = $this->mailerTransport->listSentEmails();
@@ -178,7 +178,7 @@ class BackupDestinationTesterTest extends TestCase
         $result = $this->tester->test($this->resolveEmailDestination('a-typo@example.org, b-typo@example.org'));
 
         $this->assertSame(['a-typo@example.org', 'b-typo@example.org'], $result->refusedRecipientAddresses);
-        $this->assertStringStartsWith('Destinataires refusés par le serveur d\'envoi : a-typo@example.org, b-typo@example.org. ', $result->describeInFrench());
+        $this->assertStringStartsWith('Destinataires refusés par le serveur d\'envoi : a-typo@example.org, b-typo@example.org. ', $result->describeInFrench());
     }
 
     public function testASenderRefusedByTheServerNamesNoRecipientAndStopsTheTestAtTheFirstRecipient(): void

@@ -28,7 +28,7 @@ class AdministrationConfigurationImportCancelController extends AbstractControll
         }
 
         $this->pendingConfigurationImportSession->discard();
-        $this->addFlash('success', "L'import a été annulé : la configuration n'a pas changé.");
+        $this->addFlash('success', "L'import a été annulé : la configuration n'a pas changé.");
 
         return $this->redirectToRoute('admin_configuration', [], Response::HTTP_SEE_OTHER);
     }

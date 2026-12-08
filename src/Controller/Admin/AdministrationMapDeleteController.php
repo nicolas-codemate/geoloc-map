@@ -44,7 +44,7 @@ class AdministrationMapDeleteController extends AbstractController
 
         $this->mapDefinitionRepository->deleteMapDefinition($id);
         $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
-        $this->addFlash('success', sprintf('La carte « %s » a été supprimée.', $mapSummary['name']));
+        $this->addFlash('success', sprintf('La carte « %s » a été supprimée.', $mapSummary['name']));
 
         return $this->redirectToRoute('admin_home', [], Response::HTTP_SEE_OTHER);
     }

@@ -137,7 +137,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
         foreach ([$standardOutputExecutionResult, $fileExecutionResult] as $executionResult) {
             $this->assertCommandFailed($executionResult);
             $this->assertSame('', $executionResult->getOutput());
-            $this->assertStringContainsString(' * carte « delivery_van », objet « Van »', $executionResult->getErrorOutput());
+            $this->assertStringContainsString(' * carte « delivery_van », objet « Van »', $executionResult->getErrorOutput());
             $this->assertStringContainsString('Export refused: 1 object(s) cannot be decrypted, nothing was written.', $this->flattenText($executionResult->getErrorOutput()));
             $this->assertTextHoldsNoSecret($executionResult->getDisplay());
         }
@@ -204,7 +204,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
         $executionResult = self::runCommand('app:configuration:import', ['file-path' => $importFilePath]);
 
         $this->assertCommandFailed($executionResult);
-        $this->assertStringContainsString(" * cartes[1].time_ranges[0].days[2] : « Mondy » n'est pas un jour reconnu.", $executionResult->getDisplay());
+        $this->assertStringContainsString(" * cartes[1].time_ranges[0].days[2] : « Mondy » n'est pas un jour reconnu.", $executionResult->getDisplay());
         $this->assertStringContainsString('No map was imported.', $executionResult->getDisplay());
         $this->assertSame($rowCountsBeforeImport, $this->countConfigurationRows());
     }
@@ -217,7 +217,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
         $executionResult = self::runCommand('app:configuration:import', ['file-path' => $importFilePath, '--dry-run' => true]);
 
         $this->assertCommandIsSuccessful($executionResult);
-        $this->assertStringContainsString(' * cartes[0] : la clé « <fg=red>colour » est inconnue et sera ignorée.', $executionResult->getDisplay());
+        $this->assertStringContainsString(' * cartes[0] : la clé « <fg=red>colour » est inconnue et sera ignorée.', $executionResult->getDisplay());
     }
 
     public function testMissingFileIsRefused(): void

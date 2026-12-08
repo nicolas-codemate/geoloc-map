@@ -46,8 +46,8 @@ final readonly class BackupDestinationTestResult
     {
         if (null === $this->failure) {
             return match ($this->type) {
-                BackupDestinationType::Sftp, BackupDestinationType::S3 => 'La destination répond : un fichier témoin a été écrit, listé puis supprimé.',
-                BackupDestinationType::Email => 'L\'e-mail de test a été accepté par le serveur d\'envoi : vérifiez qu\'il est arrivé chez chaque destinataire, indésirables compris.',
+                BackupDestinationType::Sftp, BackupDestinationType::S3 => 'La destination répond : un fichier témoin a été écrit, listé puis supprimé.',
+                BackupDestinationType::Email => 'L\'e-mail de test a été accepté par le serveur d\'envoi : vérifiez qu\'il est arrivé chez chaque destinataire, indésirables compris.',
             };
         }
 

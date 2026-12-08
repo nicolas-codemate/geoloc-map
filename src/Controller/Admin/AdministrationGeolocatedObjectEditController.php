@@ -53,7 +53,7 @@ class AdministrationGeolocatedObjectEditController extends AbstractController
             $this->entityManager->flush();
             $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
 
-            $this->addFlash('success', sprintf('L\'objet « %s » a été modifié.', $geolocatedObject->getName()));
+            $this->addFlash('success', sprintf('L\'objet « %s » a été modifié.', $geolocatedObject->getName()));
 
             return $this->redirectToRoute('admin_map_edit', ['id' => $id], Response::HTTP_SEE_OTHER);
         }
@@ -75,7 +75,7 @@ class AdministrationGeolocatedObjectEditController extends AbstractController
         }
 
         $this->addFlash('error', sprintf(
-            'L\'objet « %s » ne peut pas être modifié : ses paramètres de requête n\'ont pas pu être déchiffrés. Vérifiez la clé de chiffrement, ou supprimez l\'objet et recréez-le.',
+            'L\'objet « %s » ne peut pas être modifié : ses paramètres de requête n\'ont pas pu être déchiffrés. Vérifiez la clé de chiffrement, ou supprimez l\'objet et recréez-le.',
             $geolocatedObjectSummary['name'],
         ));
 

@@ -48,7 +48,7 @@ class AdministrationGeolocatedObjectDeleteController extends AbstractController
 
         $this->mapDefinitionRepository->deleteGeolocatedObjectOfMap($id, $objectId);
         $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
-        $this->addFlash('success', sprintf('L\'objet « %s » a été supprimé de la carte « %s ».', $geolocatedObjectSummary['name'], $mapSummary['name']));
+        $this->addFlash('success', sprintf('L\'objet « %s » a été supprimé de la carte « %s ».', $geolocatedObjectSummary['name'], $mapSummary['name']));
 
         return $this->redirectToRoute('admin_map_edit', ['id' => $id], Response::HTTP_SEE_OTHER);
     }

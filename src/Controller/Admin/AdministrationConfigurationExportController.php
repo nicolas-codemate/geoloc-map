@@ -32,7 +32,7 @@ class AdministrationConfigurationExportController extends AbstractController
         try {
             $exportedJson = $this->mapConfigurationExporter->exportAsJson();
         } catch (UnreadableConfigurationExportException $exception) {
-            $this->addFlash('error', sprintf('%s Objets concernés : %s.', $exception->getMessage(), implode(' ; ', $exception->unreadableObjectLabels)));
+            $this->addFlash('error', sprintf('%s Objets concernés : %s.', $exception->getMessage(), implode(' ; ', $exception->unreadableObjectLabels)));
 
             return $this->redirectToRoute('admin_configuration', [], Response::HTTP_SEE_OTHER);
         }

@@ -39,7 +39,7 @@ class AdministrationBackupDestinationTestTest extends WebTestCase
     private const string SFTP_DESTINATION_LABEL = 'SFTP – backup.example.com:22 – /srv/geoloc';
     private const string S3_DESTINATION_LABEL = 'Stockage S3 – s3.eu-west-3.amazonaws.com – /geoloc-backups/production';
 
-    private const string SUCCESS_TEXT = 'La destination répond : un fichier témoin a été écrit, listé puis supprimé.';
+    private const string SUCCESS_TEXT = 'La destination répond : un fichier témoin a été écrit, listé puis supprimé.';
 
     private const string TEST_BUTTON_LABEL = 'Tester la destination';
 
@@ -129,7 +129,7 @@ class AdministrationBackupDestinationTestTest extends WebTestCase
         $redirectedCrawler = $this->clickTestButtonOfDestination($client, 1);
 
         $this->assertSame(
-            ['Dernier envoi réussi : jamais', 'Dernière erreur : aucune'],
+            ['Dernier envoi réussi : jamais', 'Dernière erreur : aucune'],
             $redirectedCrawler->filter('[data-backup-destination] p')->each(static fn (Crawler $line): string => $line->text()),
         );
     }
