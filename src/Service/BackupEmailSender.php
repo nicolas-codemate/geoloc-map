@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Mailer\SmtpSendDeadline;
 use App\Model\BackupDestination;
+use App\Model\BackupDestinationTimeBudget;
 use App\Model\EmailConnectionSettings;
 use Closure;
 use LogicException;
@@ -21,8 +23,8 @@ use Symfony\Component\Mime\Email;
  */
 final readonly class BackupEmailSender
 {
-    // A run after a response has a budget of 10 s: one connection or one read of the SMTP dialogue must not last longer.
-    private const int SOCKET_TIMEOUT_IN_SECONDS = 8;
+    // Applies to every e-mail, from the connection to QUIT, and stays under the 10 s budget of the send after a save.
+    private const int SEND_TIME_LIMIT_IN_SECONDS = 8;
 
     /**
      * @param Closure(): TransportInterface $mailerTransportProvider called at each send, so an invalid MAILER_DSN fails the e-mail destination only
@@ -33,13 +35,16 @@ final readonly class BackupEmailSender
         private BackupEmailInstanceName $backupEmailInstanceName,
         private ConfigurationBackupStore $configurationBackupStore,
         private ClockInterface $clock,
+        private SmtpSendDeadline $smtpSendDeadline,
     ) {
     }
 
     /**
+     * The e-mail also stops when the time budget of the run is spent, and fails like an e-mail stopped after its own time limit.
+     *
      * @throws MailerException
      */
-    public function sendSnapshot(BackupDestination $destination, ConfigurationBackup $backup, string $encryptedContents): void
+    public function sendSnapshot(BackupDestination $destination, ConfigurationBackup $backup, string $encryptedContents, BackupDestinationTimeBudget $timeBudget): void
     {
         $timeZone = $this->clock->now()->getTimezone();
         $instanceName = $this->backupEmailInstanceName->resolve();
@@ -66,7 +71,12 @@ final readonly class BackupEmailSender
             ->text(implode("\n", $bodyLines) . "\n")
             ->attach($encryptedContents, $backupFileName, 'application/octet-stream');
 
-        $this->send($email);
+        $secondsLeftInTimeBudget = $timeBudget->findSecondsLeftAt($this->clock->now());
+        $sendTimeLimitInSeconds = null === $secondsLeftInTimeBudget
+            ? self::SEND_TIME_LIMIT_IN_SECONDS
+            : min(self::SEND_TIME_LIMIT_IN_SECONDS, $secondsLeftInTimeBudget);
+
+        $this->send($email, $sendTimeLimitInSeconds);
     }
 
     /**
@@ -88,7 +98,7 @@ final readonly class BackupEmailSender
             ->subject(sprintf('Test de l\'envoi des sauvegardes geoloc-map – %s', $instanceName))
             ->text(implode("\n", $bodyLines) . "\n");
 
-        $this->send($email);
+        $this->send($email, self::SEND_TIME_LIMIT_IN_SECONDS);
     }
 
     private function createEmailTo(BackupDestination $destination): Email
@@ -106,24 +116,19 @@ final readonly class BackupEmailSender
     /**
      * @throws MailerException
      */
-    private function send(Email $email): void
+    private function send(Email $email, float $totalTimeLimitInSeconds): void
     {
         $mailerTransport = ($this->mailerTransportProvider)();
 
-        // MAILER_DSN has no timeout option: an SMTP connection reads the PHP default, 60 s.
-        $previousSocketTimeout = ini_set('default_socket_timeout', (string) self::SOCKET_TIMEOUT_IN_SECONDS);
-
-        try {
-            $mailerTransport->send($email);
-        } finally {
-            if (false !== $previousSocketTimeout) {
-                ini_set('default_socket_timeout', $previousSocketTimeout);
+        $this->smtpSendDeadline->runWithin($totalTimeLimitInSeconds, static function () use ($mailerTransport, $email): void {
+            try {
+                $mailerTransport->send($email);
+            } finally {
+                // The SMTP connection stays open otherwise, in the FrankenPHP worker.
+                if ($mailerTransport instanceof Transports) {
+                    $mailerTransport->close();
+                }
             }
-
-            // The SMTP connection stays open otherwise, in the FrankenPHP worker.
-            if ($mailerTransport instanceof Transports) {
-                $mailerTransport->close();
-            }
-        }
+        });
     }
 }

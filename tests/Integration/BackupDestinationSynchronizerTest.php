@@ -874,6 +874,29 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->assertCount(2, $this->mailerTransport->listSentEmails());
     }
 
+    public function testAnEmailStoppedByTheEndOfTheTimeBudgetIsRecordedAsAMailServerFailureAndStaysUnsent(): void
+    {
+        $this->writeLocalSnapshot();
+        $synchronizer = $this->createSynchronizer('', emailRecipients: self::EMAIL_RECIPIENTS);
+        $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
+        $firstNewSnapshot = $this->writeLocalSnapshot();
+        $this->writeLocalSnapshot();
+        $sendCount = 0;
+        $this->mailerTransport->runBeforeEachSend(function () use (&$sendCount): void {
+            $this->clock->sleep(7);
+            if (2 === ++$sendCount) {
+                $this->mailerTransport->failSendsWith(new TransportException('Stopped by the end of the time budget'));
+            }
+        });
+
+        $outcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
+
+        $this->assertEquals([BackupDestinationSynchronizationOutcome::failed(self::EMAIL_DESTINATION, 1, 0, BackupDestinationFailure::MailServerUnreachable)], $outcomes);
+        $failedStatus = $this->findStatus(self::EMAIL_DESTINATION);
+        $this->assertSame($firstNewSnapshot->id, $failedStatus->lastSentBackupId);
+        $this->assertSame(BackupDestinationFailure::MailServerUnreachable, $failedStatus->lastFailure);
+    }
+
     public function testASnapshotRecordedWhileTheEmailsAreSentIsSentByTheNextPass(): void
     {
         $this->writeLocalSnapshot();

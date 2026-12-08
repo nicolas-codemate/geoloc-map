@@ -225,6 +225,12 @@ A value that is not a cron expression stops the `scheduler` service with exit co
 GEOLOC_BACKUP_SCHEDULE is "61 * * * *": a cron expression is expected, such as "0 3 * * *" (default, every day at 03:00 in the time zone of the server). It sets when the scheduler service writes a configuration backup.
 ```
 
+A cron expression that matches no date, such as 31 February, stops the service the same way, with this message:
+
+```
+GEOLOC_BACKUP_SCHEDULE is "0 0 31 2 *": this cron expression matches no date, such as 31 February, so the scheduler service would never write a configuration backup. Give a date that exists, such as "0 3 * * *" (default, every day at 03:00 in the time zone of the server).
+```
+
 In `json` mode, the service stops the same way:
 
 ```
@@ -243,12 +249,12 @@ A run missed while the service was stopped is not caught up: the next run is at 
 
 With `GEOLOC_BACKUP_DESTINATIONS` or `GEOLOC_BACKUP_EMAIL_RECIPIENTS`, each run then sends to every destination the snapshots it lacks, whatever the result of the run, even when it wrote nothing: a destination that missed snapshots, because it was unreachable or because a send stopped on its time budget, gets them at the next daily run (see [Copies outside the server](#copies-outside-the-server)). The lines of this send are in the logs of the `scheduler` service.
 
-The `Sauvegardes` page shows the state of the scheduled backups, read from `GEOLOC_DATA_DIR/scheduled-backup-run.json` (date and result of the last run, date of the next expected run, nothing of the configuration):
+The `Sauvegardes` page shows the state of the scheduled backups, read from `GEOLOC_DATA_DIR/scheduled-backup-run.json` (date and result of the last run, date of the next expected run, the cron expression this date was computed from, nothing of the configuration):
 
 - `Exécution planifiée : non configurée.`: no `scheduler` service has started on this volume. A service stopped at startup by a wrong value shows this line too: only its logs say why.
 - `Exécution planifiée : configurée, première exécution prévue le …`: the service started and has not run yet.
 - `Dernière exécution planifiée : …`: the date and the result of the last run.
-- `Exécution planifiée en retard : elle était prévue le …`: the expected run is more than one hour late. The service is stopped, starts again and again, or cannot store its result: read its logs. A restart does not move the expected date: the warning stays until the next run.
+- `Exécution planifiée en retard : elle était prévue le …`: the expected run is more than one hour late. The service is stopped, starts again and again, or cannot store its result: read its logs. A restart with the same `GEOLOC_BACKUP_SCHEDULE` does not move the expected date: the warning stays until the next run. A changed value, applied with `docker compose up -d`, moves it to the next run of the new schedule.
 
 To disable the scheduled backups, remove the line `COMPOSE_PROFILES=scheduler` from `.env`, remove the container, then delete the file of the last run, otherwise the page shows the `en retard` warning. `up -d` alone leaves the container running once the profile is off:
 
@@ -495,7 +501,7 @@ Each send compares the names and sizes of the snapshots of `backups/` with those
 
 A snapshot that cannot be read in `backups/`, or that the destination refuses, does not stop the send: the other snapshots are sent and the rotation runs. The send then ends as failed, with the cause of the first failure, and the next send tries that snapshot again. A failure that concerns the whole destination (`unreachable`, `authentication_refused`, `private_key_unreadable`, `host_fingerprint_mismatch`, `directory_not_found`, `bucket_not_found`, `mail_server_unreachable`, `mail_authentication_refused`, `mail_rejected`) stops the send to that destination at once.
 
-The send after a save or a command has a budget of 10 seconds: no operation (listing, sending or deleting a file, sending an e-mail) starts after 10 seconds. One operation lasts 8 seconds at most, and a connection gives up after 5 seconds. When the budget is spent, the destination stops, a warning is logged, its `Dernier envoi réussi` and `Dernière erreur` lines do not change (unless a snapshot already failed in this send, which then ends as failed), and the next send continues. The destinations run in order of their last attempt, the least recent first, so a slow destination cannot keep the others from getting the snapshots run after run. The scheduled run and `app:backup:send-to-destinations` have no budget: they send everything.
+The send after a save or a command has a budget of 10 seconds: no operation (listing, sending or deleting a file, sending an e-mail) starts after 10 seconds. One operation lasts 8 seconds at most, and a connection gives up after 5 seconds. When the budget is spent before an operation starts, the destination stops, a warning is logged, its `Dernier envoi réussi` and `Dernière erreur` lines do not change (unless a snapshot already failed in this send, which then ends as failed), and the next send continues. The destinations run in order of their last attempt, the least recent first, so a slow destination cannot keep the others from getting the snapshots run after run. The scheduled run and `app:backup:send-to-destinations` have no budget: they send everything.
 
 One send runs at a time, through the lock file `sf.backup-destination-sync.….lock` of `backups/`. A save made during a send does not start another one: the running send makes a new pass for the new snapshot, up to three passes. The scheduled run and `app:backup:send-to-destinations` wait for the running send to end. A snapshot written just as a send ends waits for the next save, scheduled run or command. Each pass compares every destination with the snapshots that `backups/` held when the pass started. When a send ends, after its third pass or on its budget, while a snapshot was written during its last pass, the destinations that this pass completed do not hold this snapshot: a warning is logged for each of them, their `Dernier envoi réussi` line does not change, and the next save, scheduled run or command sends the snapshot.
 
@@ -550,7 +556,7 @@ The application keeps in `GEOLOC_DATA_DIR/backup-destination-status.json`, under
 
 "Sent" means accepted by the mail server: the application does not know whether the e-mail reached the mailbox. Check a new setup with `Envoyer un e-mail de test` (see [The destinations on the "Sauvegardes" page](#the-destinations-on-the-sauvegardes-page)), and look in the spam folder.
 
-Each connection and each read of the SMTP dialogue gives up after 8 seconds. That is not a limit on the whole dialogue: a server that answers just under 8 seconds at each step can take longer than the send after a save may run, which PHP stops after 60 seconds. The identifiers saved so far stay; an e-mail accepted at the very moment of the stop is sent again by the next send. The scheduled run and `app:backup:send-to-destinations` have no such limit.
+Every e-mail send stops after 8 seconds in total, from the connection to the end of the dialogue (`QUIT`), whatever started it: the send after a save, the scheduled run, `app:backup:send-to-destinations` and `Envoyer un e-mail de test`. The send after a save also stops an e-mail when its budget of 10 seconds is spent. In both cases the failure is recorded as `mail_server_unreachable` and shows in `Dernière erreur`, and the snapshot stays unsent until the next send. So a very large snapshot over a slow link can fail when it needs more than 8 seconds: the next run tries it again. A `timeout` option of `MAILER_DSN` only shortens each wait. The look-up of a host name by the system is not counted in the 8 seconds.
 
 ##### Checks of the e-mail settings at startup
 

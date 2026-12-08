@@ -6,7 +6,9 @@ namespace App\Tests\Unit\Service;
 
 use App\Enum\BackupDestinationType;
 use App\Enum\ConfigurationBackupReason;
+use App\Mailer\SmtpSendDeadline;
 use App\Model\BackupDestination;
+use App\Model\BackupDestinationTimeBudget;
 use App\Model\EmailConnectionSettings;
 use App\Model\S3ConnectionSettings;
 use App\Service\BackupEmailSender;
@@ -18,9 +20,11 @@ use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
 use App\Tests\Support\BackupEmailSenderBuilder;
 use App\Tests\Support\ProgrammableMailerTransport;
+use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use LogicException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Filesystem\Filesystem;
@@ -31,42 +35,74 @@ use Symfony\Component\Mailer\Transport\NullTransport;
 
 class BackupEmailSenderTest extends TestCase
 {
-    private string $socketTimeoutBeforeTheTest;
+    private const string CLOCK_NOW = '2026-12-07 10:00:00';
 
-    protected function setUp(): void
+    /**
+     * @return iterable<string, array{Closure(BackupEmailSender, BackupDestination, ConfigurationBackup): void}>
+     */
+    public static function sendBoundByTheTimeLimitProvider(): iterable
     {
-        $this->socketTimeoutBeforeTheTest = (string) ini_get('default_socket_timeout');
+        yield 'test e-mail' => [
+            static function (BackupEmailSender $sender, BackupDestination $destination): void {
+                $sender->sendTestEmail($destination);
+            },
+        ];
+        yield 'snapshot of a run whose time budget is larger than the limit' => [
+            static function (BackupEmailSender $sender, BackupDestination $destination, ConfigurationBackup $backup): void {
+                $timeBudgetLargerThanTheLimit = BackupDestinationTimeBudget::startingAt(new DateTimeImmutable(self::CLOCK_NOW, new DateTimeZone('UTC')), 10);
+                $sender->sendSnapshot($destination, $backup, 'encrypted bytes', $timeBudgetLargerThanTheLimit);
+            },
+        ];
+        yield 'snapshot of a run without time budget' => [
+            static function (BackupEmailSender $sender, BackupDestination $destination, ConfigurationBackup $backup): void {
+                $sender->sendSnapshot($destination, $backup, 'encrypted bytes', BackupDestinationTimeBudget::unlimited());
+            },
+        ];
     }
 
-    protected function tearDown(): void
+    /**
+     * @param Closure(BackupEmailSender, BackupDestination, ConfigurationBackup): void $sendEmail
+     */
+    #[DataProvider('sendBoundByTheTimeLimitProvider')]
+    public function testTheSendIsBoundByTheTimeLimit(Closure $sendEmail): void
     {
-        ini_set('default_socket_timeout', $this->socketTimeoutBeforeTheTest);
+        $smtpSendDeadline = new SmtpSendDeadline();
+        $secondsLeftSeenBySends = [];
+        $mailerTransport = $this->createTransportRecordingTheSecondsLeft($smtpSendDeadline, $secondsLeftSeenBySends);
+
+        $sendEmail($this->createSender($mailerTransport, smtpSendDeadline: $smtpSendDeadline), $this->createEmailDestination(), $this->createBackup());
+
+        $this->assertCount(1, $secondsLeftSeenBySends);
+        $this->assertGreaterThan(7.9, $secondsLeftSeenBySends[0]);
+        $this->assertLessThanOrEqual(8.0, $secondsLeftSeenBySends[0]);
+        $this->assertNull($smtpSendDeadline->findSecondsLeft());
     }
 
-    public function testTheSocketTimeoutIsShortenedDuringTheSendAndPutBackAfterIt(): void
+    public function testASnapshotEmailIsBoundByWhatIsLeftOfTheTimeBudget(): void
     {
-        $socketTimeoutsSeenBySends = [];
-        $mailerTransport = new ProgrammableMailerTransport(new NullTransport());
-        $mailerTransport->runBeforeEachSend(static function () use (&$socketTimeoutsSeenBySends): void {
-            $socketTimeoutsSeenBySends[] = ini_get('default_socket_timeout');
-        });
+        $smtpSendDeadline = new SmtpSendDeadline();
+        $secondsLeftSeenBySends = [];
+        $mailerTransport = $this->createTransportRecordingTheSecondsLeft($smtpSendDeadline, $secondsLeftSeenBySends);
 
-        $this->createSender($mailerTransport)->sendTestEmail($this->createEmailDestination());
+        $this->createSender($mailerTransport, smtpSendDeadline: $smtpSendDeadline)
+            ->sendSnapshot($this->createEmailDestination(), $this->createBackup(), 'encrypted bytes', $this->createTimeBudgetWithThreeSecondsLeft());
 
-        $this->assertSame(['8'], $socketTimeoutsSeenBySends);
-        $this->assertSame($this->socketTimeoutBeforeTheTest, ini_get('default_socket_timeout'));
+        $this->assertCount(1, $secondsLeftSeenBySends);
+        $this->assertGreaterThan(2.9, $secondsLeftSeenBySends[0]);
+        $this->assertLessThanOrEqual(3.0, $secondsLeftSeenBySends[0]);
     }
 
-    public function testTheSocketTimeoutIsPutBackWhenTheSendFails(): void
+    public function testTheTimeLimitIsClearedWhenTheSendFails(): void
     {
+        $smtpSendDeadline = new SmtpSendDeadline();
         $mailerTransport = new ProgrammableMailerTransport(new NullTransport());
         $mailerTransport->failSendsWith(new TransportException('Connection could not be established'));
 
         try {
-            $this->createSender($mailerTransport)->sendTestEmail($this->createEmailDestination());
+            $this->createSender($mailerTransport, smtpSendDeadline: $smtpSendDeadline)->sendTestEmail($this->createEmailDestination());
             $this->fail('The transport failure must reach the caller.');
         } catch (TransportException) {
-            $this->assertSame($this->socketTimeoutBeforeTheTest, ini_get('default_socket_timeout'));
+            $this->assertNull($smtpSendDeadline->findSecondsLeft());
         }
     }
 
@@ -96,15 +132,8 @@ class BackupEmailSenderTest extends TestCase
     public function testASnapshotEmailNamesTheDateInTheZoneOfTheClock(): void
     {
         $mailerTransport = new ProgrammableMailerTransport(new NullTransport());
-        $backup = new ConfigurationBackup(
-            '20261207T090000.000000Z-manual-2maps',
-            new DateTimeImmutable('2026-12-07 09:00:00', new DateTimeZone('UTC')),
-            ConfigurationBackupReason::Manual,
-            2,
-            10,
-        );
 
-        $this->createSender($mailerTransport, 'Europe/Paris')->sendSnapshot($this->createEmailDestination(), $backup, 'encrypted bytes');
+        $this->createSender($mailerTransport, 'Europe/Paris')->sendSnapshot($this->createEmailDestination(), $this->createBackup(), 'encrypted bytes', BackupDestinationTimeBudget::unlimited());
 
         $sentEmail = $mailerTransport->listSentEmails()[0];
         $this->assertStringContainsString('Date : 07/12/2026 10:00:00 (Europe/Paris)', (string) $sentEmail->getTextBody());
@@ -113,7 +142,7 @@ class BackupEmailSenderTest extends TestCase
         $this->assertSame('20261207T090000.000000Z-manual-2maps.json.enc', $sentEmail->getAttachments()[0]->getFilename());
     }
 
-    private function createSender(ProgrammableMailerTransport $mailerTransport, string $timeZoneName = 'UTC'): BackupEmailSender
+    private function createSender(ProgrammableMailerTransport $mailerTransport, string $timeZoneName = 'UTC', ?SmtpSendDeadline $smtpSendDeadline = null): BackupEmailSender
     {
         $unusedGeolocDataDirectoryProvider = static fn (): GeolocDataDirectory => throw new LogicException('The data directory is never read.');
         $configurationBackupStore = new ConfigurationBackupStore(
@@ -124,7 +153,36 @@ class BackupEmailSenderTest extends TestCase
             $unusedGeolocDataDirectoryProvider,
         );
 
-        return BackupEmailSenderBuilder::build($configurationBackupStore, new MockClock('2026-12-07 10:00:00', $timeZoneName), $mailerTransport);
+        return BackupEmailSenderBuilder::build($configurationBackupStore, new MockClock(self::CLOCK_NOW, $timeZoneName), $mailerTransport, $smtpSendDeadline);
+    }
+
+    private function createBackup(): ConfigurationBackup
+    {
+        return new ConfigurationBackup(
+            '20261207T090000.000000Z-manual-2maps',
+            new DateTimeImmutable('2026-12-07 09:00:00', new DateTimeZone('UTC')),
+            ConfigurationBackupReason::Manual,
+            2,
+            10,
+        );
+    }
+
+    private function createTimeBudgetWithThreeSecondsLeft(): BackupDestinationTimeBudget
+    {
+        return BackupDestinationTimeBudget::startingAt(new DateTimeImmutable('2026-12-07 09:59:53', new DateTimeZone('UTC')), 10);
+    }
+
+    /**
+     * @param list<float|null> $secondsLeftSeenBySends filled at each send
+     */
+    private function createTransportRecordingTheSecondsLeft(SmtpSendDeadline $smtpSendDeadline, array &$secondsLeftSeenBySends): ProgrammableMailerTransport
+    {
+        $mailerTransport = new ProgrammableMailerTransport(new NullTransport());
+        $mailerTransport->runBeforeEachSend(static function () use ($smtpSendDeadline, &$secondsLeftSeenBySends): void {
+            $secondsLeftSeenBySends[] = $smtpSendDeadline->findSecondsLeft();
+        });
+
+        return $mailerTransport;
     }
 
     private function createEmailDestination(): BackupDestination

@@ -158,6 +158,22 @@ class AdministrationBackupListTest extends WebTestCase
         $this->assertCount(0, $crawler->filter('[data-scheduled-backup-run].warning'));
     }
 
+    public function testAScheduleThatNeverRunsLeavesTheWebsiteUntouched(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps(
+            [$this->buildDeliveryVanMap()],
+            function (): void {
+                $this->replaceBackupScheduleEnvironmentValue('0 0 31 2 *');
+            },
+        );
+
+        $client->request('GET', '/admin/backups');
+        self::assertResponseIsSuccessful();
+
+        $client->request('GET', '/delivery_van');
+        self::assertResponseIsSuccessful();
+    }
+
     public function testListShowsTheFirstExpectedRunWhenTheSchedulerStartedButHasNotRunYet(): void
     {
         $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()]);
@@ -718,7 +734,7 @@ class AdministrationBackupListTest extends WebTestCase
         $this->assertInstanceOf(ScheduledConfigurationBackupRunStore::class, $runStore);
 
         $ranAtDate = null === $ranAt ? null : new DateTimeImmutable($ranAt);
-        $runStore->save(new ScheduledConfigurationBackupRun($ranAtDate, $status, new DateTimeImmutable($nextRunAt)));
+        $runStore->save(new ScheduledConfigurationBackupRun($ranAtDate, $status, new DateTimeImmutable($nextRunAt), '0 3 * * *'));
     }
 
     /**
