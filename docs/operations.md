@@ -249,12 +249,12 @@ A run missed while the service was stopped is not caught up: the next run is at 
 
 With `GEOLOC_BACKUP_DESTINATIONS` or `GEOLOC_BACKUP_EMAIL_RECIPIENTS`, each run then sends to every destination the snapshots it lacks, whatever the result of the run, even when it wrote nothing: a destination that missed snapshots, because it was unreachable or because a send stopped on its time budget, gets them at the next daily run (see [Copies outside the server](#copies-outside-the-server)). The lines of this send are in the logs of the `scheduler` service.
 
-The `Sauvegardes` page shows the state of the scheduled backups, read from `GEOLOC_DATA_DIR/scheduled-backup-run.json` (date and result of the last run, date of the next expected run, nothing of the configuration):
+The `Sauvegardes` page shows the state of the scheduled backups, read from `GEOLOC_DATA_DIR/scheduled-backup-run.json` (date and result of the last run, date of the next expected run, the cron expression this date was computed from, nothing of the configuration):
 
 - `Exécution planifiée : non configurée.`: no `scheduler` service has started on this volume. A service stopped at startup by a wrong value shows this line too: only its logs say why.
 - `Exécution planifiée : configurée, première exécution prévue le …`: the service started and has not run yet.
 - `Dernière exécution planifiée : …`: the date and the result of the last run.
-- `Exécution planifiée en retard : elle était prévue le …`: the expected run is more than one hour late. The service is stopped, starts again and again, or cannot store its result: read its logs. A restart does not move the expected date: the warning stays until the next run.
+- `Exécution planifiée en retard : elle était prévue le …`: the expected run is more than one hour late. The service is stopped, starts again and again, or cannot store its result: read its logs. A restart with the same `GEOLOC_BACKUP_SCHEDULE` does not move the expected date: the warning stays until the next run. A changed value, applied with `docker compose up -d`, moves it to the next run of the new schedule.
 
 To disable the scheduled backups, remove the line `COMPOSE_PROFILES=scheduler` from `.env`, remove the container, then delete the file of the last run, otherwise the page shows the `en retard` warning. `up -d` alone leaves the container running once the profile is off:
 

@@ -734,7 +734,7 @@ class AdministrationBackupListTest extends WebTestCase
         $this->assertInstanceOf(ScheduledConfigurationBackupRunStore::class, $runStore);
 
         $ranAtDate = null === $ranAt ? null : new DateTimeImmutable($ranAt);
-        $runStore->save(new ScheduledConfigurationBackupRun($ranAtDate, $status, new DateTimeImmutable($nextRunAt)));
+        $runStore->save(new ScheduledConfigurationBackupRun($ranAtDate, $status, new DateTimeImmutable($nextRunAt), '0 3 * * *'));
     }
 
     /**

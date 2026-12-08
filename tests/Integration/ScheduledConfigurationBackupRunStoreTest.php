@@ -43,6 +43,7 @@ class ScheduledConfigurationBackupRunStoreTest extends KernelTestCase
             new DateTimeImmutable('2026-12-07 03:00:00.123456', new DateTimeZone('Europe/Paris')),
             ConfigurationBackupRecordingStatus::Created,
             new DateTimeImmutable('2026-12-08 03:00:00', new DateTimeZone('Europe/Paris')),
+            '0 3 * * *',
         ));
 
         $foundRun = $store->findLast();
@@ -59,19 +60,42 @@ class ScheduledConfigurationBackupRunStoreTest extends KernelTestCase
             new DateTimeImmutable('2026-12-07 02:00:00', new DateTimeZone('UTC')),
             ConfigurationBackupRecordingStatus::IdenticalToNewest,
             new DateTimeImmutable('2026-12-08 02:00:00', new DateTimeZone('UTC')),
+            '0 3 * * *',
         ));
 
         $this->assertSame(
-            '{"ranAt":"2026-12-07T02:00:00.000000Z","status":"identical-to-newest","nextRunAt":"2026-12-08T02:00:00.000000Z"}',
+            '{"ranAt":"2026-12-07T02:00:00.000000Z","status":"identical-to-newest","nextRunAt":"2026-12-08T02:00:00.000000Z","scheduleExpression":"0 3 * * *"}',
             file_get_contents($this->runFilePath()),
         );
+    }
+
+    public function testSavedScheduleExpressionIsFound(): void
+    {
+        $store = $this->createStore();
+
+        $store->save($this->buildRun(ConfigurationBackupRecordingStatus::Created));
+
+        $foundRun = $store->findLast();
+        $this->assertNotNull($foundRun);
+        $this->assertSame('0 3 * * *', $foundRun->scheduleExpression);
+    }
+
+    public function testRunFileWrittenBeforeTheScheduleWasStoredIsStillFound(): void
+    {
+        file_put_contents($this->runFilePath(), '{"ranAt":"2026-12-07T02:00:00.000000Z","status":"created","nextRunAt":"2026-12-08T02:00:00.000000Z"}');
+
+        $foundRun = $this->createStore()->findLast();
+
+        $this->assertNotNull($foundRun);
+        $this->assertSame(ConfigurationBackupRecordingStatus::Created, $foundRun->status);
+        $this->assertNull($foundRun->scheduleExpression);
     }
 
     public function testStartedRunWithoutAnyRunYetIsFound(): void
     {
         $store = $this->createStore();
 
-        $store->save(new ScheduledConfigurationBackupRun(null, null, new DateTimeImmutable('2026-12-08 02:00:00', new DateTimeZone('UTC'))));
+        $store->save(new ScheduledConfigurationBackupRun(null, null, new DateTimeImmutable('2026-12-08 02:00:00', new DateTimeZone('UTC')), '0 3 * * *'));
 
         $foundRun = $store->findLast();
         $this->assertNotNull($foundRun);
@@ -102,6 +126,7 @@ class ScheduledConfigurationBackupRunStoreTest extends KernelTestCase
             new DateTimeImmutable('2026-12-08 02:00:00', new DateTimeZone('UTC')),
             ConfigurationBackupRecordingStatus::Failed,
             new DateTimeImmutable('2026-12-09 02:00:00', new DateTimeZone('UTC')),
+            '0 3 * * *',
         ));
 
         $foundRun = $store->findLast();
@@ -174,6 +199,7 @@ class ScheduledConfigurationBackupRunStoreTest extends KernelTestCase
             new DateTimeImmutable('2026-12-07 02:00:00', new DateTimeZone('UTC')),
             $status,
             new DateTimeImmutable('2026-12-08 02:00:00', new DateTimeZone('UTC')),
+            '0 3 * * *',
         );
     }
 

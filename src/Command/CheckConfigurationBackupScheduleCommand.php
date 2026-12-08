@@ -42,7 +42,7 @@ final readonly class CheckConfigurationBackupScheduleCommand
 
     public function __invoke(
         SymfonyStyle $io,
-        #[Option(description: 'Stores the first expected run for the "Sauvegardes" page, unless a run is already stored. Passed by the scheduler service only')]
+        #[Option(description: 'Stores the next expected run for the "Sauvegardes" page, unless it is stored for the same schedule. Passed by the scheduler service only')]
         bool $recordWorkerStart = false,
     ): int {
         try {
@@ -57,7 +57,7 @@ final readonly class CheckConfigurationBackupScheduleCommand
             ?? throw new LogicException('A cron expression always has a next run date.');
 
         if ($recordWorkerStart) {
-            $this->storeFirstExpectedRunUnlessARunIsStored($io, $nextRunAt);
+            $this->storeExpectedRunUnlessStoredForTheSameSchedule($io, (string) $configurationBackupTrigger, $nextRunAt);
         }
 
         $io->writeln(OutputFormatter::escape(sprintf(
@@ -71,23 +71,25 @@ final readonly class CheckConfigurationBackupScheduleCommand
     }
 
     /**
-     * A restart keeps the stored expected run: moving it forward would hide a run missed while the service was stopped.
+     * Same schedule: the stored date stays, moving it would hide a run missed while the service was stopped.
+     * Another schedule: the stored date belongs to the old one and is replaced.
      */
-    private function storeFirstExpectedRunUnlessARunIsStored(SymfonyStyle $io, DateTimeImmutable $nextRunAt): void
+    private function storeExpectedRunUnlessStoredForTheSameSchedule(SymfonyStyle $io, string $scheduleExpression, DateTimeImmutable $nextRunAt): void
     {
         $scheduledConfigurationBackupRunStore = ($this->scheduledConfigurationBackupRunStoreProvider)();
-        if (null !== $scheduledConfigurationBackupRunStore->findLast()) {
+        $lastRun = $scheduledConfigurationBackupRunStore->findLast();
+        if (null !== $lastRun && $lastRun->scheduleExpression === $scheduleExpression) {
             return;
         }
 
         try {
-            $scheduledConfigurationBackupRunStore->save(new ScheduledConfigurationBackupRun(null, null, $nextRunAt));
+            $scheduledConfigurationBackupRunStore->save(new ScheduledConfigurationBackupRun($lastRun?->ranAt, $lastRun?->status, $nextRunAt, $scheduleExpression));
         } catch (Throwable $exception) {
-            $io->warning(sprintf(
-                'The first expected run could not be stored, the "Sauvegardes" page shows the scheduled backups as not configured until the first run: %s: %s',
-                $exception::class,
-                $exception->getMessage(),
-            ));
+            $warningPrefix = null === $lastRun
+                ? 'The first expected run could not be stored, the "Sauvegardes" page shows the scheduled backups as not configured until the first run'
+                : 'The expected run of the new schedule could not be stored, the "Sauvegardes" page keeps the date of the previous schedule until the next run';
+
+            $io->warning(sprintf('%s: %s: %s', $warningPrefix, $exception::class, $exception->getMessage()));
         }
     }
 }

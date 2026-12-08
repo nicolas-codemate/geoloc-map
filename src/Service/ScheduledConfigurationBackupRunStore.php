@@ -36,6 +36,7 @@ final readonly class ScheduledConfigurationBackupRunStore
             'ranAt' => null === $run->ranAt ? null : DataDirectoryJsonFile::formatStoredDate($run->ranAt),
             'status' => $run->status?->value,
             'nextRunAt' => DataDirectoryJsonFile::formatStoredDate($run->nextRunAt),
+            'scheduleExpression' => $run->scheduleExpression,
         ];
 
         $this->dataDirectoryJsonFile->write($this->getRunFilePath(), $storedValues);
@@ -68,10 +69,13 @@ final readonly class ScheduledConfigurationBackupRunStore
             return null;
         }
 
+        $storedScheduleExpression = $storedValues['scheduleExpression'] ?? null;
+        $scheduleExpression = is_string($storedScheduleExpression) ? $storedScheduleExpression : null;
+
         $storedRanAt = $storedValues['ranAt'];
         $storedStatus = $storedValues['status'];
         if (null === $storedRanAt && null === $storedStatus) {
-            return new ScheduledConfigurationBackupRun(null, null, $nextRunAt);
+            return new ScheduledConfigurationBackupRun(null, null, $nextRunAt, $scheduleExpression);
         }
 
         $ranAt = DataDirectoryJsonFile::parseStoredDate($storedRanAt);
@@ -80,7 +84,7 @@ final readonly class ScheduledConfigurationBackupRunStore
             return null;
         }
 
-        return new ScheduledConfigurationBackupRun($ranAt, $status, $nextRunAt);
+        return new ScheduledConfigurationBackupRun($ranAt, $status, $nextRunAt, $scheduleExpression);
     }
 
     private function getRunFilePath(): string

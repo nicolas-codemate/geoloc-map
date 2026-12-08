@@ -20,7 +20,7 @@ class ScheduledConfigurationBackupRunTest extends TestCase
     #[DataProvider('overdueProvider')]
     public function testRunIsOverdueOnlyMoreThanOneHourAfterTheExpectedRun(string $nowInUtc, bool $expectedOverdue): void
     {
-        $run = new ScheduledConfigurationBackupRun(null, null, $this->createUtcDate(self::NEXT_RUN_AT_IN_UTC));
+        $run = new ScheduledConfigurationBackupRun(null, null, $this->createUtcDate(self::NEXT_RUN_AT_IN_UTC), '0 3 * * *');
 
         $this->assertSame($expectedOverdue, $run->isOverdue($this->createUtcDate($nowInUtc)));
     }
@@ -43,6 +43,7 @@ class ScheduledConfigurationBackupRunTest extends TestCase
             $this->createUtcDate('2026-12-07 02:00:00'),
             ConfigurationBackupRecordingStatus::Created,
             $this->createUtcDate(self::NEXT_RUN_AT_IN_UTC),
+            '0 3 * * *',
         );
 
         $parisTimeZone = new DateTimeZone('Europe/Paris');
@@ -53,7 +54,7 @@ class ScheduledConfigurationBackupRunTest extends TestCase
     #[DataProvider('frenchResultLabelProvider')]
     public function testEachResultHasItsFrenchLabel(ConfigurationBackupRecordingStatus $status, string $expectedLabel): void
     {
-        $run = new ScheduledConfigurationBackupRun($this->createUtcDate('2026-12-07 02:00:00'), $status, $this->createUtcDate(self::NEXT_RUN_AT_IN_UTC));
+        $run = new ScheduledConfigurationBackupRun($this->createUtcDate('2026-12-07 02:00:00'), $status, $this->createUtcDate(self::NEXT_RUN_AT_IN_UTC), '0 3 * * *');
 
         $this->assertSame($expectedLabel, $run->getFrenchResultLabel());
     }
@@ -72,7 +73,7 @@ class ScheduledConfigurationBackupRunTest extends TestCase
 
     public function testRunNotRunYetHasNoRunDateNorResult(): void
     {
-        $run = new ScheduledConfigurationBackupRun(null, null, $this->createUtcDate(self::NEXT_RUN_AT_IN_UTC));
+        $run = new ScheduledConfigurationBackupRun(null, null, $this->createUtcDate(self::NEXT_RUN_AT_IN_UTC), '0 3 * * *');
 
         $this->expectException(LogicException::class);
 
@@ -81,7 +82,7 @@ class ScheduledConfigurationBackupRunTest extends TestCase
 
     public function testRunNotRunYetCannotFormatItsRunDate(): void
     {
-        $run = new ScheduledConfigurationBackupRun(null, null, $this->createUtcDate(self::NEXT_RUN_AT_IN_UTC));
+        $run = new ScheduledConfigurationBackupRun(null, null, $this->createUtcDate(self::NEXT_RUN_AT_IN_UTC), '0 3 * * *');
 
         $this->expectException(LogicException::class);
 
@@ -92,14 +93,14 @@ class ScheduledConfigurationBackupRunTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
 
-        new ScheduledConfigurationBackupRun($this->createUtcDate('2026-12-07 02:00:00'), null, $this->createUtcDate(self::NEXT_RUN_AT_IN_UTC));
+        new ScheduledConfigurationBackupRun($this->createUtcDate('2026-12-07 02:00:00'), null, $this->createUtcDate(self::NEXT_RUN_AT_IN_UTC), '0 3 * * *');
     }
 
     public function testResultWithoutDateIsRefused(): void
     {
         $this->expectException(InvalidArgumentException::class);
 
-        new ScheduledConfigurationBackupRun(null, ConfigurationBackupRecordingStatus::Created, $this->createUtcDate(self::NEXT_RUN_AT_IN_UTC));
+        new ScheduledConfigurationBackupRun(null, ConfigurationBackupRecordingStatus::Created, $this->createUtcDate(self::NEXT_RUN_AT_IN_UTC), '0 3 * * *');
     }
 
     private function createUtcDate(string $dateInUtc): DateTimeImmutable

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Enum\ConfigurationBackupRecordingStatus;
+use App\Service\ScheduledConfigurationBackupRun;
 use App\Service\ScheduledConfigurationBackupRunStore;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
@@ -113,6 +115,74 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
             $this->flattenText($restartExecutionResult->getDisplay()),
         );
         $this->assertSame($runFileContentsAfterFirstStart, file_get_contents($this->dataDirectory . '/' . self::RUN_FILE_NAME));
+    }
+
+    public function testScheduleChangeMovesTheExpectedRunToTheNewScheduleWithoutOverdueWarning(): void
+    {
+        $this->useDatabaseMode();
+        static::mockTime(new DateTimeImmutable('2026-12-07 10:15:00'));
+        $this->assertCommandIsSuccessful(self::runCommand('app:backup:check-schedule', ['--record-worker-start' => true]));
+        $runAfterFirstStart = $this->getRunStore()->findLast();
+        $this->assertNotNull($runAfterFirstStart);
+        $this->assertEquals(new DateTimeImmutable('2026-12-08 03:00:00'), $runAfterFirstStart->nextRunAt);
+
+        $this->replaceBackupScheduleEnvironmentValue('0 3 * * 0');
+        self::bootKernel();
+        $restartTime = new DateTimeImmutable('2026-12-08 05:00:00');
+        static::mockTime($restartTime);
+        $restartExecutionResult = self::runCommand('app:backup:check-schedule', ['--record-worker-start' => true]);
+
+        $this->assertCommandIsSuccessful($restartExecutionResult);
+        $this->assertStringContainsString(
+            'Scheduled backups: "0 3 * * 0", next run on 13/12/2026 03:00:00 (Europe/Paris).',
+            $this->flattenText($restartExecutionResult->getDisplay()),
+        );
+        $runAfterRestart = $this->getRunStore()->findLast();
+        $this->assertNotNull($runAfterRestart);
+        $this->assertEquals(new DateTimeImmutable('2026-12-13 03:00:00'), $runAfterRestart->nextRunAt);
+        $this->assertSame('0 3 * * 0', $runAfterRestart->scheduleExpression);
+        $this->assertFalse($runAfterRestart->isOverdue($restartTime));
+    }
+
+    public function testScheduleChangeKeepsTheDateAndResultOfTheLastRun(): void
+    {
+        $this->useDatabaseMode();
+        $lastRanAt = new DateTimeImmutable('2026-12-07 03:00:00');
+        $this->getRunStore()->save(new ScheduledConfigurationBackupRun(
+            $lastRanAt,
+            ConfigurationBackupRecordingStatus::Created,
+            new DateTimeImmutable('2026-12-08 03:00:00'),
+            '0 3 * * *',
+        ));
+        $this->replaceBackupScheduleEnvironmentValue('0 3 * * 0');
+        self::bootKernel();
+        static::mockTime(new DateTimeImmutable('2026-12-08 05:00:00'));
+
+        $this->assertCommandIsSuccessful(self::runCommand('app:backup:check-schedule', ['--record-worker-start' => true]));
+
+        $runAfterRestart = $this->getRunStore()->findLast();
+        $this->assertNotNull($runAfterRestart);
+        $this->assertEquals($lastRanAt, $runAfterRestart->ranAt);
+        $this->assertSame(ConfigurationBackupRecordingStatus::Created, $runAfterRestart->status);
+        $this->assertEquals(new DateTimeImmutable('2026-12-13 03:00:00'), $runAfterRestart->nextRunAt);
+        $this->assertSame('0 3 * * 0', $runAfterRestart->scheduleExpression);
+    }
+
+    public function testRunFileWithoutScheduleExpressionIsRecomputedAtTheNextStart(): void
+    {
+        $this->useDatabaseMode();
+        file_put_contents(
+            $this->dataDirectory . '/' . self::RUN_FILE_NAME,
+            '{"ranAt":null,"status":null,"nextRunAt":"2026-12-05T02:00:00.000000Z"}',
+        );
+        static::mockTime(new DateTimeImmutable('2026-12-07 10:15:00'));
+
+        $this->assertCommandIsSuccessful(self::runCommand('app:backup:check-schedule', ['--record-worker-start' => true]));
+
+        $runAfterStart = $this->getRunStore()->findLast();
+        $this->assertNotNull($runAfterStart);
+        $this->assertEquals(new DateTimeImmutable('2026-12-08 03:00:00'), $runAfterStart->nextRunAt);
+        $this->assertSame('0 3 * * *', $runAfterStart->scheduleExpression);
     }
 
     public function testWorkerStartThatCannotStoreTheExpectedRunOnlyWarns(): void

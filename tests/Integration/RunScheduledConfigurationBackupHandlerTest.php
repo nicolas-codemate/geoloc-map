@@ -288,6 +288,7 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
         $this->assertEquals(new DateTimeImmutable($expectedParisRanAt), $storedRun->ranAt);
         $this->assertSame($expectedStatus, $storedRun->status);
         $this->assertEquals(new DateTimeImmutable($expectedParisNextRunAt), $storedRun->nextRunAt);
+        $this->assertSame('0 3 * * *', $storedRun->scheduleExpression);
     }
 
     private function storeDeliveryVanMap(): void

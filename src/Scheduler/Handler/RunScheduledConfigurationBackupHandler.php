@@ -64,10 +64,11 @@ final readonly class RunScheduledConfigurationBackupHandler
     private function storeRun(DateTimeImmutable $ranAt, ConfigurationBackupRecordingStatus $status): void
     {
         try {
-            $nextRunAt = $this->configurationBackupScheduleProvider->getConfigurationBackupTrigger()->getNextRunDate($ranAt)
+            $configurationBackupTrigger = $this->configurationBackupScheduleProvider->getConfigurationBackupTrigger();
+            $nextRunAt = $configurationBackupTrigger->getNextRunDate($ranAt)
                 ?? throw new LogicException('A cron expression always has a next run date.');
 
-            $this->scheduledConfigurationBackupRunStore->save(new ScheduledConfigurationBackupRun($ranAt, $status, $nextRunAt));
+            $this->scheduledConfigurationBackupRunStore->save(new ScheduledConfigurationBackupRun($ranAt, $status, $nextRunAt, (string) $configurationBackupTrigger));
         } catch (Throwable $exception) {
             $this->logger->error(sprintf(
                 'Scheduled configuration backup: the result could not be stored: %s: %s',
