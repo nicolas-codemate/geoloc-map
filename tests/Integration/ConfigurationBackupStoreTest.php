@@ -11,7 +11,7 @@ use App\Service\ConfigurationBackupStore;
 use App\Service\FileEncrypter;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
-use App\Tests\Support\DestinationSynchronizationLockHolderTrait;
+use App\Tests\Support\BackupsDirectoryLockHolderTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeZone;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -19,12 +19,13 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\Lock\Exception\LockConflictedException;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\FlockStore;
 
 class ConfigurationBackupStoreTest extends KernelTestCase
 {
-    use DestinationSynchronizationLockHolderTrait;
+    use BackupsDirectoryLockHolderTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SECRET_MARKER = 'secret-configuration-backup-marker-8e1f5a';
@@ -146,6 +147,66 @@ class ConfigurationBackupStoreTest extends KernelTestCase
 
         $this->assertFileDoesNotExist($oldTemporaryFilePath);
         $this->assertFileExists($recentTemporaryFilePath);
+    }
+
+    public function testTemporaryFilesThatAreNotTheStoresOwnSurviveTheNextWrite(): void
+    {
+        $store = $this->createStore();
+        $this->writeBackup($store, '[1]', ConfigurationBackupReason::Modification, 1);
+        $userFilePath = $this->backupsDirectory . '/.tmp-perso';
+        file_put_contents($userFilePath, 'mine');
+        $ownNameDirectoryPath = $this->backupsDirectory . '/.tmp-' . bin2hex(random_bytes(16));
+        mkdir($ownNameDirectoryPath);
+        file_put_contents($ownNameDirectoryPath . '/inside.txt', 'mine too');
+        $oldOwnNameFilePath = $this->backupsDirectory . '/.tmp-' . bin2hex(random_bytes(16));
+        file_put_contents($oldOwnNameFilePath, 'interrupted');
+        foreach ([$userFilePath, $ownNameDirectoryPath, $oldOwnNameFilePath] as $oldPath) {
+            touch($oldPath, time() - 7200);
+        }
+
+        $this->writeBackup($store, '[2]', ConfigurationBackupReason::Modification, 1);
+
+        $this->assertFileExists($userFilePath);
+        $this->assertFileExists($ownNameDirectoryPath . '/inside.txt');
+        $this->assertFileDoesNotExist($oldOwnNameFilePath);
+    }
+
+    public function testTemporaryFileNameIsRecognizedOnlyWhenItIsExactlyThePrefixAndThirtyTwoLowercaseHexCharacters(): void
+    {
+        $ownerOnlyFileWriter = new OwnerOnlyFileWriter(new Filesystem());
+        $hexadecimalPart = bin2hex(random_bytes(16));
+
+        $this->assertTrue($ownerOnlyFileWriter->isTemporaryFileName('.tmp-' . $hexadecimalPart, '.tmp-'));
+        $this->assertFalse($ownerOnlyFileWriter->isTemporaryFileName('.tmp-perso', '.tmp-'));
+        $this->assertFalse($ownerOnlyFileWriter->isTemporaryFileName('.tmp-' . substr($hexadecimalPart, 1), '.tmp-'));
+        $this->assertFalse($ownerOnlyFileWriter->isTemporaryFileName('.tmp-' . $hexadecimalPart . '0', '.tmp-'));
+        $this->assertFalse($ownerOnlyFileWriter->isTemporaryFileName('.tmp-' . strtoupper($hexadecimalPart) . 'g', '.tmp-'));
+        $this->assertFalse($ownerOnlyFileWriter->isTemporaryFileName('.tmp-' . $hexadecimalPart . "\n", '.tmp-'));
+        $this->assertFalse($ownerOnlyFileWriter->isTemporaryFileName('other-' . $hexadecimalPart, '.tmp-'));
+    }
+
+    public function testExclusiveOperationGivesUpAfterFiveSecondsWhileAnotherProcessHoldsTheLock(): void
+    {
+        $store = $this->createStore();
+        mkdir($this->backupsDirectory, 0o700);
+        $lockHolderProcess = $this->startBackupsDirectoryLockHolderProcess($this->backupsDirectory, ConfigurationBackupStore::CONFIGURATION_BACKUP_LOCK_NAME);
+        $operationRan = false;
+        $startedAt = $this->clock->now();
+
+        try {
+            $store->runExclusively(static function () use (&$operationRan): void {
+                $operationRan = true;
+            });
+            $this->fail('The lock held by another process was not reported.');
+        } catch (LockConflictedException $exception) {
+            $this->assertStringNotContainsString($this->backupsDirectory, $exception->getMessage());
+        } finally {
+            $lockHolderProcess->stop(0);
+        }
+
+        $this->assertFalse($operationRan);
+        $waitedMicroseconds = (int) $this->clock->now()->format('Uu') - (int) $startedAt->format('Uu');
+        $this->assertSame(5_000_000, $waitedMicroseconds);
     }
 
     public function testFailedWriteLeavesNoTemporaryFile(): void
@@ -331,13 +392,13 @@ class ConfigurationBackupStoreTest extends KernelTestCase
         $store = $this->createStore();
 
         $lockWasFreeDuringOperation = $store->runExclusively(function (): bool {
-            $competingLock = (new LockFactory(new FlockStore($this->backupsDirectory)))->createLock('configuration-backup');
+            $competingLock = (new LockFactory(new FlockStore($this->backupsDirectory)))->createLock(ConfigurationBackupStore::CONFIGURATION_BACKUP_LOCK_NAME);
 
             return $competingLock->acquire(false);
         });
 
         $this->assertFalse($lockWasFreeDuringOperation);
-        $lockAfterOperation = (new LockFactory(new FlockStore($this->backupsDirectory)))->createLock('configuration-backup');
+        $lockAfterOperation = (new LockFactory(new FlockStore($this->backupsDirectory)))->createLock(ConfigurationBackupStore::CONFIGURATION_BACKUP_LOCK_NAME);
         $this->assertTrue($lockAfterOperation->acquire(false));
         $lockAfterOperation->release();
     }
@@ -402,7 +463,7 @@ class ConfigurationBackupStoreTest extends KernelTestCase
             $competingSynchronizationLock = $lockFactory->createLock(ConfigurationBackupStore::DESTINATION_SYNCHRONIZATION_LOCK_NAME);
             $this->assertFalse($competingSynchronizationLock->acquire(false), 'The synchronization lock is free during the operation.');
             // Checked without waiting first: a save sharing the synchronization lock would wait forever.
-            $saveLock = $lockFactory->createLock('configuration-backup');
+            $saveLock = $lockFactory->createLock(ConfigurationBackupStore::CONFIGURATION_BACKUP_LOCK_NAME);
             $this->assertTrue($saveLock->acquire(false), 'The synchronization holds the save lock.');
             $saveLock->release();
 
@@ -421,7 +482,7 @@ class ConfigurationBackupStoreTest extends KernelTestCase
     {
         $store = $this->createStore();
         mkdir($this->backupsDirectory, 0o700);
-        $lockHolderProcess = $this->startDestinationSynchronizationLockHolderProcess($this->backupsDirectory);
+        $lockHolderProcess = $this->startBackupsDirectoryLockHolderProcess($this->backupsDirectory, ConfigurationBackupStore::DESTINATION_SYNCHRONIZATION_LOCK_NAME);
         $operationRunCount = 0;
         $countOperationRun = static function () use (&$operationRunCount): void {
             ++$operationRunCount;

@@ -15,6 +15,8 @@ final readonly class OwnerOnlyFileWriter
 {
     private const int OWNER_ONLY_FILE_PERMISSIONS = 0o600;
 
+    private const int TEMPORARY_FILE_RANDOM_BYTE_COUNT = 16;
+
     public function __construct(
         private Filesystem $filesystem,
     ) {
@@ -53,7 +55,7 @@ final readonly class OwnerOnlyFileWriter
      */
     public function writeThroughTemporaryFile(string $filePath, string $temporaryFilePrefix, string $contents, bool $overwrite): void
     {
-        $temporaryFilePath = dirname($filePath) . '/' . $temporaryFilePrefix . bin2hex(random_bytes(16));
+        $temporaryFilePath = dirname($filePath) . '/' . $temporaryFilePrefix . bin2hex(random_bytes(self::TEMPORARY_FILE_RANDOM_BYTE_COUNT));
 
         try {
             $this->write($temporaryFilePath, $contents);
@@ -63,5 +65,15 @@ final readonly class OwnerOnlyFileWriter
 
             throw $exception;
         }
+    }
+
+    /**
+     * True for the exact name writeThroughTemporaryFile() gives its temporary files: the prefix then 32 lowercase hexadecimal characters.
+     */
+    public function isTemporaryFileName(string $fileName, string $temporaryFilePrefix): bool
+    {
+        $randomPartPattern = sprintf('/\A%s[0-9a-f]{%d}\z/', preg_quote($temporaryFilePrefix, '/'), self::TEMPORARY_FILE_RANDOM_BYTE_COUNT * 2);
+
+        return 1 === preg_match($randomPartPattern, $fileName);
     }
 }

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Service\ConfigurationBackupStore;
 use App\Service\DatabaseMapConfigurationSource;
+use App\Tests\Support\BackupsDirectoryLockHolderTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -16,6 +18,7 @@ use Symfony\Component\DomCrawler\Field\FileFormField;
 
 class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
 {
+    use BackupsDirectoryLockHolderTrait;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
 
@@ -113,6 +116,29 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
         $redirectedCrawler = $client->followRedirect();
         $this->assertSame(self::BACKUP_FAILED_WARNING, $redirectedCrawler->filter('p[role="alert"]')->text());
         $this->assertSame('Les plages horaires de la carte « depot » ont été enregistrées.', $redirectedCrawler->filter('p[role="status"]')->text());
+    }
+
+    public function testSaveWhileAnotherProcessHoldsTheBackupLockKeepsTheSaveAndShowsAWarningAfterTheMaximumWait(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET_WITH_TWO_OBJECTS]);
+        $backupsDirectory = $this->getTemporarySqliteDirectory() . '/backups';
+        mkdir($backupsDirectory, 0o700);
+        $lockHolderProcess = $this->startBackupsDirectoryLockHolderProcess($backupsDirectory, ConfigurationBackupStore::CONFIGURATION_BACKUP_LOCK_NAME);
+
+        try {
+            $startedAt = microtime(true);
+            $this->submitMapEditForm($client, 'fleet', ['defaultZoomLevel' => '15']);
+            $elapsedSeconds = microtime(true) - $startedAt;
+        } finally {
+            $lockHolderProcess->stop(0);
+        }
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertLessThan(15, $elapsedSeconds);
+        $this->assertSame(15, (int) $this->getDatabaseConnection()->fetchOne('SELECT default_zoom_level FROM map_definition WHERE name = ?', ['fleet']));
+        $this->assertSame([], $this->findBackupFileNames());
+        $redirectedCrawler = $client->followRedirect();
+        $this->assertSame(self::BACKUP_FAILED_WARNING, $redirectedCrawler->filter('p[role="alert"]')->text());
     }
 
     public function testConfigurationThatCannotBeExportedShowsAWarningAndKeepsTheSave(): void

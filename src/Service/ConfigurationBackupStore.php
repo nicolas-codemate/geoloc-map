@@ -15,6 +15,7 @@ use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\KeyManagement\Exception\ExceptionInterface as KeyManagementExceptionInterface;
 use Symfony\Component\Lock\Exception\ExceptionInterface as LockExceptionInterface;
+use Symfony\Component\Lock\Exception\LockConflictedException;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\SharedLockInterface;
 use Symfony\Component\Lock\Store\FlockStore;
@@ -41,7 +42,11 @@ final readonly class ConfigurationBackupStore
 
     private const int BACKUPS_DIRECTORY_PERMISSIONS = 0o700;
 
-    private const string LOCK_NAME = 'configuration-backup';
+    private const int LOCK_MAXIMUM_WAIT_IN_SECONDS = 5;
+
+    private const float LOCK_POLLING_INTERVAL_IN_SECONDS = 0.1;
+
+    public const string CONFIGURATION_BACKUP_LOCK_NAME = 'configuration-backup';
 
     public const string DESTINATION_SYNCHRONIZATION_LOCK_NAME = 'backup-destination-sync';
 
@@ -59,7 +64,8 @@ final readonly class ConfigurationBackupStore
     }
 
     /**
-     * Runs the operation while holding a lock file in the backups directory, so every container sharing the volume waits for it.
+     * Runs the operation while holding a lock file in the backups directory, so every container sharing the volume waits for it,
+     * for 5 seconds at most.
      * Never call it from inside an operation it runs.
      *
      * @template T
@@ -68,12 +74,12 @@ final readonly class ConfigurationBackupStore
      *
      * @return T
      *
-     * @throws LockExceptionInterface|IOException
+     * @throws LockExceptionInterface|IOException LockConflictedException when another process still holds the lock after the wait
      */
     public function runExclusively(Closure $operation): mixed
     {
-        $lock = $this->createLockInBackupsDirectory(self::LOCK_NAME);
-        $lock->acquire(true);
+        $lock = $this->createLockInBackupsDirectory(self::CONFIGURATION_BACKUP_LOCK_NAME);
+        $this->acquireWithinMaximumWait($lock);
 
         try {
             return $operation();
@@ -307,6 +313,13 @@ final readonly class ConfigurationBackupStore
         }
 
         foreach ($temporaryFilePaths as $temporaryFilePath) {
+            $isOwnTemporaryFile = $this->ownerOnlyFileWriter->isTemporaryFileName(basename($temporaryFilePath), self::TEMPORARY_FILE_PREFIX)
+                && is_file($temporaryFilePath)
+                && !is_link($temporaryFilePath);
+            if (!$isOwnTemporaryFile) {
+                continue;
+            }
+
             clearstatcache(true, $temporaryFilePath);
             $lastModificationTimestamp = filemtime($temporaryFilePath);
             if (false === $lastModificationTimestamp) {
@@ -316,6 +329,22 @@ final readonly class ConfigurationBackupStore
             if (time() - $lastModificationTimestamp > self::TEMPORARY_FILE_MAXIMUM_AGE_IN_SECONDS) {
                 $this->filesystem->remove($temporaryFilePath);
             }
+        }
+    }
+
+    /**
+     * @throws LockConflictedException
+     */
+    private function acquireWithinMaximumWait(SharedLockInterface $lock): void
+    {
+        $giveUpAt = $this->clock->now()->modify(sprintf('+%d seconds', self::LOCK_MAXIMUM_WAIT_IN_SECONDS));
+
+        while (!$lock->acquire(false)) {
+            if ($this->clock->now() >= $giveUpAt) {
+                throw new LockConflictedException(sprintf('The configuration backup lock is still held by another process after %d seconds.', self::LOCK_MAXIMUM_WAIT_IN_SECONDS));
+            }
+
+            $this->clock->sleep(self::LOCK_POLLING_INTERVAL_IN_SECONDS);
         }
     }
 
