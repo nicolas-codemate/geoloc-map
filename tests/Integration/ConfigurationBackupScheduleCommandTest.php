@@ -168,23 +168,24 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
         $this->assertSame('0 3 * * 0', $runAfterRestart->scheduleExpression);
     }
 
-    public function testRunFileWithoutScheduleExpressionIsLeftAsItIsAndKeepsItsOverdueExpectedRun(): void
+    public function testRunFileWithoutScheduleExpressionKeepsItsOverdueExpectedRunAndStoresTheCurrentSchedule(): void
     {
         $this->useDatabaseMode();
-        $runFileContentsWithoutScheduleExpression = '{"ranAt":"2026-12-03T02:00:00.000000Z","status":"created","nextRunAt":"2026-12-04T02:00:00.000000Z"}';
-        file_put_contents($this->dataDirectory . '/' . self::RUN_FILE_NAME, $runFileContentsWithoutScheduleExpression);
+        file_put_contents(
+            $this->dataDirectory . '/' . self::RUN_FILE_NAME,
+            '{"ranAt":"2026-12-03T02:00:00.000000Z","status":"created","nextRunAt":"2026-12-04T02:00:00.000000Z"}',
+        );
         $restartTime = new DateTimeImmutable('2026-12-07 10:15:00');
         static::mockTime($restartTime);
 
         $this->assertCommandIsSuccessful(self::runCommand('app:backup:check-schedule', ['--record-worker-start' => true]));
 
-        $this->assertSame($runFileContentsWithoutScheduleExpression, file_get_contents($this->dataDirectory . '/' . self::RUN_FILE_NAME));
         $runAfterStart = $this->getRunStore()->findLast();
         $this->assertNotNull($runAfterStart);
         $this->assertEquals(new DateTimeImmutable('2026-12-03 03:00:00'), $runAfterStart->ranAt);
         $this->assertSame(ConfigurationBackupRecordingStatus::Created, $runAfterStart->status);
         $this->assertEquals(new DateTimeImmutable('2026-12-04 03:00:00'), $runAfterStart->nextRunAt);
-        $this->assertNull($runAfterStart->scheduleExpression);
+        $this->assertSame('0 3 * * *', $runAfterStart->scheduleExpression);
         $this->assertTrue($runAfterStart->isOverdue($restartTime));
     }
 
