@@ -33,7 +33,7 @@ These names are part of a format or of a configuration that operators already wr
 | Name | Where | Why it stays |
 |------|-------|--------------|
 | `time_ranges` | the key of the pivot format of `GEOLOC_OBJECTS`, of the exports and of the imports | It is the exchange format of every import and export. |
-| `GEOLOC_CONFIG_SOURCE` | the environment variable that chooses the storage mode | It is a name that operators already write in their `.env` file, like `prepare-source` in the name of the console command. |
+| `GEOLOC_CONFIG_SOURCE` | the environment variable that chooses the storage mode | Its name follows `prepare-source` in the name of the console command; only the prose of the documentation and of the interface follows the glossary. |
 
 ## Internal names that keep an old word
 
