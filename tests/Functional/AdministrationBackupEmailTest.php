@@ -12,6 +12,7 @@ use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\ProgrammableMailerTransport;
 use App\Tests\Support\SlowSmtpServerTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -191,7 +192,7 @@ class AdministrationBackupEmailTest extends WebTestCase
     public function testARecipientTheMailServerRefusesDoesNotKeepTheOtherRecipientFromTheSnapshotAndTheBackupsPageNamesIt(): void
     {
         $client = $this->createLoggedInAdministrationClientWithEmailRecipients('ops@example.com, zz-typo@example.org');
-        $this->getMailerTransport($client)->refuseRecipient('zz-typo@example.org', new UnexpectedResponseException(sprintf('Expected response code "250" but got code "550" from "%s"', self::MAILER_HOST), 550));
+        $this->getMailerTransport($client)->refuseRecipient('zz-typo@example.org', new UnexpectedResponseException(sprintf('Expected response code "250/251/252" but got code "550" from "%s"', self::MAILER_HOST), 550));
 
         $this->saveFleetZoomLevel($client);
 
@@ -212,10 +213,42 @@ class AdministrationBackupEmailTest extends WebTestCase
         $this->assertResponseHoldsNoMailerSetting($client);
     }
 
+    /**
+     * @return iterable<string, array{UnexpectedResponseException}>
+     */
+    public static function answerOfTheMailServerAboutNoRecipientProvider(): iterable
+    {
+        yield '421 at the greeting' => [new UnexpectedResponseException('Expected response code "220" but got code "421", with message "421 4.7.0 Too many connections".', 421)];
+        yield '421 after MAIL FROM' => [new UnexpectedResponseException('Expected response code "250" but got code "421", with message "421 4.7.0 Rate limit".', 421)];
+        yield '451 after MAIL FROM' => [new UnexpectedResponseException('Expected response code "250" but got code "451", with message "451 4.3.0 Try again later".', 451)];
+        yield '553 after MAIL FROM' => [new UnexpectedResponseException('Expected response code "250" but got code "553", with message "553 5.7.1 Sender address rejected".', 553)];
+        yield '450 after RCPT TO' => [new UnexpectedResponseException('Expected response code "250/251/252" but got code "450", with message "450 4.2.0 Greylisted".', 450)];
+    }
+
+    #[DataProvider('answerOfTheMailServerAboutNoRecipientProvider')]
+    public function testAnAnswerOfTheMailServerAboutNoRecipientFailsTheWholeDestinationAndNamesNoRecipient(UnexpectedResponseException $mailServerAnswer): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithEmailRecipients('ops@example.com, boss@example.com');
+        $this->getMailerTransport($client)->failSendsWith($mailServerAnswer);
+
+        $this->saveFleetZoomLevel($client);
+
+        self::assertResponseStatusCodeSame(303);
+        $emailDestinationStatus = $this->getStatusStore($client)->findAll()['email://boss@example.com,ops@example.com'];
+        $this->assertSame(BackupDestinationFailure::MailRejected, $emailDestinationStatus->lastFailure);
+        $this->assertSame([], $emailDestinationStatus->listRefusedRecipientAddresses());
+        $backupsCrawler = $client->request('GET', '/admin/backups');
+        $warnings = $backupsCrawler->filter('[data-backup-destination] p.warning')->each(static fn (Crawler $warning): string => $warning->text());
+        $this->assertCount(1, $warnings);
+        $this->assertStringEndsWith(BackupDestinationFailure::MailRejected->describeInFrench(), $warnings[0]);
+        $this->assertStringNotContainsString('with message', (string) $client->getResponse()->getContent());
+        $this->assertResponseHoldsNoMailerSetting($client);
+    }
+
     public function testSeveralRefusedRecipientsAreNamedInOneLineOfTheBackupsPage(): void
     {
         $client = $this->createLoggedInAdministrationClientWithEmailRecipients('a-typo@example.org, b-typo@example.org, ops@example.com');
-        $refusal = new UnexpectedResponseException('Expected response code "250" but got code "550"', 550);
+        $refusal = new UnexpectedResponseException('Expected response code "250/251/252" but got code "550"', 550);
         $this->getMailerTransport($client)->refuseRecipient('a-typo@example.org', $refusal);
         $this->getMailerTransport($client)->refuseRecipient('b-typo@example.org', $refusal);
 
@@ -232,12 +265,12 @@ class AdministrationBackupEmailTest extends WebTestCase
     public function testTheTestButtonSendsOneTestEmailPerRecipientAndNamesTheRefusedOne(): void
     {
         $client = $this->createLoggedInAdministrationClientWithEmailRecipients('ops@example.com, zz-typo@example.org');
-        $this->getMailerTransport($client)->refuseRecipient('zz-typo@example.org', new UnexpectedResponseException('Expected response code "250" but got code "550"', 550));
+        $this->getMailerTransport($client)->refuseRecipient('zz-typo@example.org', new UnexpectedResponseException('Expected response code "250/251/252" but got code "550"', 550));
 
         $redirectedCrawler = $this->clickTestButton($client);
 
         $this->assertSame(
-            ['Test de la destination E-mail – ops@example.com, zz-typo@example.org. Destinataire refusé par le serveur d\'envoi : zz-typo@example.org. ' . BackupDestinationFailure::MailRejected->describeInFrench()],
+            ['Test de la destination E-mail – ops@example.com, zz-typo@example.org. Destinataire refusé par le serveur d\'envoi : zz-typo@example.org. ' . BackupDestinationFailure::RecipientRejected->describeInFrench()],
             $this->readFlashMessages($redirectedCrawler, 'alert'),
         );
         $sentEmails = $this->getMailerTransport($client)->listSentEmails();

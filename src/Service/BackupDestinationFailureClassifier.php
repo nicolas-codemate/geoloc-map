@@ -21,10 +21,14 @@ use Throwable;
 
 /**
  * Reads exception classes, AWS error codes and SMTP codes only, never a message: SFTP, S3 and mailer messages can quote a host, a request URL or a server answer.
+ * The one exception is the start of the message Symfony Mailer writes before the server answer, which names the codes it expected and so the SMTP command.
  */
 final readonly class BackupDestinationFailureClassifier
 {
     private const array SMTP_AUTHENTICATION_REFUSED_CODES = [530, 534, 535];
+
+    // Symfony Mailer expects these codes after RCPT TO only: each backup e-mail has one recipient, so it is the only step that depends on the recipient.
+    private const string SMTP_RECIPIENT_COMMAND_FAILURE_MESSAGE_START = 'Expected response code "250/251/252" ';
 
     public function classify(Throwable $throwable): BackupDestinationFailure
     {
@@ -124,7 +128,9 @@ final readonly class BackupDestinationFailureClassifier
         }
 
         if ($exception instanceof UnexpectedResponseException) {
-            return BackupDestinationFailure::MailRejected;
+            return $this->isPermanentRefusalOfTheRecipient($exception)
+                ? BackupDestinationFailure::RecipientRejected
+                : BackupDestinationFailure::MailRejected;
         }
 
         // Without a server answer: host not found, connection refused or timed out.
@@ -133,6 +139,17 @@ final readonly class BackupDestinationFailureClassifier
         }
 
         return null;
+    }
+
+    /**
+     * A temporary refusal (4xx), such as greylisting or a full mailbox, is not a wrong address: it stays a failure of the whole destination, tried again by the next run.
+     */
+    private function isPermanentRefusalOfTheRecipient(UnexpectedResponseException $exception): bool
+    {
+        $smtpCode = $exception->getCode();
+        $isPermanentRefusal = $smtpCode >= 500 && $smtpCode <= 599;
+
+        return $isPermanentRefusal && str_starts_with($exception->getMessage(), self::SMTP_RECIPIENT_COMMAND_FAILURE_MESSAGE_START);
     }
 
     /**

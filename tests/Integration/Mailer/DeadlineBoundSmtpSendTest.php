@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Mailer;
 
+use App\Enum\BackupDestinationFailure;
 use App\Enum\BackupDestinationType;
 use App\Mailer\DeadlineBoundSocketStream;
 use App\Mailer\SmtpSendDeadline;
 use App\Model\BackupDestination;
 use App\Model\EmailConnectionSettings;
+use App\Service\BackupDestinationFailureClassifier;
 use App\Service\ConfigurationBackupStore;
 use App\Tests\Support\BackupEmailSenderBuilder;
 use App\Tests\Support\SlowSmtpServerTrait;
@@ -164,9 +166,36 @@ class DeadlineBoundSmtpSendTest extends KernelTestCase
         $this->assertSame($vendorStream->getHost(), $createdStream->getHost());
     }
 
-    private function createTransportToSlowServer(float $secondsBeforeEachReply, float $secondsBetweenReplyLines = 0.0, float $secondsBetweenReplyBytes = 0.0): EsmtpTransport
+    /**
+     * @return iterable<string, array{array<string, string>, BackupDestinationFailure}>
+     */
+    public static function smtpRefusalProvider(): iterable
     {
-        $slowServerPort = $this->startSlowSmtpServer($secondsBeforeEachReply, $secondsBetweenReplyLines, $secondsBetweenReplyBytes);
+        yield 'recipient refused' => [['RCPT' => '550 5.1.1 No such user'], BackupDestinationFailure::RecipientRejected];
+        yield 'recipient refused for now' => [['RCPT' => '450 4.2.0 Greylisted'], BackupDestinationFailure::MailRejected];
+        yield 'sender refused' => [['MAIL' => '553 5.7.1 Sender address rejected'], BackupDestinationFailure::MailRejected];
+        yield 'rate limit at the sender' => [['MAIL' => '421 4.7.0 Rate limit'], BackupDestinationFailure::MailRejected];
+    }
+
+    /**
+     * @param array<string, string> $repliesByCommand
+     */
+    #[DataProvider('smtpRefusalProvider')]
+    public function testOnlyARefusalOfTheRecipientCommandIsClassifiedAsARejectedRecipient(array $repliesByCommand, BackupDestinationFailure $expectedFailure): void
+    {
+        $mailerTransport = $this->createTransportToSlowServer(secondsBeforeEachReply: 0.0, repliesByCommand: $repliesByCommand);
+
+        $sendFailure = $this->runFailedSendWithin(2.0, $mailerTransport);
+
+        $this->assertSame($expectedFailure, (new BackupDestinationFailureClassifier())->classify($sendFailure));
+    }
+
+    /**
+     * @param array<string, string> $repliesByCommand
+     */
+    private function createTransportToSlowServer(float $secondsBeforeEachReply, float $secondsBetweenReplyLines = 0.0, float $secondsBetweenReplyBytes = 0.0, array $repliesByCommand = []): EsmtpTransport
+    {
+        $slowServerPort = $this->startSlowSmtpServer($secondsBeforeEachReply, $secondsBetweenReplyLines, $secondsBetweenReplyBytes, $repliesByCommand);
 
         return $this->createTransportFromDsn('smtp://127.0.0.1:' . $slowServerPort);
     }

@@ -96,15 +96,19 @@ final readonly class BackupDestinationStatus
      * The status of this e-mail destination for a new list of recipients: dates restart at "never", the recipients still configured keep their own status.
      * A new address inherits the send bound of the removed refused recipient that is the furthest behind, so it receives what that recipient missed;
      * with no removed refused recipient, it starts with the newest snapshot only.
+     * An entry written before the recipients were sent one e-mail each cannot tell which recipient was refused: after such a failure, every removed recipient counts as refused.
      *
      * @param list<string> $configuredRecipientAddresses
      */
     public function carriedOverToRecipients(array $configuredRecipientAddresses): self
     {
+        $lastAttemptMayHaveRefusedARecipient = $this->hasFailedSinceLastSuccess() && true === $this->lastFailure?->mayComeFromARefusedEmailRecipient();
+
         $removedRefusedStatus = null;
         foreach ($this->emailRecipientStatuses as $recipientAddress => $recipientStatus) {
             $isRemoved = !in_array($recipientAddress, $configuredRecipientAddresses, true);
-            if (!$isRemoved || !$recipientStatus->isRefused()) {
+            $countsAsRefused = $recipientStatus->isRefused() || $lastAttemptMayHaveRefusedARecipient;
+            if (!$isRemoved || !$countsAsRefused) {
                 continue;
             }
 

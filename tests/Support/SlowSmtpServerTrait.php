@@ -13,14 +13,17 @@ trait SlowSmtpServerTrait
     /**
      * Starts an SMTP server that accepts any e-mail, from another process, and waits before each reply, between the lines of a multi-line reply, and between the bytes of a line.
      *
+     * @param array<string, string> $repliesByCommand the reply to give instead of "250 Ok", keyed by the first four letters of the command, e.g. ['RCPT' => '550 5.1.1 No such user']
+     *
      * @return int the port the server listens on
      */
-    private function startSlowSmtpServer(float $secondsBeforeEachReply, float $secondsBetweenReplyLines = 0.0, float $secondsBetweenReplyBytes = 0.0): int
+    private function startSlowSmtpServer(float $secondsBeforeEachReply, float $secondsBetweenReplyLines = 0.0, float $secondsBetweenReplyBytes = 0.0, array $repliesByCommand = []): int
     {
         $slowSmtpServerCode = <<<'PHP'
             $secondsBeforeEachReply = (float) $argv[1];
             $secondsBetweenReplyLines = (float) $argv[2];
             $secondsBetweenReplyBytes = (float) $argv[3];
+            $repliesByCommand = json_decode($argv[4], true);
             $server = stream_socket_server('tcp://127.0.0.1:0');
             $port = (int) substr(strrchr(stream_socket_get_name($server, false), ':'), 1);
             echo "listening $port\n";
@@ -72,6 +75,10 @@ trait SlowSmtpServerTrait
                         $reply($connection, ['250-slow.test', '250-SIZE 10485760', '250 8BITMIME']);
                         continue;
                     }
+                    if (array_key_exists($command, $repliesByCommand)) {
+                        $reply($connection, [$repliesByCommand[$command]]);
+                        continue;
+                    }
                     $reply($connection, ['250 Ok']);
                 }
                 fclose($connection);
@@ -79,7 +86,7 @@ trait SlowSmtpServerTrait
             PHP;
 
         $slowSmtpServerProcess = new Process(
-            ['php', '-r', $slowSmtpServerCode, '--', (string) $secondsBeforeEachReply, (string) $secondsBetweenReplyLines, (string) $secondsBetweenReplyBytes],
+            ['php', '-r', $slowSmtpServerCode, '--', (string) $secondsBeforeEachReply, (string) $secondsBetweenReplyLines, (string) $secondsBetweenReplyBytes, json_encode((object) $repliesByCommand, JSON_THROW_ON_ERROR)],
             dirname(__DIR__, 2),
         );
         $slowSmtpServerProcess->start();

@@ -169,7 +169,7 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
         $store = $this->createStore();
         $store->saveAll([
             self::EMAIL_DESTINATION => BackupDestinationStatus::neverAttempted()
-                ->withFailure($this->createUtcDate('2026-12-07 03:00:00'), BackupDestinationFailure::MailRejected)
+                ->withFailure($this->createUtcDate('2026-12-07 03:00:00'), BackupDestinationFailure::RecipientRejected)
                 ->withRecipientStatus('ops@example.com', new EmailRecipientDeliveryStatus(self::SENT_BACKUP_ID, null, null))
                 ->withRecipientStatus('backup@example.org', new EmailRecipientDeliveryStatus(null, self::FIRST_BACKUP_ID, $this->createUtcDate('2026-12-07 03:00:00'))),
         ]);

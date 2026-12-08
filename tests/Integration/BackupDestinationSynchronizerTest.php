@@ -927,19 +927,19 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
     {
         $this->writeLocalSnapshot();
         $firstSnapshot = $this->writeLocalSnapshot();
-        $this->mailerTransport->refuseRecipient('zz-typo@example.org', new UnexpectedResponseException('Expected response code "250" but got code "550"', 550));
+        $this->mailerTransport->refuseRecipient('zz-typo@example.org', new UnexpectedResponseException('Expected response code "250/251/252" but got code "550"', 550));
 
         $firstOutcomes = $this->createSynchronizer('', emailRecipients: self::TWO_EMAIL_RECIPIENTS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::failed(self::TWO_EMAIL_RECIPIENTS_DESTINATION, 1, 0, BackupDestinationFailure::MailRejected)], $firstOutcomes);
+        $this->assertEquals([BackupDestinationSynchronizationOutcome::failed(self::TWO_EMAIL_RECIPIENTS_DESTINATION, 1, 0, BackupDestinationFailure::RecipientRejected)], $firstOutcomes);
         $this->assertSame([['ops@example.com', $this->buildFileName($firstSnapshot)]], $this->listSentEmailsWithRecipientAndAttachment());
         $firstStatus = $this->findStatus(self::TWO_EMAIL_RECIPIENTS_DESTINATION);
-        $this->assertSame(BackupDestinationFailure::MailRejected, $firstStatus->lastFailure);
+        $this->assertSame(BackupDestinationFailure::RecipientRejected, $firstStatus->lastFailure);
         $this->assertSame(['zz-typo@example.org'], $firstStatus->listRefusedRecipientAddresses());
         $this->assertSame($firstSnapshot->id, $firstStatus->findRecipientStatus('zz-typo@example.org')?->firstMissedBackupId);
         $this->assertSame($firstSnapshot->id, $firstStatus->findRecipientStatus('ops@example.com')?->lastSentBackupId);
         $this->assertSame(
-            ['Backup destination "' . self::TWO_EMAIL_RECIPIENTS_DESTINATION . '": recipient "zz-typo@example.org" refused: mail_rejected (Symfony\Component\Mailer\Exception\UnexpectedResponseException; smtp code 550)'],
+            ['Backup destination "' . self::TWO_EMAIL_RECIPIENTS_DESTINATION . '": recipient "zz-typo@example.org" refused: recipient_rejected (Symfony\Component\Mailer\Exception\UnexpectedResponseException; smtp code 550)'],
             array_slice($this->cleanLogMessages(LogLevel::ERROR), 0, 1),
         );
 
@@ -947,7 +947,7 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $secondSnapshot = $this->writeLocalSnapshot();
         $secondOutcomes = $this->createSynchronizer('', emailRecipients: self::TWO_EMAIL_RECIPIENTS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::failed(self::TWO_EMAIL_RECIPIENTS_DESTINATION, 1, 0, BackupDestinationFailure::MailRejected)], $secondOutcomes);
+        $this->assertEquals([BackupDestinationSynchronizationOutcome::failed(self::TWO_EMAIL_RECIPIENTS_DESTINATION, 1, 0, BackupDestinationFailure::RecipientRejected)], $secondOutcomes);
         $this->assertSame(
             [['ops@example.com', $this->buildFileName($firstSnapshot)], ['ops@example.com', $this->buildFileName($secondSnapshot)]],
             $this->listSentEmailsWithRecipientAndAttachment(),
@@ -981,7 +981,7 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
         $this->clock->sleep(60);
         $missedSnapshot = $this->writeLocalSnapshot();
-        $this->mailerTransport->refuseRecipient('zz-typo@example.org', new UnexpectedResponseException('Expected response code "250" but got code "550"', 550));
+        $this->mailerTransport->refuseRecipient('zz-typo@example.org', new UnexpectedResponseException('Expected response code "250/251/252" but got code "550"', 550));
         $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
         $refusedStatus = $this->findStatus(self::TWO_EMAIL_RECIPIENTS_DESTINATION)->findRecipientStatus('zz-typo@example.org');
         $this->assertNull($refusedStatus?->firstMissedBackupId);
@@ -1015,6 +1015,32 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         );
     }
 
+    public function testAnOldStatusFailedByARefusedMailGivesTheCorrectedAddressTheSnapshotsMissedSinceItsLastSentSnapshot(): void
+    {
+        $alreadySentSnapshot = $this->writeLocalSnapshot();
+        $this->clock->sleep(60);
+        $missedSnapshot = $this->writeLocalSnapshot();
+        $this->clock->sleep(60);
+        $newestSnapshot = $this->writeLocalSnapshot();
+        file_put_contents(
+            $this->dataDirectory . '/backup-destination-status.json',
+            '{"' . self::TWO_EMAIL_RECIPIENTS_DESTINATION . '":{"lastAttemptedAt":"2026-12-07T10:01:00.000000Z","lastSucceededAt":"2026-12-07T09:00:00.000000Z","lastFailedAt":"2026-12-07T10:01:00.000000Z","lastFailure":"mail_rejected","lastSentBackupId":"' . $alreadySentSnapshot->id . '"}}',
+        );
+
+        $outcomes = $this->createSynchronizer('', emailRecipients: self::CORRECTED_TWO_EMAIL_RECIPIENTS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+
+        $this->assertEquals([BackupDestinationSynchronizationOutcome::succeeded(self::CORRECTED_TWO_EMAIL_RECIPIENTS_DESTINATION, 4, 0)], $outcomes);
+        $this->assertSame(
+            [
+                ['ops@example.com', $this->buildFileName($missedSnapshot)],
+                ['ops@example.com', $this->buildFileName($newestSnapshot)],
+                ['zz@example.org', $this->buildFileName($missedSnapshot)],
+                ['zz@example.org', $this->buildFileName($newestSnapshot)],
+            ],
+            $this->listSentEmailsWithRecipientAndAttachment(),
+        );
+    }
+
     public function testAnAddedRecipientReceivesTheNewestSnapshotOnlyWhenNoRefusedRecipientWasRemoved(): void
     {
         $this->writeLocalSnapshot();
@@ -1025,7 +1051,7 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->createSynchronizer('', emailRecipients: self::TWO_EMAIL_RECIPIENTS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
         $this->assertSame(
-            [['ops@example.com', $this->buildFileName($newestSnapshot)], ['zz-typo@example.org', $this->buildFileName($newestSnapshot)]],
+            [['zz-typo@example.org', $this->buildFileName($newestSnapshot)], ['ops@example.com', $this->buildFileName($newestSnapshot)]],
             array_slice($this->listSentEmailsWithRecipientAndAttachment(), 1),
         );
     }
@@ -1046,32 +1072,74 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
     public function testEveryRecipientRefusedFailsTheDestinationWithOneRefusalEach(): void
     {
         $this->writeLocalSnapshot();
-        $refusal = new UnexpectedResponseException('Expected response code "250" but got code "550"', 550);
+        $refusal = new UnexpectedResponseException('Expected response code "250/251/252" but got code "550"', 550);
         $this->mailerTransport->refuseRecipient('ops@example.com', $refusal);
         $this->mailerTransport->refuseRecipient('zz-typo@example.org', $refusal);
 
         $outcomes = $this->createSynchronizer('', emailRecipients: self::TWO_EMAIL_RECIPIENTS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::failed(self::TWO_EMAIL_RECIPIENTS_DESTINATION, 0, 0, BackupDestinationFailure::MailRejected)], $outcomes);
+        $this->assertEquals([BackupDestinationSynchronizationOutcome::failed(self::TWO_EMAIL_RECIPIENTS_DESTINATION, 0, 0, BackupDestinationFailure::RecipientRejected)], $outcomes);
         $this->assertSame(['ops@example.com', 'zz-typo@example.org'], $this->findStatus(self::TWO_EMAIL_RECIPIENTS_DESTINATION)->listRefusedRecipientAddresses());
         $this->assertSame([], $this->mailerTransport->listSentEmails());
     }
 
     public function testARefusalFollowedByTheEndOfTheTimeBudgetStillFailsTheDestination(): void
     {
+        $recipientAddresses = 'a-typo@example.org, ops@example.com';
+        $describedDestination = 'email://a-typo@example.org,ops@example.com';
         $this->writeLocalSnapshot();
-        $synchronizer = $this->createSynchronizer('', emailRecipients: self::TWO_EMAIL_RECIPIENTS);
+        $synchronizer = $this->createSynchronizer('', emailRecipients: $recipientAddresses);
         $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
         $this->clock->sleep(60);
         $this->writeLocalSnapshot();
         $this->writeLocalSnapshot();
-        $this->mailerTransport->refuseRecipient('zz-typo@example.org', new UnexpectedResponseException('Expected response code "250" but got code "550"', 550));
+        $this->mailerTransport->refuseRecipient('a-typo@example.org', new UnexpectedResponseException('Expected response code "250/251/252" but got code "550"', 550));
         $this->mailerTransport->runBeforeEachSend(fn () => $this->clock->sleep(6));
 
         $outcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::failed(self::TWO_EMAIL_RECIPIENTS_DESTINATION, 1, 0, BackupDestinationFailure::MailRejected)], $outcomes);
-        $this->assertSame(['zz-typo@example.org'], $this->findStatus(self::TWO_EMAIL_RECIPIENTS_DESTINATION)->listRefusedRecipientAddresses());
+        $this->assertEquals([BackupDestinationSynchronizationOutcome::failed($describedDestination, 1, 0, BackupDestinationFailure::RecipientRejected)], $outcomes);
+        $this->assertSame(['a-typo@example.org'], $this->findStatus($describedDestination)->listRefusedRecipientAddresses());
+    }
+
+    public function testTheUpToDateRecipientReceivesTheNewestSnapshotFirstWhileACorrectedRecipientCatchesUpUnderTheTimeBudget(): void
+    {
+        $this->mailerTransport->refuseRecipient('zz-typo@example.org', new UnexpectedResponseException('Expected response code "250/251/252" but got code "550"', 550));
+        $missedSnapshots = [];
+        for ($snapshotIndex = 0; $snapshotIndex < 5; ++$snapshotIndex) {
+            $this->clock->sleep(60);
+            $missedSnapshots[] = $this->writeLocalSnapshot();
+            $this->createSynchronizer('', emailRecipients: self::TWO_EMAIL_RECIPIENTS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        }
+        $this->mailerTransport->acceptEveryRecipient();
+        $sentCountBeforeTheCorrection = count($this->mailerTransport->listSentEmails());
+        $this->clock->sleep(60);
+        $newestSnapshot = $this->writeLocalSnapshot();
+        $this->mailerTransport->runBeforeEachSend(fn () => $this->clock->sleep(3));
+
+        $outcomes = $this->createSynchronizer('', emailRecipients: self::CORRECTED_TWO_EMAIL_RECIPIENTS)->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
+
+        $this->assertEquals([BackupDestinationSynchronizationOutcome::stoppedByTimeBudget(self::CORRECTED_TWO_EMAIL_RECIPIENTS_DESTINATION, 4, 0)], $outcomes);
+        $this->assertSame(
+            [
+                ['ops@example.com', $this->buildFileName($newestSnapshot)],
+                ['zz@example.org', $this->buildFileName($missedSnapshots[0])],
+                ['zz@example.org', $this->buildFileName($missedSnapshots[1])],
+                ['zz@example.org', $this->buildFileName($missedSnapshots[2])],
+            ],
+            array_slice($this->listSentEmailsWithRecipientAndAttachment(), $sentCountBeforeTheCorrection),
+        );
+        $this->assertSame($missedSnapshots[2]->id, $this->findLastSentBackupId(self::CORRECTED_TWO_EMAIL_RECIPIENTS_DESTINATION, 'zz@example.org'));
+    }
+
+    public function testEachSnapshotIsReadOnceForAllTheRecipients(): void
+    {
+        $snapshot = $this->writeLocalSnapshot();
+
+        $this->createSynchronizer('', emailRecipients: self::TWO_EMAIL_RECIPIENTS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+
+        $this->assertCount(2, $this->mailerTransport->listSentEmails());
+        $this->assertSame([$this->dataDirectory . '/backups/' . $this->buildFileName($snapshot) => 1], $this->backupFilesystem->listReadCountsByFilePath());
     }
 
     public function testAnEmailDestinationOpensNoRemoteDirectory(): void

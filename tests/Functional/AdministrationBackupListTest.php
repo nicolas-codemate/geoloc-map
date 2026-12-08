@@ -356,7 +356,7 @@ class AdministrationBackupListTest extends WebTestCase
         $this->saveBackupDestinationStatuses([
             'email://a-typo@example.org,b-typo@example.org,ops@example.com' => BackupDestinationStatus::neverAttempted()
                 ->withSuccess($this->createUtcDate('2026-12-07 02:00:00'))
-                ->withFailure($refusedAt, BackupDestinationFailure::MailRejected)
+                ->withFailure($refusedAt, BackupDestinationFailure::RecipientRejected)
                 ->withRecipientStatus('ops@example.com', new EmailRecipientDeliveryStatus('20261207T020000.000000Z-manual-1maps', null, null))
                 ->withRecipientStatus('a-typo@example.org', new EmailRecipientDeliveryStatus(null, '20261207T020000.000000Z-manual-1maps', $refusedAt))
                 ->withRecipientStatus('b-typo@example.org', new EmailRecipientDeliveryStatus(null, '20261207T020000.000000Z-manual-1maps', $refusedAt)),

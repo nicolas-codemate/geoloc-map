@@ -336,9 +336,11 @@ final readonly class BackupDestinationSynchronizer
     }
 
     /**
-     * Sends, oldest first and one e-mail per recipient, the snapshots each recipient has not received yet, and saves the id of each one at once:
+     * Sends, one e-mail per recipient, the snapshots each recipient has not received yet, and saves the id of each one at once:
      * a stop or a crash after a delivery never sends the same e-mail twice. A recipient with no id saved yet receives the newest snapshot only,
      * or every snapshot from the first one the sending server refused it.
+     * The recipients are served from the least behind to the most behind, each one oldest first: a corrected address catching up on what it missed
+     * cannot spend the time budget before the others receive the newest snapshot.
      * A snapshot rotated away since the listing is no longer sent.
      * A refusal of one recipient by the sending server stops that recipient for the run, not the others, and fails the destination at the end of the run.
      * Any other failure stops the destination at once, so the saved ids only move over a contiguous run of snapshots.
@@ -353,26 +355,28 @@ final readonly class BackupDestinationSynchronizer
     ): BackupDestinationSynchronizationOutcome {
         $describedDestination = $destination->describe();
         $newestBackupId = (string) array_key_first($localBackupsById);
-        $refusedRecipientAddresses = [];
+        $localBackupsOldestFirst = array_reverse($localBackupsById);
+        $encryptedContentsByBackupId = [];
         $firstRefusal = null;
         $sentCount = 0;
 
         try {
-            foreach (array_reverse($localBackupsById) as $backupToSend) {
-                $recipientAddressesToSend = $this->listRecipientAddressesDueBackup($destination, $statusesOfRun, $backupToSend->id, $newestBackupId, $refusedRecipientAddresses);
-                if ([] === $recipientAddressesToSend) {
-                    continue;
-                }
+            foreach ($this->orderRecipientAddressesLeastBehindFirst($destination, $statusesOfRun) as $recipientAddress) {
+                foreach ($localBackupsOldestFirst as $backupToSend) {
+                    $recipientStatus = $this->findRecipientStatus($statusesOfRun, $describedDestination, $recipientAddress);
+                    if (!$recipientStatus->isDueBackup($backupToSend->id, $newestBackupId)) {
+                        continue;
+                    }
 
-                $this->assertTimeBudgetLeft($timeBudget);
-
-                $encryptedContents = $this->readLocalEncryptedContents($backupToSend->id);
-                if (null === $encryptedContents) {
-                    continue;
-                }
-
-                foreach ($recipientAddressesToSend as $recipientAddress) {
                     $this->assertTimeBudgetLeft($timeBudget);
+
+                    if (!array_key_exists($backupToSend->id, $encryptedContentsByBackupId)) {
+                        $encryptedContentsByBackupId[$backupToSend->id] = $this->readLocalEncryptedContents($backupToSend->id);
+                    }
+                    $encryptedContents = $encryptedContentsByBackupId[$backupToSend->id];
+                    if (null === $encryptedContents) {
+                        continue;
+                    }
 
                     try {
                         $this->backupEmailSender->sendSnapshot($destination, $recipientAddress, $backupToSend, $encryptedContents, $timeBudget);
@@ -389,18 +393,15 @@ final readonly class BackupDestinationSynchronizer
                             $failure->value,
                             $this->backupDestinationFailureClassifier->describeForLog($exception),
                         ));
-                        $refusedStatus = $this->findRecipientStatus($statusesOfRun, $describedDestination, $recipientAddress)->withRefusal($this->clock->now(), $backupToSend->id);
-                        $this->saveRecipientStatus($statusesOfRun, $describedDestination, $recipientAddress, $refusedStatus);
-                        $refusedRecipientAddresses[$recipientAddress] = true;
+                        $this->saveRecipientStatus($statusesOfRun, $describedDestination, $recipientAddress, $recipientStatus->withRefusal($this->clock->now(), $backupToSend->id));
                         $firstRefusal ??= $exception;
 
-                        continue;
+                        break;
                     }
 
                     ++$sentCount;
 
-                    $deliveredStatus = $this->findRecipientStatus($statusesOfRun, $describedDestination, $recipientAddress)->withDeliveredBackup($backupToSend->id);
-                    $this->saveRecipientStatus($statusesOfRun, $describedDestination, $recipientAddress, $deliveredStatus);
+                    $this->saveRecipientStatus($statusesOfRun, $describedDestination, $recipientAddress, $recipientStatus->withDeliveredBackup($backupToSend->id));
                 }
             }
         } catch (BackupDestinationTimeBudgetSpentException $exception) {
@@ -423,30 +424,34 @@ final readonly class BackupDestinationSynchronizer
     }
 
     /**
-     * @param array<string, true> $refusedRecipientAddresses refused during this run, keyed by address
+     * usort() keeps the configuration order between recipients equally behind.
      *
      * @return list<string>
      */
-    private function listRecipientAddressesDueBackup(
-        BackupDestination $destination,
-        BackupDestinationStatusesOfRun $statusesOfRun,
-        string $backupId,
-        string $newestBackupId,
-        array $refusedRecipientAddresses,
-    ): array {
-        $recipientAddressesDue = [];
-        foreach ($destination->getEmailRecipientAddresses() as $recipientAddress) {
-            if (array_key_exists($recipientAddress, $refusedRecipientAddresses)) {
-                continue;
-            }
+    private function orderRecipientAddressesLeastBehindFirst(BackupDestination $destination, BackupDestinationStatusesOfRun $statusesOfRun): array
+    {
+        $describedDestination = $destination->describe();
+        $orderedRecipientAddresses = $destination->getEmailRecipientAddresses();
 
-            $recipientStatus = $this->findRecipientStatus($statusesOfRun, $destination->describe(), $recipientAddress);
-            if ($recipientStatus->isDueBackup($backupId, $newestBackupId)) {
-                $recipientAddressesDue[] = $recipientAddress;
-            }
-        }
+        usort(
+            $orderedRecipientAddresses,
+            function (string $firstRecipientAddress, string $secondRecipientAddress) use ($statusesOfRun, $describedDestination): int {
+                $firstRecipientStatus = $this->findRecipientStatus($statusesOfRun, $describedDestination, $firstRecipientAddress);
+                $secondRecipientStatus = $this->findRecipientStatus($statusesOfRun, $describedDestination, $secondRecipientAddress);
 
-        return $recipientAddressesDue;
+                if ($secondRecipientStatus->startsBefore($firstRecipientStatus)) {
+                    return -1;
+                }
+
+                if ($firstRecipientStatus->startsBefore($secondRecipientStatus)) {
+                    return 1;
+                }
+
+                return 0;
+            },
+        );
+
+        return $orderedRecipientAddresses;
     }
 
     private function findRecipientStatus(BackupDestinationStatusesOfRun $statusesOfRun, string $describedDestination, string $recipientAddress): EmailRecipientDeliveryStatus

@@ -34,7 +34,7 @@ final readonly class BackupDestinationTestResult
      */
     public static function failedForRecipients(array $refusedRecipientAddresses): self
     {
-        return new self(BackupDestinationType::Email, BackupDestinationFailure::MailRejected, $refusedRecipientAddresses);
+        return new self(BackupDestinationType::Email, BackupDestinationFailure::RecipientRejected, $refusedRecipientAddresses);
     }
 
     public function isSuccessful(): bool
