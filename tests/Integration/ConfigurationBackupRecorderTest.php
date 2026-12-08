@@ -445,10 +445,10 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
 
         $this->assertSame(ConfigurationBackupRecordingStatus::Failed, $recording->status);
         $this->assertFalse($this->backupDestinationSynchronizationRequest->takeRequest());
-        $errorMessages = $this->cleanLogMessages(LogLevel::ERROR);
-        $this->assertCount(1, $errorMessages);
-        $this->assertStringStartsWith('Configuration backup "modification" failed, the configuration itself is saved: Symfony\Component\Filesystem\Exception\IOException', $errorMessages[0]);
-        $this->assertStringNotContainsString(self::SECRET_API_KEY, $errorMessages[0]);
+        $this->assertSame(
+            ['Configuration backup "modification" failed, the configuration itself is saved: Symfony\Component\Filesystem\Exception\IOException'],
+            $this->cleanLogMessages(LogLevel::ERROR),
+        );
     }
 
     private function createRecorder(
