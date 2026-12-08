@@ -15,6 +15,7 @@ use App\Service\MapConfigurationExporter;
 use App\Service\ScheduledConfigurationBackupRun;
 use App\Service\ScheduledConfigurationBackupRunStore;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
+use App\Tests\Support\BackupsDirectoryLockHolderTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
@@ -28,6 +29,7 @@ use Symfony\Component\DomCrawler\Crawler;
 class AdministrationBackupListTest extends WebTestCase
 {
     use AdministrationSecurityHeadersAssertionsTrait;
+    use BackupsDirectoryLockHolderTrait;
     use ClockSensitiveTrait;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
@@ -561,6 +563,28 @@ class AdministrationBackupListTest extends WebTestCase
         $this->assertSame([$keptBackup->id . '.json.enc'], $this->findBackupFileNames());
         $client->followRedirect();
         self::assertSelectorTextSame('p[role="status"]', 'La sauvegarde du 06/12/2026 10:00:00 a été supprimée.');
+    }
+
+    public function testDeletionWhileAnotherProcessHoldsTheBackupLockShowsAnErrorAndKeepsTheFile(): void
+    {
+        static::mockTime(new DateTimeImmutable('2026-12-06 10:00:00'));
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()]);
+        $backup = $this->writeBackupOfTheCurrentConfiguration(ConfigurationBackupReason::Modification);
+        $crawler = $client->request('GET', '/admin/backups/' . $backup->id . '/delete');
+        $deleteForm = $crawler->selectButton('Supprimer définitivement')->form();
+        $lockHolderProcess = $this->startBackupsDirectoryLockHolderProcess($this->getTemporarySqliteDirectory() . '/backups', ConfigurationBackupStore::CONFIGURATION_BACKUP_LOCK_NAME);
+
+        try {
+            $client->submit($deleteForm);
+        } finally {
+            $lockHolderProcess->stop(0);
+        }
+
+        self::assertResponseStatusCodeSame(303);
+        self::assertResponseRedirects('/admin/backups/' . $backup->id . '/delete');
+        $this->assertSame([$backup->id . '.json.enc'], $this->findBackupFileNames());
+        $client->followRedirect();
+        self::assertSelectorTextSame('p[role="alert"]', 'La suppression a échoué : une autre opération sur les sauvegardes est en cours. Réessayez dans un instant.');
     }
 
     /**

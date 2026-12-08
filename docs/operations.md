@@ -275,7 +275,7 @@ The page `/admin/backups`, `Sauvegardes` in the menu, lists the snapshots from t
 - `Créer une sauvegarde` writes a `Manuel` snapshot at once, for example before a series of changes.
 - `Télécharger` downloads `geoloc-map-backup-<identifier>.json`: the snapshot decrypted, in the format of an export. It holds the query parameters in clear, like an export: keep it readable by you only and delete it once used (see [Export](administration.md#export)). It can be imported on the page `Export et import`, or used as `GEOLOC_OBJECTS`. The download is refused when the snapshot cannot be decrypted (altered file, another key).
 - `Restaurer` opens a confirmation page, then restores the snapshot (see [Restore](#restore)).
-- `Supprimer` opens a confirmation page, then deletes the file. The deletion cannot be undone. It deletes the local file only: a copy already sent to a destination stays there until newer snapshots replace it (see [Remote rotation](#remote-rotation)).
+- `Supprimer` opens a confirmation page, then deletes the file. The deletion cannot be undone. While another container holds the lock of the directory for more than 5 seconds, the deletion fails with an error and the file stays: try again. It deletes the local file only: a copy already sent to a destination stays there until newer snapshots replace it (see [Remote rotation](#remote-rotation)).
 
 Each action needs the token of its page: a request without it is refused and changes nothing.
 

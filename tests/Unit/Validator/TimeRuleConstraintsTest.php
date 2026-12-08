@@ -82,6 +82,9 @@ class TimeRuleConstraintsTest extends TestCase
         yield 'slot from the last minute to midnight' => [[$slot('23:59', '00:00')], [
             'Le créneau de 23:59 à 00:00 doit finir après son début.',
         ]];
+        yield 'overnight slot starting at the last minute' => [[$slot('23:59', '06:00')], [
+            'Le créneau de 23:59 à 06:00 passe minuit, ce qui n\'est pas possible. Saisissez un créneau de 00:00 à 06:00.',
+        ]];
         yield 'slot ending after midnight' => [[$slot('22:00', '02:00')], [
             'Le créneau de 22:00 à 02:00 passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de 22:00 à 23:59 et de 00:00 à 02:00.',
         ]];
@@ -103,6 +106,40 @@ class TimeRuleConstraintsTest extends TestCase
     public function testTimeSlotsRequirementsApplyToRawPivotValues(mixed $pivotTimeSlots, array $expectedMessages): void
     {
         $this->assertSame($expectedMessages, $this->collectMessages($pivotTimeSlots, new TimeSlotsRequirements()));
+    }
+
+    public function testEveryAdvisedTimeSlotIsAccepted(): void
+    {
+        $times = ['00:00', '00:01', '06:00', '12:00', '23:58', '23:59'];
+        $checkedAdviceCount = 0;
+
+        foreach ($times as $startTime) {
+            foreach ($times as $endTime) {
+                $messages = $this->collectMessages([['startTime' => $startTime, 'endTime' => $endTime]], new TimeSlotsRequirements());
+
+                foreach ($messages as $message) {
+                    $adviceStartPosition = strpos($message, 'Saisissez');
+                    if (false === $adviceStartPosition) {
+                        continue;
+                    }
+
+                    $advice = substr($message, $adviceStartPosition);
+                    preg_match_all('/de (\d{2}:\d{2}) à (\d{2}:\d{2})/', $advice, $advisedSlots, PREG_SET_ORDER);
+                    $this->assertNotEmpty($advisedSlots, sprintf('The advice "%s" for %s to %s names no slot.', $advice, $startTime, $endTime));
+
+                    foreach ($advisedSlots as [, $advisedStartTime, $advisedEndTime]) {
+                        $this->assertSame(
+                            [],
+                            $this->collectMessages([['startTime' => $advisedStartTime, 'endTime' => $advisedEndTime]], new TimeSlotsRequirements()),
+                            sprintf('The slot %s to %s advised for %s to %s is refused.', $advisedStartTime, $advisedEndTime, $startTime, $endTime),
+                        );
+                        ++$checkedAdviceCount;
+                    }
+                }
+            }
+        }
+
+        $this->assertGreaterThan(0, $checkedAdviceCount);
     }
 
     /**

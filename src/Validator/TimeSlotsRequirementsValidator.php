@@ -88,6 +88,14 @@ final class TimeSlotsRequirementsValidator extends ConstraintValidator
             return null;
         }
 
+        if ('23:59' === $startTime) {
+            $this->context->buildViolation($constraint->overnightSlotStartingAtLastMinuteMessage)
+                ->setParameter('{{ end }}', $endTime)
+                ->addViolation();
+
+            return null;
+        }
+
         if ($startTime > $endTime) {
             $this->context->buildViolation($constraint->overnightTimeSlotMessage)
                 ->setParameter('{{ start }}', $startTime)

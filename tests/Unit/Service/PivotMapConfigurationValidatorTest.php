@@ -196,6 +196,10 @@ class PivotMapConfigurationValidatorTest extends TestCase
             [self::mapConfigurationWithTimeRange(['days' => ['Friday'], 'startTime' => '22:00', 'endTime' => '06:00'])],
             ['cartes[0].time_ranges[0] : Le créneau de 22:00 à 06:00 passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de 22:00 à 23:59 et de 00:00 à 06:00.'],
         ];
+        yield 'overnight legacy time range starting at the last minute' => [
+            [self::mapConfigurationWithTimeRange(['days' => ['Friday'], 'startTime' => '23:59', 'endTime' => '06:00'])],
+            ['cartes[0].time_ranges[0] : Le créneau de 23:59 à 06:00 passe minuit, ce qui n\'est pas possible. Saisissez un créneau de 00:00 à 06:00.'],
+        ];
         yield 'end of day written 24:00' => [
             [self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '24:00'])],
             ['cartes[0].time_ranges[0] : L\'heure « 24:00 » doit être au format HH:MM, de 00:00 à 23:59.'],

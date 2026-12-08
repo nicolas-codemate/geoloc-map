@@ -9,6 +9,7 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Lock\Exception\LockConflictedException;
 use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationBackupDeleteController extends AbstractController
@@ -46,7 +47,15 @@ class AdministrationBackupDeleteController extends AbstractController
             return $this->redirectToRoute('admin_backup_delete', ['backupId' => $backup->id], Response::HTTP_SEE_OTHER);
         }
 
-        if (!$this->configurationBackupStore->delete($backup->id)) {
+        try {
+            $deleted = $this->configurationBackupStore->delete($backup->id);
+        } catch (LockConflictedException) {
+            $this->addFlash('error', 'La suppression a échoué : une autre opération sur les sauvegardes est en cours. Réessayez dans un instant.');
+
+            return $this->redirectToRoute('admin_backup_delete', ['backupId' => $backup->id], Response::HTTP_SEE_OTHER);
+        }
+
+        if (!$deleted) {
             throw $this->createNotFoundException();
         }
 

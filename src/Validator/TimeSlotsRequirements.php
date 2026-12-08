@@ -23,6 +23,8 @@ final class TimeSlotsRequirements extends Constraint
 
     public string $overnightTimeSlotMessage = 'Le créneau de {{ start }} à {{ end }} passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de {{ start }} à 23:59 et de 00:00 à {{ end }}.';
 
+    public string $overnightSlotStartingAtLastMinuteMessage = 'Le créneau de 23:59 à {{ end }} passe minuit, ce qui n\'est pas possible. Saisissez un créneau de 00:00 à {{ end }}.';
+
     public string $slotEndingAtMidnightMessage = 'Le créneau de {{ start }} à 00:00 passe minuit, ce qui n\'est pas possible. Saisissez un créneau de {{ start }} à 23:59.';
 
     public string $overlappingTimeSlotsMessage = 'Les créneaux de {{ a }} et de {{ b }} se chevauchent : les heures de début et de fin sont incluses dans un créneau.';
