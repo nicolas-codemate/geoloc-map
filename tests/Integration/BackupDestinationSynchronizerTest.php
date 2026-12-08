@@ -885,7 +885,7 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->mailerTransport->runBeforeEachSend(function () use (&$sendCount): void {
             $this->clock->sleep(7);
             if (2 === ++$sendCount) {
-                $this->mailerTransport->failSendsWith(new TransportException('The SMTP send did not end within its time limit.'));
+                $this->mailerTransport->failSendsWith(new TransportException('Stopped by the end of the time budget'));
             }
         });
 

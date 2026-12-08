@@ -14,13 +14,14 @@ use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mime\Address;
-use Symfony\Component\Process\Process;
 
 class AdministrationBackupEmailTest extends WebTestCase
 {
+    use ClockSensitiveTrait;
     use LoggedInAdministrationClientTrait;
     use SlowSmtpServerTrait;
     use TemporarySqliteDatabaseTrait;
@@ -44,12 +45,9 @@ class AdministrationBackupEmailTest extends WebTestCase
         ],
     ];
 
-    private ?Process $slowSmtpServerProcess = null;
-
     protected function tearDown(): void
     {
-        $this->slowSmtpServerProcess?->stop(0);
-        $this->slowSmtpServerProcess = null;
+        $this->stopSlowSmtpServer();
 
         $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
         $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
@@ -133,18 +131,13 @@ class AdministrationBackupEmailTest extends WebTestCase
         $this->assertSame('La carte « fleet » a été modifiée.', $redirectedCrawler->filter('p[role="status"]')->text());
         $this->assertCount(0, $redirectedCrawler->filter('p[role="alert"]'));
 
-        $backupsCrawler = $client->request('GET', '/admin/backups');
-
-        $warnings = $backupsCrawler->filter('[data-backup-destination] p.warning')->each(static fn (Crawler $warning): string => $warning->text());
-        $this->assertCount(1, $warnings);
-        $this->assertStringStartsWith('Dernière erreur : ', $warnings[0]);
-        $this->assertStringEndsWith(BackupDestinationFailure::MailServerUnreachable->describeInFrench(), $warnings[0]);
+        $this->assertTheOnlyDestinationWarningIsAnUnreachableMailServer($client);
         $this->assertResponseHoldsNoMailerSetting($client);
     }
 
     public function testASlowMailServerStopsTheSendWithinItsTimeLimitAndShowsTheFailure(): void
     {
-        [$this->slowSmtpServerProcess, $slowServerPort] = $this->startSlowSmtpServerProcess(secondsBeforeEachReply: 3.0);
+        $slowServerPort = $this->startSlowSmtpServer(secondsBeforeEachReply: 3.0);
         $slowServerAddress = '127.0.0.1:' . $slowServerPort;
         $client = $this->createLoggedInAdministrationClientWithEmailRecipients(mailerDsn: 'smtp://' . $slowServerAddress);
 
@@ -157,41 +150,40 @@ class AdministrationBackupEmailTest extends WebTestCase
         $this->assertLessThan(10.0, $secondsTheSaveTook);
         $this->assertCount(1, $this->findBackupFileNames());
         $this->assertSame([], $this->getMailerTransport($client)->listSentEmails());
-        $backupsCrawler = $client->request('GET', '/admin/backups');
-        $warnings = $backupsCrawler->filter('[data-backup-destination] p.warning')->each(static fn (Crawler $warning): string => $warning->text());
-        $this->assertCount(1, $warnings);
-        $this->assertStringStartsWith('Dernière erreur : ', $warnings[0]);
-        $this->assertStringEndsWith(BackupDestinationFailure::MailServerUnreachable->describeInFrench(), $warnings[0]);
+        $this->assertTheOnlyDestinationWarningIsAnUnreachableMailServer($client);
         $this->assertResponseHoldsNoMailerSetting($client, [$slowServerAddress]);
     }
 
     public function testTwoUnsentSnapshotsOnASlowMailServerKeepTheSaveWithinTheTimeBudgetAndShowTheFailure(): void
     {
-        [$this->slowSmtpServerProcess, $slowServerPort] = $this->startSlowSmtpServerProcess(secondsBeforeEachReply: 1.2);
+        $mockClock = static::mockTime();
+        $slowServerPort = $this->startSlowSmtpServer(secondsBeforeEachReply: 0.2);
         $client = $this->createLoggedInAdministrationClientWithEmailRecipients(mailerDsn: 'smtp://127.0.0.1:' . $slowServerPort);
         $this->getMailerTransport($client)->failSendsWith(new TransportException('Connection could not be established'));
         $backupsCrawler = $client->request('GET', '/admin/backups');
         $client->submit($backupsCrawler->selectButton('Créer une sauvegarde')->form());
         $this->getStatusStore($client)->saveAll([self::EMAIL_DESTINATION => new BackupDestinationStatus(null, null, null, null, '20260101T000000.000000Z-manual-1maps')]);
         $this->getMailerTransport($client)->failSendsWith(null);
+        $mockClock->sleep(60);
+        // The first e-mail uses 9.5 s of the 10 s budget, so the second one has 0.5 s, less than the server needs.
+        $sendCount = 0;
+        $this->getMailerTransport($client)->runBeforeEachSend(static function () use ($mockClock, &$sendCount): void {
+            if (1 === ++$sendCount) {
+                $mockClock->sleep(9.5);
+            }
+        });
 
-        $startedAtInNanoseconds = hrtime(true);
         $this->saveFleetZoomLevel($client);
-        $secondsTheSaveTook = (hrtime(true) - $startedAtInNanoseconds) / 1_000_000_000;
 
         self::assertResponseStatusCodeSame(303);
-        $this->assertLessThan(11.0, $secondsTheSaveTook);
         $backupFileNames = $this->findBackupFileNames();
         $this->assertCount(2, $backupFileNames);
+        $this->assertSame(2, $sendCount);
         $this->assertCount(1, $this->getMailerTransport($client)->listSentEmails());
         $emailDestinationStatus = $this->getStatusStore($client)->findAll()[self::EMAIL_DESTINATION];
         $this->assertSame(basename($backupFileNames[0], '.json.enc'), $emailDestinationStatus->lastSentBackupId);
         $this->assertSame(BackupDestinationFailure::MailServerUnreachable, $emailDestinationStatus->lastFailure);
-        $backupsCrawler = $client->request('GET', '/admin/backups');
-        $warnings = $backupsCrawler->filter('[data-backup-destination] p.warning')->each(static fn (Crawler $warning): string => $warning->text());
-        $this->assertCount(1, $warnings);
-        $this->assertStringStartsWith('Dernière erreur : ', $warnings[0]);
-        $this->assertStringEndsWith(BackupDestinationFailure::MailServerUnreachable->describeInFrench(), $warnings[0]);
+        $this->assertTheOnlyDestinationWarningIsAnUnreachableMailServer($client);
     }
 
     public function testTheTestButtonSendsATestEmailWithoutAttachmentAndSaysSo(): void
@@ -281,6 +273,15 @@ class AdministrationBackupEmailTest extends WebTestCase
         $this->assertIsArray($backupFilePaths);
 
         return array_map(basename(...), $backupFilePaths);
+    }
+
+    private function assertTheOnlyDestinationWarningIsAnUnreachableMailServer(KernelBrowser $client): void
+    {
+        $backupsCrawler = $client->request('GET', '/admin/backups');
+        $warnings = $backupsCrawler->filter('[data-backup-destination] p.warning')->each(static fn (Crawler $warning): string => $warning->text());
+        $this->assertCount(1, $warnings);
+        $this->assertStringStartsWith('Dernière erreur : ', $warnings[0]);
+        $this->assertStringEndsWith(BackupDestinationFailure::MailServerUnreachable->describeInFrench(), $warnings[0]);
     }
 
     /**

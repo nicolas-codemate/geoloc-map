@@ -11,7 +11,6 @@ use App\Service\ScheduledConfigurationBackupRun;
 use App\Service\ScheduledConfigurationBackupRunStore;
 use Closure;
 use DateTimeImmutable;
-use LogicException;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Attribute\Option;
@@ -46,23 +45,20 @@ final readonly class CheckConfigurationBackupScheduleCommand
         bool $recordWorkerStart = false,
     ): int {
         try {
-            $configurationBackupTrigger = $this->configurationBackupScheduleProvider->getConfigurationBackupTrigger();
+            [$scheduleExpression, $nextRunAt] = $this->configurationBackupScheduleProvider->findNextRun($this->clock->now());
         } catch (InvalidBackupScheduleException|ScheduledConfigurationBackupUnavailableException $exception) {
             $io->error($exception->getMessage());
 
             return Command::FAILURE;
         }
 
-        $nextRunAt = $configurationBackupTrigger->getNextRunDate($this->clock->now())
-            ?? throw new LogicException('A cron expression always has a next run date.');
-
         if ($recordWorkerStart) {
-            $this->storeExpectedRunUnlessStoredForTheSameSchedule($io, (string) $configurationBackupTrigger, $nextRunAt);
+            $this->storeExpectedRunUnlessStoredForTheSameSchedule($io, $scheduleExpression, $nextRunAt);
         }
 
         $io->writeln(OutputFormatter::escape(sprintf(
             'Scheduled backups: "%s", next run on %s (%s).',
-            $configurationBackupTrigger,
+            $scheduleExpression,
             $nextRunAt->format(self::DISPLAYED_DATE_FORMAT),
             $nextRunAt->getTimezone()->getName(),
         )));
@@ -72,28 +68,23 @@ final readonly class CheckConfigurationBackupScheduleCommand
 
     /**
      * Same schedule: the stored date stays, moving it would hide a run missed while the service was stopped.
+     * A file written before the schedule was stored counts as written for the current schedule: a run missed across the upgrade still shows as late.
      * Another schedule: the stored date belongs to the old one and is replaced.
      */
     private function storeExpectedRunUnlessStoredForTheSameSchedule(SymfonyStyle $io, string $scheduleExpression, DateTimeImmutable $nextRunAt): void
     {
         $scheduledConfigurationBackupRunStore = ($this->scheduledConfigurationBackupRunStoreProvider)();
         $lastRun = $scheduledConfigurationBackupRunStore->findLast();
-        if (null !== $lastRun && $lastRun->scheduleExpression === $scheduleExpression) {
+        if (null !== $lastRun && ($lastRun->scheduleExpression ?? $scheduleExpression) === $scheduleExpression) {
             return;
         }
 
-        // A file written before the schedule was stored counts as written for the current schedule: a run missed across the upgrade still shows as late.
-        $lastRunWasStoredWithoutSchedule = null !== $lastRun && null === $lastRun->scheduleExpression;
-        $expectedRunAt = $lastRunWasStoredWithoutSchedule ? $lastRun->nextRunAt : $nextRunAt;
-
         try {
-            $scheduledConfigurationBackupRunStore->save(new ScheduledConfigurationBackupRun($lastRun?->ranAt, $lastRun?->status, $expectedRunAt, $scheduleExpression));
+            $scheduledConfigurationBackupRunStore->save(new ScheduledConfigurationBackupRun($lastRun?->ranAt, $lastRun?->status, $nextRunAt, $scheduleExpression));
         } catch (Throwable $exception) {
-            $warningPrefix = match (true) {
-                null === $lastRun => 'The first expected run could not be stored, the "Sauvegardes" page shows the scheduled backups as not configured until the first run',
-                $lastRunWasStoredWithoutSchedule => 'The schedule of the expected run could not be stored, the next start stores it',
-                default => 'The expected run of the new schedule could not be stored, the "Sauvegardes" page keeps the date of the previous schedule until the next run',
-            };
+            $warningPrefix = null === $lastRun
+                ? 'The first expected run could not be stored, the "Sauvegardes" page shows the scheduled backups as not configured until the first run'
+                : 'The expected run of the new schedule could not be stored, the "Sauvegardes" page keeps the date of the previous schedule until the next run';
 
             $io->warning(sprintf('%s: %s: %s', $warningPrefix, $exception::class, $exception->getMessage()));
         }

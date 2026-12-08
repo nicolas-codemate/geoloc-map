@@ -8,12 +8,14 @@ use Symfony\Component\Process\Process;
 
 trait SlowSmtpServerTrait
 {
+    private ?Process $slowSmtpServerProcess = null;
+
     /**
      * Starts an SMTP server that accepts any e-mail, from another process, and waits before each reply, between the lines of a multi-line reply, and between the bytes of a line.
      *
-     * @return array{Process, int} the server process, to stop in tearDown(), and the port it listens on
+     * @return int the port the server listens on
      */
-    private function startSlowSmtpServerProcess(float $secondsBeforeEachReply, float $secondsBetweenReplyLines = 0.0, float $secondsBetweenReplyBytes = 0.0): array
+    private function startSlowSmtpServer(float $secondsBeforeEachReply, float $secondsBetweenReplyLines = 0.0, float $secondsBetweenReplyBytes = 0.0): int
     {
         $slowSmtpServerCode = <<<'PHP'
             $secondsBeforeEachReply = (float) $argv[1];
@@ -81,10 +83,17 @@ trait SlowSmtpServerTrait
             dirname(__DIR__, 2),
         );
         $slowSmtpServerProcess->start();
+        $this->slowSmtpServerProcess = $slowSmtpServerProcess;
         $slowSmtpServerProcess->waitUntil(static fn (string $outputType, string $output): bool => str_contains($output, 'listening'));
         $this->assertTrue($slowSmtpServerProcess->isRunning(), $slowSmtpServerProcess->getErrorOutput());
         $this->assertSame(1, preg_match('/listening (\d+)/', $slowSmtpServerProcess->getOutput(), $portMatches));
 
-        return [$slowSmtpServerProcess, (int) $portMatches[1]];
+        return (int) $portMatches[1];
+    }
+
+    private function stopSlowSmtpServer(): void
+    {
+        $this->slowSmtpServerProcess?->stop(0);
+        $this->slowSmtpServerProcess = null;
     }
 }

@@ -10,17 +10,15 @@ use App\Tests\Support\SlowSmtpServerTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Mailer\Exception\TransportException;
+use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransportFactory;
 use Symfony\Component\Mime\Email;
-use Symfony\Component\Process\Process;
 
 class DeadlineBoundSmtpSendTest extends KernelTestCase
 {
     use SlowSmtpServerTrait;
-
-    private ?Process $slowSmtpServerProcess = null;
 
     protected function setUp(): void
     {
@@ -29,8 +27,7 @@ class DeadlineBoundSmtpSendTest extends KernelTestCase
 
     protected function tearDown(): void
     {
-        $this->slowSmtpServerProcess?->stop(0);
-        $this->slowSmtpServerProcess = null;
+        $this->stopSlowSmtpServer();
 
         parent::tearDown();
     }
@@ -39,12 +36,7 @@ class DeadlineBoundSmtpSendTest extends KernelTestCase
     {
         $mailerTransport = $this->createTransportToSlowServer(secondsBeforeEachReply: 0.0);
 
-        $sentMessage = $this->getSmtpSendDeadline()->runWithin(2.0, function () use ($mailerTransport) {
-            $sentMessage = $mailerTransport->send($this->createEmail());
-            $mailerTransport->stop();
-
-            return $sentMessage;
-        });
+        $sentMessage = $this->sendWithin(2.0, $mailerTransport);
 
         $this->assertNotNull($sentMessage);
     }
@@ -83,12 +75,7 @@ class DeadlineBoundSmtpSendTest extends KernelTestCase
     {
         $mailerTransport = $this->createTransportToSlowServer(secondsBeforeEachReply: 0.0, secondsBetweenReplyBytes: 0.001);
 
-        $sentMessage = $this->getSmtpSendDeadline()->runWithin(5.0, function () use ($mailerTransport) {
-            $sentMessage = $mailerTransport->send($this->createEmail());
-            $mailerTransport->stop();
-
-            return $sentMessage;
-        });
+        $sentMessage = $this->sendWithin(5.0, $mailerTransport);
 
         $this->assertNotNull($sentMessage);
         $this->assertStringContainsString('< 250 Ok: queued as 1A2B3C', $sentMessage->getDebug());
@@ -158,9 +145,9 @@ class DeadlineBoundSmtpSendTest extends KernelTestCase
 
     private function createTransportToSlowServer(float $secondsBeforeEachReply, float $secondsBetweenReplyLines = 0.0, float $secondsBetweenReplyBytes = 0.0): EsmtpTransport
     {
-        [$this->slowSmtpServerProcess, $port] = $this->startSlowSmtpServerProcess($secondsBeforeEachReply, $secondsBetweenReplyLines, $secondsBetweenReplyBytes);
+        $slowServerPort = $this->startSlowSmtpServer($secondsBeforeEachReply, $secondsBetweenReplyLines, $secondsBetweenReplyBytes);
 
-        return $this->createTransportFromDsn('smtp://127.0.0.1:' . $port);
+        return $this->createTransportFromDsn('smtp://127.0.0.1:' . $slowServerPort);
     }
 
     private function createTransportFromDsn(string $dsn): EsmtpTransport
@@ -191,16 +178,21 @@ class DeadlineBoundSmtpSendTest extends KernelTestCase
             ->text('Body');
     }
 
+    private function sendWithin(float $allowedSeconds, EsmtpTransport $mailerTransport): ?SentMessage
+    {
+        return $this->getSmtpSendDeadline()->runWithin($allowedSeconds, function () use ($mailerTransport): ?SentMessage {
+            try {
+                return $mailerTransport->send($this->createEmail());
+            } finally {
+                $mailerTransport->stop();
+            }
+        });
+    }
+
     private function runFailedSendWithin(float $allowedSeconds, EsmtpTransport $mailerTransport): TransportException
     {
         try {
-            $this->getSmtpSendDeadline()->runWithin($allowedSeconds, function () use ($mailerTransport): void {
-                try {
-                    $mailerTransport->send($this->createEmail());
-                } finally {
-                    $mailerTransport->stop();
-                }
-            });
+            $this->sendWithin($allowedSeconds, $mailerTransport);
         } catch (TransportException $transportException) {
             return $transportException;
         }

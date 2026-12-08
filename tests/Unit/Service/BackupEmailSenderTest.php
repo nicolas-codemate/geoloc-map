@@ -20,9 +20,11 @@ use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
 use App\Tests\Support\BackupEmailSenderBuilder;
 use App\Tests\Support\ProgrammableMailerTransport;
+use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use LogicException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Filesystem\Filesystem;
@@ -35,28 +37,40 @@ class BackupEmailSenderTest extends TestCase
 {
     private const string CLOCK_NOW = '2026-12-07 10:00:00';
 
-    public function testTheSendIsBoundByTheTimeLimitDuringATestEmail(): void
+    /**
+     * @return iterable<string, array{Closure(BackupEmailSender, BackupDestination, ConfigurationBackup): void}>
+     */
+    public static function sendBoundByTheTimeLimitProvider(): iterable
     {
-        $smtpSendDeadline = new SmtpSendDeadline();
-        $secondsLeftSeenBySends = [];
-        $mailerTransport = $this->createTransportRecordingTheSecondsLeft($smtpSendDeadline, $secondsLeftSeenBySends);
-
-        $this->createSender($mailerTransport, smtpSendDeadline: $smtpSendDeadline)->sendTestEmail($this->createEmailDestination());
-
-        $this->assertCount(1, $secondsLeftSeenBySends);
-        $this->assertGreaterThan(7.9, $secondsLeftSeenBySends[0]);
-        $this->assertLessThanOrEqual(8.0, $secondsLeftSeenBySends[0]);
-        $this->assertNull($smtpSendDeadline->findSecondsLeft());
+        yield 'test e-mail' => [
+            static function (BackupEmailSender $sender, BackupDestination $destination): void {
+                $sender->sendTestEmail($destination);
+            },
+        ];
+        yield 'snapshot of a run whose time budget is larger than the limit' => [
+            static function (BackupEmailSender $sender, BackupDestination $destination, ConfigurationBackup $backup): void {
+                $timeBudgetLargerThanTheLimit = BackupDestinationTimeBudget::startingAt(new DateTimeImmutable(self::CLOCK_NOW, new DateTimeZone('UTC')), 10);
+                $sender->sendSnapshot($destination, $backup, 'encrypted bytes', $timeBudgetLargerThanTheLimit);
+            },
+        ];
+        yield 'snapshot of a run without time budget' => [
+            static function (BackupEmailSender $sender, BackupDestination $destination, ConfigurationBackup $backup): void {
+                $sender->sendSnapshot($destination, $backup, 'encrypted bytes', BackupDestinationTimeBudget::unlimited());
+            },
+        ];
     }
 
-    public function testASnapshotEmailOfARunWithATimeBudgetIsBoundByTheTimeLimit(): void
+    /**
+     * @param Closure(BackupEmailSender, BackupDestination, ConfigurationBackup): void $sendEmail
+     */
+    #[DataProvider('sendBoundByTheTimeLimitProvider')]
+    public function testTheSendIsBoundByTheTimeLimit(Closure $sendEmail): void
     {
         $smtpSendDeadline = new SmtpSendDeadline();
         $secondsLeftSeenBySends = [];
         $mailerTransport = $this->createTransportRecordingTheSecondsLeft($smtpSendDeadline, $secondsLeftSeenBySends);
 
-        $this->createSender($mailerTransport, smtpSendDeadline: $smtpSendDeadline)
-            ->sendSnapshot($this->createEmailDestination(), $this->createBackup(), 'encrypted bytes', BackupDestinationTimeBudget::startingAt(new DateTimeImmutable(self::CLOCK_NOW, new DateTimeZone('UTC')), 10));
+        $sendEmail($this->createSender($mailerTransport, smtpSendDeadline: $smtpSendDeadline), $this->createEmailDestination(), $this->createBackup());
 
         $this->assertCount(1, $secondsLeftSeenBySends);
         $this->assertGreaterThan(7.9, $secondsLeftSeenBySends[0]);
@@ -76,35 +90,6 @@ class BackupEmailSenderTest extends TestCase
         $this->assertCount(1, $secondsLeftSeenBySends);
         $this->assertGreaterThan(2.9, $secondsLeftSeenBySends[0]);
         $this->assertLessThanOrEqual(3.0, $secondsLeftSeenBySends[0]);
-    }
-
-    public function testASnapshotEmailStoppedByTheEndOfTheTimeBudgetIsAMailFailure(): void
-    {
-        $deadlineReachedException = new TransportException('The SMTP send did not end within its time limit.');
-        $mailerTransport = new ProgrammableMailerTransport(new NullTransport());
-        $mailerTransport->failSendsWith($deadlineReachedException);
-
-        try {
-            $this->createSender($mailerTransport)->sendSnapshot($this->createEmailDestination(), $this->createBackup(), 'encrypted bytes', $this->createTimeBudgetWithThreeSecondsLeft());
-            $this->fail('The send stopped by the end of the time budget did not fail.');
-        } catch (TransportException $transportException) {
-            $this->assertSame($deadlineReachedException, $transportException);
-        }
-    }
-
-    public function testASnapshotEmailOfARunWithoutTimeBudgetIsBoundByTheTimeLimit(): void
-    {
-        $smtpSendDeadline = new SmtpSendDeadline();
-        $secondsLeftSeenBySends = [];
-        $mailerTransport = $this->createTransportRecordingTheSecondsLeft($smtpSendDeadline, $secondsLeftSeenBySends);
-
-        $this->createSender($mailerTransport, smtpSendDeadline: $smtpSendDeadline)
-            ->sendSnapshot($this->createEmailDestination(), $this->createBackup(), 'encrypted bytes', BackupDestinationTimeBudget::unlimited());
-
-        $this->assertCount(1, $secondsLeftSeenBySends);
-        $this->assertGreaterThan(7.9, $secondsLeftSeenBySends[0]);
-        $this->assertLessThanOrEqual(8.0, $secondsLeftSeenBySends[0]);
-        $this->assertNull($smtpSendDeadline->findSecondsLeft());
     }
 
     public function testTheTimeLimitIsClearedWhenTheSendFails(): void

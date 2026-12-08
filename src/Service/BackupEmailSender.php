@@ -23,7 +23,7 @@ use Symfony\Component\Mime\Email;
  */
 final readonly class BackupEmailSender
 {
-    // A run after a response has a budget of 10 s: one e-mail, from the connection to QUIT, must not last longer.
+    // Applies to every e-mail, from the connection to QUIT, and stays under the 10 s budget of the send after a save.
     private const int SEND_TIME_LIMIT_IN_SECONDS = 8;
 
     /**

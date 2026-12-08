@@ -17,7 +17,6 @@ use App\Service\ScheduledConfigurationBackupRun;
 use App\Service\ScheduledConfigurationBackupRunStore;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
-use LogicException;
 use Monolog\Attribute\WithMonologChannel;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\ClockInterface;
@@ -64,11 +63,9 @@ final readonly class RunScheduledConfigurationBackupHandler
     private function storeRun(DateTimeImmutable $ranAt, ConfigurationBackupRecordingStatus $status): void
     {
         try {
-            $configurationBackupTrigger = $this->configurationBackupScheduleProvider->getConfigurationBackupTrigger();
-            $nextRunAt = $configurationBackupTrigger->getNextRunDate($ranAt)
-                ?? throw new LogicException('A cron expression always has a next run date.');
+            [$scheduleExpression, $nextRunAt] = $this->configurationBackupScheduleProvider->findNextRun($ranAt);
 
-            $this->scheduledConfigurationBackupRunStore->save(new ScheduledConfigurationBackupRun($ranAt, $status, $nextRunAt, (string) $configurationBackupTrigger));
+            $this->scheduledConfigurationBackupRunStore->save(new ScheduledConfigurationBackupRun($ranAt, $status, $nextRunAt, $scheduleExpression));
         } catch (Throwable $exception) {
             $this->logger->error(sprintf(
                 'Scheduled configuration backup: the result could not be stored: %s: %s',

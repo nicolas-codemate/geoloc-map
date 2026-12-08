@@ -42,6 +42,8 @@ final readonly class BackupDestinationTimeBudget
 
     public function isSpentAt(DateTimeImmutable $now): bool
     {
-        return null !== $this->deadline && $now >= $this->deadline;
+        $secondsLeft = $this->findSecondsLeftAt($now);
+
+        return null !== $secondsLeft && $secondsLeft <= 0;
     }
 }

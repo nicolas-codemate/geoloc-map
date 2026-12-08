@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Mailer;
 
+use Closure;
 use DateTimeImmutable;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Transport\Smtp\Stream\AbstractStream;
@@ -67,18 +68,10 @@ final class DeadlineBoundSocketStream extends AbstractStream
     public function initialize(): void
     {
         $configuredTimeout = $this->socketStream->getTimeout();
-        $secondsLeft = $this->smtpSendDeadline->findSecondsLeft();
-        if (null !== $secondsLeft && $secondsLeft <= 0) {
-            throw $this->buildDeadlineReachedException();
-        }
-
-        $connectTimeout = null === $secondsLeft ? $configuredTimeout : min($configuredTimeout, $secondsLeft);
-        $this->socketStream->setTimeout($connectTimeout);
+        $this->socketStream->setTimeout($this->computeWaitTimeoutWithinTheDeadline());
 
         try {
-            $this->socketStream->initialize();
-        } catch (TransportException $transportException) {
-            throw $this->replaceByDeadlineExceptionWhenTimeIsOver($transportException);
+            $this->runWithDeadlineFailureWhenTimeIsOver(fn () => $this->socketStream->initialize());
         } finally {
             $this->socketStream->setTimeout($configuredTimeout);
         }
@@ -104,13 +97,14 @@ final class DeadlineBoundSocketStream extends AbstractStream
             return '';
         }
 
-        $line = '';
-
-        try {
+        $line = $this->runWithDeadlineFailureWhenTimeIsOver(function () use ($readStream): string {
+            $line = '';
             while (!str_ends_with($line, "\n")) {
-                $this->limitNextWaitToTheTimeLeft();
-
                 $receivedByteCount = stream_get_meta_data($readStream)['unread_bytes'];
+                if (0 === $receivedByteCount) {
+                    $this->limitNextWaitToTheTimeLeft();
+                }
+
                 $lineStart = @fgets($readStream, max(1, $receivedByteCount) + 1);
                 if (false !== $lineStart && '' !== $lineStart) {
                     $line .= $lineStart;
@@ -124,9 +118,9 @@ final class DeadlineBoundSocketStream extends AbstractStream
 
                 throw $this->buildReadFailureException($readStream);
             }
-        } catch (TransportException $transportException) {
-            throw $this->replaceByDeadlineExceptionWhenTimeIsOver($transportException);
-        }
+
+            return $line;
+        });
 
         $this->dialogueDebug .= sprintf('[%s] < %s', $this->formatDebugTimestamp(), $line);
 
@@ -142,14 +136,12 @@ final class DeadlineBoundSocketStream extends AbstractStream
             }
         }
 
-        foreach (str_split($bytes, self::MAXIMUM_BYTES_PER_WRITE) as $slice) {
+        $byteCount = strlen($bytes);
+        for ($sliceOffset = 0; $sliceOffset < $byteCount; $sliceOffset += self::MAXIMUM_BYTES_PER_WRITE) {
             $this->limitNextWaitToTheTimeLeft();
 
-            try {
-                parent::write($slice, false);
-            } catch (TransportException $transportException) {
-                throw $this->replaceByDeadlineExceptionWhenTimeIsOver($transportException);
-            }
+            $slice = substr($bytes, $sliceOffset, self::MAXIMUM_BYTES_PER_WRITE);
+            $this->runWithDeadlineFailureWhenTimeIsOver(fn () => parent::write($slice, false));
         }
     }
 
@@ -168,11 +160,7 @@ final class DeadlineBoundSocketStream extends AbstractStream
     {
         $this->limitNextWaitToTheTimeLeft();
 
-        try {
-            return $this->socketStream->startTLS();
-        } catch (TransportException $transportException) {
-            throw $this->replaceByDeadlineExceptionWhenTimeIsOver($transportException);
-        }
+        return $this->runWithDeadlineFailureWhenTimeIsOver(fn (): bool => $this->socketStream->startTLS());
     }
 
     public function terminate(): void
@@ -193,21 +181,46 @@ final class DeadlineBoundSocketStream extends AbstractStream
             throw new TransportException('The SMTP connection is not open.');
         }
 
-        $waitTimeout = $this->socketStream->getTimeout();
-        $secondsLeft = $this->smtpSendDeadline->findSecondsLeft();
-        $this->nextWaitIsLimitedByTheDeadline = null !== $secondsLeft && $secondsLeft < $waitTimeout;
-
-        if (null !== $secondsLeft) {
-            if ($secondsLeft <= 0) {
-                throw $this->buildDeadlineReachedException();
-            }
-
-            $waitTimeout = min($waitTimeout, $secondsLeft);
-        }
+        $waitTimeout = $this->computeWaitTimeoutWithinTheDeadline();
+        $this->nextWaitIsLimitedByTheDeadline = $waitTimeout < $this->socketStream->getTimeout();
 
         $wholeSeconds = (int) $waitTimeout;
         $microseconds = max(1, (int) (($waitTimeout - $wholeSeconds) * 1_000_000));
         stream_set_timeout($this->stream, $wholeSeconds, $microseconds);
+    }
+
+    /**
+     * @throws TransportException when the deadline has passed
+     */
+    private function computeWaitTimeoutWithinTheDeadline(): float
+    {
+        $configuredTimeout = $this->socketStream->getTimeout();
+        $secondsLeft = $this->smtpSendDeadline->findSecondsLeft();
+        if (null === $secondsLeft) {
+            return $configuredTimeout;
+        }
+
+        if ($secondsLeft <= 0) {
+            throw $this->buildDeadlineReachedException();
+        }
+
+        return min($configuredTimeout, $secondsLeft);
+    }
+
+    /**
+     * @template TResult
+     *
+     * @param Closure(): TResult $socketOperation
+     *
+     * @return TResult
+     */
+    private function runWithDeadlineFailureWhenTimeIsOver(Closure $socketOperation): mixed
+    {
+        try {
+            return $socketOperation();
+        } catch (TransportException $transportException) {
+            throw $this->replaceByDeadlineExceptionWhenTimeIsOver($transportException);
+        }
     }
 
     private function replaceByDeadlineExceptionWhenTimeIsOver(TransportException $transportException): TransportException

@@ -10,6 +10,8 @@ use App\Exception\ScheduledConfigurationBackupUnavailableException;
 use App\Scheduler\Message\RunScheduledConfigurationBackup;
 use App\Service\ConfigurationBackupScheduleExpression;
 use Closure;
+use DateTimeImmutable;
+use LogicException;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
@@ -49,10 +51,25 @@ final readonly class ConfigurationBackupScheduleProvider implements ScheduleProv
     }
 
     /**
+     * @return array{string, DateTimeImmutable} the schedule expression and its first run after $after
+     *
      * @throws ScheduledConfigurationBackupUnavailableException
      * @throws InvalidBackupScheduleException
      */
-    public function getConfigurationBackupTrigger(): TriggerInterface
+    public function findNextRun(DateTimeImmutable $after): array
+    {
+        $configurationBackupTrigger = $this->getConfigurationBackupTrigger();
+        $nextRunAt = $configurationBackupTrigger->getNextRunDate($after)
+            ?? throw new LogicException('A cron expression always has a next run date.');
+
+        return [(string) $configurationBackupTrigger, $nextRunAt];
+    }
+
+    /**
+     * @throws ScheduledConfigurationBackupUnavailableException
+     * @throws InvalidBackupScheduleException
+     */
+    private function getConfigurationBackupTrigger(): TriggerInterface
     {
         if (!$this->storesConfigurationInDatabase()) {
             throw ScheduledConfigurationBackupUnavailableException::inJsonMode();
