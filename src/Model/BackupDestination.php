@@ -41,9 +41,9 @@ final readonly class BackupDestination
     }
 
     /**
-     * @return list<string>
+     * @return list<string> lowercased and sorted
      */
-    private function getEmailRecipientAddresses(): array
+    public function getEmailRecipientAddresses(): array
     {
         if (!$this->connectionSettings instanceof EmailConnectionSettings) {
             throw new LogicException('An e-mail destination holds e-mail connection settings.');

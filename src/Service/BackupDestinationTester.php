@@ -14,7 +14,7 @@ use Throwable;
 
 /**
  * Writes, lists and deletes a probe file on an SFTP or S3 destination (the operations of a send and of the remote
- * rotation), or sends a test e-mail without attachment to an e-mail destination.
+ * rotation), or sends a test e-mail without attachment to each recipient of an e-mail destination.
  */
 #[WithMonologChannel('backup_destination')]
 final readonly class BackupDestinationTester
@@ -38,9 +38,9 @@ final readonly class BackupDestinationTester
     public function test(BackupDestination $destination): BackupDestinationTestResult
     {
         try {
-            match ($destination->type) {
-                BackupDestinationType::Sftp, BackupDestinationType::S3 => $this->writeListAndDeleteAProbeFile($destination),
-                BackupDestinationType::Email => $this->backupEmailSender->sendTestEmail($destination),
+            $refusedRecipientAddresses = match ($destination->type) {
+                BackupDestinationType::Sftp, BackupDestinationType::S3 => $this->probeRemoteDirectory($destination),
+                BackupDestinationType::Email => $this->sendTestEmailToEachRecipient($destination),
             };
         } catch (Throwable $exception) {
             $failure = $this->backupDestinationFailureClassifier->classify($exception);
@@ -54,9 +54,60 @@ final readonly class BackupDestinationTester
             return BackupDestinationTestResult::failed($destination->type, $failure);
         }
 
+        if ([] !== $refusedRecipientAddresses) {
+            $this->logger->info(sprintf('Backup destination "%s" test: %d recipients refused', $destination->describe(), count($refusedRecipientAddresses)));
+
+            return BackupDestinationTestResult::failedForRecipients($refusedRecipientAddresses);
+        }
+
         $this->logger->info(sprintf('Backup destination "%s" test: success', $destination->describe()));
 
         return BackupDestinationTestResult::succeeded($destination->type);
+    }
+
+    /**
+     * @return list<string> no refused recipient
+     *
+     * @throws Throwable
+     */
+    private function probeRemoteDirectory(BackupDestination $destination): array
+    {
+        $this->writeListAndDeleteAProbeFile($destination);
+
+        return [];
+    }
+
+    /**
+     * Tries every recipient: a recipient refused by the sending server does not stop the test of the others, any other failure does.
+     *
+     * @return list<string> the recipients refused by the sending server
+     *
+     * @throws Throwable
+     */
+    private function sendTestEmailToEachRecipient(BackupDestination $destination): array
+    {
+        $refusedRecipientAddresses = [];
+        foreach ($destination->getEmailRecipientAddresses() as $recipientAddress) {
+            try {
+                $this->backupEmailSender->sendTestEmail($destination, $recipientAddress);
+            } catch (Throwable $exception) {
+                $failure = $this->backupDestinationFailureClassifier->classify($exception);
+                if (!$failure->concernsOneEmailRecipientOnly()) {
+                    throw $exception;
+                }
+
+                $this->logger->info(sprintf(
+                    'Backup destination "%s" test: recipient "%s" refused: %s (%s)',
+                    $destination->describe(),
+                    $recipientAddress,
+                    $failure->value,
+                    $this->backupDestinationFailureClassifier->describeForLog($exception),
+                ));
+                $refusedRecipientAddresses[] = $recipientAddress;
+            }
+        }
+
+        return $refusedRecipientAddresses;
     }
 
     /**

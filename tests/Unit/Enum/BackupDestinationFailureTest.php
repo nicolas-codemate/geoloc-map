@@ -57,4 +57,14 @@ class BackupDestinationFailureTest extends TestCase
         $this->assertTrue(BackupDestinationFailure::MailAuthenticationRefused->concernsTheWholeDestination());
         $this->assertTrue(BackupDestinationFailure::MailRejected->concernsTheWholeDestination());
     }
+
+    public function testOnlyARejectedMailConcernsOneRecipientOnly(): void
+    {
+        $failuresThatConcernOneRecipientOnly = array_filter(
+            BackupDestinationFailure::cases(),
+            static fn (BackupDestinationFailure $failure): bool => $failure->concernsOneEmailRecipientOnly(),
+        );
+
+        $this->assertSame([BackupDestinationFailure::MailRejected], array_values($failuresThatConcernOneRecipientOnly));
+    }
 }

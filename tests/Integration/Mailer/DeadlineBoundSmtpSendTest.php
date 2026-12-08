@@ -126,7 +126,7 @@ class DeadlineBoundSmtpSendTest extends KernelTestCase
         $this->assertInstanceOf(ConfigurationBackupStore::class, $configurationBackupStore);
         $backupEmailSender = BackupEmailSenderBuilder::build($configurationBackupStore, new MockClock(), new Transports([$mailerTransport]), $this->getSmtpSendDeadline());
 
-        $backupEmailSender->sendTestEmail(new BackupDestination(1, BackupDestinationType::Email, 'ops@example.com', '', new EmailConnectionSettings(['ops@example.com'], 'geoloc@example.com')));
+        $backupEmailSender->sendTestEmail(new BackupDestination(1, BackupDestinationType::Email, 'ops@example.com', '', new EmailConnectionSettings(['ops@example.com'], 'geoloc@example.com')), 'ops@example.com');
 
         $dialogueAfterTheSend = $mailerTransport->getStream()->getDebug();
         $this->assertStringContainsString('> QUIT', $dialogueAfterTheSend);

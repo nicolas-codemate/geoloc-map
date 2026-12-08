@@ -8,6 +8,7 @@ use App\Enum\BackupDestinationFailure;
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Model\BackupDestinationStatus;
+use App\Model\EmailRecipientDeliveryStatus;
 use App\Service\BackupDestinationStatusStore;
 use App\Service\ConfigurationBackup;
 use App\Service\ConfigurationBackupStore;
@@ -343,6 +344,49 @@ class AdministrationBackupListTest extends WebTestCase
         foreach (['smtp.secret-host.example', 'Mail-Password-List-1f6b', 'mail-user', 'geoloc-map@example.fr'] as $mailerSetting) {
             $this->assertStringNotContainsString($mailerSetting, $responseContent);
         }
+    }
+
+    public function testListNamesTheRecipientsTheMailServerRefusedBelowTheLastErrorAsAWarning(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings(
+            [$this->buildDeliveryVanMap()],
+            backupEmailRecipients: 'ops@example.com, a-typo@example.org, b-typo@example.org',
+        );
+        $refusedAt = $this->createUtcDate('2026-12-07 03:00:00');
+        $this->saveBackupDestinationStatuses([
+            'email://a-typo@example.org,b-typo@example.org,ops@example.com' => BackupDestinationStatus::neverAttempted()
+                ->withSuccess($this->createUtcDate('2026-12-07 02:00:00'))
+                ->withFailure($refusedAt, BackupDestinationFailure::MailRejected)
+                ->withRecipientStatus('ops@example.com', new EmailRecipientDeliveryStatus('20261207T020000.000000Z-manual-1maps', null, null))
+                ->withRecipientStatus('a-typo@example.org', new EmailRecipientDeliveryStatus(null, '20261207T020000.000000Z-manual-1maps', $refusedAt))
+                ->withRecipientStatus('b-typo@example.org', new EmailRecipientDeliveryStatus(null, '20261207T020000.000000Z-manual-1maps', $refusedAt)),
+        ]);
+
+        $crawler = $client->request('GET', '/admin/backups');
+
+        self::assertResponseIsSuccessful();
+        $lines = $this->readBackupDestinationLines($crawler)[0];
+        $this->assertCount(4, $lines);
+        $this->assertSame(
+            'Destinataires refusés par le serveur d\'envoi : a-typo@example.org, b-typo@example.org. Corrigez les adresses dans GEOLOC_BACKUP_EMAIL_RECIPIENTS : elles recevront ensuite les sauvegardes manquées.',
+            $lines[3],
+        );
+        $this->assertCount(2, $crawler->filter('[data-backup-destination] p.warning'));
+    }
+
+    public function testListShowsNoRefusedRecipientLineWhenNoRecipientIsRefused(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()], backupEmailRecipients: 'ops@example.com');
+        $this->saveBackupDestinationStatuses([
+            'email://ops@example.com' => BackupDestinationStatus::neverAttempted()
+                ->withSuccess($this->createUtcDate('2026-12-07 02:00:00'))
+                ->withRecipientStatus('ops@example.com', new EmailRecipientDeliveryStatus('20261207T020000.000000Z-manual-1maps', null, null)),
+        ]);
+
+        $crawler = $client->request('GET', '/admin/backups');
+
+        $this->assertCount(3, $this->readBackupDestinationLines($crawler)[0]);
+        $this->assertSelectorTextNotContains('[data-backup-destination]', 'refusé');
     }
 
     public function testFailureSinceTheLastSuccessIsTheOnlyErrorShownAsAWarning(): void

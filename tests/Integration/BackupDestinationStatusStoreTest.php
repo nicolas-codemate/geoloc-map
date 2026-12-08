@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Enum\BackupDestinationFailure;
+use App\Model\BackupDestination;
 use App\Model\BackupDestinationStatus;
+use App\Model\EmailRecipientDeliveryStatus;
 use App\Service\BackupDestinationStatusStore;
 use App\Service\ConfigurationBackupStore;
+use App\Service\ConfiguredBackupDestinations;
 use App\Service\DataDirectoryJsonFile;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
+use App\Tests\Support\ConfiguredBackupEmailDestinationBuilder;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -29,13 +33,21 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
 
     private const string S3_DESTINATION = 's3://s3.eu-west-3.amazonaws.com/geoloc-backups/production';
 
-    private const string STORED_SFTP_ENTRY = '"sftp://backup.example.com:22/srv/geoloc":{"lastAttemptedAt":"2026-12-07T03:00:00.000000Z","lastSucceededAt":"2026-12-07T02:00:00.000000Z","lastFailedAt":"2026-12-07T03:00:00.000000Z","lastFailure":"unreachable","lastSentBackupId":null}';
+    private const string STORED_SFTP_ENTRY = '"sftp://backup.example.com:22/srv/geoloc":{"lastAttemptedAt":"2026-12-07T03:00:00.000000Z","lastSucceededAt":"2026-12-07T02:00:00.000000Z","lastFailedAt":"2026-12-07T03:00:00.000000Z","lastFailure":"unreachable","recipients":{}}';
 
-    private const string STORED_SFTP_ENTRY_WITHOUT_SENT_BACKUP_ID = '"sftp://backup.example.com:22/srv/geoloc":{"lastAttemptedAt":"2026-12-07T03:00:00.000000Z","lastSucceededAt":"2026-12-07T02:00:00.000000Z","lastFailedAt":"2026-12-07T03:00:00.000000Z","lastFailure":"unreachable"}';
+    private const string STORED_SFTP_ENTRY_WITHOUT_RECIPIENTS = '"sftp://backup.example.com:22/srv/geoloc":{"lastAttemptedAt":"2026-12-07T03:00:00.000000Z","lastSucceededAt":"2026-12-07T02:00:00.000000Z","lastFailedAt":"2026-12-07T03:00:00.000000Z","lastFailure":"unreachable"}';
+
+    private const string SFTP_DESTINATION_DSN = 'sftp://tester:secret@backup.example.com/srv/geoloc';
+
+    private const string S3_DESTINATION_DSN = 's3://access:secret@geoloc-backups/production?region=eu-west-3';
 
     private const string EMAIL_DESTINATION = 'email://backup@example.org,ops@example.com';
 
+    private const string EMAIL_RECIPIENTS = 'ops@example.com, backup@example.org';
+
     private const string SENT_BACKUP_ID = '20261207T020000.000000Z-modification-2maps';
+
+    private const string FIRST_BACKUP_ID = '20261207T010000.000000Z-modification-2maps';
 
     private string $dataDirectory;
 
@@ -73,38 +85,137 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
 
     public function testStatusFileHoldsTheDocumentedJsonInConfigurationOrder(): void
     {
-        $statusesOfRun = $this->createStore()->loadForRun([self::SFTP_DESTINATION, self::S3_DESTINATION]);
+        $statusesOfRun = $this->createStore()->loadForRun($this->resolveDestinations(self::SFTP_DESTINATION_DSN . ' ' . self::S3_DESTINATION_DSN));
 
         $statusesOfRun->saveOne(self::S3_DESTINATION, BackupDestinationStatus::neverAttempted()->withSuccess($this->createUtcDate('2026-12-07 02:00:00')));
         $statusesOfRun->saveOne(self::SFTP_DESTINATION, $this->buildSftpStatus());
 
         $this->assertSame(
-            '{' . self::STORED_SFTP_ENTRY . ',"s3://s3.eu-west-3.amazonaws.com/geoloc-backups/production":{"lastAttemptedAt":"2026-12-07T02:00:00.000000Z","lastSucceededAt":"2026-12-07T02:00:00.000000Z","lastFailedAt":null,"lastFailure":null,"lastSentBackupId":null}}',
+            '{' . self::STORED_SFTP_ENTRY . ',"s3://s3.eu-west-3.amazonaws.com/geoloc-backups/production":{"lastAttemptedAt":"2026-12-07T02:00:00.000000Z","lastSucceededAt":"2026-12-07T02:00:00.000000Z","lastFailedAt":null,"lastFailure":null,"recipients":{}}}',
             file_get_contents($this->statusFilePath()),
         );
     }
 
-    public function testTheIdOfTheLastSentSnapshotIsSavedAndFoundAgain(): void
+    public function testTheStatusOfEachRecipientIsSavedAndFoundAgain(): void
     {
         $store = $this->createStore();
+        $refusedAt = $this->createUtcDate('2026-12-07 03:00:00.123456');
         $status = BackupDestinationStatus::neverAttempted()
             ->withSuccess($this->createUtcDate('2026-12-07 02:00:00'))
-            ->withSentBackup(self::SENT_BACKUP_ID);
+            ->withRecipientStatus('ops@example.com', new EmailRecipientDeliveryStatus(self::SENT_BACKUP_ID, null, null))
+            ->withRecipientStatus('backup@example.org', new EmailRecipientDeliveryStatus(null, self::FIRST_BACKUP_ID, $refusedAt));
 
         $store->saveAll([self::EMAIL_DESTINATION => $status]);
 
-        $this->assertSame(self::SENT_BACKUP_ID, $store->findAll()[self::EMAIL_DESTINATION]->lastSentBackupId);
-        $this->assertStringContainsString('"lastSentBackupId":"' . self::SENT_BACKUP_ID . '"', (string) file_get_contents($this->statusFilePath()));
+        $foundStatus = $store->findAll()[self::EMAIL_DESTINATION];
+        $this->assertEquals(new EmailRecipientDeliveryStatus(self::SENT_BACKUP_ID, null, null), $foundStatus->findRecipientStatus('ops@example.com'));
+        $this->assertEquals(new EmailRecipientDeliveryStatus(null, self::FIRST_BACKUP_ID, $refusedAt), $foundStatus->findRecipientStatus('backup@example.org'));
     }
 
-    public function testAnEntryWrittenBeforeTheIdOfTheLastSentSnapshotExistedIsFoundWithoutIt(): void
+    public function testStatusFileHoldsTheStatusOfEachRecipientUnderRecipients(): void
     {
-        file_put_contents($this->statusFilePath(), '{' . self::STORED_SFTP_ENTRY_WITHOUT_SENT_BACKUP_ID . '}');
+        $status = BackupDestinationStatus::neverAttempted()
+            ->withSuccess($this->createUtcDate('2026-12-07 02:00:00'))
+            ->withRecipientStatus('ops@example.com', new EmailRecipientDeliveryStatus(self::SENT_BACKUP_ID, null, null))
+            ->withRecipientStatus('backup@example.org', new EmailRecipientDeliveryStatus(null, self::FIRST_BACKUP_ID, $this->createUtcDate('2026-12-07 03:00:00')));
+
+        $this->createStore()->saveAll([self::EMAIL_DESTINATION => $status]);
+
+        $this->assertSame(
+            '{"' . self::EMAIL_DESTINATION . '":{"lastAttemptedAt":"2026-12-07T02:00:00.000000Z","lastSucceededAt":"2026-12-07T02:00:00.000000Z","lastFailedAt":null,"lastFailure":null,'
+            . '"recipients":{"ops@example.com":{"lastSentBackupId":"' . self::SENT_BACKUP_ID . '","firstMissedBackupId":null,"lastRefusedAt":null},'
+            . '"backup@example.org":{"lastSentBackupId":null,"firstMissedBackupId":"' . self::FIRST_BACKUP_ID . '","lastRefusedAt":"2026-12-07T03:00:00.000000Z"}}}}',
+            file_get_contents($this->statusFilePath()),
+        );
+    }
+
+    public function testAnEmailEntryWrittenWithTheIdOfTheLastSentSnapshotSeedsEveryRecipientOfItsKey(): void
+    {
+        file_put_contents($this->statusFilePath(), '{"' . self::EMAIL_DESTINATION . '":{"lastAttemptedAt":null,"lastSucceededAt":null,"lastFailedAt":null,"lastFailure":null,"lastSentBackupId":"' . self::SENT_BACKUP_ID . '"}}');
+
+        $foundStatus = $this->createStore()->findAll()[self::EMAIL_DESTINATION];
+
+        $this->assertSame(['backup@example.org', 'ops@example.com'], array_keys($foundStatus->emailRecipientStatuses));
+        $this->assertEquals(new EmailRecipientDeliveryStatus(self::SENT_BACKUP_ID, null, null), $foundStatus->findRecipientStatus('backup@example.org'));
+        $this->assertEquals(new EmailRecipientDeliveryStatus(self::SENT_BACKUP_ID, null, null), $foundStatus->findRecipientStatus('ops@example.com'));
+    }
+
+    public function testAnEmailEntryWrittenBeforeAnySnapshotWasSentHasNoRecipientStatus(): void
+    {
+        file_put_contents($this->statusFilePath(), '{"' . self::EMAIL_DESTINATION . '":{"lastAttemptedAt":null,"lastSucceededAt":null,"lastFailedAt":null,"lastFailure":null,"lastSentBackupId":null}}');
+
+        $this->assertSame([], $this->createStore()->findAll()[self::EMAIL_DESTINATION]->emailRecipientStatuses);
+    }
+
+    public function testTheIdOfTheLastSentSnapshotOfAnEntryThatIsNotAnEmailEntryIsIgnored(): void
+    {
+        file_put_contents($this->statusFilePath(), '{"' . self::SFTP_DESTINATION . '":{"lastAttemptedAt":null,"lastSucceededAt":null,"lastFailedAt":null,"lastFailure":null,"lastSentBackupId":"' . self::SENT_BACKUP_ID . '"}}');
+
+        $this->assertSame([], $this->createStore()->findAll()[self::SFTP_DESTINATION]->emailRecipientStatuses);
+    }
+
+    public function testAnEntryWrittenBeforeTheIdOfTheLastSentSnapshotExistedIsFoundWithoutRecipients(): void
+    {
+        file_put_contents($this->statusFilePath(), '{' . self::STORED_SFTP_ENTRY_WITHOUT_RECIPIENTS . '}');
 
         $foundStatuses = $this->createStore()->findAll();
 
         $this->assertSame([self::SFTP_DESTINATION], array_keys($foundStatuses));
-        $this->assertNull($foundStatuses[self::SFTP_DESTINATION]->lastSentBackupId);
+        $this->assertSame([], $foundStatuses[self::SFTP_DESTINATION]->emailRecipientStatuses);
+    }
+
+    public function testARunTakesOverTheRecipientsOfTheStoredEmailEntryWhenTheListOfRecipientsChanged(): void
+    {
+        $store = $this->createStore();
+        $store->saveAll([
+            self::EMAIL_DESTINATION => BackupDestinationStatus::neverAttempted()
+                ->withFailure($this->createUtcDate('2026-12-07 03:00:00'), BackupDestinationFailure::MailRejected)
+                ->withRecipientStatus('ops@example.com', new EmailRecipientDeliveryStatus(self::SENT_BACKUP_ID, null, null))
+                ->withRecipientStatus('backup@example.org', new EmailRecipientDeliveryStatus(null, self::FIRST_BACKUP_ID, $this->createUtcDate('2026-12-07 03:00:00'))),
+        ]);
+
+        $statusesOfRun = $store->loadForRun($this->resolveDestinations('', 'ops@example.com, fixed@example.org'));
+
+        $takenOverStatus = $statusesOfRun->find('email://fixed@example.org,ops@example.com');
+        $this->assertNotNull($takenOverStatus);
+        $this->assertNull($takenOverStatus->lastAttemptedAt);
+        $this->assertNull($takenOverStatus->lastFailure);
+        $this->assertSame(['fixed@example.org', 'ops@example.com'], array_keys($takenOverStatus->emailRecipientStatuses));
+        $this->assertEquals(new EmailRecipientDeliveryStatus(self::SENT_BACKUP_ID, null, null), $takenOverStatus->findRecipientStatus('ops@example.com'));
+        $this->assertEquals(new EmailRecipientDeliveryStatus(null, self::FIRST_BACKUP_ID, null), $takenOverStatus->findRecipientStatus('fixed@example.org'));
+        $this->assertNull($statusesOfRun->find(self::EMAIL_DESTINATION));
+    }
+
+    public function testARunKeepsTheStoredEmailEntryOfTheSameRecipients(): void
+    {
+        $store = $this->createStore();
+        $storedStatus = BackupDestinationStatus::neverAttempted()->withSuccess($this->createUtcDate('2026-12-07 02:00:00'))
+            ->withRecipientStatus('ops@example.com', new EmailRecipientDeliveryStatus(self::SENT_BACKUP_ID, null, null));
+        $store->saveAll([self::EMAIL_DESTINATION => $storedStatus]);
+
+        $statusesOfRun = $store->loadForRun($this->resolveDestinations('', self::EMAIL_RECIPIENTS));
+
+        $this->assertEquals($storedStatus, $statusesOfRun->find(self::EMAIL_DESTINATION));
+    }
+
+    public function testARunDoesNotGiveTheStoredEmailEntryToAnotherTypeOfDestination(): void
+    {
+        $store = $this->createStore();
+        $store->saveAll([self::EMAIL_DESTINATION => BackupDestinationStatus::neverAttempted()->withSuccess($this->createUtcDate('2026-12-07 02:00:00'))]);
+
+        $statusesOfRun = $store->loadForRun($this->resolveDestinations(self::SFTP_DESTINATION_DSN));
+
+        $this->assertNull($statusesOfRun->find(self::SFTP_DESTINATION));
+    }
+
+    public function testARunWithAnEmailDestinationAndNoStoredEmailEntryHasNoStatusForIt(): void
+    {
+        $store = $this->createStore();
+        $store->saveAll([self::SFTP_DESTINATION => $this->buildSftpStatus()]);
+
+        $statusesOfRun = $store->loadForRun($this->resolveDestinations('', self::EMAIL_RECIPIENTS));
+
+        $this->assertNull($statusesOfRun->find(self::EMAIL_DESTINATION));
     }
 
     public function testSavingOneDestinationDuringARunKeepsTheOthers(): void
@@ -113,7 +224,7 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
         $configuredDestinations = [self::SFTP_DESTINATION, self::S3_DESTINATION];
         $store->saveAll([self::SFTP_DESTINATION => $this->buildSftpStatus()]);
 
-        $store->loadForRun($configuredDestinations)->saveOne(self::S3_DESTINATION, BackupDestinationStatus::neverAttempted()->withFailure($this->createUtcDate('2026-12-07 05:00:00'), BackupDestinationFailure::BucketNotFound));
+        $store->loadForRun($this->resolveDestinations(self::SFTP_DESTINATION_DSN . ' ' . self::S3_DESTINATION_DSN))->saveOne(self::S3_DESTINATION, BackupDestinationStatus::neverAttempted()->withFailure($this->createUtcDate('2026-12-07 05:00:00'), BackupDestinationFailure::BucketNotFound));
 
         $foundStatuses = $store->findAll();
         $this->assertSame($configuredDestinations, array_keys($foundStatuses));
@@ -125,7 +236,7 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
     {
         $store = $this->createStore();
         $store->saveAll([self::SFTP_DESTINATION => $this->buildSftpStatus(), self::S3_DESTINATION => $this->buildSftpStatus()]);
-        $statusesOfRun = $store->loadForRun([self::S3_DESTINATION]);
+        $statusesOfRun = $store->loadForRun($this->resolveDestinations(self::S3_DESTINATION_DSN));
         $this->assertNull($statusesOfRun->find(self::SFTP_DESTINATION));
 
         $statusesOfRun->saveOne(self::S3_DESTINATION, BackupDestinationStatus::neverAttempted()->withSuccess($this->createUtcDate('2026-12-07 05:00:00')));
@@ -137,7 +248,7 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
     {
         $store = $this->createStore();
         $store->saveAll([self::SFTP_DESTINATION => $this->buildSftpStatus()]);
-        $statusesOfRun = $store->loadForRun([self::SFTP_DESTINATION, self::S3_DESTINATION]);
+        $statusesOfRun = $store->loadForRun($this->resolveDestinations(self::SFTP_DESTINATION_DSN . ' ' . self::S3_DESTINATION_DSN));
         $this->assertSame(BackupDestinationFailure::Unreachable, $statusesOfRun->find(self::SFTP_DESTINATION)?->lastFailure);
         $this->assertNull($statusesOfRun->find(self::S3_DESTINATION));
         $savedStatus = BackupDestinationStatus::neverAttempted()->withSuccess($this->createUtcDate('2026-12-07 05:00:00'));
@@ -231,6 +342,14 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
         yield 'date that does not exist' => ['{"lastAttemptedAt":"2026-13-07T02:00:00.000000Z","lastSucceededAt":null,"lastFailedAt":null,"lastFailure":null}'];
         yield 'sent snapshot id that is no snapshot id' => ['{"lastAttemptedAt":null,"lastSucceededAt":null,"lastFailedAt":null,"lastFailure":null,"lastSentBackupId":"../../etc/passwd"}'];
         yield 'sent snapshot id as a number' => ['{"lastAttemptedAt":null,"lastSucceededAt":null,"lastFailedAt":null,"lastFailure":null,"lastSentBackupId":20261207}'];
+        yield 'recipients as a string' => ['{"lastAttemptedAt":null,"lastSucceededAt":null,"lastFailedAt":null,"lastFailure":null,"recipients":"ops@example.com"}'];
+        yield 'recipient status as a string' => ['{"lastAttemptedAt":null,"lastSucceededAt":null,"lastFailedAt":null,"lastFailure":null,"recipients":{"ops@example.com":"sent"}}'];
+        yield 'recipient status as a list' => ['{"lastAttemptedAt":null,"lastSucceededAt":null,"lastFailedAt":null,"lastFailure":null,"recipients":[{"lastSentBackupId":null,"firstMissedBackupId":null,"lastRefusedAt":null}]}'];
+        yield 'recipient status without refusal date' => ['{"lastAttemptedAt":null,"lastSucceededAt":null,"lastFailedAt":null,"lastFailure":null,"recipients":{"ops@example.com":{"lastSentBackupId":null,"firstMissedBackupId":null}}}'];
+        yield 'recipient with a sent snapshot id that is no snapshot id' => ['{"lastAttemptedAt":null,"lastSucceededAt":null,"lastFailedAt":null,"lastFailure":null,"recipients":{"ops@example.com":{"lastSentBackupId":"../../etc/passwd","firstMissedBackupId":null,"lastRefusedAt":null}}}'];
+        yield 'recipient with a first missed snapshot id that is no snapshot id' => ['{"lastAttemptedAt":null,"lastSucceededAt":null,"lastFailedAt":null,"lastFailure":null,"recipients":{"ops@example.com":{"lastSentBackupId":null,"firstMissedBackupId":20261207,"lastRefusedAt":null}}}'];
+        yield 'recipient with a refusal date in another format' => ['{"lastAttemptedAt":null,"lastSucceededAt":null,"lastFailedAt":null,"lastFailure":null,"recipients":{"ops@example.com":{"lastSentBackupId":null,"firstMissedBackupId":null,"lastRefusedAt":"yesterday"}}}'];
+        yield 'recipient with both a sent and a first missed snapshot' => ['{"lastAttemptedAt":null,"lastSucceededAt":null,"lastFailedAt":null,"lastFailure":null,"recipients":{"ops@example.com":{"lastSentBackupId":"' . self::SENT_BACKUP_ID . '","firstMissedBackupId":"' . self::FIRST_BACKUP_ID . '","lastRefusedAt":null}}}'];
         yield 'date as a number' => ['{"lastAttemptedAt":1765072800,"lastSucceededAt":null,"lastFailedAt":null,"lastFailure":null}'];
     }
 
@@ -256,6 +375,16 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
             static fn (): GeolocDataDirectory => $geolocDataDirectory,
             $configurationBackupStore,
         );
+    }
+
+    /**
+     * @return list<BackupDestination> the SFTP and S3 destinations of the DSNs, then the e-mail destination of the recipients
+     */
+    private function resolveDestinations(string $backupDestinationDsns, string $emailRecipients = ''): array
+    {
+        $configuredBackupEmailDestination = ConfiguredBackupEmailDestinationBuilder::build($emailRecipients, '' === $emailRecipients ? '' : 'geoloc-map@example.fr');
+
+        return (new ConfiguredBackupDestinations($backupDestinationDsns, $configuredBackupEmailDestination))->resolve();
     }
 
     private function buildSftpStatus(): BackupDestinationStatus

@@ -16,14 +16,14 @@ final readonly class BackupDestinationStatus
 
     /**
      * @param DateTimeImmutable|null $lastFailedAt null when $lastFailure is null, set otherwise
-     * @param string|null $lastSentBackupId the newest snapshot an e-mail destination sent, null for any other destination and before the first send
+     * @param array<string, EmailRecipientDeliveryStatus> $emailRecipientStatuses keyed by recipient address; empty for any other destination and before the first send
      */
     public function __construct(
         public ?DateTimeImmutable $lastAttemptedAt,
         public ?DateTimeImmutable $lastSucceededAt,
         public ?DateTimeImmutable $lastFailedAt,
         public ?BackupDestinationFailure $lastFailure,
-        public ?string $lastSentBackupId = null,
+        public array $emailRecipientStatuses = [],
     ) {
         $hasLastFailedAt = null !== $lastFailedAt;
         $hasLastFailure = null !== $lastFailure;
@@ -44,12 +44,12 @@ final readonly class BackupDestinationStatus
 
     public function withSuccess(DateTimeImmutable $succeededAt): self
     {
-        return new self($succeededAt, $succeededAt, $this->lastFailedAt, $this->lastFailure, $this->lastSentBackupId);
+        return new self($succeededAt, $succeededAt, $this->lastFailedAt, $this->lastFailure, $this->emailRecipientStatuses);
     }
 
     public function withFailure(DateTimeImmutable $failedAt, BackupDestinationFailure $failure): self
     {
-        return new self($failedAt, $this->lastSucceededAt, $failedAt, $failure, $this->lastSentBackupId);
+        return new self($failedAt, $this->lastSucceededAt, $failedAt, $failure, $this->emailRecipientStatuses);
     }
 
     /**
@@ -57,15 +57,70 @@ final readonly class BackupDestinationStatus
      */
     public function withInterruptedAttempt(DateTimeImmutable $attemptedAt): self
     {
-        return new self($attemptedAt, $this->lastSucceededAt, $this->lastFailedAt, $this->lastFailure, $this->lastSentBackupId);
+        return new self($attemptedAt, $this->lastSucceededAt, $this->lastFailedAt, $this->lastFailure, $this->emailRecipientStatuses);
     }
 
     /**
-     * Only the watermark moves: the result of the attempt is saved once the whole attempt has ended.
+     * Only the recipient moves: the result of the attempt is saved once the whole attempt has ended.
      */
-    public function withSentBackup(string $backupId): self
+    public function withRecipientStatus(string $recipientAddress, EmailRecipientDeliveryStatus $recipientStatus): self
     {
-        return new self($this->lastAttemptedAt, $this->lastSucceededAt, $this->lastFailedAt, $this->lastFailure, $backupId);
+        $emailRecipientStatuses = [...$this->emailRecipientStatuses, $recipientAddress => $recipientStatus];
+
+        return new self($this->lastAttemptedAt, $this->lastSucceededAt, $this->lastFailedAt, $this->lastFailure, $emailRecipientStatuses);
+    }
+
+    public function findRecipientStatus(string $recipientAddress): ?EmailRecipientDeliveryStatus
+    {
+        return $this->emailRecipientStatuses[$recipientAddress] ?? null;
+    }
+
+    /**
+     * @return list<string> sorted
+     */
+    public function listRefusedRecipientAddresses(): array
+    {
+        $refusedRecipientAddresses = [];
+        foreach ($this->emailRecipientStatuses as $recipientAddress => $recipientStatus) {
+            if ($recipientStatus->isRefused()) {
+                $refusedRecipientAddresses[] = $recipientAddress;
+            }
+        }
+
+        sort($refusedRecipientAddresses);
+
+        return $refusedRecipientAddresses;
+    }
+
+    /**
+     * The status of this e-mail destination for a new list of recipients: dates restart at "never", the recipients still configured keep their own status.
+     * A new address inherits the send bound of the removed refused recipient that is the furthest behind, so it receives what that recipient missed;
+     * with no removed refused recipient, it starts with the newest snapshot only.
+     *
+     * @param list<string> $configuredRecipientAddresses
+     */
+    public function carriedOverToRecipients(array $configuredRecipientAddresses): self
+    {
+        $removedRefusedStatus = null;
+        foreach ($this->emailRecipientStatuses as $recipientAddress => $recipientStatus) {
+            $isRemoved = !in_array($recipientAddress, $configuredRecipientAddresses, true);
+            if (!$isRemoved || !$recipientStatus->isRefused()) {
+                continue;
+            }
+
+            if (null === $removedRefusedStatus || $recipientStatus->startsBefore($removedRefusedStatus)) {
+                $removedRefusedStatus = $recipientStatus;
+            }
+        }
+
+        $statusOfNewRecipient = $removedRefusedStatus?->withoutRefusal() ?? EmailRecipientDeliveryStatus::neverSent();
+
+        $carriedOverStatuses = [];
+        foreach ($configuredRecipientAddresses as $configuredRecipientAddress) {
+            $carriedOverStatuses[$configuredRecipientAddress] = $this->emailRecipientStatuses[$configuredRecipientAddress] ?? $statusOfNewRecipient;
+        }
+
+        return new self(null, null, null, null, $carriedOverStatuses);
     }
 
     public function hasFailedSinceLastSuccess(): bool

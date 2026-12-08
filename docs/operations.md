@@ -337,7 +337,7 @@ Run `app:encryption:verify` to check that every snapshot can be decrypted with t
 
 The variable is read in `database` mode only. Empty, its default, nothing is sent and nothing changes: no connection, no extra file, no section on the `Sauvegardes` page.
 
-Snapshots can also be sent by e-mail, with `GEOLOC_BACKUP_EMAIL_RECIPIENTS`: one e-mail per new snapshot, the encrypted file attached. It is a destination of its own, shown with the others on the `Sauvegardes` page, and it works differently on one point: nothing is rotated, since a mailbox is not a directory (see [By e-mail](#by-e-mail)). The sections below say where it differs.
+Snapshots can also be sent by e-mail, with `GEOLOC_BACKUP_EMAIL_RECIPIENTS`: one e-mail per new snapshot and per recipient, the encrypted file attached. It is a destination of its own, shown with the others on the `Sauvegardes` page, and it works differently on one point: nothing is rotated, since a mailbox is not a directory (see [By e-mail](#by-e-mail)). The sections below say where it differs.
 
 #### Format
 
@@ -497,9 +497,9 @@ A send runs:
 
 A save, `Créer une sauvegarde` or a command starts a send only when it writes a snapshot or finds the configuration identical to the newest one: a refused or failed save sends nothing.
 
-Each send compares the names and sizes of the snapshots of `backups/` with those listed on the destination. It sends the snapshots that the destination lacks, or holds with another size, newest first; then it deletes the snapshots outside the [rotation](#remote-rotation); then it lists the destination again, and fails with `permission_denied` when a sent file is missing or has another size, or a deleted file is still there. Some SFTP servers refuse a delete without the SFTP client noticing it: this second listing does. Nothing records what was sent: a snapshot missed while a destination was unreachable is sent by the next send. An e-mail destination cannot list what it received: it records the last snapshot sent instead (see [By e-mail](#by-e-mail)).
+Each send compares the names and sizes of the snapshots of `backups/` with those listed on the destination. It sends the snapshots that the destination lacks, or holds with another size, newest first; then it deletes the snapshots outside the [rotation](#remote-rotation); then it lists the destination again, and fails with `permission_denied` when a sent file is missing or has another size, or a deleted file is still there. Some SFTP servers refuse a delete without the SFTP client noticing it: this second listing does. Nothing records what was sent: a snapshot missed while a destination was unreachable is sent by the next send. An e-mail destination cannot list what it received: it records the last snapshot sent to each recipient instead (see [By e-mail](#by-e-mail)).
 
-A snapshot that cannot be read in `backups/`, or that the destination refuses, does not stop the send: the other snapshots are sent and the rotation runs. The send then ends as failed, with the cause of the first failure, and the next send tries that snapshot again. A failure that concerns the whole destination (`unreachable`, `authentication_refused`, `private_key_unreadable`, `host_fingerprint_mismatch`, `directory_not_found`, `bucket_not_found`, `mail_server_unreachable`, `mail_authentication_refused`, `mail_rejected`) stops the send to that destination at once.
+A snapshot that cannot be read in `backups/`, or that the destination refuses, does not stop the send: the other snapshots are sent and the rotation runs. The send then ends as failed, with the cause of the first failure, and the next send tries that snapshot again. A failure that concerns the whole destination (`unreachable`, `authentication_refused`, `private_key_unreadable`, `host_fingerprint_mismatch`, `directory_not_found`, `bucket_not_found`, `mail_server_unreachable`, `mail_authentication_refused`) stops the send to that destination at once. A recipient that the mail server refuses (`mail_rejected`) stops only that recipient for the send (see [By e-mail](#by-e-mail)).
 
 The send after a save or a command has a budget of 10 seconds: no operation (listing, sending or deleting a file, sending an e-mail) starts after 10 seconds. One operation lasts 8 seconds at most, and a connection gives up after 5 seconds. When the budget is spent before an operation starts, the destination stops, a warning is logged, its `Dernier envoi réussi` and `Dernière erreur` lines do not change (unless a snapshot already failed in this send, which then ends as failed), and the next send continues. The destinations run in order of their last attempt, the least recent first, so a slow destination cannot keep the others from getting the snapshots run after run. The scheduled run and `app:backup:send-to-destinations` have no budget: they send everything.
 
@@ -540,19 +540,35 @@ With the `scheduler` service, the e-mails of a scheduled run use the same three 
 
 ##### What an e-mail holds
 
-One e-mail per snapshot, sent from `GEOLOC_BACKUP_EMAIL_SENDER` to all the recipients at once, who see each other. Its subject is `Sauvegarde geoloc-map – <instance> – <date>`. Its text, in French, gives the instance, the date and time zone, the reason, the number of maps and how to restore it. The snapshot is attached under its own file name, for example `20261207T090000.123456Z-modification-2maps.json.enc`. The attachment is encrypted: without `GEOLOC_ENCRYPTION_KEY` of the instance, nobody can read it. To restore it, save the attachment and use `Restaurer depuis un fichier` (see [Restore from a file](#restore-from-a-file)).
+One e-mail per snapshot and per recipient, sent from `GEOLOC_BACKUP_EMAIL_SENDER` to that recipient alone: the recipients do not see each other, and an address that the mail server refuses does not keep the others from receiving the snapshot. Its subject is `Sauvegarde geoloc-map – <instance> – <date>`. Its text, in French, gives the instance, the date and time zone, the reason, the number of maps and how to restore it. The snapshot is attached under its own file name, for example `20261207T090000.123456Z-modification-2maps.json.enc`. The attachment is encrypted: without `GEOLOC_ENCRYPTION_KEY` of the instance, nobody can read it. To restore it, save the attachment and use `Restaurer depuis un fichier` (see [Restore from a file](#restore-from-a-file)).
 
 The instance is the first address of `SERVER_NAME`, without its scheme, port and path: `https://carte.example.fr` gives `carte.example.fr`. When `SERVER_NAME` is empty or holds no host name (`:80`), it is the host name of the server. The `scheduler` service reads `SERVER_NAME` from the same `.env`, so the e-mails of a scheduled run name the same instance.
 
 ##### Which snapshots are sent
 
-The application keeps in `GEOLOC_DATA_DIR/backup-destination-status.json`, under the destination `email://` followed by the recipients in lowercase, sorted, the identifier of the last snapshot sent (`lastSentBackupId`). A send mails the snapshots newer than it, and saves the identifier after each e-mail accepted by the mail server.
+The application keeps in `GEOLOC_DATA_DIR/backup-destination-status.json`, under the destination `email://` followed by the recipients in lowercase, sorted, one record per recipient under `recipients`: the identifier of the last snapshot sent to it (`lastSentBackupId`), the first snapshot refused to a recipient that never received one (`firstMissedBackupId`), and the date of its last refusal (`lastRefusedAt`). A send mails each recipient the snapshots newer than its own identifier, and saves the identifier after each e-mail accepted by the mail server:
 
-- The first send, when no identifier is saved yet, mails the newest snapshot only, not the whole history: it checks the setup without filling the mailboxes with up to `GEOLOC_BACKUP_RETENTION_COUNT` e-mails. It happens at the first start with recipients, after a change of the list of recipients (a new list is a new destination, and the old one is forgotten at the next send), and after the loss of the status file. A change of order or of case does not count.
-- Then, one e-mail per new snapshot. A save that changes nothing writes no snapshot, so it sends nothing.
-- After a failure, the next send mails every snapshot newer than the last one sent, oldest first, one e-mail each. The send stops at the first failure, so the saved identifier only moves over a series of snapshots with no gap, and no e-mail is sent twice. A snapshot deleted from `backups/` before it was sent, with `Supprimer` or by the retention, is skipped.
+```json
+"email://admin@example.com,backup@example.com": {
+  "lastAttemptedAt": "2026-12-07T03:00:00.000000Z",
+  "lastSucceededAt": "2026-12-07T02:00:00.000000Z",
+  "lastFailedAt": "2026-12-07T03:00:00.000000Z",
+  "lastFailure": "mail_rejected",
+  "recipients": {
+    "admin@example.com": {"lastSentBackupId": "20261207T020000.123456Z-modification-2maps", "firstMissedBackupId": null, "lastRefusedAt": null},
+    "backup@example.com": {"lastSentBackupId": null, "firstMissedBackupId": "20261207T020000.123456Z-modification-2maps", "lastRefusedAt": "2026-12-07T03:00:00.000000Z"}
+  }
+}
+```
+
+- The first send to a recipient, when no identifier is saved yet, mails the newest snapshot only, not the whole history: it checks the setup without filling the mailboxes with up to `GEOLOC_BACKUP_RETENTION_COUNT` e-mails. It happens at the first start with recipients, for a recipient added to the list, and after the loss of the status file. A change of order or of case does not count.
+- A change of the list of recipients is a new destination for the dates: `Dernier envoi réussi` and `Dernière erreur` start again at `jamais` and `aucune`, and the old entry is forgotten at the next send. The recipients still in the list keep their record, so they receive no snapshot twice. A recipient added to the list receives the newest snapshot only, except when a refused recipient was removed at the same time: the new address then receives what the removed one missed, as if the address had been corrected (see below).
+- Then, one e-mail per new snapshot and per recipient. A save that changes nothing writes no snapshot, so it sends nothing.
+- A recipient that the mail server refuses (`mail_rejected`, for example an address with a typing mistake) receives nothing more during this send, and the other recipients receive their e-mails. The send ends as failed with `mail_rejected`, the log names the address, and the `Sauvegardes` page names it under `Dernière erreur`. At each following send, the refused recipient is tried again with every snapshot it missed. To correct an address, change it in `GEOLOC_BACKUP_EMAIL_RECIPIENTS`: the corrected address receives the snapshots that the refused one missed, oldest first, in one e-mail each.
+- After a failure of the whole destination (mail server unreachable, authentication refused, time limit), the next send mails every snapshot newer than the last one sent to each recipient, oldest first, one e-mail each. The send stops at that failure, so a saved identifier only moves over a series of snapshots with no gap, and no e-mail is sent twice to a recipient. A snapshot deleted from `backups/` before it was sent, with `Supprimer` or by the retention, is skipped.
 - A snapshot recorded while a send runs is sent by the next one. The time budget, the lock and the passes are those of the other destinations (see [When the snapshots are sent](#when-the-snapshots-are-sent)).
-- A change of `GEOLOC_BACKUP_EMAIL_SENDER` or of `MAILER_DSN` keeps the identifier: the destination is named by its recipients only, so the address of the mail server never reaches the status file, the page or the logs.
+- A change of `GEOLOC_BACKUP_EMAIL_SENDER` or of `MAILER_DSN` keeps the identifiers: the destination is named by its recipients only, so the address of the mail server never reaches the status file, the page or the logs.
+- A status file written before the recipients were tracked one by one holds a single `lastSentBackupId` for the destination: every recipient of its key is read as having received up to that snapshot.
 
 "Sent" means accepted by the mail server: the application does not know whether the e-mail reached the mailbox. Check a new setup with `Envoyer un e-mail de test` (see [The destinations on the "Sauvegardes" page](#the-destinations-on-the-sauvegardes-page)), and look in the spam folder.
 
@@ -590,8 +606,9 @@ Dernière erreur : aucune
 
 - `Dernier envoi réussi` is the date of the last send that left the destination with every snapshot of the rotation (for an e-mail destination, with no snapshot left to send), `jamais` before the first one.
 - `Dernière erreur` is the date and cause of the last failed send, `aucune` when no send failed. It is highlighted while no send has succeeded since.
-- The dates are in the time zone of the application. They are stored in `GEOLOC_DATA_DIR/backup-destination-status.json`, with the cause and nothing else, under the type, host, port and path of the destination (its recipients, for an e-mail destination, with the last snapshot sent): after a change of host, path or recipients, the destination starts again at `jamais`.
+- The dates are in the time zone of the application. They are stored in `GEOLOC_DATA_DIR/backup-destination-status.json`, with the cause and nothing else, under the type, host, port and path of the destination (its recipients, for an e-mail destination, with the last snapshot sent to each of them): after a change of host, path or recipients, the destination starts again at `jamais`.
 - The recipients are shown in lowercase and sorted. They are not secrets: they are in the logs too.
+- Under `Dernière erreur`, an e-mail destination with refused recipients adds a highlighted line that names them, until each has received a snapshot again or has been removed from the list: `Destinataire refusé par le serveur d'envoi : bad@example.com. Corrigez l'adresse dans GEOLOC_BACKUP_EMAIL_RECIPIENTS : elle recevra ensuite les sauvegardes manquées.` With several addresses: `Destinataires refusés par le serveur d'envoi : a@example.com, b@example.com. Corrigez les adresses dans GEOLOC_BACKUP_EMAIL_RECIPIENTS : elles recevront ensuite les sauvegardes manquées.`
 
 `Tester la destination` writes a test file named `.geoloc-map-destination-test-<32 hexadecimal characters>` in the directory or prefix, checks that the listing shows it with its size, deletes it, and checks that the listing no longer shows it. These are the operations of a send. The result reads `Test de la destination SFTP – backup.example.com:22 – /backups/geoloc-map.`, followed by `La destination répond : un fichier témoin a été écrit, listé puis supprimé.` or by the cause (see [Causes of failure](#causes-of-failure)).
 
@@ -600,7 +617,7 @@ Dernière erreur : aucune
 - A test is limited to 5 per minute for the administrator account. The sixth answers `Trop de tests en une minute. Réessayez dans N secondes.` and does not connect.
 - An expired form answers `Le test a été refusé : le formulaire a expiré. Recommencez.`
 
-For an e-mail destination, the button reads `Envoyer un e-mail de test`. It sends one e-mail, with no attachment, to all the recipients, with the subject `Test de l'envoi des sauvegardes geoloc-map – <instance>` and a text that says it is a test. The result reads `Test de la destination E-mail – admin@example.com. L'e-mail de test a été accepté par le serveur d'envoi : vérifiez qu'il est arrivé chez chaque destinataire, indésirables compris.`, or the cause (see [Causes of failure](#causes-of-failure)). The test changes neither the last send, nor the last error, nor the last snapshot sent, and shares the limit of 5 per minute.
+For an e-mail destination, the button reads `Envoyer un e-mail de test`. It sends one e-mail per recipient, with no attachment, with the subject `Test de l'envoi des sauvegardes geoloc-map – <instance>` and a text that says it is a test. The result reads `Test de la destination E-mail – admin@example.com. L'e-mail de test a été accepté par le serveur d'envoi : vérifiez qu'il est arrivé chez chaque destinataire, indésirables compris.`, or the cause (see [Causes of failure](#causes-of-failure)). It tries every recipient: when the mail server refuses some of them, the result starts with `Destinataire refusé par le serveur d'envoi : bad@example.com.` (`Destinataires refusés par le serveur d'envoi : a@example.com, b@example.com.` for several) and goes on with the cause `mail_rejected`. Any other failure stops the test at the first recipient. The test changes neither the last send, nor the last error, nor the last snapshot sent, nor the record of a recipient, and shares the limit of 5 per minute.
 
 #### Causes of failure
 
@@ -617,7 +634,7 @@ The cause is shown on the page, in French, and written in the logs and in the ou
 | `bucket_not_found` | `Le bucket est introuvable : vérifiez son nom, la région et le point d'accès.` | Bucket name, `region`, `endpoint`. |
 | `mail_server_unreachable` | `Le serveur d'envoi est injoignable (hôte introuvable, connexion refusée ou délai dépassé). Vérifiez MAILER_DSN et que le serveur est accessible depuis le conteneur.` | Host and port of `MAILER_DSN`, `smtp` or `smtps` to match the port (587 with `smtp`, 465 with `smtps`), firewall of the server: many hosts block outgoing port 25. |
 | `mail_authentication_refused` | `Le serveur d'envoi a refusé l'authentification : vérifiez l'identifiant et le mot de passe de MAILER_DSN.` | User name and password of `MAILER_DSN` (percent-encoded), and whether the provider asks for an application password. The log line gives the SMTP code (530, 534 or 535). |
-| `mail_rejected` | `Le serveur d'envoi a refusé le message : vérifiez que l'adresse d'expéditeur est autorisée, les adresses des destinataires et la taille maximale des messages.` | `GEOLOC_BACKUP_EMAIL_SENDER` accepted by the server, recipients accepted (an outside recipient can be refused), maximum message size. The log line gives the SMTP code. |
+| `mail_rejected` | `Le serveur d'envoi a refusé le message : vérifiez que l'adresse d'expéditeur est autorisée, les adresses des destinataires et la taille maximale des messages.` | `GEOLOC_BACKUP_EMAIL_SENDER` accepted by the server, recipients accepted (an outside recipient can be refused: the page and the log name the refused address), maximum message size. The log line gives the SMTP code. |
 | `unexpected` | `L'envoi a échoué pour une cause non reconnue : l'erreur est journalisée.` | The log line, which names the error classes, the AWS error code and the SMTP code. |
 
 #### Logs
@@ -628,7 +645,8 @@ Each send writes JSON lines in the channel `backup_destination`, on the error ou
 Backup destination "sftp://backup.example.com:22/backups/geoloc-map": 1 snapshots sent, 1 deleted by remote rotation
 Backup destination "sftp://backup.example.com:22/backups/geoloc-map" failed: unreachable (League\Flysystem\UnableToCheckDirectoryExistence < League\Flysystem\PhpseclibV3\UnableToConnectToSftpHost < phpseclib3\Exception\UnableToConnectException)
 Backup destination "s3://s3.eu-west-3.amazonaws.com/my-backups/geoloc-map" failed: bucket_not_found (League\Flysystem\UnableToListContents < League\Flysystem\UnableToListContents < AsyncAws\S3\Exception\NoSuchBucketException; aws code NoSuchBucket)
-Backup destination "email://admin@example.com,backup@example.com": 1 snapshots sent by e-mail
+Backup destination "email://admin@example.com,backup@example.com": 2 e-mails sent
+Backup destination "email://admin@example.com,backup@example.com": recipient "backup@example.com" refused: mail_rejected (Symfony\Component\Mailer\Exception\UnexpectedResponseException; smtp code 550)
 Backup destination "email://admin@example.com,backup@example.com" failed: mail_authentication_refused (Symfony\Component\Mailer\Exception\TransportException; smtp code 535)
 Backup destination "sftp://backup.example.com:22/backups/geoloc-map": time budget of 10 s spent, the next run continues
 Backup destination "sftp://backup.example.com:22/backups/geoloc-map": a snapshot recorded during this run was not sent, the next run sends it

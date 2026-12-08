@@ -36,7 +36,9 @@ use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\KeyManagement\EnvelopeDecrypterInterface;
 use Symfony\Component\KeyManagement\EnvelopeEncrypterInterface;
 use Symfony\Component\Mailer\Exception\TransportException;
+use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
 use Symfony\Component\Mailer\Transport\NullTransport;
+use Symfony\Component\Mime\Address;
 use Throwable;
 
 class BackupDestinationTesterTest extends TestCase
@@ -128,6 +130,67 @@ class BackupDestinationTesterTest extends TestCase
         $this->assertSame([], $sentEmails[0]->getAttachments());
         $this->assertSame([], $this->adapterFactory->listStoredFileNames(self::SFTP_DESTINATION));
         $this->assertSame(['Backup destination "email://ops@example.com" test: success'], $this->cleanLogMessages(LogLevel::INFO));
+    }
+
+    public function testAnEmailDestinationReceivesOneTestEmailPerRecipient(): void
+    {
+        $result = $this->tester->test($this->resolveEmailDestination('ops@example.com, tech@example.com'));
+
+        $this->assertTrue($result->isSuccessful());
+        $sentEmails = $this->mailerTransport->listSentEmails();
+        $this->assertCount(2, $sentEmails);
+        $this->assertSame(['ops@example.com'], array_map(static fn (Address $address): string => $address->getAddress(), $sentEmails[0]->getTo()));
+        $this->assertSame(['tech@example.com'], array_map(static fn (Address $address): string => $address->getAddress(), $sentEmails[1]->getTo()));
+    }
+
+    public function testARecipientTheServerRefusesIsNamedAndTheOtherRecipientsAreStillTested(): void
+    {
+        $this->mailerTransport->refuseRecipient('a-typo@example.org', new UnexpectedResponseException('Expected response code "250" but got code "550" for smtp.secret-host.example', 550));
+
+        $result = $this->tester->test($this->resolveEmailDestination('a-typo@example.org, ops@example.com'));
+
+        $this->assertFalse($result->isSuccessful());
+        $this->assertSame(BackupDestinationFailure::MailRejected, $result->failure);
+        $this->assertSame(['a-typo@example.org'], $result->refusedRecipientAddresses);
+        $this->assertSame(
+            'Destinataire refusé par le serveur d\'envoi : a-typo@example.org. ' . BackupDestinationFailure::MailRejected->describeInFrench(),
+            $result->describeInFrench(),
+        );
+        $sentEmails = $this->mailerTransport->listSentEmails();
+        $this->assertCount(1, $sentEmails);
+        $this->assertSame('ops@example.com', $sentEmails[0]->getTo()[0]->getAddress());
+        $logMessages = $this->cleanLogMessages(LogLevel::INFO);
+        $this->assertSame(
+            [
+                'Backup destination "email://a-typo@example.org,ops@example.com" test: recipient "a-typo@example.org" refused: mail_rejected (Symfony\Component\Mailer\Exception\UnexpectedResponseException; smtp code 550)',
+                'Backup destination "email://a-typo@example.org,ops@example.com" test: 1 recipients refused',
+            ],
+            $logMessages,
+        );
+        $this->assertStringNotContainsString('secret-host', implode($logMessages));
+    }
+
+    public function testSeveralRefusedRecipientsAreAllNamed(): void
+    {
+        $refusal = new UnexpectedResponseException('Expected response code "250" but got code "550"', 550);
+        $this->mailerTransport->refuseRecipient('a-typo@example.org', $refusal);
+        $this->mailerTransport->refuseRecipient('b-typo@example.org', $refusal);
+
+        $result = $this->tester->test($this->resolveEmailDestination('a-typo@example.org, b-typo@example.org'));
+
+        $this->assertSame(['a-typo@example.org', 'b-typo@example.org'], $result->refusedRecipientAddresses);
+        $this->assertStringStartsWith('Destinataires refusés par le serveur d\'envoi : a-typo@example.org, b-typo@example.org. ', $result->describeInFrench());
+    }
+
+    public function testAFailureOfTheWholeDestinationStopsTheTestAtTheFirstRecipient(): void
+    {
+        $this->mailerTransport->failSendsWith(new TransportException('Failed to authenticate on SMTP server', 535));
+
+        $result = $this->tester->test($this->resolveEmailDestination('ops@example.com, tech@example.com'));
+
+        $this->assertSame(BackupDestinationFailure::MailAuthenticationRefused, $result->failure);
+        $this->assertSame([], $result->refusedRecipientAddresses);
+        $this->assertCount(1, $this->cleanLogMessages(LogLevel::INFO));
     }
 
     public function testAnEmailDestinationTheServerRefusesGivesItsCauseWithoutTheServerAddress(): void
@@ -278,9 +341,9 @@ class BackupDestinationTesterTest extends TestCase
         return new ConfiguredBackupDestinations($destinationDsn, ConfiguredBackupEmailDestinationBuilder::buildInactive())->resolve()[0];
     }
 
-    private function resolveEmailDestination(): BackupDestination
+    private function resolveEmailDestination(string $recipients = 'ops@example.com'): BackupDestination
     {
-        $emailDestination = ConfiguredBackupEmailDestinationBuilder::build('ops@example.com', 'backup@example.org');
+        $emailDestination = ConfiguredBackupEmailDestinationBuilder::build($recipients, 'backup@example.org');
 
         return new ConfiguredBackupDestinations('', $emailDestination)->resolve()[0];
     }

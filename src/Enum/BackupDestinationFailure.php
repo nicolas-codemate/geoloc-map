@@ -38,6 +38,26 @@ enum BackupDestinationFailure: string
         };
     }
 
+    /**
+     * True when the sending server refused the e-mail of one recipient: the e-mails of the other recipients can still be sent.
+     */
+    public function concernsOneEmailRecipientOnly(): bool
+    {
+        return match ($this) {
+            self::MailRejected => true,
+            self::Unreachable,
+            self::AuthenticationRefused,
+            self::PrivateKeyUnreadable,
+            self::HostFingerprintMismatch,
+            self::DirectoryNotFound,
+            self::PermissionDenied,
+            self::BucketNotFound,
+            self::MailServerUnreachable,
+            self::MailAuthenticationRefused,
+            self::Unexpected => false,
+        };
+    }
+
     public function describeInFrench(): string
     {
         return match ($this) {

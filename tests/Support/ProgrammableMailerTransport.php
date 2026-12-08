@@ -18,6 +18,9 @@ final class ProgrammableMailerTransport implements TransportInterface
 
     private ?Closure $beforeEachSend = null;
 
+    /** @var array<string, Throwable> keyed by recipient address */
+    private array $refusalsByRecipientAddress = [];
+
     /** @var list<Email> */
     private array $sentEmails = [];
 
@@ -29,6 +32,16 @@ final class ProgrammableMailerTransport implements TransportInterface
     public function failSendsWith(?Throwable $sendFailure): void
     {
         $this->sendFailure = $sendFailure;
+    }
+
+    public function refuseRecipient(string $recipientAddress, Throwable $refusal): void
+    {
+        $this->refusalsByRecipientAddress[$recipientAddress] = $refusal;
+    }
+
+    public function acceptEveryRecipient(): void
+    {
+        $this->refusalsByRecipientAddress = [];
     }
 
     /**
@@ -55,6 +68,15 @@ final class ProgrammableMailerTransport implements TransportInterface
 
         if (null !== $this->sendFailure) {
             throw $this->sendFailure;
+        }
+
+        if ($message instanceof Email) {
+            foreach ($message->getTo() as $recipient) {
+                $refusal = $this->refusalsByRecipientAddress[$recipient->getAddress()] ?? null;
+                if (null !== $refusal) {
+                    throw $refusal;
+                }
+            }
         }
 
         $sentMessage = $this->decoratedTransport->send($message, $envelope);
