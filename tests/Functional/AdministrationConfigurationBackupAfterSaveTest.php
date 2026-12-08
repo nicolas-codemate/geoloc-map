@@ -323,17 +323,6 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
         return $mapConfiguration['time_ranges'] ?? [];
     }
 
-    /**
-     * @return list<string>
-     */
-    private function findBackupFileNames(): array
-    {
-        $backupFilePaths = glob($this->getTemporarySqliteDirectory() . '/backups/*.json.enc');
-        $this->assertIsArray($backupFilePaths);
-
-        return array_map(basename(...), $backupFilePaths);
-    }
-
     private function timeRulesUrl(string $mapName): string
     {
         return '/admin/maps/' . $this->fetchMapId($mapName) . '/time-rules';

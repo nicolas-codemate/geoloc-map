@@ -8,11 +8,8 @@ use App\Entity\MapDefinition;
 use App\Repository\MapDefinitionRepository;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
-use Symfony\Component\HttpKernel\KernelInterface;
 use Symfony\Component\KeyManagement\Exception\DecryptionFailedException;
 
 class QueryParametersEncryptionTest extends KernelTestCase
@@ -103,13 +100,13 @@ class QueryParametersEncryptionTest extends KernelTestCase
     public function testMigrationEncryptsQueryParametersStoredBeforeAndCannotBeReverted(): void
     {
         $kernel = self::bootKernel();
-        $this->assertSame(0, $this->runMigrationsTo($kernel, self::MIGRATION_BEFORE_ENCRYPTION, new BufferedOutput()));
+        $this->assertSame(0, $this->runDoctrineMigrations($kernel, self::MIGRATION_BEFORE_ENCRYPTION));
         // Three rows written to the main file like an old base: SQLite happens to overwrite the space freed by a single small row.
         $this->insertPlaintextMapWithThreeGeolocatedObjects();
         $this->getDatabaseConnection()->executeStatement('PRAGMA wal_checkpoint(TRUNCATE)');
 
         $migrationOutput = new BufferedOutput();
-        $this->assertSame(0, $this->runMigrationsTo($kernel, 'latest', $migrationOutput), $migrationOutput->fetch());
+        $this->assertSame(0, $this->runDoctrineMigrations($kernel, output: $migrationOutput), $migrationOutput->fetch());
 
         $this->assertDatabaseFilesHoldTheMapNameButNoSecret();
         $geolocatedObjects = $this->findStoredMap()->getGeolocatedObjects()->getValues();
@@ -122,7 +119,7 @@ class QueryParametersEncryptionTest extends KernelTestCase
         self::ensureKernelShutdown();
         $kernelWithFreshMigrations = self::bootKernel();
         $revertOutput = new BufferedOutput();
-        $this->assertNotSame(0, $this->runMigrationsTo($kernelWithFreshMigrations, self::MIGRATION_BEFORE_ENCRYPTION, $revertOutput));
+        $this->assertNotSame(0, $this->runDoctrineMigrations($kernelWithFreshMigrations, self::MIGRATION_BEFORE_ENCRYPTION, output: $revertOutput));
         $this->assertStringContainsString('Decrypting would write the API keys of the sources back in clear.', $revertOutput->fetch());
         $this->assertSame($appliedMigrationCount, $this->countRows('doctrine_migration_versions'));
         $this->assertFalse(json_validate($this->fetchRawQueryParameters('Van')));
@@ -199,16 +196,5 @@ class QueryParametersEncryptionTest extends KernelTestCase
         $this->assertTrue(str_contains($contentOfEveryDatabaseFile, self::MAP_NAME), 'The map name is missing from the database files.');
         $this->assertSame(0, substr_count($contentOfEveryDatabaseFile, self::SECRET_API_KEY), 'The API key is readable in the database files.');
         $this->assertSame(0, substr_count($contentOfEveryDatabaseFile, self::SECRET_UNIT), 'The unit is readable in the database files.');
-    }
-
-    private function runMigrationsTo(KernelInterface $kernel, string $targetVersion, BufferedOutput $migrationOutput): int
-    {
-        $application = new Application($kernel);
-        $application->setAutoExit(false);
-
-        return $application->run(
-            new ArrayInput(['command' => 'doctrine:migrations:migrate', 'version' => $targetVersion, '--no-interaction' => true, '--all-or-nothing' => null]),
-            $migrationOutput,
-        );
     }
 }

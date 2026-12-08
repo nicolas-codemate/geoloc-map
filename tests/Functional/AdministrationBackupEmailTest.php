@@ -264,17 +264,6 @@ class AdministrationBackupEmailTest extends WebTestCase
         return $crawler->filter(sprintf('body > p[role="%s"]', $flashRole))->each(static fn (Crawler $flash): string => $flash->text());
     }
 
-    /**
-     * @return list<string>
-     */
-    private function findBackupFileNames(): array
-    {
-        $backupFilePaths = glob($this->getTemporarySqliteDirectory() . '/backups/*.json.enc');
-        $this->assertIsArray($backupFilePaths);
-
-        return array_map(basename(...), $backupFilePaths);
-    }
-
     private function assertTheOnlyDestinationWarningIsAnUnreachableMailServer(KernelBrowser $client): void
     {
         $backupsCrawler = $client->request('GET', '/admin/backups');

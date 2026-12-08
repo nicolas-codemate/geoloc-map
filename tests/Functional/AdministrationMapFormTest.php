@@ -570,17 +570,6 @@ class AdministrationMapFormTest extends WebTestCase
         ];
     }
 
-    /**
-     * @return list<string>
-     */
-    private function findBackupFileNames(): array
-    {
-        $backupFilePaths = glob($this->getTemporarySqliteDirectory() . '/backups/*.json.enc');
-        $this->assertIsArray($backupFilePaths);
-
-        return array_map(basename(...), $backupFilePaths);
-    }
-
     private function fetchStoredLastKnownPositionMaxAge(string $mapName): int
     {
         return (int) $this->getDatabaseConnection()->fetchOne('SELECT last_known_position_max_age FROM map_definition WHERE name = ?', [$mapName]);

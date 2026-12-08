@@ -799,17 +799,6 @@ class AdministrationBackupListTest extends WebTestCase
         return number_format($backup->sizeInBytes / 1024, 1, ',', ' ') . ' Ko';
     }
 
-    /**
-     * @return list<string>
-     */
-    private function findBackupFileNames(): array
-    {
-        $backupFilePaths = glob($this->getTemporarySqliteDirectory() . '/backups/*.json.enc');
-        $this->assertIsArray($backupFilePaths);
-
-        return array_map(basename(...), $backupFilePaths);
-    }
-
     private function getBackupFilePath(ConfigurationBackup $backup): string
     {
         return $this->getTemporarySqliteDirectory() . '/backups/' . $backup->id . '.json.enc';

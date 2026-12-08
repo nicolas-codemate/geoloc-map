@@ -20,6 +20,7 @@ use PDOException;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\KernelInterface;
@@ -193,16 +194,32 @@ trait TemporarySqliteDatabaseTrait
 
     protected function createDatabaseSchema(KernelInterface $kernel): void
     {
+        $migrationOutput = new BufferedOutput();
+        $exitCode = $this->runDoctrineMigrations($kernel, output: $migrationOutput);
+
+        $this->assertSame(0, $exitCode, $migrationOutput->fetch());
+    }
+
+    protected function runDoctrineMigrations(KernelInterface $kernel, string $targetVersion = 'latest', bool $dryRun = false, ?OutputInterface $output = null): int
+    {
         $application = new Application($kernel);
         $application->setAutoExit(false);
 
-        $migrationOutput = new BufferedOutput();
-        $exitCode = $application->run(
-            new ArrayInput(['command' => 'doctrine:migrations:migrate', '--no-interaction' => true, '--all-or-nothing' => null]),
-            $migrationOutput,
+        return $application->run(
+            new ArrayInput(['command' => 'doctrine:migrations:migrate', 'version' => $targetVersion, '--no-interaction' => true, '--all-or-nothing' => null, '--dry-run' => $dryRun]),
+            $output ?? new BufferedOutput(),
         );
+    }
 
-        $this->assertSame(0, $exitCode, $migrationOutput->fetch());
+    /**
+     * @return list<string>
+     */
+    protected function findBackupFileNames(): array
+    {
+        $backupFilePaths = glob($this->getTemporarySqliteDirectory() . '/backups/*.json.enc');
+        $this->assertIsArray($backupFilePaths);
+
+        return array_map(basename(...), $backupFilePaths);
     }
 
     /**
