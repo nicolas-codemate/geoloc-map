@@ -33,7 +33,7 @@ These names belong to a format or to a configuration name, so they keep their ol
 | Name | Where | Why it stays |
 |------|-------|--------------|
 | `time_ranges` | the key of the pivot format of `GEOLOC_OBJECTS`, of the exports and of the imports | It is the exchange format of every import and export. |
-| `app:configuration:prepare-source` | the console command that checks the settings and prints the storage mode | It is the name of a console command, called by the entrypoint and by the scripts of the operator. |
+| `app:configuration:prepare-source` | the console command that checks the settings and prints the storage mode | It is called by the entrypoint and by the scripts of the operator. |
 
 ## Internal names that keep an old word
 
