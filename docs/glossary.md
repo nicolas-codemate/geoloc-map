@@ -28,7 +28,7 @@ A `time rule` holds days and, for each of them, one or more `time slots`. A coor
 
 ## Historical names that stay
 
-These names are part of a format or of a configuration that operators already write, so they keep their old word.
+These names belong to a format or to a configuration name, so they keep their old word.
 
 | Name | Where | Why it stays |
 |------|-------|--------------|
