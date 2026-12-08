@@ -12,6 +12,7 @@ use App\Service\FileEncrypter;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
 use App\Tests\Support\BackupsDirectoryLockHolderTrait;
+use App\Tests\Support\ConfigurationBackupIdsTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeZone;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -27,6 +28,7 @@ use Symfony\Component\Lock\Store\FlockStore;
 class ConfigurationBackupStoreTest extends KernelTestCase
 {
     use BackupsDirectoryLockHolderTrait;
+    use ConfigurationBackupIdsTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SECRET_MARKER = 'secret-configuration-backup-marker-8e1f5a';
@@ -526,14 +528,6 @@ class ConfigurationBackupStoreTest extends KernelTestCase
     private function writeBackup(ConfigurationBackupStore $store, string $plainConfigurationJson, ConfigurationBackupReason $reason, int $mapCount): ConfigurationBackup
     {
         return $store->runExclusively(static fn (): ConfigurationBackup => $store->write($plainConfigurationJson, $reason, $mapCount));
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function listBackupIds(ConfigurationBackupStore $store): array
-    {
-        return array_map(static fn (ConfigurationBackup $backup): string => $backup->id, $store->list());
     }
 
     private function buildConfigurationJsonWithSecret(): string

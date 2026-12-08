@@ -13,6 +13,7 @@ use App\Service\ConfigurationBackupRecorder;
 use App\Service\ConfigurationBackupStore;
 use App\Service\MapConfigurationExporter;
 use App\Service\MapDefinitionConverter;
+use App\Tests\Support\DeliveryVanMapTrait;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
 use App\Tests\Support\ProgrammableMailerTransport;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
@@ -27,6 +28,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
 
 class ConfigurationBackupCommandsTest extends KernelTestCase
 {
+    use DeliveryVanMapTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SECRET_API_KEY = 'secret-api-key-backup-commands-9a4d62';
@@ -57,7 +59,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
     public function testCreateListAndRestoreRoundTrip(): void
     {
         $this->useDatabaseMode();
-        $this->storeDeliveryVanMap();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $deliveryVanConfiguration = $this->getExporter()->exportAsJson();
 
         $createExecutionResult = self::runCommand('app:backup:create');
@@ -96,7 +98,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
     public function testCreatePutsTheSnapshotOnTheDestinationOnceTheCommandHasFinished(): void
     {
         $this->useDatabaseModeWithOneDestination();
-        $this->storeDeliveryVanMap();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
 
         $exitCode = $this->runCommandThroughTheConsoleApplication('app:backup:create');
 
@@ -107,7 +109,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
     public function testCreateStillSucceedsWhenTheDestinationFails(): void
     {
         $this->useDatabaseModeWithOneDestination();
-        $this->storeDeliveryVanMap();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $this->getAdapterFactory()->failConnectionsTo(self::SFTP_DESTINATION, UnableToConnectToSftpHost::atHostname('backup.example.com'));
 
         $exitCode = $this->runCommandThroughTheConsoleApplication('app:backup:create');
@@ -121,7 +123,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
     public function testSendToDestinationsSendsThePendingBackup(): void
     {
         $this->useDatabaseModeWithOneDestination();
-        $this->storeDeliveryVanMap();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         self::runCommand('app:backup:create');
         $this->assertSame([], $this->getAdapterFactory()->listStoredFileNames(self::SFTP_DESTINATION));
 
@@ -138,7 +140,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
     public function testSendToDestinationsWithoutAnyDestinationPrintsANote(): void
     {
         $this->useDatabaseMode();
-        $this->storeDeliveryVanMap();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         self::runCommand('app:backup:create');
 
         $executionResult = self::runCommand('app:backup:send-to-destinations');
@@ -157,7 +159,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $this->replaceBackupEmailRecipientsEnvironmentValue('ops@example.com');
         $this->replaceBackupEmailSenderEnvironmentValue('geoloc-map@example.fr');
         $this->createDatabaseSchema(self::bootKernel());
-        $this->storeDeliveryVanMap();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         self::runCommand('app:backup:create');
         $mailerTransport = self::getContainer()->get(ProgrammableMailerTransport::class);
         $this->assertInstanceOf(ProgrammableMailerTransport::class, $mailerTransport);
@@ -177,7 +179,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
         $this->replaceBackupDestinationsEnvironmentValue(self::SFTP_DESTINATION_DSN . ' ' . self::S3_DESTINATION_DSN);
         $this->createDatabaseSchema(self::bootKernel());
-        $this->storeDeliveryVanMap();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         self::runCommand('app:backup:create');
         $this->getAdapterFactory()->failConnectionsTo(self::SFTP_DESTINATION, UnableToConnectToSftpHost::atHostname('backup.example.com'));
 
@@ -196,7 +198,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
     public function testSendToDestinationsFailsWhenABackupRecordedDuringTheSendIsMissing(): void
     {
         $this->useDatabaseModeWithOneDestination();
-        $this->storeDeliveryVanMap();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         self::runCommand('app:backup:create');
         $backupStore = self::getContainer()->get(ConfigurationBackupStore::class);
         $this->getAdapterFactory()->runBeforeEachWrite(self::SFTP_DESTINATION, static function () use ($backupStore): void {
@@ -229,7 +231,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
     public function testSendToDestinationsFailsWhenTheSynchronizationCannotRun(): void
     {
         $this->useDatabaseModeWithOneDestination();
-        $this->storeDeliveryVanMap();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         file_put_contents($this->dataDirectory . '/backups', 'not a directory');
 
         $executionResult = self::runCommand('app:backup:send-to-destinations');
@@ -258,7 +260,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
     public function testCreatingTwiceWritesOneBackupAndPrintsANote(): void
     {
         $this->useDatabaseMode();
-        $this->storeDeliveryVanMap();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         self::runCommand('app:backup:create');
         $firstBackupId = $this->getNewestBackup()->id;
 
@@ -354,7 +356,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
     public function testCreateIsRefusedWhenAnObjectCannotBeDecrypted(): void
     {
         $this->useDatabaseMode();
-        $this->storeDeliveryVanMap();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $this->alterStoredQueryParameters('Van');
 
         $executionResult = self::runCommand('app:backup:create');
@@ -378,7 +380,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
     public function testRestoreOverAnUndecryptableObjectNeedsTheWithoutPriorBackupOption(): void
     {
         $this->useDatabaseMode();
-        $this->storeDeliveryVanMap();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         self::runCommand('app:backup:create');
         $manualBackupId = $this->getNewestBackup()->id;
         $this->storeMapConfigurations([['mapName' => 'bike_fleet']]);
@@ -423,7 +425,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
     public function testForgedBackupIdIsRefused(string $forgedBackupId): void
     {
         $this->useDatabaseMode();
-        $this->storeDeliveryVanMap();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $rowCountsBeforeRestore = $this->countConfigurationRows();
 
         $executionResult = self::runCommand('app:backup:restore', ['backup-id' => $forgedBackupId]);
@@ -437,7 +439,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
     public function testAlteredBackupIsRefusedAndChangesNothing(): void
     {
         $this->useDatabaseMode();
-        $this->storeDeliveryVanMap();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         self::runCommand('app:backup:create');
         $manualBackupId = $this->getNewestBackup()->id;
         $backupFilePath = $this->dataDirectory . '/backups/' . $manualBackupId . '.json.enc';
@@ -461,7 +463,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
     public function testBackupEncryptedWithAnotherKeyIsRefusedAndChangesNothing(): void
     {
         $this->useDatabaseMode();
-        $this->storeDeliveryVanMap();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         self::runCommand('app:backup:create');
         $manualBackupId = $this->getNewestBackup()->id;
         self::ensureKernelShutdown();
@@ -483,7 +485,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
     public function testBackupRefusedByTheValidationIsListedWithItsErrors(): void
     {
         $this->useDatabaseMode();
-        $this->storeDeliveryVanMap();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $store = $this->getStore();
         $invalidBackup = $store->runExclusively(
             static fn (): ConfigurationBackup => $store->write('[{"mapName": "first_map"}, {"mapName": "<b>second_map</b>", "default_zoom_level": "far"}]', ConfigurationBackupReason::Manual, 2),
@@ -557,20 +559,6 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $this->assertInstanceOf(BackupDestinationStatusStore::class, $statusStore);
 
         return $statusStore;
-    }
-
-    private function storeDeliveryVanMap(): void
-    {
-        $this->storeMapConfigurations([[
-            'mapName' => 'delivery_van',
-            'objects' => [[
-                'name' => 'Van',
-                'url' => 'https://api.example.com/van',
-                'query_params' => ['api_key' => self::SECRET_API_KEY],
-                'latitude_json_path' => 'lat',
-                'longitude_json_path' => 'lng',
-            ]],
-        ]]);
     }
 
     private function getNewestBackup(): ConfigurationBackup

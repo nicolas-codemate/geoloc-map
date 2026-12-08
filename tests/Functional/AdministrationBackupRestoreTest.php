@@ -13,6 +13,8 @@ use App\Service\FileEncrypter;
 use App\Service\MapConfigurationExporter;
 use App\Service\PendingConfigurationImportStore;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
+use App\Tests\Support\ConfigurationBackupIdsTrait;
+use App\Tests\Support\DeliveryVanMapTrait;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\ProgrammableMailerTransport;
@@ -33,6 +35,8 @@ class AdministrationBackupRestoreTest extends WebTestCase
 {
     use AdministrationSecurityHeadersAssertionsTrait;
     use ClockSensitiveTrait;
+    use ConfigurationBackupIdsTrait;
+    use DeliveryVanMapTrait;
     use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
@@ -85,7 +89,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
     public function testListLinksToTheConfirmationPageWhichRestoresNothing(): void
     {
         static::mockTime(new DateTimeImmutable('2026-12-06 10:00:00'));
-        $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET_WITH_SANDBOX_TRUCK, $this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET_WITH_SANDBOX_TRUCK, $this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $backup = $this->writeBackupOfTheCurrentConfiguration(ConfigurationBackupReason::Manual);
         $fingerprintBeforeRestore = $this->computeStoredConfigurationFingerprint();
 
@@ -113,13 +117,13 @@ class AdministrationBackupRestoreTest extends WebTestCase
         self::assertSelectorTextSame('nav[aria-label="Administration"] a[aria-current="page"]', 'Sauvegardes');
         $this->assertStringNotContainsString(self::SECRET_API_KEY, (string) $client->getResponse()->getContent());
         $this->assertSame($fingerprintBeforeRestore, $this->computeStoredConfigurationFingerprint());
-        $this->assertSame([$backup->id], $this->listBackupIds());
+        $this->assertSame([$backup->id], $this->listBackupIds($this->getStore()));
     }
 
     public function testRestoringThePreviousBackupBringsItBackAndOpenPagesFollowWithoutRestart(): void
     {
         static::mockTime(new DateTimeImmutable('2026-12-06 10:00:00'));
-        $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET_WITH_SANDBOX_TRUCK, $this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET_WITH_SANDBOX_TRUCK, $this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $openPage = $this->createLiveComponent('MapLive', ['mapName' => 'fleet'], new KernelBrowser($client->getKernel()));
         $this->assertTrue($openPage->call('refreshMap')->component()->hasMarkers);
         $previousBackup = $this->writeBackupOfTheCurrentConfiguration(ConfigurationBackupReason::Manual);
@@ -208,7 +212,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
 
     public function testAlteredBackupIsRefusedAndChangesNothing(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $backup = $this->writeBackupOfMaps([self::DEPOT_WITHOUT_OBJECT], ConfigurationBackupReason::Manual);
         $confirmationCrawler = $client->request('GET', '/admin/backups/' . $backup->id . '/restore');
         file_put_contents($this->getBackupFilePath($backup), 'altered contents');
@@ -221,7 +225,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         self::assertResponseRedirects('/admin/backups');
         $this->assertSame($rowCountsBeforeRestore, $this->countConfigurationRows());
         $this->assertSame($fingerprintBeforeRestore, $this->computeStoredConfigurationFingerprint());
-        $this->assertSame([$backup->id], $this->listBackupIds());
+        $this->assertSame([$backup->id], $this->listBackupIds($this->getStore()));
         $listCrawler = $client->followRedirect();
         $this->assertSame(
             ["La sauvegarde ne peut pas être déchiffrée : elle est altérée ou chiffrée avec une autre clé que celle de cette instance. La configuration n'a pas été modifiée."],
@@ -232,7 +236,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
 
     public function testBackupRefusedByTheValidationAnswers422WithTheLocatedErrors(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $backup = $this->writeBackupOfMaps([['mapName' => 'depot', 'time_ranges' => [['days' => ['Mondy'], 'startTime' => 'open']]]], ConfigurationBackupReason::Manual);
         $fingerprintBeforeRestore = $this->computeStoredConfigurationFingerprint();
 
@@ -246,12 +250,12 @@ class AdministrationBackupRestoreTest extends WebTestCase
         );
         $this->assertCount(1, $crawler->selectButton('Restaurer'));
         $this->assertSame($fingerprintBeforeRestore, $this->computeStoredConfigurationFingerprint());
-        $this->assertSame([$backup->id], $this->listBackupIds());
+        $this->assertSame([$backup->id], $this->listBackupIds($this->getStore()));
     }
 
     public function testFailureWhileStoringRedirectsWithAnErrorAndKeepsTheConfiguration(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $backup = $this->writeBackupOfMaps([self::DEPOT_WITHOUT_OBJECT], ConfigurationBackupReason::Manual);
         $confirmationCrawler = $client->request('GET', '/admin/backups/' . $backup->id . '/restore');
         $rowCountsBeforeRestore = $this->countConfigurationRows();
@@ -273,7 +277,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
 
     public function testStoredObjectThatCannotBeDecryptedRefusesTheRestoreUntilTheCheckboxIsChecked(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $backup = $this->writeBackupOfMaps([self::DEPOT_WITHOUT_OBJECT], ConfigurationBackupReason::Manual);
         $this->alterStoredQueryParameters('Van');
         $rowCountsBeforeRestore = $this->countConfigurationRows();
@@ -283,7 +287,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         self::assertResponseStatusCodeSame(303);
         self::assertResponseRedirects('/admin/backups/' . $backup->id . '/restore');
         $this->assertSame($rowCountsBeforeRestore, $this->countConfigurationRows());
-        $this->assertSame([$backup->id], $this->listBackupIds());
+        $this->assertSame([$backup->id], $this->listBackupIds($this->getStore()));
         $confirmationCrawler = $client->followRedirect();
         $this->assertSame([self::UNREADABLE_CURRENT_CONFIGURATION_ERROR], $this->readFlashMessages($confirmationCrawler, 'alert'));
 
@@ -306,7 +310,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
 
     public function testRestoringAnEncryptedFileCopiedFromTheBackupsDirectory(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET_WITH_SANDBOX_TRUCK, $this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET_WITH_SANDBOX_TRUCK, $this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $backup = $this->writeBackupOfTheCurrentConfiguration(ConfigurationBackupReason::Manual);
         $backedUpConfigurationJson = $this->getExporter()->exportAsJson();
         $copiedBackupContents = (string) file_get_contents($this->getBackupFilePath($backup));
@@ -340,7 +344,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
 
     public function testRestoringASnapshotFetchedFromABackupDestinationAfterTheLossOfTheLocalOnes(): void
     {
-        $this->prepareAdministrationDatabaseWithMaps([self::FLEET_WITH_SANDBOX_TRUCK, $this->buildDeliveryVanMap()]);
+        $this->prepareAdministrationDatabaseWithMaps([self::FLEET_WITH_SANDBOX_TRUCK, $this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $this->replaceBackupDestinationsEnvironmentValue(self::SFTP_DESTINATION_DSN);
         $client = $this->createLoggedInAdministrationClient();
         // The destination kept in memory lives in the kernel: it must survive from the save to the restore.
@@ -354,7 +358,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $remoteFileNames = $adapterFactory->listStoredFileNames(self::SFTP_DESTINATION);
         $this->assertCount(1, $remoteFileNames);
         $fetchedBackupContents = $adapterFactory->getAdapter(self::SFTP_DESTINATION)->read($remoteFileNames[0]);
-        foreach ($this->listBackupIds() as $localBackupId) {
+        foreach ($this->listBackupIds($this->getStore()) as $localBackupId) {
             $this->getStore()->delete($localBackupId);
         }
         $this->replaceTheStoredConfigurationWith([self::DEPOT_WITHOUT_OBJECT]);
@@ -369,7 +373,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
 
     public function testRestoringTheAttachmentOfABackupEmailAfterTheLossOfTheLocalSnapshots(): void
     {
-        $this->prepareAdministrationDatabaseWithMaps([self::FLEET_WITH_SANDBOX_TRUCK, $this->buildDeliveryVanMap()]);
+        $this->prepareAdministrationDatabaseWithMaps([self::FLEET_WITH_SANDBOX_TRUCK, $this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $this->replaceBackupEmailRecipientsEnvironmentValue('ops@example.com');
         $this->replaceBackupEmailSenderEnvironmentValue('geoloc-map@example.fr');
         $client = $this->createLoggedInAdministrationClient();
@@ -385,7 +389,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $attachments = $sentEmails[0]->getAttachments();
         $this->assertCount(1, $attachments);
         $attachedBackupContents = $attachments[0]->getBody();
-        foreach ($this->listBackupIds() as $localBackupId) {
+        foreach ($this->listBackupIds($this->getStore()) as $localBackupId) {
             $this->getStore()->delete($localBackupId);
         }
         $this->replaceTheStoredConfigurationWith([self::DEPOT_WITHOUT_OBJECT]);
@@ -400,7 +404,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
 
     public function testFileRestoreWithoutTheConfirmationIsRefused(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $fingerprintBeforeRestore = $this->computeStoredConfigurationFingerprint();
 
         $crawler = $this->submitRestoreFromFile($client, $this->encryptMaps([self::DEPOT_WITHOUT_OBJECT]), confirmReplacement: false);
@@ -408,12 +412,12 @@ class AdministrationBackupRestoreTest extends WebTestCase
         self::assertResponseStatusCodeSame(422);
         $this->assertStringContainsString('Cochez la confirmation pour restaurer.', $crawler->filter('main')->text());
         $this->assertSame($fingerprintBeforeRestore, $this->computeStoredConfigurationFingerprint());
-        $this->assertSame([], $this->listBackupIds());
+        $this->assertSame([], $this->listBackupIds($this->getStore()));
     }
 
     public function testFileRestoreWithoutAFileIsRefused(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $crawler = $client->request('GET', '/admin/backups');
         $restoreForm = $crawler->selectButton(self::RESTORE_FROM_FILE_BUTTON_LABEL)->form();
         $confirmCheckbox = $restoreForm['configuration_backup_restore[confirmReplacement]'];
@@ -441,7 +445,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
     #[DataProvider('undecryptableFileKindProvider')]
     public function testFileThatCannotBeDecryptedIsRefusedAndChangesNothing(string $undecryptableFileKind): void
     {
-        $this->prepareAdministrationDatabaseWithMaps([$this->buildDeliveryVanMap()]);
+        $this->prepareAdministrationDatabaseWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $encryptedWithAnotherKey = 'another key' === $undecryptableFileKind ? $this->encryptWithAnotherKey('[{"mapName":"depot"}]') : '';
         $client = $this->createLoggedInAdministrationClient();
         $uploadedContents = match ($undecryptableFileKind) {
@@ -461,24 +465,24 @@ class AdministrationBackupRestoreTest extends WebTestCase
         ));
         $this->assertSame($rowCountsBeforeRestore, $this->countConfigurationRows());
         $this->assertSame($fingerprintBeforeRestore, $this->computeStoredConfigurationFingerprint());
-        $this->assertSame([], $this->listBackupIds());
+        $this->assertSame([], $this->listBackupIds($this->getStore()));
     }
 
     public function testEmptyFileIsRefused(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
 
         $crawler = $this->submitRestoreFromFile($client, '');
 
         self::assertResponseStatusCodeSame(422);
         $this->assertStringContainsString('Le fichier est vide.', $crawler->filter('main')->text());
         $this->assertSame(['delivery_van'], $this->fetchStoredMapNamesOrderedBy('id'));
-        $this->assertSame([], $this->listBackupIds());
+        $this->assertSame([], $this->listBackupIds($this->getStore()));
     }
 
     public function testFileRefusedByTheValidationAnswers422WithTheLocatedErrors(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $fingerprintBeforeRestore = $this->computeStoredConfigurationFingerprint();
 
         $crawler = $this->submitRestoreFromFile($client, $this->getFileEncrypter()->encryptContents('[]'));
@@ -489,12 +493,12 @@ class AdministrationBackupRestoreTest extends WebTestCase
             static fn (Crawler $errorItem): string => $errorItem->text(),
         ));
         $this->assertSame($fingerprintBeforeRestore, $this->computeStoredConfigurationFingerprint());
-        $this->assertSame([], $this->listBackupIds());
+        $this->assertSame([], $this->listBackupIds($this->getStore()));
     }
 
     public function testFileRestoreIsRefusedWhenTheBeforeRestoreBackupCannotBeWritten(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $encryptedContents = $this->encryptMaps([self::DEPOT_WITHOUT_OBJECT]);
         touch($this->getTemporarySqliteDirectory() . '/backups');
         $rowCountsBeforeRestore = $this->countConfigurationRows();
@@ -514,7 +518,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
 
     public function testFileRestoreWithAnObjectThatCannotBeDecryptedIsRefusedUntilTheCheckboxIsChecked(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $encryptedContents = $this->encryptMaps([self::DEPOT_WITHOUT_OBJECT]);
         $this->alterStoredQueryParameters('Van');
         $rowCountsBeforeRestore = $this->countConfigurationRows();
@@ -524,7 +528,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         self::assertResponseStatusCodeSame(303);
         self::assertResponseRedirects('/admin/backups');
         $this->assertSame($rowCountsBeforeRestore, $this->countConfigurationRows());
-        $this->assertSame([], $this->listBackupIds());
+        $this->assertSame([], $this->listBackupIds($this->getStore()));
         $listCrawler = $client->followRedirect();
         $this->assertSame([self::UNREADABLE_CURRENT_CONFIGURATION_ERROR], $this->readFlashMessages($listCrawler, 'alert'));
 
@@ -550,7 +554,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
     #[DataProvider('refusedTokenKindProvider')]
     public function testRestoreWithoutAValidTokenIsRefused(string $refusedTokenKind): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $otherBackup = $this->writeBackupOfMaps([self::FLEET_WITH_SANDBOX_TRUCK], ConfigurationBackupReason::Manual);
         $targetedBackup = $this->writeBackupOfMaps([self::DEPOT_WITHOUT_OBJECT], ConfigurationBackupReason::Manual);
         $postedParameters = match ($refusedTokenKind) {
@@ -564,7 +568,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         self::assertResponseStatusCodeSame(303);
         self::assertResponseRedirects('/admin/backups/' . $targetedBackup->id . '/restore');
         $this->assertSame(['delivery_van'], $this->fetchStoredMapNamesOrderedBy('id'));
-        $this->assertCount(2, $this->listBackupIds());
+        $this->assertCount(2, $this->listBackupIds($this->getStore()));
         $client->followRedirect();
         self::assertSelectorTextSame('p[role="alert"]', ExpiredFormMessage::TEXT);
     }
@@ -584,7 +588,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
     #[DataProvider('refusedFormTokenProvider')]
     public function testFileRestoreWithoutAValidTokenIsRefused(array $postedTokenParameters): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $uploadedFile = new UploadedFile($this->writeUploadedFile($this->encryptMaps([self::DEPOT_WITHOUT_OBJECT])), 'backup.json.enc', 'application/octet-stream', null, true);
 
         $crawler = $client->request(
@@ -597,7 +601,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         self::assertResponseStatusCodeSame(422);
         $this->assertStringContainsString(ExpiredFormMessage::TEXT, $crawler->filter('main')->text());
         $this->assertSame(['delivery_van'], $this->fetchStoredMapNamesOrderedBy('id'));
-        $this->assertSame([], $this->listBackupIds());
+        $this->assertSame([], $this->listBackupIds($this->getStore()));
     }
 
     /**
@@ -621,14 +625,14 @@ class AdministrationBackupRestoreTest extends WebTestCase
     #[DataProvider('forgedBackupRequestProvider')]
     public function testForgedBackupIdAnswersNotFound(string $httpMethod, string $path): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $this->writeBackupOfTheCurrentConfiguration(ConfigurationBackupReason::Manual);
 
         $client->request($httpMethod, $path);
 
         self::assertResponseStatusCodeSame(404);
         $this->assertSame(['delivery_van'], $this->fetchStoredMapNamesOrderedBy('id'));
-        $this->assertCount(1, $this->listBackupIds());
+        $this->assertCount(1, $this->listBackupIds($this->getStore()));
     }
 
     /**
@@ -823,14 +827,6 @@ class AdministrationBackupRestoreTest extends WebTestCase
         return (string) file_get_contents($sessionFilePath);
     }
 
-    /**
-     * @return list<string> newest first
-     */
-    private function listBackupIds(): array
-    {
-        return array_map(static fn (ConfigurationBackup $backup): string => $backup->id, $this->getStore()->list());
-    }
-
     private function formatCreatedAt(ConfigurationBackup $backup): string
     {
         return $backup->formatCreatedAt((new DateTimeImmutable())->getTimezone());
@@ -863,18 +859,5 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->assertInstanceOf(FileEncrypter::class, $fileEncrypter);
 
         return $fileEncrypter;
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function buildDeliveryVanMap(): array
-    {
-        return [
-            'mapName' => 'delivery_van',
-            'objects' => [
-                ['name' => 'Van', 'url' => 'https://api.example.com/van', 'query_params' => ['api_key' => self::SECRET_API_KEY], 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lng'],
-            ],
-        ];
     }
 }

@@ -23,6 +23,7 @@ use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
 use App\Tests\Support\BackupEmailSenderBuilder;
 use App\Tests\Support\BackupsDirectoryLockHolderTrait;
+use App\Tests\Support\BufferedLogMessagesTrait;
 use App\Tests\Support\ConfiguredBackupEmailDestinationBuilder;
 use App\Tests\Support\FilesystemWithUnreadableFiles;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
@@ -47,6 +48,7 @@ use Symfony\Component\Mime\Email;
 class BackupDestinationSynchronizerTest extends KernelTestCase
 {
     use BackupsDirectoryLockHolderTrait;
+    use BufferedLogMessagesTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SFTP_USER_NAME = 'geoloc-sftp-user';
@@ -1282,20 +1284,5 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->assertArrayHasKey($statusFileKey, $statuses);
 
         return $statuses[$statusFileKey];
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function cleanLogMessages(string $logLevel): array
-    {
-        $logMessages = [];
-        foreach ($this->logger->cleanLogs() as [$loggedLevel, $loggedMessage]) {
-            if ($loggedLevel === $logLevel) {
-                $logMessages[] = $loggedMessage;
-            }
-        }
-
-        return $logMessages;
     }
 }

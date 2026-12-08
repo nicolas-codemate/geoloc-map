@@ -17,6 +17,7 @@ use App\Service\FileEncrypter;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
 use App\Tests\Support\BackupEmailSenderBuilder;
+use App\Tests\Support\BufferedLogMessagesTrait;
 use App\Tests\Support\ConfiguredBackupEmailDestinationBuilder;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
 use App\Tests\Support\ProgrammableMailerTransport;
@@ -42,6 +43,8 @@ use Throwable;
 
 class BackupDestinationTesterTest extends TestCase
 {
+    use BufferedLogMessagesTrait;
+
     private const string SFTP_USER_NAME = 'geoloc-tester-user';
     private const string SFTP_PASSWORD = 'Sftp-Password-Tester-2c6e';
     private const string S3_ACCESS_KEY_ID = 'AKIADESTINATIONTESTER';
@@ -360,20 +363,5 @@ class BackupDestinationTesterTest extends TestCase
         $emailDestination = ConfiguredBackupEmailDestinationBuilder::build($recipients, 'backup@example.org');
 
         return new ConfiguredBackupDestinations('', $emailDestination)->resolve()[0];
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function cleanLogMessages(string $logLevel): array
-    {
-        $logMessages = [];
-        foreach ($this->logger->cleanLogs() as [$loggedLevel, $loggedMessage]) {
-            if ($loggedLevel === $logLevel) {
-                $logMessages[] = $loggedMessage;
-            }
-        }
-
-        return $logMessages;
     }
 }

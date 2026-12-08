@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Model;
 use App\Enum\BackupDestinationFailure;
 use App\Model\BackupDestinationStatus;
 use App\Model\EmailRecipientDeliveryStatus;
+use App\Tests\Support\UtcDateTrait;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
@@ -16,6 +17,8 @@ use PHPUnit\Framework\TestCase;
 
 class BackupDestinationStatusTest extends TestCase
 {
+    use UtcDateTrait;
+
     private const string FIRST_BACKUP_ID = '20261207T010000.000000Z-modification-2maps';
 
     public function testNeverAttemptedStatusHasNoDateNorCause(): void
@@ -232,10 +235,5 @@ class BackupDestinationStatusTest extends TestCase
         $this->expectException(LogicException::class);
 
         $status->formatLastFailedAt(new DateTimeZone('Europe/Paris'));
-    }
-
-    private function createUtcDate(string $date): DateTimeImmutable
-    {
-        return new DateTimeImmutable($date, new DateTimeZone('UTC'));
     }
 }

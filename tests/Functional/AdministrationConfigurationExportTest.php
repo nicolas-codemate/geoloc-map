@@ -6,6 +6,7 @@ namespace App\Tests\Functional;
 
 use App\Form\ExpiredFormMessage;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
+use App\Tests\Support\DeliveryVanMapTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
@@ -18,6 +19,7 @@ class AdministrationConfigurationExportTest extends WebTestCase
 {
     use AdministrationSecurityHeadersAssertionsTrait;
     use ClockSensitiveTrait;
+    use DeliveryVanMapTrait;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
 
@@ -81,7 +83,7 @@ class AdministrationConfigurationExportTest extends WebTestCase
 
     public function testExportHoldsTheQueryParametersInClear(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
 
         $crawler = $client->request('GET', '/admin/configuration');
         $client->submit($crawler->selectButton('Exporter')->form());
@@ -105,7 +107,7 @@ class AdministrationConfigurationExportTest extends WebTestCase
     #[DataProvider('refusedTokenProvider')]
     public function testExportWithoutAValidTokenIsRefused(array $postedParameters): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
 
         $client->request('POST', '/admin/configuration/export', $postedParameters);
 
@@ -114,7 +116,7 @@ class AdministrationConfigurationExportTest extends WebTestCase
 
     public function testTokenOfAnotherFormDoesNotExport(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $mapId = $this->fetchMapId('delivery_van');
         $deleteMapCrawler = $client->request('GET', '/admin/maps/' . $mapId . '/delete');
         $deleteMapToken = $deleteMapCrawler->filter('input[name="_token"]')->attr('value');
@@ -126,7 +128,7 @@ class AdministrationConfigurationExportTest extends WebTestCase
 
     public function testObjectsThatCannotBeDecryptedRefuseTheExportAndAreNamed(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $this->alterStoredQueryParameters('Van');
 
         $crawler = $client->request('GET', '/admin/configuration');
@@ -184,19 +186,6 @@ class AdministrationConfigurationExportTest extends WebTestCase
 
         $client->followRedirect();
         self::assertSelectorTextSame('p[role="alert"]', ExpiredFormMessage::TEXT);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function buildDeliveryVanMap(): array
-    {
-        return [
-            'mapName' => 'delivery_van',
-            'objects' => [
-                ['name' => 'Van', 'url' => 'https://api.example.com/van', 'query_params' => ['api_key' => self::SECRET_API_KEY], 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lng'],
-            ],
-        ];
     }
 
     /**

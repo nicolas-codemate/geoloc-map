@@ -8,6 +8,7 @@ use App\Enum\ConfigurationBackupReason;
 use App\Form\ConfigurationImportType;
 use App\Service\ConfigurationBackupStore;
 use App\Service\MapConfigurationExporter;
+use App\Tests\Support\DeliveryVanMapTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -15,6 +16,7 @@ use Symfony\Component\Console\Tester\ExecutionResult;
 
 class MapConfigurationCommandsTest extends KernelTestCase
 {
+    use DeliveryVanMapTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SECRET_API_KEY = 'secret-api-key-commands-5b7e20';
@@ -76,7 +78,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
     public function testExportToAFileWritesItReadableByItsOwnerOnly(): void
     {
         $this->useDatabaseMode();
-        $this->storeMapConfigurations([$this->buildDeliveryVanMap()]);
+        $this->storeMapConfigurations([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $exportFilePath = $this->dataDirectory . '/export.json';
 
         $executionResult = self::runCommand('app:configuration:export', ['file-path' => $exportFilePath]);
@@ -92,7 +94,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
     public function testExportOverAnExistingFileRestrictsItsPermissions(): void
     {
         $this->useDatabaseMode();
-        $this->storeMapConfigurations([$this->buildDeliveryVanMap()]);
+        $this->storeMapConfigurations([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $exportFilePath = $this->dataDirectory . '/export.json';
         file_put_contents($exportFilePath, 'previous contents');
         chmod($exportFilePath, 0o644);
@@ -107,7 +109,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
     public function testExportToADirectoryIsRefusedAndLeavesItsPermissionsUntouched(): void
     {
         $this->useDatabaseMode();
-        $this->storeMapConfigurations([$this->buildDeliveryVanMap()]);
+        $this->storeMapConfigurations([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $directoryPath = $this->dataDirectory . '/existing_directory';
         mkdir($directoryPath);
         chmod($directoryPath, 0o755);
@@ -127,7 +129,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
     public function testExportIsRefusedWhenAnObjectCannotBeDecrypted(): void
     {
         $this->useDatabaseMode();
-        $this->storeMapConfigurations([$this->buildDeliveryVanMap()]);
+        $this->storeMapConfigurations([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $this->alterStoredQueryParameters('Van');
         $exportFilePath = $this->dataDirectory . '/export.json';
 
@@ -174,7 +176,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
         $importFilePath = $this->writeImportFile([
             ['mapName' => 'map_b', 'default_zoom_level' => 14],
             ['mapName' => 'map_c', 'time_ranges' => [['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '18:00']]],
-            $this->buildDeliveryVanMap(),
+            $this->buildDeliveryVanMap(self::SECRET_API_KEY),
         ]);
 
         $executionResult = self::runCommand('app:configuration:import', ['file-path' => $importFilePath, '--dry-run' => true]);
@@ -246,7 +248,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
     public function testImportStoresTheQueryParametersWithoutPrintingThem(): void
     {
         $this->useDatabaseMode();
-        $importFilePath = $this->writeImportFile([$this->buildDeliveryVanMap()]);
+        $importFilePath = $this->writeImportFile([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
 
         $executionResult = self::runCommand('app:configuration:import', ['file-path' => $importFilePath]);
 
@@ -259,7 +261,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
     {
         $this->useDatabaseMode();
         $this->storeMapConfigurations([['mapName' => 'previous_map']]);
-        $importFilePath = $this->writeImportFile([$this->buildDeliveryVanMap()]);
+        $importFilePath = $this->writeImportFile([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
 
         $executionResult = self::runCommand('app:configuration:import', ['file-path' => $importFilePath]);
 
@@ -278,7 +280,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
     public function testDryRunWritesNoBackup(): void
     {
         $this->useDatabaseMode();
-        $importFilePath = $this->writeImportFile([$this->buildDeliveryVanMap()]);
+        $importFilePath = $this->writeImportFile([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
 
         $executionResult = self::runCommand('app:configuration:import', ['file-path' => $importFilePath, '--dry-run' => true]);
 
@@ -291,7 +293,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
     {
         $this->useDatabaseMode();
         touch($this->dataDirectory . '/backups');
-        $importFilePath = $this->writeImportFile([$this->buildDeliveryVanMap()]);
+        $importFilePath = $this->writeImportFile([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
 
         $executionResult = self::runCommand('app:configuration:import', ['file-path' => $importFilePath]);
 
@@ -323,23 +325,6 @@ class MapConfigurationCommandsTest extends KernelTestCase
     {
         $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
         $this->createDatabaseSchema(self::bootKernel());
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function buildDeliveryVanMap(): array
-    {
-        return [
-            'mapName' => 'delivery_van',
-            'objects' => [[
-                'name' => 'Van',
-                'url' => 'https://api.example.com/van',
-                'query_params' => ['api_key' => self::SECRET_API_KEY],
-                'latitude_json_path' => 'lat',
-                'longitude_json_path' => 'lng',
-            ]],
-        ];
     }
 
     /**

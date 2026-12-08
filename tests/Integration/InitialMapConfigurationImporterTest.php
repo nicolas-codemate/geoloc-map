@@ -18,6 +18,7 @@ use App\Service\MapDefinitionConverter;
 use App\Service\PivotMapConfigurationValidator;
 use App\Service\RawMapConfigurationReaderInterface;
 use App\Service\StoredMapPivotReader;
+use App\Tests\Support\BufferedLogMessagesTrait;
 use App\Tests\Support\MutableMapConfigurationSource;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Closure;
@@ -32,6 +33,7 @@ use Symfony\Component\ErrorHandler\BufferingLogger;
 
 class InitialMapConfigurationImporterTest extends KernelTestCase
 {
+    use BufferedLogMessagesTrait;
     use TemporarySqliteDatabaseTrait;
 
     private BufferingLogger $logger;
@@ -432,21 +434,6 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
         static::getContainer()->get(EntityManagerInterface::class)->clear();
 
         return static::getContainer()->get(DatabaseMapConfigurationSource::class)->findAll();
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function cleanLogMessages(string $logLevel): array
-    {
-        $logMessages = [];
-        foreach ($this->logger->cleanLogs() as [$loggedLevel, $loggedMessage]) {
-            if ($loggedLevel === $logLevel) {
-                $logMessages[] = $loggedMessage;
-            }
-        }
-
-        return $logMessages;
     }
 
     /**

@@ -10,6 +10,7 @@ use App\Service\GeolocatedObjectDefinitionLoader;
 use App\Service\MapConfigurationExporter;
 use App\Service\MapDefinitionConverter;
 use App\Service\StoredMapPivotReader;
+use App\Tests\Support\DeliveryVanMapTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\Persistence\ManagerRegistry;
@@ -18,6 +19,7 @@ use Symfony\Component\Clock\MockClock;
 
 class MapConfigurationExporterTest extends KernelTestCase
 {
+    use DeliveryVanMapTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SECRET_API_KEY = 'secret-api-key-4f9c2b';
@@ -87,7 +89,7 @@ class MapConfigurationExporterTest extends KernelTestCase
 
     public function testQueryParametersAreExportedInClear(): void
     {
-        $this->storeDeliveryVanMap();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
 
         $exportedJson = $this->createExporter()->exportAsJson();
 
@@ -96,7 +98,7 @@ class MapConfigurationExporterTest extends KernelTestCase
 
     public function testObjectsThatCannotBeDecryptedRefuseTheExportAndAreNamed(): void
     {
-        $this->storeDeliveryVanMap();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $this->storeMapConfigurations([[
             'mapName' => 'bike_fleet',
             'objects' => [
@@ -125,7 +127,7 @@ class MapConfigurationExporterTest extends KernelTestCase
 
     public function testObjectsDeletedByAnotherConnectionDuringTheExportStayInTheExport(): void
     {
-        $this->storeDeliveryVanMap();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $managerRegistry = static::getContainer()->get('doctrine');
         $this->assertInstanceOf(ManagerRegistry::class, $managerRegistry);
         $objectsDeletingRepository = new class ($managerRegistry, $this->dataDirectory . '/geoloc-map.sqlite') extends MapDefinitionRepository {
@@ -155,16 +157,6 @@ class MapConfigurationExporterTest extends KernelTestCase
     public function testExportFileNameHoldsTheCurrentDateAndTime(): void
     {
         $this->assertSame('geoloc-map-configuration-20261206-100000.json', $this->createExporter()->buildExportFileName());
-    }
-
-    private function storeDeliveryVanMap(): void
-    {
-        $this->storeMapConfigurations([[
-            'mapName' => 'delivery_van',
-            'objects' => [
-                ['name' => 'Van', 'url' => 'https://api.example.com/van', 'query_params' => ['api_key' => self::SECRET_API_KEY], 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lng'],
-            ],
-        ]]);
     }
 
     private function createExporter(?MapDefinitionRepository $mapDefinitionRepository = null): MapConfigurationExporter
