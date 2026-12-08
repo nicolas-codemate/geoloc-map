@@ -18,9 +18,16 @@ final class Version20261208120000 extends AbstractMigration
 
     public function up(Schema $schema): void
     {
-        foreach ($this->fetchDefaultCoordinatesByMapId() as $mapId => $storedCoordinates) {
-            $storedLatitude = (float) $storedCoordinates['default_latitude'];
-            $storedLongitude = (float) $storedCoordinates['default_longitude'];
+        // The table does not exist yet during a dry run on an empty base.
+        if (!$this->connection->createSchemaManager()->tablesExist(['map_definition'])) {
+            return;
+        }
+
+        $rows = $this->connection->fetchAllAssociative('SELECT id, default_latitude, default_longitude FROM map_definition');
+
+        foreach ($rows as $row) {
+            $storedLatitude = (float) $row['default_latitude'];
+            $storedLongitude = (float) $row['default_longitude'];
             $roundedLatitude = Coordinates::roundDefaultCoordinate($storedLatitude);
             $roundedLongitude = Coordinates::roundDefaultCoordinate($storedLongitude);
 
@@ -30,7 +37,7 @@ final class Version20261208120000 extends AbstractMigration
 
             $this->addSql(
                 'UPDATE map_definition SET default_latitude = ?, default_longitude = ? WHERE id = ?',
-                [(string) $roundedLatitude, (string) $roundedLongitude, $mapId],
+                [(string) $roundedLatitude, (string) $roundedLongitude, (int) $row['id']],
                 [ParameterType::STRING, ParameterType::STRING, ParameterType::INTEGER],
             );
         }
@@ -38,28 +45,5 @@ final class Version20261208120000 extends AbstractMigration
 
     public function down(Schema $schema): void
     {
-    }
-
-    /**
-     * @return array<int, array{default_latitude: float|string, default_longitude: float|string}>
-     */
-    private function fetchDefaultCoordinatesByMapId(): array
-    {
-        // The table does not exist yet during a dry run on an empty base.
-        if (!$this->connection->createSchemaManager()->tablesExist(['map_definition'])) {
-            return [];
-        }
-
-        $rows = $this->connection->fetchAllAssociative('SELECT id, default_latitude, default_longitude FROM map_definition');
-
-        $defaultCoordinatesByMapId = [];
-        foreach ($rows as $row) {
-            $defaultCoordinatesByMapId[(int) $row['id']] = [
-                'default_latitude' => $row['default_latitude'],
-                'default_longitude' => $row['default_longitude'],
-            ];
-        }
-
-        return $defaultCoordinatesByMapId;
     }
 }

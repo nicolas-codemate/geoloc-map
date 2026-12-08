@@ -90,7 +90,7 @@ final readonly class ConfigurationBackupRecorder
             return new ConfigurationBackupRecording(ConfigurationBackupRecordingStatus::EmptyConfiguration);
         }
 
-        $identicalNewestBackup = $this->findNewestBackupHoldingTheSameConfiguration($plainConfigurationJson);
+        $identicalNewestBackup = $this->findNewestBackupHoldingTheSameConfiguration($plainConfigurationJson, $exportedMapConfigurations);
 
         if (null !== $identicalNewestBackup) {
             $deletedBackupIdList = $this->deleteBackupsBeyondTheRetention($reason, $retentionCount);
@@ -130,7 +130,10 @@ final readonly class ConfigurationBackupRecorder
         return [] === $deletedBackupIds ? 'none' : implode(', ', $deletedBackupIds);
     }
 
-    private function findNewestBackupHoldingTheSameConfiguration(string $plainConfigurationJson): ?ConfigurationBackup
+    /**
+     * @param list<array<string, mixed>> $exportedMapConfigurations the decoded $plainConfigurationJson
+     */
+    private function findNewestBackupHoldingTheSameConfiguration(string $plainConfigurationJson, array $exportedMapConfigurations): ?ConfigurationBackup
     {
         $newestBackup = $this->configurationBackupStore->list()[0] ?? null;
         if (null === $newestBackup) {
@@ -145,15 +148,10 @@ final readonly class ConfigurationBackupRecorder
             return null;
         }
 
-        if ($newestBackupContents === $plainConfigurationJson) {
-            return $newestBackup;
-        }
+        $holdsTheSameConfiguration = $newestBackupContents === $plainConfigurationJson
+            || $this->decodeWithRoundedDefaultCoordinates($newestBackupContents) === $exportedMapConfigurations;
 
-        if ($this->decodeWithRoundedDefaultCoordinates($newestBackupContents) === json_decode($plainConfigurationJson, true)) {
-            return $newestBackup;
-        }
-
-        return null;
+        return $holdsTheSameConfiguration ? $newestBackup : null;
     }
 
     /**
