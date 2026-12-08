@@ -104,7 +104,7 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
         $this->assertCount(1, $this->listBackupIds());
     }
 
-    public function testBeforeRestoreIsWrittenEvenWhenIdenticalToTheNewest(): void
+    public function testBeforeRestoreIdenticalToTheNewestWritesNothing(): void
     {
         $this->storeDeliveryVanMap();
         $recorder = $this->createRecorder();
@@ -112,11 +112,36 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
 
         $beforeRestoreRecording = $recorder->record(ConfigurationBackupReason::BeforeRestore);
 
-        $this->assertSame(ConfigurationBackupRecordingStatus::Created, $beforeRestoreRecording->status);
+        $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $beforeRestoreRecording->status);
         $this->assertNotNull($firstRecording->backup);
+        $this->assertEquals($firstRecording->backup, $beforeRestoreRecording->backup);
+        $this->assertSame([$firstRecording->backup->id], $this->listBackupIds());
+    }
+
+    public function testBeforeRestoreBeyondTheRetentionDeletesNothing(): void
+    {
+        $recorder = $this->createRecorder('2');
+        $writtenBackupIds = [];
+        foreach (['first_van', 'second_van'] as $mapName) {
+            $this->storeDeliveryVanMap($mapName);
+            $writtenBackupIds[] = $recorder->record(ConfigurationBackupReason::Modification)->backup?->id;
+        }
+        $this->storeDeliveryVanMap('third_van');
+
+        $beforeRestoreRecording = $recorder->record(ConfigurationBackupReason::BeforeRestore);
+
+        $this->assertSame(ConfigurationBackupRecordingStatus::Created, $beforeRestoreRecording->status);
         $this->assertNotNull($beforeRestoreRecording->backup);
-        $this->assertSame(ConfigurationBackupReason::BeforeRestore, $beforeRestoreRecording->backup->reason);
-        $this->assertSame([$beforeRestoreRecording->backup->id, $firstRecording->backup->id], $this->listBackupIds());
+        $this->assertSame([$beforeRestoreRecording->backup->id, ...array_reverse($writtenBackupIds)], $this->listBackupIds());
+        $this->assertContains(
+            sprintf('Configuration backup "%s" created, deleted by rotation: none', $beforeRestoreRecording->backup->id),
+            $this->cleanLogMessages(LogLevel::INFO),
+        );
+
+        $restoreRecording = $recorder->record(ConfigurationBackupReason::Restore);
+
+        $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $restoreRecording->status);
+        $this->assertSame([$beforeRestoreRecording->backup->id, $writtenBackupIds[1]], $this->listBackupIds());
     }
 
     public function testStoredChangeWritesANewBackup(): void
@@ -158,14 +183,14 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
 
     public function testRotationKeepsTheNewestBackupsAndLeavesForeignFiles(): void
     {
-        $this->storeDeliveryVanMap();
         $foreignFilePath = $this->backupsDirectory . '/notes.txt';
         (new Filesystem())->dumpFile($foreignFilePath, 'foreign');
         $recorder = $this->createRecorder('3');
 
         $recordings = [];
         for ($recordingNumber = 1; $recordingNumber <= 4; ++$recordingNumber) {
-            $recordings[] = $recorder->record(ConfigurationBackupReason::BeforeRestore);
+            $this->storeDeliveryVanMap(sprintf('delivery_van_%d', $recordingNumber));
+            $recordings[] = $recorder->record(ConfigurationBackupReason::Modification);
         }
 
         $writtenBackupIds = array_map(
@@ -183,11 +208,11 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
 
     public function testIdenticalRecordingStillDeletesBackupsBeyondTheRetention(): void
     {
-        $this->storeDeliveryVanMap();
         $recorder = $this->createRecorder();
         $recordings = [];
         for ($recordingNumber = 1; $recordingNumber <= 4; ++$recordingNumber) {
-            $recordings[] = $recorder->record(ConfigurationBackupReason::BeforeRestore);
+            $this->storeDeliveryVanMap(sprintf('delivery_van_%d', $recordingNumber));
+            $recordings[] = $recorder->record(ConfigurationBackupReason::Modification);
         }
         $writtenBackupIds = array_map(
             static fn (ConfigurationBackupRecording $recording): string => $recording->backup->id ?? '',
@@ -397,10 +422,10 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
         return $managerRegistry;
     }
 
-    private function storeDeliveryVanMap(): void
+    private function storeDeliveryVanMap(string $mapName = 'delivery_van'): void
     {
         $this->storeMapConfigurations([[
-            'mapName' => 'delivery_van',
+            'mapName' => $mapName,
             'objects' => [
                 ['name' => 'Van', 'url' => 'https://api.example.com/van', 'query_params' => ['api_key' => self::SECRET_API_KEY], 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lng'],
             ],

@@ -7,6 +7,7 @@ namespace App\Controller\Admin;
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Enum\ConfigurationRestoreStatus;
 use App\Form\ConfigurationBackupRestoreType;
+use App\Service\ConfigurationBackupRecording;
 use App\Service\ConfigurationRestoreOutcome;
 use Closure;
 use LogicException;
@@ -34,6 +35,10 @@ trait RestoresConfigurationTrait
         string $refusedUnreadableRedirectRouteName,
         array $refusedUnreadableRedirectRouteParameters = [],
     ): Response {
+        foreach ($restoreOutcome->analysis->warnings as $analysisWarning) {
+            $this->addFlash('warning', sprintf('Avertissement : %s', $analysisWarning));
+        }
+
         return match ($restoreOutcome->status) {
             ConfigurationRestoreStatus::Restored => $this->redirectAfterSuccessfulRestore($restoreOutcome, $restoredMessage),
             ConfigurationRestoreStatus::RefusedByValidation => $renderRefusedByValidation(),
@@ -66,15 +71,9 @@ trait RestoresConfigurationTrait
         /** @var list<array{string, string}> $restoreFlashes */
         $restoreFlashes = match ($beforeRestoreRecording->status) {
             ConfigurationBackupRecordingStatus::Created,
-            ConfigurationBackupRecordingStatus::IdenticalToNewest => [[
-                'success',
-                sprintf(
-                    "%s L'état précédent est dans la sauvegarde « Avant restauration » du %s.",
-                    $restoredMessage,
-                    ($beforeRestoreRecording->backup ?? throw new LogicException('A created backup recording always holds its backup.'))
-                        ->formatCreatedAt($this->clock->now()->getTimezone()),
-                ),
-            ]],
+            ConfigurationBackupRecordingStatus::IdenticalToNewest => [
+                ['success', $this->buildPreviousStateMessage($restoredMessage, $beforeRestoreRecording)],
+            ],
             ConfigurationBackupRecordingStatus::EmptyConfiguration => [
                 ['success', $restoredMessage],
                 ['info', 'Aucune sauvegarde « Avant restauration » : la configuration remplacée ne contenait aucune carte.'],
@@ -98,6 +97,19 @@ trait RestoresConfigurationTrait
         $this->warnWhenConfigurationBackupFailed($afterRestoreRecording);
 
         return $this->redirectToRoute('admin_backups', [], Response::HTTP_SEE_OTHER);
+    }
+
+    private function buildPreviousStateMessage(string $restoredMessage, ConfigurationBackupRecording $beforeRestoreRecording): string
+    {
+        $previousStateBackup = $beforeRestoreRecording->backup
+            ?? throw new LogicException('A created or identical backup recording always holds its backup.');
+
+        return sprintf(
+            "%s L'état précédent est dans la sauvegarde « %s » du %s.",
+            $restoredMessage,
+            $previousStateBackup->reason->getFrenchLabel(),
+            $previousStateBackup->formatCreatedAt($this->clock->now()->getTimezone()),
+        );
     }
 
     /**
