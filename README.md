@@ -7,11 +7,11 @@ geoloc-map shows the position of geolocated objects, such as vehicles, on maps t
 
 - **Several maps**: each map has its own address (`https://carte.example.com/my_car`), default center, zoom level and refresh interval. `?height=400` sets the height of the map in an iframe.
 - **Any JSON API**: each object names the URL of its source, the query parameters and where the coordinates are in the response.
-- **Opening hours**: time ranges show the objects on some days and hours only, French public holidays included. Outside them, the map shows a custom message.
+- **Opening hours**: time rules show the objects on some days and hours only, French public holidays included. Outside them, the map shows a custom message.
 - **Outages**: when a source fails, the map keeps the last known position for a set duration.
 - **Auto-follow**: the map fits all the objects at each refresh, until the visitor moves or zooms the map. A `Recentrer` button then brings the follow back.
 - **Sandbox mode**: random positions, to try a map without a real source.
-- **Administration** (optional): the maps are edited in the browser under `/admin`, the API keys are stored encrypted, and each change is saved as a snapshot that can be sent to SFTP, S3 or by e-mail.
+- **Administration** (optional): the maps are edited in the browser under `/admin`, the API keys are stored encrypted, and each change is saved as a backup that can be sent to SFTP, S3 or by e-mail.
 
 ## Quick install
 
@@ -59,6 +59,7 @@ Without administration, the maps come from a JSON file: put it in `config/geoloc
 - [Operations guide](docs/operations.md): logs, encryption key, backups, security.
 - [Administration guide](docs/administration.md): the pages under `/admin`.
 - [Configuration guide](docs/configuration.md): the format of the maps, the `json` mode and the rules of the import.
+- [Glossary](docs/glossary.md): the terms of the interface and of the code.
 - [Development guide](docs/development.md): run the code from a clone, tests, Xdebug, build the image.
 - [geoloc.example.json](geoloc.example.json): maps to start from.
 

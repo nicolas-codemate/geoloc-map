@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Symfony app that shows geolocated objects on Leaflet maps, served by FrankenPHP in worker mode, embeddable as iframes. Versions are in `composer.json`. Operator documentation: `docs/installation.md` (install, variables, update), `docs/operations.md` (backups, key, security), `docs/administration.md` (`/admin` pages), `docs/configuration.md` (JSON format).
+Symfony app that shows geolocated objects on Leaflet maps, served by FrankenPHP in worker mode, embeddable as iframes. Versions are in `composer.json`. Operator documentation: `docs/installation.md` (install, variables, update), `docs/operations.md` (backups, key, security), `docs/administration.md` (`/admin` pages), `docs/configuration.md` (JSON format). Vocabulary of the interface and of the code: `docs/glossary.md`.
 
 ## Commands
 
@@ -12,7 +12,7 @@ Symfony app that shows geolocated objects on Leaflet maps, served by FrankenPHP 
 
 ## Constraints
 
-- Worker mode keeps state between requests, and the `json` source is frozen until restart. `json` mode never builds the EntityManager nor reads a database-only variable (`GEOLOC_DATA_DIR`, `GEOLOC_BACKUP_DESTINATIONS`).
+- Worker mode keeps state between requests, and the `json` storage mode is frozen until restart. `json` mode never builds the EntityManager nor reads a database-only variable (`GEOLOC_DATA_DIR`, `GEOLOC_BACKUP_DESTINATIONS`).
 - Public routes are `stateless: true`: a session only exists under `/admin`, and an admin Live component is routed under `/admin` (`#[AsLiveComponent(route: ...)]`).
 - `/admin` answers 404 unless the mode is `database` and `ADMIN_PASSWORD_HASH` is valid: an admin test sets both. Tests get their encryption key from `phpunit.dist.xml`.
 - `/admin` over HTTP answers 403 before any session starts, and the session cookie is always `Secure`. Test clients speak HTTPS (`HttpsByDefaultKernelBrowser`): request an absolute `http://` URI to test HTTP.
@@ -21,7 +21,7 @@ Symfony app that shows geolocated objects on Leaflet maps, served by FrankenPHP 
 - Every successful save calls `ConfigurationBackupRecorder::record()` once, after the commit. It never throws. A path under `backups/` comes only from an id that `ConfigurationBackupStore` parsed, never from a browser value.
 - The e-mail and remote destinations, the synchronizer and the scheduler handler never throw. `GEOLOC_BACKUP_DESTINATIONS` and the mailer transport are reached through service closures only.
 - No query parameter value, URL query string, DSN, credential or third-party exception message in a log, message or view. Object pages decrypt only the edited object.
-- The entrypoint reads the source from the stdout of `app:configuration:prepare-source`: nothing else may print there.
+- The entrypoint reads the storage mode from the stdout of `app:configuration:prepare-source`: nothing else may print there.
 
 ## Pitfalls
 
