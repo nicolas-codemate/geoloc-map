@@ -6,10 +6,13 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 
 | Entry | Category | Origin |
 |---|---|---|
+| [Aligner la précision des coordonnées importées sur les 7 décimales du formulaire](aligner-la-precision-des-coordonnees-importees-sur-les-7-dec.md) | product | #71 |
 | [Calculer les changements d'état d'un créneau depuis ses bornes](calculer-les-changements-d-etat-d-un-creneau-depuis-ses-born.md) | technical_debt | #59 |
 | [Faire du mode tolérant une réaction du parcours strict plutôt qu'un second parcours](faire-du-mode-tolerant-une-reaction-du-parcours-strict-pluto.md) | technical_debt | #59 |
 | [Laisser Leaflet décider si un geste déplace la carte avant de couper le suivi](laisser-leaflet-decider-si-un-geste-deplace-la-carte-avant-d.md) | technical_debt | #63 |
 | [Lire une seule fois par worker chaque carte du mode json et ses avertissements](lire-une-seule-fois-par-worker-chaque-carte-du-mode-json-et.md) | technical_debt | #59 |
+| [Ne plus conseiller un créneau vide pour un créneau qui commence à 23:59 et passe minuit](ne-plus-conseiller-un-creneau-vide-pour-un-creneau-qui-comme.md) | bug | #71 |
+| [Partager la recherche des fichiers de sauvegarde et le lancement des migrations dans les tests](partager-la-recherche-des-fichiers-de-sauvegarde-et-le-lance.md) | technical_debt | #71 |
 | [Purger tous les pools de cache prunables plutôt qu'une liste écrite en dur](purger-tous-les-pools-de-cache-prunables-plutot-qu-une-liste.md) | technical_debt | #61 |
 | [Recalculer une infobulle quand sa taille change plutôt qu'à chaque rafraîchissement](recalculer-une-infobulle-quand-sa-taille-change-plutot-qu-a.md) | technical_debt | #63 |
 | [Recentrer reste sans effet s'il est cliqué pendant l'animation d'un zoom à la molette](recentrer-reste-sans-effet-s-il-est-clique-pendant-l-animati.md) | bug | #63 |
