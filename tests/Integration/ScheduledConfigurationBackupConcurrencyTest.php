@@ -9,7 +9,6 @@ use App\Scheduler\Message\RunScheduledConfigurationBackup;
 use App\Service\ConfigurationBackupStore;
 use App\Service\MapConfigurationExporter;
 use App\Service\MapConfigurationImporter;
-use App\Service\ScheduledConfigurationBackupRun;
 use App\Service\ScheduledConfigurationBackupRunStore;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Doctrine\ORM\EntityManagerInterface;
@@ -33,19 +32,32 @@ class ScheduledConfigurationBackupConcurrencyTest extends KernelTestCase
 
     private const int MAP_COUNT_PER_CONFIGURATION = 12;
 
-    // One scheduled run takes about 20 ms and the import process runs for 0.5 s or more: 30 runs cover it on the development machine.
-    private const int RUNS_PER_IMPORT = 30;
-
     // High enough that the rotation deletes no snapshot written during the test.
     private const string BACKUP_RETENTION_COUNT = '1000';
 
     private string $dataDirectory;
+
+    private MessageBusInterface $messageBus;
+
+    private ServicesResetterInterface $servicesResetter;
+
+    private ScheduledConfigurationBackupRunStore $runStore;
 
     protected function setUp(): void
     {
         $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
         $this->replaceBackupRetentionCountEnvironmentValue(self::BACKUP_RETENTION_COUNT);
         $this->createDatabaseSchema(self::bootKernel());
+
+        $messageBus = static::getContainer()->get(MessageBusInterface::class);
+        $this->assertInstanceOf(MessageBusInterface::class, $messageBus);
+        $this->messageBus = $messageBus;
+        $servicesResetter = static::getContainer()->get(ServicesResetterInterface::class);
+        $this->assertInstanceOf(ServicesResetterInterface::class, $servicesResetter);
+        $this->servicesResetter = $servicesResetter;
+        $runStore = static::getContainer()->get(ScheduledConfigurationBackupRunStore::class);
+        $this->assertInstanceOf(ScheduledConfigurationBackupRunStore::class, $runStore);
+        $this->runStore = $runStore;
     }
 
     protected function tearDown(): void
@@ -66,27 +78,30 @@ class ScheduledConfigurationBackupConcurrencyTest extends KernelTestCase
             $this->importInThisProcessAndExport($importFilePaths[1]),
         ];
 
+        // The number of runs depends on the machine speed: the statuses are checked together, so the assertion count stays the same.
         $scheduledRunStatuses = [];
         for ($importIndex = 0; $importIndex < self::IMPORT_COUNT; ++$importIndex) {
             $importProcess = $this->startImportProcess($importFilePaths[$importIndex % 2]);
 
-            for ($runIndex = 0; $runIndex < self::RUNS_PER_IMPORT; ++$runIndex) {
+            $runCountStartedWhileImportRunning = 0;
+            while ($importProcess->isRunning()) {
                 $scheduledRunStatuses[] = $this->runScheduledBackup();
+                ++$runCountStartedWhileImportRunning;
             }
-            $importProcess->wait();
 
             $importProcessOutput = $importProcess->getOutput() . $importProcess->getErrorOutput();
             $this->assertTrue($importProcess->isSuccessful(), $importProcessOutput);
             $this->assertStringNotContainsString('database is locked', $importProcessOutput);
+            $this->assertGreaterThan(0, $runCountStartedWhileImportRunning, 'No scheduled run started while the import process was running.');
         }
         $scheduledRunStatuses[] = $this->runScheduledBackup();
 
-        foreach ($scheduledRunStatuses as $scheduledRunStatus) {
-            $this->assertContains(
-                $scheduledRunStatus,
-                [ConfigurationBackupRecordingStatus::Created, ConfigurationBackupRecordingStatus::IdenticalToNewest],
-            );
-        }
+        $expectedRunStatuses = [ConfigurationBackupRecordingStatus::Created, ConfigurationBackupRecordingStatus::IdenticalToNewest];
+        $unexpectedRunStatuses = array_values(array_filter(
+            $scheduledRunStatuses,
+            static fn (?ConfigurationBackupRecordingStatus $scheduledRunStatus): bool => !in_array($scheduledRunStatus, $expectedRunStatuses, true),
+        ));
+        $this->assertSame([], $unexpectedRunStatuses, 'These scheduled runs neither created a backup nor found the configuration identical to the newest one.');
         $this->assertSame('ok', $this->fetchPragma('integrity_check'));
 
         $backupStore = $this->getBackupStore();
@@ -105,23 +120,13 @@ class ScheduledConfigurationBackupConcurrencyTest extends KernelTestCase
         $this->assertSame($lastImportedExport, $backupStore->readDecryptedContents($backups[0]->id));
     }
 
-    private function runScheduledBackup(): ConfigurationBackupRecordingStatus
+    private function runScheduledBackup(): ?ConfigurationBackupRecordingStatus
     {
-        $messageBus = static::getContainer()->get(MessageBusInterface::class);
-        $this->assertInstanceOf(MessageBusInterface::class, $messageBus);
-        $messageBus->dispatch(new RunScheduledConfigurationBackup());
+        $this->messageBus->dispatch(new RunScheduledConfigurationBackup());
         // The worker resets the services after each message; without it the test kernel keeps every query and log line in memory.
-        $servicesResetter = static::getContainer()->get(ServicesResetterInterface::class);
-        $this->assertInstanceOf(ServicesResetterInterface::class, $servicesResetter);
-        $servicesResetter->reset();
+        $this->servicesResetter->reset();
 
-        $runStore = static::getContainer()->get(ScheduledConfigurationBackupRunStore::class);
-        $this->assertInstanceOf(ScheduledConfigurationBackupRunStore::class, $runStore);
-        $storedRun = $runStore->findLast();
-        $this->assertInstanceOf(ScheduledConfigurationBackupRun::class, $storedRun);
-        $this->assertNotNull($storedRun->status);
-
-        return $storedRun->status;
+        return $this->runStore->findLast()?->status;
     }
 
     private function startImportProcess(string $importFilePath): Process

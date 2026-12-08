@@ -14,6 +14,8 @@ use App\Service\GeolocationSourceTester;
 use Doctrine\DBAL\Types\Exception\ValueNotConvertible;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Clock\ClockInterface;
+use Symfony\Component\Clock\NativeClock;
+use Symfony\Component\DependencyInjection\Attribute\AutowireInline;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -36,7 +38,8 @@ class AdministrationGeolocationSourceTestController extends AbstractController
         private readonly ValidatorInterface $validator,
         #[Target('geolocation_source_test.limiter')]
         private readonly RateLimiterFactoryInterface $geolocationSourceTestLimiter,
-        private readonly ClockInterface $clock,
+        #[AutowireInline(NativeClock::class)]
+        private readonly ClockInterface $rateLimiterClock,
     ) {
     }
 
