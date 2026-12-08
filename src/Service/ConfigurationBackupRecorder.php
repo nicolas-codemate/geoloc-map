@@ -8,6 +8,7 @@ use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Exception\UnreadableConfigurationBackupException;
 use App\Exception\UnreadableConfigurationExportException;
+use App\Model\Coordinates;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -144,10 +145,39 @@ final readonly class ConfigurationBackupRecorder
             return null;
         }
 
-        if ($newestBackupContents !== $plainConfigurationJson) {
-            return null;
+        if ($newestBackupContents === $plainConfigurationJson) {
+            return $newestBackup;
         }
 
-        return $newestBackup;
+        if ($this->decodeWithRoundedDefaultCoordinates($newestBackupContents) === json_decode($plainConfigurationJson, true)) {
+            return $newestBackup;
+        }
+
+        return null;
+    }
+
+    /**
+     * A snapshot written before the default coordinates were rounded to 7 decimals restores the same maps as the rounded base: it is not a change.
+     */
+    private function decodeWithRoundedDefaultCoordinates(string $backupContents): mixed
+    {
+        $decodedBackup = json_decode($backupContents, true);
+        if (!is_array($decodedBackup)) {
+            return $decodedBackup;
+        }
+
+        foreach ($decodedBackup as $mapIndex => $pivotMapConfiguration) {
+            if (!is_array($pivotMapConfiguration)) {
+                continue;
+            }
+
+            foreach (['default_latitude', 'default_longitude'] as $coordinateKey) {
+                if (is_float($pivotMapConfiguration[$coordinateKey] ?? null)) {
+                    $decodedBackup[$mapIndex][$coordinateKey] = Coordinates::roundDefaultCoordinate($pivotMapConfiguration[$coordinateKey]);
+                }
+            }
+        }
+
+        return $decodedBackup;
     }
 }

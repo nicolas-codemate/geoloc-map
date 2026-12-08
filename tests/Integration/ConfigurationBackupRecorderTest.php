@@ -161,6 +161,36 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
         $this->assertStringContainsString('Vélos au dépôt', $this->createStore()->readDecryptedContents($recording->backup->id));
     }
 
+    public function testNewestBackupWithUnroundedDefaultCoordinatesCountsAsIdenticalToTheRoundedBase(): void
+    {
+        $this->storeMapConfigurations([['mapName' => 'fleet', 'default_latitude' => 48.123456789, 'default_longitude' => 2.987654321]]);
+        $roundedConfigurationJson = $this->createExporter()->exportAsJson();
+        $this->assertStringContainsString('48.1234568', $roundedConfigurationJson);
+        $unroundedConfigurationJson = str_replace(['48.1234568', '2.9876543'], ['48.123456789', '2.987654321'], $roundedConfigurationJson);
+        (new Filesystem())->mkdir($this->backupsDirectory);
+        $unroundedBackup = $this->createStore()->write($unroundedConfigurationJson, ConfigurationBackupReason::Modification, 1);
+
+        $recording = $this->createRecorder()->record(ConfigurationBackupReason::Modification);
+
+        $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $recording->status);
+        $this->assertEquals($unroundedBackup, $recording->backup);
+        $this->assertSame([$unroundedBackup->id], $this->listBackupIds());
+    }
+
+    public function testNewestBackupWithDefaultCoordinatesThatRoundDifferentlyWritesANewBackup(): void
+    {
+        $this->storeMapConfigurations([['mapName' => 'fleet', 'default_latitude' => 48.1234568, 'default_longitude' => 2.9876543]]);
+        $storedConfigurationJson = $this->createExporter()->exportAsJson();
+        $movedConfigurationJson = str_replace('48.1234568', '48.12345', $storedConfigurationJson);
+        (new Filesystem())->mkdir($this->backupsDirectory);
+        $this->createStore()->write($movedConfigurationJson, ConfigurationBackupReason::Modification, 1);
+
+        $recording = $this->createRecorder()->record(ConfigurationBackupReason::Modification);
+
+        $this->assertSame(ConfigurationBackupRecordingStatus::Created, $recording->status);
+        $this->assertCount(2, $this->listBackupIds());
+    }
+
     public function testNewestBackupThatCannotBeDecryptedCountsAsDifferent(): void
     {
         $this->storeDeliveryVanMap();
