@@ -153,4 +153,26 @@ final readonly class BackupDestinationStatus
 
         return $lastFailedAt->setTimezone($timeZone)->format(self::DISPLAYED_DATE_FORMAT);
     }
+
+    /**
+     * @param non-empty-list<string> $refusedRecipientAddresses
+     */
+    public static function describeRefusedRecipientAddressesInFrench(array $refusedRecipientAddresses): string
+    {
+        $refusedRecipientsSentence = 1 === count($refusedRecipientAddresses)
+            ? 'Destinataire refusé par le serveur d\'envoi : %s.'
+            : 'Destinataires refusés par le serveur d\'envoi : %s.';
+
+        return sprintf($refusedRecipientsSentence, implode(', ', $refusedRecipientAddresses));
+    }
+
+    public function describeRefusedRecipientsInFrench(): string
+    {
+        $refusedRecipientAddresses = $this->listRefusedRecipientAddresses();
+        if ([] === $refusedRecipientAddresses) {
+            throw new LogicException('A backup destination with no refused recipient has no refused recipient to describe.');
+        }
+
+        return self::describeRefusedRecipientAddressesInFrench($refusedRecipientAddresses);
+    }
 }

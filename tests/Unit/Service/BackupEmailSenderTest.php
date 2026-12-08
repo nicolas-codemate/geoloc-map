@@ -32,7 +32,6 @@ use Symfony\Component\KeyManagement\EnvelopeDecrypterInterface;
 use Symfony\Component\KeyManagement\EnvelopeEncrypterInterface;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Transport\NullTransport;
-use Symfony\Component\Mime\Address;
 
 class BackupEmailSenderTest extends TestCase
 {
@@ -141,8 +140,8 @@ class BackupEmailSenderTest extends TestCase
 
         $sentEmails = $mailerTransport->listSentEmails();
         $this->assertCount(2, $sentEmails);
-        $this->assertSame(['tech@example.com'], array_map(static fn (Address $address): string => $address->getAddress(), $sentEmails[0]->getTo()));
-        $this->assertSame(['ops@example.com'], array_map(static fn (Address $address): string => $address->getAddress(), $sentEmails[1]->getTo()));
+        $this->assertSame(['tech@example.com'], ProgrammableMailerTransport::listRecipientAddresses($sentEmails[0]));
+        $this->assertSame(['ops@example.com'], ProgrammableMailerTransport::listRecipientAddresses($sentEmails[1]));
     }
 
     public function testTheTestEmailDoesNotAddressSeveralRecipients(): void

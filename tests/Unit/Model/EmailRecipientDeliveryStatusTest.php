@@ -109,6 +109,20 @@ class EmailRecipientDeliveryStatusTest extends TestCase
         $this->assertFalse($missedFirst->startsBefore($missedFirst));
     }
 
+    public function testTheStartComparisonIsNegativePositiveOrZero(): void
+    {
+        $sentFirst = EmailRecipientDeliveryStatus::neverSent()->withDeliveredBackup(self::FIRST_BACKUP_ID);
+        $missedSecond = new EmailRecipientDeliveryStatus(null, self::SECOND_BACKUP_ID, null);
+        $neverSent = EmailRecipientDeliveryStatus::neverSent();
+
+        $this->assertLessThan(0, $sentFirst->compareStart($missedSecond));
+        $this->assertGreaterThan(0, $missedSecond->compareStart($sentFirst));
+        $this->assertLessThan(0, $missedSecond->compareStart($neverSent));
+        $this->assertGreaterThan(0, $neverSent->compareStart($missedSecond));
+        $this->assertSame(0, $neverSent->compareStart(EmailRecipientDeliveryStatus::neverSent()));
+        $this->assertSame(0, $missedSecond->compareStart(new EmailRecipientDeliveryStatus(null, self::SECOND_BACKUP_ID, null)));
+    }
+
     private function createUtcDate(): DateTimeImmutable
     {
         return new DateTimeImmutable('2026-12-07 03:00:00', new DateTimeZone('UTC'));

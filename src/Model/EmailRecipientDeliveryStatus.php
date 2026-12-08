@@ -60,16 +60,13 @@ final readonly class EmailRecipientDeliveryStatus
      */
     public function isDueBackup(string $backupId, string $newestBackupId): bool
     {
+        $startKey = $this->computeStartKey();
+        if (null === $startKey) {
+            return $backupId === $newestBackupId;
+        }
+
         // The id starts with a fixed-width UTC timestamp, so the id order is the creation order.
-        if (null !== $this->firstMissedBackupId) {
-            return strcmp($backupId, $this->firstMissedBackupId) >= 0;
-        }
-
-        if (null !== $this->lastSentBackupId) {
-            return strcmp($backupId, $this->lastSentBackupId) > 0;
-        }
-
-        return $backupId === $newestBackupId;
+        return strcmp($backupId, $startKey) >= 0;
     }
 
     /**
@@ -77,17 +74,31 @@ final readonly class EmailRecipientDeliveryStatus
      */
     public function startsBefore(self $other): bool
     {
+        return $this->compareStart($other) < 0;
+    }
+
+    /**
+     * Negative when the snapshots this recipient is due start earlier than the other recipient's, positive when later, zero when at the same snapshot.
+     * A recipient with no send bound starts last.
+     */
+    public function compareStart(self $other): int
+    {
         $ownStartKey = $this->computeStartKey();
-        if (null === $ownStartKey) {
-            return false;
-        }
-
         $otherStartKey = $other->computeStartKey();
-        if (null === $otherStartKey) {
-            return true;
+
+        if (null === $ownStartKey && null === $otherStartKey) {
+            return 0;
         }
 
-        return strcmp($ownStartKey, $otherStartKey) < 0;
+        if (null === $ownStartKey) {
+            return 1;
+        }
+
+        if (null === $otherStartKey) {
+            return -1;
+        }
+
+        return strcmp($ownStartKey, $otherStartKey);
     }
 
     /**

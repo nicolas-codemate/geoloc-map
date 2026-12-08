@@ -194,8 +194,13 @@ trait TemporarySqliteDatabaseTrait
 
     protected function createDatabaseSchema(KernelInterface $kernel): void
     {
+        $this->migrateDatabaseSuccessfully($kernel);
+    }
+
+    protected function migrateDatabaseSuccessfully(KernelInterface $kernel, string $targetVersion = 'latest', bool $dryRun = false): void
+    {
         $migrationOutput = new BufferedOutput();
-        $exitCode = $this->runDoctrineMigrations($kernel, output: $migrationOutput);
+        $exitCode = $this->runDoctrineMigrations($kernel, $targetVersion, $dryRun, $migrationOutput);
 
         $this->assertSame(0, $exitCode, $migrationOutput->fetch());
     }

@@ -8,6 +8,7 @@ use Closure;
 use Symfony\Component\Mailer\Envelope;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\TransportInterface;
+use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Mime\RawMessage;
 use Throwable;
@@ -58,6 +59,14 @@ final class ProgrammableMailerTransport implements TransportInterface
     public function listSentEmails(): array
     {
         return $this->sentEmails;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function listRecipientAddresses(Email $email): array
+    {
+        return array_map(static fn (Address $recipient): string => $recipient->getAddress(), $email->getTo());
     }
 
     public function send(RawMessage $message, ?Envelope $envelope = null): ?SentMessage

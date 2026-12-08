@@ -6,7 +6,6 @@ namespace App\Tests\Integration;
 
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Console\Output\BufferedOutput;
 
 class DefaultCoordinatePrecisionMigrationTest extends KernelTestCase
 {
@@ -29,13 +28,11 @@ class DefaultCoordinatePrecisionMigrationTest extends KernelTestCase
     public function testMigrationRoundsStoredCoordinatesToSevenDecimalsAndLeavesOtherMapsAndUpdatedAtAlone(): void
     {
         $kernel = self::bootKernel();
-        $migrationOutput = new BufferedOutput();
-        $this->assertSame(0, $this->runDoctrineMigrations($kernel, self::MIGRATION_BEFORE_COORDINATE_ROUNDING, output: $migrationOutput), $migrationOutput->fetch());
+        $this->migrateDatabaseSuccessfully($kernel, self::MIGRATION_BEFORE_COORDINATE_ROUNDING);
         $connection = $this->getDatabaseConnection();
         $connection->executeStatement("INSERT INTO map_definition (id, name, default_latitude, default_longitude, default_zoom_level, refresh_interval, custom_message, created_at, updated_at) VALUES (1, 'precise_map', 48.123456789, 2.987654321, 12, 5000, NULL, '2026-12-06 10:00:00', '2026-12-06 10:00:00'), (2, 'short_map', 48.8575, 2.3514, 12, 5000, NULL, '2026-12-06 10:00:00', '2026-12-06 10:00:00')");
 
-        $migrationOutput = new BufferedOutput();
-        $this->assertSame(0, $this->runDoctrineMigrations($kernel, 'latest', output: $migrationOutput), $migrationOutput->fetch());
+        $this->migrateDatabaseSuccessfully($kernel);
 
         $storedRows = $connection->fetchAllAssociative('SELECT id, default_latitude, default_longitude, updated_at FROM map_definition ORDER BY id');
         $this->assertSame(
@@ -59,8 +56,7 @@ class DefaultCoordinatePrecisionMigrationTest extends KernelTestCase
     {
         $kernel = self::bootKernel();
 
-        $migrationOutput = new BufferedOutput();
-        $this->assertSame(0, $this->runDoctrineMigrations($kernel, 'latest', dryRun: true, output: $migrationOutput), $migrationOutput->fetch());
+        $this->migrateDatabaseSuccessfully($kernel, dryRun: true);
 
         $this->assertFalse($this->getDatabaseConnection()->createSchemaManager()->tablesExist(['map_definition']));
     }

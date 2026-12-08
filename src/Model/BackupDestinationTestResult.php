@@ -55,10 +55,6 @@ final readonly class BackupDestinationTestResult
             return $this->failure->describeInFrench();
         }
 
-        $refusedRecipientsSentence = 1 === count($this->refusedRecipientAddresses)
-            ? 'Destinataire refusé par le serveur d\'envoi : %s.'
-            : 'Destinataires refusés par le serveur d\'envoi : %s.';
-
-        return sprintf($refusedRecipientsSentence, implode(', ', $this->refusedRecipientAddresses)) . ' ' . $this->failure->describeInFrench();
+        return BackupDestinationStatus::describeRefusedRecipientAddressesInFrench($this->refusedRecipientAddresses) . ' ' . $this->failure->describeInFrench();
     }
 }

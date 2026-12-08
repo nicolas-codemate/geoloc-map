@@ -6,7 +6,6 @@ namespace App\Tests\Integration;
 
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Console\Output\BufferedOutput;
 
 class TimeRulePositionMigrationTest extends KernelTestCase
 {
@@ -29,14 +28,12 @@ class TimeRulePositionMigrationTest extends KernelTestCase
     public function testMigrationRenumbersDuplicatedPositionsPerMapAndKeepsEveryRule(): void
     {
         $kernel = self::bootKernel();
-        $migrationOutput = new BufferedOutput();
-        $this->assertSame(0, $this->runDoctrineMigrations($kernel, self::MIGRATION_BEFORE_UNIQUE_POSITIONS, output: $migrationOutput), $migrationOutput->fetch());
+        $this->migrateDatabaseSuccessfully($kernel, self::MIGRATION_BEFORE_UNIQUE_POSITIONS);
         $connection = $this->getDatabaseConnection();
         $connection->executeStatement("INSERT INTO map_definition (id, name, default_latitude, default_longitude, default_zoom_level, refresh_interval, custom_message, created_at, updated_at) VALUES (1, 'first_map', 48.85, 2.35, 12, 5000, NULL, '2026-12-06 10:00:00', '2026-12-06 10:00:00'), (2, 'second_map', 48.85, 2.35, 12, 5000, NULL, '2026-12-06 10:00:00', '2026-12-06 10:00:00')");
         $connection->executeStatement("INSERT INTO time_rule_definition (id, map_definition_id, position, days, mode, time_slots) VALUES (10, 1, 0, '[\"Monday\"]', 'open_all_day', '[]'), (11, 1, 0, '[\"Tuesday\"]', 'open_all_day', '[]'), (12, 1, 1, '[\"Wednesday\"]', 'open_all_day', '[]'), (13, 2, 0, '[\"Thursday\"]', 'open_all_day', '[]'), (14, 2, 1, '[\"Friday\"]', 'open_all_day', '[]')");
 
-        $migrationOutput = new BufferedOutput();
-        $this->assertSame(0, $this->runDoctrineMigrations($kernel, 'latest', output: $migrationOutput), $migrationOutput->fetch());
+        $this->migrateDatabaseSuccessfully($kernel);
 
         $this->assertSame(
             [['id' => 10, 'position' => 0], ['id' => 11, 'position' => 1], ['id' => 12, 'position' => 2], ['id' => 13, 'position' => 0], ['id' => 14, 'position' => 1]],

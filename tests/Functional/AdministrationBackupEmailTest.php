@@ -20,7 +20,6 @@ use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
-use Symfony\Component\Mime\Address;
 
 class AdministrationBackupEmailTest extends WebTestCase
 {
@@ -89,7 +88,7 @@ class AdministrationBackupEmailTest extends WebTestCase
         $this->assertCount(1, $backupFileNames);
         $sentEmails = $this->getMailerTransport($client)->listSentEmails();
         $this->assertCount(1, $sentEmails);
-        $this->assertSame(['ops@example.com'], array_map(static fn (Address $address): string => $address->getAddress(), $sentEmails[0]->getTo()));
+        $this->assertSame(['ops@example.com'], ProgrammableMailerTransport::listRecipientAddresses($sentEmails[0]));
         $attachments = $sentEmails[0]->getAttachments();
         $this->assertCount(1, $attachments);
         $this->assertSame($backupFileNames[0], $attachments[0]->getFilename());
@@ -201,7 +200,7 @@ class AdministrationBackupEmailTest extends WebTestCase
         $this->assertCount(1, $backupFileNames);
         $sentEmails = $this->getMailerTransport($client)->listSentEmails();
         $this->assertCount(1, $sentEmails);
-        $this->assertSame(['ops@example.com'], array_map(static fn (Address $address): string => $address->getAddress(), $sentEmails[0]->getTo()));
+        $this->assertSame(['ops@example.com'], ProgrammableMailerTransport::listRecipientAddresses($sentEmails[0]));
         $this->assertSame($backupFileNames[0], $sentEmails[0]->getAttachments()[0]->getFilename());
 
         $backupsCrawler = $client->request('GET', '/admin/backups');
@@ -275,7 +274,7 @@ class AdministrationBackupEmailTest extends WebTestCase
         );
         $sentEmails = $this->getMailerTransport($client)->listSentEmails();
         $this->assertCount(1, $sentEmails);
-        $this->assertSame(['ops@example.com'], array_map(static fn (Address $address): string => $address->getAddress(), $sentEmails[0]->getTo()));
+        $this->assertSame(['ops@example.com'], ProgrammableMailerTransport::listRecipientAddresses($sentEmails[0]));
         $this->assertSame([], $this->getStatusStore($client)->findAll());
     }
 

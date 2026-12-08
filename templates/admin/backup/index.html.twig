@@ -82,9 +82,9 @@
                     {% endif %}
                     {% set refusedRecipientAddresses = backupDestinationStatus is null ? [] : backupDestinationStatus.listRefusedRecipientAddresses() %}
                     {% if refusedRecipientAddresses|length == 1 %}
-                        <p class="warning">Destinataire refusé par le serveur d'envoi : {{ refusedRecipientAddresses|first }}. Corrigez l'adresse dans GEOLOC_BACKUP_EMAIL_RECIPIENTS : elle recevra ensuite les sauvegardes manquées.</p>
+                        <p class="warning">{{ backupDestinationStatus.describeRefusedRecipientsInFrench() }} Corrigez l'adresse dans GEOLOC_BACKUP_EMAIL_RECIPIENTS : elle recevra ensuite les sauvegardes manquées.</p>
                     {% elseif refusedRecipientAddresses|length > 1 %}
-                        <p class="warning">Destinataires refusés par le serveur d'envoi : {{ refusedRecipientAddresses|join(', ') }}. Corrigez les adresses dans GEOLOC_BACKUP_EMAIL_RECIPIENTS : elles recevront ensuite les sauvegardes manquées.</p>
+                        <p class="warning">{{ backupDestinationStatus.describeRefusedRecipientsInFrench() }} Corrigez les adresses dans GEOLOC_BACKUP_EMAIL_RECIPIENTS : elles recevront ensuite les sauvegardes manquées.</p>
                     {% endif %}
                     <form method="post" action="{{ path('admin_backup_destination_test', {position: backupDestinationOverview.position}) }}">
                         <input type="hidden" name="_token" value="{{ csrf_token('test-backup-destination-' ~ backupDestinationOverview.position) }}">

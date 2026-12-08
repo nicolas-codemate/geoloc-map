@@ -91,18 +91,12 @@ final readonly class BackupDestinationTester
             try {
                 $this->backupEmailSender->sendTestEmail($destination, $recipientAddress);
             } catch (Throwable $exception) {
-                $failure = $this->backupDestinationFailureClassifier->classify($exception);
-                if (!$failure->concernsOneEmailRecipientOnly()) {
+                $recipientRefusalDescription = $this->backupDestinationFailureClassifier->describeRecipientRefusalForLog($exception, $recipientAddress);
+                if (null === $recipientRefusalDescription) {
                     throw $exception;
                 }
 
-                $this->logger->info(sprintf(
-                    'Backup destination "%s" test: recipient "%s" refused: %s (%s)',
-                    $destination->describe(),
-                    $recipientAddress,
-                    $failure->value,
-                    $this->backupDestinationFailureClassifier->describeForLog($exception),
-                ));
+                $this->logger->info(sprintf('Backup destination "%s" test: %s', $destination->describe(), $recipientRefusalDescription));
                 $refusedRecipientAddresses[] = $recipientAddress;
             }
         }

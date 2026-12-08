@@ -41,7 +41,6 @@ use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
 use Symfony\Component\Mailer\Transport\NullTransport;
-use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 
 class BackupDestinationSynchronizerTest extends KernelTestCase
@@ -731,7 +730,7 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->assertSame($this->buildFileName($newestLocalSnapshot), $attachments[0]->getFilename());
         $this->assertSame($this->readLocalSnapshotContentsByFileName([$newestLocalSnapshot])[$this->buildFileName($newestLocalSnapshot)], $attachments[0]->getBody());
         $this->assertSame(self::EMAIL_SENDER, $sentEmails[0]->getFrom()[0]->getAddress());
-        $this->assertSame(['ops@example.com'], $this->listRecipientAddresses($sentEmails[0]));
+        $this->assertSame(['ops@example.com'], ProgrammableMailerTransport::listRecipientAddresses($sentEmails[0]));
         $emailStatus = $this->findStatus(self::EMAIL_DESTINATION);
         $this->assertSame($newestLocalSnapshot->id, $emailStatus->findRecipientStatus('ops@example.com')?->lastSentBackupId);
         $this->assertEquals($this->clock->now(), $emailStatus->lastSucceededAt);
@@ -1246,20 +1245,12 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
     }
 
     /**
-     * @return list<string>
-     */
-    private function listRecipientAddresses(Email $email): array
-    {
-        return array_map(static fn (Address $recipient): string => $recipient->getAddress(), $email->getTo());
-    }
-
-    /**
      * @return list<list<string>> the recipients of each e-mail the transport accepted, in sending order, each with the name of its attachment
      */
     private function listSentEmailsWithRecipientAndAttachment(): array
     {
         return array_map(
-            fn (Email $email): array => [...$this->listRecipientAddresses($email), (string) $email->getAttachments()[0]->getFilename()],
+            fn (Email $email): array => [...ProgrammableMailerTransport::listRecipientAddresses($email), (string) $email->getAttachments()[0]->getFilename()],
             $this->mailerTransport->listSentEmails(),
         );
     }

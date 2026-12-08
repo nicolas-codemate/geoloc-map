@@ -24,8 +24,6 @@ final readonly class BackupDestinationStatusStore
 {
     private const string STATUS_FILE_NAME = 'backup-destination-status.json';
 
-    private const string EMAIL_DESCRIBED_DESTINATION_PREFIX = 'email://';
-
     /**
      * @param Closure(): GeolocDataDirectory $geolocDataDirectoryProvider
      */
@@ -117,7 +115,7 @@ final readonly class BackupDestinationStatusStore
         }
 
         foreach ($storedStatusesByDescribedDestination as $describedDestination => $storedStatus) {
-            if (str_starts_with($describedDestination, self::EMAIL_DESCRIBED_DESTINATION_PREFIX)) {
+            if (str_starts_with($describedDestination, BackupDestination::buildDescribedDestinationPrefix(BackupDestinationType::Email))) {
                 return $storedStatus->carriedOverToRecipients($recipientAddresses);
             }
         }
@@ -235,12 +233,13 @@ final readonly class BackupDestinationStatusStore
             return null;
         }
 
-        $isEmailDestination = str_starts_with($describedDestination, self::EMAIL_DESCRIBED_DESTINATION_PREFIX);
+        $emailDescribedDestinationPrefix = BackupDestination::buildDescribedDestinationPrefix(BackupDestinationType::Email);
+        $isEmailDestination = str_starts_with($describedDestination, $emailDescribedDestinationPrefix);
         if (null === $lastSentBackupId || !$isEmailDestination) {
             return [];
         }
 
-        $recipientAddresses = explode(',', substr($describedDestination, strlen(self::EMAIL_DESCRIBED_DESTINATION_PREFIX)));
+        $recipientAddresses = explode(',', substr($describedDestination, strlen($emailDescribedDestinationPrefix)));
 
         $emailRecipientStatuses = [];
         foreach ($recipientAddresses as $recipientAddress) {

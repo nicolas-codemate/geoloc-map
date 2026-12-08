@@ -26,7 +26,15 @@ final readonly class BackupDestination
      */
     public function describe(): string
     {
-        return sprintf('%s://%s%s', $this->type->value, $this->displayedHost, $this->displayedPath);
+        return self::buildDescribedDestinationPrefix($this->type) . $this->displayedHost . $this->displayedPath;
+    }
+
+    /**
+     * The start of describe() for every destination of this type: "email://" for an e-mail destination.
+     */
+    public static function buildDescribedDestinationPrefix(BackupDestinationType $type): string
+    {
+        return $type->value . '://';
     }
 
     /**

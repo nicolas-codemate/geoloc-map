@@ -100,13 +100,12 @@ class QueryParametersEncryptionTest extends KernelTestCase
     public function testMigrationEncryptsQueryParametersStoredBeforeAndCannotBeReverted(): void
     {
         $kernel = self::bootKernel();
-        $this->assertSame(0, $this->runDoctrineMigrations($kernel, self::MIGRATION_BEFORE_ENCRYPTION));
+        $this->migrateDatabaseSuccessfully($kernel, self::MIGRATION_BEFORE_ENCRYPTION);
         // Three rows written to the main file like an old base: SQLite happens to overwrite the space freed by a single small row.
         $this->insertPlaintextMapWithThreeGeolocatedObjects();
         $this->getDatabaseConnection()->executeStatement('PRAGMA wal_checkpoint(TRUNCATE)');
 
-        $migrationOutput = new BufferedOutput();
-        $this->assertSame(0, $this->runDoctrineMigrations($kernel, output: $migrationOutput), $migrationOutput->fetch());
+        $this->migrateDatabaseSuccessfully($kernel);
 
         $this->assertDatabaseFilesHoldTheMapNameButNoSecret();
         $geolocatedObjects = $this->findStoredMap()->getGeolocatedObjects()->getValues();

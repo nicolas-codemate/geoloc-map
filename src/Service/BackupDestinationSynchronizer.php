@@ -381,18 +381,12 @@ final readonly class BackupDestinationSynchronizer
                     try {
                         $this->backupEmailSender->sendSnapshot($destination, $recipientAddress, $backupToSend, $encryptedContents, $timeBudget);
                     } catch (Throwable $exception) {
-                        $failure = $this->backupDestinationFailureClassifier->classify($exception);
-                        if (!$failure->concernsOneEmailRecipientOnly()) {
+                        $recipientRefusalDescription = $this->backupDestinationFailureClassifier->describeRecipientRefusalForLog($exception, $recipientAddress);
+                        if (null === $recipientRefusalDescription) {
                             throw $exception;
                         }
 
-                        $this->logger->error(sprintf(
-                            'Backup destination "%s": recipient "%s" refused: %s (%s)',
-                            $describedDestination,
-                            $recipientAddress,
-                            $failure->value,
-                            $this->backupDestinationFailureClassifier->describeForLog($exception),
-                        ));
+                        $this->logger->error(sprintf('Backup destination "%s": %s', $describedDestination, $recipientRefusalDescription));
                         $this->saveRecipientStatus($statusesOfRun, $describedDestination, $recipientAddress, $recipientStatus->withRefusal($this->clock->now(), $backupToSend->id));
                         $firstRefusal ??= $exception;
 
@@ -439,15 +433,7 @@ final readonly class BackupDestinationSynchronizer
                 $firstRecipientStatus = $this->findRecipientStatus($statusesOfRun, $describedDestination, $firstRecipientAddress);
                 $secondRecipientStatus = $this->findRecipientStatus($statusesOfRun, $describedDestination, $secondRecipientAddress);
 
-                if ($secondRecipientStatus->startsBefore($firstRecipientStatus)) {
-                    return -1;
-                }
-
-                if ($firstRecipientStatus->startsBefore($secondRecipientStatus)) {
-                    return 1;
-                }
-
-                return 0;
+                return $secondRecipientStatus->compareStart($firstRecipientStatus);
             },
         );
 
