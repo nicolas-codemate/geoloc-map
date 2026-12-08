@@ -15,12 +15,7 @@ use App\Service\ConfigurationBackupStore;
 use App\Service\MapConfigurationExporter;
 use App\Service\MapConfigurationImporter;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
-use Doctrine\DBAL\Driver\PDO\Exception as PdoDriverException;
-use Doctrine\DBAL\Exception\ConnectionException;
-use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\ORM\Events;
 use Doctrine\Persistence\ManagerRegistry;
-use PDOException;
 use Psr\Log\LogLevel;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\ErrorHandler\BufferingLogger;
@@ -121,9 +116,7 @@ class ConfigurationBackupRestorerTest extends KernelTestCase
 
     public function testRestoringTheCurrentConfigurationTwiceKeepsTheOlderBackups(): void
     {
-        self::ensureKernelShutdown();
-        $this->replaceBackupRetentionCountEnvironmentValue('3');
-        self::bootKernel();
+        $this->rebootKernelWithBackupRetentionCount('3');
         $this->storeDeliveryVanMap();
         $oldestBackup = $this->recordBackup(ConfigurationBackupReason::Modification);
         $this->storeMapConfigurations([['mapName' => 'bike_fleet']]);
@@ -145,9 +138,7 @@ class ConfigurationBackupRestorerTest extends KernelTestCase
 
     public function testOldestBackupIsRestoredWhenTheRetentionIsFull(): void
     {
-        self::ensureKernelShutdown();
-        $this->replaceBackupRetentionCountEnvironmentValue('2');
-        self::bootKernel();
+        $this->rebootKernelWithBackupRetentionCount('2');
         $this->storeDeliveryVanMap();
         $oldestBackup = $this->recordBackup(ConfigurationBackupReason::Modification);
         $this->storeMapConfigurations([['mapName' => 'bike_fleet']]);
@@ -170,17 +161,7 @@ class ConfigurationBackupRestorerTest extends KernelTestCase
         $this->storeMapConfigurations($this->readProjectJsonFile('tests/Fixtures/geoloc_test.json'));
         $rowCountsBeforeRestore = $this->countConfigurationRows();
         $fingerprintBeforeRestore = $this->computeStoredConfigurationFingerprint();
-        $entityManager = static::getContainer()->get(EntityManagerInterface::class);
-        $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
-        $entityManager->getEventManager()->addEventListener(
-            Events::onFlush,
-            new class {
-                public function onFlush(): void
-                {
-                    throw new ConnectionException(PdoDriverException::new(new PDOException('Simulated lost connection')), null);
-                }
-            },
-        );
+        $this->makeEveryFlushFailWithALostConnection();
 
         $restoreOutcome = $this->createRestorer()->restore(self::RESTORED_MAP_CONTENTS);
 
@@ -199,9 +180,7 @@ class ConfigurationBackupRestorerTest extends KernelTestCase
 
     public function testFailedRestoreDeletesNoBackupBeyondTheRetention(): void
     {
-        self::ensureKernelShutdown();
-        $this->replaceBackupRetentionCountEnvironmentValue('2');
-        self::bootKernel();
+        $this->rebootKernelWithBackupRetentionCount('2');
         $this->storeDeliveryVanMap();
         $oldestBackup = $this->recordBackup(ConfigurationBackupReason::Modification);
         $this->storeMapConfigurations([['mapName' => 'bike_fleet']]);
@@ -209,17 +188,7 @@ class ConfigurationBackupRestorerTest extends KernelTestCase
         $this->storeMapConfigurations([['mapName' => 'tram_line']]);
         $oldestBackupContents = $this->getStore()->readDecryptedContents($oldestBackup->id);
         $fingerprintBeforeRestore = $this->computeStoredConfigurationFingerprint();
-        $entityManager = static::getContainer()->get(EntityManagerInterface::class);
-        $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
-        $entityManager->getEventManager()->addEventListener(
-            Events::onFlush,
-            new class {
-                public function onFlush(): void
-                {
-                    throw new ConnectionException(PdoDriverException::new(new PDOException('Simulated lost connection')), null);
-                }
-            },
-        );
+        $this->makeEveryFlushFailWithALostConnection();
 
         $restoreOutcome = $this->createRestorer()->restore($oldestBackupContents);
 
@@ -227,7 +196,6 @@ class ConfigurationBackupRestorerTest extends KernelTestCase
         $this->assertSame($fingerprintBeforeRestore, $this->computeStoredConfigurationFingerprint());
         $beforeRestoreBackup = $restoreOutcome->beforeRestoreRecording?->backup;
         $this->assertNotNull($beforeRestoreBackup);
-        $this->assertNotNull($this->getStore()->find($oldestBackup->id));
         $this->assertSame([$beforeRestoreBackup->id, $middleBackup->id, $oldestBackup->id], $this->listBackupIds());
     }
 
@@ -331,6 +299,13 @@ class ConfigurationBackupRestorerTest extends KernelTestCase
         $this->assertInstanceOf(MapDefinitionRepository::class, $mapDefinitionRepository);
 
         return new ConfigurationBackupRestorer($importer, $mapDefinitionRepository, $this->getRecorder(), $this->logger);
+    }
+
+    private function rebootKernelWithBackupRetentionCount(string $backupRetentionCount): void
+    {
+        self::ensureKernelShutdown();
+        $this->replaceBackupRetentionCountEnvironmentValue($backupRetentionCount);
+        self::bootKernel();
     }
 
     private function recordBackup(ConfigurationBackupReason $reason): ConfigurationBackup

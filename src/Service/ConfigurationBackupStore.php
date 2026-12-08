@@ -65,7 +65,7 @@ final readonly class ConfigurationBackupStore
 
     /**
      * Runs the operation while holding a lock file in the backups directory, so every container sharing the volume waits for it,
-     * for 5 seconds at most.
+     * up to LOCK_MAXIMUM_WAIT_IN_SECONDS.
      * Never call it from inside an operation it runs.
      *
      * @template T
@@ -313,6 +313,7 @@ final readonly class ConfigurationBackupStore
         }
 
         foreach ($temporaryFilePaths as $temporaryFilePath) {
+            clearstatcache(true, $temporaryFilePath);
             $isOwnTemporaryFile = $this->ownerOnlyFileWriter->isTemporaryFileName(basename($temporaryFilePath), self::TEMPORARY_FILE_PREFIX)
                 && is_file($temporaryFilePath)
                 && !is_link($temporaryFilePath);
@@ -320,7 +321,6 @@ final readonly class ConfigurationBackupStore
                 continue;
             }
 
-            clearstatcache(true, $temporaryFilePath);
             $lastModificationTimestamp = filemtime($temporaryFilePath);
             if (false === $lastModificationTimestamp) {
                 continue;

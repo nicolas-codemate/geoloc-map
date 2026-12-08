@@ -180,7 +180,7 @@ class ConfigurationBackupStoreTest extends KernelTestCase
         $this->assertFalse($ownerOnlyFileWriter->isTemporaryFileName('.tmp-perso', '.tmp-'));
         $this->assertFalse($ownerOnlyFileWriter->isTemporaryFileName('.tmp-' . substr($hexadecimalPart, 1), '.tmp-'));
         $this->assertFalse($ownerOnlyFileWriter->isTemporaryFileName('.tmp-' . $hexadecimalPart . '0', '.tmp-'));
-        $this->assertFalse($ownerOnlyFileWriter->isTemporaryFileName('.tmp-' . strtoupper($hexadecimalPart) . 'g', '.tmp-'));
+        $this->assertFalse($ownerOnlyFileWriter->isTemporaryFileName('.tmp-' . str_repeat('AB', 16), '.tmp-'));
         $this->assertFalse($ownerOnlyFileWriter->isTemporaryFileName('.tmp-' . $hexadecimalPart . "\n", '.tmp-'));
         $this->assertFalse($ownerOnlyFileWriter->isTemporaryFileName('other-' . $hexadecimalPart, '.tmp-'));
     }

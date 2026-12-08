@@ -17,11 +17,6 @@ use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\ProgrammableMailerTransport;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
-use Doctrine\DBAL\Driver\PDO\Exception as PdoDriverException;
-use Doctrine\DBAL\Exception\ConnectionException;
-use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\ORM\Events;
-use PDOException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -261,17 +256,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $rowCountsBeforeRestore = $this->countConfigurationRows();
         $fingerprintBeforeRestore = $this->computeStoredConfigurationFingerprint();
         $client->disableReboot();
-        $entityManager = static::getContainer()->get(EntityManagerInterface::class);
-        $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
-        $entityManager->getEventManager()->addEventListener(
-            Events::onFlush,
-            new class {
-                public function onFlush(): void
-                {
-                    throw new ConnectionException(PdoDriverException::new(new PDOException('Simulated lost connection')), null);
-                }
-            },
-        );
+        $this->makeEveryFlushFailWithALostConnection();
 
         $client->submit($confirmationCrawler->selectButton('Restaurer')->form());
 

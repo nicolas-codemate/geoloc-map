@@ -9,10 +9,14 @@ use App\Service\MapDefinitionConverter;
 use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Driver\PDO\Exception as PdoDriverException;
+use Doctrine\DBAL\Exception\ConnectionException;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\Migrations\Event\MigrationsEventArgs;
 use Doctrine\Migrations\Events;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Events as OrmEvents;
+use PDOException;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
@@ -241,6 +245,21 @@ trait TemporarySqliteDatabaseTrait
         }
         $entityManager->flush();
         $entityManager->clear();
+    }
+
+    protected function makeEveryFlushFailWithALostConnection(): void
+    {
+        $entityManager = static::getContainer()->get(EntityManagerInterface::class);
+        $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
+        $entityManager->getEventManager()->addEventListener(
+            OrmEvents::onFlush,
+            new class {
+                public function onFlush(): void
+                {
+                    throw new ConnectionException(PdoDriverException::new(new PDOException('Simulated lost connection')), null);
+                }
+            },
+        );
     }
 
     protected function getDatabaseConnection(): Connection
