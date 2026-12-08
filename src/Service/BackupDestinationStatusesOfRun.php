@@ -16,11 +16,13 @@ final class BackupDestinationStatusesOfRun
     /**
      * @param array<string, ?BackupDestinationStatus> $statusesByDescribedDestination one entry per configured destination, in configuration order; null when no send was ever attempted
      * @param array<string, string> $statusFileKeysByDescribedDestination BackupDestination::getStatusFileKey() of each configured destination
+     * @param array<string, BackupDestinationStatus> $statusesOfUnconfiguredDestinationsByStatusFileKey the stored statuses of the destinations this container does not configure
      */
     public function __construct(
         private readonly BackupDestinationStatusStore $backupDestinationStatusStore,
         private array $statusesByDescribedDestination,
         private readonly array $statusFileKeysByDescribedDestination,
+        private readonly array $statusesOfUnconfiguredDestinationsByStatusFileKey,
     ) {
     }
 
@@ -33,7 +35,7 @@ final class BackupDestinationStatusesOfRun
     }
 
     /**
-     * Writes the status file at once, with the statuses of the configured destinations only.
+     * Writes the status file at once: the statuses of the configured destinations, in configuration order, then the stored statuses of the others, unchanged.
      *
      * @throws IOException
      */
@@ -46,6 +48,6 @@ final class BackupDestinationStatusesOfRun
             $statusesByStatusFileKey[$this->statusFileKeysByDescribedDestination[$statusDescribedDestination]] = $statusToSave;
         }
 
-        $this->backupDestinationStatusStore->saveAll($statusesByStatusFileKey);
+        $this->backupDestinationStatusStore->saveAll([...$statusesByStatusFileKey, ...$this->statusesOfUnconfiguredDestinationsByStatusFileKey]);
     }
 }

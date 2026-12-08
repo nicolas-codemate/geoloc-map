@@ -108,6 +108,38 @@ class BackupDestinationStatusTest extends TestCase
         $this->assertSame(['tech@example.com'], $statusOfTheList->listRefusedRecipientAddresses());
     }
 
+    public function testARefusedRecipientFailureIsDroppedOnceNoRecipientOfTheListIsRefused(): void
+    {
+        $succeededAt = $this->createUtcDate('2026-12-07 02:00:00');
+        $failedAt = $this->createUtcDate('2026-12-07 03:00:00');
+        $status = BackupDestinationStatus::neverAttempted()
+            ->withSuccess($succeededAt)
+            ->withFailure($failedAt, BackupDestinationFailure::RecipientRejected)
+            ->withRecipientStatus('ops@example.com', new EmailRecipientDeliveryStatus(self::FIRST_BACKUP_ID, null, null))
+            ->withRecipientStatus('gone@example.com', new EmailRecipientDeliveryStatus(self::FIRST_BACKUP_ID, null, $failedAt));
+
+        $statusOfTheList = $status->withOnlyRecipients(['ops@example.com']);
+
+        $this->assertSame($failedAt, $statusOfTheList->lastAttemptedAt);
+        $this->assertSame($succeededAt, $statusOfTheList->lastSucceededAt);
+        $this->assertNull($statusOfTheList->lastFailedAt);
+        $this->assertNull($statusOfTheList->lastFailure);
+        $this->assertSame(['ops@example.com'], array_keys($statusOfTheList->emailRecipientStatuses));
+    }
+
+    public function testAFailureOfTheWholeEmailDestinationStaysWhenNoRecipientOfTheListIsRefused(): void
+    {
+        $failedAt = $this->createUtcDate('2026-12-07 03:00:00');
+        $status = BackupDestinationStatus::neverAttempted()
+            ->withFailure($failedAt, BackupDestinationFailure::MailServerUnreachable)
+            ->withRecipientStatus('gone@example.com', new EmailRecipientDeliveryStatus(self::FIRST_BACKUP_ID, null, $failedAt));
+
+        $statusOfTheList = $status->withOnlyRecipients(['ops@example.com']);
+
+        $this->assertSame($failedAt, $statusOfTheList->lastFailedAt);
+        $this->assertSame(BackupDestinationFailure::MailServerUnreachable, $statusOfTheList->lastFailure);
+    }
+
     public function testInterruptedAttemptMovesOnlyTheLastAttempt(): void
     {
         $succeededAt = $this->createUtcDate('2026-12-07 02:00:00');

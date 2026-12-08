@@ -192,16 +192,23 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
         $this->assertSame(BackupDestinationFailure::BucketNotFound, $foundStatuses[self::S3_DESTINATION]->lastFailure);
     }
 
-    public function testTheFirstSaveOfARunDropsTheDestinationsNoLongerConfigured(): void
+    public function testASaveDuringARunKeepsTheStatusesOfTheDestinationsItDoesNotConfigureUnchanged(): void
     {
         $store = $this->createStore();
-        $store->saveAll([self::SFTP_DESTINATION => $this->buildSftpStatus(), self::S3_DESTINATION => $this->buildSftpStatus()]);
+        $emailStatus = BackupDestinationStatus::neverAttempted()
+            ->withSuccess($this->createUtcDate('2026-12-07 02:00:00'))
+            ->withRecipientStatus('ops@example.com', new EmailRecipientDeliveryStatus(self::SENT_BACKUP_ID, null, null));
+        $store->saveAll([self::SFTP_DESTINATION => $this->buildSftpStatus(), self::EMAIL_DESTINATION => $emailStatus, self::S3_DESTINATION => $this->buildSftpStatus()]);
         $statusesOfRun = $store->loadForRun($this->resolveDestinations(self::S3_DESTINATION_DSN));
         $this->assertNull($statusesOfRun->find(self::SFTP_DESTINATION));
 
         $statusesOfRun->saveOne(self::S3_DESTINATION, BackupDestinationStatus::neverAttempted()->withSuccess($this->createUtcDate('2026-12-07 05:00:00')));
 
-        $this->assertSame([self::S3_DESTINATION], array_keys($store->findAll()));
+        $foundStatuses = $store->findAll();
+        $this->assertSame([self::S3_DESTINATION, self::SFTP_DESTINATION, self::EMAIL_DESTINATION], array_keys($foundStatuses));
+        $this->assertEquals($this->buildSftpStatus(), $foundStatuses[self::SFTP_DESTINATION]);
+        $this->assertEquals($emailStatus, $foundStatuses[self::EMAIL_DESTINATION]);
+        $this->assertNull($foundStatuses[self::S3_DESTINATION]->lastFailure);
     }
 
     public function testARunFindsTheStoredStatusThenTheOneItSavedWithoutReadingTheFileAgain(): void

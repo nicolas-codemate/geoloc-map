@@ -241,6 +241,23 @@ class AdministrationBackupEmailTest extends WebTestCase
         $this->assertSame([self::EMAIL_STATUS_FILE_KEY], array_keys($this->getStatusStore($clientWithTheNewRecipients)->findAll()));
     }
 
+    public function testRemovingTheRefusedRecipientFromTheListRemovesTheWarningsOfTheBackupsPageBeforeTheNextSend(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithEmailRecipients('ops@example.com, zz-typo@example.org');
+        $this->getMailerTransport($client)->refuseRecipient('zz-typo@example.org', new UnexpectedResponseException('Expected response code "250/251/252" but got code "550"', 550));
+        $this->saveFleetZoomLevel($client);
+        $this->assertSame(BackupDestinationFailure::RecipientRejected, $this->getStatusStore($client)->findAll()[self::EMAIL_STATUS_FILE_KEY]->lastFailure);
+
+        $this->replaceBackupEmailRecipientsEnvironmentValue('ops@example.com');
+        self::ensureKernelShutdown();
+        $clientWithoutTheRefusedRecipient = $this->createLoggedInAdministrationClient(keepKernelBetweenRequests: true);
+
+        $backupsCrawler = $clientWithoutTheRefusedRecipient->request('GET', '/admin/backups');
+        self::assertResponseIsSuccessful();
+        $this->assertCount(0, $backupsCrawler->filter('[data-backup-destination] p.warning'));
+        $this->assertContains('Dernière erreur : aucune', $this->readEmailDestinationLines($clientWithoutTheRefusedRecipient));
+    }
+
     /**
      * @return iterable<string, array{UnexpectedResponseException}>
      */

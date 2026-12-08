@@ -1003,6 +1003,43 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->assertSame($secondSnapshot->id, $statusAfterTheRuns->findRecipientStatus('ops@example.com')?->lastSentBackupId);
     }
 
+    public function testASynchronizerWithoutRecipientsSharingTheStatusFileMakesTheOtherOneSendNoSnapshotTwiceAndMissNone(): void
+    {
+        $firstSnapshot = $this->writeLocalSnapshot();
+        $synchronizerWithRecipients = $this->createSynchronizer(self::SFTP_DESTINATION_DSN, emailRecipients: self::EMAIL_RECIPIENTS);
+        $synchronizerWithoutRecipients = $this->createSynchronizer(self::SFTP_DESTINATION_DSN);
+
+        $synchronizerWithRecipients->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $this->clock->sleep(60);
+        $secondSnapshot = $this->writeLocalSnapshot();
+        $synchronizerWithoutRecipients->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $this->clock->sleep(60);
+        $thirdSnapshot = $this->writeLocalSnapshot();
+        $synchronizerWithRecipients->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+
+        $this->assertSame(
+            [
+                ['ops@example.com', $this->buildFileName($firstSnapshot)],
+                ['ops@example.com', $this->buildFileName($secondSnapshot)],
+                ['ops@example.com', $this->buildFileName($thirdSnapshot)],
+            ],
+            $this->listSentEmailsWithRecipientAndAttachment(),
+        );
+    }
+
+    public function testASynchronizerWithoutTheS3DestinationSharingTheStatusFileKeepsItsStatus(): void
+    {
+        $this->writeLocalSnapshot();
+        $this->createSynchronizer(self::BOTH_DESTINATION_DSNS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $s3StatusOfTheFirstRun = $this->findStatus(self::S3_DESTINATION);
+
+        $this->clock->sleep(60);
+        $this->createSynchronizer(self::SFTP_DESTINATION_DSN)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+
+        $this->assertSame([self::SFTP_DESTINATION, self::S3_DESTINATION], array_keys($this->statusStore->findAll()));
+        $this->assertEquals($s3StatusOfTheFirstRun, $this->findStatus(self::S3_DESTINATION));
+    }
+
     public function testARecipientRefusedAfterADeliveryReceivesTheSnapshotsAfterItOnceItAcceptsThemAgain(): void
     {
         $this->writeLocalSnapshot();

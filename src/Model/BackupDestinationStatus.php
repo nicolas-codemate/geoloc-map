@@ -93,15 +93,22 @@ final readonly class BackupDestinationStatus
     }
 
     /**
-     * The status for a list of recipients: dates and failure stay, only the recipients of the list keep their record.
+     * The status for a list of recipients: only the recipients of the list keep their record.
+     * Dates and failure stay, except a refused recipient failure once no recipient of the list is refused: the refused addresses were removed from the list.
      *
      * @param list<string> $recipientAddresses
      */
     public function withOnlyRecipients(array $recipientAddresses): self
     {
         $emailRecipientStatuses = array_intersect_key($this->emailRecipientStatuses, array_flip($recipientAddresses));
+        $statusOfTheList = new self($this->lastAttemptedAt, $this->lastSucceededAt, $this->lastFailedAt, $this->lastFailure, $emailRecipientStatuses);
 
-        return new self($this->lastAttemptedAt, $this->lastSucceededAt, $this->lastFailedAt, $this->lastFailure, $emailRecipientStatuses);
+        $failureConcernsOnlyRemovedRecipients = true === $this->lastFailure?->concernsOneEmailRecipientOnly() && [] === $statusOfTheList->listRefusedRecipientAddresses();
+        if ($failureConcernsOnlyRemovedRecipients) {
+            return new self($this->lastAttemptedAt, $this->lastSucceededAt, null, null, $emailRecipientStatuses);
+        }
+
+        return $statusOfTheList;
     }
 
     public function hasFailedSinceLastSuccess(): bool
