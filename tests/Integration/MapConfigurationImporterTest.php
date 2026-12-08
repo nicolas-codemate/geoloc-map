@@ -26,6 +26,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\NullLogger;
 use RuntimeException;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Clock\Clock;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Validator\Validation;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -471,6 +472,7 @@ class MapConfigurationImporterTest extends KernelTestCase
             new FrenchHolidayCalculator(),
             new NullLogger(),
             new PivotMapConfigurationValidator(Validation::createValidator()),
+            new Clock(),
         );
     }
 

@@ -140,8 +140,8 @@ class ConfigurationBackupStoreTest extends KernelTestCase
         $recentTemporaryFilePath = $this->backupsDirectory . '/.tmp-' . bin2hex(random_bytes(16));
         file_put_contents($oldTemporaryFilePath, 'interrupted');
         file_put_contents($recentTemporaryFilePath, 'in progress');
-        touch($oldTemporaryFilePath, time() - 7200);
-        touch($recentTemporaryFilePath, time() - 600);
+        touch($oldTemporaryFilePath, $this->clock->now()->getTimestamp() - 7200);
+        touch($recentTemporaryFilePath, $this->clock->now()->getTimestamp() - 600);
 
         $this->writeBackup($store, '[2]', ConfigurationBackupReason::Modification, 1);
 
@@ -161,7 +161,7 @@ class ConfigurationBackupStoreTest extends KernelTestCase
         $oldOwnNameFilePath = $this->backupsDirectory . '/.tmp-' . bin2hex(random_bytes(16));
         file_put_contents($oldOwnNameFilePath, 'interrupted');
         foreach ([$userFilePath, $ownNameDirectoryPath, $oldOwnNameFilePath] as $oldPath) {
-            touch($oldPath, time() - 7200);
+            touch($oldPath, $this->clock->now()->getTimestamp() - 7200);
         }
 
         $this->writeBackup($store, '[2]', ConfigurationBackupReason::Modification, 1);

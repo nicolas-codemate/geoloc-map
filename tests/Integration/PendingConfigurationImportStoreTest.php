@@ -12,6 +12,7 @@ use App\Service\PendingConfigurationImportStore;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\KeyManagement\EnvelopeDecrypterInterface;
 use Symfony\Component\KeyManagement\EnvelopeEncrypterInterface;
@@ -26,8 +27,11 @@ class PendingConfigurationImportStoreTest extends KernelTestCase
 
     private string $dataDirectory;
 
+    private MockClock $clock;
+
     protected function setUp(): void
     {
+        $this->clock = new MockClock('2026-12-07 09:00:00');
         $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
         self::bootKernel();
     }
@@ -177,6 +181,7 @@ class PendingConfigurationImportStoreTest extends KernelTestCase
             new ContentEncrypter($envelopeEncrypter, $envelopeDecrypter),
             new Filesystem(),
             new OwnerOnlyFileWriter(new Filesystem()),
+            $this->clock,
             static fn(): GeolocDataDirectory => $geolocDataDirectory,
         );
     }
@@ -196,6 +201,6 @@ class PendingConfigurationImportStoreTest extends KernelTestCase
 
     private function ageFile(string $filePath, int $ageInSeconds): void
     {
-        touch($filePath, time() - $ageInSeconds);
+        touch($filePath, $this->clock->now()->getTimestamp() - $ageInSeconds);
     }
 }

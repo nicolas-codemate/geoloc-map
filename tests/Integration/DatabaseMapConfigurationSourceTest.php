@@ -18,6 +18,7 @@ use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Clock\Clock;
 use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Component\Validator\Validation;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -248,7 +249,7 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
 
     private function createMapConfigBuilder(MapConfigurationSourceInterface $mapConfigurationSource): MapConfigBuilder
     {
-        return new MapConfigBuilder($mapConfigurationSource, $this->httpClient, $this->holidayCalculator, new NullLogger(), new PivotMapConfigurationValidator(Validation::createValidator()));
+        return new MapConfigBuilder($mapConfigurationSource, $this->httpClient, $this->holidayCalculator, new NullLogger(), new PivotMapConfigurationValidator(Validation::createValidator()), new Clock());
     }
 
     /**

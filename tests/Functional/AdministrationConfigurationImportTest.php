@@ -15,6 +15,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\LogLevel;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\DomCrawler\Field\FileFormField;
 use Symfony\Component\ErrorHandler\BufferingLogger;
@@ -23,6 +24,7 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 class AdministrationConfigurationImportTest extends WebTestCase
 {
     use AdministrationSecurityHeadersAssertionsTrait;
+    use ClockSensitiveTrait;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
 
@@ -373,11 +375,12 @@ class AdministrationConfigurationImportTest extends WebTestCase
 
     public function testPendingFileOlderThanOneHourIsNotPreviewed(): void
     {
+        $clock = static::mockTime();
         $client = $this->createLoggedInAdministrationClientWithMaps([]);
         $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('new_map')]));
         $pendingImportFilePaths = $this->findPendingImportFilePaths();
         $this->assertCount(1, $pendingImportFilePaths);
-        touch($pendingImportFilePaths[0], time() - PendingConfigurationImportStore::MAXIMUM_AGE_IN_SECONDS - 1);
+        touch($pendingImportFilePaths[0], $clock->now()->getTimestamp() - PendingConfigurationImportStore::MAXIMUM_AGE_IN_SECONDS - 1);
 
         $client->request('GET', self::PREVIEW_PATH);
 

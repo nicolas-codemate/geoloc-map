@@ -11,6 +11,7 @@ use App\Service\PivotMapConfigurationValidator;
 use App\Twig\Components\MapLive;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Clock\Clock;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\Validator\Validation;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -60,6 +61,7 @@ trait MapLiveBuildingTrait
             new FrenchHolidayCalculator(),
             $logger,
             new PivotMapConfigurationValidator(Validation::createValidator()),
+            new Clock(),
         );
 
         $mapLive = new MapLive($mapConfigBuilder, $logger, $this->geolocatedObjectsPool);

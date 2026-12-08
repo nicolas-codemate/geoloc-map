@@ -8,6 +8,7 @@ namespace App\Model;
 use App\Exception\CoordinateOutOfRangeException;
 use App\Exception\InvalidCoordinateException;
 use App\Exception\InvalidCoordinatePathException;
+use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Clock\DatePoint;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
@@ -27,6 +28,7 @@ class GeolocatableObject implements GeolocatableObjectInterface
         public HttpClientInterface $httpClient,
         public bool $sandbox,
         public string $definitionFingerprint,
+        private ClockInterface $clock,
     ) {
     }
 
@@ -41,12 +43,13 @@ class GeolocatableObject implements GeolocatableObjectInterface
      *     sandbox: bool,
      * } $definitionArguments
      */
-    public static function fromDefinition(string $mapName, array $definitionArguments, HttpClientInterface $httpClient): self
+    public static function fromDefinition(string $mapName, array $definitionArguments, HttpClientInterface $httpClient, ClockInterface $clock): self
     {
         return new self(
             ...$definitionArguments,
             httpClient: $httpClient,
             definitionFingerprint: GeolocatableObjectDefinitionFingerprint::compute($mapName, $definitionArguments),
+            clock: $clock,
         );
     }
 
@@ -90,7 +93,7 @@ class GeolocatableObject implements GeolocatableObjectInterface
         return new Coordinates(
             latitude: $latitudeAsFloat,
             longitude: $longitudeAsFloat,
-            dateTime: new DatePoint(),
+            dateTime: DatePoint::createFromInterface($this->clock->now()),
         );
     }
 
@@ -139,7 +142,7 @@ class GeolocatableObject implements GeolocatableObjectInterface
         return new Coordinates(
             latitude: $newLatitude,
             longitude: $newLongitude,
-            dateTime: new DatePoint(),
+            dateTime: DatePoint::createFromInterface($this->clock->now()),
         );
     }
 }

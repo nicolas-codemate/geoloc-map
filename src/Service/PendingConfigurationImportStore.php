@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service;
 
 use Closure;
+use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem;
@@ -35,6 +36,7 @@ final readonly class PendingConfigurationImportStore
         private ContentEncrypter $contentEncrypter,
         private Filesystem $filesystem,
         private OwnerOnlyFileWriter $ownerOnlyFileWriter,
+        private ClockInterface $clock,
         #[AutowireServiceClosure(GeolocDataDirectory::class)]
         private Closure $geolocDataDirectoryProvider,
     ) {
@@ -122,7 +124,7 @@ final readonly class PendingConfigurationImportStore
             return true;
         }
 
-        return time() - $lastModificationTimestamp > self::MAXIMUM_AGE_IN_SECONDS;
+        return $this->clock->now()->getTimestamp() - $lastModificationTimestamp > self::MAXIMUM_AGE_IN_SECONDS;
     }
 
     private function isWellFormedPendingImportId(string $pendingImportId): bool

@@ -7,13 +7,13 @@ namespace App\Controller\Admin;
 use DateTimeImmutable;
 
 /**
- * For an AbstractController whose test action is limited to a number of tests per minute.
+ * For an AbstractController that holds the ClockInterface in $clock and whose test action is limited to a number of tests per minute.
  */
 trait DescribesTestRateLimitRefusalTrait
 {
     private function computeSecondsBeforeRetry(DateTimeImmutable $retryAfter): int
     {
-        return max(1, $retryAfter->getTimestamp() - time());
+        return max(1, $retryAfter->getTimestamp() - $this->clock->now()->getTimestamp());
     }
 
     private function describeTestRateLimitRefusal(int $secondsBeforeRetry): string

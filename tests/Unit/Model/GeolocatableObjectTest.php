@@ -10,6 +10,9 @@ use App\Exception\InvalidCoordinatePathException;
 use App\Model\GeolocatableObject;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Clock\Clock;
+use Symfony\Component\Clock\ClockInterface;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
@@ -18,7 +21,7 @@ class GeolocatableObjectTest extends TestCase
     /**
      * @param array<mixed> $responseBody
      */
-    private function buildObjectAnswering(array $responseBody, string $latitudeJsonPath, string $longitudeJsonPath): GeolocatableObject
+    private function buildObjectAnswering(array $responseBody, string $latitudeJsonPath, string $longitudeJsonPath, ?ClockInterface $clock = null): GeolocatableObject
     {
         $httpClient = new MockHttpClient(
             new MockResponse(json_encode($responseBody, JSON_THROW_ON_ERROR))
@@ -34,6 +37,7 @@ class GeolocatableObjectTest extends TestCase
             httpClient: $httpClient,
             sandbox: false,
             definitionFingerprint: 'test-fingerprint',
+            clock: $clock ?? new Clock(),
         );
     }
 
@@ -81,6 +85,7 @@ class GeolocatableObjectTest extends TestCase
             httpClient: new MockHttpClient(new MockResponse($responseBody)),
             sandbox: false,
             definitionFingerprint: 'test-fingerprint',
+            clock: new Clock(),
         );
 
         try {
@@ -119,6 +124,18 @@ class GeolocatableObjectTest extends TestCase
 
         $this->assertSame($expectedLatitude, $coordinates->latitude);
         $this->assertSame($expectedLongitude, $coordinates->longitude);
+    }
+
+    public function testCoordinatesAreDatedWithTheInjectedClock(): void
+    {
+        $clock = new MockClock('2026-03-10 10:00:00');
+        $geolocatableObject = $this->buildObjectAnswering(['lat' => 48.1, 'lng' => 2.2], 'lat', 'lng', $clock);
+
+        $fetchedCoordinates = $geolocatableObject->fetchGeolocationData();
+        $mockedCoordinates = $geolocatableObject->mockCoordinates($fetchedCoordinates);
+
+        $this->assertEquals($clock->now(), $fetchedCoordinates->dateTime);
+        $this->assertEquals($clock->now(), $mockedCoordinates->dateTime);
     }
 
     public function testMissingNestedSegmentNamesTheSegmentAndTheAvailableKeys(): void

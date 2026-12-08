@@ -9,6 +9,7 @@ use App\Model\GeolocationSourceTestResult;
 use App\Service\GeolocationSourceTester;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Clock\Clock;
 use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -663,6 +664,6 @@ class GeolocationSourceTesterTest extends TestCase
 
     private function createTester(MockHttpClient $httpClient): GeolocationSourceTester
     {
-        return new GeolocationSourceTester($httpClient, $this->logger);
+        return new GeolocationSourceTester($httpClient, $this->logger, new Clock());
     }
 }
