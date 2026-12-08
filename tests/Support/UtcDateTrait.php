@@ -9,7 +9,7 @@ use DateTimeZone;
 
 trait UtcDateTrait
 {
-    private function createUtcDate(string $dateInUtc): DateTimeImmutable
+    private static function createUtcDate(string $dateInUtc): DateTimeImmutable
     {
         return new DateTimeImmutable($dateInUtc, new DateTimeZone('UTC'));
     }

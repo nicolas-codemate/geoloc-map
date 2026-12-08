@@ -177,7 +177,7 @@ class BackupDestinationStatusTest extends TestCase
      */
     public static function inconsistentStatusProvider(): iterable
     {
-        $date = new DateTimeImmutable('2026-12-07 02:00:00', new DateTimeZone('UTC'));
+        $date = self::createUtcDate('2026-12-07 02:00:00');
 
         yield 'failure date without cause' => [$date, null, $date, null];
         yield 'failure cause without date' => [$date, null, null, BackupDestinationFailure::Unreachable];
@@ -190,8 +190,8 @@ class BackupDestinationStatusTest extends TestCase
      */
     public static function failureSinceLastSuccessProvider(): iterable
     {
-        $earlierDate = new DateTimeImmutable('2026-12-07 02:00:00', new DateTimeZone('UTC'));
-        $laterDate = new DateTimeImmutable('2026-12-07 03:00:00', new DateTimeZone('UTC'));
+        $earlierDate = self::createUtcDate('2026-12-07 02:00:00');
+        $laterDate = self::createUtcDate('2026-12-07 03:00:00');
         $neverAttempted = BackupDestinationStatus::neverAttempted();
 
         yield 'never attempted' => [$neverAttempted, false];

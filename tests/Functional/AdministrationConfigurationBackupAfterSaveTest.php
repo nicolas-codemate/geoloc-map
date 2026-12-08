@@ -133,13 +133,12 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
         try {
             $startedAt = $clock->now();
             $this->submitMapEditForm($client, 'fleet', ['defaultZoomLevel' => '15']);
-            $waitedMicroseconds = (int) $clock->now()->format('Uu') - (int) $startedAt->format('Uu');
         } finally {
             $lockHolderProcess->stop(0);
         }
 
         self::assertResponseStatusCodeSame(303);
-        $this->assertSame(5_000_000, $waitedMicroseconds);
+        $this->assertEquals($startedAt->modify('+5 seconds'), $clock->now());
         $this->assertSame(15, (int) $this->getDatabaseConnection()->fetchOne('SELECT default_zoom_level FROM map_definition WHERE name = ?', ['fleet']));
         $this->assertSame([], $this->findBackupFileNames());
         $redirectedCrawler = $client->followRedirect();

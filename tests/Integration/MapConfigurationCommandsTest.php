@@ -78,7 +78,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
     public function testExportToAFileWritesItReadableByItsOwnerOnly(): void
     {
         $this->useDatabaseMode();
-        $this->storeMapConfigurations([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $exportFilePath = $this->dataDirectory . '/export.json';
 
         $executionResult = self::runCommand('app:configuration:export', ['file-path' => $exportFilePath]);
@@ -94,7 +94,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
     public function testExportOverAnExistingFileRestrictsItsPermissions(): void
     {
         $this->useDatabaseMode();
-        $this->storeMapConfigurations([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $exportFilePath = $this->dataDirectory . '/export.json';
         file_put_contents($exportFilePath, 'previous contents');
         chmod($exportFilePath, 0o644);
@@ -109,7 +109,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
     public function testExportToADirectoryIsRefusedAndLeavesItsPermissionsUntouched(): void
     {
         $this->useDatabaseMode();
-        $this->storeMapConfigurations([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $directoryPath = $this->dataDirectory . '/existing_directory';
         mkdir($directoryPath);
         chmod($directoryPath, 0o755);
@@ -129,7 +129,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
     public function testExportIsRefusedWhenAnObjectCannotBeDecrypted(): void
     {
         $this->useDatabaseMode();
-        $this->storeMapConfigurations([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $this->alterStoredQueryParameters('Van');
         $exportFilePath = $this->dataDirectory . '/export.json';
 
