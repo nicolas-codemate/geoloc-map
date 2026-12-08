@@ -556,7 +556,7 @@ The application keeps in `GEOLOC_DATA_DIR/backup-destination-status.json`, under
 
 "Sent" means accepted by the mail server: the application does not know whether the e-mail reached the mailbox. Check a new setup with `Envoyer un e-mail de test` (see [The destinations on the "Sauvegardes" page](#the-destinations-on-the-sauvegardes-page)), and look in the spam folder.
 
-One e-mail send, from the connection to the end of the dialogue (`QUIT`), stops after 8 seconds in total. It applies to every send (after a save, scheduled run, `app:backup:send-to-destinations`) and to `Envoyer un e-mail de test`. The failure shows as `mail_server_unreachable`, and the snapshot stays unsent until the next send. A `timeout` option of `MAILER_DSN` only shortens each wait. The look-up of a host name by the system is not counted in the 8 seconds.
+Each connection and each read of the SMTP dialogue gives up after 8 seconds. The send after a save and `Envoyer un e-mail de test` also stop one e-mail after 8 seconds in total, from the connection to the end of the dialogue (`QUIT`), and the send after a save stops an e-mail when its budget of 10 seconds is spent. An e-mail stopped after its 8 seconds shows as `mail_server_unreachable`. An e-mail stopped by the end of the budget changes neither `Dernier envoi réussi` nor `Dernière erreur`. In both cases the snapshot stays unsent until the next send. The scheduled run and `app:backup:send-to-destinations` have no total limit: only each wait is limited. A `timeout` option of `MAILER_DSN` replaces the 8 seconds of each wait. The look-up of a host name by the system is not counted in the 8 seconds.
 
 ##### Checks of the e-mail settings at startup
 

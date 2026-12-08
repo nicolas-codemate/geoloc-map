@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Exception\BackupDestinationTimeBudgetSpentException;
+use App\Exception\SmtpSendDeadlineReachedException;
 use App\Mailer\SmtpSendDeadline;
 use App\Model\BackupDestination;
+use App\Model\BackupDestinationTimeBudget;
 use App\Model\EmailConnectionSettings;
 use Closure;
 use LogicException;
@@ -22,8 +25,11 @@ use Symfony\Component\Mime\Email;
  */
 final readonly class BackupEmailSender
 {
-    // A run after a response has a budget of 10 s: one e-mail, from the connection to QUIT, must not last longer.
+    // An administrator waits for the send after a save, whose run has a budget of 10 s, and for the test e-mail: one e-mail, from the connection to QUIT, must not last longer.
     private const int SEND_TIME_LIMIT_IN_SECONDS = 8;
+
+    // MAILER_DSN has no timeout option: each connection and each read of the SMTP dialogue would wait for the PHP default, 60 s.
+    private const int WAIT_TIME_LIMIT_IN_SECONDS = 8;
 
     /**
      * @param Closure(): TransportInterface $mailerTransportProvider called at each send, so an invalid MAILER_DSN fails the e-mail destination only
@@ -39,9 +45,12 @@ final readonly class BackupEmailSender
     }
 
     /**
+     * The scheduler and the command have no time budget: their e-mail has no total time limit, only each wait is limited.
+     *
      * @throws MailerException
+     * @throws BackupDestinationTimeBudgetSpentException when the end of the time budget stopped the e-mail
      */
-    public function sendSnapshot(BackupDestination $destination, ConfigurationBackup $backup, string $encryptedContents): void
+    public function sendSnapshot(BackupDestination $destination, ConfigurationBackup $backup, string $encryptedContents, BackupDestinationTimeBudget $timeBudget): void
     {
         $timeZone = $this->clock->now()->getTimezone();
         $instanceName = $this->backupEmailInstanceName->resolve();
@@ -68,7 +77,22 @@ final readonly class BackupEmailSender
             ->text(implode("\n", $bodyLines) . "\n")
             ->attach($encryptedContents, $backupFileName, 'application/octet-stream');
 
-        $this->send($email);
+        $secondsLeftInTimeBudget = $timeBudget->findSecondsLeftAt($this->clock->now());
+        if (null === $secondsLeftInTimeBudget) {
+            $this->send($email, null);
+
+            return;
+        }
+
+        try {
+            $this->send($email, min(self::SEND_TIME_LIMIT_IN_SECONDS, $secondsLeftInTimeBudget));
+        } catch (SmtpSendDeadlineReachedException $deadlineReachedException) {
+            if ($secondsLeftInTimeBudget < self::SEND_TIME_LIMIT_IN_SECONDS) {
+                throw new BackupDestinationTimeBudgetSpentException($timeBudget);
+            }
+
+            throw $deadlineReachedException;
+        }
     }
 
     /**
@@ -90,7 +114,7 @@ final readonly class BackupEmailSender
             ->subject(sprintf('Test de l\'envoi des sauvegardes geoloc-map – %s', $instanceName))
             ->text(implode("\n", $bodyLines) . "\n");
 
-        $this->send($email);
+        $this->send($email, self::SEND_TIME_LIMIT_IN_SECONDS);
     }
 
     private function createEmailTo(BackupDestination $destination): Email
@@ -106,13 +130,14 @@ final readonly class BackupEmailSender
     }
 
     /**
+     * @param float|null $totalTimeLimitInSeconds null when only each wait is limited
+     *
      * @throws MailerException
      */
-    private function send(Email $email): void
+    private function send(Email $email, ?float $totalTimeLimitInSeconds): void
     {
         $mailerTransport = ($this->mailerTransportProvider)();
-
-        $this->smtpSendDeadline->runWithin(self::SEND_TIME_LIMIT_IN_SECONDS, static function () use ($mailerTransport, $email): void {
+        $sendAndCloseTheConnection = static function () use ($mailerTransport, $email): void {
             try {
                 $mailerTransport->send($email);
             } finally {
@@ -121,6 +146,20 @@ final readonly class BackupEmailSender
                     $mailerTransport->close();
                 }
             }
-        });
+        };
+
+        $previousSocketTimeout = ini_set('default_socket_timeout', (string) self::WAIT_TIME_LIMIT_IN_SECONDS);
+
+        try {
+            if (null === $totalTimeLimitInSeconds) {
+                $sendAndCloseTheConnection();
+            } else {
+                $this->smtpSendDeadline->runWithin($totalTimeLimitInSeconds, $sendAndCloseTheConnection);
+            }
+        } finally {
+            if (false !== $previousSocketTimeout) {
+                ini_set('default_socket_timeout', $previousSocketTimeout);
+            }
+        }
     }
 }

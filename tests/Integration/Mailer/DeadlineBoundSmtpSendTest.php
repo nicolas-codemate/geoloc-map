@@ -69,6 +69,31 @@ class DeadlineBoundSmtpSendTest extends KernelTestCase
         $this->assertLessThan(1.15, $secondsTheSendTook);
     }
 
+    public function testAReplySentOneByteAtATimeEndsTheSendAtTheDeadline(): void
+    {
+        $mailerTransport = $this->createTransportToSlowServer(secondsBeforeEachReply: 0.0, secondsBetweenReplyBytes: 0.1);
+
+        $secondsTheSendTook = $this->measureFailedSendWithin(0.8, $mailerTransport);
+
+        $this->assertGreaterThan(0.7, $secondsTheSendTook);
+        $this->assertLessThan(1.05, $secondsTheSendTook);
+    }
+
+    public function testAReplySentOneByteAtATimeIsReadWholeInsideTheDeadline(): void
+    {
+        $mailerTransport = $this->createTransportToSlowServer(secondsBeforeEachReply: 0.0, secondsBetweenReplyBytes: 0.001);
+
+        $sentMessage = $this->getSmtpSendDeadline()->runWithin(5.0, function () use ($mailerTransport) {
+            $sentMessage = $mailerTransport->send($this->createEmail());
+            $mailerTransport->stop();
+
+            return $sentMessage;
+        });
+
+        $this->assertNotNull($sentMessage);
+        $this->assertStringContainsString('< 250 Ok: queued as 1A2B3C', $sentMessage->getDebug());
+    }
+
     public function testTheFailureOfTheDeadlineHoldsNoHostAndNoCode(): void
     {
         $mailerTransport = $this->createTransportToSlowServer(secondsBeforeEachReply: 0.5);
@@ -131,9 +156,9 @@ class DeadlineBoundSmtpSendTest extends KernelTestCase
         $this->assertSame($vendorStream->getHost(), $createdStream->getHost());
     }
 
-    private function createTransportToSlowServer(float $secondsBeforeEachReply, float $secondsBetweenReplyLines = 0.0): EsmtpTransport
+    private function createTransportToSlowServer(float $secondsBeforeEachReply, float $secondsBetweenReplyLines = 0.0, float $secondsBetweenReplyBytes = 0.0): EsmtpTransport
     {
-        [$this->slowSmtpServerProcess, $port] = $this->startSlowSmtpServerProcess($secondsBeforeEachReply, $secondsBetweenReplyLines);
+        [$this->slowSmtpServerProcess, $port] = $this->startSlowSmtpServerProcess($secondsBeforeEachReply, $secondsBetweenReplyLines, $secondsBetweenReplyBytes);
 
         return $this->createTransportFromDsn('smtp://127.0.0.1:' . $port);
     }

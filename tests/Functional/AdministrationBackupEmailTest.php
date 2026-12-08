@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Enum\BackupDestinationFailure;
+use App\Model\BackupDestinationStatus;
 use App\Service\BackupDestinationStatusStore;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\ProgrammableMailerTransport;
@@ -31,6 +32,8 @@ class AdministrationBackupEmailTest extends WebTestCase
     private const string SERVER_NAME = 'https://carte.example.fr';
 
     private const string EMAIL_DESTINATION_LABEL = 'E-mail – ops@example.com';
+
+    private const string EMAIL_DESTINATION = 'email://ops@example.com';
 
     private const string TEST_BUTTON_LABEL = 'Envoyer un e-mail de test';
 
@@ -160,6 +163,30 @@ class AdministrationBackupEmailTest extends WebTestCase
         $this->assertStringStartsWith('Dernière erreur : ', $warnings[0]);
         $this->assertStringEndsWith(BackupDestinationFailure::MailServerUnreachable->describeInFrench(), $warnings[0]);
         $this->assertResponseHoldsNoMailerSetting($client, [$slowServerAddress]);
+    }
+
+    public function testTwoUnsentSnapshotsOnASlowMailServerKeepTheSaveWithinTheTimeBudgetAndShowNoFailure(): void
+    {
+        [$this->slowSmtpServerProcess, $slowServerPort] = $this->startSlowSmtpServerProcess(secondsBeforeEachReply: 1.2);
+        $client = $this->createLoggedInAdministrationClientWithEmailRecipients(mailerDsn: 'smtp://127.0.0.1:' . $slowServerPort);
+        $this->getMailerTransport($client)->failSendsWith(new TransportException('Connection could not be established'));
+        $backupsCrawler = $client->request('GET', '/admin/backups');
+        $client->submit($backupsCrawler->selectButton('Créer une sauvegarde')->form());
+        $this->getStatusStore($client)->saveAll([self::EMAIL_DESTINATION => new BackupDestinationStatus(null, null, null, null, '20260101T000000.000000Z-manual-1maps')]);
+        $this->getMailerTransport($client)->failSendsWith(null);
+
+        $startedAtInNanoseconds = hrtime(true);
+        $this->saveFleetZoomLevel($client);
+        $secondsTheSaveTook = (hrtime(true) - $startedAtInNanoseconds) / 1_000_000_000;
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertLessThan(11.0, $secondsTheSaveTook);
+        $backupFileNames = $this->findBackupFileNames();
+        $this->assertCount(2, $backupFileNames);
+        $this->assertCount(1, $this->getMailerTransport($client)->listSentEmails());
+        $emailDestinationStatus = $this->getStatusStore($client)->findAll()[self::EMAIL_DESTINATION];
+        $this->assertSame(basename($backupFileNames[0], '.json.enc'), $emailDestinationStatus->lastSentBackupId);
+        $this->assertNull($emailDestinationStatus->lastFailure);
     }
 
     public function testTheTestButtonSendsATestEmailWithoutAttachmentAndSaysSo(): void

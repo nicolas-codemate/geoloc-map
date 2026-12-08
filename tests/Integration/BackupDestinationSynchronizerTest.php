@@ -7,6 +7,7 @@ namespace App\Tests\Integration;
 use App\Enum\BackupDestinationFailure;
 use App\Enum\BackupDestinationSynchronizationTrigger;
 use App\Enum\ConfigurationBackupReason;
+use App\Exception\SmtpSendDeadlineReachedException;
 use App\Model\BackupDestinationStatus;
 use App\Model\BackupDestinationSynchronizationOutcome;
 use App\Service\BackupDestinationFailureClassifier;
@@ -872,6 +873,30 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->assertSame($firstNewSnapshot->id, $stoppedStatus->lastSentBackupId);
         $this->assertNull($stoppedStatus->lastFailure);
         $this->assertCount(2, $this->mailerTransport->listSentEmails());
+    }
+
+    public function testAnEmailStoppedByTheEndOfTheTimeBudgetStaysUnsentWithoutFailure(): void
+    {
+        $this->writeLocalSnapshot();
+        $synchronizer = $this->createSynchronizer('', emailRecipients: self::EMAIL_RECIPIENTS);
+        $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
+        $firstNewSnapshot = $this->writeLocalSnapshot();
+        $this->writeLocalSnapshot();
+        $sendCount = 0;
+        $this->mailerTransport->runBeforeEachSend(function () use (&$sendCount): void {
+            $this->clock->sleep(7);
+            if (2 === ++$sendCount) {
+                $this->mailerTransport->failSendsWith(new SmtpSendDeadlineReachedException());
+            }
+        });
+
+        $outcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
+
+        $this->assertEquals([BackupDestinationSynchronizationOutcome::stoppedByTimeBudget(self::EMAIL_DESTINATION, 1, 0)], $outcomes);
+        $stoppedStatus = $this->findStatus(self::EMAIL_DESTINATION);
+        $this->assertSame($firstNewSnapshot->id, $stoppedStatus->lastSentBackupId);
+        $this->assertNull($stoppedStatus->lastFailure);
+        $this->assertSame([], $this->cleanLogMessages(LogLevel::ERROR));
     }
 
     public function testASnapshotRecordedWhileTheEmailsAreSentIsSentByTheNextPass(): void

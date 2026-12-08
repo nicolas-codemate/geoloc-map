@@ -9,15 +9,16 @@ use Symfony\Component\Process\Process;
 trait SlowSmtpServerTrait
 {
     /**
-     * Starts an SMTP server that accepts any e-mail, from another process, and waits before each reply (and between the lines of a multi-line reply).
+     * Starts an SMTP server that accepts any e-mail, from another process, and waits before each reply, between the lines of a multi-line reply, and between the bytes of a line.
      *
      * @return array{Process, int} the server process, to stop in tearDown(), and the port it listens on
      */
-    private function startSlowSmtpServerProcess(float $secondsBeforeEachReply, float $secondsBetweenReplyLines = 0.0): array
+    private function startSlowSmtpServerProcess(float $secondsBeforeEachReply, float $secondsBetweenReplyLines = 0.0, float $secondsBetweenReplyBytes = 0.0): array
     {
         $slowSmtpServerCode = <<<'PHP'
             $secondsBeforeEachReply = (float) $argv[1];
             $secondsBetweenReplyLines = (float) $argv[2];
+            $secondsBetweenReplyBytes = (float) $argv[3];
             $server = stream_socket_server('tcp://127.0.0.1:0');
             $port = (int) substr(strrchr(stream_socket_get_name($server, false), ':'), 1);
             echo "listening $port\n";
@@ -26,13 +27,22 @@ trait SlowSmtpServerTrait
                     usleep((int) ($seconds * 1000000));
                 }
             };
-            $reply = static function ($connection, array $lines) use ($pause, $secondsBeforeEachReply, $secondsBetweenReplyLines): void {
+            $reply = static function ($connection, array $lines) use ($pause, $secondsBeforeEachReply, $secondsBetweenReplyLines, $secondsBetweenReplyBytes): void {
                 $pause($secondsBeforeEachReply);
                 foreach ($lines as $index => $line) {
                     if ($index > 0) {
                         $pause($secondsBetweenReplyLines);
                     }
-                    @fwrite($connection, $line . "\r\n");
+                    if ($secondsBetweenReplyBytes <= 0) {
+                        @fwrite($connection, $line . "\r\n");
+                        continue;
+                    }
+                    foreach (str_split($line . "\r\n") as $byteIndex => $byte) {
+                        if ($byteIndex > 0) {
+                            $pause($secondsBetweenReplyBytes);
+                        }
+                        @fwrite($connection, $byte);
+                    }
                 }
             };
             while (false !== ($connection = @stream_socket_accept($server, 120))) {
@@ -67,7 +77,7 @@ trait SlowSmtpServerTrait
             PHP;
 
         $slowSmtpServerProcess = new Process(
-            ['php', '-r', $slowSmtpServerCode, '--', (string) $secondsBeforeEachReply, (string) $secondsBetweenReplyLines],
+            ['php', '-r', $slowSmtpServerCode, '--', (string) $secondsBeforeEachReply, (string) $secondsBetweenReplyLines, (string) $secondsBetweenReplyBytes],
             dirname(__DIR__, 2),
         );
         $slowSmtpServerProcess->start();

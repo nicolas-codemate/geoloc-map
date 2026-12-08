@@ -360,7 +360,7 @@ final readonly class BackupDestinationSynchronizer
                     continue;
                 }
 
-                $this->backupEmailSender->sendSnapshot($destination, $backupToSend, $encryptedContents);
+                $this->backupEmailSender->sendSnapshot($destination, $backupToSend, $encryptedContents, $timeBudget);
                 ++$sentCount;
 
                 $statusAfterDelivery = ($statusesOfRun->find($describedDestination) ?? BackupDestinationStatus::neverAttempted())->withSentBackup($backupToSend->id);

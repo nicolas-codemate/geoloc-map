@@ -28,6 +28,18 @@ final readonly class BackupDestinationTimeBudget
         return new self(null, null);
     }
 
+    /**
+     * @return float|null null when the run has no time limit, zero or negative once the budget is spent
+     */
+    public function findSecondsLeftAt(DateTimeImmutable $now): ?float
+    {
+        if (null === $this->deadline) {
+            return null;
+        }
+
+        return (float) $this->deadline->format('U.u') - (float) $now->format('U.u');
+    }
+
     public function isSpentAt(DateTimeImmutable $now): bool
     {
         return null !== $this->deadline && $now >= $this->deadline;

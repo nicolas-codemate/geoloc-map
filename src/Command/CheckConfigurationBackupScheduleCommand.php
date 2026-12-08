@@ -82,12 +82,18 @@ final readonly class CheckConfigurationBackupScheduleCommand
             return;
         }
 
+        // A file written before the schedule was stored counts as written for the current schedule: a run missed across the upgrade still shows as late.
+        $lastRunWasStoredWithoutSchedule = null !== $lastRun && null === $lastRun->scheduleExpression;
+        $expectedRunAt = $lastRunWasStoredWithoutSchedule ? $lastRun->nextRunAt : $nextRunAt;
+
         try {
-            $scheduledConfigurationBackupRunStore->save(new ScheduledConfigurationBackupRun($lastRun?->ranAt, $lastRun?->status, $nextRunAt, $scheduleExpression));
+            $scheduledConfigurationBackupRunStore->save(new ScheduledConfigurationBackupRun($lastRun?->ranAt, $lastRun?->status, $expectedRunAt, $scheduleExpression));
         } catch (Throwable $exception) {
-            $warningPrefix = null === $lastRun
-                ? 'The first expected run could not be stored, the "Sauvegardes" page shows the scheduled backups as not configured until the first run'
-                : 'The expected run of the new schedule could not be stored, the "Sauvegardes" page keeps the date of the previous schedule until the next run';
+            $warningPrefix = match (true) {
+                null === $lastRun => 'The first expected run could not be stored, the "Sauvegardes" page shows the scheduled backups as not configured until the first run',
+                $lastRunWasStoredWithoutSchedule => 'The schedule of the expected run could not be stored, the next start stores it',
+                default => 'The expected run of the new schedule could not be stored, the "Sauvegardes" page keeps the date of the previous schedule until the next run',
+            };
 
             $io->warning(sprintf('%s: %s: %s', $warningPrefix, $exception::class, $exception->getMessage()));
         }
