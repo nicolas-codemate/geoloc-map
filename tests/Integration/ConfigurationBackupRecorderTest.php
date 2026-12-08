@@ -23,6 +23,7 @@ use App\Service\StoredMapPivotReader;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\LogLevel;
 use RuntimeException;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -184,6 +185,36 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
         $movedConfigurationJson = str_replace('48.1234568', '48.12345', $storedConfigurationJson);
         (new Filesystem())->mkdir($this->backupsDirectory);
         $this->createStore()->write($movedConfigurationJson, ConfigurationBackupReason::Modification, 1);
+
+        $recording = $this->createRecorder()->record(ConfigurationBackupReason::Modification);
+
+        $this->assertSame(ConfigurationBackupRecordingStatus::Created, $recording->status);
+        $this->assertCount(2, $this->listBackupIds());
+    }
+
+    /**
+     * @return iterable<string, array{callable(string): string}>
+     */
+    public static function newestBackupThatIsNotAListOfMapsProvider(): iterable
+    {
+        yield 'contents that are not JSON' => [static fn (string $unroundedConfigurationJson): string => 'not a JSON document'];
+        yield 'JSON scalar' => [static fn (string $unroundedConfigurationJson): string => '42'];
+        yield 'list holding an entry that is not a map' => [
+            static fn (string $unroundedConfigurationJson): string => substr(rtrim($unroundedConfigurationJson), 0, -1) . ', "not a map"]',
+        ];
+    }
+
+    /**
+     * @param callable(string): string $alterUnroundedConfigurationJson
+     */
+    #[DataProvider('newestBackupThatIsNotAListOfMapsProvider')]
+    public function testNewestBackupThatIsNotAListOfMapsCountsAsDifferentWithoutFailing(callable $alterUnroundedConfigurationJson): void
+    {
+        $this->storeMapConfigurations([['mapName' => 'fleet', 'default_latitude' => 48.123456789, 'default_longitude' => 2.987654321]]);
+        $roundedConfigurationJson = $this->createExporter()->exportAsJson();
+        $unroundedConfigurationJson = str_replace(['48.1234568', '2.9876543'], ['48.123456789', '2.987654321'], $roundedConfigurationJson);
+        (new Filesystem())->mkdir($this->backupsDirectory);
+        $this->createStore()->write($alterUnroundedConfigurationJson($unroundedConfigurationJson), ConfigurationBackupReason::Modification, 1);
 
         $recording = $this->createRecorder()->record(ConfigurationBackupReason::Modification);
 

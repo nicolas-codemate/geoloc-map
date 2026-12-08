@@ -56,14 +56,23 @@ class DefaultCoordinatePrecisionMigrationTest extends KernelTestCase
         );
     }
 
-    private function runMigrationsCommand(KernelInterface $kernel, string $targetVersion): void
+    public function testDryRunOnAnEmptyDatabaseSucceedsWithoutCreatingTheMapTable(): void
+    {
+        $kernel = self::bootKernel();
+
+        $this->runMigrationsCommand($kernel, 'latest', dryRun: true);
+
+        $this->assertFalse($this->getDatabaseConnection()->createSchemaManager()->tablesExist(['map_definition']));
+    }
+
+    private function runMigrationsCommand(KernelInterface $kernel, string $targetVersion, bool $dryRun = false): void
     {
         $application = new Application($kernel);
         $application->setAutoExit(false);
 
         $migrationOutput = new BufferedOutput();
         $exitCode = $application->run(
-            new ArrayInput(['command' => 'doctrine:migrations:migrate', 'version' => $targetVersion, '--no-interaction' => true]),
+            new ArrayInput(['command' => 'doctrine:migrations:migrate', 'version' => $targetVersion, '--no-interaction' => true, '--dry-run' => $dryRun]),
             $migrationOutput,
         );
 
