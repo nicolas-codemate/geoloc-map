@@ -1003,7 +1003,7 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->assertSame($secondSnapshot->id, $statusAfterTheRuns->findRecipientStatus('ops@example.com')?->lastSentBackupId);
     }
 
-    public function testASynchronizerWithoutRecipientsSharingTheStatusFileMakesTheOtherOneSendNoSnapshotTwiceAndMissNone(): void
+    public function testASynchronizerWithoutRecipientsSharingTheStatusFileMakesTheOtherOneSendNoBackupTwiceAndMissNone(): void
     {
         $firstSnapshot = $this->writeLocalSnapshot();
         $synchronizerWithRecipients = $this->createSynchronizer(self::SFTP_DESTINATION_DSN, emailRecipients: self::EMAIL_RECIPIENTS);
