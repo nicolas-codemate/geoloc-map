@@ -76,6 +76,12 @@ class TimeRuleConstraintsTest extends TestCase
         yield 'overnight slot' => [[$slot('22:00', '06:00')], [
             'Le créneau de 22:00 à 06:00 passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de 22:00 à 23:59 et de 00:00 à 06:00.',
         ]];
+        yield 'slot ending at midnight' => [[$slot('22:00', '00:00')], [
+            'Le créneau de 22:00 à 00:00 passe minuit, ce qui n\'est pas possible. Saisissez un créneau de 22:00 à 23:59.',
+        ]];
+        yield 'slot ending after midnight' => [[$slot('22:00', '02:00')], [
+            'Le créneau de 22:00 à 02:00 passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de 22:00 à 23:59 et de 00:00 à 02:00.',
+        ]];
         yield 'overlapping slots' => [[$slot('08:00', '12:00'), $slot('11:00', '14:00')], [
             'Les créneaux de 08:00 à 12:00 et de 11:00 à 14:00 se chevauchent : les heures de début et de fin sont incluses dans un créneau.',
         ]];
