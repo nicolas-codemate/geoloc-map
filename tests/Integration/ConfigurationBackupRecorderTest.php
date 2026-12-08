@@ -21,6 +21,7 @@ use App\Service\MapDefinitionConverter;
 use App\Service\OwnerOnlyFileWriter;
 use App\Service\StoredMapPivotReader;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use Psr\Log\LogLevel;
 use RuntimeException;
@@ -394,6 +395,7 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
             ),
             $this->clock,
             $this->getDatabaseConnection(),
+            $container->get(EntityManagerInterface::class),
         );
     }
 

@@ -452,6 +452,7 @@ class MapConfigurationImporterTest extends KernelTestCase
             $this->createStoredMapPivotReader(),
             new MockClock('2026-12-07 10:00:00'),
             $this->getDatabaseConnection(),
+            $container->get(EntityManagerInterface::class),
         );
     }
 
