@@ -23,13 +23,6 @@ final readonly class FileEncrypter
     ) {
     }
 
-    public function encryptFile(string $plainFilePath, string $encryptedFilePath): void
-    {
-        $plainContents = $this->filesystem->readFile($plainFilePath);
-
-        $this->filesystem->dumpFile($encryptedFilePath, $this->encryptContents($plainContents));
-    }
-
     public function encryptContents(string $plainContents): string
     {
         return $this->contentEncrypter->encrypt($plainContents, self::ADDITIONAL_AUTHENTICATED_DATA);
@@ -59,17 +52,5 @@ final readonly class FileEncrypter
         } catch (KeyManagementExceptionInterface $exception) {
             throw UnreadableEncryptedFileException::cannotBeDecrypted($encryptedFilePath, $exception);
         }
-    }
-
-    /**
-     * Writes nothing when the file cannot be decrypted.
-     *
-     * @throws UnreadableEncryptedFileException
-     */
-    public function decryptFile(string $encryptedFilePath, string $decryptedFilePath): void
-    {
-        $decryptedContents = $this->decryptFileContents($encryptedFilePath);
-
-        $this->filesystem->dumpFile($decryptedFilePath, $decryptedContents);
     }
 }

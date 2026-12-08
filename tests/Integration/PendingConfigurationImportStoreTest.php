@@ -128,12 +128,10 @@ class PendingConfigurationImportStoreTest extends KernelTestCase
     public function testBackupEnvelopeIsNotReadAsAPendingImport(): void
     {
         $pendingImportId = $this->createStore()->save('placeholder');
-        $plainFilePath = $this->dataDirectory . '/plain.json';
-        file_put_contents($plainFilePath, $this->buildFileContentsWithSecret());
 
         $fileEncrypter = static::getContainer()->get(FileEncrypter::class);
         $this->assertInstanceOf(FileEncrypter::class, $fileEncrypter);
-        $fileEncrypter->encryptFile($plainFilePath, $this->pendingImportFilePath($pendingImportId));
+        file_put_contents($this->pendingImportFilePath($pendingImportId), $fileEncrypter->encryptContents($this->buildFileContentsWithSecret()));
 
         $this->assertNull($this->createStore()->read($pendingImportId));
     }
