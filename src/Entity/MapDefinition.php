@@ -51,6 +51,9 @@ class MapDefinition
     #[ORM\Column]
     private DateTimeImmutable $updatedAt;
 
+    #[ORM\Column(options: ['default' => 1])]
+    private int $timeRulesVersion = 1;
+
     /** @var Collection<int, TimeRuleDefinition> */
     #[ORM\OneToMany(targetEntity: TimeRuleDefinition::class, mappedBy: 'mapDefinition', cascade: ['persist', 'remove'], orphanRemoval: true)]
     #[ORM\OrderBy(['position' => SortDirection::Ascending])]
@@ -115,20 +118,6 @@ class MapDefinition
         $this->timeRules->add($timeRule);
 
         return $timeRule;
-    }
-
-    /**
-     * @param list<array{days: list<string>, mode: TimeRuleMode, timeSlots: list<array{startTime: string, endTime: string}>}> $timeRuleValues
-     */
-    public function replaceTimeRules(array $timeRuleValues, DateTimeImmutable $updatedAt): void
-    {
-        $this->timeRules->clear();
-
-        foreach ($timeRuleValues as $timeRuleValue) {
-            $this->appendTimeRule($timeRuleValue['days'], $timeRuleValue['mode'], $timeRuleValue['timeSlots']);
-        }
-
-        $this->updatedAt = $updatedAt;
     }
 
     /**
@@ -214,6 +203,11 @@ class MapDefinition
     public function getUpdatedAt(): DateTimeImmutable
     {
         return $this->updatedAt;
+    }
+
+    public function getTimeRulesVersion(): int
+    {
+        return $this->timeRulesVersion;
     }
 
     /**

@@ -9,6 +9,7 @@ use App\Entity\MapDefinition;
 use App\Entity\TimeRuleDefinition;
 use App\Enum\TimeRuleMode;
 use App\Repository\MapDefinitionRepository;
+use App\Service\MapTimeRulesReplacer;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
@@ -94,7 +95,8 @@ class MapDefinitionPersistenceTest extends KernelTestCase
     {
         $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
         $this->entityManager->clear();
-        $this->getDatabaseConnection()->executeStatement('UPDATE time_rule_definition SET position = 1 - position');
+        $this->getDatabaseConnection()->executeStatement('UPDATE time_rule_definition SET position = position + 10');
+        $this->getDatabaseConnection()->executeStatement('UPDATE time_rule_definition SET position = 11 - position');
         $this->getDatabaseConnection()->executeStatement('UPDATE geolocated_object_definition SET position = 1 - position');
 
         $reloadedMapDefinition = $this->mapDefinitionRepository->findOneWithTimeRulesAndGeolocatedObjectsByName('delivery_van');
@@ -144,10 +146,11 @@ class MapDefinitionPersistenceTest extends KernelTestCase
     {
         $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
         $this->entityManager->clear();
-        $mapDefinition = $this->mapDefinitionRepository->find($this->fetchMapId('delivery_van'));
-        $this->assertInstanceOf(MapDefinition::class, $mapDefinition);
+        $mapTimeRulesReplacer = static::getContainer()->get(MapTimeRulesReplacer::class);
 
-        $mapDefinition->replaceTimeRules(
+        $isReplaced = $mapTimeRulesReplacer->replaceTimeRulesIfUnchanged(
+            $this->fetchMapId('delivery_van'),
+            1,
             [
                 ['days' => ['Sunday'], 'mode' => TimeRuleMode::OpenAllDay, 'timeSlots' => []],
                 ['days' => ['labor_day'], 'mode' => TimeRuleMode::ClosedAllDay, 'timeSlots' => []],
@@ -155,9 +158,9 @@ class MapDefinitionPersistenceTest extends KernelTestCase
             ],
             new DateTimeImmutable('2026-12-07 08:00:00'),
         );
-        $this->entityManager->flush();
         $this->entityManager->clear();
 
+        $this->assertTrue($isReplaced);
         $reloadedMapDefinition = $this->mapDefinitionRepository->findOneWithTimeRulesAndGeolocatedObjectsByName('delivery_van');
         $this->assertInstanceOf(MapDefinition::class, $reloadedMapDefinition);
         $timeRules = $reloadedMapDefinition->getTimeRules()->getValues();
@@ -167,6 +170,20 @@ class MapDefinitionPersistenceTest extends KernelTestCase
         $this->assertSame(2, $this->countRows('geolocated_object_definition'));
         $this->assertSame('2026-12-07 08:00:00', $reloadedMapDefinition->getUpdatedAt()->format('Y-m-d H:i:s'));
         $this->assertSame('2026-12-06 10:30:00', $reloadedMapDefinition->getCreatedAt()->format('Y-m-d H:i:s'));
+        $this->assertSame(2, $reloadedMapDefinition->getTimeRulesVersion());
+    }
+
+    public function testTwoTimeRulesOfOneMapCannotShareTheSamePosition(): void
+    {
+        $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
+        $mapId = $this->fetchMapId('delivery_van');
+
+        $this->expectException(UniqueConstraintViolationException::class);
+
+        $this->getDatabaseConnection()->executeStatement(
+            "INSERT INTO time_rule_definition (map_definition_id, position, days, mode, time_slots) VALUES (?, 0, '[]', 'open_all_day', '[]')",
+            [$mapId],
+        );
     }
 
     public function testDeletingAMapRowDeletesItsTimeRulesAndGeolocatedObjects(): void

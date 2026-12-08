@@ -10,7 +10,7 @@ use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity]
 #[ORM\Table(name: 'time_rule_definition')]
-#[ORM\Index(columns: ['map_definition_id', 'position'])]
+#[ORM\UniqueConstraint(columns: ['map_definition_id', 'position'])]
 class TimeRuleDefinition
 {
     #[ORM\Id]

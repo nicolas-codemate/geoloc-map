@@ -63,7 +63,7 @@ class SchemaRebuildKeepsChildRowsTest extends KernelTestCase
     private function rebuildMapDefinitionTable(): void
     {
         $this->getDatabaseConnection()->transactional(static function (Connection $connection): void {
-            $connection->executeStatement('CREATE TABLE map_definition_rebuilt (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name VARCHAR(255) NOT NULL, default_latitude DOUBLE PRECISION NOT NULL, default_longitude DOUBLE PRECISION NOT NULL, default_zoom_level INTEGER NOT NULL, refresh_interval INTEGER NOT NULL, custom_message CLOB DEFAULT NULL, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, last_known_position_max_age INTEGER DEFAULT 600 NOT NULL)');
+            $connection->executeStatement('CREATE TABLE map_definition_rebuilt (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name VARCHAR(255) NOT NULL, default_latitude DOUBLE PRECISION NOT NULL, default_longitude DOUBLE PRECISION NOT NULL, default_zoom_level INTEGER NOT NULL, refresh_interval INTEGER NOT NULL, custom_message CLOB DEFAULT NULL, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, last_known_position_max_age INTEGER DEFAULT 600 NOT NULL, time_rules_version INTEGER DEFAULT 1 NOT NULL)');
             $connection->executeStatement('INSERT INTO map_definition_rebuilt SELECT * FROM map_definition');
             $connection->executeStatement('DROP TABLE map_definition');
             $connection->executeStatement('ALTER TABLE map_definition_rebuilt RENAME TO map_definition');

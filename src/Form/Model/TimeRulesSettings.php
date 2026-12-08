@@ -14,9 +14,12 @@ final class TimeRulesSettings
     #[Assert\Valid]
     public array $timeRules = [];
 
+    public ?int $timeRulesVersion = null;
+
     public static function fromMapDefinition(MapDefinition $mapDefinition): self
     {
         $timeRulesSettings = new self();
+        $timeRulesSettings->timeRulesVersion = $mapDefinition->getTimeRulesVersion();
 
         foreach ($mapDefinition->getTimeRules() as $timeRuleDefinition) {
             $timeRulesSettings->timeRules[] = TimeRuleSettings::fromTimeRuleDefinition($timeRuleDefinition);

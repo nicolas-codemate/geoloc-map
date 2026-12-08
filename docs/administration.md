@@ -106,6 +106,8 @@ Every value is checked when the form is sent. Nothing is saved while one rule is
 
 Saving replaces all the rules of the map, and the geolocated objects are not touched. The days of a rule are saved in a fixed form and order: weekdays from Monday to Sunday, then `french_holidays`, then the holidays, then the annual and the precise dates. A rule imported as `monday` or ` LABOR_DAY` is saved as `Monday` or `labor_day`, with the same meaning.
 
+When two people edit the rules of a map at the same time, the first save wins. The second save is refused with the message "La carte a été modifiée entre-temps": reload the page to see the saved rules, then enter the changes again.
+
 A rule imported with a slot that crosses midnight (for example `22:00` to `06:00`) is shown as it is, but saving it is refused until it is split into two slots. Open map pages follow a saved change at their next refresh.
 
 ## Manage geolocated objects
