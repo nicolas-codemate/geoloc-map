@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Migrations;
+
+use App\Model\Coordinates;
+use Doctrine\DBAL\ParameterType;
+use Doctrine\DBAL\Schema\Schema;
+use Doctrine\Migrations\AbstractMigration;
+
+final class Version20261208120000 extends AbstractMigration
+{
+    public function getDescription(): string
+    {
+        return 'Round the default coordinates of the maps to 7 decimal places';
+    }
+
+    public function up(Schema $schema): void
+    {
+        // The table does not exist yet during a dry run on an empty base.
+        if (!$this->connection->createSchemaManager()->tablesExist(['map_definition'])) {
+            return;
+        }
+
+        $rows = $this->connection->fetchAllAssociative('SELECT id, default_latitude, default_longitude FROM map_definition');
+
+        foreach ($rows as $row) {
+            $storedLatitude = (float) $row['default_latitude'];
+            $storedLongitude = (float) $row['default_longitude'];
+            $roundedLatitude = Coordinates::roundDefaultCoordinate($storedLatitude);
+            $roundedLongitude = Coordinates::roundDefaultCoordinate($storedLongitude);
+
+            if ($roundedLatitude === $storedLatitude && $roundedLongitude === $storedLongitude) {
+                continue;
+            }
+
+            $this->addSql(
+                'UPDATE map_definition SET default_latitude = ?, default_longitude = ? WHERE id = ?',
+                [(string) $roundedLatitude, (string) $roundedLongitude, (int) $row['id']],
+                [ParameterType::STRING, ParameterType::STRING, ParameterType::INTEGER],
+            );
+        }
+    }
+
+    public function down(Schema $schema): void
+    {
+    }
+}

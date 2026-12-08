@@ -204,6 +204,21 @@ class MapConfigBuilderTest extends TestCase
         $this->assertSame([], $logger->cleanLogs());
     }
 
+    public function testDefaultCoordinatesAreRoundedToSevenDecimalsWithoutWarning(): void
+    {
+        $geolocObjects = [
+            ['mapName' => 'test_map', 'default_latitude' => 48.123456789, 'default_longitude' => 2.987654321, 'objects' => []],
+        ];
+        $logger = new BufferingLogger();
+        $builder = new MapConfigBuilder(new JsonMapConfigurationSource($geolocObjects), $this->httpClient, $this->holidayCalculator, $logger, new PivotMapConfigurationValidator(Validation::createValidator()));
+
+        $mapConfig = $builder->buildMapConfig('test_map');
+
+        $this->assertSame(48.1234568, $mapConfig->defaultCoordinates->latitude);
+        $this->assertSame(2.9876543, $mapConfig->defaultCoordinates->longitude);
+        $this->assertSame([], $logger->cleanLogs());
+    }
+
     public function testTimeRangeWithStartAndEndKeysLogsOneWarning(): void
     {
         $geolocObjects = [

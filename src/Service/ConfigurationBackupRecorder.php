@@ -8,6 +8,7 @@ use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Exception\UnreadableConfigurationBackupException;
 use App\Exception\UnreadableConfigurationExportException;
+use App\Model\Coordinates;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -89,7 +90,7 @@ final readonly class ConfigurationBackupRecorder
             return new ConfigurationBackupRecording(ConfigurationBackupRecordingStatus::EmptyConfiguration);
         }
 
-        $identicalNewestBackup = $this->findNewestBackupHoldingTheSameConfiguration($plainConfigurationJson);
+        $identicalNewestBackup = $this->findNewestBackupHoldingTheSameConfiguration($plainConfigurationJson, $exportedMapConfigurations);
 
         if (null !== $identicalNewestBackup) {
             $deletedBackupIdList = $this->deleteBackupsBeyondTheRetention($reason, $retentionCount);
@@ -129,7 +130,10 @@ final readonly class ConfigurationBackupRecorder
         return [] === $deletedBackupIds ? 'none' : implode(', ', $deletedBackupIds);
     }
 
-    private function findNewestBackupHoldingTheSameConfiguration(string $plainConfigurationJson): ?ConfigurationBackup
+    /**
+     * @param list<array<string, mixed>> $exportedMapConfigurations the decoded $plainConfigurationJson
+     */
+    private function findNewestBackupHoldingTheSameConfiguration(string $plainConfigurationJson, array $exportedMapConfigurations): ?ConfigurationBackup
     {
         $newestBackup = $this->configurationBackupStore->list()[0] ?? null;
         if (null === $newestBackup) {
@@ -144,10 +148,34 @@ final readonly class ConfigurationBackupRecorder
             return null;
         }
 
-        if ($newestBackupContents !== $plainConfigurationJson) {
-            return null;
+        $holdsTheSameConfiguration = $newestBackupContents === $plainConfigurationJson
+            || $this->decodeWithRoundedDefaultCoordinates($newestBackupContents) === $exportedMapConfigurations;
+
+        return $holdsTheSameConfiguration ? $newestBackup : null;
+    }
+
+    /**
+     * A snapshot written before the default coordinates were rounded to 7 decimals restores the same maps as the rounded base: it is not a change.
+     */
+    private function decodeWithRoundedDefaultCoordinates(string $backupContents): mixed
+    {
+        $decodedBackup = json_decode($backupContents, true);
+        if (!is_array($decodedBackup)) {
+            return $decodedBackup;
         }
 
-        return $newestBackup;
+        foreach ($decodedBackup as $mapIndex => $pivotMapConfiguration) {
+            if (!is_array($pivotMapConfiguration)) {
+                continue;
+            }
+
+            foreach (['default_latitude', 'default_longitude'] as $coordinateKey) {
+                if (is_float($pivotMapConfiguration[$coordinateKey] ?? null)) {
+                    $decodedBackup[$mapIndex][$coordinateKey] = Coordinates::roundDefaultCoordinate($pivotMapConfiguration[$coordinateKey]);
+                }
+            }
+        }
+
+        return $decodedBackup;
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Enum\TimeRuleMode;
+use App\Model\Coordinates;
 use App\Model\MapConfig;
 use App\Repository\MapDefinitionRepository;
 use DateTimeImmutable;
@@ -75,8 +76,8 @@ class MapDefinition
         DateTimeImmutable $createdAt,
     ) {
         $this->name = $name;
-        $this->defaultLatitude = $defaultLatitude;
-        $this->defaultLongitude = $defaultLongitude;
+        $this->defaultLatitude = Coordinates::roundDefaultCoordinate($defaultLatitude);
+        $this->defaultLongitude = Coordinates::roundDefaultCoordinate($defaultLongitude);
         $this->defaultZoomLevel = $defaultZoomLevel;
         $this->refreshInterval = $refreshInterval;
         $this->lastKnownPositionMaxAge = $lastKnownPositionMaxAge;
@@ -98,8 +99,8 @@ class MapDefinition
         DateTimeImmutable $updatedAt,
     ): void {
         $this->name = $name;
-        $this->defaultLatitude = $defaultLatitude;
-        $this->defaultLongitude = $defaultLongitude;
+        $this->defaultLatitude = Coordinates::roundDefaultCoordinate($defaultLatitude);
+        $this->defaultLongitude = Coordinates::roundDefaultCoordinate($defaultLongitude);
         $this->defaultZoomLevel = $defaultZoomLevel;
         $this->refreshInterval = $refreshInterval;
         $this->lastKnownPositionMaxAge = $lastKnownPositionMaxAge;

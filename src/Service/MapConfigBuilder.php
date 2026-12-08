@@ -60,8 +60,8 @@ readonly class MapConfigBuilder
         return new MapConfig(
             $mapName,
             new Coordinates(
-                latitude: (float) $normalizedConfig['default_latitude'],
-                longitude: (float) $normalizedConfig['default_longitude'],
+                latitude: Coordinates::roundDefaultCoordinate((float) $normalizedConfig['default_latitude']),
+                longitude: Coordinates::roundDefaultCoordinate((float) $normalizedConfig['default_longitude']),
             ),
             $normalizedConfig['default_zoom_level'],
             $normalizedConfig['refresh_interval'],
