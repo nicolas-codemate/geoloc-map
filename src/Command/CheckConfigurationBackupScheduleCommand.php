@@ -7,6 +7,7 @@ namespace App\Command;
 use App\Exception\InvalidBackupScheduleException;
 use App\Exception\ScheduledConfigurationBackupUnavailableException;
 use App\Scheduler\ConfigurationBackupScheduleProvider;
+use App\Security\ThrowableLogDescriber;
 use App\Service\ScheduledConfigurationBackupRun;
 use App\Service\ScheduledConfigurationBackupRunStore;
 use Closure;
@@ -91,7 +92,7 @@ final readonly class CheckConfigurationBackupScheduleCommand
                 default => 'The expected run of the new schedule could not be stored, the "Sauvegardes" page keeps the date of the previous schedule until the next run',
             };
 
-            $io->warning(sprintf('%s: %s: %s', $warningPrefix, $exception::class, $exception->getMessage()));
+            $io->warning(sprintf('%s: %s', $warningPrefix, ThrowableLogDescriber::describe($exception)));
         }
     }
 }

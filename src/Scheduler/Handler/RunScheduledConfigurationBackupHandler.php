@@ -9,6 +9,7 @@ use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Scheduler\ConfigurationBackupScheduleProvider;
 use App\Scheduler\Message\RunScheduledConfigurationBackup;
+use App\Security\ThrowableLogDescriber;
 use App\Service\BackupDestinationSynchronizationRequest;
 use App\Service\BackupDestinationSynchronizer;
 use App\Service\ConfigurationBackupRecorder;
@@ -68,9 +69,8 @@ final readonly class RunScheduledConfigurationBackupHandler
             $this->scheduledConfigurationBackupRunStore->save(new ScheduledConfigurationBackupRun($ranAt, $status, $nextRunAt, $scheduleExpression));
         } catch (Throwable $exception) {
             $this->logger->error(sprintf(
-                'Scheduled configuration backup: the result could not be stored: %s: %s',
-                $exception::class,
-                $exception->getMessage(),
+                'Scheduled configuration backup: the result could not be stored: %s',
+                ThrowableLogDescriber::describe($exception),
             ));
         }
     }

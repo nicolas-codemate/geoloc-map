@@ -244,17 +244,17 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
     }
 
     /**
-     * @return iterable<string, array{string|null}>
+     * @return iterable<string, array{string|null, string}>
      */
     public static function unreadableGeolocObjectsProvider(): iterable
     {
-        yield 'missing json file' => ['/nonexistent/geoloc_missing.json'];
-        yield 'invalid inline json' => ['[{"mapName": '];
-        yield 'undefined variable' => [null];
+        yield 'missing json file' => ['/nonexistent/geoloc_missing.json', 'Symfony\Component\DependencyInjection\Exception\RuntimeException'];
+        yield 'invalid inline json' => ['[{"mapName": ', 'Symfony\Component\DependencyInjection\Exception\RuntimeException < JsonException'];
+        yield 'undefined variable' => [null, 'Symfony\Component\DependencyInjection\Exception\EnvNotFoundException'];
     }
 
     #[DataProvider('unreadableGeolocObjectsProvider')]
-    public function testUnreadableInputLeavesTheBaseEmptyAndTheCommandSucceeds(?string $geolocObjectsValueOrNullWhenUndefined): void
+    public function testUnreadableInputLeavesTheBaseEmptyAndTheCommandSucceeds(?string $geolocObjectsValueOrNullWhenUndefined, string $expectedDescription): void
     {
         $this->makeGeolocObjectsUnreadable($geolocObjectsValueOrNullWhenUndefined);
         $this->bootKernelWithEmptyDatabase();
@@ -263,8 +263,7 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
 
         $this->assertSame(InitialImportOutcome::UnreadableConfiguration, $importOutcome);
         $errorMessages = $this->cleanLogMessages(LogLevel::ERROR);
-        $this->assertCount(1, $errorMessages);
-        $this->assertStringStartsWith('Initial import aborted: GEOLOC_OBJECTS cannot be read: ', $errorMessages[0]);
+        $this->assertSame(['Initial import aborted: GEOLOC_OBJECTS cannot be read: ' . $expectedDescription], $errorMessages);
 
         $commandTester = $this->runImportCommand();
 

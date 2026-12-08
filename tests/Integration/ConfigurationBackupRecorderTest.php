@@ -341,8 +341,10 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
         $this->assertSame(ConfigurationBackupRecordingStatus::Failed, $recording->status);
         $this->assertSame([], $this->listBackupIds());
         $errorMessages = $this->cleanLogMessages(LogLevel::ERROR);
-        $this->assertCount(1, $errorMessages);
-        $this->assertStringStartsWith('Configuration backup "modification" failed, the configuration itself is saved: App\Exception\InvalidBackupRetentionCountException: ', $errorMessages[0]);
+        $this->assertSame(
+            ['Configuration backup "modification" failed, the configuration itself is saved: App\Exception\InvalidBackupRetentionCountException'],
+            $errorMessages,
+        );
     }
 
     public function testFailingExportGivesAFailedRecordingWithoutThrowing(): void
@@ -361,7 +363,7 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
         $this->assertNull($recording->backup);
         $this->assertSame([], $this->listBackupIds());
         $this->assertSame(
-            ['Configuration backup "modification" failed, the configuration itself is saved: RuntimeException: Simulated export failure'],
+            ['Configuration backup "modification" failed, the configuration itself is saved: RuntimeException'],
             $this->cleanLogMessages(LogLevel::ERROR),
         );
     }
@@ -445,7 +447,7 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
         $this->assertFalse($this->backupDestinationSynchronizationRequest->takeRequest());
         $errorMessages = $this->cleanLogMessages(LogLevel::ERROR);
         $this->assertCount(1, $errorMessages);
-        $this->assertStringStartsWith('Configuration backup "modification" failed, the configuration itself is saved: Symfony\Component\Filesystem\Exception\IOException: ', $errorMessages[0]);
+        $this->assertStringStartsWith('Configuration backup "modification" failed, the configuration itself is saved: Symfony\Component\Filesystem\Exception\IOException', $errorMessages[0]);
         $this->assertStringNotContainsString(self::SECRET_API_KEY, $errorMessages[0]);
     }
 

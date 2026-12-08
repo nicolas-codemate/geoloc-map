@@ -14,6 +14,7 @@ use App\Model\BackupDestinationStatus;
 use App\Model\BackupDestinationSynchronizationOutcome;
 use App\Model\BackupDestinationTimeBudget;
 use App\Model\EmailRecipientDeliveryStatus;
+use App\Security\ThrowableLogDescriber;
 use Closure;
 use DateTimeImmutable;
 use LogicException;
@@ -97,7 +98,7 @@ final readonly class BackupDestinationSynchronizer
         } catch (Throwable $exception) {
             $this->logger->error(sprintf(
                 'Backup destinations: the synchronization failed (%s)',
-                $this->backupDestinationFailureClassifier->describeForLog($exception),
+                ThrowableLogDescriber::describe($exception),
             ));
 
             return [];
@@ -488,7 +489,7 @@ final readonly class BackupDestinationSynchronizer
             'Backup destination "%s" failed: %s (%s)',
             $describedDestination,
             $failure->value,
-            $this->backupDestinationFailureClassifier->describeForLog($failureCause),
+            ThrowableLogDescriber::describe($failureCause),
         ));
 
         $currentStatus = $statusesOfRun->find($describedDestination) ?? BackupDestinationStatus::neverAttempted();
@@ -656,7 +657,7 @@ final readonly class BackupDestinationSynchronizer
             $this->logger->error(sprintf(
                 'Backup destination "%s": the send result could not be saved (%s)',
                 $describedDestination,
-                $this->backupDestinationFailureClassifier->describeForLog($exception),
+                ThrowableLogDescriber::describe($exception),
             ));
         }
     }

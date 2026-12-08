@@ -8,6 +8,7 @@ use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Exception\UnreadableConfigurationBackupException;
 use App\Exception\UnreadableConfigurationExportException;
+use App\Security\ThrowableLogDescriber;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -51,10 +52,9 @@ final readonly class ConfigurationBackupRecorder
             return $recording;
         } catch (Throwable $exception) {
             $this->logger->error(sprintf(
-                'Configuration backup "%s" failed, the configuration itself is saved: %s: %s',
+                'Configuration backup "%s" failed, the configuration itself is saved: %s',
                 $reason->value,
-                $exception::class,
-                $exception->getMessage(),
+                ThrowableLogDescriber::describe($exception),
             ));
 
             return new ConfigurationBackupRecording(ConfigurationBackupRecordingStatus::Failed);

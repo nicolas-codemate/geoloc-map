@@ -11,10 +11,12 @@ use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Psr\Log\LogLevel;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\DomCrawler\Field\FileFormField;
+use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 class AdministrationConfigurationImportTest extends WebTestCase
@@ -278,6 +280,34 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertRedirectedToTheConfigurationPageWithError($client, "La configuration a changé depuis l'aperçu : déposez à nouveau le fichier.");
         $this->assertSame(['kept_map', 'map_created_meanwhile'], $this->fetchStoredMapNamesOrderedBy('name'));
         $this->assertSame([], $this->findPendingImportFilePaths());
+    }
+
+    public function testFailureWhileStoringLogsNoMessageOfTheDriverAndKeepsTheConfiguration(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMap('kept_map')], keepKernelBetweenRequests: true);
+        $logger = new BufferingLogger();
+        static::getContainer()->set('monolog.logger', $logger);
+        $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('new_map')]));
+        $previewCrawler = $client->followRedirect();
+        $this->makeEveryFlushFailWithALostConnection(sprintf(
+            'An exception occurred while executing a query: INSERT INTO map_definition (name) VALUES (?) with params ["%s"]',
+            self::SECRET_API_KEY,
+        ));
+
+        $client->submit($previewCrawler->selectButton('Remplacer la configuration')->form());
+
+        self::assertResponseRedirects(self::PREVIEW_PATH);
+        $this->assertSame(['kept_map'], $this->fetchStoredMapNamesOrderedBy('name'));
+        $errorMessages = [];
+        foreach ($logger->cleanLogs() as [$loggedLevel, $loggedMessage]) {
+            if (LogLevel::ERROR === $loggedLevel) {
+                $errorMessages[] = $loggedMessage;
+            }
+        }
+        $this->assertSame(
+            ['Configuration import failed, nothing was replaced: Doctrine\DBAL\Exception\ConnectionException < Doctrine\DBAL\Driver\PDO\Exception < PDOException'],
+            $errorMessages,
+        );
     }
 
     public function testConfigurationChangedBetweenUploadAndPreviewIsNotPreviewed(): void

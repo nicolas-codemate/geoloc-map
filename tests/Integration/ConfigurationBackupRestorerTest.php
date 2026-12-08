@@ -170,12 +170,28 @@ class ConfigurationBackupRestorerTest extends KernelTestCase
         $this->assertSame($rowCountsBeforeRestore, $this->countConfigurationRows());
         $this->assertSame($fingerprintBeforeRestore, $this->computeStoredConfigurationFingerprint());
         $this->assertSame(
-            ['Configuration restore failed, nothing was replaced: Doctrine\DBAL\Exception\ConnectionException: An exception occurred in the driver: Simulated lost connection'],
+            ['Configuration restore failed, nothing was replaced: Doctrine\DBAL\Exception\ConnectionException < Doctrine\DBAL\Driver\PDO\Exception < PDOException'],
             $this->cleanLogMessages(LogLevel::ERROR),
         );
         $beforeRestoreBackup = $restoreOutcome->beforeRestoreRecording?->backup;
         $this->assertNotNull($beforeRestoreBackup);
         $this->assertSame([$beforeRestoreBackup->id], $this->listBackupIds());
+    }
+
+    public function testStorageFailureLogsNoSqlParameterOfTheDriverMessage(): void
+    {
+        $this->storeMapConfigurations($this->readProjectJsonFile('tests/Fixtures/geoloc_test.json'));
+        $this->makeEveryFlushFailWithALostConnection(sprintf(
+            'An exception occurred while executing a query: INSERT INTO map_definition (name) VALUES (?) with params ["%s"]',
+            self::SECRET_API_KEY,
+        ));
+
+        $restoreOutcome = $this->createRestorer()->restore(self::RESTORED_MAP_CONTENTS);
+
+        $this->assertSame(ConfigurationRestoreStatus::StorageFailed, $restoreOutcome->status);
+        $errorMessages = $this->cleanLogMessages(LogLevel::ERROR);
+        $this->assertCount(1, $errorMessages);
+        $this->assertStringNotContainsString(self::SECRET_API_KEY, $errorMessages[0]);
     }
 
     public function testFailedRestoreDeletesNoBackupBeyondTheRetention(): void

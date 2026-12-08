@@ -7,6 +7,7 @@ namespace App\Service;
 use App\Enum\InitialImportOutcome;
 use App\Exception\StaleConfigurationImportException;
 use App\Repository\MapDefinitionRepository;
+use App\Security\ThrowableLogDescriber;
 use Closure;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
@@ -44,7 +45,7 @@ final readonly class InitialMapConfigurationImporter
         try {
             $decodedConfiguration = ($this->jsonMapConfigurationSourceProvider)()->readDecodedConfiguration();
         } catch (EnvNotFoundException|RuntimeException $exception) {
-            $this->logger->error(sprintf('Initial import aborted: GEOLOC_OBJECTS cannot be read: %s', $exception->getMessage()));
+            $this->logger->error(sprintf('Initial import aborted: GEOLOC_OBJECTS cannot be read: %s', ThrowableLogDescriber::describe($exception)));
 
             return InitialImportOutcome::UnreadableConfiguration;
         }

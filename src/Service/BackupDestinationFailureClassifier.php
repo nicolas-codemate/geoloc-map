@@ -6,6 +6,7 @@ namespace App\Service;
 
 use App\Enum\BackupDestinationFailure;
 use App\Exception\BackupDestinationCheckFailedException;
+use App\Security\ThrowableLogDescriber;
 use AsyncAws\Core\Exception\Http\HttpException;
 use AsyncAws\Core\Exception\Http\NetworkException;
 use League\Flysystem\PhpseclibV3\UnableToAuthenticate;
@@ -32,7 +33,7 @@ final readonly class BackupDestinationFailureClassifier
 
     public function classify(Throwable $throwable): BackupDestinationFailure
     {
-        $exceptionChain = $this->listExceptionChain($throwable);
+        $exceptionChain = ThrowableLogDescriber::listExceptionChain($throwable);
 
         foreach ($exceptionChain as $exception) {
             $recognisedFailure = $this->recogniseFailure($exception);
@@ -55,33 +56,6 @@ final readonly class BackupDestinationFailureClassifier
     }
 
     /**
-     * For example "League\Flysystem\UnableToWriteFile < AsyncAws\Core\Exception\Http\ClientException; aws code AccessDenied",
-     * or "Symfony\Component\Mailer\Exception\TransportException; smtp code 535".
-     */
-    public function describeForLog(Throwable $throwable): string
-    {
-        $exceptionChain = $this->listExceptionChain($throwable);
-
-        $exceptionClassNames = array_map(
-            static fn (Throwable $exception): string => $exception::class,
-            $exceptionChain,
-        );
-        $description = implode(' < ', $exceptionClassNames);
-
-        $awsErrorCode = $this->findAwsErrorCode($exceptionChain);
-        if (null !== $awsErrorCode) {
-            $description .= '; aws code ' . $awsErrorCode;
-        }
-
-        $smtpCode = $this->findSmtpCode($exceptionChain);
-        if (null !== $smtpCode) {
-            $description .= '; smtp code ' . $smtpCode;
-        }
-
-        return $description;
-    }
-
-    /**
      * For example "recipient "a-typo@example.org" refused: recipient_rejected (...; smtp code 550)",
      * or null when the failure is not limited to this recipient and so stops the whole destination.
      */
@@ -92,7 +66,7 @@ final readonly class BackupDestinationFailureClassifier
             return null;
         }
 
-        return sprintf('recipient "%s" refused: %s (%s)', $recipientAddress, $failure->value, $this->describeForLog($throwable));
+        return sprintf('recipient "%s" refused: %s (%s)', $recipientAddress, $failure->value, ThrowableLogDescriber::describe($throwable));
     }
 
     private function recogniseFailure(Throwable $exception): ?BackupDestinationFailure
@@ -164,49 +138,5 @@ final readonly class BackupDestinationFailureClassifier
         $isPermanentRefusal = $smtpCode >= 500 && $smtpCode <= 599;
 
         return $isPermanentRefusal && str_starts_with($exception->getMessage(), self::SMTP_RECIPIENT_COMMAND_FAILURE_MESSAGE_START);
-    }
-
-    /**
-     * @param non-empty-list<Throwable> $exceptionChain
-     */
-    private function findSmtpCode(array $exceptionChain): ?int
-    {
-        foreach ($exceptionChain as $exception) {
-            if ($exception instanceof TransportExceptionInterface && 0 !== $exception->getCode()) {
-                return $exception->getCode();
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * @param non-empty-list<Throwable> $exceptionChain
-     */
-    private function findAwsErrorCode(array $exceptionChain): ?string
-    {
-        foreach ($exceptionChain as $exception) {
-            if ($exception instanceof HttpException && null !== $exception->getAwsCode()) {
-                return $exception->getAwsCode();
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * @return non-empty-list<Throwable> the given throwable first, then each previous one
-     */
-    private function listExceptionChain(Throwable $throwable): array
-    {
-        $exceptionChain = [];
-        $currentException = $throwable;
-
-        while (null !== $currentException) {
-            $exceptionChain[] = $currentException;
-            $currentException = $currentException->getPrevious();
-        }
-
-        return $exceptionChain;
     }
 }
