@@ -111,7 +111,6 @@ final readonly class RestoreConfigurationBackupCommand
     {
         $beforeRestoreRecording = $this->getBeforeRestoreRecording($restoreOutcome);
 
-        // The before-restore backup is never skipped as identical, so IdenticalToNewest cannot happen; a failed one refuses the restore.
         $beforeRestoreLine = match ($beforeRestoreRecording->status) {
             ConfigurationBackupRecordingStatus::Created,
             ConfigurationBackupRecordingStatus::IdenticalToNewest => sprintf(

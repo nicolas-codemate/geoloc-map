@@ -22,8 +22,8 @@ use App\Service\FileEncrypter;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
 use App\Tests\Support\BackupEmailSenderBuilder;
+use App\Tests\Support\BackupsDirectoryLockHolderTrait;
 use App\Tests\Support\ConfiguredBackupEmailDestinationBuilder;
-use App\Tests\Support\DestinationSynchronizationLockHolderTrait;
 use App\Tests\Support\FilesystemWithUnreadableFiles;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
 use App\Tests\Support\ProgrammableMailerTransport;
@@ -45,7 +45,7 @@ use Symfony\Component\Mime\Email;
 
 class BackupDestinationSynchronizerTest extends KernelTestCase
 {
-    use DestinationSynchronizationLockHolderTrait;
+    use BackupsDirectoryLockHolderTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SFTP_USER_NAME = 'geoloc-sftp-user';
@@ -518,7 +518,7 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
     public function testARunAfterARecordingIsSkippedWhileAnotherProcessHoldsTheLock(): void
     {
         $this->writeLocalSnapshot();
-        $lockHolderProcess = $this->startDestinationSynchronizationLockHolderProcess($this->dataDirectory . '/backups');
+        $lockHolderProcess = $this->startBackupsDirectoryLockHolderProcess($this->dataDirectory . '/backups', ConfigurationBackupStore::DESTINATION_SYNCHRONIZATION_LOCK_NAME);
 
         try {
             $startedAt = hrtime(true);

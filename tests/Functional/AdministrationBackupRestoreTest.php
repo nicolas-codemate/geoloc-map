@@ -17,11 +17,6 @@ use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\ProgrammableMailerTransport;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
-use Doctrine\DBAL\Driver\PDO\Exception as PdoDriverException;
-use Doctrine\DBAL\Exception\ConnectionException;
-use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\ORM\Events;
-use PDOException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -62,7 +57,15 @@ class AdministrationBackupRestoreTest extends WebTestCase
         'objects' => [['name' => 'Truck', 'enable_sandbox' => true]],
     ];
 
-    private const array DEPOT_WITHOUT_OBJECT = ['mapName' => 'depot'];
+    private const array DEPOT_WITHOUT_OBJECT = [
+        'mapName' => 'depot',
+        'default_latitude' => 48.85,
+        'default_longitude' => 2.35,
+        'default_zoom_level' => 12,
+        'refresh_interval' => 5000,
+        'last_known_position_max_age' => 600,
+        'objects' => [],
+    ];
 
     private const string SFTP_DESTINATION_DSN = 'sftp://geoloc:Sftp-Password-Restore-8c2d@backup.example.com/srv/geoloc';
     private const string SFTP_DESTINATION = 'sftp://backup.example.com:22/srv/geoloc';
@@ -141,25 +144,42 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->assertTrue($openPage->call('refreshMap')->component()->hasMarkers);
         $backups = $this->getStore()->list();
         $this->assertSame(
-            [ConfigurationBackupReason::Restore, ConfigurationBackupReason::BeforeRestore, ConfigurationBackupReason::Modification, ConfigurationBackupReason::Manual],
+            [ConfigurationBackupReason::Restore, ConfigurationBackupReason::Modification, ConfigurationBackupReason::Manual],
             array_map(static fn (ConfigurationBackup $backup): ConfigurationBackupReason => $backup->reason, $backups),
         );
-        $beforeRestoreBackup = $backups[1];
-        $this->assertSame($changedConfigurationJson, $this->getStore()->readDecryptedContents($beforeRestoreBackup->id));
+        $changedConfigurationBackup = $backups[1];
+        $this->assertSame($changedConfigurationJson, $this->getStore()->readDecryptedContents($changedConfigurationBackup->id));
         $listCrawler = $client->followRedirect();
         $this->assertSame(
-            ["La sauvegarde du 06/12/2026 10:00:00 a été restaurée : 2 carte(s). L'état précédent est dans la sauvegarde « Avant restauration » du 06/12/2026 10:10:00."],
+            ["La sauvegarde du 06/12/2026 10:00:00 a été restaurée : 2 carte(s). L'état précédent est dans la sauvegarde « Modification » du 06/12/2026 10:05:00."],
             $this->readFlashMessages($listCrawler, 'status'),
         );
         $this->assertSame([], $this->readFlashMessages($listCrawler, 'alert'));
         $this->assertStringNotContainsString(self::SECRET_API_KEY, (string) $client->getResponse()->getContent());
 
         static::mockTime(new DateTimeImmutable('2026-12-06 10:15:00'));
-        $this->confirmRestoreOfBackup($client, $beforeRestoreBackup);
+        $this->confirmRestoreOfBackup($client, $changedConfigurationBackup);
 
         self::assertResponseRedirects('/admin/backups');
         $this->assertSame($changedConfigurationJson, $this->getExporter()->exportAsJson());
         $this->assertFalse($openPage->call('refreshMap')->component()->hasMarkers);
+    }
+
+    public function testRestoringABackupWithAnIgnoredKeyShowsTheWarningAfterTheRestore(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET_WITH_SANDBOX_TRUCK]);
+        $backup = $this->writeBackupOfMaps([[...self::DEPOT_WITHOUT_OBJECT, 'color' => 'red']], ConfigurationBackupReason::Manual);
+
+        $this->confirmRestoreOfBackup($client, $backup);
+
+        self::assertResponseRedirects('/admin/backups');
+        $this->assertSame(['depot'], $this->fetchStoredMapNamesOrderedBy('id'));
+        $listCrawler = $client->followRedirect();
+        $this->assertSame(
+            ['Avertissement : cartes[0] : la clé « color » est inconnue et sera ignorée.'],
+            $this->readFlashMessages($listCrawler, 'alert'),
+        );
+        $this->assertCount(1, $this->readFlashMessages($listCrawler, 'status'));
     }
 
     public function testRestoringIntoAnEmptyConfigurationWritesNoBeforeRestoreBackup(): void
@@ -236,17 +256,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $rowCountsBeforeRestore = $this->countConfigurationRows();
         $fingerprintBeforeRestore = $this->computeStoredConfigurationFingerprint();
         $client->disableReboot();
-        $entityManager = static::getContainer()->get(EntityManagerInterface::class);
-        $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
-        $entityManager->getEventManager()->addEventListener(
-            Events::onFlush,
-            new class {
-                public function onFlush(): void
-                {
-                    throw new ConnectionException(PdoDriverException::new(new PDOException('Simulated lost connection')), null);
-                }
-            },
-        );
+        $this->makeEveryFlushFailWithALostConnection();
 
         $client->submit($confirmationCrawler->selectButton('Restaurer')->form());
 

@@ -4,15 +4,14 @@ declare(strict_types=1);
 
 namespace App\Tests\Support;
 
-use App\Service\ConfigurationBackupStore;
 use Symfony\Component\Process\Process;
 
-trait DestinationSynchronizationLockHolderTrait
+trait BackupsDirectoryLockHolderTrait
 {
     /**
-     * Holds the lock of ConfigurationBackupStore::runWhileSynchronizingDestinations() from another process, as another container would, until stopped.
+     * Holds a lock of the backups directory (a ConfigurationBackupStore lock name) from another process, as another container would, until stopped.
      */
-    private function startDestinationSynchronizationLockHolderProcess(string $backupsDirectory): Process
+    private function startBackupsDirectoryLockHolderProcess(string $backupsDirectory, string $lockName): Process
     {
         $lockHolderCode = <<<'PHP'
             require 'vendor/autoload.php';
@@ -24,7 +23,7 @@ trait DestinationSynchronizationLockHolderTrait
             PHP;
 
         $lockHolderProcess = new Process(
-            ['php', '-r', $lockHolderCode, '--', $backupsDirectory, ConfigurationBackupStore::DESTINATION_SYNCHRONIZATION_LOCK_NAME],
+            ['php', '-r', $lockHolderCode, '--', $backupsDirectory, $lockName],
             dirname(__DIR__, 2),
         );
         $lockHolderProcess->start();

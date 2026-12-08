@@ -12,6 +12,7 @@ use App\Service\MapDefinitionConverter;
 use App\Service\StoredMapPivotReader;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Doctrine\DBAL\DriverManager;
+use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\MockClock;
@@ -179,6 +180,7 @@ class MapConfigurationExporterTest extends KernelTestCase
             ),
             new MockClock('2026-12-06 10:00:00'),
             $this->getDatabaseConnection(),
+            $container->get(EntityManagerInterface::class),
         );
     }
 

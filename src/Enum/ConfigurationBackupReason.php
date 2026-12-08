@@ -28,9 +28,9 @@ enum ConfigurationBackupReason: string
     }
 
     /**
-     * Each restore keeps its own snapshot of the configuration it replaces, even when the newest snapshot holds the same contents.
+     * The restore rotates once the configuration is replaced, so a failed restore never deletes the snapshot it restores.
      */
-    public function skipsSnapshotIdenticalToNewest(): bool
+    public function deletesBackupsBeyondTheRetention(): bool
     {
         return match ($this) {
             self::BeforeRestore => false,

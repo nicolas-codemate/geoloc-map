@@ -14,7 +14,7 @@ use Throwable;
 
 /**
  * Replaces the stored configuration with a snapshot or an uploaded file, after writing a snapshot of the configuration it replaces.
- * The caller reads the whole source into memory first, so the rotation of the backups cannot delete it during the restore.
+ * The caller reads the whole source into memory first. The rotation of the backups runs only after a successful replacement, so a failed restore deletes nothing.
  */
 final readonly class ConfigurationBackupRestorer
 {

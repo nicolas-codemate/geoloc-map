@@ -24,10 +24,10 @@ class ConfigurationBackupReasonTest extends TestCase
         $this->assertSame(['Modification', 'Import', 'Avant restauration', 'Restauration', 'Manuel', 'Initial', 'Planifiée'], $labels);
     }
 
-    public function testOnlyTheSnapshotBeforeARestoreIsWrittenWhenIdenticalToTheNewest(): void
+    public function testOnlyTheSnapshotBeforeARestoreLeavesTheRotationToTheRestore(): void
     {
         foreach (ConfigurationBackupReason::cases() as $reason) {
-            $this->assertSame(ConfigurationBackupReason::BeforeRestore !== $reason, $reason->skipsSnapshotIdenticalToNewest(), $reason->name);
+            $this->assertSame(ConfigurationBackupReason::BeforeRestore !== $reason, $reason->deletesBackupsBeyondTheRetention(), $reason->name);
         }
     }
 }

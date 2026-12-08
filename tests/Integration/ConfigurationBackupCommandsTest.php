@@ -9,11 +9,15 @@ use App\Enum\ConfigurationBackupReason;
 use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
 use App\Service\BackupDestinationStatusStore;
 use App\Service\ConfigurationBackup;
+use App\Service\ConfigurationBackupRecorder;
 use App\Service\ConfigurationBackupStore;
 use App\Service\MapConfigurationExporter;
+use App\Service\MapDefinitionConverter;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
 use App\Tests\Support\ProgrammableMailerTransport;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use DateTimeImmutable;
+use Doctrine\ORM\EntityManagerInterface;
 use League\Flysystem\PhpseclibV3\UnableToConnectToSftpHost;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -266,6 +270,37 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
             sprintf('The configuration is identical to backup %s: no file written.', $firstBackupId),
             $this->flattenText($executionResult->getDisplay()),
         );
+    }
+
+    public function testCreateIsIdenticalToTheSnapshotRecordedByASaveWhoseCoordinatesTheBaseRounds(): void
+    {
+        $this->useDatabaseMode();
+        $entityManager = static::getContainer()->get(EntityManagerInterface::class);
+        $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
+        $mapDefinitionConverter = static::getContainer()->get(MapDefinitionConverter::class);
+        $this->assertInstanceOf(MapDefinitionConverter::class, $mapDefinitionConverter);
+        $recorder = static::getContainer()->get(ConfigurationBackupRecorder::class);
+        $this->assertInstanceOf(ConfigurationBackupRecorder::class, $recorder);
+        $entityManager->persist($mapDefinitionConverter->toMapDefinition(
+            ['mapName' => 'delivery_van', 'default_latitude' => 48.85751234567891, 'default_longitude' => -0.0],
+            new DateTimeImmutable('2026-12-06 10:00:00'),
+        ));
+        $entityManager->flush();
+        $recorder->record(ConfigurationBackupReason::Modification);
+        $this->assertCount(1, $this->getStore()->list());
+        self::ensureKernelShutdown();
+        self::bootKernel();
+
+        $executionResult = self::runCommand('app:backup:create');
+
+        $this->assertCommandIsSuccessful($executionResult);
+        $this->assertCount(1, $this->getStore()->list());
+        $newestBackup = $this->getNewestBackup();
+        $this->assertStringContainsString(
+            sprintf('The configuration is identical to backup %s: no file written.', $newestBackup->id),
+            $this->flattenText($executionResult->getDisplay()),
+        );
+        $this->assertSame($this->getExporter()->exportAsJson(), $this->getStore()->readDecryptedContents($newestBackup->id));
     }
 
     public function testCreateWithoutAnyMapWritesNothing(): void
