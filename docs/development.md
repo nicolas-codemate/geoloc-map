@@ -31,7 +31,7 @@ The ports are variables of the `Makefile`. When another project already uses one
 The application reads the Symfony files `.env` and `.env.local` of the clone. `.env` is committed and holds the default values only: put your own values, such as `GEOLOC_OBJECTS` or the variables of the `database` mode, in `.env.local`, which git ignores. The variables are described in [Environment variables](installation.md#environment-variables). In `database` mode, the container refuses to start without a key: generate it, and the password hash, with the entrypoint turned off:
 
 ```bash
-docker compose run --rm --no-deps --entrypoint php php bin/console app:encryption-key:generate
+docker compose run --rm --no-deps --entrypoint php php bin/console app:encryption:generate-key
 docker compose run --rm --no-deps --entrypoint php php bin/console security:hash-password
 ```
 

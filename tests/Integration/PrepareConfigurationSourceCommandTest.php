@@ -133,7 +133,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $exceptionMessage = $this->runPrepareCommandExpectingAnInvalidEncryptionKey();
 
         $this->assertStringStartsWith('GEOLOC_ENCRYPTION_KEY is empty.', $exceptionMessage);
-        $this->assertStringContainsString('php bin/console app:encryption-key:generate', $exceptionMessage);
+        $this->assertStringContainsString('php bin/console app:encryption:generate-key', $exceptionMessage);
         $this->assertStringContainsString(DocumentationSection::EncryptionKey->pointer(), $exceptionMessage);
         $this->assertDirectoryDoesNotExist($dataDirectory);
     }
@@ -147,7 +147,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $exceptionMessage = $this->runPrepareCommandExpectingAnInvalidEncryptionKey();
 
         $this->assertStringStartsWith('GEOLOC_ENCRYPTION_KEY is not a valid key:', $exceptionMessage);
-        $this->assertStringContainsString('php bin/console app:encryption-key:generate', $exceptionMessage);
+        $this->assertStringContainsString('php bin/console app:encryption:generate-key', $exceptionMessage);
         $this->assertStringContainsString(DocumentationSection::EncryptionKey->pointer(), $exceptionMessage);
         $this->assertStringNotContainsString(trim($malformedEncryptionKey), $exceptionMessage);
         $this->assertDirectoryDoesNotExist($dataDirectory);
@@ -515,7 +515,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
     private function runPrepareCommand(): CommandTester
     {
         $kernel = self::bootKernel();
-        $commandTester = new CommandTester((new Application($kernel))->find('app:configuration-source:prepare'));
+        $commandTester = new CommandTester((new Application($kernel))->find('app:configuration:prepare-source'));
         $commandTester->execute([]);
 
         return $commandTester;

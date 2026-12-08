@@ -3,7 +3,7 @@ set -e
 
 # The web container runs the migrations and the initial import: the scheduler only checks its settings, then waits for the next run
 if [ "$1" = 'scheduler' ]; then
-	php bin/console app:configuration-source:prepare > /dev/null
+	php bin/console app:configuration:prepare-source > /dev/null
 	php bin/console app:backup:check-schedule --record-worker-start
 	exec php bin/console messenger:consume scheduler_configuration_backup --no-interaction
 fi
@@ -37,8 +37,8 @@ if [ "$1" = 'frankenphp' ] || [ "$1" = 'php' ] || [ "$1" = 'bin/console' ]; then
 	# Or about an error in project initialization
 	php bin/console -V
 
-	# The source is read from stdout: a quiet SHELL_VERBOSITY would empty it and a displayed PHP error would pollute it
-	CONFIGURATION_SOURCE=$(SHELL_VERBOSITY=0 php -d display_errors=stderr bin/console app:configuration-source:prepare)
+	# The storage mode is read from stdout: a quiet SHELL_VERBOSITY would empty it and a displayed PHP error would pollute it
+	CONFIGURATION_SOURCE=$(SHELL_VERBOSITY=0 php -d display_errors=stderr bin/console app:configuration:prepare-source)
 	case "$CONFIGURATION_SOURCE" in
 		database)
 			php bin/console doctrine:migrations:migrate --no-interaction --all-or-nothing
@@ -47,7 +47,7 @@ if [ "$1" = 'frankenphp' ] || [ "$1" = 'php' ] || [ "$1" = 'bin/console' ]; then
 		json)
 			;;
 		*)
-			echo "Unexpected configuration source \"$CONFIGURATION_SOURCE\"" >&2
+			echo "Unexpected configuration storage mode \"$CONFIGURATION_SOURCE\"" >&2
 			exit 1
 			;;
 	esac

@@ -6,8 +6,8 @@ Symfony app that shows geolocated objects on Leaflet maps, served by FrankenPHP 
 
 - PHP is not installed locally: everything runs in Docker. `make up|down|build|logs|sh`, `make sf c="..."` (console), `make composer c="..."`, `make cc`, `make test c="..."`.
 - `make test-backup-destinations` runs the real SFTP and S3 tests (group `backup-destinations`), which `make test` skips.
-- Console commands: `app:configuration-source:prepare`, `app:configuration:import-initial|import|export`, `app:backup:create|list|restore|send-to-destinations|check-schedule`, `app:encryption-key:generate`, `app:encryption:verify`.
-- The entrypoint refuses to start without a key or a valid hash, so run `app:encryption-key:generate` and `security:hash-password` with `--entrypoint php` (`docs/installation.md#install`).
+- Console commands: `app:configuration:prepare-source`, `app:configuration:import-initial|import|export`, `app:backup:create|list|restore|send-to-destinations|check-schedule`, `app:encryption:generate-key`, `app:encryption:verify`.
+- The entrypoint refuses to start without a key or a valid hash, so run `app:encryption:generate-key` and `security:hash-password` with `--entrypoint php` (`docs/installation.md#install`).
 - KeyManagement is experimental: run `app:encryption:verify` before and after any upgrade of `symfony/*`.
 
 ## Constraints
@@ -21,7 +21,7 @@ Symfony app that shows geolocated objects on Leaflet maps, served by FrankenPHP 
 - Every successful save calls `ConfigurationBackupRecorder::record()` once, after the commit. It never throws. A path under `backups/` comes only from an id that `ConfigurationBackupStore` parsed, never from a browser value.
 - The e-mail and remote destinations, the synchronizer and the scheduler handler never throw. `GEOLOC_BACKUP_DESTINATIONS` and the mailer transport are reached through service closures only.
 - No query parameter value, URL query string, DSN, credential or third-party exception message in a log, message or view. Object pages decrypt only the edited object.
-- The entrypoint reads the source from the stdout of `app:configuration-source:prepare`: nothing else may print there.
+- The entrypoint reads the source from the stdout of `app:configuration:prepare-source`: nothing else may print there.
 
 ## Pitfalls
 

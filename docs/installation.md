@@ -34,7 +34,7 @@ This installation runs in `database` mode, with the administration under `/admin
    mkdir config
 
    # The encryption key of the base: 43 characters
-   docker run --rm --entrypoint php nicolascodemate/geoloc-map:<version> bin/console app:encryption-key:generate
+   docker run --rm --entrypoint php nicolascodemate/geoloc-map:<version> bin/console app:encryption:generate-key
 
    # The hash of the administrator password: the command asks for the password
    docker run --rm -it --entrypoint php nicolascodemate/geoloc-map:<version> bin/console security:hash-password
@@ -292,7 +292,7 @@ Invalid value "sqlite" for GEOLOC_CONFIG_SOURCE. Accepted values: json, database
 
 At each start, the container entrypoint runs three steps:
 
-1. `app:configuration-source:prepare` checks `GEOLOC_CONFIG_SOURCE`, then checks `GEOLOC_ENCRYPTION_KEY` (see [Encryption key](operations.md#encryption-key)), `ADMIN_PASSWORD_HASH` (see [Generate the password hash](#generate-the-password-hash)), `GEOLOC_BACKUP_RETENTION_COUNT` (see [Retention](operations.md#retention)) and `GEOLOC_BACKUP_DESTINATIONS` (see [Copies outside the server](operations.md#copies-outside-the-server)), `GEOLOC_BACKUP_EMAIL_RECIPIENTS`, `GEOLOC_BACKUP_EMAIL_SENDER` and `MAILER_DSN` (see [By e-mail](operations.md#by-e-mail)), and creates the data directory when it is missing. A missing or malformed key stops the container. A malformed `ADMIN_PASSWORD_HASH` stops the container too; an empty one does not. A `GEOLOC_BACKUP_RETENTION_COUNT` that is not a whole number of 2 or more stops the container. A `GEOLOC_BACKUP_DESTINATIONS` entry that cannot be read stops the container, and so do invalid e-mail settings when `GEOLOC_BACKUP_EMAIL_RECIPIENTS` is set (see [By e-mail](operations.md#by-e-mail)). The message names the entry by its position and never quotes it:
+1. `app:configuration:prepare-source` checks `GEOLOC_CONFIG_SOURCE`, then checks `GEOLOC_ENCRYPTION_KEY` (see [Encryption key](operations.md#encryption-key)), `ADMIN_PASSWORD_HASH` (see [Generate the password hash](#generate-the-password-hash)), `GEOLOC_BACKUP_RETENTION_COUNT` (see [Retention](operations.md#retention)) and `GEOLOC_BACKUP_DESTINATIONS` (see [Copies outside the server](operations.md#copies-outside-the-server)), `GEOLOC_BACKUP_EMAIL_RECIPIENTS`, `GEOLOC_BACKUP_EMAIL_SENDER` and `MAILER_DSN` (see [By e-mail](operations.md#by-e-mail)), and creates the data directory when it is missing. A missing or malformed key stops the container. A malformed `ADMIN_PASSWORD_HASH` stops the container too; an empty one does not. A `GEOLOC_BACKUP_RETENTION_COUNT` that is not a whole number of 2 or more stops the container. A `GEOLOC_BACKUP_DESTINATIONS` entry that cannot be read stops the container, and so do invalid e-mail settings when `GEOLOC_BACKUP_EMAIL_RECIPIENTS` is set (see [By e-mail](operations.md#by-e-mail)). The message names the entry by its position and never quotes it:
 
    ```
    GEOLOC_BACKUP_DESTINATIONS entry 1: unknown scheme "ftp", accepted: sftp, s3. Expected formats: "sftp://user:password@host:22/path", "sftp://user@host/path?private_key=/absolute/path/to/key", "s3://access-key-id:secret@bucket/prefix?region=eu-west-3", or "s3://access-key-id:secret@bucket/prefix?endpoint=https://s3.example.com" for an S3-compatible storage. See docs/operations.md, section "Copies outside the server".
@@ -386,7 +386,7 @@ A deployment that still runs from a clone of the repository with `compose.prod.y
 4. Check the maps before the switch (optional). A `GEOLOC_OBJECTS` that works in `json` mode can be refused by the import, and the base then stays empty: every map would answer 404 until you correct it (see [A `GEOLOC_OBJECTS` that the `json` mode accepts can be refused](configuration.md#a-geoloc_objects-that-the-json-mode-accepts-can-be-refused)). This one-off container runs the same import on a throwaway base in `/tmp` with the new image. The running container, the volume and the destinations of the backups are not touched:
 
    ```bash
-   docker compose run --rm --no-deps -e GEOLOC_DATA_DIR=/tmp/geoloc-check -e GEOLOC_BACKUP_DESTINATIONS= -e GEOLOC_BACKUP_EMAIL_RECIPIENTS= --entrypoint sh php -c 'SHELL_VERBOSITY=0 bin/console app:configuration-source:prepare > /dev/null && bin/console doctrine:migrations:migrate --no-interaction > /dev/null && bin/console app:configuration:import-initial'
+   docker compose run --rm --no-deps -e GEOLOC_DATA_DIR=/tmp/geoloc-check -e GEOLOC_BACKUP_DESTINATIONS= -e GEOLOC_BACKUP_EMAIL_RECIPIENTS= --entrypoint sh php -c 'SHELL_VERBOSITY=0 bin/console app:configuration:prepare-source > /dev/null && bin/console doctrine:migrations:migrate --no-interaction > /dev/null && bin/console app:configuration:import-initial'
    ```
 
    Expect `Initial import done: the maps of GEOLOC_OBJECTS are now stored in the database.`, then `Initial backup written: ...`. An `Initial import aborted` line comes after the errors that explain it: correct `GEOLOC_OBJECTS` first (see [Messages of the import](configuration.md#messages-of-the-import)). The command exits with code 0 in every case: read its lines.

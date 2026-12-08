@@ -25,7 +25,7 @@ On a server with Docker Compose, a domain name that points to it, and the ports 
    curl -fsSLO https://raw.githubusercontent.com/nicolas-codemate/geoloc-map/main/deploy/.env.example
    cp .env.example .env && chmod 600 .env && mkdir config
 
-   docker run --rm --entrypoint php nicolascodemate/geoloc-map:<version> bin/console app:encryption-key:generate
+   docker run --rm --entrypoint php nicolascodemate/geoloc-map:<version> bin/console app:encryption:generate-key
    docker run --rm -it --entrypoint php nicolascodemate/geoloc-map:<version> bin/console security:hash-password
    openssl rand -hex 32
    ```

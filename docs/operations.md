@@ -49,18 +49,18 @@ The query parameters and the query strings of the source URLs are never written 
 
 ### Generate a key
 
-A key is 43 base64url characters (letters, digits, `-` and `_`), which encode 32 bytes. `app:encryption-key:generate` prints a new key alone on the standard output, and a reminder about keeping the key on the error output.
+A key is 43 base64url characters (letters, digits, `-` and `_`), which encode 32 bytes. `app:encryption:generate-key` prints a new key alone on the standard output, and a reminder about keeping the key on the error output.
 
 When the container runs:
 
 ```bash
-docker compose exec php bin/console app:encryption-key:generate
+docker compose exec php bin/console app:encryption:generate-key
 ```
 
 When the container does not run, for example before the first start or because it refuses to start without a key, run the command without the container entrypoint. The entrypoint checks the key before any command, so it would stop the generation command too. `<version>` is the value of `GEOLOC_MAP_VERSION` in `.env`:
 
 ```bash
-docker run --rm --entrypoint php nicolascodemate/geoloc-map:<version> bin/console app:encryption-key:generate
+docker run --rm --entrypoint php nicolascodemate/geoloc-map:<version> bin/console app:encryption:generate-key
 ```
 
 Set the key in `.env`, then recreate the container with `docker compose up -d` (see [Environment variables](installation.md#environment-variables)):
@@ -72,8 +72,8 @@ GEOLOC_ENCRYPTION_KEY=the-43-characters-of-the-generated-key
 In `database` mode, the start stops when the key is missing or malformed. The container logs one of these messages:
 
 ```
-GEOLOC_ENCRYPTION_KEY is empty. Database mode stores the API keys of the sources encrypted with this key. Generate one with "php bin/console app:encryption-key:generate", run without the container entrypoint (see docs/operations.md, section "Encryption key"), and set it in GEOLOC_ENCRYPTION_KEY.
-GEOLOC_ENCRYPTION_KEY is not a valid key: 43 base64url characters encoding 32 bytes are expected. Generate one with "php bin/console app:encryption-key:generate", run without the container entrypoint (see docs/operations.md, section "Encryption key").
+GEOLOC_ENCRYPTION_KEY is empty. Database mode stores the API keys of the sources encrypted with this key. Generate one with "php bin/console app:encryption:generate-key", run without the container entrypoint (see docs/operations.md, section "Encryption key"), and set it in GEOLOC_ENCRYPTION_KEY.
+GEOLOC_ENCRYPTION_KEY is not a valid key: 43 base64url characters encoding 32 bytes are expected. Generate one with "php bin/console app:encryption:generate-key", run without the container entrypoint (see docs/operations.md, section "Encryption key").
 ```
 
 A key with a `+`, a `/`, a final `=` or a space is refused: generate it with the command above, not with another tool.
@@ -408,7 +408,7 @@ python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe
 
 #### Checks at startup
 
-At each start in `database` mode, `app:configuration-source:prepare` reads every entry, without connecting to it (see [Startup in `database` mode](installation.md#startup-in-database-mode)). It stops the container when an entry does not follow the format above, for example when it is not a URL, has another scheme than `sftp` or `s3`, lacks its user name, password, private key, directory, access key, secret, or the region of Amazon S3, gives `/` as directory, a relative path for `private_key`, a port after the bucket name, an unknown parameter, or when two entries point to the same place (same type, host, port and directory, or same endpoint, bucket and prefix):
+At each start in `database` mode, `app:configuration:prepare-source` reads every entry, without connecting to it (see [Startup in `database` mode](installation.md#startup-in-database-mode)). It stops the container when an entry does not follow the format above, for example when it is not a URL, has another scheme than `sftp` or `s3`, lacks its user name, password, private key, directory, access key, secret, or the region of Amazon S3, gives `/` as directory, a relative path for `private_key`, a port after the bucket name, an unknown parameter, or when two entries point to the same place (same type, host, port and directory, or same endpoint, bucket and prefix):
 
 ```
 GEOLOC_BACKUP_DESTINATIONS entries 1 and 2 point to the same place (sftp://backup.example.com:22/backups/geoloc-map). Remove one of them. See docs/operations.md, section "Copies outside the server".
@@ -577,7 +577,7 @@ Every e-mail send stops after 8 seconds in total, from the connection to the end
 
 ##### Checks of the e-mail settings at startup
 
-At each start in `database` mode, `app:configuration-source:prepare` checks the three variables when `GEOLOC_BACKUP_EMAIL_RECIPIENTS` is not empty, without connecting to the mail server. It stops the container when a recipient is not a bare address, an address is given twice, the sender is empty or not a bare address, `MAILER_DSN` is not a valid DSN, or `MAILER_DSN` sends nothing (`null://null`, which would make every send and every test succeed with no e-mail at all):
+At each start in `database` mode, `app:configuration:prepare-source` checks the three variables when `GEOLOC_BACKUP_EMAIL_RECIPIENTS` is not empty, without connecting to the mail server. It stops the container when a recipient is not a bare address, an address is given twice, the sender is empty or not a bare address, `MAILER_DSN` is not a valid DSN, or `MAILER_DSN` sends nothing (`null://null`, which would make every send and every test succeed with no e-mail at all):
 
 ```
 GEOLOC_BACKUP_EMAIL_RECIPIENTS: recipient 2 is not a valid e-mail address. Give bare addresses such as "admin@example.com", separated by spaces, commas or line breaks, without a display name. See docs/operations.md, section "By e-mail".
