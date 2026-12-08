@@ -41,7 +41,7 @@ class ConfigurationSourceTest extends TestCase
     {
         $this->expectException(InvalidConfigurationSourceException::class);
         $this->expectExceptionMessage(sprintf(
-            'Invalid value "%s" for GEOLOC_CONFIG_SOURCE. Accepted values: json, database.',
+            'Invalid value "%s" for GEOLOC_CONFIG_STORAGE. Accepted values: json, database.',
             $environmentValue,
         ));
 

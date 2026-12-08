@@ -38,8 +38,8 @@ if [ "$1" = 'frankenphp' ] || [ "$1" = 'php' ] || [ "$1" = 'bin/console' ]; then
 	php bin/console -V
 
 	# The storage mode is read from stdout: a quiet SHELL_VERBOSITY would empty it and a displayed PHP error would pollute it
-	CONFIGURATION_SOURCE=$(SHELL_VERBOSITY=0 php -d display_errors=stderr bin/console app:configuration:prepare-source)
-	case "$CONFIGURATION_SOURCE" in
+	CONFIGURATION_STORAGE_MODE=$(SHELL_VERBOSITY=0 php -d display_errors=stderr bin/console app:configuration:prepare-source)
+	case "$CONFIGURATION_STORAGE_MODE" in
 		database)
 			php bin/console doctrine:migrations:migrate --no-interaction --all-or-nothing
 			php bin/console app:configuration:import-initial --no-interaction
@@ -47,7 +47,7 @@ if [ "$1" = 'frankenphp' ] || [ "$1" = 'php' ] || [ "$1" = 'bin/console' ]; then
 		json)
 			;;
 		*)
-			echo "Unexpected configuration storage mode \"$CONFIGURATION_SOURCE\"" >&2
+			echo "Unexpected configuration storage mode \"$CONFIGURATION_STORAGE_MODE\"" >&2
 			exit 1
 			;;
 	esac

@@ -17,7 +17,7 @@ class InvalidConfigurationSourceException extends InvalidArgumentException
         );
 
         parent::__construct(sprintf(
-            'Invalid value "%s" for GEOLOC_CONFIG_SOURCE. Accepted values: %s.',
+            'Invalid value "%s" for GEOLOC_CONFIG_STORAGE. Accepted values: %s.',
             $invalidValue,
             implode(', ', $acceptedValues),
         ));

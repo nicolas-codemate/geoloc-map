@@ -12,7 +12,7 @@ parameters:
     #   - A file path ending with .json (e.g., ./geoloc.json)
     #   - Inline JSON string (e.g., '[{"mapName":"test"}]')
     geoloc_objects: '%env(smart_json:GEOLOC_OBJECTS)%'
-    env(GEOLOC_CONFIG_SOURCE): json
+    env(GEOLOC_CONFIG_STORAGE): json
     env(GEOLOC_DATA_DIR): var/data
     env(GEOLOC_BACKUP_RETENTION_COUNT): '30'
     env(GEOLOC_BACKUP_SCHEDULE): '0 3 * * *'

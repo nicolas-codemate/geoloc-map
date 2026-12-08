@@ -22,7 +22,7 @@ use Symfony\Component\Filesystem\Filesystem;
 /**
  * Prints only the source name on stdout: the container entrypoint reads it to decide whether to migrate and import.
  */
-#[AsCommand(name: 'app:configuration:prepare-source', description: 'Checks GEOLOC_CONFIG_SOURCE, checks GEOLOC_ENCRYPTION_KEY, ADMIN_PASSWORD_HASH, GEOLOC_BACKUP_RETENTION_COUNT, GEOLOC_BACKUP_DESTINATIONS, GEOLOC_BACKUP_EMAIL_RECIPIENTS, GEOLOC_BACKUP_EMAIL_SENDER and MAILER_DSN and creates the data directory in database mode, and prints the configuration storage mode')]
+#[AsCommand(name: 'app:configuration:prepare-source', description: 'Checks GEOLOC_CONFIG_STORAGE, checks GEOLOC_ENCRYPTION_KEY, ADMIN_PASSWORD_HASH, GEOLOC_BACKUP_RETENTION_COUNT, GEOLOC_BACKUP_DESTINATIONS, GEOLOC_BACKUP_EMAIL_RECIPIENTS, GEOLOC_BACKUP_EMAIL_SENDER and MAILER_DSN and creates the data directory in database mode, and prints the configuration storage mode')]
 final readonly class PrepareConfigurationSourceCommand
 {
     /**
@@ -34,7 +34,7 @@ final readonly class PrepareConfigurationSourceCommand
      * @param Closure(): ConfiguredBackupEmailDestination $configuredBackupEmailDestinationProvider
      */
     public function __construct(
-        #[Autowire(env: 'GEOLOC_CONFIG_SOURCE')]
+        #[Autowire(env: 'GEOLOC_CONFIG_STORAGE')]
         private string $configuredSourceValue,
         #[AutowireServiceClosure(GeolocDataDirectory::class)]
         private Closure $geolocDataDirectoryProvider,

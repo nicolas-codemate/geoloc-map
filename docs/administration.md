@@ -14,7 +14,7 @@ The administration pages are under `/admin`. They are protected by one password,
 
 The administration is enabled when both conditions are true:
 
-- `GEOLOC_CONFIG_SOURCE` is `database`.
+- `GEOLOC_CONFIG_STORAGE` is `database`.
 - `ADMIN_PASSWORD_HASH` holds a bcrypt or argon2 hash (see [Generate the password hash](installation.md#generate-the-password-hash)).
 
 Otherwise, every path under `/admin` answers 404. In `json` mode, `ADMIN_PASSWORD_HASH` is ignored.

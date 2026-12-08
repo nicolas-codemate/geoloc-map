@@ -36,7 +36,7 @@ On a server with Docker Compose, a domain name that points to it, and the ports 
    GEOLOC_MAP_VERSION=1.1.0
    SERVER_NAME=carte.example.com
    APP_SECRET=the-64-characters-printed-by-openssl
-   GEOLOC_CONFIG_SOURCE=database
+   GEOLOC_CONFIG_STORAGE=database
    GEOLOC_ENCRYPTION_KEY=the-43-characters-of-the-generated-key
    ADMIN_PASSWORD_HASH='$2y$13$the-rest-of-the-printed-hash'
    ```
@@ -47,7 +47,7 @@ On a server with Docker Compose, a domain name that points to it, and the ports 
    docker compose up -d
    ```
 
-Without administration, the maps come from a JSON file: put it in `config/geoloc.json`, and set `GEOLOC_CONFIG_SOURCE=json` and `GEOLOC_OBJECTS=/etc/geoloc-map/geoloc.json` instead of the key and the hash (see [Without administration](docs/installation.md#without-administration)). Every variable is described in [Environment variables](docs/installation.md#environment-variables).
+Without administration, the maps come from a JSON file: put it in `config/geoloc.json`, and set `GEOLOC_CONFIG_STORAGE=json` and `GEOLOC_OBJECTS=/etc/geoloc-map/geoloc.json` instead of the key and the hash (see [Without administration](docs/installation.md#without-administration)). Every variable is described in [Environment variables](docs/installation.md#environment-variables).
 
 **Docker Desktop**: use the same folder and the same two files, then run `docker compose up -d` in a terminal. With `SERVER_NAME=localhost`, the browser warns about the certificate (see [HTTPS](docs/installation.md#https)).
 

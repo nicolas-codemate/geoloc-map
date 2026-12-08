@@ -34,7 +34,7 @@ final readonly class RestoreConfigurationBackupCommand
      * @param Closure(): ConfigurationBackupRestorer $configurationBackupRestorerProvider
      */
     public function __construct(
-        #[Autowire(env: 'GEOLOC_CONFIG_SOURCE')]
+        #[Autowire(env: 'GEOLOC_CONFIG_STORAGE')]
         private string $configuredSourceValue,
         #[AutowireServiceClosure(ConfigurationBackupStore::class)]
         private Closure $configurationBackupStoreProvider,

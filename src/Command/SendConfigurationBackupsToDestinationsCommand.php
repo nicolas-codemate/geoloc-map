@@ -30,7 +30,7 @@ final readonly class SendConfigurationBackupsToDestinationsCommand
      * @param Closure(): BackupDestinationSynchronizer $backupDestinationSynchronizerProvider
      */
     public function __construct(
-        #[Autowire(env: 'GEOLOC_CONFIG_SOURCE')]
+        #[Autowire(env: 'GEOLOC_CONFIG_STORAGE')]
         private string $configuredSourceValue,
         #[AutowireServiceClosure(ConfiguredBackupDestinations::class)]
         private Closure $configuredBackupDestinationsProvider,

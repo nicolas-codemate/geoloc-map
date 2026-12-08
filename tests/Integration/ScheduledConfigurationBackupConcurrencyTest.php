@@ -140,7 +140,7 @@ class ScheduledConfigurationBackupConcurrencyTest extends KernelTestCase
             dirname(__DIR__, 2),
             [
                 'APP_ENV' => 'test',
-                'GEOLOC_CONFIG_SOURCE' => 'database',
+                'GEOLOC_CONFIG_STORAGE' => 'database',
                 'GEOLOC_DATA_DIR' => $this->dataDirectory,
                 'GEOLOC_ENCRYPTION_KEY' => $encryptionKey,
                 'GEOLOC_BACKUP_RETENTION_COUNT' => self::BACKUP_RETENTION_COUNT,

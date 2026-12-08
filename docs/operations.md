@@ -234,7 +234,7 @@ GEOLOC_BACKUP_SCHEDULE is "0 0 31 2 *": this cron expression matches no date, su
 In `json` mode, the service stops the same way:
 
 ```
-GEOLOC_CONFIG_SOURCE is json: scheduled backups need database mode, there is no database to back up. Remove the scheduler service or switch to database mode.
+GEOLOC_CONFIG_STORAGE is json: scheduled backups need database mode, there is no database to back up. Remove the scheduler service or switch to database mode.
 ```
 
 The `php` service never reads `GEOLOC_BACKUP_SCHEDULE`: a wrong value never stops the website.
@@ -715,7 +715,7 @@ The certificates:
 docker compose exec -T php tar czf - -C /data . > caddy-data-$(date +%Y%m%d).tar.gz
 ```
 
-With `GEOLOC_CONFIG_SOURCE=database`, the base. A plain copy of `geoloc-map.sqlite` while the application runs can miss the changes that are still in `geoloc-map.sqlite-wal`. `VACUUM INTO` writes a complete copy while the application runs:
+With `GEOLOC_CONFIG_STORAGE=database`, the base. A plain copy of `geoloc-map.sqlite` while the application runs can miss the changes that are still in `geoloc-map.sqlite-wal`. `VACUUM INTO` writes a complete copy while the application runs:
 
 ```bash
 # Write a copy of the base in the data directory

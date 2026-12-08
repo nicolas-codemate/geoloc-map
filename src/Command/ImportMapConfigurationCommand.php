@@ -34,7 +34,7 @@ final readonly class ImportMapConfigurationCommand
      * @param Closure(): ConfigurationBackupRecorder $configurationBackupRecorderProvider
      */
     public function __construct(
-        #[Autowire(env: 'GEOLOC_CONFIG_SOURCE')]
+        #[Autowire(env: 'GEOLOC_CONFIG_STORAGE')]
         private string $configuredSourceValue,
         #[AutowireServiceClosure(MapConfigurationImporter::class)]
         private Closure $mapConfigurationImporterProvider,
