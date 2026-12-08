@@ -79,6 +79,9 @@ class TimeRuleConstraintsTest extends TestCase
         yield 'slot ending at midnight' => [[$slot('22:00', '00:00')], [
             'Le créneau de 22:00 à 00:00 passe minuit, ce qui n\'est pas possible. Saisissez un créneau de 22:00 à 23:59.',
         ]];
+        yield 'slot from the last minute to midnight' => [[$slot('23:59', '00:00')], [
+            'Le créneau de 23:59 à 00:00 doit finir après son début.',
+        ]];
         yield 'slot ending after midnight' => [[$slot('22:00', '02:00')], [
             'Le créneau de 22:00 à 02:00 passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de 22:00 à 23:59 et de 00:00 à 02:00.',
         ]];
