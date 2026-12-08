@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Mailer\SmtpSendDeadline;
 use App\Model\BackupDestination;
 use App\Model\EmailConnectionSettings;
 use Closure;
@@ -21,8 +22,8 @@ use Symfony\Component\Mime\Email;
  */
 final readonly class BackupEmailSender
 {
-    // A run after a response has a budget of 10 s: one connection or one read of the SMTP dialogue must not last longer.
-    private const int SOCKET_TIMEOUT_IN_SECONDS = 8;
+    // A run after a response has a budget of 10 s: one e-mail, from the connection to QUIT, must not last longer.
+    private const int SEND_TIME_LIMIT_IN_SECONDS = 8;
 
     /**
      * @param Closure(): TransportInterface $mailerTransportProvider called at each send, so an invalid MAILER_DSN fails the e-mail destination only
@@ -33,6 +34,7 @@ final readonly class BackupEmailSender
         private BackupEmailInstanceName $backupEmailInstanceName,
         private ConfigurationBackupStore $configurationBackupStore,
         private ClockInterface $clock,
+        private SmtpSendDeadline $smtpSendDeadline,
     ) {
     }
 
@@ -110,20 +112,15 @@ final readonly class BackupEmailSender
     {
         $mailerTransport = ($this->mailerTransportProvider)();
 
-        // MAILER_DSN has no timeout option: an SMTP connection reads the PHP default, 60 s.
-        $previousSocketTimeout = ini_set('default_socket_timeout', (string) self::SOCKET_TIMEOUT_IN_SECONDS);
-
-        try {
-            $mailerTransport->send($email);
-        } finally {
-            if (false !== $previousSocketTimeout) {
-                ini_set('default_socket_timeout', $previousSocketTimeout);
+        $this->smtpSendDeadline->runWithin(self::SEND_TIME_LIMIT_IN_SECONDS, static function () use ($mailerTransport, $email): void {
+            try {
+                $mailerTransport->send($email);
+            } finally {
+                // The SMTP connection stays open otherwise, in the FrankenPHP worker.
+                if ($mailerTransport instanceof Transports) {
+                    $mailerTransport->close();
+                }
             }
-
-            // The SMTP connection stays open otherwise, in the FrankenPHP worker.
-            if ($mailerTransport instanceof Transports) {
-                $mailerTransport->close();
-            }
-        }
+        });
     }
 }

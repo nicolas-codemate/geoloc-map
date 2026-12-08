@@ -8,6 +8,7 @@ use App\Enum\BackupDestinationFailure;
 use App\Service\BackupDestinationStatusStore;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\ProgrammableMailerTransport;
+use App\Tests\Support\SlowSmtpServerTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -15,10 +16,12 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mime\Address;
+use Symfony\Component\Process\Process;
 
 class AdministrationBackupEmailTest extends WebTestCase
 {
     use LoggedInAdministrationClientTrait;
+    use SlowSmtpServerTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SECRET_API_KEY = 'secret-api-key-e-mail-5c8a1d';
@@ -38,8 +41,13 @@ class AdministrationBackupEmailTest extends WebTestCase
         ],
     ];
 
+    private ?Process $slowSmtpServerProcess = null;
+
     protected function tearDown(): void
     {
+        $this->slowSmtpServerProcess?->stop(0);
+        $this->slowSmtpServerProcess = null;
+
         $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
         $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
         $geolocatedObjectsPool->clear();
@@ -131,6 +139,29 @@ class AdministrationBackupEmailTest extends WebTestCase
         $this->assertResponseHoldsNoMailerSetting($client);
     }
 
+    public function testASlowMailServerStopsTheSendWithinItsTimeLimitAndShowsTheFailure(): void
+    {
+        [$this->slowSmtpServerProcess, $slowServerPort] = $this->startSlowSmtpServerProcess(secondsBeforeEachReply: 3.0);
+        $slowServerAddress = '127.0.0.1:' . $slowServerPort;
+        $client = $this->createLoggedInAdministrationClientWithEmailRecipients(mailerDsn: 'smtp://' . $slowServerAddress);
+
+        $startedAtInNanoseconds = hrtime(true);
+        $this->saveFleetZoomLevel($client);
+        $secondsTheSaveTook = (hrtime(true) - $startedAtInNanoseconds) / 1_000_000_000;
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertGreaterThan(7.5, $secondsTheSaveTook);
+        $this->assertLessThan(10.0, $secondsTheSaveTook);
+        $this->assertCount(1, $this->findBackupFileNames());
+        $this->assertSame([], $this->getMailerTransport($client)->listSentEmails());
+        $backupsCrawler = $client->request('GET', '/admin/backups');
+        $warnings = $backupsCrawler->filter('[data-backup-destination] p.warning')->each(static fn (Crawler $warning): string => $warning->text());
+        $this->assertCount(1, $warnings);
+        $this->assertStringStartsWith('Dernière erreur : ', $warnings[0]);
+        $this->assertStringEndsWith(BackupDestinationFailure::MailServerUnreachable->describeInFrench(), $warnings[0]);
+        $this->assertResponseHoldsNoMailerSetting($client, [$slowServerAddress]);
+    }
+
     public function testTheTestButtonSendsATestEmailWithoutAttachmentAndSaysSo(): void
     {
         $client = $this->createLoggedInAdministrationClientWithEmailRecipients();
@@ -220,11 +251,14 @@ class AdministrationBackupEmailTest extends WebTestCase
         return array_map(basename(...), $backupFilePaths);
     }
 
-    private function assertResponseHoldsNoMailerSetting(KernelBrowser $client): void
+    /**
+     * @param list<string> $additionalMailerSettings
+     */
+    private function assertResponseHoldsNoMailerSetting(KernelBrowser $client, array $additionalMailerSettings = []): void
     {
         $responseContent = (string) $client->getResponse()->getContent();
 
-        foreach ([self::MAILER_HOST, 'geoloc-map@example.fr'] as $mailerSetting) {
+        foreach ([self::MAILER_HOST, 'geoloc-map@example.fr', ...$additionalMailerSettings] as $mailerSetting) {
             $this->assertStringNotContainsString($mailerSetting, $responseContent);
         }
     }
@@ -248,11 +282,14 @@ class AdministrationBackupEmailTest extends WebTestCase
     /**
      * The client keeps its kernel between requests, so the mailer transport that records the e-mails survives the redirect.
      */
-    private function createLoggedInAdministrationClientWithEmailRecipients(string $emailRecipients = 'ops@example.com'): KernelBrowser
+    private function createLoggedInAdministrationClientWithEmailRecipients(string $emailRecipients = 'ops@example.com', ?string $mailerDsn = null): KernelBrowser
     {
         return $this->createLoggedInAdministrationClientWithMaps(
             [self::FLEET_WITH_A_SECRET_QUERY_PARAMETER],
-            function () use ($emailRecipients): void {
+            function () use ($emailRecipients, $mailerDsn): void {
+                if (null !== $mailerDsn) {
+                    $this->replaceMailerDsnEnvironmentValue($mailerDsn);
+                }
                 $this->replaceBackupEmailRecipientsEnvironmentValue($emailRecipients);
                 $this->replaceBackupEmailSenderEnvironmentValue('' === $emailRecipients ? '' : 'geoloc-map@example.fr');
                 $this->replaceServerNameEnvironmentValue(self::SERVER_NAME);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Support;
 
+use App\Mailer\SmtpSendDeadline;
 use App\Service\BackupEmailInstanceName;
 use App\Service\BackupEmailSender;
 use App\Service\ConfigurationBackupStore;
@@ -19,14 +20,17 @@ final class BackupEmailSenderBuilder
         ConfigurationBackupStore $configurationBackupStore,
         ClockInterface $clock,
         ?TransportInterface $mailerTransport = null,
+        ?SmtpSendDeadline $smtpSendDeadline = null,
     ): BackupEmailSender {
         $mailerTransport ??= new NullTransport();
+        $smtpSendDeadline ??= new SmtpSendDeadline();
 
         return new BackupEmailSender(
             static fn (): TransportInterface => $mailerTransport,
             new BackupEmailInstanceName(self::SERVER_NAME),
             $configurationBackupStore,
             $clock,
+            $smtpSendDeadline,
         );
     }
 }

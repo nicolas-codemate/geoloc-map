@@ -556,7 +556,7 @@ The application keeps in `GEOLOC_DATA_DIR/backup-destination-status.json`, under
 
 "Sent" means accepted by the mail server: the application does not know whether the e-mail reached the mailbox. Check a new setup with `Envoyer un e-mail de test` (see [The destinations on the "Sauvegardes" page](#the-destinations-on-the-sauvegardes-page)), and look in the spam folder.
 
-Each connection and each read of the SMTP dialogue gives up after 8 seconds. That is not a limit on the whole dialogue: a server that answers just under 8 seconds at each step can take longer than the send after a save may run, which PHP stops after 60 seconds. The identifiers saved so far stay; an e-mail accepted at the very moment of the stop is sent again by the next send. The scheduled run and `app:backup:send-to-destinations` have no such limit.
+One e-mail send, from the connection to the end of the dialogue (`QUIT`), stops after 8 seconds in total. It applies to every send (after a save, scheduled run, `app:backup:send-to-destinations`) and to `Envoyer un e-mail de test`. The failure shows as `mail_server_unreachable`, and the snapshot stays unsent until the next send. A `timeout` option of `MAILER_DSN` only shortens each wait. The look-up of a host name by the system is not counted in the 8 seconds.
 
 ##### Checks of the e-mail settings at startup
 
