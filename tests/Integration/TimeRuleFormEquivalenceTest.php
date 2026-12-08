@@ -14,6 +14,7 @@ use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Clock\Clock;
 use Symfony\Component\Clock\DatePoint;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\Validator\Validation;
@@ -101,7 +102,7 @@ class TimeRuleFormEquivalenceTest extends WebTestCase
             ['mapName' => self::MAP_NAME, 'time_ranges' => $jsonTimeRanges],
         ]);
 
-        return new MapConfigBuilder($jsonMapConfigurationSource, new MockHttpClient(), new FrenchHolidayCalculator(), new NullLogger(), new PivotMapConfigurationValidator(Validation::createValidator()));
+        return new MapConfigBuilder($jsonMapConfigurationSource, new MockHttpClient(), new FrenchHolidayCalculator(), new NullLogger(), new PivotMapConfigurationValidator(Validation::createValidator()), new Clock());
     }
 
     /**

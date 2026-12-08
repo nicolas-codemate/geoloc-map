@@ -20,6 +20,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Clock\Clock;
 use Symfony\Component\Clock\DatePoint;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -157,6 +158,7 @@ class MapLiveComponentTest extends TestCase
             $this->holidayCalculator,
             new NullLogger(),
             new PivotMapConfigurationValidator(Validation::createValidator()),
+            new Clock(),
         );
         $mapLive = new MapLive($mapConfigBuilder, new NullLogger(), new ArrayAdapter());
         $mapLive->mapName = 'fleet';

@@ -5,18 +5,21 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Model;
 
 use App\Model\EmailRecipientDeliveryStatus;
-use DateTimeImmutable;
-use DateTimeZone;
+use App\Tests\Support\UtcDateTrait;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
 class EmailRecipientDeliveryStatusTest extends TestCase
 {
+    use UtcDateTrait;
+
     private const string FIRST_BACKUP_ID = '20261207T010000.000000Z-modification-2maps';
 
     private const string SECOND_BACKUP_ID = '20261207T020000.000000Z-modification-2maps';
 
     private const string THIRD_BACKUP_ID = '20261207T030000.000000Z-modification-2maps';
+
+    private const string REFUSED_AT_IN_UTC = '2026-12-07 03:00:00';
 
     public function testARecipientThatNeverReceivedAnythingIsDueTheNewestSnapshotOnly(): void
     {
@@ -37,7 +40,7 @@ class EmailRecipientDeliveryStatusTest extends TestCase
 
     public function testARecipientRefusedBeforeAnyDeliveryIsDueEverySnapshotFromTheFirstMissedOne(): void
     {
-        $status = EmailRecipientDeliveryStatus::neverSent()->withRefusal($this->createUtcDate(), self::SECOND_BACKUP_ID);
+        $status = EmailRecipientDeliveryStatus::neverSent()->withRefusal($this->createUtcDate(self::REFUSED_AT_IN_UTC), self::SECOND_BACKUP_ID);
 
         $this->assertTrue($status->isRefused());
         $this->assertSame(self::SECOND_BACKUP_ID, $status->firstMissedBackupId);
@@ -49,8 +52,8 @@ class EmailRecipientDeliveryStatusTest extends TestCase
     public function testASecondRefusalKeepsTheFirstMissedSnapshot(): void
     {
         $status = EmailRecipientDeliveryStatus::neverSent()
-            ->withRefusal($this->createUtcDate(), self::FIRST_BACKUP_ID)
-            ->withRefusal($this->createUtcDate(), self::SECOND_BACKUP_ID);
+            ->withRefusal($this->createUtcDate(self::REFUSED_AT_IN_UTC), self::FIRST_BACKUP_ID)
+            ->withRefusal($this->createUtcDate(self::REFUSED_AT_IN_UTC), self::SECOND_BACKUP_ID);
 
         $this->assertSame(self::FIRST_BACKUP_ID, $status->firstMissedBackupId);
     }
@@ -59,7 +62,7 @@ class EmailRecipientDeliveryStatusTest extends TestCase
     {
         $status = EmailRecipientDeliveryStatus::neverSent()
             ->withDeliveredBackup(self::FIRST_BACKUP_ID)
-            ->withRefusal($this->createUtcDate(), self::SECOND_BACKUP_ID);
+            ->withRefusal($this->createUtcDate(self::REFUSED_AT_IN_UTC), self::SECOND_BACKUP_ID);
 
         $this->assertSame(self::FIRST_BACKUP_ID, $status->lastSentBackupId);
         $this->assertNull($status->firstMissedBackupId);
@@ -69,7 +72,7 @@ class EmailRecipientDeliveryStatusTest extends TestCase
     public function testADeliveryClearsTheRefusalAndTheFirstMissedSnapshot(): void
     {
         $status = EmailRecipientDeliveryStatus::neverSent()
-            ->withRefusal($this->createUtcDate(), self::FIRST_BACKUP_ID)
+            ->withRefusal($this->createUtcDate(self::REFUSED_AT_IN_UTC), self::FIRST_BACKUP_ID)
             ->withDeliveredBackup(self::THIRD_BACKUP_ID);
 
         $this->assertFalse($status->isRefused());
@@ -96,10 +99,5 @@ class EmailRecipientDeliveryStatusTest extends TestCase
         $this->assertGreaterThan(0, $neverSent->compareStart($missedSecond));
         $this->assertSame(0, $neverSent->compareStart(EmailRecipientDeliveryStatus::neverSent()));
         $this->assertSame(0, $missedSecond->compareStart(new EmailRecipientDeliveryStatus(null, self::SECOND_BACKUP_ID, null)));
-    }
-
-    private function createUtcDate(): DateTimeImmutable
-    {
-        return new DateTimeImmutable('2026-12-07 03:00:00', new DateTimeZone('UTC'));
     }
 }

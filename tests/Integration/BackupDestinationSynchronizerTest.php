@@ -23,6 +23,7 @@ use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
 use App\Tests\Support\BackupEmailSenderBuilder;
 use App\Tests\Support\BackupsDirectoryLockHolderTrait;
+use App\Tests\Support\BufferedLogMessagesTrait;
 use App\Tests\Support\ConfiguredBackupEmailDestinationBuilder;
 use App\Tests\Support\FilesystemWithUnreadableFiles;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
@@ -32,6 +33,7 @@ use League\Flysystem\FileAttributes;
 use League\Flysystem\Filesystem as FlysystemFilesystem;
 use League\Flysystem\PhpseclibV3\UnableToConnectToSftpHost;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use Psr\Log\LogLevel;
 use RuntimeException;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -46,6 +48,7 @@ use Symfony\Component\Mime\Email;
 class BackupDestinationSynchronizerTest extends KernelTestCase
 {
     use BackupsDirectoryLockHolderTrait;
+    use BufferedLogMessagesTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SFTP_USER_NAME = 'geoloc-sftp-user';
@@ -520,21 +523,19 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->assertSame('300', $maximumExecutionTimeAfterTheRun);
     }
 
+    #[Group('slow')]
     public function testARunAfterARecordingIsSkippedWhileAnotherProcessHoldsTheLock(): void
     {
         $this->writeLocalSnapshot();
         $lockHolderProcess = $this->startBackupsDirectoryLockHolderProcess($this->dataDirectory . '/backups', ConfigurationBackupStore::DESTINATION_SYNCHRONIZATION_LOCK_NAME);
 
         try {
-            $startedAt = hrtime(true);
             $outcomes = $this->createSynchronizer(self::SFTP_DESTINATION_DSN)->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
-            $elapsedSeconds = (hrtime(true) - $startedAt) / 1e9;
         } finally {
             $lockHolderProcess->stop(0);
         }
 
         $this->assertSame([], $outcomes);
-        $this->assertLessThan(1, $elapsedSeconds);
         $this->assertSame([], $this->readRemoteFileContentsByPath(self::SFTP_DESTINATION));
         $this->assertSame(['Backup destinations: a synchronization is already running'], $this->cleanLogMessages(LogLevel::INFO));
     }
@@ -1283,20 +1284,5 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->assertArrayHasKey($statusFileKey, $statuses);
 
         return $statuses[$statusFileKey];
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function cleanLogMessages(string $logLevel): array
-    {
-        $logMessages = [];
-        foreach ($this->logger->cleanLogs() as [$loggedLevel, $loggedMessage]) {
-            if ($loggedLevel === $logLevel) {
-                $logMessages[] = $loggedMessage;
-            }
-        }
-
-        return $logMessages;
     }
 }

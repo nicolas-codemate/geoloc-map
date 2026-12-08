@@ -13,6 +13,7 @@ use App\Model\GeolocationSourceTestResult;
 use App\Security\GeolocationSourceUrlRedactor;
 use Monolog\Attribute\WithMonologChannel;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Clock\ClockInterface;
 use Symfony\Contracts\HttpClient\Exception\DecodingExceptionInterface;
 use Symfony\Contracts\HttpClient\Exception\HttpExceptionInterface;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
@@ -31,6 +32,7 @@ final readonly class GeolocationSourceTester
     public function __construct(
         private HttpClientInterface $httpClient,
         private LoggerInterface $logger,
+        private ClockInterface $clock,
     ) {
     }
 
@@ -63,6 +65,7 @@ final readonly class GeolocationSourceTester
                 'max_duration' => self::TIMEOUT_IN_SECONDS,
                 'max_redirects' => self::MAXIMUM_REDIRECTS,
             ]),
+            $this->clock,
         );
 
         $result = $this->fetchAndClassify(

@@ -16,6 +16,7 @@ use App\Model\TimeRange;
 use App\Model\TimeRangeContainer;
 use App\Model\TimeSlot;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Clock\ClockInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 readonly class MapConfigBuilder
@@ -26,6 +27,7 @@ readonly class MapConfigBuilder
         private FrenchHolidayCalculator $holidayCalculator,
         private LoggerInterface $logger,
         private PivotMapConfigurationValidator $pivotMapConfigurationValidator,
+        private ClockInterface $clock,
     ) {
     }
 
@@ -52,7 +54,7 @@ readonly class MapConfigBuilder
                 'sandbox' => $object['enable_sandbox'] ?? false,
             ];
 
-            $objects[] = GeolocatableObject::fromDefinition($mapName, $definitionArguments, $this->httpClient);
+            $objects[] = GeolocatableObject::fromDefinition($mapName, $definitionArguments, $this->httpClient, $this->clock);
         }
 
         $timeRanges = $this->buildTimeRangesFromNormalizedRules($normalizedConfig['time_ranges'] ?? [], $mapName);

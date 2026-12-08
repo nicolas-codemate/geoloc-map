@@ -6,7 +6,7 @@ namespace App\Tests\Unit\Service;
 
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Service\ScheduledConfigurationBackupRun;
-use DateTimeImmutable;
+use App\Tests\Support\UtcDateTrait;
 use DateTimeZone;
 use InvalidArgumentException;
 use LogicException;
@@ -15,6 +15,8 @@ use PHPUnit\Framework\TestCase;
 
 class ScheduledConfigurationBackupRunTest extends TestCase
 {
+    use UtcDateTrait;
+
     private const string NEXT_RUN_AT_IN_UTC = '2026-12-08 02:00:00';
 
     #[DataProvider('overdueProvider')]
@@ -101,10 +103,5 @@ class ScheduledConfigurationBackupRunTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
 
         new ScheduledConfigurationBackupRun(null, ConfigurationBackupRecordingStatus::Created, $this->createUtcDate(self::NEXT_RUN_AT_IN_UTC), '0 3 * * *');
-    }
-
-    private function createUtcDate(string $dateInUtc): DateTimeImmutable
-    {
-        return new DateTimeImmutable($dateInUtc, new DateTimeZone('UTC'));
     }
 }

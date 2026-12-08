@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Model;
 use App\Enum\BackupDestinationFailure;
 use App\Model\BackupDestinationStatus;
 use App\Model\EmailRecipientDeliveryStatus;
+use App\Tests\Support\UtcDateTrait;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
@@ -16,6 +17,8 @@ use PHPUnit\Framework\TestCase;
 
 class BackupDestinationStatusTest extends TestCase
 {
+    use UtcDateTrait;
+
     private const string FIRST_BACKUP_ID = '20261207T010000.000000Z-modification-2maps';
 
     public function testNeverAttemptedStatusHasNoDateNorCause(): void
@@ -174,7 +177,7 @@ class BackupDestinationStatusTest extends TestCase
      */
     public static function inconsistentStatusProvider(): iterable
     {
-        $date = new DateTimeImmutable('2026-12-07 02:00:00', new DateTimeZone('UTC'));
+        $date = self::createUtcDate('2026-12-07 02:00:00');
 
         yield 'failure date without cause' => [$date, null, $date, null];
         yield 'failure cause without date' => [$date, null, null, BackupDestinationFailure::Unreachable];
@@ -187,8 +190,8 @@ class BackupDestinationStatusTest extends TestCase
      */
     public static function failureSinceLastSuccessProvider(): iterable
     {
-        $earlierDate = new DateTimeImmutable('2026-12-07 02:00:00', new DateTimeZone('UTC'));
-        $laterDate = new DateTimeImmutable('2026-12-07 03:00:00', new DateTimeZone('UTC'));
+        $earlierDate = self::createUtcDate('2026-12-07 02:00:00');
+        $laterDate = self::createUtcDate('2026-12-07 03:00:00');
         $neverAttempted = BackupDestinationStatus::neverAttempted();
 
         yield 'never attempted' => [$neverAttempted, false];
@@ -232,10 +235,5 @@ class BackupDestinationStatusTest extends TestCase
         $this->expectException(LogicException::class);
 
         $status->formatLastFailedAt(new DateTimeZone('Europe/Paris'));
-    }
-
-    private function createUtcDate(string $date): DateTimeImmutable
-    {
-        return new DateTimeImmutable($date, new DateTimeZone('UTC'));
     }
 }

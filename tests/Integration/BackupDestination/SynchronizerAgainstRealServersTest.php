@@ -21,6 +21,7 @@ use App\Service\FileEncrypter;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
 use App\Tests\Support\BackupEmailSenderBuilder;
+use App\Tests\Support\BufferedLogMessagesTrait;
 use App\Tests\Support\ConfiguredBackupEmailDestinationBuilder;
 use App\Tests\Support\RealBackupDestinationTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
@@ -35,6 +36,7 @@ use Symfony\Component\Filesystem\Filesystem;
 #[Group('backup-destinations')]
 class SynchronizerAgainstRealServersTest extends KernelTestCase
 {
+    use BufferedLogMessagesTrait;
     use RealBackupDestinationTrait;
     use TemporarySqliteDatabaseTrait;
 
@@ -247,20 +249,5 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
         ksort($contentsByFileName);
 
         return $contentsByFileName;
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function cleanLogMessages(string $logLevel): array
-    {
-        $logMessages = [];
-        foreach ($this->logger->cleanLogs() as [$loggedLevel, $loggedMessage]) {
-            if ($loggedLevel === $logLevel) {
-                $logMessages[] = $loggedMessage;
-            }
-        }
-
-        return $logMessages;
     }
 }

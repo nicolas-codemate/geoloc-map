@@ -10,6 +10,7 @@ use App\Tests\Support\MapLiveBuildingTrait;
 use App\Twig\Components\MapLive;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Clock\Clock;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
@@ -41,7 +42,7 @@ class GeolocationSourceTesterCacheTest extends KernelTestCase
 
     public function testATestWritesNothingInThePositionCacheSoThePublicPageStillCallsTheSource(): void
     {
-        $geolocationSourceTester = new GeolocationSourceTester($this->countingHttpClient, new NullLogger());
+        $geolocationSourceTester = new GeolocationSourceTester($this->countingHttpClient, new NullLogger(), new Clock());
         $testResult = $geolocationSourceTester->testSource(self::MAP_NAME, 'Cache Test Object', self::SOURCE_URL, [], 'lat', 'lng');
         $this->assertTrue($testResult->isSuccessful());
         $this->assertSame(1, $this->sourceCallsCount);
@@ -58,7 +59,7 @@ class GeolocationSourceTesterCacheTest extends KernelTestCase
         $this->buildMapLiveOnTheTestedSource()->getMap();
         $this->assertSame(1, $this->sourceCallsCount);
 
-        $geolocationSourceTester = new GeolocationSourceTester($this->countingHttpClient, new NullLogger());
+        $geolocationSourceTester = new GeolocationSourceTester($this->countingHttpClient, new NullLogger(), new Clock());
         $geolocationSourceTester->testSource(self::MAP_NAME, 'Cache Test Object', self::SOURCE_URL, [], 'lat', 'lng');
 
         $this->assertSame(2, $this->sourceCallsCount);

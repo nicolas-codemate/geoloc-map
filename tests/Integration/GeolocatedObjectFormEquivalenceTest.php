@@ -14,6 +14,7 @@ use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Clock\Clock;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\Validator\Validation;
@@ -70,7 +71,7 @@ class GeolocatedObjectFormEquivalenceTest extends WebTestCase
      */
     private function buildMapConfigBuilder(array $pivotMap, MockHttpClient $httpClient): MapConfigBuilder
     {
-        return new MapConfigBuilder(new JsonMapConfigurationSource([$pivotMap]), $httpClient, new FrenchHolidayCalculator(), new NullLogger(), new PivotMapConfigurationValidator(Validation::createValidator()));
+        return new MapConfigBuilder(new JsonMapConfigurationSource([$pivotMap]), $httpClient, new FrenchHolidayCalculator(), new NullLogger(), new PivotMapConfigurationValidator(Validation::createValidator()), new Clock());
     }
 
     private function submitDocumentedObjectThroughTheForm(KernelBrowser $client): void

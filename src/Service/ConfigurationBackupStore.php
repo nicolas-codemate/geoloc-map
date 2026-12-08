@@ -326,7 +326,7 @@ final readonly class ConfigurationBackupStore
                 continue;
             }
 
-            if (time() - $lastModificationTimestamp > self::TEMPORARY_FILE_MAXIMUM_AGE_IN_SECONDS) {
+            if ($this->clock->now()->getTimestamp() - $lastModificationTimestamp > self::TEMPORARY_FILE_MAXIMUM_AGE_IN_SECONDS) {
                 $this->filesystem->remove($temporaryFilePath);
             }
         }

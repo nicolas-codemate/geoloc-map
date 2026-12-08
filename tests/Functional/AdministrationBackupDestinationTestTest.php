@@ -10,17 +10,20 @@ use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use DateTimeImmutable;
 use League\Flysystem\PhpseclibV3\UnableToAuthenticate;
 use League\Flysystem\PhpseclibV3\UnableToConnectToSftpHost;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\DomCrawler\Crawler;
 use Throwable;
 
 class AdministrationBackupDestinationTestTest extends WebTestCase
 {
+    use ClockSensitiveTrait;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
 
@@ -232,6 +235,22 @@ class AdministrationBackupDestinationTestTest extends WebTestCase
         $this->assertCount(1, $refusalMessages);
         $this->assertMatchesRegularExpression('/^Trop de tests en une minute\. Réessayez dans \d+ secondes?\.$/', $refusalMessages[0]);
         $this->assertSame([self::SFTP_DESTINATION => 5], $this->probeWriteCountsByDescribedDestination);
+    }
+
+    public function testRefusalGivesADelayWithinTheMinuteWhateverTheApplicationClock(): void
+    {
+        static::mockTime(new DateTimeImmutable('2026-12-06 10:00:00'));
+        $client = $this->createLoggedInAdministrationClientWithDestinations(self::BOTH_DESTINATION_DSNS);
+
+        for ($testNumber = 1; $testNumber <= 5; ++$testNumber) {
+            $this->clickTestButtonOfDestination($client, 1);
+        }
+        $refusedCrawler = $this->clickTestButtonOfDestination($client, 2);
+
+        $refusalMessages = $this->readFlashMessages($refusedCrawler, 'alert');
+        $this->assertCount(1, $refusalMessages);
+        // The limiter rounds its retry date up to the next second, so a one-minute window can announce 61 seconds.
+        $this->assertMatchesRegularExpression('/^Trop de tests en une minute\. Réessayez dans ([1-9]|[1-5]\d|6[01]) secondes?\.$/', $refusalMessages[0]);
     }
 
     public function testAnonymousVisitorIsSentToTheLoginPage(): void

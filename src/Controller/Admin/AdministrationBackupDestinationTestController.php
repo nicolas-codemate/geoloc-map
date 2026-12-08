@@ -9,7 +9,10 @@ use App\Model\BackupDestination;
 use App\Service\BackupDestinationTester;
 use App\Service\ConfiguredBackupDestinations;
 use Closure;
+use Symfony\Component\Clock\ClockInterface;
+use Symfony\Component\Clock\NativeClock;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\DependencyInjection\Attribute\AutowireInline;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\HttpFoundation\Request;
@@ -30,6 +33,8 @@ class AdministrationBackupDestinationTestController extends AbstractController
         private readonly BackupDestinationTester $backupDestinationTester,
         #[Target('backup_destination_test.limiter')]
         private readonly RateLimiterFactoryInterface $backupDestinationTestLimiter,
+        #[AutowireInline(NativeClock::class)]
+        private readonly ClockInterface $rateLimiterClock,
     ) {
     }
 

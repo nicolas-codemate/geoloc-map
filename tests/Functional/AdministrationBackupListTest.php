@@ -18,11 +18,13 @@ use App\Service\ScheduledConfigurationBackupRun;
 use App\Service\ScheduledConfigurationBackupRunStore;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
 use App\Tests\Support\BackupsDirectoryLockHolderTrait;
+use App\Tests\Support\DeliveryVanMapTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use App\Tests\Support\UtcDateTrait;
 use DateTimeImmutable;
-use DateTimeZone;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -33,8 +35,10 @@ class AdministrationBackupListTest extends WebTestCase
     use AdministrationSecurityHeadersAssertionsTrait;
     use BackupsDirectoryLockHolderTrait;
     use ClockSensitiveTrait;
+    use DeliveryVanMapTrait;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
+    use UtcDateTrait;
 
     private const string SECRET_API_KEY = 'secret-api-key-4b9c2e';
 
@@ -66,7 +70,7 @@ class AdministrationBackupListTest extends WebTestCase
 
     public function testListShowsEachBackupNewestFirstWithoutAnySecret(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()], '12');
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)], '12');
         static::mockTime(new DateTimeImmutable('2026-12-06 10:00:00'));
         $modificationBackup = $this->writeBackupOfTheCurrentConfiguration(ConfigurationBackupReason::Modification);
         static::mockTime(new DateTimeImmutable('2026-12-06 11:30:00'));
@@ -110,7 +114,7 @@ class AdministrationBackupListTest extends WebTestCase
 
     public function testListWithoutAnyBackupShowsTheEmptyStateAndTheCreateButton(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
 
         $crawler = $client->request('GET', '/admin/backups');
 
@@ -123,7 +127,7 @@ class AdministrationBackupListTest extends WebTestCase
 
     public function testListWithoutScheduledRunShowsTheScheduledExecutionAsNotConfigured(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
 
         $crawler = $client->request('GET', '/admin/backups');
 
@@ -149,7 +153,7 @@ class AdministrationBackupListTest extends WebTestCase
     #[DataProvider('lastScheduledRunResultProvider')]
     public function testListShowsTheDateAndResultOfTheLastScheduledRun(ConfigurationBackupRecordingStatus $status, string $expectedLine): void
     {
-        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $this->saveScheduledBackupRun('2026-12-07 03:00:00', $status, '2026-12-08 03:00:00');
         static::mockTime(new DateTimeImmutable('2026-12-07 09:00:00'));
 
@@ -163,7 +167,7 @@ class AdministrationBackupListTest extends WebTestCase
     public function testAScheduleThatNeverRunsLeavesTheWebsiteUntouched(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps(
-            [$this->buildDeliveryVanMap()],
+            [$this->buildDeliveryVanMap(self::SECRET_API_KEY)],
             function (): void {
                 $this->replaceBackupScheduleEnvironmentValue('0 0 31 2 *');
             },
@@ -178,7 +182,7 @@ class AdministrationBackupListTest extends WebTestCase
 
     public function testListShowsTheFirstExpectedRunWhenTheSchedulerStartedButHasNotRunYet(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $this->saveScheduledBackupRun(null, null, '2026-12-08 03:00:00');
         static::mockTime(new DateTimeImmutable('2026-12-07 09:00:00'));
 
@@ -192,7 +196,7 @@ class AdministrationBackupListTest extends WebTestCase
 
     public function testListWarnsWhenTheExpectedRunIsOverdueAndKeepsTheLastRun(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $this->saveScheduledBackupRun('2026-12-07 03:00:00', ConfigurationBackupRecordingStatus::Created, '2026-12-08 03:00:00');
         static::mockTime(new DateTimeImmutable('2026-12-08 05:00:00'));
 
@@ -210,7 +214,7 @@ class AdministrationBackupListTest extends WebTestCase
 
     public function testListWarnsWhenTheFirstExpectedRunIsOverdue(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $this->saveScheduledBackupRun(null, null, '2026-12-08 03:00:00');
         static::mockTime(new DateTimeImmutable('2026-12-08 05:00:00'));
 
@@ -224,7 +228,7 @@ class AdministrationBackupListTest extends WebTestCase
 
     public function testRefusedFileRestoreShowsTheLastScheduledRunToo(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $this->saveScheduledBackupRun('2026-12-07 03:00:00', ConfigurationBackupRecordingStatus::Created, '2026-12-08 03:00:00');
         static::mockTime(new DateTimeImmutable('2026-12-07 09:00:00'));
         $crawler = $client->request('GET', '/admin/backups');
@@ -240,7 +244,7 @@ class AdministrationBackupListTest extends WebTestCase
 
     public function testListWithoutDestinationShowsNoDestinationSection(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $this->saveBackupDestinationStatuses([
             self::SFTP_PASSWORD_DESTINATION => BackupDestinationStatus::neverAttempted()->withSuccess($this->createUtcDate('2026-12-07 02:00:00')),
         ]);
@@ -254,7 +258,7 @@ class AdministrationBackupListTest extends WebTestCase
 
     public function testListShowsTheLastSendOfEachDestinationWithoutAnyCredential(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()], backupDestinations: implode(' ', [
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)], backupDestinations: implode(' ', [
             self::SFTP_PASSWORD_DESTINATION_DSN,
             self::SFTP_PRIVATE_KEY_DESTINATION_DSN,
             self::AWS_S3_DESTINATION_DSN,
@@ -308,7 +312,7 @@ class AdministrationBackupListTest extends WebTestCase
     public function testListShowsTheEmailDestinationAfterTheUrlOnesWithoutTheMailerSettings(): void
     {
         $client = $this->createLoggedInAdministrationClientWithBackupSettings(
-            [$this->buildDeliveryVanMap()],
+            [$this->buildDeliveryVanMap(self::SECRET_API_KEY)],
             backupDestinations: self::SFTP_PASSWORD_DESTINATION_DSN,
             backupEmailRecipients: 'Ops@Example.com, backup@example.org',
         );
@@ -348,7 +352,7 @@ class AdministrationBackupListTest extends WebTestCase
     public function testListNamesTheRecipientsTheMailServerRefusedBelowTheLastErrorAsAWarning(): void
     {
         $client = $this->createLoggedInAdministrationClientWithBackupSettings(
-            [$this->buildDeliveryVanMap()],
+            [$this->buildDeliveryVanMap(self::SECRET_API_KEY)],
             backupEmailRecipients: 'ops@example.com, a-typo@example.org, b-typo@example.org',
         );
         $refusedAt = $this->createUtcDate('2026-12-07 03:00:00');
@@ -375,7 +379,7 @@ class AdministrationBackupListTest extends WebTestCase
 
     public function testListShowsNoRefusedRecipientLineWhenNoRecipientIsRefused(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()], backupEmailRecipients: 'ops@example.com');
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)], backupEmailRecipients: 'ops@example.com');
         $this->saveBackupDestinationStatuses([
             'email://' => BackupDestinationStatus::neverAttempted()
                 ->withSuccess($this->createUtcDate('2026-12-07 02:00:00'))
@@ -390,7 +394,7 @@ class AdministrationBackupListTest extends WebTestCase
 
     public function testListDoesNotNameARefusedRecipientRemovedFromTheListAndKeepsTheDates(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()], backupEmailRecipients: 'ops@example.com, fixed@example.org');
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)], backupEmailRecipients: 'ops@example.com, fixed@example.org');
         $refusedAt = $this->createUtcDate('2026-12-07 03:00:00');
         $this->saveBackupDestinationStatuses([
             'email://' => BackupDestinationStatus::neverAttempted()
@@ -411,7 +415,7 @@ class AdministrationBackupListTest extends WebTestCase
 
     public function testFailureSinceTheLastSuccessIsTheOnlyErrorShownAsAWarning(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()], backupDestinations: implode(' ', [
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)], backupDestinations: implode(' ', [
             self::SFTP_PASSWORD_DESTINATION_DSN,
             self::AWS_S3_DESTINATION_DSN,
             self::S3_COMPATIBLE_DESTINATION_DSN,
@@ -438,7 +442,7 @@ class AdministrationBackupListTest extends WebTestCase
 
     public function testListShowsNoDestinationCredential(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()], backupDestinations: implode(' ', [
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)], backupDestinations: implode(' ', [
             self::SFTP_PASSWORD_DESTINATION_DSN,
             self::SFTP_PRIVATE_KEY_DESTINATION_DSN,
             self::AWS_S3_DESTINATION_DSN,
@@ -456,7 +460,7 @@ class AdministrationBackupListTest extends WebTestCase
 
     public function testRefusedFileRestoreShowsTheDestinationsToo(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()], backupDestinations: implode(' ', [
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)], backupDestinations: implode(' ', [
             self::SFTP_PASSWORD_DESTINATION_DSN,
             self::AWS_S3_DESTINATION_DSN,
         ]));
@@ -488,7 +492,7 @@ class AdministrationBackupListTest extends WebTestCase
 
     public function testNavigationLinksToThePageAndMarksItAsTheCurrentPage(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $backup = $this->writeBackupOfTheCurrentConfiguration(ConfigurationBackupReason::Manual);
 
         $crawler = $client->request('GET', '/admin');
@@ -504,7 +508,7 @@ class AdministrationBackupListTest extends WebTestCase
     public function testCreatingWritesOneManualBackupAndCreatingAgainWritesNone(): void
     {
         static::mockTime(new DateTimeImmutable('2026-12-06 10:00:00'));
-        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
 
         $crawler = $client->request('GET', '/admin/backups');
         $client->submit($crawler->selectButton('Créer une sauvegarde')->form());
@@ -545,7 +549,7 @@ class AdministrationBackupListTest extends WebTestCase
 
     public function testCreatingIsRefusedWhenAnObjectCannotBeDecrypted(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $this->alterStoredQueryParameters('Van');
 
         $crawler = $client->request('GET', '/admin/backups');
@@ -562,7 +566,7 @@ class AdministrationBackupListTest extends WebTestCase
 
     public function testDownloadAnswersTheDecryptedConfigurationAsAJsonFile(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $backup = $this->writeBackupOfTheCurrentConfiguration(ConfigurationBackupReason::Manual);
         $exportedJson = $this->getExporter()->exportAsJson();
 
@@ -579,7 +583,7 @@ class AdministrationBackupListTest extends WebTestCase
 
     public function testDownloadOfAnAlteredBackupIsRefused(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $backup = $this->writeBackupOfTheCurrentConfiguration(ConfigurationBackupReason::Manual);
         $crawler = $client->request('GET', '/admin/backups');
         file_put_contents($this->getBackupFilePath($backup), 'altered contents');
@@ -599,7 +603,7 @@ class AdministrationBackupListTest extends WebTestCase
     public function testDeleteConfirmationPageDeletesNothing(): void
     {
         static::mockTime(new DateTimeImmutable('2026-12-06 10:00:00'));
-        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $backup = $this->writeBackupOfTheCurrentConfiguration(ConfigurationBackupReason::Modification);
 
         $crawler = $client->request('GET', '/admin/backups/' . $backup->id . '/delete');
@@ -613,7 +617,7 @@ class AdministrationBackupListTest extends WebTestCase
 
     public function testDeletionRemovesOnlyThatBackup(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         static::mockTime(new DateTimeImmutable('2026-12-06 10:00:00'));
         $deletedBackup = $this->writeBackupOfTheCurrentConfiguration(ConfigurationBackupReason::Modification);
         static::mockTime(new DateTimeImmutable('2026-12-06 11:00:00'));
@@ -629,10 +633,11 @@ class AdministrationBackupListTest extends WebTestCase
         self::assertSelectorTextSame('p[role="status"]', 'La sauvegarde du 06/12/2026 10:00:00 a été supprimée.');
     }
 
+    #[Group('slow')]
     public function testDeletionWhileAnotherProcessHoldsTheBackupLockShowsAnErrorAndKeepsTheFile(): void
     {
         static::mockTime(new DateTimeImmutable('2026-12-06 10:00:00'));
-        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $backup = $this->writeBackupOfTheCurrentConfiguration(ConfigurationBackupReason::Modification);
         $crawler = $client->request('GET', '/admin/backups/' . $backup->id . '/delete');
         $deleteForm = $crawler->selectButton('Supprimer définitivement')->form();
@@ -664,7 +669,7 @@ class AdministrationBackupListTest extends WebTestCase
     #[DataProvider('refusedTokenKindProvider')]
     public function testCreateWithoutAValidTokenIsRefused(string $refusedTokenKind): void
     {
-        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $existingBackup = $this->writeBackupOfTheCurrentConfiguration(ConfigurationBackupReason::Modification);
         $this->alterTheStoredConfiguration();
 
@@ -680,7 +685,7 @@ class AdministrationBackupListTest extends WebTestCase
     #[DataProvider('refusedTokenKindProvider')]
     public function testDownloadWithoutAValidTokenIsRefused(string $refusedTokenKind): void
     {
-        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $otherBackup = $this->writeBackupOfTheCurrentConfiguration(ConfigurationBackupReason::Modification);
         $downloadedBackup = $this->writeBackupOfTheCurrentConfiguration(ConfigurationBackupReason::Manual);
 
@@ -700,7 +705,7 @@ class AdministrationBackupListTest extends WebTestCase
     #[DataProvider('refusedTokenKindProvider')]
     public function testDeletionWithoutAValidTokenIsRefused(string $refusedTokenKind): void
     {
-        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $otherBackup = $this->writeBackupOfTheCurrentConfiguration(ConfigurationBackupReason::Modification);
         $targetedBackup = $this->writeBackupOfTheCurrentConfiguration(ConfigurationBackupReason::Manual);
 
@@ -740,7 +745,7 @@ class AdministrationBackupListTest extends WebTestCase
     #[DataProvider('forgedBackupRequestProvider')]
     public function testForgedBackupIdAnswersNotFound(string $httpMethod, string $path): void
     {
-        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()]);
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $this->writeBackupOfTheCurrentConfiguration(ConfigurationBackupReason::Manual);
 
         $client->request($httpMethod, $path);
@@ -872,11 +877,6 @@ class AdministrationBackupListTest extends WebTestCase
         }
     }
 
-    private function createUtcDate(string $date): DateTimeImmutable
-    {
-        return new DateTimeImmutable($date, new DateTimeZone('UTC'));
-    }
-
     private function alterTheStoredConfiguration(): void
     {
         $this->getDatabaseConnection()->executeStatement('UPDATE map_definition SET default_zoom_level = 15');
@@ -906,19 +906,6 @@ class AdministrationBackupListTest extends WebTestCase
         $this->assertInstanceOf(MapConfigurationExporter::class, $exporter);
 
         return $exporter;
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function buildDeliveryVanMap(): array
-    {
-        return [
-            'mapName' => 'delivery_van',
-            'objects' => [
-                ['name' => 'Van', 'url' => 'https://api.example.com/van', 'query_params' => ['api_key' => self::SECRET_API_KEY], 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lng'],
-            ],
-        ];
     }
 
     /**

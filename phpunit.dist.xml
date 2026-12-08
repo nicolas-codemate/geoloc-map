@@ -13,6 +13,8 @@
     <php>
         <ini name="display_errors" value="1" />
         <ini name="error_reporting" value="-1" />
+        <!-- The full suite peaks near the container's 128M default and would stop at random; CI runners have no limit. -->
+        <ini name="memory_limit" value="512M" />
         <!-- Opening hours are evaluated in the server zone set by frankenphp/conf.d/10-app.ini; CI runners default to UTC. -->
         <ini name="date.timezone" value="Europe/Paris" />
         <server name="APP_ENV" value="test" force="true" />

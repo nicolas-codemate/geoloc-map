@@ -13,6 +13,7 @@ use App\Tests\Support\ProgrammableMailerTransport;
 use App\Tests\Support\SlowSmtpServerTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -138,6 +139,7 @@ class AdministrationBackupEmailTest extends WebTestCase
         $this->assertResponseHoldsNoMailerSetting($client);
     }
 
+    #[Group('slow')]
     public function testASlowMailServerStopsTheSendWithinItsTimeLimitAndShowsTheFailure(): void
     {
         $slowServerPort = $this->startSlowSmtpServer(secondsBeforeEachReply: 3.0);
@@ -157,6 +159,7 @@ class AdministrationBackupEmailTest extends WebTestCase
         $this->assertResponseHoldsNoMailerSetting($client, [$slowServerAddress]);
     }
 
+    #[Group('slow')]
     public function testTwoUnsentSnapshotsOnASlowMailServerKeepTheSaveWithinTheTimeBudgetAndShowTheFailure(): void
     {
         $mockClock = static::mockTime();

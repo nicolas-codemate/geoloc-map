@@ -12,9 +12,11 @@ use App\Service\FileEncrypter;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
 use App\Tests\Support\BackupsDirectoryLockHolderTrait;
+use App\Tests\Support\ConfigurationBackupIdsTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeZone;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Filesystem\Exception\IOException;
@@ -26,6 +28,7 @@ use Symfony\Component\Lock\Store\FlockStore;
 class ConfigurationBackupStoreTest extends KernelTestCase
 {
     use BackupsDirectoryLockHolderTrait;
+    use ConfigurationBackupIdsTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SECRET_MARKER = 'secret-configuration-backup-marker-8e1f5a';
@@ -140,8 +143,8 @@ class ConfigurationBackupStoreTest extends KernelTestCase
         $recentTemporaryFilePath = $this->backupsDirectory . '/.tmp-' . bin2hex(random_bytes(16));
         file_put_contents($oldTemporaryFilePath, 'interrupted');
         file_put_contents($recentTemporaryFilePath, 'in progress');
-        touch($oldTemporaryFilePath, time() - 7200);
-        touch($recentTemporaryFilePath, time() - 600);
+        touch($oldTemporaryFilePath, $this->clock->now()->getTimestamp() - 7200);
+        touch($recentTemporaryFilePath, $this->clock->now()->getTimestamp() - 600);
 
         $this->writeBackup($store, '[2]', ConfigurationBackupReason::Modification, 1);
 
@@ -161,7 +164,7 @@ class ConfigurationBackupStoreTest extends KernelTestCase
         $oldOwnNameFilePath = $this->backupsDirectory . '/.tmp-' . bin2hex(random_bytes(16));
         file_put_contents($oldOwnNameFilePath, 'interrupted');
         foreach ([$userFilePath, $ownNameDirectoryPath, $oldOwnNameFilePath] as $oldPath) {
-            touch($oldPath, time() - 7200);
+            touch($oldPath, $this->clock->now()->getTimestamp() - 7200);
         }
 
         $this->writeBackup($store, '[2]', ConfigurationBackupReason::Modification, 1);
@@ -185,6 +188,7 @@ class ConfigurationBackupStoreTest extends KernelTestCase
         $this->assertFalse($ownerOnlyFileWriter->isTemporaryFileName('other-' . $hexadecimalPart, '.tmp-'));
     }
 
+    #[Group('slow')]
     public function testExclusiveOperationGivesUpAfterFiveSecondsWhileAnotherProcessHoldsTheLock(): void
     {
         $store = $this->createStore();
@@ -478,6 +482,7 @@ class ConfigurationBackupStoreTest extends KernelTestCase
         $lockAfterOperation->release();
     }
 
+    #[Group('slow')]
     public function testDestinationSynchronizationThatDoesNotWaitIsSkippedWhileAnotherProcessHoldsTheLock(): void
     {
         $store = $this->createStore();
@@ -523,14 +528,6 @@ class ConfigurationBackupStoreTest extends KernelTestCase
     private function writeBackup(ConfigurationBackupStore $store, string $plainConfigurationJson, ConfigurationBackupReason $reason, int $mapCount): ConfigurationBackup
     {
         return $store->runExclusively(static fn (): ConfigurationBackup => $store->write($plainConfigurationJson, $reason, $mapCount));
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function listBackupIds(ConfigurationBackupStore $store): array
-    {
-        return array_map(static fn (ConfigurationBackup $backup): string => $backup->id, $store->list());
     }
 
     private function buildConfigurationJsonWithSecret(): string

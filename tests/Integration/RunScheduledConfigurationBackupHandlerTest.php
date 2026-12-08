@@ -15,6 +15,8 @@ use App\Service\ConfigurationBackupRecorder;
 use App\Service\ConfigurationBackupStore;
 use App\Service\ScheduledConfigurationBackupRun;
 use App\Service\ScheduledConfigurationBackupRunStore;
+use App\Tests\Support\BufferedLogMessagesTrait;
+use App\Tests\Support\DeliveryVanMapTrait;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
 use App\Tests\Support\ProgrammableMailerTransport;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
@@ -36,7 +38,9 @@ use Symfony\Component\Scheduler\Messenger\ScheduledStamp;
 
 class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
 {
+    use BufferedLogMessagesTrait;
     use ClockSensitiveTrait;
+    use DeliveryVanMapTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SECRET_API_KEY = 'secret-api-key-scheduled-backup-5e8a17';
@@ -69,7 +73,7 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
 
     public function testFirstRunWritesAScheduledBackupAndStoresItsDateAndResult(): void
     {
-        $this->storeDeliveryVanMap();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $clock = $this->mockParisTime('2026-12-07 03:00:00');
 
         $this->createHandler($clock)(new RunScheduledConfigurationBackup());
@@ -86,7 +90,7 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
 
     public function testUnchangedConfigurationWritesNoFileAndStoresTheNewRunDate(): void
     {
-        $this->storeDeliveryVanMap();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $clock = $this->mockParisTime('2026-12-07 03:00:00');
         $handler = $this->createHandler($clock);
         $handler(new RunScheduledConfigurationBackup());
@@ -101,7 +105,7 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
 
     public function testRunAfterAMissingSnapshotWritesItAgain(): void
     {
-        $this->storeDeliveryVanMap();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $clock = $this->mockParisTime('2026-12-07 03:00:00');
         $handler = $this->createHandler($clock);
         $handler(new RunScheduledConfigurationBackup());
@@ -116,7 +120,7 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
 
     public function testFailedBackupIsStoredAsFailedWithoutThrowing(): void
     {
-        $this->storeDeliveryVanMap();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         (new Filesystem())->dumpFile($this->dataDirectory . '/backups', 'not a directory');
         $clock = $this->mockParisTime('2026-12-07 03:00:00');
 
@@ -128,7 +132,7 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
 
     public function testRunThatCannotBeStoredIsLoggedWithoutThrowing(): void
     {
-        $this->storeDeliveryVanMap();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         mkdir($this->dataDirectory . '/scheduled-backup-run.json');
         $clock = $this->mockParisTime('2026-12-07 03:00:00');
 
@@ -144,7 +148,7 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
 
     public function testObjectEditedByAnotherConnectionBetweenTwoRunsIsBackedUpWithItsNewValue(): void
     {
-        $this->storeDeliveryVanMap();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $clock = $this->mockParisTime('2026-12-07 03:00:00');
         $handler = $this->createHandler($clock);
         $handler(new RunScheduledConfigurationBackup());
@@ -169,7 +173,7 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
         self::ensureKernelShutdown();
         $this->replaceBackupDestinationsEnvironmentValue(self::SFTP_DESTINATION_DSN);
         self::bootKernel();
-        $this->storeDeliveryVanMap();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $clock = $this->mockParisTime('2026-12-07 03:00:00');
         $adapterFactory = $this->getAdapterFactory();
         $adapterFactory->failConnectionsTo(self::SFTP_DESTINATION, UnableToConnectToSftpHost::atHostname('backup.example.com'));
@@ -194,7 +198,7 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
         $this->replaceBackupEmailRecipientsEnvironmentValue('ops@example.com');
         $this->replaceBackupEmailSenderEnvironmentValue('geoloc-map@example.fr');
         self::bootKernel();
-        $this->storeDeliveryVanMap();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $clock = $this->mockParisTime('2026-12-07 03:00:00');
         $handler = $this->createHandler($clock);
 
@@ -210,7 +214,7 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
 
     public function testTheRunTakesTheSendRequestOfItsRecordingSoNoSecondSendStartsWhenTheWorkerStops(): void
     {
-        $this->storeDeliveryVanMap();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $clock = $this->mockParisTime('2026-12-07 03:00:00');
 
         $this->createHandler($clock)(new RunScheduledConfigurationBackup());
@@ -221,7 +225,7 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
 
     public function testMessageDispatchedOnTheBusRunsTheHandler(): void
     {
-        $this->storeDeliveryVanMap();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $this->mockParisTime('2026-12-07 03:00:00');
 
         $this->getMessageBus()->dispatch(new RunScheduledConfigurationBackup());
@@ -232,7 +236,7 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
 
     public function testSchedulerTransportYieldsTheMessageOnceTheCronDateIsPassed(): void
     {
-        $this->storeDeliveryVanMap();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $clock = $this->mockParisTime('2026-12-07 02:59:59');
         $schedulerReceiver = $this->getSchedulerReceiver();
 
@@ -287,16 +291,6 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
         $this->assertSame($expectedStatus, $storedRun->status);
         $this->assertEquals(new DateTimeImmutable($expectedParisNextRunAt), $storedRun->nextRunAt);
         $this->assertSame('0 3 * * *', $storedRun->scheduleExpression);
-    }
-
-    private function storeDeliveryVanMap(): void
-    {
-        $this->storeMapConfigurations([[
-            'mapName' => 'delivery_van',
-            'objects' => [
-                ['name' => 'Van', 'url' => 'https://api.example.com/van', 'query_params' => ['api_key' => self::SECRET_API_KEY], 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lng'],
-            ],
-        ]]);
     }
 
     /**
@@ -358,20 +352,5 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
         $this->assertInstanceOf(ReceiverInterface::class, $schedulerReceiver);
 
         return $schedulerReceiver;
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function cleanLogMessages(string $logLevel): array
-    {
-        $logMessages = [];
-        foreach ($this->logger->cleanLogs() as [$loggedLevel, $loggedMessage]) {
-            if ($loggedLevel === $logLevel) {
-                $logMessages[] = $loggedMessage;
-            }
-        }
-
-        return $logMessages;
     }
 }

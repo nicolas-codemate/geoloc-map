@@ -14,6 +14,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
+use Symfony\Component\Clock\Clock;
 use Symfony\Component\Clock\DatePoint;
 use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Component\Validator\Validation;
@@ -50,6 +51,7 @@ class MapConfigBuilderTest extends TestCase
             $this->holidayCalculator,
             new NullLogger(),
             new PivotMapConfigurationValidator(Validation::createValidator()),
+            new Clock(),
         );
 
         $config = $builder->buildMapConfig('test_map');
@@ -76,6 +78,7 @@ class MapConfigBuilderTest extends TestCase
             $this->holidayCalculator,
             new NullLogger(),
             new PivotMapConfigurationValidator(Validation::createValidator()),
+            new Clock(),
         );
 
         $config = $builder->buildMapConfig('test_map');
@@ -103,6 +106,7 @@ class MapConfigBuilderTest extends TestCase
             $this->holidayCalculator,
             new NullLogger(),
             new PivotMapConfigurationValidator(Validation::createValidator()),
+            new Clock(),
         );
 
         $config = $builder->buildMapConfig('test_map');
@@ -130,6 +134,7 @@ class MapConfigBuilderTest extends TestCase
             $this->holidayCalculator,
             new NullLogger(),
             new PivotMapConfigurationValidator(Validation::createValidator()),
+            new Clock(),
         );
 
         $config = $builder->buildMapConfig('test_map');
@@ -210,7 +215,7 @@ class MapConfigBuilderTest extends TestCase
             ['mapName' => 'test_map', 'default_latitude' => 48.123456789, 'default_longitude' => 2.987654321, 'objects' => []],
         ];
         $logger = new BufferingLogger();
-        $builder = new MapConfigBuilder(new JsonMapConfigurationSource($geolocObjects), $this->httpClient, $this->holidayCalculator, $logger, new PivotMapConfigurationValidator(Validation::createValidator()));
+        $builder = new MapConfigBuilder(new JsonMapConfigurationSource($geolocObjects), $this->httpClient, $this->holidayCalculator, $logger, new PivotMapConfigurationValidator(Validation::createValidator()), new Clock());
 
         $mapConfig = $builder->buildMapConfig('test_map');
 
@@ -231,7 +236,7 @@ class MapConfigBuilderTest extends TestCase
             ],
         ];
         $logger = new BufferingLogger();
-        $builder = new MapConfigBuilder(new JsonMapConfigurationSource($geolocObjects), $this->httpClient, $this->holidayCalculator, $logger, new PivotMapConfigurationValidator(Validation::createValidator()));
+        $builder = new MapConfigBuilder(new JsonMapConfigurationSource($geolocObjects), $this->httpClient, $this->holidayCalculator, $logger, new PivotMapConfigurationValidator(Validation::createValidator()), new Clock());
 
         $builder->buildMapConfig('test_map');
 
@@ -250,7 +255,7 @@ class MapConfigBuilderTest extends TestCase
     {
         $geolocObjects = [['mapName' => 'test_map', 'time_ranges' => $timeRanges, 'objects' => []]];
         $logger = new BufferingLogger();
-        $builder = new MapConfigBuilder(new JsonMapConfigurationSource($geolocObjects), $this->httpClient, $this->holidayCalculator, $logger, new PivotMapConfigurationValidator(Validation::createValidator()));
+        $builder = new MapConfigBuilder(new JsonMapConfigurationSource($geolocObjects), $this->httpClient, $this->holidayCalculator, $logger, new PivotMapConfigurationValidator(Validation::createValidator()), new Clock());
 
         $mapConfig = $builder->buildMapConfig('test_map');
 
@@ -395,6 +400,7 @@ class MapConfigBuilderTest extends TestCase
             $this->holidayCalculator,
             $logger,
             new PivotMapConfigurationValidator(Validation::createValidator()),
+            new Clock(),
         );
 
         $mapConfig = $builder->buildMapConfig('test_map');
@@ -434,6 +440,7 @@ class MapConfigBuilderTest extends TestCase
             $this->holidayCalculator,
             new NullLogger(),
             new PivotMapConfigurationValidator(Validation::createValidator()),
+            new Clock(),
         );
 
         $mapConfig = $builder->buildMapConfig('test_map');
@@ -627,6 +634,7 @@ class MapConfigBuilderTest extends TestCase
             $this->holidayCalculator,
             new NullLogger(),
             new PivotMapConfigurationValidator(Validation::createValidator()),
+            new Clock(),
         );
 
         return $builder->buildMapConfig($mapName)->geolocatableObjects[0]->definitionFingerprint;
@@ -649,6 +657,7 @@ class MapConfigBuilderTest extends TestCase
             $this->holidayCalculator,
             $logger,
             new PivotMapConfigurationValidator(Validation::createValidator()),
+            new Clock(),
         );
 
         return [$builder->buildMapConfig('test_map'), array_values($logger->cleanLogs())];
@@ -662,6 +671,7 @@ class MapConfigBuilderTest extends TestCase
             $this->holidayCalculator,
             $logger,
             new PivotMapConfigurationValidator(Validation::createValidator()),
+            new Clock(),
         );
     }
 
@@ -671,7 +681,7 @@ class MapConfigBuilderTest extends TestCase
         $exampleFileContent = file_get_contents($exampleFilePath);
         $this->assertIsString($exampleFileContent);
         $geolocObjects = json_decode($exampleFileContent, true, flags: JSON_THROW_ON_ERROR);
-        $builder = new MapConfigBuilder(new JsonMapConfigurationSource($geolocObjects), $this->httpClient, $this->holidayCalculator, $logger, new PivotMapConfigurationValidator(Validation::createValidator()));
+        $builder = new MapConfigBuilder(new JsonMapConfigurationSource($geolocObjects), $this->httpClient, $this->holidayCalculator, $logger, new PivotMapConfigurationValidator(Validation::createValidator()), new Clock());
 
         return $builder->buildMapConfig($mapName);
     }

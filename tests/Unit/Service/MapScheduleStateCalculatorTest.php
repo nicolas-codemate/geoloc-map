@@ -20,6 +20,7 @@ use DateTimeZone;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\Clock\Clock;
 use Symfony\Component\Clock\DatePoint;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\Validator\Validation;
@@ -338,6 +339,7 @@ class MapScheduleStateCalculatorTest extends TestCase
             new FrenchHolidayCalculator(),
             new NullLogger(),
             new PivotMapConfigurationValidator(Validation::createValidator()),
+            new Clock(),
         );
     }
 

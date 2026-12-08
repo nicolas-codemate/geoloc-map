@@ -16,6 +16,7 @@ use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
 use App\Tests\Support\ConfiguredBackupEmailDestinationBuilder;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use App\Tests\Support\UtcDateTrait;
 use DateTimeImmutable;
 use DateTimeZone;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -26,6 +27,7 @@ use Symfony\Component\Filesystem\Filesystem;
 class BackupDestinationStatusStoreTest extends KernelTestCase
 {
     use TemporarySqliteDatabaseTrait;
+    use UtcDateTrait;
 
     private const string STATUS_FILE_NAME = 'backup-destination-status.json';
 
@@ -358,11 +360,6 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
         return BackupDestinationStatus::neverAttempted()
             ->withSuccess($this->createUtcDate('2026-12-07 02:00:00'))
             ->withFailure($this->createUtcDate('2026-12-07 03:00:00'), BackupDestinationFailure::Unreachable);
-    }
-
-    private function createUtcDate(string $date): DateTimeImmutable
-    {
-        return new DateTimeImmutable($date, new DateTimeZone('UTC'));
     }
 
     private function statusFilePath(): string

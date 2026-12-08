@@ -14,6 +14,7 @@ use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\Clock\Clock;
 use Symfony\Component\Validator\Validation;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -320,6 +321,7 @@ class MapDefinitionConverterTest extends TestCase
             $this->holidayCalculator,
             new NullLogger(),
             new PivotMapConfigurationValidator(Validation::createValidator()),
+            new Clock(),
         );
 
         return $builder->buildMapConfig($pivotMapConfiguration['mapName']);
