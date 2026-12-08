@@ -13,7 +13,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Élargir la fenêtre de temps du test d'envoi lent depuis l'administration](elargir-la-fenetre-de-temps-du-test-d-envoi-lent-depuis-l-ad.md) | test_gap | #83 |
 | [Faire du mode tolérant une réaction du parcours strict plutôt qu'un second parcours](faire-du-mode-tolerant-une-reaction-du-parcours-strict-pluto.md) | technical_debt | #59 |
 | [Garder l'entité de la carte gérée après l'enregistrement des plages horaires](garder-l-entite-de-la-carte-geree-apres-l-enregistrement-des.md) | bug | #79 |
-| [La suite complète frôle la limite mémoire de PHP et plante par intermittence](la-suite-complete-frole-la-limite-memoire-de-php-et-plante-p.md) | bug | #83 |
 | [Laisser Leaflet décider si un geste déplace la carte avant de couper le suivi](laisser-leaflet-decider-si-un-geste-deplace-la-carte-avant-d.md) | technical_debt | #63 |
 | [Lire une seule fois par worker chaque carte du mode json et ses avertissements](lire-une-seule-fois-par-worker-chaque-carte-du-mode-json-et.md) | technical_debt | #59 |
 | [Ne plus journaliser le message des erreurs de transport dans `MapLive::logFetchFailure()`](ne-plus-journaliser-le-message-des-erreurs-de-transport-dans.md) | technical_debt | #81 |
