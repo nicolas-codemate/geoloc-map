@@ -4,16 +4,23 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Mailer;
 
+use App\Enum\BackupDestinationType;
 use App\Mailer\DeadlineBoundSocketStream;
 use App\Mailer\SmtpSendDeadline;
+use App\Model\BackupDestination;
+use App\Model\EmailConnectionSettings;
+use App\Service\ConfigurationBackupStore;
+use App\Tests\Support\BackupEmailSenderBuilder;
 use App\Tests\Support\SlowSmtpServerTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransportFactory;
+use Symfony\Component\Mailer\Transport\Transports;
 use Symfony\Component\Mime\Email;
 
 class DeadlineBoundSmtpSendTest extends KernelTestCase
@@ -110,6 +117,20 @@ class DeadlineBoundSmtpSendTest extends KernelTestCase
         $mailerTransport->stop();
 
         $this->assertNotNull($sentMessage);
+    }
+
+    public function testABackupEmailSentThroughTheTransportsOfTheMailerClosesTheSmtpConnection(): void
+    {
+        $mailerTransport = $this->createTransportToSlowServer(secondsBeforeEachReply: 0.0);
+        $configurationBackupStore = static::getContainer()->get(ConfigurationBackupStore::class);
+        $this->assertInstanceOf(ConfigurationBackupStore::class, $configurationBackupStore);
+        $backupEmailSender = BackupEmailSenderBuilder::build($configurationBackupStore, new MockClock(), new Transports([$mailerTransport]), $this->getSmtpSendDeadline());
+
+        $backupEmailSender->sendTestEmail(new BackupDestination(1, BackupDestinationType::Email, 'ops@example.com', '', new EmailConnectionSettings(['ops@example.com'], 'geoloc@example.com')));
+
+        $dialogueAfterTheSend = $mailerTransport->getStream()->getDebug();
+        $this->assertStringContainsString('> QUIT', $dialogueAfterTheSend);
+        $this->assertStringContainsString('< 221 Bye', $dialogueAfterTheSend);
     }
 
     /**

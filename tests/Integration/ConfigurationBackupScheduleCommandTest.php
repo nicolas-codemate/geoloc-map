@@ -5,12 +5,18 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Enum\ConfigurationBackupRecordingStatus;
+use App\Service\DataDirectoryJsonFile;
+use App\Service\GeolocDataDirectory;
+use App\Service\OwnerOnlyFileWriter;
 use App\Service\ScheduledConfigurationBackupRun;
 use App\Service\ScheduledConfigurationBackupRunStore;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\Filesystem\Exception\IOException;
+use Symfony\Component\Filesystem\Filesystem;
 
 class ConfigurationBackupScheduleCommandTest extends KernelTestCase
 {
@@ -203,6 +209,37 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
         );
     }
 
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function storedRunThatCannotBeReplacedProvider(): iterable
+    {
+        yield 'run stored without schedule' => [
+            '{"ranAt":"2026-12-03T02:00:00.000000Z","status":"created","nextRunAt":"2026-12-04T02:00:00.000000Z"}',
+            'The schedule of the expected run could not be stored, the next start stores it: Symfony\Component\Filesystem\Exception\IOException: ',
+        ];
+        yield 'run stored for another schedule' => [
+            '{"ranAt":"2026-12-03T02:00:00.000000Z","status":"created","nextRunAt":"2026-12-06T02:00:00.000000Z","scheduleExpression":"0 3 * * 0"}',
+            'The expected run of the new schedule could not be stored, the "Sauvegardes" page keeps the date of the previous schedule until the next run: Symfony\Component\Filesystem\Exception\IOException: ',
+        ];
+    }
+
+    #[DataProvider('storedRunThatCannotBeReplacedProvider')]
+    public function testWorkerStartThatCannotReplaceTheStoredRunOnlyWarnsAndKeepsIt(string $storedRunFileContents, string $expectedWarning): void
+    {
+        $this->useDatabaseMode();
+        $runFilePath = $this->dataDirectory . '/' . self::RUN_FILE_NAME;
+        file_put_contents($runFilePath, $storedRunFileContents);
+        static::getContainer()->set(ScheduledConfigurationBackupRunStore::class, $this->buildRunStoreWhoseWritesFail());
+        static::mockTime(new DateTimeImmutable('2026-12-07 10:15:00'));
+
+        $executionResult = self::runCommand('app:backup:check-schedule', ['--record-worker-start' => true]);
+
+        $this->assertCommandIsSuccessful($executionResult);
+        $this->assertStringContainsString($expectedWarning, $this->flattenText($executionResult->getDisplay()));
+        $this->assertSame($storedRunFileContents, file_get_contents($runFilePath));
+    }
+
     private function useDatabaseMode(): void
     {
         $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
@@ -215,6 +252,22 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
         $this->assertInstanceOf(ScheduledConfigurationBackupRunStore::class, $runStore);
 
         return $runStore;
+    }
+
+    private function buildRunStoreWhoseWritesFail(): ScheduledConfigurationBackupRunStore
+    {
+        $filesystemWhoseWritesFail = new class extends Filesystem {
+            public function dumpFile(string $filename, $content): void
+            {
+                throw new IOException('Disk full', path: $filename);
+            }
+        };
+        $dataDirectory = $this->dataDirectory;
+
+        return new ScheduledConfigurationBackupRunStore(
+            new DataDirectoryJsonFile(new Filesystem(), new OwnerOnlyFileWriter($filesystemWhoseWritesFail)),
+            static fn (): GeolocDataDirectory => new GeolocDataDirectory($dataDirectory),
+        );
     }
 
     /**
