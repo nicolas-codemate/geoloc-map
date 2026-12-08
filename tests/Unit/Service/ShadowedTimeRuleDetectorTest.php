@@ -15,6 +15,20 @@ class ShadowedTimeRuleDetectorTest extends TestCase
 
     private const array EVERY_WEEKDAY = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
+    private const array EVERY_HOLIDAY_KEYWORD = [
+        'new_year',
+        'easter_monday',
+        'labor_day',
+        'victory_day',
+        'ascension',
+        'whit_monday',
+        'bastille_day',
+        'assumption',
+        'all_saints',
+        'armistice',
+        'christmas',
+    ];
+
     /**
      * @return iterable<string, array{list<list<string>>, list<int>}>
      */
@@ -46,6 +60,17 @@ class ShadowedTimeRuleDetectorTest extends TestCase
         yield 'a rule with only unparseable days is never reported' => [[['Monday'], ['someday']], []];
         yield 'a rule without days is never reported' => [[['Monday'], []], []];
         yield 'a date that does not exist is not covered by its weekday' => [[['Monday'], ['2025-02-30']], []];
+        yield 'Monday then Easter Monday' => [[['Monday'], ['easter_monday']], [1]];
+        yield 'Monday then Whit Monday' => [[['Monday'], ['whit_monday']], [1]];
+        yield 'Thursday then Ascension' => [[['Thursday'], ['ascension']], [1]];
+        yield 'Tuesday then Easter Monday' => [[['Tuesday'], ['easter_monday']], []];
+        yield 'Monday then Ascension' => [[['Monday'], ['ascension']], []];
+        yield 'Monday then a fixed date holiday' => [[['Monday'], ['christmas']], []];
+        yield 'the eleven holiday keywords in one rule then all holidays' => [[self::EVERY_HOLIDAY_KEYWORD, ['french_holidays']], [1]];
+        yield 'the eleven holiday keywords in eleven rules then all holidays' => [[...array_map(static fn (string $keyword): array => [$keyword], self::EVERY_HOLIDAY_KEYWORD), ['french_holidays']], [11]];
+        yield 'ten holiday keywords then all holidays' => [[array_values(array_diff(self::EVERY_HOLIDAY_KEYWORD, ['christmas'])), ['french_holidays']], []];
+        yield 'the eight fixed dates and Monday then all holidays' => [[['01-01', '05-01', '05-08', '07-14', '08-15', '11-01', '11-11', '12-25', 'Monday'], ['french_holidays']], []];
+        yield 'the eight fixed dates, Monday and Thursday then all holidays' => [[['01-01', '05-01', '05-08', '07-14', '08-15', '11-01', '11-11', '12-25', 'Monday', 'Thursday'], ['french_holidays']], [1]];
     }
 
     /**

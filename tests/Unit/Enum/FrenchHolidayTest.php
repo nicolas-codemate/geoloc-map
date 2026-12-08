@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Enum;
 
 use App\Enum\FrenchHoliday;
+use App\Enum\Weekday;
 use App\Service\FrenchHolidayCalculator;
 use PHPUnit\Framework\TestCase;
 
@@ -36,6 +37,37 @@ class FrenchHolidayTest extends TestCase
         $this->assertEquals('12-25', FrenchHoliday::Christmas->getFixedMonthDay());
         
         $this->assertNull(FrenchHoliday::EasterMonday->getFixedMonthDay());
+    }
+
+    public function testGetFixedWeekdayMatchesTheCalculatedDateOfMobileHolidays(): void
+    {
+        $calculator = new FrenchHolidayCalculator();
+        $expectedWeekdayByMobileHoliday = [
+            [FrenchHoliday::EasterMonday, Weekday::Monday],
+            [FrenchHoliday::WhitMonday, Weekday::Monday],
+            [FrenchHoliday::Ascension, Weekday::Thursday],
+        ];
+
+        foreach ($expectedWeekdayByMobileHoliday as [$holiday, $expectedWeekday]) {
+            $this->assertSame($expectedWeekday, $holiday->getFixedWeekday());
+
+            foreach ([2024, 2025, 2026, 2027, 2030] as $year) {
+                $this->assertSame(
+                    $expectedWeekday->value,
+                    $calculator->getHolidayDate($holiday, $year)->format('l'),
+                    sprintf('%s in %d', $holiday->value, $year),
+                );
+            }
+        }
+    }
+
+    public function testGetFixedWeekdayIsNullForFixedDateHolidays(): void
+    {
+        foreach (FrenchHoliday::cases() as $holiday) {
+            if ($holiday->isFixedDate()) {
+                $this->assertNull($holiday->getFixedWeekday(), $holiday->value);
+            }
+        }
     }
 
     public function testFromKeywordReturnsCorrectHoliday(): void

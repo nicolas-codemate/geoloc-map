@@ -46,6 +46,22 @@ enum FrenchHoliday: string
         };
     }
 
+    public function getFixedWeekday(): ?Weekday
+    {
+        return match ($this) {
+            self::EasterMonday, self::WhitMonday => Weekday::Monday,
+            self::Ascension => Weekday::Thursday,
+            self::NewYear,
+            self::LaborDay,
+            self::VictoryDay,
+            self::BastilleDay,
+            self::Assumption,
+            self::AllSaints,
+            self::Armistice,
+            self::Christmas => null,
+        };
+    }
+
     public function getName(): string
     {
         return match ($this) {
