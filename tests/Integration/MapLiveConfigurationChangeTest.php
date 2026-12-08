@@ -11,6 +11,7 @@ use App\Tests\Support\MutableMapConfigurationSource;
 use App\Twig\Components\MapLive;
 use Closure;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -168,6 +169,27 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
         $this->assertStringContainsString('HTTP status 401', $criticalMessage);
         $this->assertSame(self::FIRST_SOURCE_URL, $criticalContext['url']);
         $this->assertArrayNotHasKey('reason', $criticalContext);
+        $this->assertLogsNeverContainTheSecretApiKey($logs);
+    }
+
+    public function testUnexpectedErrorLogsItsClassWithoutItsMessageNorTheExceptionObject(): void
+    {
+        $failWithAMessageQuotingTheRequestedUrl = static fn(string $requestedUrl): MockResponse => throw new RuntimeException(sprintf('Unexpected failure for "%s"', $requestedUrl));
+
+        $this->openPageOn(
+            [$this->buildObjectConfiguration(self::FIRST_OBJECT_NAME, self::FIRST_SOURCE_URL, ['apikey' => self::SECRET_API_KEY])],
+            sourceResponder: $failWithAMessageQuotingTheRequestedUrl,
+        );
+
+        $this->assertStringContainsString(self::SECRET_API_KEY, $this->requestedUrls[0]);
+        $logs = $this->logger->cleanLogs();
+        $criticalLogs = $this->findCriticalLogs($logs);
+        $this->assertCount(1, $criticalLogs);
+        [, $criticalMessage, $criticalContext] = $criticalLogs[0];
+        $this->assertStringContainsString(self::FIRST_OBJECT_NAME, $criticalMessage);
+        $this->assertStringContainsString(RuntimeException::class, $criticalMessage);
+        $this->assertStringNotContainsString('Unexpected failure', $criticalMessage);
+        $this->assertSame(self::FIRST_SOURCE_URL, $criticalContext['url']);
         $this->assertLogsNeverContainTheSecretApiKey($logs);
     }
 

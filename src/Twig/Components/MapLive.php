@@ -13,6 +13,7 @@ use App\Model\GeolocatableObjectInterface;
 use App\Model\MapConfig;
 use App\Model\MapConfigInterface;
 use App\Security\GeolocationSourceUrlRedactor;
+use App\Security\ThrowableLogDescriber;
 use App\Service\MapConfigBuilder;
 use App\Validator\LastKnownPositionMaxAgeRequirements;
 use App\Validator\RefreshIntervalRequirements;
@@ -220,10 +221,14 @@ final class MapLive
 
             return $this->findLastKnownPosition($geolocatableObject, $mapConfig);
         } catch (Throwable $exception) {
-            $this->logger->critical(sprintf('Unexpected error: %s', $exception->getMessage()), [
+            $this->logger->critical(sprintf(
+                'Unexpected error fetching geolocation data of object "%s" on map "%s": %s',
+                $geolocatableObject->name,
+                $mapConfig->mapName,
+                ThrowableLogDescriber::describe($exception),
+            ), [
                 'url' => GeolocationSourceUrlRedactor::redactConfiguredUrl($geolocatableObject->url),
                 'method' => $geolocatableObject->method,
-                'exception' => $exception,
             ]);
 
             return $this->findLastKnownPosition($geolocatableObject, $mapConfig);

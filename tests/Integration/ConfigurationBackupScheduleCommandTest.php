@@ -204,9 +204,10 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
 
         $this->assertCommandIsSuccessful($executionResult);
         $this->assertStringContainsString(
-            'The first expected run could not be stored, the "Sauvegardes" page shows the scheduled backups as not configured until the first run: Symfony\Component\Filesystem\Exception\IOException: ',
+            'The first expected run could not be stored, the "Sauvegardes" page shows the scheduled backups as not configured until the first run: Symfony\Component\Filesystem\Exception\IOException',
             $this->flattenText($executionResult->getDisplay()),
         );
+        $this->assertDisplayNamesNeitherTheDataDirectoryNorAnExceptionMessage($executionResult->getDisplay());
     }
 
     /**
@@ -216,11 +217,11 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
     {
         yield 'run stored without schedule' => [
             '{"ranAt":"2026-12-03T02:00:00.000000Z","status":"created","nextRunAt":"2026-12-04T02:00:00.000000Z"}',
-            'The schedule of the expected run could not be stored, the next start stores it: Symfony\Component\Filesystem\Exception\IOException: ',
+            'The schedule of the expected run could not be stored, the next start stores it: Symfony\Component\Filesystem\Exception\IOException',
         ];
         yield 'run stored for another schedule' => [
             '{"ranAt":"2026-12-03T02:00:00.000000Z","status":"created","nextRunAt":"2026-12-06T02:00:00.000000Z","scheduleExpression":"0 3 * * 0"}',
-            'The expected run of the new schedule could not be stored, the "Sauvegardes" page keeps the date of the previous schedule until the next run: Symfony\Component\Filesystem\Exception\IOException: ',
+            'The expected run of the new schedule could not be stored, the "Sauvegardes" page keeps the date of the previous schedule until the next run: Symfony\Component\Filesystem\Exception\IOException',
         ];
     }
 
@@ -237,7 +238,16 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
 
         $this->assertCommandIsSuccessful($executionResult);
         $this->assertStringContainsString($expectedWarning, $this->flattenText($executionResult->getDisplay()));
+        $this->assertDisplayNamesNeitherTheDataDirectoryNorAnExceptionMessage($executionResult->getDisplay());
         $this->assertSame($storedRunFileContents, file_get_contents($runFilePath));
+    }
+
+    private function assertDisplayNamesNeitherTheDataDirectoryNorAnExceptionMessage(string $display): void
+    {
+        $displayWithoutWhitespace = (string) preg_replace('/\s+/', '', $display);
+
+        $this->assertStringNotContainsString((string) preg_replace('/\s+/', '', $this->dataDirectory), $displayWithoutWhitespace);
+        $this->assertStringNotContainsString('Diskfull', $displayWithoutWhitespace);
     }
 
     private function useDatabaseMode(): void

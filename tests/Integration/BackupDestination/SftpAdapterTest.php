@@ -7,6 +7,7 @@ namespace App\Tests\Integration\BackupDestination;
 use App\Enum\BackupDestinationFailure;
 use App\Model\BackupDestination;
 use App\Model\SftpConnectionSettings;
+use App\Security\ThrowableLogDescriber;
 use App\Service\BackupDestinationFailureClassifier;
 use App\Tests\Support\RealBackupDestinationTrait;
 use League\Flysystem\Filesystem;
@@ -103,7 +104,7 @@ class SftpAdapterTest extends TestCase
         $failure = $this->catchFailureOf(fn () => $this->listFileSizesByPath($filesystem));
 
         $this->assertSame(BackupDestinationFailure::AuthenticationRefused, $this->classifier->classify($failure));
-        $this->assertStringNotContainsString(self::WRONG_PASSWORD, $this->classifier->describeForLog($failure));
+        $this->assertStringNotContainsString(self::WRONG_PASSWORD, ThrowableLogDescriber::describe($failure));
     }
 
     public function testAWrongHostFingerprintIsClassifiedAsHostFingerprintMismatch(): void

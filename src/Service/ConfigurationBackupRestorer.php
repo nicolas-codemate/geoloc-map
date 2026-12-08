@@ -9,6 +9,7 @@ use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Enum\ConfigurationRestoreStatus;
 use App\Exception\StaleConfigurationImportException;
 use App\Repository\MapDefinitionRepository;
+use App\Security\ThrowableLogDescriber;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -63,7 +64,7 @@ final readonly class ConfigurationBackupRestorer
         } catch (StaleConfigurationImportException) {
             return new ConfigurationRestoreOutcome(ConfigurationRestoreStatus::ConfigurationChanged, $importAnalysis, $beforeRestoreRecording);
         } catch (Throwable $exception) {
-            $this->logger->error(sprintf('Configuration restore failed, nothing was replaced: %s: %s', $exception::class, $exception->getMessage()));
+            $this->logger->error(sprintf('Configuration restore failed, nothing was replaced: %s', ThrowableLogDescriber::describe($exception)));
 
             return new ConfigurationRestoreOutcome(ConfigurationRestoreStatus::StorageFailed, $importAnalysis, $beforeRestoreRecording);
         }

@@ -8,6 +8,7 @@ use App\Enum\BackupDestinationType;
 use App\Exception\BackupDestinationCheckFailedException;
 use App\Model\BackupDestination;
 use App\Model\BackupDestinationTestResult;
+use App\Security\ThrowableLogDescriber;
 use Monolog\Attribute\WithMonologChannel;
 use Psr\Log\LoggerInterface;
 use Throwable;
@@ -48,7 +49,7 @@ final readonly class BackupDestinationTester
                 'Backup destination "%s" test: %s (%s)',
                 $destination->describe(),
                 $failure->value,
-                $this->backupDestinationFailureClassifier->describeForLog($exception),
+                ThrowableLogDescriber::describe($exception),
             ));
 
             return BackupDestinationTestResult::failed($destination->type, $failure);

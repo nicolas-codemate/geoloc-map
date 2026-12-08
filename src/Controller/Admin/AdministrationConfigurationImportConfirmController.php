@@ -6,6 +6,7 @@ namespace App\Controller\Admin;
 
 use App\Enum\ConfigurationBackupReason;
 use App\Exception\StaleConfigurationImportException;
+use App\Security\ThrowableLogDescriber;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\MapConfigurationImporter;
 use App\Service\PendingConfigurationImportSession;
@@ -63,7 +64,7 @@ class AdministrationConfigurationImportConfirmController extends AbstractControl
         } catch (StaleConfigurationImportException) {
             return $this->discardPendingImportAndRedirect("La configuration a changé depuis l'aperçu : déposez à nouveau le fichier.");
         } catch (DatabaseException|ORMException|KeyManagementExceptionInterface $exception) {
-            $this->logger->error(sprintf('Configuration import failed, nothing was replaced: %s: %s', $exception::class, $exception->getMessage()));
+            $this->logger->error(sprintf('Configuration import failed, nothing was replaced: %s', ThrowableLogDescriber::describe($exception)));
             $this->addFlash('error', "L'import a échoué : aucune modification n'a été enregistrée.");
 
             return $this->redirectToRoute('admin_configuration_import_preview', [], Response::HTTP_SEE_OTHER);

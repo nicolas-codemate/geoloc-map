@@ -13,6 +13,7 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Laisser Leaflet décider si un geste déplace la carte avant de couper le suivi](laisser-leaflet-decider-si-un-geste-deplace-la-carte-avant-d.md) | technical_debt | #63 |
 | [Lire une seule fois par worker chaque carte du mode json et ses avertissements](lire-une-seule-fois-par-worker-chaque-carte-du-mode-json-et.md) | technical_debt | #59 |
 | [Ne pas renvoyer un instantané quand deux conteneurs ont des listes de destinataires différentes](ne-pas-renvoyer-un-instantane-quand-deux-conteneurs-ont-des.md) | bug | #79 |
+| [Ne plus journaliser le message des erreurs de transport dans `MapLive::logFetchFailure()`](ne-plus-journaliser-le-message-des-erreurs-de-transport-dans.md) | technical_debt | #81 |
 | [Purger tous les pools de cache prunables plutôt qu'une liste écrite en dur](purger-tous-les-pools-de-cache-prunables-plutot-qu-une-liste.md) | technical_debt | #61 |
 | [Recalculer une infobulle quand sa taille change plutôt qu'à chaque rafraîchissement](recalculer-une-infobulle-quand-sa-taille-change-plutot-qu-a.md) | technical_debt | #63 |
 | [Recentrer reste sans effet s'il est cliqué pendant l'animation d'un zoom à la molette](recentrer-reste-sans-effet-s-il-est-clique-pendant-l-animati.md) | bug | #63 |

@@ -269,16 +269,20 @@ trait TemporarySqliteDatabaseTrait
         $entityManager->clear();
     }
 
-    protected function makeEveryFlushFailWithALostConnection(): void
+    protected function makeEveryFlushFailWithALostConnection(string $driverMessage = 'Simulated lost connection'): void
     {
         $entityManager = static::getContainer()->get(EntityManagerInterface::class);
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $entityManager->getEventManager()->addEventListener(
             OrmEvents::onFlush,
-            new class {
+            new class ($driverMessage) {
+                public function __construct(private readonly string $driverMessage)
+                {
+                }
+
                 public function onFlush(): void
                 {
-                    throw new ConnectionException(PdoDriverException::new(new PDOException('Simulated lost connection')), null);
+                    throw new ConnectionException(PdoDriverException::new(new PDOException($this->driverMessage)), null);
                 }
             },
         );

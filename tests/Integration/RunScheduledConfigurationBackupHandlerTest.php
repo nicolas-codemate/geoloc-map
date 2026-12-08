@@ -136,11 +136,9 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
 
         $this->assertCount(1, $this->listScheduledBackupFilePaths());
         $this->assertNull($this->getRunStore()->findLast());
-        $errorMessages = $this->cleanLogMessages(LogLevel::ERROR);
-        $this->assertCount(1, $errorMessages);
-        $this->assertStringStartsWith(
-            'Scheduled configuration backup: the result could not be stored: Symfony\Component\Filesystem\Exception\IOException: ',
-            $errorMessages[0],
+        $this->assertSame(
+            ['Scheduled configuration backup: the result could not be stored: Symfony\Component\Filesystem\Exception\IOException'],
+            $this->cleanLogMessages(LogLevel::ERROR),
         );
     }
 

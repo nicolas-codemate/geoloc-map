@@ -38,46 +38,35 @@ class FileEncrypterTest extends KernelTestCase
 
     public function testBinaryFileIsDecryptedBackToTheSameBytes(): void
     {
-        $plainFilePath = $this->writeWorkingFile('plain.bin', random_bytes(100_000));
+        $plainBytes = random_bytes(100_000);
+        $encryptedFilePath = $this->writeWorkingFile('plain.bin.enc', $this->getFileEncrypter()->encryptContents($plainBytes));
 
-        $this->getFileEncrypter()->encryptFile($plainFilePath, $this->workingFilePath('plain.bin.enc'));
-        $this->getFileEncrypter()->decryptFile($this->workingFilePath('plain.bin.enc'), $this->workingFilePath('decrypted.bin'));
-
-        $this->assertFileEquals($plainFilePath, $this->workingFilePath('decrypted.bin'));
+        $this->assertSame($plainBytes, $this->getFileEncrypter()->decryptFileContents($encryptedFilePath));
     }
 
     public function testTextFileIsStoredWithoutItsSecretAndDecryptedBack(): void
     {
-        $plainFilePath = $this->writeWorkingFile('plain.txt', "map: delivery_van\napi_key: " . self::SECRET_MARKER . "\n");
+        $plainContents = "map: delivery_van\napi_key: " . self::SECRET_MARKER . "\n";
+        $encryptedFilePath = $this->writeWorkingFile('plain.txt.enc', $this->getFileEncrypter()->encryptContents($plainContents));
 
-        $this->getFileEncrypter()->encryptFile($plainFilePath, $this->workingFilePath('plain.txt.enc'));
-
-        $encryptedContents = file_get_contents($this->workingFilePath('plain.txt.enc'));
+        $encryptedContents = file_get_contents($encryptedFilePath);
         $this->assertIsString($encryptedContents);
         // assertStringNotContainsString() would print the whole binary file on failure.
         $this->assertSame(0, substr_count($encryptedContents, self::SECRET_MARKER), 'The secret is readable in the encrypted file.');
 
-        $this->assertSame(
-            file_get_contents($plainFilePath),
-            $this->getFileEncrypter()->decryptFileContents($this->workingFilePath('plain.txt.enc')),
-        );
+        $this->assertSame($plainContents, $this->getFileEncrypter()->decryptFileContents($encryptedFilePath));
     }
 
     /**
      * @param Closure(string): string $alterEncryptedContents
      */
     #[DataProvider('alteredEncryptedContentsProvider')]
-    public function testAlteredFileIsRefusedAndNothingIsWritten(Closure $alterEncryptedContents): void
+    public function testAlteredFileIsRefused(Closure $alterEncryptedContents): void
     {
-        $plainFilePath = $this->writeWorkingFile('plain.txt', 'api_key: ' . self::SECRET_MARKER);
-        $encryptedFilePath = $this->workingFilePath('plain.txt.enc');
-        $this->getFileEncrypter()->encryptFile($plainFilePath, $encryptedFilePath);
+        $encryptedContents = $this->getFileEncrypter()->encryptContents('api_key: ' . self::SECRET_MARKER);
+        $encryptedFilePath = $this->writeWorkingFile('plain.txt.enc', $alterEncryptedContents($encryptedContents));
 
-        $encryptedContents = file_get_contents($encryptedFilePath);
-        $this->assertIsString($encryptedContents);
-        file_put_contents($encryptedFilePath, $alterEncryptedContents($encryptedContents));
-
-        $this->assertDecryptionIsRefusedAndWritesNothing($encryptedFilePath);
+        $this->assertDecryptionIsRefused($encryptedFilePath);
     }
 
     /**
@@ -105,15 +94,14 @@ class FileEncrypterTest extends KernelTestCase
 
     public function testFileEncryptedWithAnotherKeyIsRefused(): void
     {
-        $plainFilePath = $this->writeWorkingFile('plain.txt', 'api_key: ' . self::SECRET_MARKER);
-        $encryptedFilePath = $this->workingFilePath('plain.txt.enc');
-        $this->getFileEncrypter()->encryptFile($plainFilePath, $encryptedFilePath);
+        $encryptedContents = $this->getFileEncrypter()->encryptContents('api_key: ' . self::SECRET_MARKER);
+        $encryptedFilePath = $this->writeWorkingFile('plain.txt.enc', $encryptedContents);
 
         self::ensureKernelShutdown();
         $this->replaceEncryptionKeyEnvironmentValue(self::ANOTHER_VALID_ENCRYPTION_KEY);
         self::bootKernel();
 
-        $this->assertDecryptionIsRefusedAndWritesNothing($encryptedFilePath);
+        $this->assertDecryptionIsRefused($encryptedFilePath);
     }
 
     public function testStoredColumnValueIsRefusedAsAFile(): void
@@ -128,7 +116,7 @@ class FileEncrypterTest extends KernelTestCase
 
         $columnValueFilePath = $this->writeWorkingFile('column-value.enc', $storedColumnValue);
 
-        $this->assertDecryptionIsRefusedAndWritesNothing($columnValueFilePath);
+        $this->assertDecryptionIsRefused($columnValueFilePath);
     }
 
     public function testMissingFileIsRefusedWithItsOwnMessage(): void
@@ -136,7 +124,7 @@ class FileEncrypterTest extends KernelTestCase
         $missingFilePath = $this->workingFilePath('missing.enc');
 
         try {
-            $this->getFileEncrypter()->decryptFile($missingFilePath, $this->workingFilePath('decrypted.txt'));
+            $this->getFileEncrypter()->decryptFileContents($missingFilePath);
             $this->fail('A missing encrypted file was accepted.');
         } catch (UnreadableEncryptedFileException $exception) {
             $this->assertSame(
@@ -144,8 +132,6 @@ class FileEncrypterTest extends KernelTestCase
                 $exception->getMessage(),
             );
         }
-
-        $this->assertFileDoesNotExist($this->workingFilePath('decrypted.txt'));
     }
 
     public function testContentsAreEncryptedInMemoryWithoutTheirSecretAndDecryptedBack(): void
@@ -193,12 +179,10 @@ class FileEncrypterTest extends KernelTestCase
         $this->getFileEncrypter()->decryptContents($encryptedContents);
     }
 
-    private function assertDecryptionIsRefusedAndWritesNothing(string $encryptedFilePath): void
+    private function assertDecryptionIsRefused(string $encryptedFilePath): void
     {
-        $decryptedFilePath = $this->workingFilePath('decrypted.txt');
-
         try {
-            $this->getFileEncrypter()->decryptFile($encryptedFilePath, $decryptedFilePath);
+            $this->getFileEncrypter()->decryptFileContents($encryptedFilePath);
             $this->fail('An unreadable encrypted file was decrypted.');
         } catch (UnreadableEncryptedFileException $exception) {
             $this->assertSame(
@@ -206,8 +190,6 @@ class FileEncrypterTest extends KernelTestCase
                 $exception->getMessage(),
             );
         }
-
-        $this->assertFileDoesNotExist($decryptedFilePath);
     }
 
     private function getFileEncrypter(): FileEncrypter

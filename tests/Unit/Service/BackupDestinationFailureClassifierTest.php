@@ -20,7 +20,6 @@ use League\Flysystem\UnableToCreateDirectory;
 use League\Flysystem\UnableToDeleteFile;
 use League\Flysystem\UnableToListContents;
 use League\Flysystem\UnableToWriteFile;
-use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use phpseclib3\Exception\NoKeyLoadedException;
@@ -37,8 +36,8 @@ use TypeError;
 
 class BackupDestinationFailureClassifierTest extends TestCase
 {
-    private const string SECRET_IN_MESSAGE = 'Secret-In-Message-7c1e';
-    private const string SECRET_IN_URL = 'X-Amz-Credential=AKIASECRETINURL';
+    public const string SECRET_IN_MESSAGE = 'Secret-In-Message-7c1e';
+    public const string SECRET_IN_URL = 'X-Amz-Credential=AKIASECRETINURL';
 
     /**
      * @return iterable<string, array{Throwable, BackupDestinationFailure}>
@@ -199,79 +198,7 @@ class BackupDestinationFailureClassifierTest extends TestCase
         $this->assertSame($expectedFailure, $classifier->classify($throwable));
     }
 
-    public function testDescribesTheClassChainForTheLog(): void
-    {
-        $throwable = UnableToListContents::atLocation(
-            '',
-            false,
-            UnableToConnectToSftpHost::atHostname('sftp.example.test', new UnableToConnectException('Cannot connect')),
-        );
-
-        $description = (new BackupDestinationFailureClassifier())->describeForLog($throwable);
-
-        $this->assertSame(
-            'League\Flysystem\UnableToListContents < League\Flysystem\PhpseclibV3\UnableToConnectToSftpHost < phpseclib3\Exception\UnableToConnectException',
-            $description,
-        );
-    }
-
-    public function testAddsTheAwsErrorCodeToTheLogDescription(): void
-    {
-        $throwable = UnableToWriteFile::atLocation(
-            '20261207-101500-000000-manual.json.enc',
-            'refused',
-            self::createAwsClientException('AccessDenied', 403),
-        );
-
-        $description = (new BackupDestinationFailureClassifier())->describeForLog($throwable);
-
-        $this->assertSame(
-            'League\Flysystem\UnableToWriteFile < AsyncAws\Core\Exception\Http\ClientException; aws code AccessDenied',
-            $description,
-        );
-    }
-
-    public function testAddsTheSmtpCodeToTheLogDescriptionAndNeverTheMessage(): void
-    {
-        $throwable = new TransportException('Failed to authenticate on SMTP server with username "mail-user" at smtp.secret-host.example', 535);
-
-        $description = (new BackupDestinationFailureClassifier())->describeForLog($throwable);
-
-        $this->assertSame('Symfony\Component\Mailer\Exception\TransportException; smtp code 535', $description);
-    }
-
-    public function testAMailTransportExceptionWithoutCodeHasNoSmtpCodeInTheLogDescription(): void
-    {
-        $description = (new BackupDestinationFailureClassifier())->describeForLog(new TransportException('Connection could not be established'));
-
-        $this->assertSame('Symfony\Component\Mailer\Exception\TransportException', $description);
-    }
-
-    /**
-     * @return iterable<string, array{Throwable}>
-     */
-    public static function exceptionWithoutExpectedFailureProvider(): iterable
-    {
-        foreach (self::exceptionProvider() as $caseName => [$throwable]) {
-            yield $caseName => [$throwable];
-        }
-    }
-
-    #[DataProvider('exceptionWithoutExpectedFailureProvider')]
-    public function testLogDescriptionNeverContainsAMessage(Throwable $throwable): void
-    {
-        $throwableWithSecretMessage = new LogicException(self::SECRET_IN_MESSAGE . ' ' . self::SECRET_IN_URL, 0, $throwable);
-
-        $description = (new BackupDestinationFailureClassifier())->describeForLog($throwableWithSecretMessage);
-
-        $this->assertStringNotContainsString(self::SECRET_IN_MESSAGE, $description);
-        $this->assertStringNotContainsString(self::SECRET_IN_URL, $description);
-        $this->assertStringNotContainsString('sftp.example.test', $description);
-        $this->assertStringNotContainsString('20261207-101500-000000-manual.json.enc', $description);
-        $this->assertStringNotContainsString('broken', $description);
-    }
-
-    private static function createAwsClientException(string $awsErrorCode, int $httpStatusCode): ClientException
+    public static function createAwsClientException(string $awsErrorCode, int $httpStatusCode): ClientException
     {
         return new ClientException(
             self::createMockResponse($httpStatusCode),
