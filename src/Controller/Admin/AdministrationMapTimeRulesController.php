@@ -12,11 +12,12 @@ use App\Repository\MapDefinitionRepository;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\MapScheduleStateCalculator;
 use App\Service\MapScheduleStateDescriber;
+use App\Service\MapTimeRulesReplacer;
 use App\Service\ShadowedTimeRuleDetector;
 use App\Service\TimeRuleSummaryFormatter;
-use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Clock\ClockInterface;
+use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -26,9 +27,11 @@ class AdministrationMapTimeRulesController extends AbstractController
 {
     use RecordsConfigurationBackupAfterSaveTrait;
 
+    private const string STALE_PAGE_MESSAGE = 'La carte a été modifiée entre-temps. Rechargez la page pour voir ses plages horaires actuelles, puis refaites vos changements.';
+
     public function __construct(
         private readonly MapDefinitionRepository $mapDefinitionRepository,
-        private readonly EntityManagerInterface $entityManager,
+        private readonly MapTimeRulesReplacer $mapTimeRulesReplacer,
         private readonly ClockInterface $clock,
         private readonly TimeRuleSummaryFormatter $timeRuleSummaryFormatter,
         private readonly ShadowedTimeRuleDetector $shadowedTimeRuleDetector,
@@ -52,13 +55,22 @@ class AdministrationMapTimeRulesController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            $mapDefinition->replaceTimeRules($timeRulesSettings->toTimeRuleValues(), $this->clock->now());
-            $this->entityManager->flush();
-            $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
+            $isSaved = null !== $timeRulesSettings->timeRulesVersion && $this->mapTimeRulesReplacer->replaceTimeRulesIfUnchanged(
+                $id,
+                $timeRulesSettings->timeRulesVersion,
+                $timeRulesSettings->toTimeRuleValues(),
+                $this->clock->now(),
+            );
 
-            $this->addFlash('success', sprintf('Les plages horaires de la carte « %s » ont été enregistrées.', $mapDefinition->getName()));
+            if ($isSaved) {
+                $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
 
-            return $this->redirectToRoute('admin_map_time_rules', ['id' => $id], Response::HTTP_SEE_OTHER);
+                $this->addFlash('success', sprintf('Les plages horaires de la carte « %s » ont été enregistrées.', $mapDefinition->getName()));
+
+                return $this->redirectToRoute('admin_map_time_rules', ['id' => $id], Response::HTTP_SEE_OTHER);
+            }
+
+            $form->addError(new FormError(self::STALE_PAGE_MESSAGE));
         }
 
         return $this->renderTimeRulesPage($form, $mapDefinition, $timeRulesSettings);

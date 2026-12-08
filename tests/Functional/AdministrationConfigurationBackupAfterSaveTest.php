@@ -160,6 +160,22 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
         $this->assertSame([], $this->findBackupFileNames());
     }
 
+    public function testSaveRefusedBecauseThePageIsStaleWritesNoBackup(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::DEPOT_WITHOUT_OBJECT]);
+        $firstPageCrawler = $client->request('GET', $this->timeRulesUrl('depot'));
+        $stalePageCrawler = $client->request('GET', $this->timeRulesUrl('depot'));
+        $this->submitTimeRules($client, $firstPageCrawler, [['weekdays' => ['Sunday'], 'mode' => 'open_all_day']]);
+        self::assertResponseStatusCodeSame(303);
+        $backupFileNamesAfterFirstSave = $this->findBackupFileNames();
+        $this->assertCount(1, $backupFileNamesAfterFirstSave);
+
+        $this->submitTimeRules($client, $stalePageCrawler, [['weekdays' => ['Saturday'], 'mode' => 'closed_all_day']]);
+
+        self::assertResponseStatusCodeSame(422);
+        $this->assertSame($backupFileNamesAfterFirstSave, $this->findBackupFileNames());
+    }
+
     private function createMap(KernelBrowser $client): void
     {
         $crawler = $client->request('GET', '/admin/maps/new');

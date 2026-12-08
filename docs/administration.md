@@ -99,12 +99,14 @@ Every value is checked when the form is sent. Nothing is saved while one rule is
 | Days | At least one day per rule. |
 | Slots | At least one slot in `Créneaux horaires` mode, each with a start and an end. |
 | Times | `HH:MM`, from `00:00` to `23:59`. |
-| Slot | The start is before the end. A slot cannot cross midnight: for a night from `22:00` to `06:00`, enter two slots, `22:00` to `23:59` and `00:00` to `06:00`. |
+| Slot | The start is before the end. A slot cannot cross midnight: for a night from `22:00` to `06:00`, enter two slots, `22:00` to `23:59` and `00:00` to `06:00`. A slot that ends at `00:00` is refused: enter `23:59` as its end. A slot from `23:59` to `00:00` is refused as empty. |
 | Slots of a rule | No overlap. The start and the end are included: `08:00` to `12:00` and `12:00` to `18:00` overlap. |
 | Annual dates | The date exists. `02-29` is accepted and applies each 29 February; `02-30` is refused. |
 | Precise dates | The date exists in that year: `2025-02-29` is refused. |
 
 Saving replaces all the rules of the map, and the geolocated objects are not touched. The days of a rule are saved in a fixed form and order: weekdays from Monday to Sunday, then `french_holidays`, then the holidays, then the annual and the precise dates. A rule imported as `monday` or ` LABOR_DAY` is saved as `Monday` or `labor_day`, with the same meaning.
+
+When two people edit the rules of a map at the same time, the first save wins. The second save is refused with the message "La carte a été modifiée entre-temps": reload the page to see the saved rules, then enter the changes again.
 
 A rule imported with a slot that crosses midnight (for example `22:00` to `06:00`) is shown as it is, but saving it is refused until it is split into two slots. Open map pages follow a saved change at their next refresh.
 

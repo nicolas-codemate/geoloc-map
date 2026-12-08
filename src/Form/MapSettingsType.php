@@ -29,14 +29,14 @@ final class MapSettingsType extends AbstractType
             ->add('defaultLatitude', NumberType::class, [
                 'label' => 'Latitude du centre par défaut',
                 'html5' => true,
-                'scale' => null,
+                'scale' => 7,
                 'invalid_message' => 'La latitude doit être un nombre.',
                 'attr' => ['step' => 'any', 'min' => -90, 'max' => 90],
             ])
             ->add('defaultLongitude', NumberType::class, [
                 'label' => 'Longitude du centre par défaut',
                 'html5' => true,
-                'scale' => null,
+                'scale' => 7,
                 'invalid_message' => 'La longitude doit être un nombre.',
                 'attr' => ['step' => 'any', 'min' => -180, 'max' => 180],
             ])

@@ -71,10 +71,18 @@ final class TimeSlotsRequirementsValidator extends ConstraintValidator
             return null;
         }
 
-        if ($startTime === $endTime) {
+        if ($startTime === $endTime || ('23:59' === $startTime && '00:00' === $endTime)) {
             $this->context->buildViolation($constraint->emptyTimeSlotMessage)
                 ->setParameter('{{ start }}', $startTime)
                 ->setParameter('{{ end }}', $endTime)
+                ->addViolation();
+
+            return null;
+        }
+
+        if ('00:00' === $endTime) {
+            $this->context->buildViolation($constraint->slotEndingAtMidnightMessage)
+                ->setParameter('{{ start }}', $startTime)
                 ->addViolation();
 
             return null;

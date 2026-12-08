@@ -259,6 +259,72 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertSame([['days' => ['Monday'], 'startTime' => 'closed']], $this->fetchStoredTimeRanges('fleet'));
     }
 
+    public function testPageCarriesTheTimeRulesVersionAndASaveRaisesIt(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            ['mapName' => 'fleet', 'time_ranges' => [['days' => ['Monday'], 'startTime' => 'closed']]],
+        ]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+        $this->assertSame('1', $crawler->filter('input[type="hidden"][name="time_rules[timeRulesVersion]"]')->attr('value'));
+
+        $this->submitRules($client, $crawler, $this->readSubmittedRules($crawler));
+        $reopenedCrawler = $client->followRedirect();
+
+        $this->assertSame('2', $reopenedCrawler->filter('input[type="hidden"][name="time_rules[timeRulesVersion]"]')->attr('value'));
+    }
+
+    public function testSavingFromAPageOpenedBeforeAnotherSaveIsRefusedAndStoresNothing(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            ['mapName' => 'fleet', 'time_ranges' => [['days' => ['Monday'], 'startTime' => 'closed']]],
+        ]);
+        $firstPageCrawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+        $stalePageCrawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+        $this->submitRules($client, $firstPageCrawler, [['weekdays' => ['Sunday'], 'mode' => 'open_all_day']]);
+        self::assertResponseStatusCodeSame(303);
+
+        $refusedCrawler = $this->submitRules($client, $stalePageCrawler, [['weekdays' => ['Saturday'], 'mode' => 'closed_all_day']]);
+
+        self::assertResponseStatusCodeSame(422);
+        $this->assertStringContainsString('La carte a été modifiée entre-temps.', $refusedCrawler->filter('form > ul')->text());
+        $this->assertSame([['days' => ['Sunday'], 'startTime' => 'open']], $this->fetchStoredTimeRanges('fleet'));
+        $this->assertSame([0], $this->fetchStoredPositions());
+    }
+
+    /**
+     * @return iterable<string, array{string|null}>
+     */
+    public static function forgedTimeRulesVersionProvider(): iterable
+    {
+        yield 'letters' => ['abc'];
+        yield 'negative number' => ['-1'];
+        yield 'decimal number' => ['1.5'];
+        yield 'empty' => [''];
+        yield 'missing' => [null];
+    }
+
+    #[DataProvider('forgedTimeRulesVersionProvider')]
+    public function testASubmissionWithAForgedTimeRulesVersionIsRefused(?string $forgedTimeRulesVersion): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            ['mapName' => 'fleet', 'time_ranges' => [['days' => ['Monday'], 'startTime' => 'closed']]],
+        ]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+        $form = $crawler->selectButton(self::SAVE_BUTTON_LABEL)->form();
+        $phpValues = $form->getPhpValues();
+        $phpValues['time_rules']['timeRules'] = [['weekdays' => ['Sunday'], 'mode' => 'open_all_day']];
+        unset($phpValues['time_rules']['timeRulesVersion']);
+        if (null !== $forgedTimeRulesVersion) {
+            $phpValues['time_rules']['timeRulesVersion'] = $forgedTimeRulesVersion;
+        }
+
+        $refusedCrawler = $client->request('POST', $form->getUri(), $phpValues);
+
+        self::assertResponseStatusCodeSame(422);
+        $this->assertStringContainsString('La carte a été modifiée entre-temps.', $refusedCrawler->filter('form > ul')->text());
+        $this->assertSame([['days' => ['Monday'], 'startTime' => 'closed']], $this->fetchStoredTimeRanges('fleet'));
+    }
+
     public function testAnInvalidSubmissionShowsTheRulesInTheSubmittedOrder(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);

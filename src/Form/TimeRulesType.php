@@ -7,7 +7,9 @@ namespace App\Form;
 use App\Form\Model\TimeRuleSettings;
 use App\Form\Model\TimeRulesSettings;
 use Symfony\Component\Form\AbstractType;
+use Symfony\Component\Form\CallbackTransformer;
 use Symfony\Component\Form\Extension\Core\Type\CollectionType;
+use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 
@@ -25,6 +27,12 @@ final class TimeRulesType extends AbstractType
             'prototype_name' => '__rule__',
             'prototype_data' => new TimeRuleSettings(),
         ]);
+
+        $builder->add('timeRulesVersion', HiddenType::class);
+        $builder->get('timeRulesVersion')->addModelTransformer(new CallbackTransformer(
+            static fn (?int $timeRulesVersion): string => null === $timeRulesVersion ? '' : (string) $timeRulesVersion,
+            static fn (?string $submittedTimeRulesVersion): ?int => null !== $submittedTimeRulesVersion && ctype_digit($submittedTimeRulesVersion) ? (int) $submittedTimeRulesVersion : null,
+        ));
     }
 
     public function configureOptions(OptionsResolver $resolver): void
