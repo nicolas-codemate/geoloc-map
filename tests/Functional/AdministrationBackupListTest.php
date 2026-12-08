@@ -314,7 +314,7 @@ class AdministrationBackupListTest extends WebTestCase
             backupEmailRecipients: 'Ops@Example.com, backup@example.org',
         );
         $this->saveBackupDestinationStatuses([
-            'email://backup@example.org,ops@example.com' => BackupDestinationStatus::neverAttempted()
+            'email://' => BackupDestinationStatus::neverAttempted()
                 ->withSuccess($this->createUtcDate('2026-12-07 02:00:00')),
         ]);
 
@@ -354,7 +354,7 @@ class AdministrationBackupListTest extends WebTestCase
         );
         $refusedAt = $this->createUtcDate('2026-12-07 03:00:00');
         $this->saveBackupDestinationStatuses([
-            'email://a-typo@example.org,b-typo@example.org,ops@example.com' => BackupDestinationStatus::neverAttempted()
+            'email://' => BackupDestinationStatus::neverAttempted()
                 ->withSuccess($this->createUtcDate('2026-12-07 02:00:00'))
                 ->withFailure($refusedAt, BackupDestinationFailure::RecipientRejected)
                 ->withRecipientStatus('ops@example.com', new EmailRecipientDeliveryStatus('20261207T020000.000000Z-manual-1maps', null, null))
@@ -368,7 +368,7 @@ class AdministrationBackupListTest extends WebTestCase
         $lines = $this->readBackupDestinationLines($crawler)[0];
         $this->assertCount(4, $lines);
         $this->assertSame(
-            'Destinataires refusés par le serveur d\'envoi : a-typo@example.org, b-typo@example.org. Corrigez les adresses dans GEOLOC_BACKUP_EMAIL_RECIPIENTS : elles recevront ensuite les sauvegardes manquées.',
+            'Destinataires refusés par le serveur d\'envoi : a-typo@example.org, b-typo@example.org. Corrigez les adresses dans GEOLOC_BACKUP_EMAIL_RECIPIENTS : une adresse de nouveau acceptée reçoit les sauvegardes manquées, une nouvelle adresse reçoit la plus récente.',
             $lines[3],
         );
         $this->assertCount(2, $crawler->filter('[data-backup-destination] p.warning'));
@@ -378,7 +378,7 @@ class AdministrationBackupListTest extends WebTestCase
     {
         $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()], backupEmailRecipients: 'ops@example.com');
         $this->saveBackupDestinationStatuses([
-            'email://ops@example.com' => BackupDestinationStatus::neverAttempted()
+            'email://' => BackupDestinationStatus::neverAttempted()
                 ->withSuccess($this->createUtcDate('2026-12-07 02:00:00'))
                 ->withRecipientStatus('ops@example.com', new EmailRecipientDeliveryStatus('20261207T020000.000000Z-manual-1maps', null, null)),
         ]);
@@ -387,6 +387,27 @@ class AdministrationBackupListTest extends WebTestCase
 
         $this->assertCount(3, $this->readBackupDestinationLines($crawler)[0]);
         $this->assertSelectorTextNotContains('[data-backup-destination]', 'refusé');
+    }
+
+    public function testListDoesNotNameARefusedRecipientRemovedFromTheListAndKeepsTheDates(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()], backupEmailRecipients: 'ops@example.com, fixed@example.org');
+        $refusedAt = $this->createUtcDate('2026-12-07 03:00:00');
+        $this->saveBackupDestinationStatuses([
+            'email://' => BackupDestinationStatus::neverAttempted()
+                ->withSuccess($this->createUtcDate('2026-12-07 02:00:00'))
+                ->withFailure($refusedAt, BackupDestinationFailure::RecipientRejected)
+                ->withRecipientStatus('ops@example.com', new EmailRecipientDeliveryStatus('20261207T020000.000000Z-manual-1maps', null, null))
+                ->withRecipientStatus('a-typo@example.org', new EmailRecipientDeliveryStatus(null, '20261207T020000.000000Z-manual-1maps', $refusedAt)),
+        ]);
+
+        $crawler = $client->request('GET', '/admin/backups');
+
+        self::assertResponseIsSuccessful();
+        $lines = $this->readBackupDestinationLines($crawler)[0];
+        $this->assertCount(3, $lines);
+        $this->assertSame('Dernier envoi réussi : 07/12/2026 03:00:00', $lines[1]);
+        $this->assertSelectorTextNotContains('[data-backup-destination]', 'a-typo@example.org');
     }
 
     public function testFailureSinceTheLastSuccessIsTheOnlyErrorShownAsAWarning(): void

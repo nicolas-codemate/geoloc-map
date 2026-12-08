@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Enum\BackupDestinationType;
 use App\Exception\InvalidBackupDestinationException;
 use App\Model\BackupDestinationOverview;
 use Closure;
@@ -33,15 +34,20 @@ final readonly class BackupDestinationOverviewProvider
             return [];
         }
 
-        $statusesByDescribedDestination = $this->backupDestinationStatusStore->findAll();
+        $statusesByStatusFileKey = $this->backupDestinationStatusStore->findAll();
 
         $overviews = [];
         foreach ($destinations as $destination) {
+            $storedStatus = $statusesByStatusFileKey[$destination->getStatusFileKey()] ?? null;
             $overviews[] = new BackupDestinationOverview(
                 position: $destination->position,
                 type: $destination->type,
                 frenchLabel: $destination->getFrenchLabel(),
-                status: $statusesByDescribedDestination[$destination->describe()] ?? null,
+                status: match ($destination->type) {
+                    BackupDestinationType::Email => $storedStatus?->withOnlyRecipients($destination->getEmailRecipientAddresses()),
+                    BackupDestinationType::Sftp,
+                    BackupDestinationType::S3 => $storedStatus,
+                },
             );
         }
 

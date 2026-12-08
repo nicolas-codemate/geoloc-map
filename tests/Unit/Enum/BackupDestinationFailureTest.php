@@ -70,14 +70,4 @@ class BackupDestinationFailureTest extends TestCase
 
         $this->assertSame([BackupDestinationFailure::RecipientRejected], array_values($failuresThatConcernOneRecipientOnly));
     }
-
-    public function testOnlyARejectedMailOrRecipientMayComeFromARefusedRecipient(): void
-    {
-        $failuresThatMayComeFromARefusedRecipient = array_filter(
-            BackupDestinationFailure::cases(),
-            static fn (BackupDestinationFailure $failure): bool => $failure->mayComeFromARefusedEmailRecipient(),
-        );
-
-        $this->assertSame([BackupDestinationFailure::MailRejected, BackupDestinationFailure::RecipientRejected], array_values($failuresThatMayComeFromARefusedRecipient));
-    }
 }

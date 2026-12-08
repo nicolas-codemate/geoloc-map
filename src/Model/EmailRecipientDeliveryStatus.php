@@ -45,11 +45,6 @@ final readonly class EmailRecipientDeliveryStatus
         return new self($this->lastSentBackupId, $firstMissedBackupId, $refusedAt);
     }
 
-    public function withoutRefusal(): self
-    {
-        return new self($this->lastSentBackupId, $this->firstMissedBackupId, null);
-    }
-
     public function isRefused(): bool
     {
         return null !== $this->lastRefusedAt;
@@ -67,14 +62,6 @@ final readonly class EmailRecipientDeliveryStatus
 
         // The id starts with a fixed-width UTC timestamp, so the id order is the creation order.
         return strcmp($backupId, $startKey) >= 0;
-    }
-
-    /**
-     * True when the snapshots this recipient is due start earlier than the other recipient's. A recipient with no send bound starts last.
-     */
-    public function startsBefore(self $other): bool
-    {
-        return $this->compareStart($other) < 0;
     }
 
     /**

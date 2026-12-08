@@ -61,27 +61,6 @@ enum BackupDestinationFailure: string
         };
     }
 
-    /**
-     * True when the failure may come from a refused recipient. Before the recipients were sent one e-mail each, a refused recipient failed the whole destination with MailRejected.
-     */
-    public function mayComeFromARefusedEmailRecipient(): bool
-    {
-        return match ($this) {
-            self::MailRejected,
-            self::RecipientRejected => true,
-            self::Unreachable,
-            self::AuthenticationRefused,
-            self::PrivateKeyUnreadable,
-            self::HostFingerprintMismatch,
-            self::DirectoryNotFound,
-            self::PermissionDenied,
-            self::BucketNotFound,
-            self::MailServerUnreachable,
-            self::MailAuthenticationRefused,
-            self::Unexpected => false,
-        };
-    }
-
     public function describeInFrench(): string
     {
         return match ($this) {

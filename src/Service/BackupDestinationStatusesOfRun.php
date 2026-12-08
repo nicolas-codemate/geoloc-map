@@ -15,10 +15,12 @@ final class BackupDestinationStatusesOfRun
 {
     /**
      * @param array<string, ?BackupDestinationStatus> $statusesByDescribedDestination one entry per configured destination, in configuration order; null when no send was ever attempted
+     * @param array<string, string> $statusFileKeysByDescribedDestination BackupDestination::getStatusFileKey() of each configured destination
      */
     public function __construct(
         private readonly BackupDestinationStatusStore $backupDestinationStatusStore,
         private array $statusesByDescribedDestination,
+        private readonly array $statusFileKeysByDescribedDestination,
     ) {
     }
 
@@ -39,6 +41,11 @@ final class BackupDestinationStatusesOfRun
     {
         $this->statusesByDescribedDestination[$describedDestination] = $status;
 
-        $this->backupDestinationStatusStore->saveAll(array_filter($this->statusesByDescribedDestination));
+        $statusesByStatusFileKey = [];
+        foreach (array_filter($this->statusesByDescribedDestination) as $statusDescribedDestination => $statusToSave) {
+            $statusesByStatusFileKey[$this->statusFileKeysByDescribedDestination[$statusDescribedDestination]] = $statusToSave;
+        }
+
+        $this->backupDestinationStatusStore->saveAll($statusesByStatusFileKey);
     }
 }

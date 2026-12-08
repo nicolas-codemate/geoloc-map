@@ -21,13 +21,13 @@ final readonly class ScheduledConfigurationBackupRun
      * @param DateTimeImmutable|null $ranAt null when the scheduler service started but has not run yet
      * @param ConfigurationBackupRecordingStatus|null $status null when $ranAt is null, set otherwise
      * @param DateTimeImmutable $nextRunAt moved forward by each completed run only, so a stopped scheduler leaves it in the past
-     * @param string|null $scheduleExpression the cron expression $nextRunAt was computed from, null for a file written before it was stored
+     * @param string $scheduleExpression the cron expression $nextRunAt was computed from
      */
     public function __construct(
         public ?DateTimeImmutable $ranAt,
         public ?ConfigurationBackupRecordingStatus $status,
         public DateTimeImmutable $nextRunAt,
-        public ?string $scheduleExpression,
+        public string $scheduleExpression,
     ) {
         $hasRanAt = null !== $ranAt;
         $hasStatus = null !== $status;

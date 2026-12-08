@@ -30,6 +30,17 @@ final readonly class BackupDestination
     }
 
     /**
+     * The key of this destination in backup-destination-status.json: describe(), except for the e-mail destination, which is one entry whatever its list of recipients.
+     */
+    public function getStatusFileKey(): string
+    {
+        return match ($this->type) {
+            BackupDestinationType::Sftp, BackupDestinationType::S3 => $this->describe(),
+            BackupDestinationType::Email => self::buildDescribedDestinationPrefix($this->type),
+        };
+    }
+
+    /**
      * The start of describe() for every destination of this type: "email://" for an e-mail destination.
      */
     public static function buildDescribedDestinationPrefix(BackupDestinationType $type): string

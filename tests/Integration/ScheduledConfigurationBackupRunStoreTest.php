@@ -80,15 +80,18 @@ class ScheduledConfigurationBackupRunStoreTest extends KernelTestCase
         $this->assertSame('0 3 * * *', $foundRun->scheduleExpression);
     }
 
-    public function testRunFileWrittenBeforeTheScheduleWasStoredIsStillFound(): void
+    public function testRunFileWithoutScheduleExpressionIsNotFound(): void
     {
         file_put_contents($this->runFilePath(), '{"ranAt":"2026-12-07T02:00:00.000000Z","status":"created","nextRunAt":"2026-12-08T02:00:00.000000Z"}');
 
-        $foundRun = $this->createStore()->findLast();
+        $this->assertNull($this->createStore()->findLast());
+    }
 
-        $this->assertNotNull($foundRun);
-        $this->assertSame(ConfigurationBackupRecordingStatus::Created, $foundRun->status);
-        $this->assertNull($foundRun->scheduleExpression);
+    public function testRunFileWithAScheduleExpressionThatIsNotAStringIsNotFound(): void
+    {
+        file_put_contents($this->runFilePath(), '{"ranAt":"2026-12-07T02:00:00.000000Z","status":"created","nextRunAt":"2026-12-08T02:00:00.000000Z","scheduleExpression":null}');
+
+        $this->assertNull($this->createStore()->findLast());
     }
 
     public function testStartedRunWithoutAnyRunYetIsFound(): void
