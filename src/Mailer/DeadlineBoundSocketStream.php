@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Mailer;
 
-use App\Exception\SmtpSendDeadlineReachedException;
 use DateTimeImmutable;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Transport\Smtp\Stream\AbstractStream;
@@ -250,8 +249,8 @@ final class DeadlineBoundSocketStream extends AbstractStream
         return (new DateTimeImmutable())->format('Y-m-d\\TH:i:s.up');
     }
 
-    private function buildDeadlineReachedException(): SmtpSendDeadlineReachedException
+    private function buildDeadlineReachedException(): TransportException
     {
-        return new SmtpSendDeadlineReachedException();
+        return new TransportException('The SMTP send did not end within its time limit.');
     }
 }

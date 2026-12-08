@@ -6,8 +6,6 @@ namespace App\Tests\Unit\Service;
 
 use App\Enum\BackupDestinationType;
 use App\Enum\ConfigurationBackupReason;
-use App\Exception\BackupDestinationTimeBudgetSpentException;
-use App\Exception\SmtpSendDeadlineReachedException;
 use App\Mailer\SmtpSendDeadline;
 use App\Model\BackupDestination;
 use App\Model\BackupDestinationTimeBudget;
@@ -80,45 +78,33 @@ class BackupEmailSenderTest extends TestCase
         $this->assertLessThanOrEqual(3.0, $secondsLeftSeenBySends[0]);
     }
 
-    public function testASnapshotEmailStoppedByTheEndOfTheTimeBudgetSaysTheTimeBudgetIsSpent(): void
+    public function testASnapshotEmailStoppedByTheEndOfTheTimeBudgetIsAMailFailure(): void
     {
+        $deadlineReachedException = new TransportException('The SMTP send did not end within its time limit.');
         $mailerTransport = new ProgrammableMailerTransport(new NullTransport());
-        $mailerTransport->failSendsWith(new SmtpSendDeadlineReachedException());
+        $mailerTransport->failSendsWith($deadlineReachedException);
 
-        $this->expectException(BackupDestinationTimeBudgetSpentException::class);
-
-        $this->createSender($mailerTransport)->sendSnapshot($this->createEmailDestination(), $this->createBackup(), 'encrypted bytes', $this->createTimeBudgetWithThreeSecondsLeft());
+        try {
+            $this->createSender($mailerTransport)->sendSnapshot($this->createEmailDestination(), $this->createBackup(), 'encrypted bytes', $this->createTimeBudgetWithThreeSecondsLeft());
+            $this->fail('The send stopped by the end of the time budget did not fail.');
+        } catch (TransportException $transportException) {
+            $this->assertSame($deadlineReachedException, $transportException);
+        }
     }
 
-    public function testASnapshotEmailStoppedByItsOwnTimeLimitIsAMailFailure(): void
-    {
-        $mailerTransport = new ProgrammableMailerTransport(new NullTransport());
-        $mailerTransport->failSendsWith(new SmtpSendDeadlineReachedException());
-
-        $this->expectException(SmtpSendDeadlineReachedException::class);
-
-        $this->createSender($mailerTransport)
-            ->sendSnapshot($this->createEmailDestination(), $this->createBackup(), 'encrypted bytes', BackupDestinationTimeBudget::startingAt(new DateTimeImmutable(self::CLOCK_NOW, new DateTimeZone('UTC')), 10));
-    }
-
-    public function testASnapshotEmailOfARunWithoutTimeBudgetHasNoTotalTimeLimitAndEachWaitIsLimited(): void
+    public function testASnapshotEmailOfARunWithoutTimeBudgetIsBoundByTheTimeLimit(): void
     {
         $smtpSendDeadline = new SmtpSendDeadline();
-        $socketTimeoutBeforeTheSend = ini_get('default_socket_timeout');
         $secondsLeftSeenBySends = [];
-        $socketTimeoutsSeenBySends = [];
-        $mailerTransport = new ProgrammableMailerTransport(new NullTransport());
-        $mailerTransport->runBeforeEachSend(static function () use ($smtpSendDeadline, &$secondsLeftSeenBySends, &$socketTimeoutsSeenBySends): void {
-            $secondsLeftSeenBySends[] = $smtpSendDeadline->findSecondsLeft();
-            $socketTimeoutsSeenBySends[] = ini_get('default_socket_timeout');
-        });
+        $mailerTransport = $this->createTransportRecordingTheSecondsLeft($smtpSendDeadline, $secondsLeftSeenBySends);
 
         $this->createSender($mailerTransport, smtpSendDeadline: $smtpSendDeadline)
             ->sendSnapshot($this->createEmailDestination(), $this->createBackup(), 'encrypted bytes', BackupDestinationTimeBudget::unlimited());
 
-        $this->assertSame([null], $secondsLeftSeenBySends);
-        $this->assertSame(['8'], $socketTimeoutsSeenBySends);
-        $this->assertSame($socketTimeoutBeforeTheSend, ini_get('default_socket_timeout'));
+        $this->assertCount(1, $secondsLeftSeenBySends);
+        $this->assertGreaterThan(7.9, $secondsLeftSeenBySends[0]);
+        $this->assertLessThanOrEqual(8.0, $secondsLeftSeenBySends[0]);
+        $this->assertNull($smtpSendDeadline->findSecondsLeft());
     }
 
     public function testTheTimeLimitIsClearedWhenTheSendFails(): void

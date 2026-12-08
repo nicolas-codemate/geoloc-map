@@ -165,7 +165,7 @@ class AdministrationBackupEmailTest extends WebTestCase
         $this->assertResponseHoldsNoMailerSetting($client, [$slowServerAddress]);
     }
 
-    public function testTwoUnsentSnapshotsOnASlowMailServerKeepTheSaveWithinTheTimeBudgetAndShowNoFailure(): void
+    public function testTwoUnsentSnapshotsOnASlowMailServerKeepTheSaveWithinTheTimeBudgetAndShowTheFailure(): void
     {
         [$this->slowSmtpServerProcess, $slowServerPort] = $this->startSlowSmtpServerProcess(secondsBeforeEachReply: 1.2);
         $client = $this->createLoggedInAdministrationClientWithEmailRecipients(mailerDsn: 'smtp://127.0.0.1:' . $slowServerPort);
@@ -186,7 +186,12 @@ class AdministrationBackupEmailTest extends WebTestCase
         $this->assertCount(1, $this->getMailerTransport($client)->listSentEmails());
         $emailDestinationStatus = $this->getStatusStore($client)->findAll()[self::EMAIL_DESTINATION];
         $this->assertSame(basename($backupFileNames[0], '.json.enc'), $emailDestinationStatus->lastSentBackupId);
-        $this->assertNull($emailDestinationStatus->lastFailure);
+        $this->assertSame(BackupDestinationFailure::MailServerUnreachable, $emailDestinationStatus->lastFailure);
+        $backupsCrawler = $client->request('GET', '/admin/backups');
+        $warnings = $backupsCrawler->filter('[data-backup-destination] p.warning')->each(static fn (Crawler $warning): string => $warning->text());
+        $this->assertCount(1, $warnings);
+        $this->assertStringStartsWith('Dernière erreur : ', $warnings[0]);
+        $this->assertStringEndsWith(BackupDestinationFailure::MailServerUnreachable->describeInFrench(), $warnings[0]);
     }
 
     public function testTheTestButtonSendsATestEmailWithoutAttachmentAndSaysSo(): void
