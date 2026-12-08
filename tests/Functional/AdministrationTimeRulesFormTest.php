@@ -23,7 +23,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
 
-    private const string SAVE_BUTTON_LABEL = 'Enregistrer les plages horaires';
+    private const string SAVE_BUTTON_LABEL = 'Enregistrer les règles horaires';
 
     private const string FIXTURE_PATH = __DIR__ . '/../Fixtures/geoloc_test.json';
 
@@ -60,7 +60,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
 
         self::assertResponseIsSuccessful();
-        $this->assertStringContainsString('Plages horaires de la carte « fleet »', $crawler->filter('h1')->text());
+        $this->assertStringContainsString('Règles horaires de la carte « fleet »', $crawler->filter('h1')->text());
         $rules = $crawler->filter('ol[data-time-rule-list] > li[data-time-rule]');
         $this->assertCount(2, $rules);
         $this->assertSame('Priorité 1', $rules->eq(0)->filter('legend')->first()->text());
@@ -164,7 +164,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertSame([0, 1], $this->fetchStoredPositions());
 
         $reopenedCrawler = $client->followRedirect();
-        $this->assertStringContainsString('Les plages horaires de la carte « fleet » ont été enregistrées.', $reopenedCrawler->filter('[role="status"]')->text());
+        $this->assertStringContainsString('Les règles horaires de la carte « fleet » ont été enregistrées.', $reopenedCrawler->filter('[role="status"]')->text());
         $reopenedRules = $reopenedCrawler->filter('ol[data-time-rule-list] > li[data-time-rule]');
         $this->assertStringContainsString('Résumé : Noël : fermé', $reopenedRules->eq(0)->text());
         $this->assertStringContainsString('Résumé : Lundi : 08:00 à 12:00', $reopenedRules->eq(1)->text());
@@ -508,8 +508,8 @@ class AdministrationTimeRulesFormTest extends WebTestCase
 
         $expectedUrl = '/admin/maps/' . $mapId . '/time-rules';
         $this->assertSame($expectedUrl, $listCrawler->filter('tbody a[href$="/time-rules"]')->attr('href'));
-        $this->assertStringContainsString('Plages horaires de la carte fleet', $listCrawler->filter('tbody a[href$="/time-rules"]')->text());
-        $this->assertSame($expectedUrl, $editCrawler->selectLink('Gérer les plages horaires')->attr('href'));
+        $this->assertStringContainsString('Règles horaires de la carte fleet', $listCrawler->filter('tbody a[href$="/time-rules"]')->text());
+        $this->assertSame($expectedUrl, $editCrawler->selectLink('Gérer les règles horaires')->attr('href'));
     }
 
     /**

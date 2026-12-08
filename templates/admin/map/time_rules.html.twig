@@ -1,9 +1,9 @@
 {% extends 'admin/layout.html.twig' %}
 
-{% block title %}Plages horaires de la carte « {{ mapName }} »{% endblock %}
+{% block title %}Règles horaires de la carte « {{ mapName }} »{% endblock %}
 
 {% block body %}
-    <h1>Plages horaires de la carte « {{ mapName }} »</h1>
+    <h1>Règles horaires de la carte « {{ mapName }} »</h1>
     <p><a href="{{ path('admin_map_edit', {id: mapId}) }}">Modifier la carte</a></p>
 
     <p>Fuseau horaire : {{ timeZoneName }}. Les heures saisies sont celles de ce fuseau.</p>
@@ -41,7 +41,7 @@
 
         {% do form.timeRules.setRendered %}
 
-        <button type="submit">Enregistrer les plages horaires</button>
+        <button type="submit">Enregistrer les règles horaires</button>
         <a href="{{ path('admin_home') }}">Annuler</a>
     {{ form_end(form) }}
 {% endblock %}

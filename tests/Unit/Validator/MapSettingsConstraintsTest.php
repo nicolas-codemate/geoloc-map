@@ -265,7 +265,7 @@ class MapSettingsConstraintsTest extends TestCase
         $mapSettings->name = 'trucks';
 
         $this->assertSame(
-            ['renameConfirmed' => ['Renommer la carte change son adresse publique : /fleet ne répondra plus et les iframes existantes cesseront de fonctionner. Cochez la case pour confirmer.']],
+            ['renameConfirmed' => [str_replace('{{ originalName }}', 'fleet', MapSettings::RENAME_WARNING) . ' Cochez la case pour confirmer.']],
             $this->collectMessagesByPath($mapSettings),
         );
     }

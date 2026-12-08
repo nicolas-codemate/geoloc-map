@@ -144,7 +144,7 @@ final class MapLive
         $now = new DatePoint($this->now()->format(\DateTimeInterface::ATOM));
         if (false === $mapConfig->timeRangeContainer->matches($now)) {
             $this->hasMarkers = false;
-            $this->logger->info(sprintf('Out of time ranges: %s', $mapConfig->timeRangeContainer));
+            $this->logger->info(sprintf('Outside its time rules: %s', $mapConfig->timeRangeContainer));
 
             return;
         }

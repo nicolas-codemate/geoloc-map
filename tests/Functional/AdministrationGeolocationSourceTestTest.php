@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Form\ExpiredFormMessage;
 use App\Tests\Support\HttpsByDefaultKernelBrowser;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\ProgrammableHttpClient;
@@ -356,7 +357,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
         $fragmentCrawler = $this->postSourceTest($client, $crawler, self::CREATE_BUTTON_LABEL, [...$this->validHttpSourceFields(), ...$tokenFieldValues], withCsrfToken: $withCsrfToken);
 
         self::assertResponseStatusCodeSame(403);
-        $this->assertStringContainsString('Le formulaire a expiré. Rechargez la page et recommencez.', $fragmentCrawler->filter('[role="alert"]')->text());
+        $this->assertStringContainsString(ExpiredFormMessage::TEXT, $fragmentCrawler->filter('[role="alert"]')->text());
         $this->assertSame([], $this->requestedUrls);
     }
 

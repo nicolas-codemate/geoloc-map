@@ -6,6 +6,7 @@ namespace App\Controller\Admin;
 
 use App\Entity\GeolocatedObjectDefinition;
 use App\Entity\MapDefinition;
+use App\Form\ExpiredFormMessage;
 use App\Form\GeolocatedObjectType;
 use App\Form\Model\GeolocatedObjectSettings;
 use App\Repository\MapDefinitionRepository;
@@ -42,7 +43,7 @@ class AdministrationGeolocationSourceTestController extends AbstractController
     public function __invoke(int $id, ?int $objectId, Request $request): Response
     {
         if (!$this->isCsrfTokenValid(self::FORM_NAME, $this->readSubmittedCsrfToken($request))) {
-            return $this->renderErrorMessages(['Le formulaire a expiré. Rechargez la page et recommencez.'], Response::HTTP_FORBIDDEN);
+            return $this->renderErrorMessages([ExpiredFormMessage::TEXT], Response::HTTP_FORBIDDEN);
         }
 
         $storedGeolocatedObject = null;

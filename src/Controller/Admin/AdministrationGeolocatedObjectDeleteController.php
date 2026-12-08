@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Enum\ConfigurationBackupReason;
+use App\Form\ExpiredFormMessage;
 use App\Repository\MapDefinitionRepository;
 use App\Service\ConfigurationBackupRecorder;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -40,7 +41,7 @@ class AdministrationGeolocatedObjectDeleteController extends AbstractController
 
         $submittedToken = $request->getPayload()->getString('_token');
         if (!$this->isCsrfTokenValid('delete-geolocated-object-' . $objectId, $submittedToken)) {
-            $this->addFlash('error', 'La suppression a été refusée : le formulaire a expiré. Recommencez.');
+            $this->addFlash('error', ExpiredFormMessage::TEXT);
 
             return $this->redirectToRoute('admin_map_geolocated_object_delete', ['id' => $id, 'objectId' => $objectId], Response::HTTP_SEE_OTHER);
         }

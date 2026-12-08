@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Enum\ConfigurationBackupReason;
+use App\Form\ExpiredFormMessage;
+use App\Form\Model\MapSettings;
 use App\Model\MapConfig;
 use App\Service\ConfigurationBackupRecorder;
 use App\Tests\Support\LivePropsExtractionTrait;
@@ -252,7 +254,7 @@ class AdministrationMapFormTest extends WebTestCase
         $crawler = $client->submit($form, ['map_settings[_token]' => 'forged']);
 
         self::assertResponseStatusCodeSame(422);
-        $this->assertStringContainsString('Le formulaire a expiré', $crawler->filter('main')->text());
+        $this->assertStringContainsString(ExpiredFormMessage::TEXT, $crawler->filter('main')->text());
         $this->assertSame(0, $this->countRows('map_definition'));
     }
 
@@ -361,6 +363,18 @@ class AdministrationMapFormTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(303);
         $this->assertSame(2000, (int) $this->getDatabaseConnection()->fetchOne('SELECT refresh_interval FROM map_definition'));
+    }
+
+    public function testEditPageShowsTheRenameWarningWithThePublicAddress(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+        $mapId = $this->fetchMapId('fleet');
+
+        $crawler = $client->request('GET', '/admin/maps/' . $mapId . '/edit');
+
+        self::assertResponseIsSuccessful();
+        $expectedWarning = str_replace('{{ originalName }}', 'fleet', MapSettings::RENAME_WARNING);
+        $this->assertStringContainsString($expectedWarning, $crawler->filter('main')->text());
     }
 
     public function testRenameWithoutConfirmationIsRefusedAndKeepsTheName(): void

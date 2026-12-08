@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Enum\ConfigurationBackupReason;
+use App\Form\ExpiredFormMessage;
 use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
 use App\Service\ConfigurationBackup;
 use App\Service\ConfigurationBackupStore;
@@ -44,7 +45,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
 
     private const string RESTORE_FROM_FILE_BUTTON_LABEL = 'Restaurer depuis le fichier';
 
-    private const string SAVE_TIME_RULES_BUTTON_LABEL = 'Enregistrer les plages horaires';
+    private const string SAVE_TIME_RULES_BUTTON_LABEL = 'Enregistrer les règles horaires';
 
     private const string UNREADABLE_CURRENT_CONFIGURATION_ERROR = "La restauration a été refusée : la configuration actuelle ne peut pas être sauvegardée d'abord, car des objets ne peuvent pas être déchiffrés (carte « delivery_van », objet « Van »). La restaurer les perdrait sans retour possible. Cochez « Restaurer même si la configuration actuelle ne peut pas être sauvegardée » pour restaurer quand même.";
 
@@ -565,7 +566,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->assertSame(['delivery_van'], $this->fetchStoredMapNamesOrderedBy('id'));
         $this->assertCount(2, $this->listBackupIds());
         $client->followRedirect();
-        self::assertSelectorTextSame('p[role="alert"]', 'La restauration a été refusée : le formulaire a expiré. Recommencez.');
+        self::assertSelectorTextSame('p[role="alert"]', ExpiredFormMessage::TEXT);
     }
 
     /**
@@ -594,7 +595,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         );
 
         self::assertResponseStatusCodeSame(422);
-        $this->assertStringContainsString('Le formulaire a expiré. Rechargez la page et recommencez.', $crawler->filter('main')->text());
+        $this->assertStringContainsString(ExpiredFormMessage::TEXT, $crawler->filter('main')->text());
         $this->assertSame(['delivery_van'], $this->fetchStoredMapNamesOrderedBy('id'));
         $this->assertSame([], $this->listBackupIds());
     }

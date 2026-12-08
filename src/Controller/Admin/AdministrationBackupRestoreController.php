@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Exception\UnreadableConfigurationBackupException;
+use App\Form\ExpiredFormMessage;
 use App\Service\ConfigurationBackup;
 use App\Service\ConfigurationBackupRestorer;
 use App\Service\ConfigurationBackupStore;
@@ -49,7 +50,7 @@ class AdministrationBackupRestoreController extends AbstractController
         $payload = $request->getPayload();
         if (!$this->isCsrfTokenValid('restore-backup-' . $backup->id, $payload->getString('_token'))) {
             return $this->redirectWithRestoreError(
-                'La restauration a été refusée : le formulaire a expiré. Recommencez.',
+                ExpiredFormMessage::TEXT,
                 'admin_backup_restore',
                 ['backupId' => $backup->id],
             );

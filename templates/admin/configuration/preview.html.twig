@@ -21,7 +21,7 @@
     <section>
         <h2>Cartes supprimées ({{ importPreview.deletedMapNames|length }})</h2>
         {% if importPreview.deletedMapNames is not empty %}
-            <p>Leurs objets et leurs plages horaires seront supprimés, et leurs adresses publiques répondront 404.</p>
+            <p>Leurs objets et leurs règles horaires seront supprimés, et leurs adresses publiques répondront 404.</p>
         {% endif %}
         {{ _self.mapNameList(importPreview.deletedMapNames, 'deleted') }}
     </section>

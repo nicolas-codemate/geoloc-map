@@ -24,7 +24,7 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
 
     private const string BACKUP_FAILED_WARNING = "Les modifications sont enregistrées, mais la sauvegarde automatique a échoué : l'erreur est journalisée.";
 
-    private const string SAVE_TIME_RULES_BUTTON_LABEL = 'Enregistrer les plages horaires';
+    private const string SAVE_TIME_RULES_BUTTON_LABEL = 'Enregistrer les règles horaires';
 
     private const string DELETE_BUTTON_LABEL = 'Supprimer définitivement';
 
@@ -68,7 +68,7 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
         self::assertResponseStatusCodeSame(303);
         $this->assertSame($backupFileNames, $this->findBackupFileNames());
         $savedAgainCrawler = $client->followRedirect();
-        $this->assertStringContainsString('Les plages horaires de la carte « depot » ont été enregistrées.', $savedAgainCrawler->filter('p[role="status"]')->text());
+        $this->assertStringContainsString('Les règles horaires de la carte « depot » ont été enregistrées.', $savedAgainCrawler->filter('p[role="status"]')->text());
         $this->assertCount(0, $savedAgainCrawler->filter('p[role="alert"]'));
     }
 
@@ -115,7 +115,7 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
         $this->assertSame([['days' => ['Sunday'], 'startTime' => 'open']], $this->fetchStoredTimeRanges('depot'));
         $redirectedCrawler = $client->followRedirect();
         $this->assertSame(self::BACKUP_FAILED_WARNING, $redirectedCrawler->filter('p[role="alert"]')->text());
-        $this->assertSame('Les plages horaires de la carte « depot » ont été enregistrées.', $redirectedCrawler->filter('p[role="status"]')->text());
+        $this->assertSame('Les règles horaires de la carte « depot » ont été enregistrées.', $redirectedCrawler->filter('p[role="status"]')->text());
     }
 
     public function testSaveWhileAnotherProcessHoldsTheBackupLockKeepsTheSaveAndShowsAWarningAfterTheMaximumWait(): void

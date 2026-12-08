@@ -19,6 +19,8 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 #[UniqueMapName]
 final class MapSettings
 {
+    public const string RENAME_WARNING = "Renommer la carte change son adresse publique : /{{ originalName }} ne répondra plus et les iframes qui l'utilisent cesseront de fonctionner.";
+
     public ?int $mapDefinitionId = null;
 
     public ?string $originalName = null;
@@ -136,7 +138,7 @@ final class MapSettings
             return;
         }
 
-        $context->buildViolation('Renommer la carte change son adresse publique : /{{ originalName }} ne répondra plus et les iframes existantes cesseront de fonctionner. Cochez la case pour confirmer.')
+        $context->buildViolation(self::RENAME_WARNING.' Cochez la case pour confirmer.')
             ->setParameter('{{ originalName }}', $this->originalName)
             ->atPath('renameConfirmed')
             ->addViolation();

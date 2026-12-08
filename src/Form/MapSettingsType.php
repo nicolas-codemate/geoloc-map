@@ -78,7 +78,7 @@ final class MapSettingsType extends AbstractType
         $resolver->setDefaults([
             'data_class' => MapSettings::class,
             'is_edit' => false,
-            'csrf_message' => 'Le formulaire a expiré. Rechargez la page et recommencez.',
+            'csrf_message' => ExpiredFormMessage::TEXT,
             'error_mapping' => [
                 'refreshInterval' => 'refreshIntervalInSeconds',
                 'lastKnownPositionMaxAge' => 'lastKnownPositionMaxAgeInMinutes',

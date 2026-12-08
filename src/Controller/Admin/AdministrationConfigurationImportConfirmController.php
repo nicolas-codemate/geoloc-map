@@ -6,6 +6,7 @@ namespace App\Controller\Admin;
 
 use App\Enum\ConfigurationBackupReason;
 use App\Exception\StaleConfigurationImportException;
+use App\Form\ExpiredFormMessage;
 use App\Security\ThrowableLogDescriber;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\MapConfigurationImporter;
@@ -37,7 +38,7 @@ class AdministrationConfigurationImportConfirmController extends AbstractControl
     {
         $payload = $request->getPayload();
         if (!$this->isCsrfTokenValid('confirm-configuration-import', $payload->getString('_token'))) {
-            $this->addFlash('error', "L'import a été refusé : le formulaire a expiré. Recommencez.");
+            $this->addFlash('error', ExpiredFormMessage::TEXT);
 
             return $this->redirectToRoute('admin_configuration_import_preview', [], Response::HTTP_SEE_OTHER);
         }

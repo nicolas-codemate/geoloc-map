@@ -149,7 +149,7 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
             $this->assertEquals($this->clock->now(), $this->findStatus($describedDestination)->lastSucceededAt);
         }
         $this->assertContains(
-            'Backup destination "sftp://backup.example.com:22/srv/geoloc": 3 snapshots sent, 0 deleted by remote rotation',
+            'Backup destination "sftp://backup.example.com:22/srv/geoloc": 3 backups sent, 0 deleted by remote rotation',
             $this->cleanLogMessages(LogLevel::INFO),
         );
     }
@@ -609,7 +609,7 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         );
         $this->assertArrayNotHasKey($this->buildFileName($snapshotsRecordedDuringTheRun[2]), $this->readRemoteFileContentsByPath(self::SFTP_DESTINATION));
         $this->assertSame(
-            ['Backup destination "sftp://backup.example.com:22/srv/geoloc": a snapshot recorded during this run was not sent, the next run sends it'],
+            ['Backup destination "sftp://backup.example.com:22/srv/geoloc": a backup recorded during this run was not sent, the next run sends it'],
             $this->cleanLogMessages(LogLevel::WARNING),
         );
         $statusAfterTheRun = $this->findStatus(self::SFTP_DESTINATION);
@@ -653,7 +653,7 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->assertSame(
             [
                 'Backup destination "s3://s3.eu-west-3.amazonaws.com/geoloc-backups/production": time budget of 10 s spent, the next run continues',
-                'Backup destination "sftp://backup.example.com:22/srv/geoloc": a snapshot recorded during this run was not sent, the next run sends it',
+                'Backup destination "sftp://backup.example.com:22/srv/geoloc": a backup recorded during this run was not sent, the next run sends it',
             ],
             $this->cleanLogMessages(LogLevel::WARNING),
         );
@@ -682,7 +682,7 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->assertNull($statusAfterTheRun->lastFailure);
         $this->assertEquals($this->clock->now(), $statusAfterTheRun->lastAttemptedAt);
         $this->assertSame(
-            ['Backup destination "sftp://backup.example.com:22/srv/geoloc": a snapshot recorded during this run was not sent, the next run sends it'],
+            ['Backup destination "sftp://backup.example.com:22/srv/geoloc": a backup recorded during this run was not sent, the next run sends it'],
             $this->cleanLogMessages(LogLevel::WARNING),
         );
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Form\ExpiredFormMessage;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
@@ -182,7 +183,7 @@ class AdministrationConfigurationExportTest extends WebTestCase
         $this->assertStringNotContainsString(self::SECRET_API_KEY, (string) $client->getResponse()->getContent());
 
         $client->followRedirect();
-        self::assertSelectorTextSame('p[role="alert"]', "L'export a été refusé : le formulaire a expiré. Recommencez.");
+        self::assertSelectorTextSame('p[role="alert"]', ExpiredFormMessage::TEXT);
     }
 
     /**

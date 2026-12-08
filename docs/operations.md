@@ -615,7 +615,7 @@ Dernière erreur : aucune
 - A test does not change the `Dernier envoi réussi` and `Dernière erreur` lines, and sends no snapshot.
 - When the destination refuses the delete, the test file stays there: delete it by hand. It never counts as a snapshot.
 - A test is limited to 5 per minute for the administrator account. The sixth answers `Trop de tests en une minute. Réessayez dans N secondes.` and does not connect.
-- An expired form answers `Le test a été refusé : le formulaire a expiré. Recommencez.`
+- An expired form answers `Le formulaire a expiré. Rechargez la page et recommencez.`
 
 For an e-mail destination, the button reads `Envoyer un e-mail de test`. It sends one e-mail per recipient, with no attachment, with the subject `Test de l'envoi des sauvegardes geoloc-map – <instance>` and a text that says it is a test. The result reads `Test de la destination E-mail – admin@example.com. L'e-mail de test a été accepté par le serveur d'envoi : vérifiez qu'il est arrivé chez chaque destinataire, indésirables compris.`, or the cause (see [Causes of failure](#causes-of-failure)). It tries every recipient: when the mail server refuses some of them, the result starts with `Destinataire refusé par le serveur d'envoi : bad@example.com.` (`Destinataires refusés par le serveur d'envoi : a@example.com, b@example.com.` for several) and goes on with the cause `recipient_rejected`. Any other failure, `mail_rejected` included, stops the test at the first recipient. The test changes neither the last send, nor the last error, nor the last snapshot sent, nor the record of a recipient, and shares the limit of 5 per minute.
 
@@ -643,14 +643,14 @@ The cause is shown on the page, in French, and written in the logs and in the ou
 Each send writes JSON lines in the channel `backup_destination`, on the error output of the container that runs it: the `php` service after a save in the administration (`docker compose logs php`), the `scheduler` service after a scheduled run, or the terminal of a console command. The lines name the destination by its type, host, port and path:
 
 ```
-Backup destination "sftp://backup.example.com:22/backups/geoloc-map": 1 snapshots sent, 1 deleted by remote rotation
+Backup destination "sftp://backup.example.com:22/backups/geoloc-map": 1 backups sent, 1 deleted by remote rotation
 Backup destination "sftp://backup.example.com:22/backups/geoloc-map" failed: unreachable (League\Flysystem\UnableToCheckDirectoryExistence < League\Flysystem\PhpseclibV3\UnableToConnectToSftpHost < phpseclib3\Exception\UnableToConnectException)
 Backup destination "s3://s3.eu-west-3.amazonaws.com/my-backups/geoloc-map" failed: bucket_not_found (League\Flysystem\UnableToListContents < League\Flysystem\UnableToListContents < AsyncAws\S3\Exception\NoSuchBucketException; aws code NoSuchBucket)
 Backup destination "email://admin@example.com,backup@example.com": 2 e-mails sent
 Backup destination "email://admin@example.com,backup@example.com": recipient "backup@example.com" refused: recipient_rejected (Symfony\Component\Mailer\Exception\UnexpectedResponseException; smtp code 550)
 Backup destination "email://admin@example.com,backup@example.com" failed: mail_authentication_refused (Symfony\Component\Mailer\Exception\TransportException; smtp code 535)
 Backup destination "sftp://backup.example.com:22/backups/geoloc-map": time budget of 10 s spent, the next run continues
-Backup destination "sftp://backup.example.com:22/backups/geoloc-map": a snapshot recorded during this run was not sent, the next run sends it
+Backup destination "sftp://backup.example.com:22/backups/geoloc-map": a backup recorded during this run was not sent, the next run sends it
 Backup destinations: a synchronization is already running
 Backup destination "sftp://backup.example.com:22/backups/geoloc-map" test: success
 ```

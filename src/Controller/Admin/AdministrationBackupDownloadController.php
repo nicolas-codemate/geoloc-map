@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Exception\UnreadableConfigurationBackupException;
+use App\Form\ExpiredFormMessage;
 use App\Service\ConfigurationBackupStore;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\HeaderUtils;
@@ -34,7 +35,7 @@ class AdministrationBackupDownloadController extends AbstractController
 
         $submittedToken = $request->getPayload()->getString('_token');
         if (!$this->isCsrfTokenValid('download-backup-' . $backup->id, $submittedToken)) {
-            $this->addFlash('error', 'Le téléchargement a été refusé : le formulaire a expiré. Recommencez.');
+            $this->addFlash('error', ExpiredFormMessage::TEXT);
 
             return $this->redirectToRoute('admin_backups', [], Response::HTTP_SEE_OTHER);
         }

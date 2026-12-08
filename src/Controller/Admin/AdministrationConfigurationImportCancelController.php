@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller\Admin;
 
+use App\Form\ExpiredFormMessage;
 use App\Service\PendingConfigurationImportSession;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -21,7 +22,7 @@ class AdministrationConfigurationImportCancelController extends AbstractControll
     {
         $submittedToken = $request->getPayload()->getString('_token');
         if (!$this->isCsrfTokenValid('cancel-configuration-import', $submittedToken)) {
-            $this->addFlash('error', "L'annulation a été refusée : le formulaire a expiré. Recommencez.");
+            $this->addFlash('error', ExpiredFormMessage::TEXT);
 
             return $this->redirectToRoute('admin_configuration_import_preview', [], Response::HTTP_SEE_OTHER);
         }

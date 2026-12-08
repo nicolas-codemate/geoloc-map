@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Form\ExpiredFormMessage;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -76,7 +77,7 @@ class AdministrationMapDeleteTest extends WebTestCase
         self::assertResponseStatusCodeSame(303);
         self::assertResponseRedirects('/admin/maps/' . $fleetId . '/delete');
         $client->followRedirect();
-        self::assertSelectorTextContains('p[role="alert"]', 'La suppression a été refusée : le formulaire a expiré. Recommencez.');
+        self::assertSelectorTextContains('p[role="alert"]', ExpiredFormMessage::TEXT);
         $this->assertNothingWasDeleted();
     }
 

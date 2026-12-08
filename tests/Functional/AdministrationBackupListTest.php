@@ -7,6 +7,7 @@ namespace App\Tests\Functional;
 use App\Enum\BackupDestinationFailure;
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
+use App\Form\ExpiredFormMessage;
 use App\Model\BackupDestinationStatus;
 use App\Model\EmailRecipientDeliveryStatus;
 use App\Service\BackupDestinationStatusStore;
@@ -36,8 +37,6 @@ class AdministrationBackupListTest extends WebTestCase
     use TemporarySqliteDatabaseTrait;
 
     private const string SECRET_API_KEY = 'secret-api-key-4b9c2e';
-
-    private const string EXPIRED_FORM_SUFFIX = ' : le formulaire a expiré. Recommencez.';
 
     private const string EXISTING_BACKUP_ID_WITHOUT_FILE = '20261206T090000.000000Z-manual-1maps';
 
@@ -675,7 +674,7 @@ class AdministrationBackupListTest extends WebTestCase
         self::assertResponseRedirects('/admin/backups');
         $this->assertSame([$existingBackup->id . '.json.enc'], $this->findBackupFileNames());
         $client->followRedirect();
-        self::assertSelectorTextSame('p[role="alert"]', 'La sauvegarde a été refusée' . self::EXPIRED_FORM_SUFFIX);
+        self::assertSelectorTextSame('p[role="alert"]', ExpiredFormMessage::TEXT);
     }
 
     #[DataProvider('refusedTokenKindProvider')]
@@ -695,7 +694,7 @@ class AdministrationBackupListTest extends WebTestCase
         self::assertResponseRedirects('/admin/backups');
         $this->assertStringNotContainsString(self::SECRET_API_KEY, (string) $client->getResponse()->getContent());
         $client->followRedirect();
-        self::assertSelectorTextSame('p[role="alert"]', 'Le téléchargement a été refusé' . self::EXPIRED_FORM_SUFFIX);
+        self::assertSelectorTextSame('p[role="alert"]', ExpiredFormMessage::TEXT);
     }
 
     #[DataProvider('refusedTokenKindProvider')]
@@ -715,7 +714,7 @@ class AdministrationBackupListTest extends WebTestCase
         self::assertResponseRedirects('/admin/backups/' . $targetedBackup->id . '/delete');
         $this->assertCount(2, $this->findBackupFileNames());
         $client->followRedirect();
-        self::assertSelectorTextSame('p[role="alert"]', 'La suppression a été refusée' . self::EXPIRED_FORM_SUFFIX);
+        self::assertSelectorTextSame('p[role="alert"]', ExpiredFormMessage::TEXT);
     }
 
     /**

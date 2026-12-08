@@ -113,7 +113,7 @@ class TimeRuleFormEquivalenceTest extends WebTestCase
         $timeRulesUrl = '/admin/maps/' . $mapId . '/time-rules';
 
         $crawler = $client->request('GET', $timeRulesUrl);
-        $form = $crawler->selectButton('Enregistrer les plages horaires')->form();
+        $form = $crawler->selectButton('Enregistrer les règles horaires')->form();
         $phpValues = $form->getPhpValues();
         $phpValues['time_rules']['timeRules'] = $rules;
 

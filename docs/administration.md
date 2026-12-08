@@ -29,7 +29,7 @@ The login page is `/admin/login`. It asks for the password only. Every other pat
 - After 5 failed attempts from the same client IP address, the login page refuses that address until 15 minutes have passed since its first attempt. The page then shows `Trop de tentatives de connexion. Réessayez dans quelques minutes.` The limit applies per IP address, not to the account: attempts from another address cannot lock the administrator out. IPv6 addresses of the same /64 network count as one address.
 - A request that does not come from the login page (no valid CSRF token) is refused and does not count as an attempt: another website cannot use up the attempts of the administrator through their browser.
 - Behind a reverse proxy, every client has the IP address of the proxy unless `TRUSTED_PROXIES` is set (see [Behind a reverse proxy](operations.md#behind-a-reverse-proxy)).
-- The session is stored in the container. Recreating the container (`up -d` after a change, a new image) logs the administrator out. A login page left open during the recreation shows `Votre session a expiré. Rechargez la page et réessayez.`: reload the page and log in again.
+- The session is stored in the container. Recreating the container (`up -d` after a change, a new image) logs the administrator out. A login page left open during the recreation shows `Le formulaire a expiré. Rechargez la page et recommencez.`: reload the page and log in again.
 - The session cookie is `HttpOnly`, `SameSite=Lax` and always `Secure`. HTTPS is mandatory for `/admin`: a request that reaches the application over HTTP answers 403 with the page `Connexion sécurisée requise`, before any session starts, and the log (channel `admin_authentication`) gets a warning. The public maps do not use a session and are not concerned.
 - The attempts and the locks of the login limiter are cleaned by the application: a lock file is removed when the lock is released, and the web server deletes the expired entries of the limiter and of the position cache every 15 minutes. There is nothing to schedule, and the `scheduler` service is not needed.
 
@@ -60,7 +60,7 @@ A map imported with a refresh interval that is not a whole number of seconds (fo
 
 Open map pages follow a saved change at their next refresh, except the default center, zoom level and refresh interval, which apply when the page is reloaded.
 
-Renaming a map changes its public address: `/old_name` answers 404 and the iframes that use it show an error. The edit form refuses a new name until the box confirming the rename is checked.
+Renaming a map changes its public address: `/old_name` answers 404 and the iframes that use it show an error. The edit form shows `Renommer la carte change son adresse publique : /old_name ne répondra plus et les iframes qui l'utilisent cesseront de fonctionner.` and refuses a new name until the box confirming the rename is checked.
 
 Deleting a map shows a confirmation page with the number of objects and time rules deleted with it. The deletion needs that page: a request without its token is refused and deletes nothing. Its public address answers 404 at once. To get the map back, restore the snapshot written before the deletion (see [Backups](operations.md#backups)).
 

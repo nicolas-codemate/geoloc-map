@@ -74,7 +74,7 @@ final class GeolocatedObjectType extends AbstractType
     {
         $resolver->setDefaults([
             'data_class' => GeolocatedObjectSettings::class,
-            'csrf_message' => 'Le formulaire a expiré. Rechargez la page et recommencez.',
+            'csrf_message' => ExpiredFormMessage::TEXT,
         ]);
     }
 }

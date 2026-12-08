@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Form\ExpiredFormMessage;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Psr\Cache\CacheItemPoolInterface;
@@ -137,7 +138,7 @@ class AdministrationGeolocatedObjectDeleteTest extends WebTestCase
 
         self::assertResponseRedirects($deleteUrl, 303);
         $client->followRedirect();
-        self::assertSelectorTextContains('p[role="alert"]', 'La suppression a été refusée : le formulaire a expiré. Recommencez.');
+        self::assertSelectorTextContains('p[role="alert"]', ExpiredFormMessage::TEXT);
         $this->assertSame(3, $this->countRows('geolocated_object_definition'));
     }
 

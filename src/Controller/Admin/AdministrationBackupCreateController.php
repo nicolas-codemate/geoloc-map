@@ -6,6 +6,7 @@ namespace App\Controller\Admin;
 
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
+use App\Form\ExpiredFormMessage;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\ConfigurationBackupRecording;
 use LogicException;
@@ -28,7 +29,7 @@ class AdministrationBackupCreateController extends AbstractController
     {
         $submittedToken = $request->getPayload()->getString('_token');
         if (!$this->isCsrfTokenValid('create-backup', $submittedToken)) {
-            $this->addFlash('error', 'La sauvegarde a été refusée : le formulaire a expiré. Recommencez.');
+            $this->addFlash('error', ExpiredFormMessage::TEXT);
 
             return $this->redirectToRoute('admin_backups', [], Response::HTTP_SEE_OTHER);
         }

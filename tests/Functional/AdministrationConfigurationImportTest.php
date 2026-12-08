@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Form\ConfigurationImportType;
+use App\Form\ExpiredFormMessage;
 use App\Service\MapConfigurationExporter;
 use App\Service\PendingConfigurationImportStore;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
@@ -244,7 +245,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         );
 
         self::assertResponseStatusCodeSame(422);
-        $this->assertStringContainsString('Le formulaire a expiré', $crawler->filter('main')->text());
+        $this->assertStringContainsString(ExpiredFormMessage::TEXT, $crawler->filter('main')->text());
         $this->assertNothingIsWaitingForConfirmation($client);
     }
 
@@ -264,7 +265,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         self::assertResponseStatusCodeSame(303);
         self::assertResponseRedirects(self::PREVIEW_PATH);
         $client->followRedirect();
-        self::assertSelectorTextSame('p[role="alert"]', "L'import a été refusé : le formulaire a expiré. Recommencez.");
+        self::assertSelectorTextSame('p[role="alert"]', ExpiredFormMessage::TEXT);
         $this->assertSame(['kept_map'], $this->fetchStoredMapNamesOrderedBy('name'));
     }
 
@@ -366,7 +367,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
 
         self::assertResponseRedirects(self::PREVIEW_PATH);
         $client->followRedirect();
-        self::assertSelectorTextSame('p[role="alert"]', "L'annulation a été refusée : le formulaire a expiré. Recommencez.");
+        self::assertSelectorTextSame('p[role="alert"]', ExpiredFormMessage::TEXT);
         $this->assertCount(1, $this->findPendingImportFilePaths());
     }
 

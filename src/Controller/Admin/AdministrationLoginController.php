@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller\Admin;
 
+use App\Form\ExpiredFormMessage;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -32,7 +33,7 @@ class AdministrationLoginController extends AbstractController
         return match (true) {
             $authenticationError instanceof TooManyLoginAttemptsAuthenticationException => 'Trop de tentatives de connexion. Réessayez dans quelques minutes.',
             // Sessions are lost when the container is recreated, which invalidates the token of an open login page.
-            $authenticationError instanceof InvalidCsrfTokenException => 'Votre session a expiré. Rechargez la page et réessayez.',
+            $authenticationError instanceof InvalidCsrfTokenException => ExpiredFormMessage::TEXT,
             default => 'Mot de passe incorrect.',
         };
     }
