@@ -7,6 +7,7 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | Entry | Category | Origin |
 |---|---|---|
 | [Calculer les changements d'état d'un créneau depuis ses bornes](calculer-les-changements-d-etat-d-un-creneau-depuis-ses-born.md) | technical_debt | #59 |
+| [Dates et dernière erreur de la destination e-mail partagées entre conteneurs](dates-et-derniere-erreur-de-la-destination-e-mail-partagees.md) | technical_debt | #82 |
 | [Donner à chaque cause de panne une seule portée (instantané, destinataire, destination)](donner-a-chaque-cause-de-panne-une-seule-portee-instantane-d.md) | technical_debt | #79 |
 | [Faire du mode tolérant une réaction du parcours strict plutôt qu'un second parcours](faire-du-mode-tolerant-une-reaction-du-parcours-strict-pluto.md) | technical_debt | #59 |
 | [Garder l'entité de la carte gérée après l'enregistrement des plages horaires](garder-l-entite-de-la-carte-geree-apres-l-enregistrement-des.md) | bug | #79 |
@@ -21,3 +22,5 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Retirer les marqueurs de la carte quand elle sort de ses plages horaires](retirer-les-marqueurs-de-la-carte-quand-elle-sort-de-ses-plag.md) | bug | #56 |
 | [Réutiliser une seule session SMTP pour tous les destinataires d'un envoi](reutiliser-une-seule-session-smtp-pour-tous-les-destinataire.md) | technical_debt | #79 |
 | [Séparer la contrainte « URL absolue » de la contrainte « URL requise pour une source HTTP »](separer-la-contrainte-url-absolue-de-la-contrainte-url-requi.md) | technical_debt | #59 |
+| [Un destinataire retiré puis remis dans la liste reçoit toutes les sauvegardes manquées](un-destinataire-retire-puis-remis-dans-la-liste-recoit-toute.md) | product | #82 |
+| [Variable d'environnement GEOLOC_CONFIG_SOURCE au vocabulaire du glossaire](variable-d-environnement-geoloc-config-source-au-vocabulaire.md) | product | #82 |
