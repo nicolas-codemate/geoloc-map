@@ -225,6 +225,12 @@ A value that is not a cron expression stops the `scheduler` service with exit co
 GEOLOC_BACKUP_SCHEDULE is "61 * * * *": a cron expression is expected, such as "0 3 * * *" (default, every day at 03:00 in the time zone of the server). It sets when the scheduler service writes a configuration backup.
 ```
 
+A cron expression that matches no date, such as 31 February, stops the service the same way, with this message:
+
+```
+GEOLOC_BACKUP_SCHEDULE is "0 0 31 2 *": this cron expression matches no date, such as 31 February, so the scheduler service would never write a configuration backup. Give a date that exists, such as "0 3 * * *" (default, every day at 03:00 in the time zone of the server).
+```
+
 In `json` mode, the service stops the same way:
 
 ```

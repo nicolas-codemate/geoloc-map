@@ -57,6 +57,22 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
         $this->assertFileDoesNotExist($this->dataDirectory . '/' . self::RUN_FILE_NAME);
     }
 
+    public function testScheduleThatNeverRunsIsRefusedWithAMessageQuotingIt(): void
+    {
+        $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
+        $this->replaceBackupScheduleEnvironmentValue('0 0 31 2 *');
+        self::bootKernel();
+
+        $executionResult = self::runCommand('app:backup:check-schedule', ['--record-worker-start' => true]);
+
+        $this->assertCommandFailed($executionResult);
+        $this->assertStringContainsString(
+            'GEOLOC_BACKUP_SCHEDULE is "0 0 31 2 *": this cron expression matches no date, such as 31 February, so the scheduler service would never write a configuration backup. Give a date that exists, such as "0 3 * * *" (default, every day at 03:00 in the time zone of the server).',
+            $this->flattenText($executionResult->getDisplay()),
+        );
+        $this->assertFileDoesNotExist($this->dataDirectory . '/' . self::RUN_FILE_NAME);
+    }
+
     public function testJsonModeIsRefusedWithoutCreatingTheDataDirectory(): void
     {
         $this->dataDirectory = $this->useTemporarySqliteDatabase('json');
