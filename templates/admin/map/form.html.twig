@@ -1,7 +1,7 @@
 {% extends 'admin/layout.html.twig' %}
 
 {% set isEdit = mapSettings.originalName is not null %}
-{% set pageTitle = isEdit ? 'Modifier la carte « ' ~ mapSettings.originalName ~ ' »' : 'Nouvelle carte' %}
+{% set pageTitle = isEdit ? 'Modifier la carte « ' ~ mapSettings.originalName ~ ' »' : 'Nouvelle carte' %}
 
 {% block title %}{{ pageTitle }}{% endblock %}
 
@@ -13,7 +13,7 @@
 
         {{ form_row(form.name) }}
         {% if isEdit %}
-            <p>Renommer la carte change son adresse publique /{{ mapSettings.originalName }} : les pages et les iframes qui utilisent l'ancienne adresse afficheront une erreur.</p>
+            <p>{{ mapSettings.describeRenameWarning(mapSettings.originalName) }}</p>
             {{ form_row(form.renameConfirmed) }}
         {% endif %}
 
@@ -23,7 +23,7 @@
         {{ form_row(form.refreshIntervalInSeconds) }}
         {% if mapSettings.isStoredRefreshIntervalRounded %}
             {% set roundedSeconds = (mapSettings.storedRefreshIntervalInMilliseconds / 1000)|round(0, 'ceil') %}
-            <p>Valeur enregistrée : {{ mapSettings.storedRefreshIntervalInMilliseconds }} ms, affichée arrondie à {{ roundedSeconds }} s. Elle sera enregistrée à {{ roundedSeconds }} s si vous validez.</p>
+            <p>Valeur enregistrée : {{ mapSettings.storedRefreshIntervalInMilliseconds }} ms, affichée arrondie à {{ roundedSeconds }} s. Elle sera enregistrée à {{ roundedSeconds }} s si vous validez.</p>
         {% endif %}
         <div>
             {{ form_label(form.lastKnownPositionMaxAgeInMinutes) }}
@@ -40,7 +40,7 @@
     {% if isEdit %}
         <h2>Objets géolocalisés</h2>
         {% if geolocatedObjectSummaries is empty %}
-            <p>Aucun objet : la page publique affiche le message de la carte pour les données absentes.</p>
+            <p>Aucun objet : la page publique affiche le message de la carte pour les données absentes.</p>
         {% else %}
             <ol data-geolocated-object-list>
                 {% for geolocatedObjectSummary in geolocatedObjectSummaries %}
@@ -54,6 +54,6 @@
         {% endif %}
         <p><a href="{{ path('admin_map_geolocated_object_new', {id: mapSettings.mapDefinitionId}) }}">Ajouter un objet</a></p>
 
-        <p><a href="{{ path('admin_map_time_rules', {id: mapSettings.mapDefinitionId}) }}">Gérer les plages horaires</a></p>
+        <p><a href="{{ path('admin_map_time_rules', {id: mapSettings.mapDefinitionId}) }}">Gérer les règles horaires</a></p>
     {% endif %}
 {% endblock %}

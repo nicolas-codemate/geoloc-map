@@ -70,7 +70,7 @@ class InvalidBackupDestinationException extends InvalidArgumentException
 
     public static function rootPath(int $position): self
     {
-        return self::forEntry($position, 'the path is "/" (sftp). Give a directory of its own, such as "/backups/geoloc-map": the snapshots of the directory are rotated.');
+        return self::forEntry($position, 'the path is "/" (sftp). Give a directory of its own, such as "/backups/geoloc-map": the backups of the directory are rotated.');
     }
 
     public static function pathIsNotUtf8(int $position, BackupDestinationType $destinationType): self

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Form\ExpiredFormMessage;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -252,7 +253,7 @@ class AdministrationAuthenticationTest extends WebTestCase
         self::assertResponseRedirects('/admin/login');
 
         $client->followRedirect();
-        self::assertSelectorTextContains('[role="alert"]', 'Votre session a expiré. Rechargez la page et réessayez.');
+        self::assertSelectorTextContains('[role="alert"]', ExpiredFormMessage::TEXT);
         $this->assertAdministrationIsClosed($client);
     }
 

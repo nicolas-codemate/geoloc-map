@@ -58,7 +58,7 @@ class TimeRange implements Stringable
     public static function fromTimeSlots(array $dayMatchers, array $timeSlots): self
     {
         if ([] === $timeSlots) {
-            throw new InvalidTimeRangeException('A time range needs at least one time slot');
+            throw new InvalidTimeRangeException('A time rule needs at least one time slot');
         }
 
         $acceptedTimeSlots = [];

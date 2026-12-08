@@ -31,7 +31,7 @@ The ports are variables of the `Makefile`. When another project already uses one
 The application reads the Symfony files `.env` and `.env.local` of the clone. `.env` is committed and holds the default values only: put your own values, such as `GEOLOC_OBJECTS` or the variables of the `database` mode, in `.env.local`, which git ignores. The variables are described in [Environment variables](installation.md#environment-variables). In `database` mode, the container refuses to start without a key: generate it, and the password hash, with the entrypoint turned off:
 
 ```bash
-docker compose run --rm --no-deps --entrypoint php php bin/console app:encryption-key:generate
+docker compose run --rm --no-deps --entrypoint php php bin/console app:encryption:generate-key
 docker compose run --rm --no-deps --entrypoint php php bin/console security:hash-password
 ```
 
@@ -86,6 +86,8 @@ The administration refuses HTTP: `/admin` answers 403 with `Connexion sécurisé
 `make test` runs PHPUnit in the `php` container, with `APP_ENV=test`. The tests get their encryption key from `phpunit.dist.xml`. The tests of the group `backup-destinations` need real servers: `make test` marks them as skipped.
 
 `make test-backup-destinations` starts two test servers of `compose.override.yaml`, under the profile `backup-destinations`: `sftp` (`atmoz/sftp`) and `s3` (`adobe/s3mock`). Then it runs the tests of that group against them. The keys under `tests/Fixtures/backup_destinations/` are for these containers only: never use them elsewhere.
+
+`tests/Unit/FrenchTypographyTest.php` scans the French texts of `templates/`, `src/` and `assets/admin/`. In a French text, a narrow no-break space (U+202F) goes before `:`, `;`, `?` and `!` and inside `«` and `»`, and `…` replaces three dots. Type the character itself: a regular space fails the test.
 
 ## E-mails
 

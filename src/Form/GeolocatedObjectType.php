@@ -39,7 +39,7 @@ final class GeolocatedObjectType extends AbstractType
             ->add('url', TextType::class, [
                 'label' => 'URL',
                 'required' => false,
-                'help' => "Adresse absolue en http ou https, par exemple https://api.example.com/position. Elle s'affiche en clair : placez les clés d'API et les jetons dans les paramètres de requête, enregistrés chiffrés.",
+                'help' => "Adresse absolue en http ou https, par exemple https://api.example.com/position. Elle s'affiche en clair : placez les clés d'API et les jetons dans les paramètres de requête, enregistrés chiffrés.",
                 'attr' => ['autocomplete' => 'off'],
             ])
             ->add('queryParameters', CollectionType::class, [
@@ -59,13 +59,13 @@ final class GeolocatedObjectType extends AbstractType
             ->add('latitudeJsonPath', TextType::class, [
                 'label' => 'Chemin de la latitude',
                 'required' => false,
-                'help' => 'Une clé de premier niveau : lat pour la réponse {"lat": 48.85, "lng": 2.35}. Ou un chemin imbriqué : position.lat pour la réponse {"position": {"lat": 48.85}}.',
+                'help' => 'Une clé de premier niveau : lat pour la réponse {"lat": 48.85, "lng": 2.35}. Ou un chemin imbriqué : position.lat pour la réponse {"position": {"lat": 48.85}}.',
                 'attr' => ['maxlength' => 255],
             ])
             ->add('longitudeJsonPath', TextType::class, [
                 'label' => 'Chemin de la longitude',
                 'required' => false,
-                'help' => 'Une clé de premier niveau : lng pour la réponse {"lat": 48.85, "lng": 2.35}. Ou un chemin imbriqué : position.lng pour la réponse {"position": {"lng": 2.35}}.',
+                'help' => 'Une clé de premier niveau : lng pour la réponse {"lat": 48.85, "lng": 2.35}. Ou un chemin imbriqué : position.lng pour la réponse {"position": {"lng": 2.35}}.',
                 'attr' => ['maxlength' => 255],
             ]);
     }
@@ -74,7 +74,7 @@ final class GeolocatedObjectType extends AbstractType
     {
         $resolver->setDefaults([
             'data_class' => GeolocatedObjectSettings::class,
-            'csrf_message' => 'Le formulaire a expiré. Rechargez la page et recommencez.',
+            'csrf_message' => ExpiredFormMessage::TEXT,
         ]);
     }
 }

@@ -12,7 +12,6 @@ use App\Service\ScheduledConfigurationBackupRun;
 use App\Service\ScheduledConfigurationBackupRunStore;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
-use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Filesystem\Exception\IOException;
@@ -174,27 +173,6 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
         $this->assertSame('0 3 * * 0', $runAfterRestart->scheduleExpression);
     }
 
-    public function testRunFileWithoutScheduleExpressionKeepsItsOverdueExpectedRunAndStoresTheCurrentSchedule(): void
-    {
-        $this->useDatabaseMode();
-        file_put_contents(
-            $this->dataDirectory . '/' . self::RUN_FILE_NAME,
-            '{"ranAt":"2026-12-03T02:00:00.000000Z","status":"created","nextRunAt":"2026-12-04T02:00:00.000000Z"}',
-        );
-        $restartTime = new DateTimeImmutable('2026-12-07 10:15:00');
-        static::mockTime($restartTime);
-
-        $this->assertCommandIsSuccessful(self::runCommand('app:backup:check-schedule', ['--record-worker-start' => true]));
-
-        $runAfterStart = $this->getRunStore()->findLast();
-        $this->assertNotNull($runAfterStart);
-        $this->assertEquals(new DateTimeImmutable('2026-12-03 03:00:00'), $runAfterStart->ranAt);
-        $this->assertSame(ConfigurationBackupRecordingStatus::Created, $runAfterStart->status);
-        $this->assertEquals(new DateTimeImmutable('2026-12-04 03:00:00'), $runAfterStart->nextRunAt);
-        $this->assertSame('0 3 * * *', $runAfterStart->scheduleExpression);
-        $this->assertTrue($runAfterStart->isOverdue($restartTime));
-    }
-
     public function testWorkerStartThatCannotStoreTheExpectedRunOnlyWarns(): void
     {
         $this->useDatabaseMode();
@@ -210,26 +188,11 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
         $this->assertDisplayNamesNeitherTheDataDirectoryNorAnExceptionMessage($executionResult->getDisplay());
     }
 
-    /**
-     * @return iterable<string, array{string, string}>
-     */
-    public static function storedRunThatCannotBeReplacedProvider(): iterable
-    {
-        yield 'run stored without schedule' => [
-            '{"ranAt":"2026-12-03T02:00:00.000000Z","status":"created","nextRunAt":"2026-12-04T02:00:00.000000Z"}',
-            'The schedule of the expected run could not be stored, the next start stores it: Symfony\Component\Filesystem\Exception\IOException',
-        ];
-        yield 'run stored for another schedule' => [
-            '{"ranAt":"2026-12-03T02:00:00.000000Z","status":"created","nextRunAt":"2026-12-06T02:00:00.000000Z","scheduleExpression":"0 3 * * 0"}',
-            'The expected run of the new schedule could not be stored, the "Sauvegardes" page keeps the date of the previous schedule until the next run: Symfony\Component\Filesystem\Exception\IOException',
-        ];
-    }
-
-    #[DataProvider('storedRunThatCannotBeReplacedProvider')]
-    public function testWorkerStartThatCannotReplaceTheStoredRunOnlyWarnsAndKeepsIt(string $storedRunFileContents, string $expectedWarning): void
+    public function testWorkerStartThatCannotReplaceTheStoredRunOnlyWarnsAndKeepsIt(): void
     {
         $this->useDatabaseMode();
         $runFilePath = $this->dataDirectory . '/' . self::RUN_FILE_NAME;
+        $storedRunFileContents = '{"ranAt":"2026-12-03T02:00:00.000000Z","status":"created","nextRunAt":"2026-12-06T02:00:00.000000Z","scheduleExpression":"0 3 * * 0"}';
         file_put_contents($runFilePath, $storedRunFileContents);
         static::getContainer()->set(ScheduledConfigurationBackupRunStore::class, $this->buildRunStoreWhoseWritesFail());
         static::mockTime(new DateTimeImmutable('2026-12-07 10:15:00'));
@@ -237,7 +200,10 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
         $executionResult = self::runCommand('app:backup:check-schedule', ['--record-worker-start' => true]);
 
         $this->assertCommandIsSuccessful($executionResult);
-        $this->assertStringContainsString($expectedWarning, $this->flattenText($executionResult->getDisplay()));
+        $this->assertStringContainsString(
+            'The expected run of the new schedule could not be stored, the "Sauvegardes" page keeps the date of the previous schedule until the next run: Symfony\Component\Filesystem\Exception\IOException',
+            $this->flattenText($executionResult->getDisplay()),
+        );
         $this->assertDisplayNamesNeitherTheDataDirectoryNorAnExceptionMessage($executionResult->getDisplay());
         $this->assertSame($storedRunFileContents, file_get_contents($runFilePath));
     }

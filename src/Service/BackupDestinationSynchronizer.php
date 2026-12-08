@@ -158,7 +158,7 @@ final readonly class BackupDestinationSynchronizer
             $outcome = $outcomesByDescribedDestination[$describedDestination];
             match ($outcome->status) {
                 BackupDestinationSynchronizationOutcomeStatus::MissedBackupRecordedDuringRun => $this->logger->warning(sprintf(
-                    'Backup destination "%s": a snapshot recorded during this run was not sent, the next run sends it',
+                    'Backup destination "%s": a backup recorded during this run was not sent, the next run sends it',
                     $describedDestination,
                 )),
                 BackupDestinationSynchronizationOutcomeStatus::Succeeded,
@@ -327,7 +327,7 @@ final readonly class BackupDestinationSynchronizer
         }
 
         $this->logger->info(sprintf(
-            'Backup destination "%s": %d snapshots sent, %d deleted by remote rotation',
+            'Backup destination "%s": %d backups sent, %d deleted by remote rotation',
             $describedDestination,
             count($sentFileSizesByName),
             count($deletedFileNames),

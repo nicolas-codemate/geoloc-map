@@ -112,11 +112,11 @@ class MapConfigurationExporterTest extends KernelTestCase
             $this->fail('The export of objects that cannot be decrypted was not refused.');
         } catch (UnreadableConfigurationExportException $exception) {
             $this->assertSame(
-                ['carte « delivery_van », objet « Van »', 'carte « bike_fleet », objet « Scooter »'],
+                ['carte « delivery_van », objet « Van »', 'carte « bike_fleet », objet « Scooter »'],
                 $exception->unreadableObjectLabels,
             );
             $this->assertSame(
-                "L'export est impossible : 2 objet(s) ne peuvent pas être déchiffrés. Vérifiez GEOLOC_ENCRYPTION_KEY.",
+                "L'export est impossible : 2 objet(s) ne peuvent pas être déchiffrés. Vérifiez GEOLOC_ENCRYPTION_KEY.",
                 $exception->getMessage(),
             );
             $this->assertStringNotContainsString(self::SECRET_API_KEY, $exception->getMessage() . implode("\n", $exception->unreadableObjectLabels));

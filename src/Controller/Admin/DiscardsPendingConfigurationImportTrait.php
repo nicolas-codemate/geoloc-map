@@ -11,9 +11,9 @@ use Symfony\Component\HttpFoundation\Response;
  */
 trait DiscardsPendingConfigurationImportTrait
 {
-    private const string NO_PENDING_IMPORT_MESSAGE = 'Aucun import en attente : déposez à nouveau le fichier.';
+    private const string NO_PENDING_IMPORT_MESSAGE = 'Aucun import en attente : déposez à nouveau le fichier.';
 
-    private const string REFUSED_PENDING_IMPORT_MESSAGE = 'Le fichier en attente a été refusé : déposez-le à nouveau pour voir les erreurs.';
+    private const string REFUSED_PENDING_IMPORT_MESSAGE = 'Le fichier en attente a été refusé : déposez-le à nouveau pour voir les erreurs.';
 
     private function discardPendingImportAndRedirect(string $errorMessage): Response
     {

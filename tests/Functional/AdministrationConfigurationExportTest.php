@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Form\ExpiredFormMessage;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
@@ -40,7 +41,7 @@ class AdministrationConfigurationExportTest extends WebTestCase
         self::assertSelectorTextSame('h2', 'Exporter la configuration');
         self::assertSelectorTextSame(
             'p[role="note"]',
-            "Le fichier exporté contient les secrets en clair (clés d'API, jetons) : conservez-le en lieu sûr et supprimez-le après usage.",
+            "Le fichier exporté contient les secrets en clair (clés d'API, jetons) : conservez-le en lieu sûr et supprimez-le après usage.",
         );
         $exportForm = $crawler->selectButton('Exporter')->form();
         $this->assertSame('POST', $exportForm->getMethod());
@@ -136,7 +137,7 @@ class AdministrationConfigurationExportTest extends WebTestCase
         $client->followRedirect();
         self::assertSelectorTextSame(
             'p[role="alert"]',
-            "L'export est impossible : 1 objet(s) ne peuvent pas être déchiffrés. Vérifiez GEOLOC_ENCRYPTION_KEY. Objets concernés : carte « delivery_van », objet « Van ».",
+            "L'export est impossible : 1 objet(s) ne peuvent pas être déchiffrés. Vérifiez GEOLOC_ENCRYPTION_KEY. Objets concernés : carte « delivery_van », objet « Van ».",
         );
         $this->assertStringNotContainsString(self::SECRET_API_KEY, (string) $client->getResponse()->getContent());
     }
@@ -182,7 +183,7 @@ class AdministrationConfigurationExportTest extends WebTestCase
         $this->assertStringNotContainsString(self::SECRET_API_KEY, (string) $client->getResponse()->getContent());
 
         $client->followRedirect();
-        self::assertSelectorTextSame('p[role="alert"]', "L'export a été refusé : le formulaire a expiré. Recommencez.");
+        self::assertSelectorTextSame('p[role="alert"]', ExpiredFormMessage::TEXT);
     }
 
     /**

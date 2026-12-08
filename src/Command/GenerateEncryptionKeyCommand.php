@@ -12,7 +12,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 /**
  * Prints only the key on stdout, so that it can be piped; the advice goes to stderr.
  */
-#[AsCommand(name: 'app:encryption-key:generate', description: 'Prints a new key for GEOLOC_ENCRYPTION_KEY')]
+#[AsCommand(name: 'app:encryption:generate-key', description: 'Prints a new key for GEOLOC_ENCRYPTION_KEY')]
 final readonly class GenerateEncryptionKeyCommand
 {
     public function __invoke(OutputInterface $output): int

@@ -427,11 +427,11 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
         $recording = $this->createRecorder()->record(ConfigurationBackupReason::Modification);
 
         $this->assertSame(ConfigurationBackupRecordingStatus::UnreadableConfiguration, $recording->status);
-        $this->assertSame(['carte « delivery_van », objet « Van »'], $recording->unreadableObjectLabels);
+        $this->assertSame(['carte « delivery_van », objet « Van »'], $recording->unreadableObjectLabels);
         $this->assertSame([], $this->listBackupIds());
         $this->assertFalse($this->backupDestinationSynchronizationRequest->takeRequest());
         $this->assertSame(
-            ['Configuration backup "modification" not written: 1 objects cannot be decrypted (carte « delivery_van », objet « Van »)'],
+            ['Configuration backup "modification" not written: 1 objects cannot be decrypted (carte « delivery_van », objet « Van »)'],
             $this->cleanLogMessages(LogLevel::ERROR),
         );
     }

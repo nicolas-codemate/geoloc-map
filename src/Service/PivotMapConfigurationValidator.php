@@ -89,9 +89,9 @@ final readonly class PivotMapConfigurationValidator
 
     private const string TIME_RANGE_IGNORED_MESSAGE = 'La règle est ignorée.';
 
-    private const string TIME_RANGE_APPLIED_AS_CLOSED_MESSAGE = 'La règle est appliquée comme une règle « closed ».';
+    private const string TIME_RANGE_APPLIED_AS_CLOSED_MESSAGE = 'La règle est appliquée comme une règle « closed ».';
 
-    private const string ONE_MINUTE_TIME_RANGE_APPLIED_AS_CLOSED_MESSAGE = "Une règle qui n'ouvre qu'une minute est appliquée comme une règle « closed ».";
+    private const string ONE_MINUTE_TIME_RANGE_APPLIED_AS_CLOSED_MESSAGE = "Une règle qui n'ouvre qu'une minute est appliquée comme une règle « closed ».";
 
     private const string TIME_SLOT_APPLIED_MESSAGE = 'Le créneau appliqué est de %s à %s.';
 
@@ -647,7 +647,7 @@ final readonly class PivotMapConfigurationValidator
 
     private static function describeValueRead(mixed $value, string $unit): string
     {
-        return is_int($value) ? sprintf(' (valeur lue : %d%s)', $value, $unit) : '';
+        return is_int($value) ? sprintf(' (valeur lue : %d%s)', $value, $unit) : '';
     }
 
     /**
@@ -709,7 +709,7 @@ final readonly class PivotMapConfigurationValidator
         if ($usesLegacyKeys) {
             $warnings[] = self::formatMessage(
                 $timeRangePath,
-                'les clés « start » et « end » sont ignorées : utilisez « startTime » et « endTime » (erreur d\'une ancienne version du fichier d\'exemple).',
+                'les clés « start » et « end » sont ignorées : utilisez « startTime » et « endTime » (erreur d\'une ancienne version du fichier d\'exemple).',
             );
         }
 
@@ -770,7 +770,7 @@ final readonly class PivotMapConfigurationValidator
     private static function dropBoundsNextToTimeSlots(array $normalizedTimeRange, string $timeRangePath, array &$warnings): array
     {
         if (array_key_exists('startTime', $normalizedTimeRange) || array_key_exists('endTime', $normalizedTimeRange)) {
-            $warnings[] = self::formatMessage($timeRangePath, 'les clés « startTime » et « endTime » sont ignorées à côté de « timeSlots ».');
+            $warnings[] = self::formatMessage($timeRangePath, 'les clés « startTime » et « endTime » sont ignorées à côté de « timeSlots ».');
         }
         unset($normalizedTimeRange['startTime'], $normalizedTimeRange['endTime']);
 
@@ -859,7 +859,7 @@ final readonly class PivotMapConfigurationValidator
         if (array_key_exists('endTime', $normalizedTimeRange)) {
             $warnings[] = self::formatMessage(
                 $timeRangePath . '.endTime',
-                sprintf('la clé « endTime » est ignorée pour une règle « %s ».', $keyword),
+                sprintf('la clé « endTime » est ignorée pour une règle « %s ».', $keyword),
             );
             unset($normalizedTimeRange['endTime']);
         }
@@ -1055,7 +1055,7 @@ final readonly class PivotMapConfigurationValidator
             return;
         }
 
-        $errors[] = self::formatMessage($namePath, sprintf('le nom « %s » est déjà utilisé par %s.', $name, $earlierOwnerPath));
+        $errors[] = self::formatMessage($namePath, sprintf('le nom « %s » est déjà utilisé par %s.', $name, $earlierOwnerPath));
     }
 
     /**
@@ -1123,7 +1123,7 @@ final readonly class PivotMapConfigurationValidator
                 continue;
             }
 
-            $warnings[] = self::formatMessage($path, sprintf('la clé « %s » est inconnue et sera ignorée.', $key));
+            $warnings[] = self::formatMessage($path, sprintf('la clé « %s » est inconnue et sera ignorée.', $key));
         }
     }
 
@@ -1176,6 +1176,6 @@ final readonly class PivotMapConfigurationValidator
 
     private static function formatMessage(string $path, string $message): string
     {
-        return sprintf('%s : %s', $path, $message);
+        return sprintf('%s : %s', $path, $message);
     }
 }

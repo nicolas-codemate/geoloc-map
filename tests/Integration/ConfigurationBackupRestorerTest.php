@@ -273,7 +273,7 @@ class ConfigurationBackupRestorerTest extends KernelTestCase
 
         $this->assertSame(ConfigurationRestoreStatus::RefusedUnreadableCurrentConfiguration, $restoreOutcome->status);
         $this->assertSame(ConfigurationBackupRecordingStatus::UnreadableConfiguration, $restoreOutcome->beforeRestoreRecording?->status);
-        $this->assertSame(['carte « delivery_van », objet « Van »'], $restoreOutcome->beforeRestoreRecording->unreadableObjectLabels);
+        $this->assertSame(['carte « delivery_van », objet « Van »'], $restoreOutcome->beforeRestoreRecording->unreadableObjectLabels);
         $this->assertSame($fingerprintBeforeRestore, $this->computeStoredConfigurationFingerprint());
         $this->assertSame([], $this->listBackupIds());
     }

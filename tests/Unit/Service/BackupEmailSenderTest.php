@@ -116,7 +116,7 @@ class BackupEmailSenderTest extends TestCase
         $this->assertCount(1, $sentEmails);
         $this->assertSame('Test de l\'envoi des sauvegardes geoloc-map – carte.example.fr', $sentEmails[0]->getSubject());
         $this->assertStringContainsString('e-mail de test', (string) $sentEmails[0]->getTextBody());
-        $this->assertStringContainsString('Instance : carte.example.fr', (string) $sentEmails[0]->getTextBody());
+        $this->assertStringContainsString('Instance : carte.example.fr', (string) $sentEmails[0]->getTextBody());
         $this->assertSame([], $sentEmails[0]->getAttachments());
     }
 
@@ -173,8 +173,8 @@ class BackupEmailSenderTest extends TestCase
         $this->createSender($mailerTransport, 'Europe/Paris')->sendSnapshot($this->createEmailDestination(), 'ops@example.com', $this->createBackup(), 'encrypted bytes', BackupDestinationTimeBudget::unlimited());
 
         $sentEmail = $mailerTransport->listSentEmails()[0];
-        $this->assertStringContainsString('Date : 07/12/2026 10:00:00 (Europe/Paris)', (string) $sentEmail->getTextBody());
-        $this->assertStringContainsString('Cartes : 2', (string) $sentEmail->getTextBody());
+        $this->assertStringContainsString('Date : 07/12/2026 10:00:00 (Europe/Paris)', (string) $sentEmail->getTextBody());
+        $this->assertStringContainsString('Cartes : 2', (string) $sentEmail->getTextBody());
         $this->assertSame('encrypted bytes', $sentEmail->getAttachments()[0]->getBody());
         $this->assertSame('20261207T090000.000000Z-manual-2maps.json.enc', $sentEmail->getAttachments()[0]->getFilename());
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Form\ExpiredFormMessage;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -28,7 +29,7 @@ class AdministrationMapDeleteTest extends WebTestCase
         $crawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('fleet') . '/delete');
 
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('h1', 'Supprimer la carte « fleet » ?');
+        self::assertSelectorTextContains('h1', 'Supprimer la carte « fleet » ?');
         self::assertSelectorTextContains('main p', '1 objet géolocalisé');
         self::assertSelectorTextContains('main p', '2 règles horaires');
         self::assertSelectorTextContains('main p', '/fleet répondra 404');
@@ -50,7 +51,7 @@ class AdministrationMapDeleteTest extends WebTestCase
         self::assertResponseStatusCodeSame(303);
         self::assertResponseRedirects('/admin');
         $crawler = $client->followRedirect();
-        self::assertSelectorTextContains('p[role="status"]', 'La carte « fleet » a été supprimée.');
+        self::assertSelectorTextContains('p[role="status"]', 'La carte « fleet » a été supprimée.');
         $this->assertCount(0, $crawler->filter('tbody th:contains("fleet")'));
 
         $client->request('GET', '/fleet');
@@ -76,7 +77,7 @@ class AdministrationMapDeleteTest extends WebTestCase
         self::assertResponseStatusCodeSame(303);
         self::assertResponseRedirects('/admin/maps/' . $fleetId . '/delete');
         $client->followRedirect();
-        self::assertSelectorTextContains('p[role="alert"]', 'La suppression a été refusée : le formulaire a expiré. Recommencez.');
+        self::assertSelectorTextContains('p[role="alert"]', ExpiredFormMessage::TEXT);
         $this->assertNothingWasDeleted();
     }
 

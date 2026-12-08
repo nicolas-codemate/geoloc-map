@@ -6,7 +6,7 @@ This guide installs geoloc-map on a server from the published Docker image, then
 - [Without administration](#without-administration): the maps served from a JSON file.
 - [Environment variables](#environment-variables): every variable, in one table, and [the "$" in the hash](#the--in-the-hash).
 - [The `config` folder](#the-config-folder), [HTTPS](#https) and the optional [scheduled backups service](#scheduled-backups-service).
-- [Configuration source](#configuration-source): what happens at each start in `database` mode, and the [initial import](#initial-import).
+- [Configuration storage mode](#configuration-storage-mode): what happens at each start in `database` mode, and the [initial import](#initial-import).
 - [Migrate a json deployment](#migrate-a-json-deployment) and [Roll back](#roll-back).
 - [Update](#update): change the version, and [move from `compose.prod.yaml`](#move-from-composeprodyaml).
 - [Troubleshooting](#troubleshooting).
@@ -34,7 +34,7 @@ This installation runs in `database` mode, with the administration under `/admin
    mkdir config
 
    # The encryption key of the base: 43 characters
-   docker run --rm --entrypoint php nicolascodemate/geoloc-map:<version> bin/console app:encryption-key:generate
+   docker run --rm --entrypoint php nicolascodemate/geoloc-map:<version> bin/console app:encryption:generate-key
 
    # The hash of the administrator password: the command asks for the password
    docker run --rm -it --entrypoint php nicolascodemate/geoloc-map:<version> bin/console security:hash-password
@@ -73,7 +73,7 @@ Then restrict `/admin` to your network if it does not need to be public (see [Re
 
 To start from maps that already exist in a JSON file, put the file in `config/geoloc.json` and add `GEOLOC_OBJECTS=/etc/geoloc-map/geoloc.json` to `.env` before step 3: the first start copies its maps into the base (see [Initial import](#initial-import)).
 
-`docker compose down` stops the containers and keeps the volumes. Never run `docker compose down -v` on a server you keep: it deletes the base, the snapshots and the certificates (see [Back up the server files](operations.md#back-up-the-server-files)).
+`docker compose down` stops the containers and keeps the volumes. Never run `docker compose down -v` on a server you keep: it deletes the base, the backups and the certificates (see [Back up the server files](operations.md#back-up-the-server-files)).
 
 ## Without administration
 
@@ -123,15 +123,15 @@ Every variable is read when the container starts: after a change in `.env`, recr
 | `GEOLOC_MAP_VERSION` | none, required | Compose | Version of the image `nicolascodemate/geoloc-map`, such as `1.1.0`. See [Image version](#image-version). |
 | `SERVER_NAME` | `localhost` | Caddy, and the e-mails of the backups | Domain name of the site, such as `carte.example.com` (`https://carte.example.com` works too). Caddy obtains the certificate of this name (see [HTTPS](#https)). With `:80` or an `http://` address, `/admin` answers 403. The backup e-mails name the instance after it. |
 | `APP_SECRET` | none, required | Both modes | Secret of the application, such as the output of `openssl rand -hex 32`. Empty, the container starts, but every map page answers 500 and the logs show `A non-empty secret is required.` Without the line, the image uses a public value. |
-| `GEOLOC_CONFIG_SOURCE` | `json` | Both modes | `json` or `database`. Any other value stops the container. See [Configuration source](#configuration-source). |
+| `GEOLOC_CONFIG_SOURCE` | `json` | Both modes | `json` or `database`. Any other value stops the container. See [Configuration storage mode](#configuration-storage-mode). |
 | `GEOLOC_OBJECTS` | empty | `json`: every start. `database`: the first start only | The maps, as inline JSON or the path of a `.json` file in the container, such as `/etc/geoloc-map/geoloc.json`. In `database` mode, it fills an empty base once and is ignored after. See [Initial import](#initial-import) and the [Configuration guide](configuration.md). |
 | `GEOLOC_DATA_DIR` | `var/data` (`/app/var/data` in the image) | `database` only | Directory of the SQLite base and of `backups/`. A relative path starts from `/app`. Keep it unset: `compose.yaml` mounts the volume `geoloc_data` there. See [Data directory](#data-directory). |
 | `GEOLOC_ENCRYPTION_KEY` | empty | `database` only | Key that encrypts the query parameters stored in the base. Required: a missing or malformed key stops the container. See [Encryption key](operations.md#encryption-key). |
 | `ADMIN_PASSWORD_HASH` | empty | `database` only | Hash of the administrator password. Empty: every path under `/admin` answers 404. A malformed hash stops the container. See [Generate the password hash](#generate-the-password-hash). |
-| `GEOLOC_BACKUP_RETENTION_COUNT` | `30` | `database` only | Number of snapshots kept in `backups/`, 2 at least. Another value stops the container. See [Retention](operations.md#retention). |
-| `GEOLOC_BACKUP_SCHEDULE` | `0 3 * * *` | The `scheduler` service only | Cron expression, in Europe/Paris time, of the daily snapshot. A wrong value stops that service, never the website. See [Scheduled backups](operations.md#scheduled-backups). |
-| `GEOLOC_BACKUP_DESTINATIONS` | empty | `database` only | SFTP or S3-compatible storages that receive each snapshot, as URLs separated by spaces. An entry that cannot be read stops the container. Wrap the value in single quotes. See [Copies outside the server](operations.md#copies-outside-the-server). |
-| `GEOLOC_BACKUP_EMAIL_RECIPIENTS` | empty | `database` only | Addresses that receive each new snapshot by e-mail. Needs the next two variables. See [By e-mail](operations.md#by-e-mail). |
+| `GEOLOC_BACKUP_RETENTION_COUNT` | `30` | `database` only | Number of backups kept in `backups/`, 2 at least. Another value stops the container. See [Retention](operations.md#retention). |
+| `GEOLOC_BACKUP_SCHEDULE` | `0 3 * * *` | The `scheduler` service only | Cron expression, in Europe/Paris time, of the daily backup. A wrong value stops that service, never the website. See [Scheduled backups](operations.md#scheduled-backups). |
+| `GEOLOC_BACKUP_DESTINATIONS` | empty | `database` only | SFTP or S3-compatible storages that receive each backup, as URLs separated by spaces. An entry that cannot be read stops the container. Wrap the value in single quotes. See [Copies outside the server](operations.md#copies-outside-the-server). |
+| `GEOLOC_BACKUP_EMAIL_RECIPIENTS` | empty | `database` only | Addresses that receive each new backup by e-mail. Needs the next two variables. See [By e-mail](operations.md#by-e-mail). |
 | `GEOLOC_BACKUP_EMAIL_SENDER` | empty | `database` only | Address the backup e-mails are sent from. Required when recipients are set. |
 | `MAILER_DSN` | `null://null` | `database` only | Mail server of the backup e-mails. Required when recipients are set: the default sends nothing and is refused. Wrap the value in single quotes. |
 | `TRUSTED_PROXIES` | empty, then `SYMFONY_TRUSTED_PROXIES` | Both modes | Address of the reverse proxy in front of the container, or `PRIVATE_SUBNETS`. See [Behind a reverse proxy](operations.md#behind-a-reverse-proxy). |
@@ -267,7 +267,7 @@ The site then answers at `https://carte.example.com:8443/`. Let's Encrypt only c
 
 ## Scheduled backups service
 
-The application writes a snapshot of the configuration after each change. The optional `scheduler` service also writes one every day, at 03:00 by default, in `database` mode. Enable it with this line in `.env`, then run `docker compose up -d`:
+The application writes a backup of the configuration after each change. The optional `scheduler` service also writes one every day, at 03:00 by default, in `database` mode. Enable it with this line in `.env`, then run `docker compose up -d`:
 
 ```bash
 COMPOSE_PROFILES=scheduler
@@ -275,7 +275,7 @@ COMPOSE_PROFILES=scheduler
 
 `docker compose ps` then lists the `scheduler` service next to `php`. Run both services on the same server: the SQLite base and the lock file of the backups do not work on a network volume. The schedule, the logs and how to disable it are in [Scheduled backups](operations.md#scheduled-backups).
 
-## Configuration source
+## Configuration storage mode
 
 `GEOLOC_CONFIG_SOURCE` decides where the application reads the maps:
 
@@ -292,7 +292,7 @@ Invalid value "sqlite" for GEOLOC_CONFIG_SOURCE. Accepted values: json, database
 
 At each start, the container entrypoint runs three steps:
 
-1. `app:configuration-source:prepare` checks `GEOLOC_CONFIG_SOURCE`, then checks `GEOLOC_ENCRYPTION_KEY` (see [Encryption key](operations.md#encryption-key)), `ADMIN_PASSWORD_HASH` (see [Generate the password hash](#generate-the-password-hash)), `GEOLOC_BACKUP_RETENTION_COUNT` (see [Retention](operations.md#retention)) and `GEOLOC_BACKUP_DESTINATIONS` (see [Copies outside the server](operations.md#copies-outside-the-server)), `GEOLOC_BACKUP_EMAIL_RECIPIENTS`, `GEOLOC_BACKUP_EMAIL_SENDER` and `MAILER_DSN` (see [By e-mail](operations.md#by-e-mail)), and creates the data directory when it is missing. A missing or malformed key stops the container. A malformed `ADMIN_PASSWORD_HASH` stops the container too; an empty one does not. A `GEOLOC_BACKUP_RETENTION_COUNT` that is not a whole number of 2 or more stops the container. A `GEOLOC_BACKUP_DESTINATIONS` entry that cannot be read stops the container, and so do invalid e-mail settings when `GEOLOC_BACKUP_EMAIL_RECIPIENTS` is set (see [By e-mail](operations.md#by-e-mail)). The message names the entry by its position and never quotes it:
+1. `app:configuration:prepare-source` checks `GEOLOC_CONFIG_SOURCE`, then checks `GEOLOC_ENCRYPTION_KEY` (see [Encryption key](operations.md#encryption-key)), `ADMIN_PASSWORD_HASH` (see [Generate the password hash](#generate-the-password-hash)), `GEOLOC_BACKUP_RETENTION_COUNT` (see [Retention](operations.md#retention)) and `GEOLOC_BACKUP_DESTINATIONS` (see [Copies outside the server](operations.md#copies-outside-the-server)), `GEOLOC_BACKUP_EMAIL_RECIPIENTS`, `GEOLOC_BACKUP_EMAIL_SENDER` and `MAILER_DSN` (see [By e-mail](operations.md#by-e-mail)), and creates the data directory when it is missing. A missing or malformed key stops the container. A malformed `ADMIN_PASSWORD_HASH` stops the container too; an empty one does not. A `GEOLOC_BACKUP_RETENTION_COUNT` that is not a whole number of 2 or more stops the container. A `GEOLOC_BACKUP_DESTINATIONS` entry that cannot be read stops the container, and so do invalid e-mail settings when `GEOLOC_BACKUP_EMAIL_RECIPIENTS` is set (see [By e-mail](operations.md#by-e-mail)). The message names the entry by its position and never quotes it:
 
    ```
    GEOLOC_BACKUP_DESTINATIONS entry 1: unknown scheme "ftp", accepted: sftp, s3. Expected formats: "sftp://user:password@host:22/path", "sftp://user@host/path?private_key=/absolute/path/to/key", "s3://access-key-id:secret@bucket/prefix?region=eu-west-3", or "s3://access-key-id:secret@bucket/prefix?endpoint=https://s3.example.com" for an S3-compatible storage. See docs/operations.md, section "Copies outside the server".
@@ -300,9 +300,9 @@ At each start, the container entrypoint runs three steps:
 
    This step never connects to a destination or to the mail server: a wrong password, a missing directory or an unreachable host shows after the first send, on the `Sauvegardes` page and in the logs.
 2. The Doctrine migrations create or update the tables of the base. The first start of a version with encryption also encrypts the query parameters already stored in clear.
-3. `app:configuration:import-initial` runs the initial import, which checks `GEOLOC_OBJECTS` with the rules of every import (see [Initial import](#initial-import)), then writes the first snapshot of the configuration (see [Backups](operations.md#backups)). With `GEOLOC_BACKUP_DESTINATIONS` or `GEOLOC_BACKUP_EMAIL_RECIPIENTS`, a start that writes this snapshot sends it before the website starts: an unreachable destination makes the start longer, and never stops it.
+3. `app:configuration:import-initial` runs the initial import, which checks `GEOLOC_OBJECTS` with the rules of every import (see [Initial import](#initial-import)), then writes the first backup of the configuration (see [Backups](operations.md#backups)). With `GEOLOC_BACKUP_DESTINATIONS` or `GEOLOC_BACKUP_EMAIL_RECIPIENTS`, a start that writes this backup sends it before the website starts: an unreachable destination makes the start longer, and never stops it.
 
-Every `doctrine:migrations:*` command, at startup or run by hand, turns off the SQLite foreign keys while it runs. A migration that rebuilds a table then cannot delete the time ranges and objects of the maps.
+Every `doctrine:migrations:*` command, at startup or run by hand, turns off the SQLite foreign keys while it runs. A migration that rebuilds a table then cannot delete the time rules and objects of the maps.
 
 ### Initial import
 
@@ -324,14 +324,14 @@ The import writes one of these lines in the container logs. Before it, each warn
 | `Initial import aborted: GEOLOC_OBJECTS holds invalid values, no map was imported. The errors are logged above.` | Empty |
 | `Initial import aborted: GEOLOC_OBJECTS cannot be read, no map was imported. The error is logged above.` | Empty |
 
-After an import, and at a start where the base holds maps but `backups/` holds no snapshot (the first start of an installation upgraded from a version without backups), the command writes an `Initial` snapshot (see [Backups](operations.md#backups)) and logs one more line:
+After an import, and at a start where the base holds maps but `backups/` holds no backup (the first start of an installation upgraded from a version without backups), the command writes an `Initial` backup (see [Backups](operations.md#backups)) and logs one more line:
 
 | Log line | Meaning |
 |----------|---------|
-| `Initial backup written: <backup id>.` | The snapshot is written. |
-| `Initial backup skipped: the configuration is identical to backup <backup id>.` | The newest snapshot already holds this configuration, for example when the base file was deleted but `backups/` kept. |
+| `Initial backup written: <backup id>.` | The backup is written. |
+| `Initial backup skipped: the configuration is identical to backup <backup id>.` | The newest backup already holds this configuration, for example when the base file was deleted but `backups/` kept. |
 | `Initial backup skipped: the configuration holds no map.` | Nothing to save. |
-| `Initial backup failed: the error is logged.` | No snapshot. The maps are imported anyway and the container starts. |
+| `Initial backup failed: the error is logged.` | No backup. The maps are imported anyway and the container starts. |
 
 Once the base holds maps, it is the reference: the application serves the maps of the base, and a change in the base is visible at the next request, without a restart. To load a new `GEOLOC_OBJECTS` file into the base, import it from the administration or the console (see [Export and import](administration.md#export-and-import)): the import replaces every map, and the base does not need to be deleted.
 
@@ -341,9 +341,9 @@ A `GEOLOC_OBJECTS` that works in `json` mode can be refused by the import, and t
 
 To load another file into a base that holds maps, import it from the administration or the console instead (see [Export and import](administration.md#export-and-import)): the import replaces every map, keeps the base, and shows a preview of the changes before anything is written. Redo the initial import only when the base itself must go.
 
-Deleting the base loses every change made in it. Back it up first, or export the configuration (see [Back up the server files](operations.md#back-up-the-server-files)). To go back to an earlier configuration, restore one of its snapshots instead (see [Restore](operations.md#restore)).
+Deleting the base loses every change made in it. Back it up first, or export the configuration (see [Back up the server files](operations.md#back-up-the-server-files)). To go back to an earlier configuration, restore one of its backups instead (see [Restore](operations.md#restore)).
 
-The volume also holds the snapshots of the configuration (`backups/`) and the imports waiting for a confirmation (`pending-imports/`). Deleting the whole volume deletes them too. To keep the snapshots, delete only the three base files:
+The volume also holds the backups of the configuration (`backups/`) and the imports waiting for a confirmation (`pending-imports/`). Deleting the whole volume deletes them too. To keep the backups, delete only the three base files:
 
 ```bash
 docker compose stop
@@ -355,8 +355,8 @@ The start finds an empty base, so the import runs again from `GEOLOC_OBJECTS`.
 
 ### Data directory
 
-- The base is `geoloc-map.sqlite` in `/app/var/data`, on the volume `geoloc_data` that `compose.yaml` mounts there. SQLite writes two files next to it, `geoloc-map.sqlite-wal` and `geoloc-map.sqlite-shm`. The directory also holds `backups/`, the encrypted snapshots of the configuration (see [Backups](operations.md#backups)), and `pending-imports/`, the imports waiting for a confirmation (see [Import](administration.md#import)). The whole directory must persist and stay writable, not only the `.sqlite` file.
-- The volume survives `docker compose down`, `pull` and `up -d`. `docker compose down -v` deletes it, with the snapshots.
+- The base is `geoloc-map.sqlite` in `/app/var/data`, on the volume `geoloc_data` that `compose.yaml` mounts there. SQLite writes two files next to it, `geoloc-map.sqlite-wal` and `geoloc-map.sqlite-shm`. The directory also holds `backups/`, the encrypted backups of the configuration (see [Backups](operations.md#backups)), and `pending-imports/`, the imports waiting for a confirmation (see [Import](administration.md#import)). The whole directory must persist and stay writable, not only the `.sqlite` file.
+- The volume survives `docker compose down`, `pull` and `up -d`. `docker compose down -v` deletes it, with the backups.
 - Keep `GEOLOC_DATA_DIR` unset. A value outside `/app/var/data` leaves the base out of the volume: it is lost when the container is replaced. Never use `/data`: it is the Caddy volume that stores the certificates.
 
 ## Migrate a json deployment
@@ -386,7 +386,7 @@ A deployment that still runs from a clone of the repository with `compose.prod.y
 4. Check the maps before the switch (optional). A `GEOLOC_OBJECTS` that works in `json` mode can be refused by the import, and the base then stays empty: every map would answer 404 until you correct it (see [A `GEOLOC_OBJECTS` that the `json` mode accepts can be refused](configuration.md#a-geoloc_objects-that-the-json-mode-accepts-can-be-refused)). This one-off container runs the same import on a throwaway base in `/tmp` with the new image. The running container, the volume and the destinations of the backups are not touched:
 
    ```bash
-   docker compose run --rm --no-deps -e GEOLOC_DATA_DIR=/tmp/geoloc-check -e GEOLOC_BACKUP_DESTINATIONS= -e GEOLOC_BACKUP_EMAIL_RECIPIENTS= --entrypoint sh php -c 'SHELL_VERBOSITY=0 bin/console app:configuration-source:prepare > /dev/null && bin/console doctrine:migrations:migrate --no-interaction > /dev/null && bin/console app:configuration:import-initial'
+   docker compose run --rm --no-deps -e GEOLOC_DATA_DIR=/tmp/geoloc-check -e GEOLOC_BACKUP_DESTINATIONS= -e GEOLOC_BACKUP_EMAIL_RECIPIENTS= --entrypoint sh php -c 'SHELL_VERBOSITY=0 bin/console app:configuration:prepare-source > /dev/null && bin/console doctrine:migrations:migrate --no-interaction > /dev/null && bin/console app:configuration:import-initial'
    ```
 
    Expect `Initial import done: the maps of GEOLOC_OBJECTS are now stored in the database.`, then `Initial backup written: ...`. An `Initial import aborted` line comes after the errors that explain it: correct `GEOLOC_OBJECTS` first (see [Messages of the import](configuration.md#messages-of-the-import)). The command exits with code 0 in every case: read its lines.
@@ -398,7 +398,7 @@ A deployment that still runs from a clone of the repository with `compose.prod.y
    docker compose logs php | grep "Initial"
    ```
 
-   The first start imports the maps once and writes the first snapshot:
+   The first start imports the maps once and writes the first backup:
 
    ```
    Initial import done: the maps of GEOLOC_OBJECTS are now stored in the database.
@@ -451,7 +451,7 @@ Going back to the `json` mode means serving the maps from a file again. The chan
 
 An image older than the `database` mode ignores `timeSlots`: it reads a rule that has them as open from `00:00` to `23:59` on its days. Before going back to such an image, replace the `timeSlots` of the exported file with one `startTime` and one `endTime`. A rule with a single slot is exported with `startTime` and `endTime`, so only the rules with several slots are concerned.
 
-The volume keeps the base and the snapshots. If you go back to `database` later, the base still holds its maps and `GEOLOC_OBJECTS` is ignored: import the current file to bring the base up to date (see [Export and import](administration.md#export-and-import)).
+The volume keeps the base and the backups. If you go back to `database` later, the base still holds its maps and `GEOLOC_OBJECTS` is ignored: import the current file to bring the base up to date (see [Export and import](administration.md#export-and-import)).
 
 ## Update
 
@@ -462,7 +462,7 @@ The volume keeps the base and the snapshots. If you go back to `database` later,
    (umask 077 && docker compose exec -T php bin/console app:configuration:export > geoloc-export-before-update.json)
    ```
 
-2. Change `GEOLOC_MAP_VERSION` in `.env`, then download the image and recreate the containers. The volumes keep the base, the snapshots and the certificates:
+2. Change `GEOLOC_MAP_VERSION` in `.env`, then download the image and recreate the containers. The volumes keep the base, the backups and the certificates:
 
    ```bash
    docker compose pull
@@ -510,7 +510,7 @@ Earlier versions ran from a clone of the repository, with `compose.yaml`, `compo
    - Copy every line of `.env.prod.local`.
    - Add `GEOLOC_MAP_VERSION`, with the version the server runs or a newer one.
    - Write `SERVER_NAME` with the value the old containers really received, which `docker compose -f compose.yaml -f compose.prod.yaml exec php printenv SERVER_NAME` prints in the old folder. Replace a line `SERVER_NAME` copied from `.env.prod.local`: it had no effect. `CADDY_SERVER_EXTRA_DIRECTIVES` comes at step 4.
-   - Add `COMPOSE_PROJECT_NAME=<project>`, so that Compose uses the volume of the base and of the snapshots of the old project.
+   - Add `COMPOSE_PROJECT_NAME=<project>`, so that Compose uses the volume of the base and of the backups of the old project.
    - With the `scheduler` service uncommented in `compose.prod.yaml`, add `COMPOSE_PROFILES=scheduler`.
 4. Move the optional files into `config/` (see [The `config` folder](#the-config-folder)):
    - `geoloc.json` goes to `config/geoloc.json`, with `GEOLOC_OBJECTS=/etc/geoloc-map/geoloc.json`.

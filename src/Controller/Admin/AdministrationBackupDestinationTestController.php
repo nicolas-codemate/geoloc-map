@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller\Admin;
 
+use App\Form\ExpiredFormMessage;
 use App\Model\BackupDestination;
 use App\Service\BackupDestinationTester;
 use App\Service\ConfiguredBackupDestinations;
@@ -37,7 +38,7 @@ class AdministrationBackupDestinationTestController extends AbstractController
     {
         $submittedToken = $request->getPayload()->getString('_token');
         if (!$this->isCsrfTokenValid('test-backup-destination-' . $position, $submittedToken)) {
-            $this->addFlash('error', 'Le test a été refusé : le formulaire a expiré. Recommencez.');
+            $this->addFlash('error', ExpiredFormMessage::TEXT);
 
             return $this->redirectToRoute('admin_backups', [], Response::HTTP_SEE_OTHER);
         }

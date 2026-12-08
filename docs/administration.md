@@ -4,8 +4,9 @@ This guide describes the pages under `/admin`, where the maps of the `database` 
 
 - [Access](#access) and [Login](#login).
 - Maps and their settings: [Manage maps](#manage-maps), [Manage time rules](#manage-time-rules) (the order of the rules, several slots in one rule), [Manage geolocated objects](#manage-geolocated-objects) and [Test a source](#test-a-source) before you save it.
+- [Edits at the same time](#edits-at-the-same-time): what happens when two people save the same map.
 - A whole configuration: [Export and import](#export-and-import), from the administration or from the console.
-- The snapshots of the configuration: [The "Sauvegardes" page](#the-sauvegardes-page).
+- The backups of the configuration: [The "Sauvegardes" page](#the-sauvegardes-page).
 
 ## Access
 
@@ -29,7 +30,7 @@ The login page is `/admin/login`. It asks for the password only. Every other pat
 - After 5 failed attempts from the same client IP address, the login page refuses that address until 15 minutes have passed since its first attempt. The page then shows `Trop de tentatives de connexion. Réessayez dans quelques minutes.` The limit applies per IP address, not to the account: attempts from another address cannot lock the administrator out. IPv6 addresses of the same /64 network count as one address.
 - A request that does not come from the login page (no valid CSRF token) is refused and does not count as an attempt: another website cannot use up the attempts of the administrator through their browser.
 - Behind a reverse proxy, every client has the IP address of the proxy unless `TRUSTED_PROXIES` is set (see [Behind a reverse proxy](operations.md#behind-a-reverse-proxy)).
-- The session is stored in the container. Recreating the container (`up -d` after a change, a new image) logs the administrator out. A login page left open during the recreation shows `Votre session a expiré. Rechargez la page et réessayez.`: reload the page and log in again.
+- The session is stored in the container. Recreating the container (`up -d` after a change, a new image) logs the administrator out. A login page left open during the recreation shows `Le formulaire a expiré. Rechargez la page et recommencez.`: reload the page and log in again.
 - The session cookie is `HttpOnly`, `SameSite=Lax` and always `Secure`. HTTPS is mandatory for `/admin`: a request that reaches the application over HTTP answers 403 with the page `Connexion sécurisée requise`, before any session starts, and the log (channel `admin_authentication`) gets a warning. The public maps do not use a session and are not concerned.
 - The attempts and the locks of the login limiter are cleaned by the application: a lock file is removed when the lock is released, and the web server deletes the expired entries of the limiter and of the position cache every 15 minutes. There is nothing to schedule, and the `scheduler` service is not needed.
 
@@ -60,9 +61,9 @@ A map imported with a refresh interval that is not a whole number of seconds (fo
 
 Open map pages follow a saved change at their next refresh, except the default center, zoom level and refresh interval, which apply when the page is reloaded.
 
-Renaming a map changes its public address: `/old_name` answers 404 and the iframes that use it show an error. The edit form refuses a new name until the box confirming the rename is checked.
+Renaming a map changes its public address: `/old_name` answers 404 and the iframes that use it show an error. The edit form shows `Renommer la carte change son adresse publique : /old_name ne répondra plus et les iframes qui l'utilisent cesseront de fonctionner.` and refuses a new name until the box confirming the rename is checked.
 
-Deleting a map shows a confirmation page with the number of objects and time rules deleted with it. The deletion needs that page: a request without its token is refused and deletes nothing. Its public address answers 404 at once. To get the map back, restore the snapshot written before the deletion (see [Backups](operations.md#backups)).
+Deleting a map shows a confirmation page with the number of objects and time rules deleted with it. The deletion needs that page: a request without its token is refused and deletes nothing. Its public address answers 404 at once. To get the map back, restore the backup written before the deletion (see [Backups](operations.md#backups)).
 
 ## Manage time rules
 
@@ -160,6 +161,15 @@ A test is limited to 10 per minute for the administrator account. The eleventh a
 
 Each test writes one JSON line on the error output of the container (`docker compose logs php`), in the channel `admin_source_test`, level `INFO`: `Geolocation source test of object "Truck" on map "my_car": success`, or the cause (`unreachable`, `tls_certificate`, `http_status`, `empty_body`, `not_json`, `json_neither_object_nor_list`, `coordinate_path_not_found`, `non_numeric_value`, `coordinate_out_of_range`), with the URL called, the HTTP status and the duration. The values of secret parameters, and every query string written in the URL of the source, are replaced by `[masqué]` or `[redacted]` in the result and in the logs, whose lines never carry the message of an error either. A user name and a password written in the URL (`https://user:password@host/…`) are sent to the source as basic authentication and read `[redacted]@` in the result and in the logs, including the lines the public page writes when a source fails.
 
+## Edits at the same time
+
+The administration has one administrator account, so edits made at the same time on the settings of a map or on its geolocated objects are not managed: the last save wins, and its values replace the earlier ones without a warning. Reload a page that has been open for a while before you edit it.
+
+Two operations keep a protection:
+
+- The [time rules](#manage-time-rules) of a map: the first save wins, and the second is refused.
+- The [import](#import): the confirmation is refused when the configuration changed since the upload.
+
 ## Export and import
 
 The page `/admin/configuration`, `Export et import` in the menu, exports the configuration as a JSON file and imports one. The file has the format of `GEOLOC_OBJECTS`: an export can be used as `GEOLOC_OBJECTS` in `json` mode, to go back to the file mode at any time, or to fill the base of another instance.
@@ -191,7 +201,7 @@ After the import:
 
 - The public address of a map kept in the file does not change. A deleted map answers 404 at once. Open map pages follow the new configuration at their next refresh.
 - Every map, time rule and object gets a new identifier, and the creation dates start again. An administration page left open on a map, its time rules or one of its objects answers 404: go back to the list of maps.
-- An `Import` snapshot of the new configuration is written (see [Backups](operations.md#backups)). The configuration before the import is in the snapshot written before it: restore it to undo the import.
+- An `Import` backup of the new configuration is written (see [Backups](operations.md#backups)). The configuration before the import is in the backup written before it: restore it to undo the import.
 
 The confirmation is refused, and the file must be uploaded again, when the configuration was changed since the upload (in another tab or from the console), or when the file has waited more than one hour. When another file was uploaded in another tab since this preview, the confirmation is refused too, and the page shows the preview of that other file.
 
@@ -224,4 +234,4 @@ Without `--dry-run`, the command does not ask for a confirmation: it shows the p
 
 ## The "Sauvegardes" page
 
-The page `/admin/backups`, `Sauvegardes` in the menu, lists the snapshots of the configuration, creates, downloads, restores and deletes them, and shows the destinations outside the server. It is described with the backups, in [The "Sauvegardes" page](operations.md#the-sauvegardes-page) of the Operations guide.
+The page `/admin/backups`, `Sauvegardes` in the menu, lists the backups of the configuration, creates, downloads, restores and deletes them, and shows the destinations outside the server. It is described with the backups, in [The "Sauvegardes" page](operations.md#the-sauvegardes-page) of the Operations guide.

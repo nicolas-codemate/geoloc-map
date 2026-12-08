@@ -7,6 +7,7 @@ namespace App\Tests\Functional;
 use App\Enum\BackupDestinationFailure;
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
+use App\Form\ExpiredFormMessage;
 use App\Model\BackupDestinationStatus;
 use App\Model\EmailRecipientDeliveryStatus;
 use App\Service\BackupDestinationStatusStore;
@@ -36,8 +37,6 @@ class AdministrationBackupListTest extends WebTestCase
     use TemporarySqliteDatabaseTrait;
 
     private const string SECRET_API_KEY = 'secret-api-key-4b9c2e';
-
-    private const string EXPIRED_FORM_SUFFIX = ' : le formulaire a expiré. Recommencez.';
 
     private const string EXISTING_BACKUP_ID_WITHOUT_FILE = '20261206T090000.000000Z-manual-1maps';
 
@@ -84,7 +83,7 @@ class AdministrationBackupListTest extends WebTestCase
         );
         self::assertSelectorTextSame(
             'p[role="note"]',
-            "Le fichier téléchargé contient les secrets en clair (clés d'API, jetons) : conservez-le en lieu sûr et supprimez-le après usage.",
+            "Le fichier téléchargé contient les secrets en clair (clés d'API, jetons) : conservez-le en lieu sûr et supprimez-le après usage.",
         );
         $this->assertSame(['Date', 'Motif', 'Cartes', 'Taille', 'Actions'], $crawler->filter('thead th')->each(
             static fn (Crawler $headerCell): string => $headerCell->text(),
@@ -129,7 +128,7 @@ class AdministrationBackupListTest extends WebTestCase
         $crawler = $client->request('GET', '/admin/backups');
 
         self::assertResponseIsSuccessful();
-        $this->assertSame(['Exécution planifiée : non configurée.'], $this->readScheduledBackupRunLines($crawler));
+        $this->assertSame(['Exécution planifiée : non configurée.'], $this->readScheduledBackupRunLines($crawler));
     }
 
     /**
@@ -139,11 +138,11 @@ class AdministrationBackupListTest extends WebTestCase
     {
         yield 'identical configuration' => [
             ConfigurationBackupRecordingStatus::IdenticalToNewest,
-            'Dernière exécution planifiée : 07/12/2026 03:00:00, configuration identique à la dernière sauvegarde, aucun fichier créé.',
+            'Dernière exécution planifiée : 07/12/2026 03:00:00, configuration identique à la dernière sauvegarde, aucun fichier créé.',
         ];
         yield 'failure' => [
             ConfigurationBackupRecordingStatus::Failed,
-            "Dernière exécution planifiée : 07/12/2026 03:00:00, échec, l'erreur est journalisée.",
+            "Dernière exécution planifiée : 07/12/2026 03:00:00, échec, l'erreur est journalisée.",
         ];
     }
 
@@ -186,7 +185,7 @@ class AdministrationBackupListTest extends WebTestCase
         $crawler = $client->request('GET', '/admin/backups');
 
         $this->assertSame(
-            ['Exécution planifiée : configurée, première exécution prévue le 08/12/2026 03:00:00.'],
+            ['Exécution planifiée : configurée, première exécution prévue le 08/12/2026 03:00:00.'],
             $this->readScheduledBackupRunLines($crawler),
         );
     }
@@ -201,8 +200,8 @@ class AdministrationBackupListTest extends WebTestCase
 
         $this->assertSame(
             [
-                'Exécution planifiée en retard : elle était prévue le 08/12/2026 03:00:00. Vérifiez le service scheduler (docker compose logs scheduler).',
-                'Dernière exécution planifiée : 07/12/2026 03:00:00, sauvegarde créée.',
+                'Exécution planifiée en retard : elle était prévue le 08/12/2026 03:00:00. Vérifiez le service scheduler (docker compose logs scheduler).',
+                'Dernière exécution planifiée : 07/12/2026 03:00:00, sauvegarde créée.',
             ],
             $this->readScheduledBackupRunLines($crawler),
         );
@@ -218,7 +217,7 @@ class AdministrationBackupListTest extends WebTestCase
         $crawler = $client->request('GET', '/admin/backups');
 
         $this->assertSame(
-            ['Exécution planifiée en retard : elle était prévue le 08/12/2026 03:00:00. Vérifiez le service scheduler (docker compose logs scheduler).'],
+            ['Exécution planifiée en retard : elle était prévue le 08/12/2026 03:00:00. Vérifiez le service scheduler (docker compose logs scheduler).'],
             $this->readScheduledBackupRunLines($crawler),
         );
     }
@@ -234,7 +233,7 @@ class AdministrationBackupListTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(422);
         $this->assertSame(
-            ['Dernière exécution planifiée : 07/12/2026 03:00:00, sauvegarde créée.'],
+            ['Dernière exécution planifiée : 07/12/2026 03:00:00, sauvegarde créée.'],
             $this->readScheduledBackupRunLines($refusedCrawler),
         );
     }
@@ -283,23 +282,23 @@ class AdministrationBackupListTest extends WebTestCase
             [
                 [
                     'SFTP – backup.example.com:22 – /srv/geoloc',
-                    'Dernier envoi réussi : 07/12/2026 03:00:00',
-                    'Dernière erreur : 06/12/2026 23:00:00. ' . BackupDestinationFailure::Unreachable->describeInFrench(),
+                    'Dernier envoi réussi : 07/12/2026 03:00:00',
+                    'Dernière erreur : 06/12/2026 23:00:00. ' . BackupDestinationFailure::Unreachable->describeInFrench(),
                 ],
                 [
                     'SFTP – archive.example.com:2222 – /var/backups/geoloc',
-                    'Dernier envoi réussi : jamais',
-                    'Dernière erreur : aucune',
+                    'Dernier envoi réussi : jamais',
+                    'Dernière erreur : aucune',
                 ],
                 [
                     'Stockage S3 – s3.eu-west-3.amazonaws.com – /geoloc-backups/production',
-                    'Dernier envoi réussi : 05/12/2026 03:00:00',
-                    "Dernière erreur : 07/12/2026 03:00:00. L'authentification a été refusée : vérifiez l'identifiant et le mot de passe, la clé privée ou la clé d'accès S3.",
+                    'Dernier envoi réussi : 05/12/2026 03:00:00',
+                    "Dernière erreur : 07/12/2026 03:00:00. L'authentification a été refusée : vérifiez l'identifiant et le mot de passe, la clé privée ou la clé d'accès S3.",
                 ],
                 [
                     'Stockage S3 – storage.example.com:9000 – /geoloc',
-                    'Dernier envoi réussi : jamais',
-                    'Dernière erreur : aucune',
+                    'Dernier envoi réussi : jamais',
+                    'Dernière erreur : aucune',
                 ],
             ],
             $this->readBackupDestinationLines($crawler),
@@ -314,7 +313,7 @@ class AdministrationBackupListTest extends WebTestCase
             backupEmailRecipients: 'Ops@Example.com, backup@example.org',
         );
         $this->saveBackupDestinationStatuses([
-            'email://backup@example.org,ops@example.com' => BackupDestinationStatus::neverAttempted()
+            'email://' => BackupDestinationStatus::neverAttempted()
                 ->withSuccess($this->createUtcDate('2026-12-07 02:00:00')),
         ]);
 
@@ -325,13 +324,13 @@ class AdministrationBackupListTest extends WebTestCase
             [
                 [
                     'SFTP – backup.example.com:22 – /srv/geoloc',
-                    'Dernier envoi réussi : jamais',
-                    'Dernière erreur : aucune',
+                    'Dernier envoi réussi : jamais',
+                    'Dernière erreur : aucune',
                 ],
                 [
                     'E-mail – backup@example.org, ops@example.com',
-                    'Dernier envoi réussi : 07/12/2026 03:00:00',
-                    'Dernière erreur : aucune',
+                    'Dernier envoi réussi : 07/12/2026 03:00:00',
+                    'Dernière erreur : aucune',
                 ],
             ],
             $this->readBackupDestinationLines($crawler),
@@ -354,7 +353,7 @@ class AdministrationBackupListTest extends WebTestCase
         );
         $refusedAt = $this->createUtcDate('2026-12-07 03:00:00');
         $this->saveBackupDestinationStatuses([
-            'email://a-typo@example.org,b-typo@example.org,ops@example.com' => BackupDestinationStatus::neverAttempted()
+            'email://' => BackupDestinationStatus::neverAttempted()
                 ->withSuccess($this->createUtcDate('2026-12-07 02:00:00'))
                 ->withFailure($refusedAt, BackupDestinationFailure::RecipientRejected)
                 ->withRecipientStatus('ops@example.com', new EmailRecipientDeliveryStatus('20261207T020000.000000Z-manual-1maps', null, null))
@@ -368,7 +367,7 @@ class AdministrationBackupListTest extends WebTestCase
         $lines = $this->readBackupDestinationLines($crawler)[0];
         $this->assertCount(4, $lines);
         $this->assertSame(
-            'Destinataires refusés par le serveur d\'envoi : a-typo@example.org, b-typo@example.org. Corrigez les adresses dans GEOLOC_BACKUP_EMAIL_RECIPIENTS : elles recevront ensuite les sauvegardes manquées.',
+            'Destinataires refusés par le serveur d\'envoi : a-typo@example.org, b-typo@example.org. Corrigez les adresses dans GEOLOC_BACKUP_EMAIL_RECIPIENTS : une adresse de nouveau acceptée reçoit les sauvegardes manquées, une nouvelle adresse reçoit la plus récente.',
             $lines[3],
         );
         $this->assertCount(2, $crawler->filter('[data-backup-destination] p.warning'));
@@ -378,7 +377,7 @@ class AdministrationBackupListTest extends WebTestCase
     {
         $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()], backupEmailRecipients: 'ops@example.com');
         $this->saveBackupDestinationStatuses([
-            'email://ops@example.com' => BackupDestinationStatus::neverAttempted()
+            'email://' => BackupDestinationStatus::neverAttempted()
                 ->withSuccess($this->createUtcDate('2026-12-07 02:00:00'))
                 ->withRecipientStatus('ops@example.com', new EmailRecipientDeliveryStatus('20261207T020000.000000Z-manual-1maps', null, null)),
         ]);
@@ -387,6 +386,27 @@ class AdministrationBackupListTest extends WebTestCase
 
         $this->assertCount(3, $this->readBackupDestinationLines($crawler)[0]);
         $this->assertSelectorTextNotContains('[data-backup-destination]', 'refusé');
+    }
+
+    public function testListDoesNotNameARefusedRecipientRemovedFromTheListAndKeepsTheDates(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap()], backupEmailRecipients: 'ops@example.com, fixed@example.org');
+        $refusedAt = $this->createUtcDate('2026-12-07 03:00:00');
+        $this->saveBackupDestinationStatuses([
+            'email://' => BackupDestinationStatus::neverAttempted()
+                ->withSuccess($this->createUtcDate('2026-12-07 02:00:00'))
+                ->withFailure($refusedAt, BackupDestinationFailure::RecipientRejected)
+                ->withRecipientStatus('ops@example.com', new EmailRecipientDeliveryStatus('20261207T020000.000000Z-manual-1maps', null, null))
+                ->withRecipientStatus('a-typo@example.org', new EmailRecipientDeliveryStatus(null, '20261207T020000.000000Z-manual-1maps', $refusedAt)),
+        ]);
+
+        $crawler = $client->request('GET', '/admin/backups');
+
+        self::assertResponseIsSuccessful();
+        $lines = $this->readBackupDestinationLines($crawler)[0];
+        $this->assertCount(3, $lines);
+        $this->assertSame('Dernier envoi réussi : 07/12/2026 03:00:00', $lines[1]);
+        $this->assertSelectorTextNotContains('[data-backup-destination]', 'a-typo@example.org');
     }
 
     public function testFailureSinceTheLastSuccessIsTheOnlyErrorShownAsAWarning(): void
@@ -413,7 +433,7 @@ class AdministrationBackupListTest extends WebTestCase
             static fn (Crawler $destinationBlock): int => $destinationBlock->filter('p.warning')->count(),
         );
         $this->assertSame([0, 1, 1], $warningLinesByDestination);
-        $this->assertStringStartsWith('Dernière erreur : 07/12/2026 03:00:00. ', $crawler->filter('[data-backup-destination] p.warning')->first()->text());
+        $this->assertStringStartsWith('Dernière erreur : 07/12/2026 03:00:00. ', $crawler->filter('[data-backup-destination] p.warning')->first()->text());
     }
 
     public function testListShowsNoDestinationCredential(): void
@@ -452,13 +472,13 @@ class AdministrationBackupListTest extends WebTestCase
             [
                 [
                     'SFTP – backup.example.com:22 – /srv/geoloc',
-                    'Dernier envoi réussi : jamais',
-                    'Dernière erreur : aucune',
+                    'Dernier envoi réussi : jamais',
+                    'Dernière erreur : aucune',
                 ],
                 [
                     'Stockage S3 – s3.eu-west-3.amazonaws.com – /geoloc-backups/production',
-                    'Dernier envoi réussi : 07/12/2026 03:00:00',
-                    'Dernière erreur : aucune',
+                    'Dernier envoi réussi : 07/12/2026 03:00:00',
+                    'Dernière erreur : aucune',
                 ],
             ],
             $this->readBackupDestinationLines($refusedCrawler),
@@ -495,7 +515,7 @@ class AdministrationBackupListTest extends WebTestCase
         $this->assertCount(1, $backupFileNames);
         $this->assertMatchesRegularExpression('/^20261206T090000\.\d{6}Z-manual-1maps\.json\.enc$/', $backupFileNames[0]);
         $listCrawler = $client->followRedirect();
-        $this->assertSame('Sauvegarde créée : 06/12/2026 10:00:00.', $listCrawler->filter('p[role="status"]')->text());
+        $this->assertSame('Sauvegarde créée : 06/12/2026 10:00:00.', $listCrawler->filter('p[role="status"]')->text());
         $this->assertCount(1, $listCrawler->filter('tbody tr'));
 
         static::mockTime(new DateTimeImmutable('2026-12-06 10:05:00'));
@@ -506,7 +526,7 @@ class AdministrationBackupListTest extends WebTestCase
         $client->followRedirect();
         self::assertSelectorTextSame(
             'p[role="status"]',
-            'La configuration est identique à la sauvegarde du 06/12/2026 10:00:00 : aucun fichier créé.',
+            'La configuration est identique à la sauvegarde du 06/12/2026 10:00:00 : aucun fichier créé.',
         );
     }
 
@@ -520,7 +540,7 @@ class AdministrationBackupListTest extends WebTestCase
         self::assertResponseRedirects('/admin/backups');
         $this->assertSame([], $this->findBackupFileNames());
         $client->followRedirect();
-        self::assertSelectorTextSame('p[role="status"]', 'La configuration ne contient aucune carte : aucun fichier créé.');
+        self::assertSelectorTextSame('p[role="status"]', 'La configuration ne contient aucune carte : aucun fichier créé.');
     }
 
     public function testCreatingIsRefusedWhenAnObjectCannotBeDecrypted(): void
@@ -536,7 +556,7 @@ class AdministrationBackupListTest extends WebTestCase
         $client->followRedirect();
         self::assertSelectorTextSame(
             'p[role="alert"]',
-            'La sauvegarde a été refusée : des objets ne peuvent pas être déchiffrés. Objets concernés : carte « delivery_van », objet « Van ».',
+            'La sauvegarde a été refusée : des objets ne peuvent pas être déchiffrés. Objets concernés : carte « delivery_van », objet « Van ».',
         );
     }
 
@@ -571,7 +591,7 @@ class AdministrationBackupListTest extends WebTestCase
         $client->followRedirect();
         self::assertSelectorTextSame(
             'p[role="alert"]',
-            'La sauvegarde ne peut pas être déchiffrée : elle est altérée ou chiffrée avec une autre clé que celle de cette instance.',
+            'La sauvegarde ne peut pas être déchiffrée : elle est altérée ou chiffrée avec une autre clé que celle de cette instance.',
         );
         $this->assertStringNotContainsString($this->getTemporarySqliteDirectory(), (string) $client->getResponse()->getContent());
     }
@@ -585,7 +605,7 @@ class AdministrationBackupListTest extends WebTestCase
         $crawler = $client->request('GET', '/admin/backups/' . $backup->id . '/delete');
 
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextSame('h1', 'Supprimer la sauvegarde du 06/12/2026 10:00:00 ?');
+        self::assertSelectorTextSame('h1', 'Supprimer la sauvegarde du 06/12/2026 10:00:00 ?');
         $this->assertSame('Supprimer définitivement', $crawler->filter('form button.danger')->text());
         $this->assertSame('/admin/backups', $crawler->selectLink('Annuler')->attr('href'));
         $this->assertCount(1, $this->findBackupFileNames());
@@ -628,7 +648,7 @@ class AdministrationBackupListTest extends WebTestCase
         self::assertResponseRedirects('/admin/backups/' . $backup->id . '/delete');
         $this->assertSame([$backup->id . '.json.enc'], $this->findBackupFileNames());
         $client->followRedirect();
-        self::assertSelectorTextSame('p[role="alert"]', 'La suppression a échoué : une autre opération sur les sauvegardes est en cours. Réessayez dans un instant.');
+        self::assertSelectorTextSame('p[role="alert"]', 'La suppression a échoué : une autre opération sur les sauvegardes est en cours. Réessayez dans un instant.');
     }
 
     /**
@@ -654,7 +674,7 @@ class AdministrationBackupListTest extends WebTestCase
         self::assertResponseRedirects('/admin/backups');
         $this->assertSame([$existingBackup->id . '.json.enc'], $this->findBackupFileNames());
         $client->followRedirect();
-        self::assertSelectorTextSame('p[role="alert"]', 'La sauvegarde a été refusée' . self::EXPIRED_FORM_SUFFIX);
+        self::assertSelectorTextSame('p[role="alert"]', ExpiredFormMessage::TEXT);
     }
 
     #[DataProvider('refusedTokenKindProvider')]
@@ -674,7 +694,7 @@ class AdministrationBackupListTest extends WebTestCase
         self::assertResponseRedirects('/admin/backups');
         $this->assertStringNotContainsString(self::SECRET_API_KEY, (string) $client->getResponse()->getContent());
         $client->followRedirect();
-        self::assertSelectorTextSame('p[role="alert"]', 'Le téléchargement a été refusé' . self::EXPIRED_FORM_SUFFIX);
+        self::assertSelectorTextSame('p[role="alert"]', ExpiredFormMessage::TEXT);
     }
 
     #[DataProvider('refusedTokenKindProvider')]
@@ -694,7 +714,7 @@ class AdministrationBackupListTest extends WebTestCase
         self::assertResponseRedirects('/admin/backups/' . $targetedBackup->id . '/delete');
         $this->assertCount(2, $this->findBackupFileNames());
         $client->followRedirect();
-        self::assertSelectorTextSame('p[role="alert"]', 'La suppression a été refusée' . self::EXPIRED_FORM_SUFFIX);
+        self::assertSelectorTextSame('p[role="alert"]', ExpiredFormMessage::TEXT);
     }
 
     /**

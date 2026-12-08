@@ -30,12 +30,12 @@ class TimeRuleConstraintsTest extends TestCase
         yield 'lowercase weekday' => [['monday'], []];
         yield 'uppercase holiday keyword' => [['LABOR_DAY'], []];
         yield 'no day' => [[], ['Choisissez au moins un jour pour cette règle.']];
-        yield 'unknown day' => [['someday'], ['« someday » n\'est pas un jour reconnu.']];
-        yield 'annual 30 February' => [['02-30'], ['La date annuelle « 02-30 » n\'existe pas.']];
-        yield 'annual month 13' => [['13-01'], ['La date annuelle « 13-01 » n\'existe pas.']];
-        yield 'full 29 February of a regular year' => [['2025-02-29'], ['La date « 2025-02-29 » n\'existe pas.']];
-        yield 'full 30 February' => [['2025-02-30'], ['La date « 2025-02-30 » n\'existe pas.']];
-        yield 'one message per wrong day' => [['02-30', 'Monday', 'abc'], ['La date annuelle « 02-30 » n\'existe pas.', '« abc » n\'est pas un jour reconnu.']];
+        yield 'unknown day' => [['someday'], ['« someday » n\'est pas un jour reconnu.']];
+        yield 'annual 30 February' => [['02-30'], ['La date annuelle « 02-30 » n\'existe pas.']];
+        yield 'annual month 13' => [['13-01'], ['La date annuelle « 13-01 » n\'existe pas.']];
+        yield 'full 29 February of a regular year' => [['2025-02-29'], ['La date « 2025-02-29 » n\'existe pas.']];
+        yield 'full 30 February' => [['2025-02-30'], ['La date « 2025-02-30 » n\'existe pas.']];
+        yield 'one message per wrong day' => [['02-30', 'Monday', 'abc'], ['La date annuelle « 02-30 » n\'existe pas.', '« abc » n\'est pas un jour reconnu.']];
         yield 'day that is not a string' => [[12], ['Chaque jour doit être une chaîne de caractères.']];
         yield 'not a list' => ['Monday', ['Les jours doivent être une liste.']];
     }
@@ -65,16 +65,16 @@ class TimeRuleConstraintsTest extends TestCase
         yield 'empty start' => [[$slot('', '12:00')], ['Chaque créneau a besoin d\'un début et d\'une fin.']];
         yield 'empty end' => [[$slot('08:00', '')], ['Chaque créneau a besoin d\'un début et d\'une fin.']];
         yield 'slot without keys' => [[[]], ['Chaque créneau a besoin d\'un début et d\'une fin.']];
-        yield 'hour 24' => [[$slot('08:00', '24:00')], ['L\'heure « 24:00 » doit être au format HH:MM, de 00:00 à 23:59.']];
-        yield 'minutes 60' => [[$slot('08:60', '12:00')], ['L\'heure « 08:60 » doit être au format HH:MM, de 00:00 à 23:59.']];
-        yield 'hour without leading zero' => [[$slot('8:00', '12:00')], ['L\'heure « 8:00 » doit être au format HH:MM, de 00:00 à 23:59.']];
+        yield 'hour 24' => [[$slot('08:00', '24:00')], ['L\'heure « 24:00 » doit être au format HH:MM, de 00:00 à 23:59.']];
+        yield 'minutes 60' => [[$slot('08:60', '12:00')], ['L\'heure « 08:60 » doit être au format HH:MM, de 00:00 à 23:59.']];
+        yield 'hour without leading zero' => [[$slot('8:00', '12:00')], ['L\'heure « 8:00 » doit être au format HH:MM, de 00:00 à 23:59.']];
         yield 'two invalid times' => [[$slot('abc', '25:00')], [
-            'L\'heure « abc » doit être au format HH:MM, de 00:00 à 23:59.',
-            'L\'heure « 25:00 » doit être au format HH:MM, de 00:00 à 23:59.',
+            'L\'heure « abc » doit être au format HH:MM, de 00:00 à 23:59.',
+            'L\'heure « 25:00 » doit être au format HH:MM, de 00:00 à 23:59.',
         ]];
         yield 'start equals end' => [[$slot('08:00', '08:00')], ['Le créneau de 08:00 à 08:00 doit finir après son début.']];
         yield 'overnight slot' => [[$slot('22:00', '06:00')], [
-            'Le créneau de 22:00 à 06:00 passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de 22:00 à 23:59 et de 00:00 à 06:00.',
+            'Le créneau de 22:00 à 06:00 passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de 22:00 à 23:59 et de 00:00 à 06:00.',
         ]];
         yield 'slot ending at midnight' => [[$slot('22:00', '00:00')], [
             'Le créneau de 22:00 à 00:00 passe minuit, ce qui n\'est pas possible. Saisissez un créneau de 22:00 à 23:59.',
@@ -86,16 +86,16 @@ class TimeRuleConstraintsTest extends TestCase
             'Le créneau de 23:59 à 06:00 passe minuit, ce qui n\'est pas possible. Saisissez un créneau de 00:00 à 06:00.',
         ]];
         yield 'slot ending after midnight' => [[$slot('22:00', '02:00')], [
-            'Le créneau de 22:00 à 02:00 passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de 22:00 à 23:59 et de 00:00 à 02:00.',
+            'Le créneau de 22:00 à 02:00 passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de 22:00 à 23:59 et de 00:00 à 02:00.',
         ]];
         yield 'overlapping slots' => [[$slot('08:00', '12:00'), $slot('11:00', '14:00')], [
-            'Les créneaux de 08:00 à 12:00 et de 11:00 à 14:00 se chevauchent : les heures de début et de fin sont incluses dans un créneau.',
+            'Les créneaux de 08:00 à 12:00 et de 11:00 à 14:00 se chevauchent : les heures de début et de fin sont incluses dans un créneau.',
         ]];
         yield 'touching slots overlap because bounds are included' => [[$slot('08:00', '12:00'), $slot('12:00', '14:00')], [
-            'Les créneaux de 08:00 à 12:00 et de 12:00 à 14:00 se chevauchent : les heures de début et de fin sont incluses dans un créneau.',
+            'Les créneaux de 08:00 à 12:00 et de 12:00 à 14:00 se chevauchent : les heures de début et de fin sont incluses dans un créneau.',
         ]];
         yield 'invalid slot is not compared for overlap' => [[$slot('08:00', '12:00'), $slot('22:00', '06:00')], [
-            'Le créneau de 22:00 à 06:00 passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de 22:00 à 23:59 et de 00:00 à 06:00.',
+            'Le créneau de 22:00 à 06:00 passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de 22:00 à 23:59 et de 00:00 à 06:00.',
         ]];
     }
 

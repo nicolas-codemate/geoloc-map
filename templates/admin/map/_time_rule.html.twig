@@ -3,10 +3,10 @@
         <legend>Priorité <span data-time-rule-priority>{{ priority }}</span></legend>
 
         {% if summary is not null %}
-            <p data-saved-rules-feedback>Résumé : {{ summary }}</p>
+            <p data-saved-rules-feedback>Résumé : {{ summary }}</p>
         {% endif %}
         {% if isShadowed %}
-            <p class="warning" data-saved-rules-feedback>Cette règle ne s'appliquera jamais : les règles précédentes couvrent déjà tous ses jours.</p>
+            <p class="warning" data-saved-rules-feedback>Cette règle ne s'appliquera jamais : les règles précédentes couvrent déjà tous ses jours.</p>
         {% endif %}
         {{ form_errors(rule) }}
 

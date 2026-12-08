@@ -6,6 +6,7 @@ namespace App\Controller\Admin;
 
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
+use App\Form\ExpiredFormMessage;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\ConfigurationBackupRecording;
 use LogicException;
@@ -28,7 +29,7 @@ class AdministrationBackupCreateController extends AbstractController
     {
         $submittedToken = $request->getPayload()->getString('_token');
         if (!$this->isCsrfTokenValid('create-backup', $submittedToken)) {
-            $this->addFlash('error', 'La sauvegarde a été refusée : le formulaire a expiré. Recommencez.');
+            $this->addFlash('error', ExpiredFormMessage::TEXT);
 
             return $this->redirectToRoute('admin_backups', [], Response::HTTP_SEE_OTHER);
         }
@@ -38,26 +39,26 @@ class AdministrationBackupCreateController extends AbstractController
         [$flashType, $flashMessage] = match ($recording->status) {
             ConfigurationBackupRecordingStatus::Created => [
                 'success',
-                sprintf('Sauvegarde créée : %s.', $this->formatBackupCreatedAt($recording)),
+                sprintf('Sauvegarde créée : %s.', $this->formatBackupCreatedAt($recording)),
             ],
             ConfigurationBackupRecordingStatus::IdenticalToNewest => [
                 'info',
-                sprintf('La configuration est identique à la sauvegarde du %s : aucun fichier créé.', $this->formatBackupCreatedAt($recording)),
+                sprintf('La configuration est identique à la sauvegarde du %s : aucun fichier créé.', $this->formatBackupCreatedAt($recording)),
             ],
             ConfigurationBackupRecordingStatus::EmptyConfiguration => [
                 'info',
-                'La configuration ne contient aucune carte : aucun fichier créé.',
+                'La configuration ne contient aucune carte : aucun fichier créé.',
             ],
             ConfigurationBackupRecordingStatus::UnreadableConfiguration => [
                 'error',
                 sprintf(
-                    'La sauvegarde a été refusée : des objets ne peuvent pas être déchiffrés. Objets concernés : %s.',
-                    implode(' ; ', $recording->unreadableObjectLabels),
+                    'La sauvegarde a été refusée : des objets ne peuvent pas être déchiffrés. Objets concernés : %s.',
+                    implode(' ; ', $recording->unreadableObjectLabels),
                 ),
             ],
             ConfigurationBackupRecordingStatus::Failed => [
                 'error',
-                "La sauvegarde a échoué : l'erreur est journalisée.",
+                "La sauvegarde a échoué : l'erreur est journalisée.",
             ],
         };
         $this->addFlash($flashType, $flashMessage);

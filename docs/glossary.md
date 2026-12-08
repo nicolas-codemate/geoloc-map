@@ -1,0 +1,47 @@
+# Glossary
+
+One term per concept. The interface speaks French, the code and the documentation speak English: the table gives both, and the terms that must not be used any more.
+
+- [Terms](#terms)
+- [Historical names that stay](#historical-names-that-stay)
+- [Internal names that keep an old word](#internal-names-that-keep-an-old-word)
+
+## Terms
+
+| Interface | Code and documentation | Not to use |
+|-----------|------------------------|------------|
+| carte | map | |
+| règle horaire | time rule | `plage horaire` for a rule, `time range` (except the historical key `time_ranges`) |
+| créneau | time slot | |
+| objet géolocalisé | geolocated object | `geolocatable object` |
+| source (d'un objet) | geolocation source | |
+| mode de stockage de la configuration (`json`, `database`) | configuration storage mode | `source` for this meaning |
+| sauvegarde | backup | `snapshot`, `instantané` |
+| destination de sauvegarde | backup destination | |
+| format pivot | pivot format | |
+
+The words in the last column are not used in a visible text: template, validation message, flash, administration JavaScript, backup e-mail, console output meant for the operator, documentation.
+
+A `source` is the place where an object reads its position (`Source HTTP`, `Tester la source`). It never names where the application reads the maps from: that is the storage mode, chosen by `GEOLOC_CONFIG_SOURCE`.
+
+A `time rule` holds days and, for each of them, one or more `time slots`. A coordinate range (`Coordonnée hors plage`) is not a time rule: `plage` stays for values that go from a minimum to a maximum.
+
+## Historical names that stay
+
+These names belong to a format or to a configuration name, so they keep their old word.
+
+| Name | Where | Why it stays |
+|------|-------|--------------|
+| `time_ranges` | the key of the pivot format of `GEOLOC_OBJECTS`, of the exports and of the imports | It is the exchange format of every import and export. |
+| `GEOLOC_CONFIG_SOURCE` | the environment variable that chooses the storage mode | Its name follows `prepare-source` in the name of the console command; only the prose of the documentation and of the interface follows the glossary. |
+
+## Internal names that keep an old word
+
+No operator sees these names, in the interface, in the logs or in the console. A later change renames them.
+
+| Name | Concept |
+|------|---------|
+| `TimeRange`, `TimeRangeContainer`, `InvalidTimeRangeException` and the `TIME_RANGE_*` constants | time rule |
+| `GeolocatableObject`, `GeolocatableObjectInterface`, `GeolocatableObjectDefinitionFingerprint` | geolocated object |
+| `BackupEmailSender::sendSnapshot()`, `BackupDestinationSynchronizer::sendNewSnapshotsByEmail()` and the `Snapshot` in test method names | backup |
+| `ConfigurationSource`, `PrepareConfigurationSourceCommand` and the classes `*MapConfigurationSource` | configuration storage mode |

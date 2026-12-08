@@ -21,7 +21,7 @@ class GenerateEncryptionKeyCommandTest extends KernelTestCase
 
     public function testPrintsOnlyTheKeyOnStandardOutput(): void
     {
-        $executionResult = $this->runCommandOnFreshKernel('app:encryption-key:generate');
+        $executionResult = $this->runCommandOnFreshKernel('app:encryption:generate-key');
 
         $this->assertCommandIsSuccessful($executionResult);
         $this->assertMatchesRegularExpression('/^[A-Za-z0-9_-]{43}\n$/', $executionResult->getOutput());
@@ -41,7 +41,7 @@ class GenerateEncryptionKeyCommandTest extends KernelTestCase
         $this->useTemporarySqliteDatabase('database');
         $this->replaceEncryptionKeyEnvironmentValue($this->generateEncryptionKey());
 
-        $executionResult = $this->runCommandOnFreshKernel('app:configuration-source:prepare');
+        $executionResult = $this->runCommandOnFreshKernel('app:configuration:prepare-source');
 
         $this->assertCommandIsSuccessful($executionResult);
         $this->assertSame("database\n", $executionResult->getOutput());
@@ -49,7 +49,7 @@ class GenerateEncryptionKeyCommandTest extends KernelTestCase
 
     private function generateEncryptionKey(): string
     {
-        return trim($this->runCommandOnFreshKernel('app:encryption-key:generate')->getOutput());
+        return trim($this->runCommandOnFreshKernel('app:encryption:generate-key')->getOutput());
     }
 
     private function runCommandOnFreshKernel(string $commandName): ExecutionResult

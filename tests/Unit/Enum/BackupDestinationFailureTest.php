@@ -37,17 +37,17 @@ class BackupDestinationFailureTest extends TestCase
         $this->assertSame(
             [
                 'La destination est injoignable (hôte introuvable, connexion refusée ou délai dépassé). Vérifiez l\'hôte, le port et qu\'ils sont accessibles depuis le conteneur.',
-                'L\'authentification a été refusée : vérifiez l\'identifiant et le mot de passe, la clé privée ou la clé d\'accès S3.',
-                'La clé privée ne peut pas être lue : vérifiez le fichier monté et sa phrase de passe.',
-                'L\'empreinte de la clé d\'hôte ne correspond pas à celle configurée : le serveur a changé de clé, ou ce n\'est pas le bon serveur.',
-                'Le répertoire configuré est introuvable sur la destination : créez-le ou corrigez le chemin.',
-                'Droits insuffisants ou espace plein : l\'écriture, la liste ou la suppression d\'un fichier a été refusée dans le répertoire ou le préfixe configuré.',
-                'Le bucket est introuvable : vérifiez son nom, la région et le point d\'accès.',
+                'L\'authentification a été refusée : vérifiez l\'identifiant et le mot de passe, la clé privée ou la clé d\'accès S3.',
+                'La clé privée ne peut pas être lue : vérifiez le fichier monté et sa phrase de passe.',
+                'L\'empreinte de la clé d\'hôte ne correspond pas à celle configurée : le serveur a changé de clé, ou ce n\'est pas le bon serveur.',
+                'Le répertoire configuré est introuvable sur la destination : créez-le ou corrigez le chemin.',
+                'Droits insuffisants ou espace plein : l\'écriture, la liste ou la suppression d\'un fichier a été refusée dans le répertoire ou le préfixe configuré.',
+                'Le bucket est introuvable : vérifiez son nom, la région et le point d\'accès.',
                 'Le serveur d\'envoi est injoignable (hôte introuvable, connexion refusée ou délai dépassé). Vérifiez MAILER_DSN et que le serveur est accessible depuis le conteneur.',
-                'Le serveur d\'envoi a refusé l\'authentification : vérifiez l\'identifiant et le mot de passe de MAILER_DSN.',
-                'Le serveur d\'envoi a refusé le message : vérifiez que l\'adresse d\'expéditeur est autorisée, les adresses des destinataires et la taille maximale des messages.',
-                'Le serveur d\'envoi a refusé l\'adresse d\'au moins un destinataire : corrigez-la dans GEOLOC_BACKUP_EMAIL_RECIPIENTS. Les autres destinataires reçoivent leurs e-mails.',
-                'L\'envoi a échoué pour une cause non reconnue : l\'erreur est journalisée.',
+                'Le serveur d\'envoi a refusé l\'authentification : vérifiez l\'identifiant et le mot de passe de MAILER_DSN.',
+                'Le serveur d\'envoi a refusé le message : vérifiez que l\'adresse d\'expéditeur est autorisée, les adresses des destinataires et la taille maximale des messages.',
+                'Le serveur d\'envoi a refusé l\'adresse d\'au moins un destinataire : corrigez-la dans GEOLOC_BACKUP_EMAIL_RECIPIENTS. Les autres destinataires reçoivent leurs e-mails.',
+                'L\'envoi a échoué pour une cause non reconnue : l\'erreur est journalisée.',
             ],
             $descriptions,
         );
@@ -69,15 +69,5 @@ class BackupDestinationFailureTest extends TestCase
         );
 
         $this->assertSame([BackupDestinationFailure::RecipientRejected], array_values($failuresThatConcernOneRecipientOnly));
-    }
-
-    public function testOnlyARejectedMailOrRecipientMayComeFromARefusedRecipient(): void
-    {
-        $failuresThatMayComeFromARefusedRecipient = array_filter(
-            BackupDestinationFailure::cases(),
-            static fn (BackupDestinationFailure $failure): bool => $failure->mayComeFromARefusedEmailRecipient(),
-        );
-
-        $this->assertSame([BackupDestinationFailure::MailRejected, BackupDestinationFailure::RecipientRejected], array_values($failuresThatMayComeFromARefusedRecipient));
     }
 }

@@ -37,7 +37,7 @@ final class ConfigurationImportType extends AbstractType
     public function configureOptions(OptionsResolver $resolver): void
     {
         $resolver->setDefaults([
-            'csrf_message' => 'Le formulaire a expiré. Rechargez la page et recommencez.',
+            'csrf_message' => ExpiredFormMessage::TEXT,
             'upload_max_size_message' => static fn(): string => self::FILE_TOO_LARGE_MESSAGE,
         ]);
     }

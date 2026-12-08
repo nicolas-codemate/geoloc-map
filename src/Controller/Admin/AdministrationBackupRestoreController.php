@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Exception\UnreadableConfigurationBackupException;
+use App\Form\ExpiredFormMessage;
 use App\Service\ConfigurationBackup;
 use App\Service\ConfigurationBackupRestorer;
 use App\Service\ConfigurationBackupStore;
@@ -49,7 +50,7 @@ class AdministrationBackupRestoreController extends AbstractController
         $payload = $request->getPayload();
         if (!$this->isCsrfTokenValid('restore-backup-' . $backup->id, $payload->getString('_token'))) {
             return $this->redirectWithRestoreError(
-                'La restauration a été refusée : le formulaire a expiré. Recommencez.',
+                ExpiredFormMessage::TEXT,
                 'admin_backup_restore',
                 ['backupId' => $backup->id],
             );
@@ -60,7 +61,7 @@ class AdministrationBackupRestoreController extends AbstractController
             $plainConfigurationJson = $this->configurationBackupStore->readDecryptedContents($backup->id);
         } catch (UnreadableConfigurationBackupException) {
             return $this->redirectWithRestoreError(
-                "La sauvegarde ne peut pas être déchiffrée : elle est altérée ou chiffrée avec une autre clé que celle de cette instance. La configuration n'a pas été modifiée.",
+                "La sauvegarde ne peut pas être déchiffrée : elle est altérée ou chiffrée avec une autre clé que celle de cette instance. La configuration n'a pas été modifiée.",
             );
         }
 
@@ -72,7 +73,7 @@ class AdministrationBackupRestoreController extends AbstractController
         return $this->respondToConfigurationRestoreOutcome(
             $restoreOutcome,
             sprintf(
-                'La sauvegarde du %s a été restaurée : %d carte(s).',
+                'La sauvegarde du %s a été restaurée : %d carte(s).',
                 $backup->formatCreatedAt($timeZone),
                 count($restoreOutcome->analysis->normalizedMapConfigurations),
             ),

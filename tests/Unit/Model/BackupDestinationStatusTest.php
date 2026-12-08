@@ -18,10 +18,6 @@ class BackupDestinationStatusTest extends TestCase
 {
     private const string FIRST_BACKUP_ID = '20261207T010000.000000Z-modification-2maps';
 
-    private const string SECOND_BACKUP_ID = '20261207T020000.000000Z-modification-2maps';
-
-    private const string THIRD_BACKUP_ID = '20261207T030000.000000Z-modification-2maps';
-
     public function testNeverAttemptedStatusHasNoDateNorCause(): void
     {
         $status = BackupDestinationStatus::neverAttempted();
@@ -87,91 +83,61 @@ class BackupDestinationStatusTest extends TestCase
         $this->assertSame([], BackupDestinationStatus::neverAttempted()->listRefusedRecipientAddresses());
     }
 
-    public function testCarryOverKeepsTheConfiguredRecipientsAndRestartsTheDates(): void
+    public function testOnlyTheRecipientsOfTheListKeepTheirRecordAndTheDatesStay(): void
     {
+        $succeededAt = $this->createUtcDate('2026-12-07 02:00:00');
+        $failedAt = $this->createUtcDate('2026-12-07 03:00:00');
         $deliveredStatus = new EmailRecipientDeliveryStatus(self::FIRST_BACKUP_ID, null, null);
-        $refusedStatus = new EmailRecipientDeliveryStatus(self::FIRST_BACKUP_ID, null, $this->createUtcDate('2026-12-07 03:00:00'));
+        $refusedStatus = new EmailRecipientDeliveryStatus(self::FIRST_BACKUP_ID, null, $failedAt);
         $status = BackupDestinationStatus::neverAttempted()
-            ->withSuccess($this->createUtcDate('2026-12-07 02:00:00'))
+            ->withSuccess($succeededAt)
+            ->withFailure($failedAt, BackupDestinationFailure::RecipientRejected)
             ->withRecipientStatus('ops@example.com', $deliveredStatus)
-            ->withRecipientStatus('tech@example.com', $refusedStatus);
+            ->withRecipientStatus('tech@example.com', $refusedStatus)
+            ->withRecipientStatus('gone@example.com', $refusedStatus);
 
-        $carriedOverStatus = $status->carriedOverToRecipients(['ops@example.com', 'tech@example.com']);
+        $statusOfTheList = $status->withOnlyRecipients(['ops@example.com', 'tech@example.com', 'new@example.com']);
 
-        $this->assertNull($carriedOverStatus->lastAttemptedAt);
-        $this->assertNull($carriedOverStatus->lastSucceededAt);
-        $this->assertSame($deliveredStatus, $carriedOverStatus->findRecipientStatus('ops@example.com'));
-        $this->assertSame($refusedStatus, $carriedOverStatus->findRecipientStatus('tech@example.com'));
+        $this->assertSame($failedAt, $statusOfTheList->lastAttemptedAt);
+        $this->assertSame($succeededAt, $statusOfTheList->lastSucceededAt);
+        $this->assertSame($failedAt, $statusOfTheList->lastFailedAt);
+        $this->assertSame(BackupDestinationFailure::RecipientRejected, $statusOfTheList->lastFailure);
+        $this->assertSame(['ops@example.com', 'tech@example.com'], array_keys($statusOfTheList->emailRecipientStatuses));
+        $this->assertSame($deliveredStatus, $statusOfTheList->findRecipientStatus('ops@example.com'));
+        $this->assertSame($refusedStatus, $statusOfTheList->findRecipientStatus('tech@example.com'));
+        $this->assertSame(['tech@example.com'], $statusOfTheList->listRefusedRecipientAddresses());
     }
 
-    public function testCarryOverGivesANewRecipientTheNewestSnapshotOnlyWhenNoRefusedRecipientWasRemoved(): void
+    public function testARefusedRecipientFailureIsDroppedOnceNoRecipientOfTheListIsRefused(): void
     {
+        $succeededAt = $this->createUtcDate('2026-12-07 02:00:00');
+        $failedAt = $this->createUtcDate('2026-12-07 03:00:00');
         $status = BackupDestinationStatus::neverAttempted()
+            ->withSuccess($succeededAt)
+            ->withFailure($failedAt, BackupDestinationFailure::RecipientRejected)
             ->withRecipientStatus('ops@example.com', new EmailRecipientDeliveryStatus(self::FIRST_BACKUP_ID, null, null))
-            ->withRecipientStatus('gone@example.com', new EmailRecipientDeliveryStatus(self::FIRST_BACKUP_ID, null, null));
+            ->withRecipientStatus('gone@example.com', new EmailRecipientDeliveryStatus(self::FIRST_BACKUP_ID, null, $failedAt));
 
-        $carriedOverStatus = $status->carriedOverToRecipients(['ops@example.com', 'new@example.com']);
+        $statusOfTheList = $status->withOnlyRecipients(['ops@example.com']);
 
-        $this->assertSame(['ops@example.com', 'new@example.com'], array_keys($carriedOverStatus->emailRecipientStatuses));
-        $this->assertEquals(EmailRecipientDeliveryStatus::neverSent(), $carriedOverStatus->findRecipientStatus('new@example.com'));
+        $this->assertSame($failedAt, $statusOfTheList->lastAttemptedAt);
+        $this->assertSame($succeededAt, $statusOfTheList->lastSucceededAt);
+        $this->assertNull($statusOfTheList->lastFailedAt);
+        $this->assertNull($statusOfTheList->lastFailure);
+        $this->assertSame(['ops@example.com'], array_keys($statusOfTheList->emailRecipientStatuses));
     }
 
-    public function testCarryOverGivesANewRecipientTheEarliestBoundOfTheRemovedRefusedRecipients(): void
+    public function testAFailureOfTheWholeEmailDestinationStaysWhenNoRecipientOfTheListIsRefused(): void
     {
-        $refusedAt = $this->createUtcDate('2026-12-07 03:00:00');
+        $failedAt = $this->createUtcDate('2026-12-07 03:00:00');
         $status = BackupDestinationStatus::neverAttempted()
-            ->withRecipientStatus('ops@example.com', new EmailRecipientDeliveryStatus(self::THIRD_BACKUP_ID, null, null))
-            ->withRecipientStatus('typo-late@example.org', new EmailRecipientDeliveryStatus(self::SECOND_BACKUP_ID, null, $refusedAt))
-            ->withRecipientStatus('typo-early@example.org', new EmailRecipientDeliveryStatus(null, self::FIRST_BACKUP_ID, $refusedAt))
-            ->withRecipientStatus('removed-accepted@example.org', new EmailRecipientDeliveryStatus(self::FIRST_BACKUP_ID, null, null));
+            ->withFailure($failedAt, BackupDestinationFailure::MailServerUnreachable)
+            ->withRecipientStatus('gone@example.com', new EmailRecipientDeliveryStatus(self::FIRST_BACKUP_ID, null, $failedAt));
 
-        $carriedOverStatus = $status->carriedOverToRecipients(['ops@example.com', 'fixed@example.org', 'fixed-too@example.org']);
+        $statusOfTheList = $status->withOnlyRecipients(['ops@example.com']);
 
-        $expectedStatus = new EmailRecipientDeliveryStatus(null, self::FIRST_BACKUP_ID, null);
-        $this->assertEquals($expectedStatus, $carriedOverStatus->findRecipientStatus('fixed@example.org'));
-        $this->assertEquals($expectedStatus, $carriedOverStatus->findRecipientStatus('fixed-too@example.org'));
-        $this->assertSame(self::THIRD_BACKUP_ID, $carriedOverStatus->findRecipientStatus('ops@example.com')?->lastSentBackupId);
-    }
-
-    public function testCarryOverAfterAMailRejectedByAnOldVersionGivesANewRecipientTheBoundOfTheRemovedRecipients(): void
-    {
-        $status = BackupDestinationStatus::neverAttempted()
-            ->withSuccess($this->createUtcDate('2026-12-07 02:00:00'))
-            ->withFailure($this->createUtcDate('2026-12-07 03:00:00'), BackupDestinationFailure::MailRejected)
-            ->withRecipientStatus('ops@example.com', new EmailRecipientDeliveryStatus(self::FIRST_BACKUP_ID, null, null))
-            ->withRecipientStatus('bad@example.org', new EmailRecipientDeliveryStatus(self::FIRST_BACKUP_ID, null, null));
-
-        $carriedOverStatus = $status->carriedOverToRecipients(['ops@example.com', 'good@example.org']);
-
-        $this->assertEquals(new EmailRecipientDeliveryStatus(self::FIRST_BACKUP_ID, null, null), $carriedOverStatus->findRecipientStatus('good@example.org'));
-    }
-
-    /**
-     * @return iterable<string, array{BackupDestinationStatus}>
-     */
-    public static function statusWhoseLastAttemptRefusedNoRecipientProvider(): iterable
-    {
-        $recipientStatus = new EmailRecipientDeliveryStatus(self::FIRST_BACKUP_ID, null, null);
-
-        yield 'failure that no recipient causes' => [
-            BackupDestinationStatus::neverAttempted()
-                ->withFailure(new DateTimeImmutable('2026-12-07 03:00:00', new DateTimeZone('UTC')), BackupDestinationFailure::MailServerUnreachable)
-                ->withRecipientStatus('gone@example.org', $recipientStatus),
-        ];
-        yield 'rejected mail followed by a success' => [
-            BackupDestinationStatus::neverAttempted()
-                ->withFailure(new DateTimeImmutable('2026-12-07 03:00:00', new DateTimeZone('UTC')), BackupDestinationFailure::MailRejected)
-                ->withSuccess(new DateTimeImmutable('2026-12-07 04:00:00', new DateTimeZone('UTC')))
-                ->withRecipientStatus('gone@example.org', $recipientStatus),
-        ];
-    }
-
-    #[DataProvider('statusWhoseLastAttemptRefusedNoRecipientProvider')]
-    public function testCarryOverGivesANewRecipientTheNewestSnapshotOnlyWhenTheLastAttemptRefusedNoRecipient(BackupDestinationStatus $status): void
-    {
-        $carriedOverStatus = $status->carriedOverToRecipients(['new@example.org']);
-
-        $this->assertEquals(EmailRecipientDeliveryStatus::neverSent(), $carriedOverStatus->findRecipientStatus('new@example.org'));
+        $this->assertSame($failedAt, $statusOfTheList->lastFailedAt);
+        $this->assertSame(BackupDestinationFailure::MailServerUnreachable, $statusOfTheList->lastFailure);
     }
 
     public function testInterruptedAttemptMovesOnlyTheLastAttempt(): void

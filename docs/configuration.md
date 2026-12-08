@@ -1,17 +1,17 @@
 # Configuration Guide
 
-This guide is the reference of the format of the maps: the JSON of `GEOLOC_OBJECTS`, of `geoloc.json`, and of the exports and imports of the administration. It also describes the `json` source and the rules of the import.
+This guide is the reference of the format of the maps: the JSON of `GEOLOC_OBJECTS`, of `geoloc.json`, and of the exports and imports of the administration. It also describes the `json` storage mode and the rules of the import.
 
 ## Configuration Methods
 
-The application reads the maps from one of two sources, chosen by `GEOLOC_CONFIG_SOURCE`:
+The application reads the maps from one of two storage modes, chosen by `GEOLOC_CONFIG_SOURCE`:
 
-| Source | Value | Where the maps live | How a change applies |
+| Storage mode | Value | Where the maps live | How a change applies |
 |--------|-------|---------------------|----------------------|
 | JSON (default) | `json`, or the variable unset | `GEOLOC_OBJECTS`, read at each start: inline JSON or the path of a JSON file | Edit the file or the variable, then restart or recreate the container (see [Modifying Configuration at Runtime](#modifying-configuration-at-runtime)) |
 | Database | `database` | A SQLite base, filled from `GEOLOC_OBJECTS` once and then edited in the administration under `/admin` | At the next request, without a restart |
 
-This guide describes the format of `GEOLOC_OBJECTS` and the `json` source. The installation of each source, the migration from `json` and the rollback are in the [Installation guide](installation.md), the administration in the [Administration guide](administration.md).
+This guide describes the format of `GEOLOC_OBJECTS` and the `json` storage mode. The installation of each storage mode, the migration from `json` and the rollback are in the [Installation guide](installation.md), the administration in the [Administration guide](administration.md).
 
 ## Inline JSON or file
 
@@ -80,7 +80,7 @@ A value set to `null` counts as a missing value. When a value with a default is 
 | `last_known_position_max_age` | integer | ❌ (default `600`) | Duration in seconds during which the map keeps showing the last known position of an object whose source fails: a whole number of minutes (a multiple of `60`), from `0` to `604800` (7 days). `0` removes the marker at the first failure. In `json` mode, any integer from `0` to `604800` is accepted. See [When a source fails](#when-a-source-fails). |
 | `custom_message` | string | ❌ | Message displayed when no data is available, 500 characters at most (default: "Aucune donnée de géolocalisation") |
 | `time_ranges` | array | ❌ | Visibility time windows (see below) |
-| `objects` | array | ❌ (default: no object) | Array of geolocatable objects |
+| `objects` | array | ❌ (default: no object) | Array of geolocated objects |
 
 ### Object Configuration
 
@@ -113,7 +113,7 @@ When the source of an object does not answer, answers with an error or sends coo
 
 A visitor who opens the page during an outage sees the last known position too, as long as it is younger than `last_known_position_max_age`. Changing the `url`, the `query_params` or the coordinate paths of an object, or its sandbox mode, never shows the position fetched with the old values.
 
-### Time Range Configuration
+### Time Rule Configuration
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
@@ -122,7 +122,7 @@ A visitor who opens the page during an outage sees the last known position too, 
 | `endTime` | string | ❌ (default `23:59`) | End time (`HH:MM`, from `00:00` to `23:59`), after the start. Ignored with `open` or `closed`. |
 | `timeSlots` | array | ❌ | Several time slots for the same days. Each item has a `startTime` and an `endTime`. |
 
-Without `time_ranges`, the objects are visible at all times. Outside the time ranges, the map shows the default coordinates and the custom message instead of the objects.
+Without `time_ranges`, the objects are visible at all times. Outside the time rules, the map shows the default coordinates and the custom message instead of the objects.
 
 #### Days
 
@@ -225,7 +225,7 @@ In `json` mode, the map is read with the rules of the import, and a map is alway
 |-----------|---------------------------|
 | A map value that is not valid (for example `refresh_interval: "5000"`, `default_latitude: "48.8575"`) | The default value is applied. A missing value gets its default without a warning. |
 | A `custom_message` that is not a string, or longer than 500 characters | The default message is applied. |
-| An unknown key of a map, a time range, a slot or an object | The key is ignored. |
+| An unknown key of a map, a time rule, a slot or an object | The key is ignored. |
 | An invalid day | The day is skipped. A rule without a valid day is skipped. |
 | An invalid slot, or a slot that overlaps an earlier one | The slot is skipped. A rule without a valid slot is skipped. |
 | An object that breaks a rule (no name or a name that is not a string, a name already used by an earlier object, an HTTP source without URL or paths, `enable_sandbox` that is not `true` or `false`, invalid `query_params`) | The object is skipped. |
@@ -240,7 +240,7 @@ In `database` mode, every import checks the file with the rules of the [Configur
 
 ### Messages of the import
 
-Every import (initial import, administration, console) gives its errors and warnings in French, the language of the administration forms. Each message starts with the place of the value in the file, with indexes that start at 0: `cartes[1]` is the second map of the file, `time_ranges[0]` its first time range. A message about the whole file starts with `fichier`:
+Every import (initial import, administration, console) gives its errors and warnings in French, the language of the administration forms. Each message starts with the place of the value in the file, with indexes that start at 0: `cartes[1]` is the second map of the file, `time_ranges[0]` its first time rule. A message about the whole file starts with `fichier`:
 
 ```
 cartes[1].time_ranges[0].days[2] : « Mondy » n'est pas un jour reconnu.
@@ -256,13 +256,13 @@ The import refuses the whole file when one value breaks the rules of the [Config
 
 - The file is not valid JSON, is not a list of maps, or holds no map. A file uploaded in the administration is also refused above 1 MB; the console import has no size limit.
 - The file starts with a byte order mark (BOM): saved as "UTF-8 with BOM" or in UTF-16. Save it again in UTF-8 without BOM; `json` mode refuses these files too.
-- An entry of the list, a time range, a slot or an object is not a JSON object; `time_ranges`, `objects`, `days` or `timeSlots` is not a list; `query_params` is not an object.
+- An entry of the list, a time rule, a slot or an object is not a JSON object; `time_ranges`, `objects`, `days` or `timeSlots` is not a list; `query_params` is not an object.
 - A value has the wrong type: a `mapName` or a `custom_message` that is not a string, a number written as a string, an `enable_sandbox` that is not `true` or `false`.
 - A map without `mapName`, a malformed or reserved `mapName`, or two maps with the same name in any case.
 - A latitude, a longitude or a zoom level out of its range, or a `refresh_interval` that is not a whole number of seconds from 1 to 86400 (`1500` is refused).
 - A `last_known_position_max_age` that is not a whole number of minutes, in seconds, from 0 to 604800 (`90` is refused).
 - A `custom_message` longer than 500 characters.
-- A time range without day (missing `days` or empty list), or with an unknown day (`"Mondy"`) or a date that does not exist (`02-30`).
+- A time rule without day (missing `days` or empty list), or with an unknown day (`"Mondy"`) or a date that does not exist (`02-30`).
 - A time that is not `HH:MM` from `00:00` to `23:59` (`18h00` and `24:00` are refused), a slot whose start is not before its end, a slot that crosses midnight (`22:00` to `06:00`), overlapping slots, `open` or `closed` in a slot, or an empty `timeSlots`.
 - An object without name, two objects of the same map with the same name in any case, or an object that is not in sandbox mode and has no `url`, `latitude_json_path` or `longitude_json_path`, or a `url` that is not an absolute `http` or `https` address.
 - An empty key in `query_params`, or a number too large to be stored (for example `1e999`) at any depth of a parameter value.
@@ -272,21 +272,21 @@ The import refuses the whole file when one value breaks the rules of the [Config
 The import accepts these values, logs or shows a warning, and stores the map as the `json` mode serves it:
 
 - A missing `default_latitude` or `default_longitude` is stored as `0`, a missing `default_zoom_level` as `12`, a missing `refresh_interval` as `5000` ms, a missing `last_known_position_max_age` as `600` s, and a missing `objects` as no object.
-- In a time range without `timeSlots`, a missing `startTime` is stored as `00:00` and a missing `endTime` as `23:59`.
-- An unknown key of a map, a time range, a slot or an object is ignored. The warning names the key, never its value.
-- The `start` and `end` keys of a time range are ignored, with a dedicated warning: an older version of `geoloc.example.json` used them by mistake. Use `startTime` and `endTime`.
-- When a time range has both `timeSlots` and `startTime` / `endTime`, only `timeSlots` is kept.
+- In a time rule without `timeSlots`, a missing `startTime` is stored as `00:00` and a missing `endTime` as `23:59`.
+- An unknown key of a map, a time rule, a slot or an object is ignored. The warning names the key, never its value.
+- The `start` and `end` keys of a time rule are ignored, with a dedicated warning: an older version of `geoloc.example.json` used them by mistake. Use `startTime` and `endTime`.
+- When a time rule has both `timeSlots` and `startTime` / `endTime`, only `timeSlots` is kept.
 - With `startTime` set to `open` or `closed`, `endTime` is ignored.
 
 Without a warning: an empty `query_params` (`{}`) is stored as no parameter, and an empty `custom_message` is kept, so the map shows an empty message.
 
 ### A `GEOLOC_OBJECTS` that the `json` mode accepts can be refused
 
-The `json` mode skips or tolerates some of the values above, with a warning in the logs: it accepts a `refresh_interval` that is not a whole number of seconds (`1500`), a `last_known_position_max_age` that is not a whole number of minutes (`90`) and a URL that is not an absolute address, it skips a time range without day, a slot that breaks the rules, an object that breaks a rule, and it opens a slot that ends at `24:00` until midnight. It also serves a map without name, or a second map with the same name, that the import refuses. The import refuses them. A `GEOLOC_OBJECTS` that works in `json` mode, or that an earlier version imported, can then leave the base empty at the first start in `database` mode: every map answers 404 until a corrected file is imported. Read the `Initial import: ` lines of the container logs, correct the values they name (for example `23:59` instead of `24:00`, two slots instead of one that crosses midnight), then start the import again as described in [Initial import](installation.md#initial-import), or import the corrected file. A base that already holds maps is not affected.
+The `json` mode skips or tolerates some of the values above, with a warning in the logs: it accepts a `refresh_interval` that is not a whole number of seconds (`1500`), a `last_known_position_max_age` that is not a whole number of minutes (`90`) and a URL that is not an absolute address, it skips a time rule without day, a slot that breaks the rules, an object that breaks a rule, and it opens a slot that ends at `24:00` until midnight. It also serves a map without name, or a second map with the same name, that the import refuses. The import refuses them. A `GEOLOC_OBJECTS` that works in `json` mode, or that an earlier version imported, can then leave the base empty at the first start in `database` mode: every map answers 404 until a corrected file is imported. Read the `Initial import: ` lines of the container logs, correct the values they name (for example `23:59` instead of `24:00`, two slots instead of one that crosses midnight), then start the import again as described in [Initial import](installation.md#initial-import), or import the corrected file. A base that already holds maps is not affected.
 
 ## Modifying Configuration at Runtime
 
-This section applies to the `json` source only. With the `database` source, a change to `geoloc.json` or `GEOLOC_OBJECTS` has no effect once the base holds maps: import the file instead (see [Export and import](administration.md#export-and-import)).
+This section applies to the `json` storage mode only. With the `database` storage mode, a change to `geoloc.json` or `GEOLOC_OBJECTS` has no effect once the base holds maps: import the file instead (see [Export and import](administration.md#export-and-import)).
 
 The application runs as a long-lived FrankenPHP worker: it reads `GEOLOC_OBJECTS` when the process starts and keeps it until the process stops. `cache:clear` does not apply a change of configuration. After a change of `config/geoloc.json`, run `docker compose restart`. After a change of `GEOLOC_OBJECTS` in `.env`, run `docker compose up -d`: `restart` keeps the environment of the old container. A page that is already open follows the configuration at each refresh (see [When a change applies](#when-a-change-applies)).
 
@@ -297,7 +297,7 @@ In `database` mode, a change saved in the administration applies without a resta
 An open map page asks the server for fresh data at each refresh interval. On that refresh it applies the current configuration:
 
 - objects that were added, removed or moved to another URL,
-- time ranges,
+- time rules,
 - the custom message.
 
 If the map was deleted or renamed, the page shows the "no data" state with the default message.
@@ -477,9 +477,9 @@ The `query_params` of the objects often hold API keys and tokens:
 1. Never commit `geoloc.json` to version control: the `.gitignore` of the repository already excludes it.
 2. Keep the file readable by you only, with `chmod 600 config/geoloc.json`. The `config` folder is mounted read-only in the container.
 3. Put the secrets in `query_params`, never in `url`: in `database` mode, the base stores `query_params` encrypted and `url` in clear (see [Encryption key](operations.md#encryption-key)).
-4. An export, and a snapshot downloaded from the `Sauvegardes` page, hold every `query_params` value in clear, like `geoloc.json`: apply the same rules, and delete them once used (see [Export and import](administration.md#export-and-import)).
+4. An export, and a backup downloaded from the `Sauvegardes` page, hold every `query_params` value in clear, like `geoloc.json`: apply the same rules, and delete them once used (see [Export and import](administration.md#export-and-import)).
 
-The snapshots, the copies of the base, the backup destinations and `.env` are covered in the [Operations guide](operations.md): see [Keep the key](operations.md#keep-the-key), [Back up the server files](operations.md#back-up-the-server-files) and [Secrets in `.env`](operations.md#secrets-in-env).
+The backups, the copies of the base, the backup destinations and `.env` are covered in the [Operations guide](operations.md): see [Keep the key](operations.md#keep-the-key), [Back up the server files](operations.md#back-up-the-server-files) and [Secrets in `.env`](operations.md#secrets-in-env).
 
 ## Best Practices
 

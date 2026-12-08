@@ -79,13 +79,13 @@ class PivotMapConfigurationValidatorTest extends TestCase
      */
     public static function refusedRootProvider(): iterable
     {
-        $notAListMessage = 'fichier : La racine du fichier doit être un tableau de cartes.';
+        $notAListMessage = 'fichier : La racine du fichier doit être un tableau de cartes.';
 
         yield 'string' => ['my_car', $notAListMessage];
         yield 'number' => [12, $notAListMessage];
         yield 'null' => [null, $notAListMessage];
         yield 'single map instead of a list' => [self::validMapConfiguration(), $notAListMessage];
-        yield 'empty list, or empty object once decoded' => [[], 'fichier : Le fichier ne contient aucune carte.'];
+        yield 'empty list, or empty object once decoded' => [[], 'fichier : Le fichier ne contient aucune carte.'];
     }
 
     #[DataProvider('refusedRootProvider')]
@@ -103,194 +103,194 @@ class PivotMapConfigurationValidatorTest extends TestCase
      */
     public static function refusedMapConfigurationProvider(): iterable
     {
-        $reservedMessage = 'Ce nom est réservé : choisissez-en un autre.';
+        $reservedMessage = 'Ce nom est réservé : choisissez-en un autre.';
 
         yield 'unknown day, located in the second map' => [
             [
                 self::validMapConfiguration(['mapName' => 'company_fleet']),
                 self::mapConfigurationWithTimeRange(['days' => ['Monday', 'Tuesday', 'Mondy'], 'startTime' => '08:00', 'endTime' => '18:00']),
             ],
-            ['cartes[1].time_ranges[0].days[2] : « Mondy » n\'est pas un jour reconnu.'],
+            ['cartes[1].time_ranges[0].days[2] : « Mondy » n\'est pas un jour reconnu.'],
         ];
         yield 'annual date that does not exist' => [
             [self::mapConfigurationWithTimeRange(['days' => ['02-30'], 'startTime' => 'closed'])],
-            ['cartes[0].time_ranges[0].days[0] : La date annuelle « 02-30 » n\'existe pas.'],
+            ['cartes[0].time_ranges[0].days[0] : La date annuelle « 02-30 » n\'existe pas.'],
         ];
         yield 'reserved name admin' => [
             [self::validMapConfiguration(['mapName' => 'admin'])],
-            ['cartes[0].mapName : ' . $reservedMessage],
+            ['cartes[0].mapName : ' . $reservedMessage],
         ];
         yield 'reserved name starting with an underscore' => [
             [self::validMapConfiguration(['mapName' => '_x'])],
-            ['cartes[0].mapName : ' . $reservedMessage],
+            ['cartes[0].mapName : ' . $reservedMessage],
         ];
         yield 'malformed name' => [
             [self::validMapConfiguration(['mapName' => 'my car'])],
-            ['cartes[0].mapName : Le nom ne peut contenir que des lettres, des chiffres, « _ » et « - ».'],
+            ['cartes[0].mapName : Le nom ne peut contenir que des lettres, des chiffres, « _ » et « - ».'],
         ];
         yield 'missing name' => [
             [self::validMapConfiguration(['mapName' => null])],
-            ['cartes[0].mapName : Le nom de la carte est obligatoire.'],
+            ['cartes[0].mapName : Le nom de la carte est obligatoire.'],
         ];
         yield 'duplicated name ignoring case' => [
             [self::validMapConfiguration(['mapName' => 'Car']), self::validMapConfiguration(['mapName' => 'car'])],
-            ['cartes[1].mapName : le nom « car » est déjà utilisé par cartes[0].'],
+            ['cartes[1].mapName : le nom « car » est déjà utilisé par cartes[0].'],
         ];
         yield 'invalid names are not compared for duplicates' => [
             [self::validMapConfiguration(['mapName' => 'admin']), self::validMapConfiguration(['mapName' => 'admin'])],
-            ['cartes[0].mapName : ' . $reservedMessage, 'cartes[1].mapName : ' . $reservedMessage],
+            ['cartes[0].mapName : ' . $reservedMessage, 'cartes[1].mapName : ' . $reservedMessage],
         ];
         yield 'zoom level out of range' => [
             [self::validMapConfiguration(['default_zoom_level' => 20])],
-            ['cartes[0].default_zoom_level : Le niveau de zoom doit être compris entre 0 et 19.'],
+            ['cartes[0].default_zoom_level : Le niveau de zoom doit être compris entre 0 et 19.'],
         ];
         yield 'refresh interval not a whole number of seconds' => [
             [self::validMapConfiguration(['refresh_interval' => 5500])],
-            ['cartes[0].refresh_interval : L\'intervalle de rafraîchissement doit être un nombre entier de secondes. (valeur lue : 5500 ms)'],
+            ['cartes[0].refresh_interval : L\'intervalle de rafraîchissement doit être un nombre entier de secondes. (valeur lue : 5500 ms)'],
         ];
         yield 'refresh interval out of range' => [
             [self::validMapConfiguration(['refresh_interval' => 999])],
-            ['cartes[0].refresh_interval : L\'intervalle de rafraîchissement doit être compris entre 1 et 86400 secondes. (valeur lue : 999 ms)'],
+            ['cartes[0].refresh_interval : L\'intervalle de rafraîchissement doit être compris entre 1 et 86400 secondes. (valeur lue : 999 ms)'],
         ];
         yield 'refresh interval given as a string' => [
             [self::validMapConfiguration(['refresh_interval' => '5000'])],
-            ['cartes[0].refresh_interval : L\'intervalle de rafraîchissement doit être un nombre entier de secondes.'],
+            ['cartes[0].refresh_interval : L\'intervalle de rafraîchissement doit être un nombre entier de secondes.'],
         ];
         yield 'last known position duration not a whole number of minutes' => [
             [self::validMapConfiguration(['last_known_position_max_age' => 90])],
-            ['cartes[0].last_known_position_max_age : La durée d\'affichage de la dernière position connue doit être un nombre entier de minutes. (valeur lue : 90 s)'],
+            ['cartes[0].last_known_position_max_age : La durée d\'affichage de la dernière position connue doit être un nombre entier de minutes. (valeur lue : 90 s)'],
         ];
         yield 'last known position duration negative' => [
             [self::validMapConfiguration(['last_known_position_max_age' => -60])],
-            ['cartes[0].last_known_position_max_age : La durée d\'affichage de la dernière position connue doit être comprise entre 0 et 10080 minutes. (valeur lue : -60 s)'],
+            ['cartes[0].last_known_position_max_age : La durée d\'affichage de la dernière position connue doit être comprise entre 0 et 10080 minutes. (valeur lue : -60 s)'],
         ];
         yield 'last known position duration above seven days' => [
             [self::validMapConfiguration(['last_known_position_max_age' => 604_860])],
-            ['cartes[0].last_known_position_max_age : La durée d\'affichage de la dernière position connue doit être comprise entre 0 et 10080 minutes. (valeur lue : 604860 s)'],
+            ['cartes[0].last_known_position_max_age : La durée d\'affichage de la dernière position connue doit être comprise entre 0 et 10080 minutes. (valeur lue : 604860 s)'],
         ];
         yield 'last known position duration with decimals' => [
             [self::validMapConfiguration(['last_known_position_max_age' => 1.5])],
-            ['cartes[0].last_known_position_max_age : La durée d\'affichage de la dernière position connue doit être un nombre entier de minutes.'],
+            ['cartes[0].last_known_position_max_age : La durée d\'affichage de la dernière position connue doit être un nombre entier de minutes.'],
         ];
         yield 'last known position duration given as a string' => [
             [self::validMapConfiguration(['last_known_position_max_age' => '600'])],
-            ['cartes[0].last_known_position_max_age : La durée d\'affichage de la dernière position connue doit être un nombre entier de minutes.'],
+            ['cartes[0].last_known_position_max_age : La durée d\'affichage de la dernière position connue doit être un nombre entier de minutes.'],
         ];
         yield 'latitude out of range' => [
             [self::validMapConfiguration(['default_latitude' => 95])],
-            ['cartes[0].default_latitude : La latitude doit être comprise entre -90 et 90.'],
+            ['cartes[0].default_latitude : La latitude doit être comprise entre -90 et 90.'],
         ];
         yield 'latitude too large for a double' => [
             [self::validMapConfiguration(['default_latitude' => INF])],
-            ['cartes[0].default_latitude : La latitude doit être comprise entre -90 et 90.'],
+            ['cartes[0].default_latitude : La latitude doit être comprise entre -90 et 90.'],
         ];
         yield 'longitude given as a string' => [
             [self::validMapConfiguration(['default_longitude' => '2.35'])],
-            ['cartes[0].default_longitude : La longitude doit être un nombre.'],
+            ['cartes[0].default_longitude : La longitude doit être un nombre.'],
         ];
         yield 'custom message too long' => [
             [self::validMapConfiguration(['custom_message' => str_repeat('é', 501)])],
-            ['cartes[0].custom_message : Le message ne peut pas dépasser 500 caractères.'],
+            ['cartes[0].custom_message : Le message ne peut pas dépasser 500 caractères.'],
         ];
         yield 'overnight legacy time range' => [
             [self::mapConfigurationWithTimeRange(['days' => ['Friday'], 'startTime' => '22:00', 'endTime' => '06:00'])],
-            ['cartes[0].time_ranges[0] : Le créneau de 22:00 à 06:00 passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de 22:00 à 23:59 et de 00:00 à 06:00.'],
+            ['cartes[0].time_ranges[0] : Le créneau de 22:00 à 06:00 passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de 22:00 à 23:59 et de 00:00 à 06:00.'],
         ];
         yield 'overnight legacy time range starting at the last minute' => [
             [self::mapConfigurationWithTimeRange(['days' => ['Friday'], 'startTime' => '23:59', 'endTime' => '06:00'])],
-            ['cartes[0].time_ranges[0] : Le créneau de 23:59 à 06:00 passe minuit, ce qui n\'est pas possible. Saisissez un créneau de 00:00 à 06:00.'],
+            ['cartes[0].time_ranges[0] : Le créneau de 23:59 à 06:00 passe minuit, ce qui n\'est pas possible. Saisissez un créneau de 00:00 à 06:00.'],
         ];
         yield 'end of day written 24:00' => [
             [self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '24:00'])],
-            ['cartes[0].time_ranges[0] : L\'heure « 24:00 » doit être au format HH:MM, de 00:00 à 23:59.'],
+            ['cartes[0].time_ranges[0] : L\'heure « 24:00 » doit être au format HH:MM, de 00:00 à 23:59.'],
         ];
         yield 'time written 18h00' => [
             [self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '18h00'])],
-            ['cartes[0].time_ranges[0] : L\'heure « 18h00 » doit être au format HH:MM, de 00:00 à 23:59.'],
+            ['cartes[0].time_ranges[0] : L\'heure « 18h00 » doit être au format HH:MM, de 00:00 à 23:59.'],
         ];
         yield 'capitalized keyword' => [
             [self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'startTime' => 'Open', 'endTime' => '18:00'])],
-            ['cartes[0].time_ranges[0] : L\'heure « Open » doit être au format HH:MM, de 00:00 à 23:59.'],
+            ['cartes[0].time_ranges[0] : L\'heure « Open » doit être au format HH:MM, de 00:00 à 23:59.'],
         ];
         yield 'empty days' => [
             [self::mapConfigurationWithTimeRange(['days' => [], 'startTime' => 'closed'])],
-            ['cartes[0].time_ranges[0].days : Choisissez au moins un jour pour cette règle.'],
+            ['cartes[0].time_ranges[0].days : Choisissez au moins un jour pour cette règle.'],
         ];
         yield 'missing days' => [
             [self::mapConfigurationWithTimeRange(['startTime' => 'closed'])],
-            ['cartes[0].time_ranges[0].days : Choisissez au moins un jour pour cette règle.'],
+            ['cartes[0].time_ranges[0].days : Choisissez au moins un jour pour cette règle.'],
         ];
         yield 'overlapping time slots' => [
             [self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'timeSlots' => [
                 ['startTime' => '08:00', 'endTime' => '12:00'],
                 ['startTime' => '11:00', 'endTime' => '14:00'],
             ]])],
-            ['cartes[0].time_ranges[0].timeSlots : Les créneaux de 08:00 à 12:00 et de 11:00 à 14:00 se chevauchent : les heures de début et de fin sont incluses dans un créneau.'],
+            ['cartes[0].time_ranges[0].timeSlots : Les créneaux de 08:00 à 12:00 et de 11:00 à 14:00 se chevauchent : les heures de début et de fin sont incluses dans un créneau.'],
         ];
         yield 'overnight time slot among several' => [
             [self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'timeSlots' => [
                 ['startTime' => '08:00', 'endTime' => '12:00'],
                 ['startTime' => '22:00', 'endTime' => '06:00'],
             ]])],
-            ['cartes[0].time_ranges[0].timeSlots[1] : Le créneau de 22:00 à 06:00 passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de 22:00 à 23:59 et de 00:00 à 06:00.'],
+            ['cartes[0].time_ranges[0].timeSlots[1] : Le créneau de 22:00 à 06:00 passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de 22:00 à 23:59 et de 00:00 à 06:00.'],
         ];
         yield 'empty time slots' => [
             [self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'timeSlots' => []])],
-            ['cartes[0].time_ranges[0].timeSlots : Ajoutez au moins un créneau horaire.'],
+            ['cartes[0].time_ranges[0].timeSlots : Ajoutez au moins un créneau horaire.'],
         ];
         yield 'time slot without end' => [
             [self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'timeSlots' => [['startTime' => '08:00']]])],
-            ['cartes[0].time_ranges[0].timeSlots[0] : Chaque créneau a besoin d\'un début et d\'une fin.'],
+            ['cartes[0].time_ranges[0].timeSlots[0] : Chaque créneau a besoin d\'un début et d\'une fin.'],
         ];
         yield 'object without name' => [
             [self::mapConfigurationWithObject(self::validHttpObject(['name' => null]))],
-            ['cartes[0].objects[0].name : Le nom de l\'objet est obligatoire.'],
+            ['cartes[0].objects[0].name : Le nom de l\'objet est obligatoire.'],
         ];
         yield 'duplicated object name ignoring case' => [
             [self::validMapConfiguration(['objects' => [self::validHttpObject(['name' => 'Truck']), self::validHttpObject(['name' => 'truck'])]])],
-            ['cartes[0].objects[1].name : le nom « truck » est déjà utilisé par cartes[0].objects[0].'],
+            ['cartes[0].objects[1].name : le nom « truck » est déjà utilisé par cartes[0].objects[0].'],
         ];
         yield 'http object without url' => [
             [self::mapConfigurationWithObject(self::validHttpObject(['url' => null]))],
-            ['cartes[0].objects[0].url : L\'URL est obligatoire pour une source HTTP.'],
+            ['cartes[0].objects[0].url : L\'URL est obligatoire pour une source HTTP.'],
         ];
         yield 'http object with a relative url' => [
             [self::mapConfigurationWithObject(self::validHttpObject(['url' => '/position']))],
-            ['cartes[0].objects[0].url : Saisissez une adresse absolue commençant par http:// ou https://.'],
+            ['cartes[0].objects[0].url : Saisissez une adresse absolue commençant par http:// ou https://.'],
         ];
         yield 'http object without paths' => [
             [self::mapConfigurationWithObject(['name' => 'My Vehicle', 'url' => 'https://example.com/api', 'enable_sandbox' => false])],
             [
-                'cartes[0].objects[0].latitude_json_path : Le chemin est obligatoire pour une source HTTP.',
-                'cartes[0].objects[0].longitude_json_path : Le chemin est obligatoire pour une source HTTP.',
+                'cartes[0].objects[0].latitude_json_path : Le chemin est obligatoire pour une source HTTP.',
+                'cartes[0].objects[0].longitude_json_path : Le chemin est obligatoire pour une source HTTP.',
             ],
         ];
         yield 'enable_sandbox that is not a boolean' => [
             [self::mapConfigurationWithObject(['name' => 'Demo', 'enable_sandbox' => 'yes'])],
-            ['cartes[0].objects[0].enable_sandbox : le mode simulation doit valoir true ou false.'],
+            ['cartes[0].objects[0].enable_sandbox : le mode simulation doit valoir true ou false.'],
         ];
         yield 'sandbox object with a url that is not a string' => [
             [self::mapConfigurationWithObject(['name' => 'Demo', 'enable_sandbox' => true, 'url' => ['https://example.com'], 'latitude_json_path' => 779])],
             [
-                'cartes[0].objects[0].url : L\'URL doit être une chaîne de caractères.',
-                'cartes[0].objects[0].latitude_json_path : Le chemin doit être une chaîne de caractères.',
+                'cartes[0].objects[0].url : L\'URL doit être une chaîne de caractères.',
+                'cartes[0].objects[0].latitude_json_path : Le chemin doit être une chaîne de caractères.',
             ],
         ];
         yield 'query_params that is not an object' => [
             [self::mapConfigurationWithObject(self::validHttpObject(['query_params' => 'device_id=1']))],
-            ['cartes[0].objects[0].query_params : les paramètres doivent être un objet JSON.'],
+            ['cartes[0].objects[0].query_params : les paramètres doivent être un objet JSON.'],
         ];
         yield 'query parameter too large for a double' => [
             [self::mapConfigurationWithObject(self::validHttpObject(['query_params' => ['radius' => INF]]))],
-            ['cartes[0].objects[0].query_params.radius : la valeur contient un nombre trop grand pour être enregistré.'],
+            ['cartes[0].objects[0].query_params.radius : la valeur contient un nombre trop grand pour être enregistré.'],
         ];
         yield 'non-finite number nested deep in query_params' => [
             [self::mapConfigurationWithObject(self::validHttpObject(['query_params' => ['filter' => ['area' => [1.5, -INF]]]]))],
-            ['cartes[0].objects[0].query_params.filter : la valeur contient un nombre trop grand pour être enregistré.'],
+            ['cartes[0].objects[0].query_params.filter : la valeur contient un nombre trop grand pour être enregistré.'],
         ];
         yield 'empty query parameter key' => [
             [self::mapConfigurationWithObject(self::validHttpObject(['query_params' => ['' => 'x']]))],
-            ['cartes[0].objects[0].query_params : La clé du paramètre est obligatoire.'],
+            ['cartes[0].objects[0].query_params : La clé du paramètre est obligatoire.'],
         ];
     }
 
@@ -301,87 +301,87 @@ class PivotMapConfigurationValidatorTest extends TestCase
     {
         yield 'refresh interval given as a list' => [
             [self::validMapConfiguration(['refresh_interval' => [5000]])],
-            ['cartes[0].refresh_interval : L\'intervalle de rafraîchissement doit être un nombre entier de secondes.'],
+            ['cartes[0].refresh_interval : L\'intervalle de rafraîchissement doit être un nombre entier de secondes.'],
         ];
         yield 'zoom level with decimals' => [
             [self::validMapConfiguration(['default_zoom_level' => 12.5])],
-            ['cartes[0].default_zoom_level : Le niveau de zoom doit être un nombre entier.'],
+            ['cartes[0].default_zoom_level : Le niveau de zoom doit être un nombre entier.'],
         ];
         yield 'map name given as a number' => [
             [self::validMapConfiguration(['mapName' => 12])],
-            ['cartes[0].mapName : Le nom de la carte doit être une chaîne de caractères.'],
+            ['cartes[0].mapName : Le nom de la carte doit être une chaîne de caractères.'],
         ];
         yield 'map name given as an empty list' => [
             [self::validMapConfiguration(['mapName' => []])],
-            ['cartes[0].mapName : Le nom de la carte est obligatoire.'],
+            ['cartes[0].mapName : Le nom de la carte est obligatoire.'],
         ];
         yield 'map name given as a list' => [
             [self::validMapConfiguration(['mapName' => ['my_car']])],
-            ['cartes[0].mapName : Le nom de la carte doit être une chaîne de caractères.'],
+            ['cartes[0].mapName : Le nom de la carte doit être une chaîne de caractères.'],
         ];
         yield 'object name given as an empty list' => [
             [self::mapConfigurationWithObject(self::validHttpObject(['name' => []]))],
-            ['cartes[0].objects[0].name : Le nom de l\'objet est obligatoire.'],
+            ['cartes[0].objects[0].name : Le nom de l\'objet est obligatoire.'],
         ];
         yield 'object name given as a list' => [
             [self::mapConfigurationWithObject(self::validHttpObject(['name' => ['Truck']]))],
-            ['cartes[0].objects[0].name : Le nom de l\'objet doit être une chaîne de caractères.'],
+            ['cartes[0].objects[0].name : Le nom de l\'objet doit être une chaîne de caractères.'],
         ];
         yield 'custom message given as a list' => [
             [self::validMapConfiguration(['custom_message' => ['Véhicule non disponible']])],
-            ['cartes[0].custom_message : Le message doit être une chaîne de caractères.'],
+            ['cartes[0].custom_message : Le message doit être une chaîne de caractères.'],
         ];
         yield 'days given as a string' => [
             [self::mapConfigurationWithTimeRange(['days' => 'Monday', 'startTime' => 'closed'])],
-            ['cartes[0].time_ranges[0].days : Les jours doivent être une liste.'],
+            ['cartes[0].time_ranges[0].days : Les jours doivent être une liste.'],
         ];
         yield 'days given as an object' => [
             [self::mapConfigurationWithTimeRange(['days' => ['first' => 'Monday'], 'startTime' => 'closed'])],
-            ['cartes[0].time_ranges[0].days : Les jours doivent être une liste.'],
+            ['cartes[0].time_ranges[0].days : Les jours doivent être une liste.'],
         ];
         yield 'day given as a number' => [
             [self::mapConfigurationWithTimeRange(['days' => [1], 'startTime' => 'closed'])],
-            ['cartes[0].time_ranges[0].days[0] : Chaque jour doit être une chaîne de caractères.'],
+            ['cartes[0].time_ranges[0].days[0] : Chaque jour doit être une chaîne de caractères.'],
         ];
         yield 'start time given as a number' => [
             [self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'startTime' => 800, 'endTime' => '18:00'])],
-            ['cartes[0].time_ranges[0].startTime : l\'heure doit être une chaîne de caractères au format HH:MM.'],
+            ['cartes[0].time_ranges[0].startTime : l\'heure doit être une chaîne de caractères au format HH:MM.'],
         ];
         yield 'time slots given as a string' => [
             [self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'timeSlots' => 'x'])],
-            ['cartes[0].time_ranges[0].timeSlots : les créneaux doivent être une liste.'],
+            ['cartes[0].time_ranges[0].timeSlots : les créneaux doivent être une liste.'],
         ];
         yield 'time slots set to null' => [
             [self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'timeSlots' => null])],
-            ['cartes[0].time_ranges[0].timeSlots : les créneaux doivent être une liste.'],
+            ['cartes[0].time_ranges[0].timeSlots : les créneaux doivent être une liste.'],
         ];
         yield 'time slot bound given as a number' => [
             [self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'timeSlots' => [['startTime' => '08:00', 'endTime' => 12]]])],
-            ['cartes[0].time_ranges[0].timeSlots[0] : Chaque créneau a besoin d\'un début et d\'une fin.'],
+            ['cartes[0].time_ranges[0].timeSlots[0] : Chaque créneau a besoin d\'un début et d\'une fin.'],
         ];
         yield 'time_ranges given as a string' => [
             [self::validMapConfiguration(['time_ranges' => 'always'])],
-            ['cartes[0].time_ranges : les règles horaires doivent être une liste.'],
+            ['cartes[0].time_ranges : les règles horaires doivent être une liste.'],
         ];
         yield 'time range given as a string' => [
             [self::mapConfigurationWithTimeRange('Monday')],
-            ['cartes[0].time_ranges[0] : la règle horaire doit être un objet JSON.'],
+            ['cartes[0].time_ranges[0] : la règle horaire doit être un objet JSON.'],
         ];
         yield 'objects given as a string' => [
             [self::validMapConfiguration(['objects' => 'x'])],
-            ['cartes[0].objects : les objets doivent être une liste.'],
+            ['cartes[0].objects : les objets doivent être une liste.'],
         ];
         yield 'object given as a string' => [
             [self::mapConfigurationWithObject('My Vehicle')],
-            ['cartes[0].objects[0] : l\'objet géolocalisé doit être un objet JSON.'],
+            ['cartes[0].objects[0] : l\'objet géolocalisé doit être un objet JSON.'],
         ];
         yield 'map given as null before a valid map' => [
             [null, self::validMapConfiguration()],
-            ['cartes[0] : la carte doit être un objet JSON.'],
+            ['cartes[0] : la carte doit être un objet JSON.'],
         ];
         yield 'map given as a list' => [
             [['my_car', 48.8575]],
-            ['cartes[0] : la carte doit être un objet JSON.'],
+            ['cartes[0] : la carte doit être un objet JSON.'],
         ];
     }
 
@@ -423,12 +423,12 @@ class PivotMapConfigurationValidatorTest extends TestCase
         ]);
 
         $this->assertSame([
-            'cartes[0].default_zoom_level : Le niveau de zoom doit être compris entre 0 et 19.',
-            'cartes[0].time_ranges[0].days[0] : « Mondy » n\'est pas un jour reconnu.',
-            'cartes[0].time_ranges[0].days[2] : « Wensday » n\'est pas un jour reconnu.',
-            'cartes[1].objects[1].name : Le nom de l\'objet doit être une chaîne de caractères.',
+            'cartes[0].default_zoom_level : Le niveau de zoom doit être compris entre 0 et 19.',
+            'cartes[0].time_ranges[0].days[0] : « Mondy » n\'est pas un jour reconnu.',
+            'cartes[0].time_ranges[0].days[2] : « Wensday » n\'est pas un jour reconnu.',
+            'cartes[1].objects[1].name : Le nom de l\'objet doit être une chaîne de caractères.',
         ], $result->errors);
-        $this->assertSame(['cartes[0].time_ranges[0] : aucun créneau, le créneau par défaut de 00:00 à 23:59 est appliqué.'], $result->warnings);
+        $this->assertSame(['cartes[0].time_ranges[0] : aucun créneau, le créneau par défaut de 00:00 à 23:59 est appliqué.'], $result->warnings);
         $this->assertSame([], $result->acceptedMapConfigurations);
     }
 
@@ -442,12 +442,12 @@ class PivotMapConfigurationValidatorTest extends TestCase
         yield 'every map default' => [
             ['mapName' => 'bare_map'],
             [
-                'cartes[0].default_latitude : valeur absente, la valeur par défaut 0 est appliquée.',
-                'cartes[0].default_longitude : valeur absente, la valeur par défaut 0 est appliquée.',
-                'cartes[0].default_zoom_level : valeur absente, la valeur par défaut 12 est appliquée.',
-                'cartes[0].refresh_interval : valeur absente, la valeur par défaut 5000 ms est appliquée.',
-                'cartes[0].last_known_position_max_age : valeur absente, la valeur par défaut 600 s est appliquée.',
-                'cartes[0].objects : valeur absente, la carte est importée sans objet.',
+                'cartes[0].default_latitude : valeur absente, la valeur par défaut 0 est appliquée.',
+                'cartes[0].default_longitude : valeur absente, la valeur par défaut 0 est appliquée.',
+                'cartes[0].default_zoom_level : valeur absente, la valeur par défaut 12 est appliquée.',
+                'cartes[0].refresh_interval : valeur absente, la valeur par défaut 5000 ms est appliquée.',
+                'cartes[0].last_known_position_max_age : valeur absente, la valeur par défaut 600 s est appliquée.',
+                'cartes[0].objects : valeur absente, la carte est importée sans objet.',
             ],
             [
                 'mapName' => 'bare_map',
@@ -462,8 +462,8 @@ class PivotMapConfigurationValidatorTest extends TestCase
         yield 'null values count as missing' => [
             self::validMapConfiguration(['default_zoom_level' => null, 'custom_message' => null, 'time_ranges' => null, 'objects' => null]),
             [
-                'cartes[0].default_zoom_level : valeur absente, la valeur par défaut 12 est appliquée.',
-                'cartes[0].objects : valeur absente, la carte est importée sans objet.',
+                'cartes[0].default_zoom_level : valeur absente, la valeur par défaut 12 est appliquée.',
+                'cartes[0].objects : valeur absente, la carte est importée sans objet.',
             ],
             [
                 'mapName' => 'my_car',
@@ -478,29 +478,29 @@ class PivotMapConfigurationValidatorTest extends TestCase
         yield 'start and end keys of the old example file' => [
             self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'start' => '08:00', 'end' => '18:00']),
             [
-                'cartes[0].time_ranges[0] : les clés « start » et « end » sont ignorées : utilisez « startTime » et « endTime » (erreur d\'une ancienne version du fichier d\'exemple).',
-                'cartes[0].time_ranges[0] : aucun créneau, le créneau par défaut de 00:00 à 23:59 est appliqué.',
+                'cartes[0].time_ranges[0] : les clés « start » et « end » sont ignorées : utilisez « startTime » et « endTime » (erreur d\'une ancienne version du fichier d\'exemple).',
+                'cartes[0].time_ranges[0] : aucun créneau, le créneau par défaut de 00:00 à 23:59 est appliqué.',
             ],
             self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'startTime' => '00:00', 'endTime' => '23:59']),
         ];
         yield 'missing end time' => [
             self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'startTime' => '08:00']),
-            ['cartes[0].time_ranges[0].endTime : valeur absente, la valeur par défaut 23:59 est appliquée.'],
+            ['cartes[0].time_ranges[0].endTime : valeur absente, la valeur par défaut 23:59 est appliquée.'],
             self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '23:59']),
         ];
         yield 'missing start time' => [
             self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'endTime' => '18:00']),
-            ['cartes[0].time_ranges[0].startTime : valeur absente, la valeur par défaut 00:00 est appliquée.'],
+            ['cartes[0].time_ranges[0].startTime : valeur absente, la valeur par défaut 00:00 est appliquée.'],
             self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'endTime' => '18:00', 'startTime' => '00:00']),
         ];
         yield 'unknown key of a map' => [
             self::validMapConfiguration(['color' => 'red']),
-            ['cartes[0] : la clé « color » est inconnue et sera ignorée.'],
+            ['cartes[0] : la clé « color » est inconnue et sera ignorée.'],
             self::validMapConfiguration(),
         ];
         yield 'unknown key of a time range' => [
             self::mapConfigurationWithTimeRange([...$timeRange, 'label' => 'Semaine']),
-            ['cartes[0].time_ranges[0] : la clé « label » est inconnue et sera ignorée.'],
+            ['cartes[0].time_ranges[0] : la clé « label » est inconnue et sera ignorée.'],
             self::mapConfigurationWithTimeRange($timeRange),
         ];
         yield 'unknown key of a time slot' => [
@@ -508,7 +508,7 @@ class PivotMapConfigurationValidatorTest extends TestCase
                 ['startTime' => '08:00', 'endTime' => '12:00', 'note' => 'matin'],
                 ['startTime' => '14:00', 'endTime' => '18:00'],
             ]]),
-            ['cartes[0].time_ranges[0].timeSlots[0] : la clé « note » est inconnue et sera ignorée.'],
+            ['cartes[0].time_ranges[0].timeSlots[0] : la clé « note » est inconnue et sera ignorée.'],
             self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'timeSlots' => [
                 ['startTime' => '08:00', 'endTime' => '12:00'],
                 ['startTime' => '14:00', 'endTime' => '18:00'],
@@ -516,7 +516,7 @@ class PivotMapConfigurationValidatorTest extends TestCase
         ];
         yield 'unknown key of an object' => [
             self::mapConfigurationWithObject(self::validHttpObject(['icon' => 'truck'])),
-            ['cartes[0].objects[0] : la clé « icon » est inconnue et sera ignorée.'],
+            ['cartes[0].objects[0] : la clé « icon » est inconnue et sera ignorée.'],
             self::validMapConfiguration(),
         ];
         yield 'time slots next to startTime and endTime' => [
@@ -525,12 +525,12 @@ class PivotMapConfigurationValidatorTest extends TestCase
                 'startTime' => 'closed',
                 'timeSlots' => [['startTime' => '08:00', 'endTime' => '12:00']],
             ]),
-            ['cartes[0].time_ranges[0] : les clés « startTime » et « endTime » sont ignorées à côté de « timeSlots ».'],
+            ['cartes[0].time_ranges[0] : les clés « startTime » et « endTime » sont ignorées à côté de « timeSlots ».'],
             self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'timeSlots' => [['startTime' => '08:00', 'endTime' => '12:00']]]),
         ];
         yield 'end time next to a keyword' => [
             self::mapConfigurationWithTimeRange(['days' => ['Saturday'], 'startTime' => 'closed', 'endTime' => '18:00']),
-            ['cartes[0].time_ranges[0].endTime : la clé « endTime » est ignorée pour une règle « closed ».'],
+            ['cartes[0].time_ranges[0].endTime : la clé « endTime » est ignorée pour une règle « closed ».'],
             self::mapConfigurationWithTimeRange(['days' => ['Saturday'], 'startTime' => 'closed']),
         ];
     }
@@ -706,54 +706,54 @@ class PivotMapConfigurationValidatorTest extends TestCase
                 'last_known_position_max_age' => 600,
             ],
             [
-                'cartes[my_car].default_latitude : La latitude doit être un nombre. La valeur par défaut 0 est appliquée.',
-                'cartes[my_car].default_longitude : La longitude doit être comprise entre -180 et 180. La valeur par défaut 0 est appliquée.',
-                'cartes[my_car].default_zoom_level : Le niveau de zoom doit être un nombre entier. La valeur par défaut 12 est appliquée.',
-                "cartes[my_car].refresh_interval : L'intervalle de rafraîchissement doit être un nombre entier de secondes. La valeur par défaut 5000 ms est appliquée.",
-                "cartes[my_car].last_known_position_max_age : La durée d'affichage de la dernière position connue doit être comprise entre 0 et 10080 minutes. (valeur lue : -1 s) La valeur par défaut 600 s est appliquée.",
+                'cartes[my_car].default_latitude : La latitude doit être un nombre. La valeur par défaut 0 est appliquée.',
+                'cartes[my_car].default_longitude : La longitude doit être comprise entre -180 et 180. La valeur par défaut 0 est appliquée.',
+                'cartes[my_car].default_zoom_level : Le niveau de zoom doit être un nombre entier. La valeur par défaut 12 est appliquée.',
+                "cartes[my_car].refresh_interval : L'intervalle de rafraîchissement doit être un nombre entier de secondes. La valeur par défaut 5000 ms est appliquée.",
+                "cartes[my_car].last_known_position_max_age : La durée d'affichage de la dernière position connue doit être comprise entre 0 et 10080 minutes. (valeur lue : -1 s) La valeur par défaut 600 s est appliquée.",
             ],
         ];
 
         yield 'a refresh interval that is not a whole number of seconds is kept' => [
             self::validMapConfiguration(['refresh_interval' => 1500]),
             ['refresh_interval' => 1500],
-            ["cartes[my_car].refresh_interval : L'intervalle de rafraîchissement doit être un nombre entier de secondes. (valeur lue : 1500 ms) La valeur est conservée en mode json, mais l'import la refuse."],
+            ["cartes[my_car].refresh_interval : L'intervalle de rafraîchissement doit être un nombre entier de secondes. (valeur lue : 1500 ms) La valeur est conservée en mode json, mais l'import la refuse."],
         ];
 
         yield 'a last known position age that is not a whole number of minutes is kept' => [
             self::validMapConfiguration(['last_known_position_max_age' => 90]),
             ['last_known_position_max_age' => 90],
-            ["cartes[my_car].last_known_position_max_age : La durée d'affichage de la dernière position connue doit être un nombre entier de minutes. (valeur lue : 90 s) La valeur est conservée en mode json, mais l'import la refuse."],
+            ["cartes[my_car].last_known_position_max_age : La durée d'affichage de la dernière position connue doit être un nombre entier de minutes. (valeur lue : 90 s) La valeur est conservée en mode json, mais l'import la refuse."],
         ];
 
         yield 'a custom message that is not a string is dropped' => [
             self::validMapConfiguration(['custom_message' => ['not', 'a', 'string']]),
             ['mapName' => 'my_car'],
-            ['cartes[my_car].custom_message : Le message doit être une chaîne de caractères. Le message par défaut est appliqué.'],
+            ['cartes[my_car].custom_message : Le message doit être une chaîne de caractères. Le message par défaut est appliqué.'],
         ];
 
         yield 'an unknown key of the map is reported' => [
             self::validMapConfiguration(['label' => 'x']),
             ['mapName' => 'my_car'],
-            ['cartes[my_car] : la clé « label » est inconnue et sera ignorée.'],
+            ['cartes[my_car] : la clé « label » est inconnue et sera ignorée.'],
         ];
 
         yield 'time ranges that are not a list are dropped' => [
             self::validMapConfiguration(['time_ranges' => 'always']),
             ['time_ranges' => []],
-            ['cartes[my_car].time_ranges : les règles horaires doivent être une liste. Les règles horaires sont ignorées.'],
+            ['cartes[my_car].time_ranges : les règles horaires doivent être une liste. Les règles horaires sont ignorées.'],
         ];
 
         yield 'objects that are not a list are dropped' => [
             self::validMapConfiguration(['objects' => 'car']),
             ['objects' => []],
-            ['cartes[my_car].objects : les objets doivent être une liste. Les objets sont ignorés.'],
+            ['cartes[my_car].objects : les objets doivent être une liste. Les objets sont ignorés.'],
         ];
 
         yield 'an unknown day is dropped and the others are kept' => [
             self::validMapConfiguration(['time_ranges' => [['days' => ['Monday', 'Mondy'], 'startTime' => 'closed']]]),
             ['time_ranges' => [['days' => ['Monday'], 'startTime' => 'closed']]],
-            ["cartes[my_car].time_ranges[0].days[1] : « Mondy » n'est pas un jour reconnu. Le jour est ignoré."],
+            ["cartes[my_car].time_ranges[0].days[1] : « Mondy » n'est pas un jour reconnu. Le jour est ignoré."],
         ];
 
         yield 'a rule without a valid day is dropped and leaves a hole' => [
@@ -763,27 +763,27 @@ class PivotMapConfigurationValidatorTest extends TestCase
             ]]),
             ['time_ranges' => [1 => ['days' => ['Tuesday'], 'startTime' => 'open']]],
             [
-                "cartes[my_car].time_ranges[0].days[0] : « Mondy » n'est pas un jour reconnu. Le jour est ignoré.",
-                'cartes[my_car].time_ranges[0].days : Choisissez au moins un jour pour cette règle. La règle est ignorée.',
+                "cartes[my_car].time_ranges[0].days[0] : « Mondy » n'est pas un jour reconnu. Le jour est ignoré.",
+                'cartes[my_car].time_ranges[0].days : Choisissez au moins un jour pour cette règle. La règle est ignorée.',
             ],
         ];
 
         yield 'a rule without days is dropped' => [
             self::validMapConfiguration(['time_ranges' => [['startTime' => 'closed']]]),
             ['time_ranges' => []],
-            ['cartes[my_car].time_ranges[0].days : Les jours doivent être une liste. La règle est ignorée.'],
+            ['cartes[my_car].time_ranges[0].days : Les jours doivent être une liste. La règle est ignorée.'],
         ];
 
         yield 'a rule that is not an object is dropped' => [
             self::validMapConfiguration(['time_ranges' => ['always']]),
             ['time_ranges' => []],
-            ['cartes[my_car].time_ranges[0] : la règle horaire doit être un objet JSON. La règle est ignorée.'],
+            ['cartes[my_car].time_ranges[0] : la règle horaire doit être un objet JSON. La règle est ignorée.'],
         ];
 
         yield 'an unknown key of a rule is reported and the rule is kept' => [
             self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'start_time' => '08:00', 'startTime' => '09:00', 'endTime' => '17:00']]]),
             ['time_ranges' => [['days' => ['Monday'], 'startTime' => '09:00', 'endTime' => '17:00']]],
-            ['cartes[my_car].time_ranges[0] : la clé « start_time » est inconnue et sera ignorée.'],
+            ['cartes[my_car].time_ranges[0] : la clé « start_time » est inconnue et sera ignorée.'],
         ];
 
         yield 'an absent bound is the default one, without a warning' => [
@@ -795,13 +795,13 @@ class PivotMapConfigurationValidatorTest extends TestCase
         yield 'the end time of a keyword rule is ignored' => [
             self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'startTime' => 'open', 'endTime' => '18:00']]]),
             ['time_ranges' => [['days' => ['Monday'], 'startTime' => 'open']]],
-            ['cartes[my_car].time_ranges[0].endTime : la clé « endTime » est ignorée pour une règle « open ».'],
+            ['cartes[my_car].time_ranges[0].endTime : la clé « endTime » est ignorée pour une règle « open ».'],
         ];
 
         yield 'a bound that is not a string drops the rule' => [
             self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'startTime' => 8]]]),
             ['time_ranges' => []],
-            ["cartes[my_car].time_ranges[0].startTime : l'heure doit être une chaîne de caractères au format HH:MM. La règle est ignorée."],
+            ["cartes[my_car].time_ranges[0].startTime : l'heure doit être une chaîne de caractères au format HH:MM. La règle est ignorée."],
         ];
 
         yield 'time slots win over the bounds next to them' => [
@@ -811,7 +811,7 @@ class PivotMapConfigurationValidatorTest extends TestCase
                 'timeSlots' => [['startTime' => '08:00', 'endTime' => '12:00']],
             ]]]),
             ['time_ranges' => [['days' => ['Monday'], 'timeSlots' => [['startTime' => '08:00', 'endTime' => '12:00']]]]],
-            ['cartes[my_car].time_ranges[0] : les clés « startTime » et « endTime » sont ignorées à côté de « timeSlots ».'],
+            ['cartes[my_car].time_ranges[0] : les clés « startTime » et « endTime » sont ignorées à côté de « timeSlots ».'],
         ];
 
         yield 'an invalid and an overlapping time slot are dropped' => [
@@ -826,8 +826,8 @@ class PivotMapConfigurationValidatorTest extends TestCase
                 ['startTime' => '15:00', 'endTime' => '16:00'],
             ]]]],
             [
-                "cartes[my_car].time_ranges[0].timeSlots[0] : L'heure « 8:00 » doit être au format HH:MM, de 00:00 à 23:59. Le créneau est ignoré.",
-                'cartes[my_car].time_ranges[0].timeSlots[2] : Les créneaux de 09:00 à 12:00 et de 12:00 à 14:00 se chevauchent : les heures de début et de fin sont incluses dans un créneau. Le créneau est ignoré.',
+                "cartes[my_car].time_ranges[0].timeSlots[0] : L'heure « 8:00 » doit être au format HH:MM, de 00:00 à 23:59. Le créneau est ignoré.",
+                'cartes[my_car].time_ranges[0].timeSlots[2] : Les créneaux de 09:00 à 12:00 et de 12:00 à 14:00 se chevauchent : les heures de début et de fin sont incluses dans un créneau. Le créneau est ignoré.',
             ],
         ];
 
@@ -835,47 +835,47 @@ class PivotMapConfigurationValidatorTest extends TestCase
             self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'timeSlots' => [['startTime' => 'closed', 'endTime' => '12:00']]]]]),
             ['time_ranges' => []],
             [
-                "cartes[my_car].time_ranges[0].timeSlots[0] : L'heure « closed » doit être au format HH:MM, de 00:00 à 23:59. Le créneau est ignoré.",
-                'cartes[my_car].time_ranges[0].timeSlots : Ajoutez au moins un créneau horaire. La règle est ignorée.',
+                "cartes[my_car].time_ranges[0].timeSlots[0] : L'heure « closed » doit être au format HH:MM, de 00:00 à 23:59. Le créneau est ignoré.",
+                'cartes[my_car].time_ranges[0].timeSlots : Ajoutez au moins un créneau horaire. La règle est ignorée.',
             ],
         ];
 
         yield 'time slots that are not a list drop the rule' => [
             self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'timeSlots' => '08:00-12:00']]]),
             ['time_ranges' => []],
-            ['cartes[my_car].time_ranges[0].timeSlots : les créneaux doivent être une liste. La règle est ignorée.'],
+            ['cartes[my_car].time_ranges[0].timeSlots : les créneaux doivent être une liste. La règle est ignorée.'],
         ];
 
         yield 'a legacy slot ending at 24:00 opens the minutes it always opened' => [
             self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '24:00']]]),
             ['time_ranges' => [['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '23:59']]],
-            ["cartes[my_car].time_ranges[0] : L'heure « 24:00 » doit être au format HH:MM, de 00:00 à 23:59. Le créneau appliqué est de 08:00 à 23:59."],
+            ["cartes[my_car].time_ranges[0] : L'heure « 24:00 » doit être au format HH:MM, de 00:00 à 23:59. Le créneau appliqué est de 08:00 à 23:59."],
         ];
 
         yield 'a legacy slot written with an h opens the minutes it always opened' => [
             self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '18h00']]]),
             ['time_ranges' => [['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '18:59']]],
-            ["cartes[my_car].time_ranges[0] : L'heure « 18h00 » doit être au format HH:MM, de 00:00 à 23:59. Le créneau appliqué est de 08:00 à 18:59."],
+            ["cartes[my_car].time_ranges[0] : L'heure « 18h00 » doit être au format HH:MM, de 00:00 à 23:59. Le créneau appliqué est de 08:00 à 18:59."],
         ];
 
         yield 'a legacy slot with seconds opens the minutes it always opened' => [
             self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'startTime' => '08:00:00', 'endTime' => '18:00:00']]]),
             ['time_ranges' => [['days' => ['Monday'], 'startTime' => '08:01', 'endTime' => '18:00']]],
             [
-                "cartes[my_car].time_ranges[0] : L'heure « 08:00:00 » doit être au format HH:MM, de 00:00 à 23:59. L'heure « 18:00:00 » doit être au format HH:MM, de 00:00 à 23:59. Le créneau appliqué est de 08:01 à 18:00.",
+                "cartes[my_car].time_ranges[0] : L'heure « 08:00:00 » doit être au format HH:MM, de 00:00 à 23:59. L'heure « 18:00:00 » doit être au format HH:MM, de 00:00 à 23:59. Le créneau appliqué est de 08:01 à 18:00.",
             ],
         ];
 
         yield 'a legacy overnight slot is a closed rule' => [
             self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'startTime' => '22:00', 'endTime' => '06:00']]]),
             ['time_ranges' => [['days' => ['Monday'], 'startTime' => 'closed']]],
-            ['cartes[my_car].time_ranges[0] : Le créneau de 22:00 à 06:00 passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de 22:00 à 23:59 et de 00:00 à 06:00. La règle est appliquée comme une règle « closed ».'],
+            ['cartes[my_car].time_ranges[0] : Le créneau de 22:00 à 06:00 passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de 22:00 à 23:59 et de 00:00 à 06:00. La règle est appliquée comme une règle « closed ».'],
         ];
 
         yield 'a legacy slot of one minute is a closed rule' => [
             self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'startTime' => '10:00', 'endTime' => '10:00']]]),
             ['time_ranges' => [['days' => ['Monday'], 'startTime' => 'closed']]],
-            ['cartes[my_car].time_ranges[0] : Le créneau de 10:00 à 10:00 doit finir après son début. Une règle qui n\'ouvre qu\'une minute est appliquée comme une règle « closed ».'],
+            ['cartes[my_car].time_ranges[0] : Le créneau de 10:00 à 10:00 doit finir après son début. Une règle qui n\'ouvre qu\'une minute est appliquée comme une règle « closed ».'],
         ];
 
         yield 'an object that breaks a rule is dropped, one warning per error' => [
@@ -887,16 +887,16 @@ class PivotMapConfigurationValidatorTest extends TestCase
             ]]),
             ['objects' => [self::validHttpObject(['name' => 'Bus'])]],
             [
-                "cartes[my_car].objects[0].name : Le nom de l'objet doit être une chaîne de caractères. L'objet est ignoré.",
-                "cartes[my_car].objects[1].latitude_json_path : Le chemin est obligatoire pour une source HTTP. L'objet est ignoré.",
-                "cartes[my_car].objects[2].enable_sandbox : le mode simulation doit valoir true ou false. L'objet est ignoré.",
+                "cartes[my_car].objects[0].name : Le nom de l'objet doit être une chaîne de caractères. L'objet est ignoré.",
+                "cartes[my_car].objects[1].latitude_json_path : Le chemin est obligatoire pour une source HTTP. L'objet est ignoré.",
+                "cartes[my_car].objects[2].enable_sandbox : le mode simulation doit valoir true ou false. L'objet est ignoré.",
             ],
         ];
 
         yield 'an object that is not an object is dropped' => [
             self::validMapConfiguration(['objects' => ['car']]),
             ['objects' => []],
-            ["cartes[my_car].objects[0] : l'objet géolocalisé doit être un objet JSON. L'objet est ignoré."],
+            ["cartes[my_car].objects[0] : l'objet géolocalisé doit être un objet JSON. L'objet est ignoré."],
         ];
 
         yield 'a second object with the same name is dropped' => [
@@ -905,7 +905,7 @@ class PivotMapConfigurationValidatorTest extends TestCase
                 self::validHttpObject(['name' => 'car', 'url' => 'https://other.example.com/api']),
             ]]),
             ['objects' => [self::validHttpObject(['name' => 'Car'])]],
-            ["cartes[my_car].objects[1].name : le nom « car » est déjà utilisé par cartes[my_car].objects[0]. L'objet est ignoré."],
+            ["cartes[my_car].objects[1].name : le nom « car » est déjà utilisé par cartes[my_car].objects[0]. L'objet est ignoré."],
         ];
 
         yield 'the name of a dropped object stays free' => [
@@ -914,13 +914,13 @@ class PivotMapConfigurationValidatorTest extends TestCase
                 self::validHttpObject(['name' => 'Car']),
             ]]),
             ['objects' => [self::validHttpObject(['name' => 'Car'])]],
-            ["cartes[my_car].objects[0].url : L'URL est obligatoire pour une source HTTP. L'objet est ignoré."],
+            ["cartes[my_car].objects[0].url : L'URL est obligatoire pour une source HTTP. L'objet est ignoré."],
         ];
 
         yield 'an url that is not an absolute address is kept' => [
             self::validMapConfiguration(['objects' => [self::validHttpObject(['url' => 'https://example.com/api?label=My Van'])]]),
             ['objects' => [self::validHttpObject(['url' => 'https://example.com/api?label=My Van'])]],
-            ["cartes[my_car].objects[0].url : Saisissez une adresse absolue commençant par http:// ou https://. La valeur est conservée en mode json, mais l'import la refuse."],
+            ["cartes[my_car].objects[0].url : Saisissez une adresse absolue commençant par http:// ou https://. La valeur est conservée en mode json, mais l'import la refuse."],
         ];
     }
 
@@ -950,7 +950,7 @@ class PivotMapConfigurationValidatorTest extends TestCase
 
         $this->assertSame([1 => ['days' => ['Tuesday'], 'startTime' => 'open']], $reading->normalizedValue);
         $this->assertCount(2, $reading->warnings);
-        $this->assertStringStartsWith('cartes[my_car].time_ranges[0].days[0] : ', $reading->warnings[0]);
+        $this->assertStringStartsWith('cartes[my_car].time_ranges[0].days[0] : ', $reading->warnings[0]);
     }
 
     public function testAbsentTimeRangesAreReadWithoutWarning(): void

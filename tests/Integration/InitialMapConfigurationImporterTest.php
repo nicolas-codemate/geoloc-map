@@ -104,8 +104,8 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
         $this->assertSame(InitialImportOutcome::InvalidConfiguration, $importOutcome);
         $this->assertSame([], $this->findAllStoredMaps());
         $this->assertSame([
-            'Initial import: cartes[1].time_ranges[0].days[0] : « Mondy » n\'est pas un jour reconnu.',
-            'Initial import: cartes[2].time_ranges[0].timeSlots[0] : Le créneau de 18:00 à 08:00 passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de 18:00 à 23:59 et de 00:00 à 08:00.',
+            'Initial import: cartes[1].time_ranges[0].days[0] : « Mondy » n\'est pas un jour reconnu.',
+            'Initial import: cartes[2].time_ranges[0].timeSlots[0] : Le créneau de 18:00 à 08:00 passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de 18:00 à 23:59 et de 00:00 à 08:00.',
             'Initial import aborted: no map was imported',
         ], $this->cleanLogMessages(LogLevel::ERROR));
     }
@@ -124,8 +124,8 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
 
         $this->assertSame(InitialImportOutcome::InvalidConfiguration, $importOutcome);
         $this->assertSame([
-            'Initial import: cartes[0].objects[0].query_params.radius : la valeur contient un nombre trop grand pour être enregistré.',
-            'Initial import: cartes[1].default_latitude : La latitude doit être comprise entre -90 et 90.',
+            'Initial import: cartes[0].objects[0].query_params.radius : la valeur contient un nombre trop grand pour être enregistré.',
+            'Initial import: cartes[1].default_latitude : La latitude doit être comprise entre -90 et 90.',
             'Initial import aborted: no map was imported',
         ], $this->cleanLogMessages(LogLevel::ERROR));
 
@@ -149,7 +149,7 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
         $this->assertSame(InitialImportOutcome::InvalidConfiguration, $importOutcome);
         $this->assertSame([], $this->findAllStoredMaps());
         $this->assertSame([
-            'Initial import: cartes[1].mapName : le nom « Duplicated_Map » est déjà utilisé par cartes[0].',
+            'Initial import: cartes[1].mapName : le nom « Duplicated_Map » est déjà utilisé par cartes[0].',
             'Initial import aborted: no map was imported',
         ], $this->cleanLogMessages(LogLevel::ERROR));
     }
@@ -169,7 +169,7 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
         $this->assertSame(12, $storedMaps[0]['default_zoom_level']);
         $this->assertSame([['days' => ['Monday'], 'startTime' => '00:00', 'endTime' => '23:59']], $storedMaps[0]['time_ranges']);
         $this->assertContains(
-            'Initial import: cartes[0].time_ranges[0] : les clés « start » et « end » sont ignorées : utilisez « startTime » et « endTime » (erreur d\'une ancienne version du fichier d\'exemple).',
+            'Initial import: cartes[0].time_ranges[0] : les clés « start » et « end » sont ignorées : utilisez « startTime » et « endTime » (erreur d\'une ancienne version du fichier d\'exemple).',
             $this->cleanLogMessages(LogLevel::WARNING),
         );
     }
@@ -184,7 +184,7 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
         $this->assertSame(InitialImportOutcome::InvalidConfiguration, $importOutcome);
         $this->assertSame([], $this->findAllStoredMaps());
         $this->assertSame([
-            'Initial import: cartes[0] : la carte doit être un objet JSON.',
+            'Initial import: cartes[0] : la carte doit être un objet JSON.',
             'Initial import aborted: no map was imported',
         ], $this->cleanLogMessages(LogLevel::ERROR));
     }
@@ -198,7 +198,7 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
 
         $this->assertSame(InitialImportOutcome::InvalidConfiguration, $importOutcome);
         $this->assertSame([
-            'Initial import: fichier : La racine du fichier doit être un tableau de cartes.',
+            'Initial import: fichier : La racine du fichier doit être un tableau de cartes.',
             'Initial import aborted: no map was imported',
         ], $this->cleanLogMessages(LogLevel::ERROR));
 

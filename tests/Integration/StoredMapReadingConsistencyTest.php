@@ -69,7 +69,7 @@ class StoredMapReadingConsistencyTest extends KernelTestCase
             $this->getMapConfigurationExporter()->exportAsJson();
             $this->fail('The export of an object that cannot be decrypted was not refused.');
         } catch (UnreadableConfigurationExportException $exception) {
-            $this->assertSame(['carte « delivery_fleet », objet « Truck »'], $exception->unreadableObjectLabels);
+            $this->assertSame(['carte « delivery_fleet », objet « Truck »'], $exception->unreadableObjectLabels);
             $this->assertStringNotContainsString(self::SECRET_API_KEY, $exception->getMessage());
         }
 
@@ -78,7 +78,7 @@ class StoredMapReadingConsistencyTest extends KernelTestCase
         $this->assertSame([self::MAP_NAME], $preview->modifiedMapNames);
         $this->assertSame([], $preview->unchangedMapNames);
         $this->assertCount(1, $preview->notes);
-        $this->assertStringContainsString('« Truck »', $preview->notes[0]);
+        $this->assertStringContainsString('« Truck »', $preview->notes[0]);
         $this->assertStringNotContainsString(self::SECRET_API_KEY, $preview->notes[0]);
     }
 

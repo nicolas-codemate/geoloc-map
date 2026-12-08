@@ -23,8 +23,8 @@ final class MapNameRequirements extends Compound
                 new NotBlank(message: 'Le nom de la carte est obligatoire.'),
                 new Type(type: 'string', message: 'Le nom de la carte doit être une chaîne de caractères.'),
                 new Length(max: self::MAXIMUM_LENGTH, maxMessage: 'Le nom ne peut pas dépasser {{ limit }} caractères.'),
-                new Regex(pattern: '/^[A-Za-z0-9_-]+\z/', message: 'Le nom ne peut contenir que des lettres, des chiffres, « _ » et « - ».'),
-                new Regex(pattern: '/^(admin\z|_)/i', message: 'Ce nom est réservé : choisissez-en un autre.', match: false),
+                new Regex(pattern: '/^[A-Za-z0-9_-]+\z/', message: 'Le nom ne peut contenir que des lettres, des chiffres, « _ » et « - ».'),
+                new Regex(pattern: '/^(admin\z|_)/i', message: 'Ce nom est réservé : choisissez-en un autre.', match: false),
             ]),
         ];
     }

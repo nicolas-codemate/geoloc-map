@@ -1,5 +1,5 @@
 const COPIED_LABEL = 'Code copié';
-const SELECTED_LABEL = 'Sélectionné : copiez avec Ctrl+C';
+const SELECTED_LABEL = 'Sélectionné : copiez avec Ctrl+C';
 const LABEL_RESET_DELAY_IN_MILLISECONDS = 2000;
 
 async function copyInputValue(copyButton) {

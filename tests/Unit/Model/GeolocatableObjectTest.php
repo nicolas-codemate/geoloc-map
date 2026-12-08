@@ -180,7 +180,7 @@ class GeolocatableObjectTest extends TestCase
             $this->assertSame(['latitude' => 48.1, 'longitude' => 2.2], $exception->latitudeValue);
             $this->assertSame(2.2, $exception->longitudeValue);
             $this->assertSame(
-                'Invalid coordinate: Invalid coordinate values (latitude: {"latitude":48.1,"longitude":2.2}, longitude : 2.2).',
+                'Invalid coordinate: Invalid coordinate values (latitude: {"latitude":48.1,"longitude":2.2}, longitude: 2.2).',
                 $exception->getMessage(),
             );
         }

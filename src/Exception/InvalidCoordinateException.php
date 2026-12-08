@@ -19,7 +19,7 @@ class InvalidCoordinateException extends \Exception
     {
         return new self(
             sprintf(
-                'Invalid coordinate values (latitude: %s, longitude : %s).',
+                'Invalid coordinate values (latitude: %s, longitude: %s).',
                 json_encode($latitudeValue),
                 json_encode($longitudeValue),
             ),

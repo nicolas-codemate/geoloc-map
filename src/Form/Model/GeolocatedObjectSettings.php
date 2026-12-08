@@ -114,7 +114,7 @@ final class GeolocatedObjectSettings
             }
 
             if (isset($alreadySeenKeys[$key])) {
-                $context->buildViolation('Deux paramètres portent la clé « {{ key }} ».')
+                $context->buildViolation('Deux paramètres portent la clé « {{ key }} ».')
                     ->setParameter('{{ key }}', $key)
                     ->atPath(sprintf('queryParameters[%s].key', $rowIndex))
                     ->addViolation();
@@ -122,7 +122,7 @@ final class GeolocatedObjectSettings
             $alreadySeenKeys[$key] = true;
 
             if ($this->isSecretRenamedToNonSecretWithoutValue($queryParameter)) {
-                $context->buildViolation("Saisissez à nouveau la valeur : sous une clé qui n'évoque pas un secret, elle serait affichée en clair.")
+                $context->buildViolation("Saisissez à nouveau la valeur : sous une clé qui n'évoque pas un secret, elle serait affichée en clair.")
                     ->atPath(sprintf('queryParameters[%s].value', $rowIndex))
                     ->addViolation();
             }

@@ -93,38 +93,30 @@ final readonly class BackupDestinationStatus
     }
 
     /**
-     * The status of this e-mail destination for a new list of recipients: dates restart at "never", the recipients still configured keep their own status.
-     * A new address inherits the send bound of the removed refused recipient that is the furthest behind, so it receives what that recipient missed;
-     * with no removed refused recipient, it starts with the newest snapshot only.
-     * An entry written before the recipients were sent one e-mail each cannot tell which recipient was refused: after such a failure, every removed recipient counts as refused.
+     * The status for a list of recipients: only the recipients of the list keep their record.
+     * Dates and failure stay, except a refused recipient failure once no recipient of the list is refused: the refused addresses were removed from the list.
      *
-     * @param list<string> $configuredRecipientAddresses
+     * @param list<string> $recipientAddresses
      */
-    public function carriedOverToRecipients(array $configuredRecipientAddresses): self
+    public function withOnlyRecipients(array $recipientAddresses): self
     {
-        $lastAttemptMayHaveRefusedARecipient = $this->hasFailedSinceLastSuccess() && true === $this->lastFailure?->mayComeFromARefusedEmailRecipient();
+        $emailRecipientStatuses = array_intersect_key($this->emailRecipientStatuses, array_flip($recipientAddresses));
 
-        $removedRefusedStatus = null;
-        foreach ($this->emailRecipientStatuses as $recipientAddress => $recipientStatus) {
-            $isRemoved = !in_array($recipientAddress, $configuredRecipientAddresses, true);
-            $countsAsRefused = $recipientStatus->isRefused() || $lastAttemptMayHaveRefusedARecipient;
-            if (!$isRemoved || !$countsAsRefused) {
-                continue;
-            }
+        $refusedRecipientStatusesOfTheList = array_filter(
+            $emailRecipientStatuses,
+            static fn (EmailRecipientDeliveryStatus $recipientStatus): bool => $recipientStatus->isRefused(),
+        );
 
-            if (null === $removedRefusedStatus || $recipientStatus->startsBefore($removedRefusedStatus)) {
-                $removedRefusedStatus = $recipientStatus;
-            }
-        }
+        $failureConcernsOnlyRemovedRecipients = true === $this->lastFailure?->concernsOneEmailRecipientOnly() && [] === $refusedRecipientStatusesOfTheList;
+        $keepsFailure = !$failureConcernsOnlyRemovedRecipients;
 
-        $statusOfNewRecipient = $removedRefusedStatus?->withoutRefusal() ?? EmailRecipientDeliveryStatus::neverSent();
-
-        $carriedOverStatuses = [];
-        foreach ($configuredRecipientAddresses as $configuredRecipientAddress) {
-            $carriedOverStatuses[$configuredRecipientAddress] = $this->emailRecipientStatuses[$configuredRecipientAddress] ?? $statusOfNewRecipient;
-        }
-
-        return new self(null, null, null, null, $carriedOverStatuses);
+        return new self(
+            $this->lastAttemptedAt,
+            $this->lastSucceededAt,
+            $keepsFailure ? $this->lastFailedAt : null,
+            $keepsFailure ? $this->lastFailure : null,
+            $emailRecipientStatuses,
+        );
     }
 
     public function hasFailedSinceLastSuccess(): bool
@@ -160,8 +152,8 @@ final readonly class BackupDestinationStatus
     public static function describeRefusedRecipientAddressesInFrench(array $refusedRecipientAddresses): string
     {
         $refusedRecipientsSentence = 1 === count($refusedRecipientAddresses)
-            ? 'Destinataire refusé par le serveur d\'envoi : %s.'
-            : 'Destinataires refusés par le serveur d\'envoi : %s.';
+            ? 'Destinataire refusé par le serveur d\'envoi : %s.'
+            : 'Destinataires refusés par le serveur d\'envoi : %s.';
 
         return sprintf($refusedRecipientsSentence, implode(', ', $refusedRecipientAddresses));
     }

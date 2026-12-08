@@ -102,23 +102,23 @@ final readonly class GeolocationSourceTestResult
             GeolocationSourceTestFailure::TlsCertificate => 'Le certificat TLS de la source n\'a pas pu être vérifié, souvent parce que le serveur n\'envoie pas sa chaîne de certificats complète. Voir frankenphp/trusted-ca-certificates/README.md.',
             GeolocationSourceTestFailure::HttpStatus => $this->describeHttpStatusInFrench(),
             GeolocationSourceTestFailure::EmptyBody => sprintf(
-                'La réponse de la source est vide (statut HTTP %d, type de contenu reçu : %s).',
+                'La réponse de la source est vide (statut HTTP %d, type de contenu reçu : %s).',
                 $this->httpStatusCode,
                 $this->receivedContentType ?? 'aucun',
             ),
             GeolocationSourceTestFailure::NotJson => sprintf(
-                'La réponse n\'est pas du JSON (type de contenu reçu : %s).',
+                'La réponse n\'est pas du JSON (type de contenu reçu : %s).',
                 $this->receivedContentType ?? 'aucun',
             ),
-            GeolocationSourceTestFailure::JsonNeitherObjectNorList => 'La réponse est du JSON, mais ni un objet ni une liste : aucune position ne peut y être lue.',
+            GeolocationSourceTestFailure::JsonNeitherObjectNorList => 'La réponse est du JSON, mais ni un objet ni une liste : aucune position ne peut y être lue.',
             GeolocationSourceTestFailure::CoordinatePathNotFound => $this->describeMissingPathSegmentInFrench(),
             GeolocationSourceTestFailure::NonNumericValue => sprintf(
-                'La %s reçue n\'est pas un nombre : %s.',
+                'La %s reçue n\'est pas un nombre : %s.',
                 $this->failedCoordinateLabel,
                 $this->receivedValue,
             ),
             GeolocationSourceTestFailure::CoordinateOutOfRange => sprintf(
-                'Coordonnée hors plage : la %s reçue vaut %s. Une latitude va de %d à %d, une longitude de %d à %d.',
+                'Coordonnée hors plage : la %s reçue vaut %s. Une latitude va de %d à %d, une longitude de %d à %d.',
                 $this->failedCoordinateLabel,
                 $this->receivedValue,
                 Coordinates::MINIMUM_LATITUDE,
@@ -156,21 +156,21 @@ final readonly class GeolocationSourceTestResult
     private function describeMissingPathSegmentInFrench(): string
     {
         $messageStart = sprintf(
-            'Le segment « %s » du chemin de la %s « %s » est introuvable',
+            'Le segment « %s » du chemin de la %s « %s » est introuvable',
             $this->missingSegment,
             $this->failedCoordinateLabel,
             $this->failedJsonPath,
         );
 
         if (null === $this->availableKeys) {
-            return $messageStart . ' : la valeur qui le précède n\'est ni un objet ni une liste.';
+            return $messageStart . ' : la valeur qui le précède n\'est ni un objet ni une liste.';
         }
 
         if ([] === $this->availableKeys) {
             return $messageStart . '. Aucune clé à ce niveau.';
         }
 
-        return $messageStart . '. Clés présentes à ce niveau : ' . implode(', ', $this->availableKeys) . '.';
+        return $messageStart . '. Clés présentes à ce niveau : ' . implode(', ', $this->availableKeys) . '.';
     }
 
     /**

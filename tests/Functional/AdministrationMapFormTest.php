@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Enum\ConfigurationBackupReason;
+use App\Form\ExpiredFormMessage;
+use App\Form\Model\MapSettings;
 use App\Model\MapConfig;
 use App\Service\ConfigurationBackupRecorder;
 use App\Tests\Support\LivePropsExtractionTrait;
@@ -54,7 +56,7 @@ class AdministrationMapFormTest extends WebTestCase
         self::assertResponseStatusCodeSame(303);
         $this->assertSame('/admin', $client->getResponse()->headers->get('Location'));
         $crawler = $client->followRedirect();
-        $this->assertStringContainsString('La carte « new_map » a été créée.', $crawler->filter('[role="status"]')->text());
+        $this->assertStringContainsString('La carte « new_map » a été créée.', $crawler->filter('[role="status"]')->text());
         $this->assertSame('new_map', $crawler->filter('tbody th')->text());
 
         $client->request('GET', '/new_map');
@@ -134,11 +136,11 @@ class AdministrationMapFormTest extends WebTestCase
         yield 'message above 500 characters' => [['customMessage' => str_repeat('a', 501)], 'customMessage', 'Le message ne peut pas dépasser 500 caractères.'];
         yield 'name empty' => [['name' => ''], 'name', 'Le nom de la carte est obligatoire.'];
         yield 'name above 255 characters' => [['name' => str_repeat('a', 256)], 'name', 'Le nom ne peut pas dépasser 255 caractères.'];
-        yield 'name with a dot' => [['name' => 'a.b'], 'name', 'Le nom ne peut contenir que des lettres, des chiffres, « _ » et « - ».'];
-        yield 'name with a space' => [['name' => 'a b'], 'name', 'Le nom ne peut contenir que des lettres, des chiffres, « _ » et « - ».'];
-        yield 'name admin' => [['name' => 'admin'], 'name', 'Ce nom est réservé : choisissez-en un autre.'];
-        yield 'name Admin' => [['name' => 'Admin'], 'name', 'Ce nom est réservé : choisissez-en un autre.'];
-        yield 'name starting with underscore' => [['name' => '_wdt'], 'name', 'Ce nom est réservé : choisissez-en un autre.'];
+        yield 'name with a dot' => [['name' => 'a.b'], 'name', 'Le nom ne peut contenir que des lettres, des chiffres, « _ » et « - ».'];
+        yield 'name with a space' => [['name' => 'a b'], 'name', 'Le nom ne peut contenir que des lettres, des chiffres, « _ » et « - ».'];
+        yield 'name admin' => [['name' => 'admin'], 'name', 'Ce nom est réservé : choisissez-en un autre.'];
+        yield 'name Admin' => [['name' => 'Admin'], 'name', 'Ce nom est réservé : choisissez-en un autre.'];
+        yield 'name starting with underscore' => [['name' => '_wdt'], 'name', 'Ce nom est réservé : choisissez-en un autre.'];
     }
 
     /**
@@ -252,7 +254,7 @@ class AdministrationMapFormTest extends WebTestCase
         $crawler = $client->submit($form, ['map_settings[_token]' => 'forged']);
 
         self::assertResponseStatusCodeSame(422);
-        $this->assertStringContainsString('Le formulaire a expiré', $crawler->filter('main')->text());
+        $this->assertStringContainsString(ExpiredFormMessage::TEXT, $crawler->filter('main')->text());
         $this->assertSame(0, $this->countRows('map_definition'));
     }
 
@@ -294,7 +296,7 @@ class AdministrationMapFormTest extends WebTestCase
         self::assertResponseStatusCodeSame(303);
         $this->assertSame([10.5, 20.5, 8, 9000, 'Retour demain'], $this->fetchStoredSettings('fleet'));
         $listCrawler = $client->followRedirect();
-        $this->assertStringContainsString('La carte « fleet » a été modifiée.', $listCrawler->filter('[role="status"]')->text());
+        $this->assertStringContainsString('La carte « fleet » a été modifiée.', $listCrawler->filter('[role="status"]')->text());
     }
 
     public function testEditShowsAndSavesTheCoordinatesWithoutLoss(): void
@@ -352,7 +354,7 @@ class AdministrationMapFormTest extends WebTestCase
         self::assertResponseIsSuccessful();
         $this->assertSame('2', $crawler->filter('#map_settings_refreshIntervalInSeconds')->attr('value'));
         $this->assertStringContainsString(
-            'Valeur enregistrée : 1500 ms, affichée arrondie à 2 s. Elle sera enregistrée à 2 s si vous validez.',
+            'Valeur enregistrée : 1500 ms, affichée arrondie à 2 s. Elle sera enregistrée à 2 s si vous validez.',
             $crawler->filter('main')->text(),
         );
         $this->assertSame(1500, (int) $this->getDatabaseConnection()->fetchOne('SELECT refresh_interval FROM map_definition'));
@@ -361,6 +363,18 @@ class AdministrationMapFormTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(303);
         $this->assertSame(2000, (int) $this->getDatabaseConnection()->fetchOne('SELECT refresh_interval FROM map_definition'));
+    }
+
+    public function testEditPageShowsTheRenameWarningWithThePublicAddress(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+        $mapId = $this->fetchMapId('fleet');
+
+        $crawler = $client->request('GET', '/admin/maps/' . $mapId . '/edit');
+
+        self::assertResponseIsSuccessful();
+        $expectedWarning = MapSettings::describeRenameWarning('fleet');
+        $this->assertStringContainsString($expectedWarning, $crawler->filter('main')->text());
     }
 
     public function testRenameWithoutConfirmationIsRefusedAndKeepsTheName(): void

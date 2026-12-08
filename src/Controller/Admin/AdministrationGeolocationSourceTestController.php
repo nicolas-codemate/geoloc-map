@@ -6,6 +6,7 @@ namespace App\Controller\Admin;
 
 use App\Entity\GeolocatedObjectDefinition;
 use App\Entity\MapDefinition;
+use App\Form\ExpiredFormMessage;
 use App\Form\GeolocatedObjectType;
 use App\Form\Model\GeolocatedObjectSettings;
 use App\Repository\MapDefinitionRepository;
@@ -42,7 +43,7 @@ class AdministrationGeolocationSourceTestController extends AbstractController
     public function __invoke(int $id, ?int $objectId, Request $request): Response
     {
         if (!$this->isCsrfTokenValid(self::FORM_NAME, $this->readSubmittedCsrfToken($request))) {
-            return $this->renderErrorMessages(['Le formulaire a expiré. Rechargez la page et recommencez.'], Response::HTTP_FORBIDDEN);
+            return $this->renderErrorMessages([ExpiredFormMessage::TEXT], Response::HTTP_FORBIDDEN);
         }
 
         $storedGeolocatedObject = null;
@@ -56,7 +57,7 @@ class AdministrationGeolocationSourceTestController extends AbstractController
             try {
                 $storedGeolocatedObject = $this->mapDefinitionRepository->findGeolocatedObjectOfMap($id, $objectId);
             } catch (KeyManagementExceptionInterface|ValueNotConvertible) {
-                return $this->renderErrorMessages(['Les paramètres enregistrés de cet objet n\'ont pas pu être déchiffrés : le test est impossible.'], Response::HTTP_UNPROCESSABLE_ENTITY);
+                return $this->renderErrorMessages(['Les paramètres enregistrés de cet objet n\'ont pas pu être déchiffrés : le test est impossible.'], Response::HTTP_UNPROCESSABLE_ENTITY);
             }
             if (!$storedGeolocatedObject instanceof GeolocatedObjectDefinition) {
                 throw $this->createNotFoundException();
@@ -74,7 +75,7 @@ class AdministrationGeolocationSourceTestController extends AbstractController
         $this->createForm(GeolocatedObjectType::class, $geolocatedObjectSettings, ['validation_groups' => false])->handleRequest($request);
 
         if ($geolocatedObjectSettings->isSandboxEnabled()) {
-            return $this->renderErrorMessages(['La simulation n\'appelle aucune source : il n\'y a rien à tester.'], Response::HTTP_UNPROCESSABLE_ENTITY);
+            return $this->renderErrorMessages(['La simulation n\'appelle aucune source : il n\'y a rien à tester.'], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
         $violationMessages = [];

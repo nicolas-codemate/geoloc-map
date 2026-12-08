@@ -404,9 +404,9 @@ class MapConfigBuilderTest extends TestCase
         $this->assertSame([], $mapConfig->geolocatableObjects);
         $logs = array_values($logger->cleanLogs());
         $this->assertCount(3, $logs);
-        $this->assertStringStartsWith('cartes[test_map].default_latitude : ', $logs[0][1]);
-        $this->assertStringStartsWith('cartes[test_map].refresh_interval : ', $logs[1][1]);
-        $this->assertStringStartsWith('cartes[test_map].objects[0].name : ', $logs[2][1]);
+        $this->assertStringStartsWith('cartes[test_map].default_latitude : ', $logs[0][1]);
+        $this->assertStringStartsWith('cartes[test_map].refresh_interval : ', $logs[1][1]);
+        $this->assertStringStartsWith('cartes[test_map].objects[0].name : ', $logs[2][1]);
         foreach ($logs as $log) {
             $this->assertSame('warning', $log[0]);
             $this->assertSame(['map_name' => 'test_map'], $log[2]);
@@ -507,7 +507,7 @@ class MapConfigBuilderTest extends TestCase
         $this->assertFalse($timeRanges[0]->isOpen(new DatePoint('2025-06-16 15:00')));
         $logs = array_values($logger->cleanLogs());
         $this->assertCount(1, $logs);
-        $this->assertStringContainsString('comme une règle « closed »', $logs[0][1]);
+        $this->assertStringContainsString('comme une règle « closed »', $logs[0][1]);
     }
 
     public function testDroppedRuleLeavesAHoleInTheIndexesOfTheTimeRanges(): void

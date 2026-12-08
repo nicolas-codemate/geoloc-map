@@ -36,7 +36,7 @@ trait RestoresConfigurationTrait
         array $refusedUnreadableRedirectRouteParameters = [],
     ): Response {
         foreach ($restoreOutcome->analysis->warnings as $analysisWarning) {
-            $this->addFlash('warning', sprintf('Avertissement : %s', $analysisWarning));
+            $this->addFlash('warning', sprintf('Avertissement : %s', $analysisWarning));
         }
 
         return match ($restoreOutcome->status) {
@@ -44,21 +44,21 @@ trait RestoresConfigurationTrait
             ConfigurationRestoreStatus::RefusedByValidation => $renderRefusedByValidation(),
             ConfigurationRestoreStatus::RefusedUnreadableCurrentConfiguration => $this->redirectWithRestoreError(
                 sprintf(
-                    "La restauration a été refusée : la configuration actuelle ne peut pas être sauvegardée d'abord, car des objets ne peuvent pas être déchiffrés (%s). La restaurer les perdrait sans retour possible. Cochez « %s » pour restaurer quand même.",
-                    implode(' ; ', $restoreOutcome->beforeRestoreRecording->unreadableObjectLabels ?? []),
+                    "La restauration a été refusée : la configuration actuelle ne peut pas être sauvegardée d'abord, car des objets ne peuvent pas être déchiffrés (%s). La restaurer les perdrait sans retour possible. Cochez « %s » pour restaurer quand même.",
+                    implode(' ; ', $restoreOutcome->beforeRestoreRecording->unreadableObjectLabels ?? []),
                     ConfigurationBackupRestoreType::ALLOW_RESTORE_WITHOUT_PRIOR_BACKUP_LABEL,
                 ),
                 $refusedUnreadableRedirectRouteName,
                 $refusedUnreadableRedirectRouteParameters,
             ),
             ConfigurationRestoreStatus::BeforeRestoreBackupFailed => $this->redirectWithRestoreError(
-                "La restauration a été refusée : la sauvegarde « Avant restauration » n'a pas pu être écrite. La configuration n'a pas été modifiée.",
+                "La restauration a été refusée : la sauvegarde « Avant restauration » n'a pas pu être écrite. La configuration n'a pas été modifiée.",
             ),
             ConfigurationRestoreStatus::ConfigurationChanged => $this->redirectWithRestoreError(
-                "La configuration a changé pendant la restauration : rien n'a été remplacé. Recommencez.",
+                "La configuration a changé pendant la restauration : rien n'a été remplacé. Recommencez.",
             ),
             ConfigurationRestoreStatus::StorageFailed => $this->redirectWithRestoreError(
-                "La restauration a échoué : la configuration n'a pas été modifiée.",
+                "La restauration a échoué : la configuration n'a pas été modifiée.",
             ),
         };
     }
@@ -76,13 +76,13 @@ trait RestoresConfigurationTrait
             ],
             ConfigurationBackupRecordingStatus::EmptyConfiguration => [
                 ['success', $restoredMessage],
-                ['info', 'Aucune sauvegarde « Avant restauration » : la configuration remplacée ne contenait aucune carte.'],
+                ['info', 'Aucune sauvegarde « Avant restauration » : la configuration remplacée ne contenait aucune carte.'],
             ],
             ConfigurationBackupRecordingStatus::UnreadableConfiguration => [
                 ['success', $restoredMessage],
                 ['warning', sprintf(
-                    'Aucune sauvegarde « Avant restauration » : la configuration remplacée contenait des objets illisibles (%s).',
-                    implode(' ; ', $beforeRestoreRecording->unreadableObjectLabels),
+                    'Aucune sauvegarde « Avant restauration » : la configuration remplacée contenait des objets illisibles (%s).',
+                    implode(' ; ', $beforeRestoreRecording->unreadableObjectLabels),
                 )],
             ],
             ConfigurationBackupRecordingStatus::Failed => throw new LogicException('A restore never goes on after a failed backup of the current configuration.'),
@@ -105,7 +105,7 @@ trait RestoresConfigurationTrait
             ?? throw new LogicException('A created or identical backup recording always holds its backup.');
 
         return sprintf(
-            "%s L'état précédent est dans la sauvegarde « %s » du %s.",
+            "%s L'état précédent est dans la sauvegarde « %s » du %s.",
             $restoredMessage,
             $previousStateBackup->reason->getFrenchLabel(),
             $previousStateBackup->formatCreatedAt($this->clock->now()->getTimezone()),

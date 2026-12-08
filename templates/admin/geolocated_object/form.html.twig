@@ -1,13 +1,13 @@
 {% extends 'admin/layout.html.twig' %}
 
 {% set isEdit = originalObjectName is not null %}
-{% set pageTitle = isEdit ? "Modifier l'objet « " ~ originalObjectName ~ ' » de la carte « ' ~ mapName ~ ' »' : 'Nouvel objet de la carte « ' ~ mapName ~ ' »' %}
+{% set pageTitle = isEdit ? "Modifier l'objet « " ~ originalObjectName ~ ' » de la carte « ' ~ mapName ~ ' »' : 'Nouvel objet de la carte « ' ~ mapName ~ ' »' %}
 
 {% block title %}{{ pageTitle }}{% endblock %}
 
 {% block body %}
     <h1>{{ pageTitle }}</h1>
-    <p><a href="{{ path('admin_map_edit', {id: mapId}) }}">Retour à la carte « {{ mapName }} »</a></p>
+    <p><a href="{{ path('admin_map_edit', {id: mapId}) }}">Retour à la carte « {{ mapName }} »</a></p>
 
     {{ form_start(form) }}
         {{ form_errors(form) }}
@@ -38,7 +38,7 @@
             {{ form_row(form.latitudeJsonPath) }}
             {{ form_row(form.longitudeJsonPath) }}
 
-            <button type="button" data-geolocation-source-test-url="{{ sourceTestUrl }}">Tester la source</button>
+            <button type="button" data-geolocation-source-test-url="{{ sourceTestUrl }}" data-expired-form-message="{{ constant('App\\Form\\ExpiredFormMessage::TEXT') }}">Tester la source</button>
             <div data-geolocation-source-test-result aria-live="polite"></div>
         </div>
 

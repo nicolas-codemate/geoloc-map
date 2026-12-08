@@ -168,7 +168,7 @@ class GeolocatedObjectConstraintsTest extends TestCase
         ];
 
         $this->assertSame(
-            ['queryParameters[2].key' => ['Deux paramètres portent la clé « device_id ».']],
+            ['queryParameters[2].key' => ['Deux paramètres portent la clé « device_id ».']],
             $this->collectMessagesByPath($geolocatedObjectSettings),
         );
     }
@@ -180,7 +180,7 @@ class GeolocatedObjectConstraintsTest extends TestCase
         $geolocatedObjectSettings->queryParameters = [$this->createQueryParameter('device_id', null, 'api_key')];
 
         $this->assertSame(
-            ['queryParameters[0].value' => ["Saisissez à nouveau la valeur : sous une clé qui n'évoque pas un secret, elle serait affichée en clair."]],
+            ['queryParameters[0].value' => ["Saisissez à nouveau la valeur : sous une clé qui n'évoque pas un secret, elle serait affichée en clair."]],
             $this->collectMessagesByPath($geolocatedObjectSettings),
         );
     }

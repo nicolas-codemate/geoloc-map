@@ -8,15 +8,15 @@
     <p>Une sauvegarde chiffrée est créée après chaque modification de la configuration. Les {{ retentionCount }} plus récentes sont conservées.</p>
 
     {% if lastScheduledBackupRun is null %}
-        <p data-scheduled-backup-run>Exécution planifiée : non configurée.</p>
+        <p data-scheduled-backup-run>Exécution planifiée : non configurée.</p>
     {% else %}
         {% if lastScheduledBackupRun.isOverdue(now) %}
-            <p class="warning" data-scheduled-backup-run>Exécution planifiée en retard : elle était prévue le {{ lastScheduledBackupRun.formatNextRunAt(timeZone) }}. Vérifiez le service scheduler (<code>docker compose logs scheduler</code>).</p>
+            <p class="warning" data-scheduled-backup-run>Exécution planifiée en retard : elle était prévue le {{ lastScheduledBackupRun.formatNextRunAt(timeZone) }}. Vérifiez le service scheduler (<code>docker compose logs scheduler</code>).</p>
         {% elseif lastScheduledBackupRun.ranAt is null %}
-            <p data-scheduled-backup-run>Exécution planifiée : configurée, première exécution prévue le {{ lastScheduledBackupRun.formatNextRunAt(timeZone) }}.</p>
+            <p data-scheduled-backup-run>Exécution planifiée : configurée, première exécution prévue le {{ lastScheduledBackupRun.formatNextRunAt(timeZone) }}.</p>
         {% endif %}
         {% if lastScheduledBackupRun.ranAt is not null %}
-            <p data-scheduled-backup-run>Dernière exécution planifiée : {{ lastScheduledBackupRun.formatRanAt(timeZone) }}, {{ lastScheduledBackupRun.frenchResultLabel }}.</p>
+            <p data-scheduled-backup-run>Dernière exécution planifiée : {{ lastScheduledBackupRun.formatRanAt(timeZone) }}, {{ lastScheduledBackupRun.frenchResultLabel }}.</p>
         {% endif %}
     {% endif %}
 
@@ -28,7 +28,7 @@
     {% if backups is empty %}
         <p>Aucune sauvegarde pour l'instant.</p>
     {% else %}
-        <p role="note">Le fichier téléchargé contient les secrets en clair (clés d'API, jetons) : conservez-le en lieu sûr et supprimez-le après usage.</p>
+        <p role="note">Le fichier téléchargé contient les secrets en clair (clés d'API, jetons) : conservez-le en lieu sûr et supprimez-le après usage.</p>
         <table>
             <caption class="visually-hidden">Sauvegardes de la configuration</caption>
             <thead>
@@ -71,20 +71,20 @@
                 <div data-backup-destination>
                     <h3>{{ backupDestinationOverview.frenchLabel }}</h3>
                     {% if backupDestinationStatus is null or backupDestinationStatus.lastSucceededAt is null %}
-                        <p>Dernier envoi réussi : jamais</p>
+                        <p>Dernier envoi réussi : jamais</p>
                     {% else %}
-                        <p>Dernier envoi réussi : {{ backupDestinationStatus.formatLastSucceededAt(timeZone) }}</p>
+                        <p>Dernier envoi réussi : {{ backupDestinationStatus.formatLastSucceededAt(timeZone) }}</p>
                     {% endif %}
                     {% if backupDestinationStatus is null or backupDestinationStatus.lastFailure is null %}
-                        <p>Dernière erreur : aucune</p>
+                        <p>Dernière erreur : aucune</p>
                     {% else %}
-                        <p{% if backupDestinationStatus.hasFailedSinceLastSuccess() %} class="warning"{% endif %}>Dernière erreur : {{ backupDestinationStatus.formatLastFailedAt(timeZone) }}. {{ backupDestinationStatus.lastFailure.describeInFrench() }}</p>
+                        <p{% if backupDestinationStatus.hasFailedSinceLastSuccess() %} class="warning"{% endif %}>Dernière erreur : {{ backupDestinationStatus.formatLastFailedAt(timeZone) }}. {{ backupDestinationStatus.lastFailure.describeInFrench() }}</p>
                     {% endif %}
                     {% set refusedRecipientAddresses = backupDestinationStatus is null ? [] : backupDestinationStatus.listRefusedRecipientAddresses() %}
                     {% if refusedRecipientAddresses|length == 1 %}
-                        <p class="warning">{{ backupDestinationStatus.describeRefusedRecipientsInFrench() }} Corrigez l'adresse dans GEOLOC_BACKUP_EMAIL_RECIPIENTS : elle recevra ensuite les sauvegardes manquées.</p>
+                        <p class="warning">{{ backupDestinationStatus.describeRefusedRecipientsInFrench() }} Corrigez l'adresse dans GEOLOC_BACKUP_EMAIL_RECIPIENTS : une adresse de nouveau acceptée reçoit les sauvegardes manquées, une nouvelle adresse reçoit la plus récente.</p>
                     {% elseif refusedRecipientAddresses|length > 1 %}
-                        <p class="warning">{{ backupDestinationStatus.describeRefusedRecipientsInFrench() }} Corrigez les adresses dans GEOLOC_BACKUP_EMAIL_RECIPIENTS : elles recevront ensuite les sauvegardes manquées.</p>
+                        <p class="warning">{{ backupDestinationStatus.describeRefusedRecipientsInFrench() }} Corrigez les adresses dans GEOLOC_BACKUP_EMAIL_RECIPIENTS : une adresse de nouveau acceptée reçoit les sauvegardes manquées, une nouvelle adresse reçoit la plus récente.</p>
                     {% endif %}
                     <form method="post" action="{{ path('admin_backup_destination_test', {position: backupDestinationOverview.position}) }}">
                         <input type="hidden" name="_token" value="{{ csrf_token('test-backup-destination-' ~ backupDestinationOverview.position) }}">

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Enum\BackupDestinationFailure;
+use App\Form\ExpiredFormMessage;
 use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
@@ -38,11 +39,9 @@ class AdministrationBackupDestinationTestTest extends WebTestCase
     private const string SFTP_DESTINATION_LABEL = 'SFTP – backup.example.com:22 – /srv/geoloc';
     private const string S3_DESTINATION_LABEL = 'Stockage S3 – s3.eu-west-3.amazonaws.com – /geoloc-backups/production';
 
-    private const string SUCCESS_TEXT = 'La destination répond : un fichier témoin a été écrit, listé puis supprimé.';
+    private const string SUCCESS_TEXT = 'La destination répond : un fichier témoin a été écrit, listé puis supprimé.';
 
     private const string TEST_BUTTON_LABEL = 'Tester la destination';
-
-    private const string EXPIRED_FORM_MESSAGE = 'Le test a été refusé : le formulaire a expiré. Recommencez.';
 
     private const string TEST_PATH_OF_THE_FIRST_DESTINATION = '/admin/backups/destinations/1/test';
 
@@ -130,7 +129,7 @@ class AdministrationBackupDestinationTestTest extends WebTestCase
         $redirectedCrawler = $this->clickTestButtonOfDestination($client, 1);
 
         $this->assertSame(
-            ['Dernier envoi réussi : jamais', 'Dernière erreur : aucune'],
+            ['Dernier envoi réussi : jamais', 'Dernière erreur : aucune'],
             $redirectedCrawler->filter('[data-backup-destination] p')->each(static fn (Crawler $line): string => $line->text()),
         );
     }
@@ -158,7 +157,7 @@ class AdministrationBackupDestinationTestTest extends WebTestCase
         self::assertResponseRedirects('/admin/backups');
         $this->assertSame([], $this->probeWriteCountsByDescribedDestination);
         $redirectedCrawler = $client->followRedirect();
-        $this->assertSame([self::EXPIRED_FORM_MESSAGE], $this->readFlashMessages($redirectedCrawler, 'alert'));
+        $this->assertSame([ExpiredFormMessage::TEXT], $this->readFlashMessages($redirectedCrawler, 'alert'));
     }
 
     public function testTokenOfAnotherDestinationIsRefused(): void
@@ -172,7 +171,7 @@ class AdministrationBackupDestinationTestTest extends WebTestCase
         self::assertResponseRedirects('/admin/backups');
         $this->assertSame([], $this->probeWriteCountsByDescribedDestination);
         $redirectedCrawler = $client->followRedirect();
-        $this->assertSame([self::EXPIRED_FORM_MESSAGE], $this->readFlashMessages($redirectedCrawler, 'alert'));
+        $this->assertSame([ExpiredFormMessage::TEXT], $this->readFlashMessages($redirectedCrawler, 'alert'));
     }
 
     public function testDestinationRemovedFromTheConfigurationAnswersNotFound(): void
