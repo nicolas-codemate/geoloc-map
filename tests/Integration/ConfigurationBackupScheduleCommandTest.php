@@ -207,6 +207,7 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
             'The first expected run could not be stored, the "Sauvegardes" page shows the scheduled backups as not configured until the first run: Symfony\Component\Filesystem\Exception\IOException',
             $this->flattenText($executionResult->getDisplay()),
         );
+        $this->assertDisplayNamesNeitherTheDataDirectoryNorAnExceptionMessage($executionResult->getDisplay());
     }
 
     /**
@@ -237,7 +238,16 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
 
         $this->assertCommandIsSuccessful($executionResult);
         $this->assertStringContainsString($expectedWarning, $this->flattenText($executionResult->getDisplay()));
+        $this->assertDisplayNamesNeitherTheDataDirectoryNorAnExceptionMessage($executionResult->getDisplay());
         $this->assertSame($storedRunFileContents, file_get_contents($runFilePath));
+    }
+
+    private function assertDisplayNamesNeitherTheDataDirectoryNorAnExceptionMessage(string $display): void
+    {
+        $displayWithoutWhitespace = (string) preg_replace('/\s+/', '', $display);
+
+        $this->assertStringNotContainsString((string) preg_replace('/\s+/', '', $this->dataDirectory), $displayWithoutWhitespace);
+        $this->assertStringNotContainsString('Diskfull', $displayWithoutWhitespace);
     }
 
     private function useDatabaseMode(): void
