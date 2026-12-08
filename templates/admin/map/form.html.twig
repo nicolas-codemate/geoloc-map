@@ -13,7 +13,7 @@
 
         {{ form_row(form.name) }}
         {% if isEdit %}
-            <p>{{ constant('App\\Form\\Model\\MapSettings::RENAME_WARNING')|replace({'{{ originalName }}': mapSettings.originalName}) }}</p>
+            <p>{{ mapSettings.describeRenameWarning(mapSettings.originalName) }}</p>
             {{ form_row(form.renameConfirmed) }}
         {% endif %}
 

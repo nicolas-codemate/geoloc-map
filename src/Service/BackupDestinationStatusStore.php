@@ -66,24 +66,16 @@ final readonly class BackupDestinationStatusStore
      * Reads the statuses once, to keep them in memory for one synchronization run.
      * The statuses of the destinations this container does not configure are saved back unchanged: another container sharing GEOLOC_DATA_DIR may configure them.
      *
-     * @param list<BackupDestination> $configuredDestinations in configuration order
+     * @param list<BackupDestination> $configuredDestinations
      */
     public function loadForRun(array $configuredDestinations): BackupDestinationStatusesOfRun
     {
-        $storedStatusesByStatusFileKey = $this->findAll();
-
-        $statusesByDescribedDestination = [];
         $statusFileKeysByDescribedDestination = [];
         foreach ($configuredDestinations as $configuredDestination) {
-            $describedDestination = $configuredDestination->describe();
-            $statusFileKey = $configuredDestination->getStatusFileKey();
-            $statusesByDescribedDestination[$describedDestination] = $storedStatusesByStatusFileKey[$statusFileKey] ?? null;
-            $statusFileKeysByDescribedDestination[$describedDestination] = $statusFileKey;
+            $statusFileKeysByDescribedDestination[$configuredDestination->describe()] = $configuredDestination->getStatusFileKey();
         }
 
-        $statusesOfUnconfiguredDestinationsByStatusFileKey = array_diff_key($storedStatusesByStatusFileKey, array_flip($statusFileKeysByDescribedDestination));
-
-        return new BackupDestinationStatusesOfRun($this, $statusesByDescribedDestination, $statusFileKeysByDescribedDestination, $statusesOfUnconfiguredDestinationsByStatusFileKey);
+        return new BackupDestinationStatusesOfRun($this, $this->findAll(), $statusFileKeysByDescribedDestination);
     }
 
     /**

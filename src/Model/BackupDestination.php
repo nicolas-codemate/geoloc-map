@@ -43,7 +43,7 @@ final readonly class BackupDestination
     /**
      * The start of describe() for every destination of this type: "email://" for an e-mail destination.
      */
-    public static function buildDescribedDestinationPrefix(BackupDestinationType $type): string
+    private static function buildDescribedDestinationPrefix(BackupDestinationType $type): string
     {
         return $type->value . '://';
     }

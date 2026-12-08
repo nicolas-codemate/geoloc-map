@@ -60,8 +60,11 @@ final readonly class ScheduledConfigurationBackupRunStore
      */
     private function buildRunFromStoredValues(array $storedValues): ?ScheduledConfigurationBackupRun
     {
-        if (!array_key_exists('ranAt', $storedValues) || !array_key_exists('status', $storedValues) || !array_key_exists('nextRunAt', $storedValues) || !array_key_exists('scheduleExpression', $storedValues)) {
-            return null;
+        $storedKeys = ['ranAt', 'status', 'nextRunAt', 'scheduleExpression'];
+        foreach ($storedKeys as $storedKey) {
+            if (!array_key_exists($storedKey, $storedValues)) {
+                return null;
+            }
         }
 
         $nextRunAt = DataDirectoryJsonFile::parseStoredDate($storedValues['nextRunAt']);

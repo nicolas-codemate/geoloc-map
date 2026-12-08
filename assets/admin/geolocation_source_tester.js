@@ -1,5 +1,4 @@
 const RUNNING_LABEL = 'Test en cours…';
-const EXPIRED_FORM_MESSAGE = 'Le formulaire a expiré. Rechargez la page et recommencez.';
 const NETWORK_ERROR_MESSAGE = "Le test n'a pas pu être lancé. Réessayez.";
 const RESULT_FRAGMENT_MARKER_HEADER = 'X-Geolocation-Source-Test-Fragment';
 
@@ -28,7 +27,7 @@ async function runSourceTest(testButton) {
         });
 
         if (response.redirected) {
-            showAlertMessage(resultRegion, EXPIRED_FORM_MESSAGE);
+            showAlertMessage(resultRegion, testButton.dataset.expiredFormMessage);
             return;
         }
 

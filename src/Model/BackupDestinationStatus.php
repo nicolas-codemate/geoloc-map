@@ -101,14 +101,22 @@ final readonly class BackupDestinationStatus
     public function withOnlyRecipients(array $recipientAddresses): self
     {
         $emailRecipientStatuses = array_intersect_key($this->emailRecipientStatuses, array_flip($recipientAddresses));
-        $statusOfTheList = new self($this->lastAttemptedAt, $this->lastSucceededAt, $this->lastFailedAt, $this->lastFailure, $emailRecipientStatuses);
 
-        $failureConcernsOnlyRemovedRecipients = true === $this->lastFailure?->concernsOneEmailRecipientOnly() && [] === $statusOfTheList->listRefusedRecipientAddresses();
-        if ($failureConcernsOnlyRemovedRecipients) {
-            return new self($this->lastAttemptedAt, $this->lastSucceededAt, null, null, $emailRecipientStatuses);
-        }
+        $refusedRecipientStatusesOfTheList = array_filter(
+            $emailRecipientStatuses,
+            static fn (EmailRecipientDeliveryStatus $recipientStatus): bool => $recipientStatus->isRefused(),
+        );
 
-        return $statusOfTheList;
+        $failureConcernsOnlyRemovedRecipients = true === $this->lastFailure?->concernsOneEmailRecipientOnly() && [] === $refusedRecipientStatusesOfTheList;
+        $keepsFailure = !$failureConcernsOnlyRemovedRecipients;
+
+        return new self(
+            $this->lastAttemptedAt,
+            $this->lastSucceededAt,
+            $keepsFailure ? $this->lastFailedAt : null,
+            $keepsFailure ? $this->lastFailure : null,
+            $emailRecipientStatuses,
+        );
     }
 
     public function hasFailedSinceLastSuccess(): bool

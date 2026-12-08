@@ -38,7 +38,7 @@
             {{ form_row(form.latitudeJsonPath) }}
             {{ form_row(form.longitudeJsonPath) }}
 
-            <button type="button" data-geolocation-source-test-url="{{ sourceTestUrl }}">Tester la source</button>
+            <button type="button" data-geolocation-source-test-url="{{ sourceTestUrl }}" data-expired-form-message="{{ constant('App\\Form\\ExpiredFormMessage::TEXT') }}">Tester la source</button>
             <div data-geolocation-source-test-result aria-live="polite"></div>
         </div>
 

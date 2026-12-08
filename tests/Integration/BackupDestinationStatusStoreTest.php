@@ -39,9 +39,9 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
 
     private const string S3_DESTINATION_DSN = 's3://access:secret@geoloc-backups/production?region=eu-west-3';
 
-    private const string EMAIL_DESTINATION = 'email://';
+    private const string EMAIL_STATUS_FILE_KEY = 'email://';
 
-    private const string EMAIL_DESCRIBED_DESTINATION = 'email://backup@example.org,ops@example.com';
+    private const string EMAIL_DESTINATION = 'email://backup@example.org,ops@example.com';
 
     private const string EMAIL_RECIPIENTS = 'ops@example.com, backup@example.org';
 
@@ -83,7 +83,7 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
         $this->assertSame(BackupDestinationFailure::AuthenticationRefused, $foundStatus->lastFailure);
     }
 
-    public function testStatusFileHoldsTheDocumentedJsonInConfigurationOrder(): void
+    public function testStatusFileHoldsTheDocumentedJsonInTheOrderOfTheFirstSaves(): void
     {
         $statusesOfRun = $this->createStore()->loadForRun($this->resolveDestinations(self::SFTP_DESTINATION_DSN . ' ' . self::S3_DESTINATION_DSN));
 
@@ -91,7 +91,7 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
         $statusesOfRun->saveOne(self::SFTP_DESTINATION, $this->buildSftpStatus());
 
         $this->assertSame(
-            '{' . self::STORED_SFTP_ENTRY . ',"s3://s3.eu-west-3.amazonaws.com/geoloc-backups/production":{"lastAttemptedAt":"2026-12-07T02:00:00.000000Z","lastSucceededAt":"2026-12-07T02:00:00.000000Z","lastFailedAt":null,"lastFailure":null,"recipients":{}}}',
+            '{"s3://s3.eu-west-3.amazonaws.com/geoloc-backups/production":{"lastAttemptedAt":"2026-12-07T02:00:00.000000Z","lastSucceededAt":"2026-12-07T02:00:00.000000Z","lastFailedAt":null,"lastFailure":null,"recipients":{}},' . self::STORED_SFTP_ENTRY . '}',
             file_get_contents($this->statusFilePath()),
         );
     }
@@ -105,9 +105,9 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
             ->withRecipientStatus('ops@example.com', new EmailRecipientDeliveryStatus(self::SENT_BACKUP_ID, null, null))
             ->withRecipientStatus('backup@example.org', new EmailRecipientDeliveryStatus(null, self::FIRST_BACKUP_ID, $refusedAt));
 
-        $store->saveAll([self::EMAIL_DESTINATION => $status]);
+        $store->saveAll([self::EMAIL_STATUS_FILE_KEY => $status]);
 
-        $foundStatus = $store->findAll()[self::EMAIL_DESTINATION];
+        $foundStatus = $store->findAll()[self::EMAIL_STATUS_FILE_KEY];
         $this->assertEquals(new EmailRecipientDeliveryStatus(self::SENT_BACKUP_ID, null, null), $foundStatus->findRecipientStatus('ops@example.com'));
         $this->assertEquals(new EmailRecipientDeliveryStatus(null, self::FIRST_BACKUP_ID, $refusedAt), $foundStatus->findRecipientStatus('backup@example.org'));
     }
@@ -119,10 +119,10 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
             ->withRecipientStatus('ops@example.com', new EmailRecipientDeliveryStatus(self::SENT_BACKUP_ID, null, null))
             ->withRecipientStatus('backup@example.org', new EmailRecipientDeliveryStatus(null, self::FIRST_BACKUP_ID, $this->createUtcDate('2026-12-07 03:00:00')));
 
-        $this->createStore()->saveAll([self::EMAIL_DESTINATION => $status]);
+        $this->createStore()->saveAll([self::EMAIL_STATUS_FILE_KEY => $status]);
 
         $this->assertSame(
-            '{"' . self::EMAIL_DESTINATION . '":{"lastAttemptedAt":"2026-12-07T02:00:00.000000Z","lastSucceededAt":"2026-12-07T02:00:00.000000Z","lastFailedAt":null,"lastFailure":null,'
+            '{"' . self::EMAIL_STATUS_FILE_KEY . '":{"lastAttemptedAt":"2026-12-07T02:00:00.000000Z","lastSucceededAt":"2026-12-07T02:00:00.000000Z","lastFailedAt":null,"lastFailure":null,'
             . '"recipients":{"ops@example.com":{"lastSentBackupId":"' . self::SENT_BACKUP_ID . '","firstMissedBackupId":null,"lastRefusedAt":null},'
             . '"backup@example.org":{"lastSentBackupId":null,"firstMissedBackupId":"' . self::FIRST_BACKUP_ID . '","lastRefusedAt":"2026-12-07T03:00:00.000000Z"}}}}',
             file_get_contents($this->statusFilePath()),
@@ -133,7 +133,7 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
     {
         $store = $this->createStore();
         $store->saveAll([
-            self::EMAIL_DESTINATION => BackupDestinationStatus::neverAttempted()
+            self::EMAIL_STATUS_FILE_KEY => BackupDestinationStatus::neverAttempted()
                 ->withFailure($this->createUtcDate('2026-12-07 03:00:00'), BackupDestinationFailure::RecipientRejected)
                 ->withRecipientStatus('ops@example.com', new EmailRecipientDeliveryStatus(self::SENT_BACKUP_ID, null, null))
                 ->withRecipientStatus('backup@example.org', new EmailRecipientDeliveryStatus(null, self::FIRST_BACKUP_ID, $this->createUtcDate('2026-12-07 03:00:00'))),
@@ -153,15 +153,15 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
     {
         $statusesOfRun = $this->createStore()->loadForRun($this->resolveDestinations('', self::EMAIL_RECIPIENTS));
 
-        $statusesOfRun->saveOne(self::EMAIL_DESCRIBED_DESTINATION, BackupDestinationStatus::neverAttempted()->withSuccess($this->createUtcDate('2026-12-07 02:00:00')));
+        $statusesOfRun->saveOne(self::EMAIL_DESTINATION, BackupDestinationStatus::neverAttempted()->withSuccess($this->createUtcDate('2026-12-07 02:00:00')));
 
-        $this->assertSame([self::EMAIL_DESTINATION], array_keys($this->createStore()->findAll()));
+        $this->assertSame([self::EMAIL_STATUS_FILE_KEY], array_keys($this->createStore()->findAll()));
     }
 
     public function testARunDoesNotGiveTheStoredEmailEntryToAnotherTypeOfDestination(): void
     {
         $store = $this->createStore();
-        $store->saveAll([self::EMAIL_DESTINATION => BackupDestinationStatus::neverAttempted()->withSuccess($this->createUtcDate('2026-12-07 02:00:00'))]);
+        $store->saveAll([self::EMAIL_STATUS_FILE_KEY => BackupDestinationStatus::neverAttempted()->withSuccess($this->createUtcDate('2026-12-07 02:00:00'))]);
 
         $statusesOfRun = $store->loadForRun($this->resolveDestinations(self::SFTP_DESTINATION_DSN));
 
@@ -175,7 +175,7 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
 
         $statusesOfRun = $store->loadForRun($this->resolveDestinations('', self::EMAIL_RECIPIENTS));
 
-        $this->assertNull($statusesOfRun->find(self::EMAIL_DESCRIBED_DESTINATION));
+        $this->assertNull($statusesOfRun->find(self::EMAIL_DESTINATION));
     }
 
     public function testSavingOneDestinationDuringARunKeepsTheOthers(): void
@@ -198,16 +198,16 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
         $emailStatus = BackupDestinationStatus::neverAttempted()
             ->withSuccess($this->createUtcDate('2026-12-07 02:00:00'))
             ->withRecipientStatus('ops@example.com', new EmailRecipientDeliveryStatus(self::SENT_BACKUP_ID, null, null));
-        $store->saveAll([self::SFTP_DESTINATION => $this->buildSftpStatus(), self::EMAIL_DESTINATION => $emailStatus, self::S3_DESTINATION => $this->buildSftpStatus()]);
+        $store->saveAll([self::SFTP_DESTINATION => $this->buildSftpStatus(), self::EMAIL_STATUS_FILE_KEY => $emailStatus, self::S3_DESTINATION => $this->buildSftpStatus()]);
         $statusesOfRun = $store->loadForRun($this->resolveDestinations(self::S3_DESTINATION_DSN));
         $this->assertNull($statusesOfRun->find(self::SFTP_DESTINATION));
 
         $statusesOfRun->saveOne(self::S3_DESTINATION, BackupDestinationStatus::neverAttempted()->withSuccess($this->createUtcDate('2026-12-07 05:00:00')));
 
         $foundStatuses = $store->findAll();
-        $this->assertSame([self::S3_DESTINATION, self::SFTP_DESTINATION, self::EMAIL_DESTINATION], array_keys($foundStatuses));
+        $this->assertSame([self::SFTP_DESTINATION, self::EMAIL_STATUS_FILE_KEY, self::S3_DESTINATION], array_keys($foundStatuses));
         $this->assertEquals($this->buildSftpStatus(), $foundStatuses[self::SFTP_DESTINATION]);
-        $this->assertEquals($emailStatus, $foundStatuses[self::EMAIL_DESTINATION]);
+        $this->assertEquals($emailStatus, $foundStatuses[self::EMAIL_STATUS_FILE_KEY]);
         $this->assertNull($foundStatuses[self::S3_DESTINATION]->lastFailure);
     }
 

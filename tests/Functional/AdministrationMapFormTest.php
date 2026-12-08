@@ -373,7 +373,7 @@ class AdministrationMapFormTest extends WebTestCase
         $crawler = $client->request('GET', '/admin/maps/' . $mapId . '/edit');
 
         self::assertResponseIsSuccessful();
-        $expectedWarning = str_replace('{{ originalName }}', 'fleet', MapSettings::RENAME_WARNING);
+        $expectedWarning = MapSettings::describeRenameWarning('fleet');
         $this->assertStringContainsString($expectedWarning, $crawler->filter('main')->text());
     }
 

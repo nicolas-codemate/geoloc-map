@@ -6,6 +6,10 @@ namespace App\Tests\Unit;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Twig\Environment;
+use Twig\Loader\ArrayLoader;
+use Twig\Source;
+use Twig\Token;
 
 /**
  * French interface texts put a narrow no-break space (U+202F) before ":", ";", "?" and "!", inside "«" and "»",
@@ -23,47 +27,23 @@ class FrenchTypographyTest extends TestCase
     /**
      * @return iterable<string, array{string}>
      */
-    public static function twigTemplateProvider(): iterable
+    public static function interfaceSourceFileProvider(): iterable
     {
         yield from self::filesMatching('/templates', 'twig');
-    }
-
-    /**
-     * @return iterable<string, array{string}>
-     */
-    public static function phpSourceProvider(): iterable
-    {
         yield from self::filesMatching('/src', 'php');
-    }
-
-    /**
-     * @return iterable<string, array{string}>
-     */
-    public static function javascriptAssetProvider(): iterable
-    {
         yield from self::filesMatching('/assets/admin', 'js');
     }
 
-    #[DataProvider('twigTemplateProvider')]
-    public function testATemplateWritesFrenchTypography(string $filePath): void
+    #[DataProvider('interfaceSourceFileProvider')]
+    public function testAnInterfaceSourceFileWritesFrenchTypography(string $filePath): void
     {
-        $violations = $this->findViolationsInTwigTemplate($this->readFile($filePath));
+        $fileContents = $this->readFile($filePath);
 
-        $this->assertSame([], $violations, $this->describeViolations($filePath, $violations));
-    }
-
-    #[DataProvider('phpSourceProvider')]
-    public function testAPhpStringWritesFrenchTypography(string $filePath): void
-    {
-        $violations = $this->findViolationsInPhpStrings($this->readFile($filePath));
-
-        $this->assertSame([], $violations, $this->describeViolations($filePath, $violations));
-    }
-
-    #[DataProvider('javascriptAssetProvider')]
-    public function testAJavascriptStringWritesFrenchTypography(string $filePath): void
-    {
-        $violations = $this->findViolationsInJavascriptStrings($this->readFile($filePath));
+        $violations = match (pathinfo($filePath, PATHINFO_EXTENSION)) {
+            'twig' => $this->findViolationsInTwigTemplate($fileContents),
+            'php' => $this->findViolationsInPhpStrings($fileContents),
+            'js' => $this->findViolationsInJavascriptStrings($fileContents),
+        };
 
         $this->assertSame([], $violations, $this->describeViolations($filePath, $violations));
     }
@@ -215,11 +195,24 @@ class FrenchTypographyTest extends TestCase
      */
     private function findViolationsInTwigTemplate(string $template): array
     {
-        $visibleText = $template;
+        $twigEnvironment = new Environment(new ArrayLoader());
+        $tokenStream = $twigEnvironment->tokenize(new Source($template, 'template'));
+
+        $textOutsideTwigCode = '';
+        $stringLiteralViolations = [];
+        while (!$tokenStream->isEOF()) {
+            $token = $tokenStream->getCurrent();
+            if ($token->test(Token::TEXT_TYPE)) {
+                $textOutsideTwigCode = $this->appendAtLine($textOutsideTwigCode, $token->getValue(), $token->getLine());
+            }
+            if ($token->test(Token::STRING_TYPE)) {
+                array_push($stringLiteralViolations, ...$this->findViolationsInText($token->getValue(), $token->getLine()));
+            }
+            $tokenStream->next();
+        }
+
+        $visibleText = $textOutsideTwigCode;
         $patternsOfInvisibleParts = [
-            '/\{#.*?#\}/s',
-            '/\{\{.*?\}\}/s',
-            '/\{%.*?%\}/s',
             '/<style\b.*?<\/style>/is',
             '/<script\b.*?<\/script>/is',
             '/<code\b.*?<\/code>/is',
@@ -230,31 +223,21 @@ class FrenchTypographyTest extends TestCase
         }
 
         $violations = $this->findViolationsInText($visibleText, 1);
-        array_push($violations, ...$this->findViolationsInTwigStringLiterals($template));
+        array_push($violations, ...$stringLiteralViolations);
         sort($violations, SORT_NATURAL);
 
         return $violations;
     }
 
     /**
-     * @return list<string>
+     * Twig code between two texts is dropped, so that an HTML tag cut by an expression, as in <a href="{{ url }}">, is still one tag.
      */
-    private function findViolationsInTwigStringLiterals(string $template): array
+    private function appendAtLine(string $text, string $appendedText, int $lineOfAppendedText): string
     {
-        $twigCodePattern = '/\{\{.*?\}\}|\{%.*?%\}/s';
-        $stringLiteralPattern = '/\'(?:[^\'\\\\]|\\\\.)*\'|"(?:[^"\\\\]|\\\\.)*"/s';
-        preg_match_all($twigCodePattern, $template, $codeMatches, PREG_OFFSET_CAPTURE);
+        $lineAtEndOfText = 1 + substr_count($text, "\n");
+        $missingLineBreaks = max(0, $lineOfAppendedText - $lineAtEndOfText);
 
-        $violations = [];
-        foreach ($codeMatches[0] as [$twigCode, $codeOffset]) {
-            preg_match_all($stringLiteralPattern, $twigCode, $literalMatches, PREG_OFFSET_CAPTURE);
-            foreach ($literalMatches[0] as [$literalWithQuotes, $literalOffset]) {
-                $firstLine = 1 + substr_count($template, "\n", 0, $codeOffset + $literalOffset);
-                array_push($violations, ...$this->findViolationsInText(substr($literalWithQuotes, 1, -1), $firstLine));
-            }
-        }
-
-        return $violations;
+        return $text.str_repeat("\n", $missingLineBreaks).$appendedText;
     }
 
     private function removeKeepingLineBreaks(string $pattern, string $text): string

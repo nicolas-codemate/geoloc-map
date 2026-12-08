@@ -82,10 +82,9 @@ final readonly class CheckConfigurationBackupScheduleCommand
         try {
             $scheduledConfigurationBackupRunStore->save(new ScheduledConfigurationBackupRun($lastRun?->ranAt, $lastRun?->status, $nextRunAt, $scheduleExpression));
         } catch (Throwable $exception) {
-            $warningPrefix = match (true) {
-                null === $lastRun => 'The first expected run could not be stored, the "Sauvegardes" page shows the scheduled backups as not configured until the first run',
-                default => 'The expected run of the new schedule could not be stored, the "Sauvegardes" page keeps the date of the previous schedule until the next run',
-            };
+            $warningPrefix = null === $lastRun
+                ? 'The first expected run could not be stored, the "Sauvegardes" page shows the scheduled backups as not configured until the first run'
+                : 'The expected run of the new schedule could not be stored, the "Sauvegardes" page keeps the date of the previous schedule until the next run';
 
             $io->warning(sprintf('%s: %s', $warningPrefix, ThrowableLogDescriber::describe($exception)));
         }

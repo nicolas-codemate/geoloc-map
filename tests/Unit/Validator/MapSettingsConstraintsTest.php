@@ -265,7 +265,7 @@ class MapSettingsConstraintsTest extends TestCase
         $mapSettings->name = 'trucks';
 
         $this->assertSame(
-            ['renameConfirmed' => [str_replace('{{ originalName }}', 'fleet', MapSettings::RENAME_WARNING) . ' Cochez la case pour confirmer.']],
+            ['renameConfirmed' => [MapSettings::describeRenameWarning('fleet') . ' Cochez la case pour confirmer.']],
             $this->collectMessagesByPath($mapSettings),
         );
     }

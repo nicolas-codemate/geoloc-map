@@ -75,6 +75,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
         $this->assertSame('Tester la source', $testButton->text());
         $this->assertSame('button', $testButton->attr('type'));
         $this->assertSame('/admin/maps/' . $this->fetchMapId('fleet') . '/objects/source-test', $testButton->attr('data-geolocation-source-test-url'));
+        $this->assertSame(ExpiredFormMessage::TEXT, $testButton->attr('data-expired-form-message'));
         $this->assertCount(1, $crawler->filter('[data-geolocation-source-test-result][aria-live="polite"]'));
     }
 
