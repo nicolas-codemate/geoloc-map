@@ -95,7 +95,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $this->useMissingDataDirectory('sqlite');
 
         $this->expectException(InvalidConfigurationSourceException::class);
-        $this->expectExceptionMessage('Invalid value "sqlite" for GEOLOC_CONFIG_SOURCE. Accepted values: json, database.');
+        $this->expectExceptionMessage('Invalid value "sqlite" for GEOLOC_CONFIG_STORAGE. Accepted values: json, database.');
 
         $this->runPrepareCommand();
     }

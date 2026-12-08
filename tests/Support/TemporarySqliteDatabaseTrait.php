@@ -30,7 +30,7 @@ use Symfony\Component\HttpKernel\KernelInterface;
  */
 trait TemporarySqliteDatabaseTrait
 {
-    private const array OVERRIDDEN_ENVIRONMENT_VARIABLES = ['GEOLOC_DATA_DIR', 'GEOLOC_CONFIG_SOURCE', 'GEOLOC_OBJECTS', 'GEOLOC_ENCRYPTION_KEY', 'GEOLOC_BACKUP_RETENTION_COUNT', 'GEOLOC_BACKUP_SCHEDULE', 'GEOLOC_BACKUP_DESTINATIONS', 'GEOLOC_BACKUP_EMAIL_RECIPIENTS', 'GEOLOC_BACKUP_EMAIL_SENDER', 'MAILER_DSN', 'SERVER_NAME', 'ADMIN_PASSWORD_HASH', 'TRUSTED_PROXIES', 'SYMFONY_TRUSTED_PROXIES'];
+    private const array OVERRIDDEN_ENVIRONMENT_VARIABLES = ['GEOLOC_DATA_DIR', 'GEOLOC_CONFIG_STORAGE', 'GEOLOC_OBJECTS', 'GEOLOC_ENCRYPTION_KEY', 'GEOLOC_BACKUP_RETENTION_COUNT', 'GEOLOC_BACKUP_SCHEDULE', 'GEOLOC_BACKUP_DESTINATIONS', 'GEOLOC_BACKUP_EMAIL_RECIPIENTS', 'GEOLOC_BACKUP_EMAIL_SENDER', 'MAILER_DSN', 'SERVER_NAME', 'ADMIN_PASSWORD_HASH', 'TRUSTED_PROXIES', 'SYMFONY_TRUSTED_PROXIES'];
 
     private const string ADMIN_PASSWORD = 'correct horse battery staple';
 
@@ -67,7 +67,7 @@ trait TemporarySqliteDatabaseTrait
         }
 
         $this->setTestEnvironmentVariable('GEOLOC_DATA_DIR', $temporarySqliteDirectory);
-        $this->setTestEnvironmentVariable('GEOLOC_CONFIG_SOURCE', $configurationSource);
+        $this->setTestEnvironmentVariable('GEOLOC_CONFIG_STORAGE', $configurationSource);
 
         return $temporarySqliteDirectory;
     }

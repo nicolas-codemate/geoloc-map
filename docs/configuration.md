@@ -4,7 +4,7 @@ This guide is the reference of the format of the maps: the JSON of `GEOLOC_OBJEC
 
 ## Configuration Methods
 
-The application reads the maps from one of two storage modes, chosen by `GEOLOC_CONFIG_SOURCE`:
+The application reads the maps from one of two storage modes, chosen by `GEOLOC_CONFIG_STORAGE`:
 
 | Storage mode | Value | Where the maps live | How a change applies |
 |--------|-------|---------------------|----------------------|

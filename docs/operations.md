@@ -234,7 +234,7 @@ GEOLOC_BACKUP_SCHEDULE is "0 0 31 2 *": this cron expression matches no date, su
 In `json` mode, the service stops the same way:
 
 ```
-GEOLOC_CONFIG_SOURCE is json: scheduled backups need database mode, there is no database to back up. Remove the scheduler service or switch to database mode.
+GEOLOC_CONFIG_STORAGE is json: scheduled backups need database mode, there is no database to back up. Remove the scheduler service or switch to database mode.
 ```
 
 The `php` service never reads `GEOLOC_BACKUP_SCHEDULE`: a wrong value never stops the website.
@@ -561,8 +561,8 @@ The application keeps in `GEOLOC_DATA_DIR/backup-destination-status.json`, under
 }
 ```
 
-- The first send to a recipient, when no identifier is saved yet, mails the newest backup only, not the whole history: it checks the setup without filling the mailboxes with up to `GEOLOC_BACKUP_RETENTION_COUNT` e-mails. It happens at the first start with recipients, for a recipient added to the list, and after the loss of the status file. A change of order or of case does not count.
-- A change of the list of recipients keeps the dates (`Dernier envoi réussi` and `Dernière erreur`) and the record of each recipient. Only a `recipient_rejected` error goes once no recipient of the list is refused: `Dernière erreur` then reads `aucune`. The record of a recipient removed from the list stays in the entry, so a recipient removed then added again, or shared by two containers with different lists, receives no backup twice. A new or corrected address has no record: it receives the newest backup only.
+- The first send to a recipient, when no identifier is saved yet, mails the newest backup only, not the whole history: it checks the setup without filling the mailboxes with up to `GEOLOC_BACKUP_RETENTION_COUNT` e-mails. It happens at the first start with recipients, for a recipient added to the list for the first time, and after the loss of the status file. A change of order or of case does not count.
+- A change of the list of recipients keeps the dates (`Dernier envoi réussi` and `Dernière erreur`) and the record of each recipient. Only a `recipient_rejected` error goes once no recipient of the list is refused: `Dernière erreur` then reads `aucune`. The record of a recipient removed from the list stays in the entry, so a recipient removed then added again, or shared by two containers with different lists, receives no backup twice: back in the list, it receives every kept backup newer than the last one it received, oldest first, in one e-mail each, so up to `GEOLOC_BACKUP_RETENTION_COUNT` e-mails in one send. A new or corrected address has no record: it receives the newest backup only.
 - Then, one e-mail per new backup and per recipient. A save that changes nothing writes no backup, so it sends nothing.
 - A recipient whose address the mail server refuses for good (`recipient_rejected`: a `5xx` answer to the `RCPT TO` command, for example an address with a typing mistake) receives nothing more during this send, and the other recipients receive their e-mails. The send ends as failed with `recipient_rejected`, the log names the address, and the `Sauvegardes` page names it under `Dernière erreur`. At each following send, the refused recipient is tried again with every backup it missed. To correct an address, change it in `GEOLOC_BACKUP_EMAIL_RECIPIENTS`: the corrected address, being a new address, receives the newest backup only, and the page stops naming the refused one. The same address accepted again by the mail server receives the backups that it missed, oldest first, in one e-mail each.
 - Any other answer of the mail server is not about one address and stops the whole destination with `mail_rejected`, without naming a recipient: a refused sender, a busy or rate-limited server (`421`), a temporary error (`4xx`, also at `RCPT TO`, for example greylisting), a message too large. The next send tries again.
@@ -715,7 +715,7 @@ The certificates:
 docker compose exec -T php tar czf - -C /data . > caddy-data-$(date +%Y%m%d).tar.gz
 ```
 
-With `GEOLOC_CONFIG_SOURCE=database`, the base. A plain copy of `geoloc-map.sqlite` while the application runs can miss the changes that are still in `geoloc-map.sqlite-wal`. `VACUUM INTO` writes a complete copy while the application runs:
+With `GEOLOC_CONFIG_STORAGE=database`, the base. A plain copy of `geoloc-map.sqlite` while the application runs can miss the changes that are still in `geoloc-map.sqlite-wal`. `VACUUM INTO` writes a complete copy while the application runs:
 
 ```bash
 # Write a copy of the base in the data directory

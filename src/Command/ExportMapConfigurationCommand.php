@@ -31,7 +31,7 @@ final readonly class ExportMapConfigurationCommand
      * @param Closure(): MapConfigurationExporter $mapConfigurationExporterProvider
      */
     public function __construct(
-        #[Autowire(env: 'GEOLOC_CONFIG_SOURCE')]
+        #[Autowire(env: 'GEOLOC_CONFIG_STORAGE')]
         private string $configuredSourceValue,
         #[AutowireServiceClosure(MapConfigurationExporter::class)]
         private Closure $mapConfigurationExporterProvider,

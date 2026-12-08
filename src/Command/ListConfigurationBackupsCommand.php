@@ -21,7 +21,7 @@ final readonly class ListConfigurationBackupsCommand
      * @param Closure(): ConfigurationBackupStore $configurationBackupStoreProvider
      */
     public function __construct(
-        #[Autowire(env: 'GEOLOC_CONFIG_SOURCE')]
+        #[Autowire(env: 'GEOLOC_CONFIG_STORAGE')]
         private string $configuredSourceValue,
         #[AutowireServiceClosure(ConfigurationBackupStore::class)]
         private Closure $configurationBackupStoreProvider,

@@ -51,7 +51,7 @@ This installation runs in `database` mode, with the administration under `/admin
    GEOLOC_MAP_VERSION=1.1.0
    SERVER_NAME=carte.example.com
    APP_SECRET=the-64-characters-printed-by-openssl
-   GEOLOC_CONFIG_SOURCE=database
+   GEOLOC_CONFIG_STORAGE=database
    GEOLOC_ENCRYPTION_KEY=the-43-characters-of-the-generated-key
    ADMIN_PASSWORD_HASH='$2y$13$the-rest-of-the-printed-hash'
    ```
@@ -92,7 +92,7 @@ In `json` mode, the application serves the maps of `GEOLOC_OBJECTS`, read at eac
    GEOLOC_MAP_VERSION=1.1.0
    SERVER_NAME=carte.example.com
    APP_SECRET=the-64-characters-printed-by-openssl
-   GEOLOC_CONFIG_SOURCE=json
+   GEOLOC_CONFIG_STORAGE=json
    GEOLOC_OBJECTS=/etc/geoloc-map/geoloc.json
    ```
 
@@ -123,7 +123,7 @@ Every variable is read when the container starts: after a change in `.env`, recr
 | `GEOLOC_MAP_VERSION` | none, required | Compose | Version of the image `nicolascodemate/geoloc-map`, such as `1.1.0`. See [Image version](#image-version). |
 | `SERVER_NAME` | `localhost` | Caddy, and the e-mails of the backups | Domain name of the site, such as `carte.example.com` (`https://carte.example.com` works too). Caddy obtains the certificate of this name (see [HTTPS](#https)). With `:80` or an `http://` address, `/admin` answers 403. The backup e-mails name the instance after it. |
 | `APP_SECRET` | none, required | Both modes | Secret of the application, such as the output of `openssl rand -hex 32`. Empty, the container starts, but every map page answers 500 and the logs show `A non-empty secret is required.` Without the line, the image uses a public value. |
-| `GEOLOC_CONFIG_SOURCE` | `json` | Both modes | `json` or `database`. Any other value stops the container. See [Configuration storage mode](#configuration-storage-mode). |
+| `GEOLOC_CONFIG_STORAGE` | `json` | Both modes | `json` or `database`. Any other value stops the container. See [Configuration storage mode](#configuration-storage-mode). |
 | `GEOLOC_OBJECTS` | empty | `json`: every start. `database`: the first start only | The maps, as inline JSON or the path of a `.json` file in the container, such as `/etc/geoloc-map/geoloc.json`. In `database` mode, it fills an empty base once and is ignored after. See [Initial import](#initial-import) and the [Configuration guide](configuration.md). |
 | `GEOLOC_DATA_DIR` | `var/data` (`/app/var/data` in the image) | `database` only | Directory of the SQLite base and of `backups/`. A relative path starts from `/app`. Keep it unset: `compose.yaml` mounts the volume `geoloc_data` there. See [Data directory](#data-directory). |
 | `GEOLOC_ENCRYPTION_KEY` | empty | `database` only | Key that encrypts the query parameters stored in the base. Required: a missing or malformed key stops the container. See [Encryption key](operations.md#encryption-key). |
@@ -277,7 +277,7 @@ COMPOSE_PROFILES=scheduler
 
 ## Configuration storage mode
 
-`GEOLOC_CONFIG_SOURCE` decides where the application reads the maps:
+`GEOLOC_CONFIG_STORAGE` decides where the application reads the maps:
 
 - `json`, the default: the maps of `GEOLOC_OBJECTS`, read at each start. The application runs no migration and creates no database file. See [Without administration](#without-administration).
 - `database`: the maps of a SQLite base, filled from `GEOLOC_OBJECTS` once, then edited under `/admin`. The base stores the query parameters of the objects encrypted with `GEOLOC_ENCRYPTION_KEY`.
@@ -285,14 +285,14 @@ COMPOSE_PROFILES=scheduler
 Any other value stops the container at startup, with a message that lists the accepted values:
 
 ```
-Invalid value "sqlite" for GEOLOC_CONFIG_SOURCE. Accepted values: json, database.
+Invalid value "sqlite" for GEOLOC_CONFIG_STORAGE. Accepted values: json, database.
 ```
 
 ### Startup in `database` mode
 
 At each start, the container entrypoint runs three steps:
 
-1. `app:configuration:prepare-source` checks `GEOLOC_CONFIG_SOURCE`, then checks `GEOLOC_ENCRYPTION_KEY` (see [Encryption key](operations.md#encryption-key)), `ADMIN_PASSWORD_HASH` (see [Generate the password hash](#generate-the-password-hash)), `GEOLOC_BACKUP_RETENTION_COUNT` (see [Retention](operations.md#retention)) and `GEOLOC_BACKUP_DESTINATIONS` (see [Copies outside the server](operations.md#copies-outside-the-server)), `GEOLOC_BACKUP_EMAIL_RECIPIENTS`, `GEOLOC_BACKUP_EMAIL_SENDER` and `MAILER_DSN` (see [By e-mail](operations.md#by-e-mail)), and creates the data directory when it is missing. A missing or malformed key stops the container. A malformed `ADMIN_PASSWORD_HASH` stops the container too; an empty one does not. A `GEOLOC_BACKUP_RETENTION_COUNT` that is not a whole number of 2 or more stops the container. A `GEOLOC_BACKUP_DESTINATIONS` entry that cannot be read stops the container, and so do invalid e-mail settings when `GEOLOC_BACKUP_EMAIL_RECIPIENTS` is set (see [By e-mail](operations.md#by-e-mail)). The message names the entry by its position and never quotes it:
+1. `app:configuration:prepare-source` checks `GEOLOC_CONFIG_STORAGE`, then checks `GEOLOC_ENCRYPTION_KEY` (see [Encryption key](operations.md#encryption-key)), `ADMIN_PASSWORD_HASH` (see [Generate the password hash](#generate-the-password-hash)), `GEOLOC_BACKUP_RETENTION_COUNT` (see [Retention](operations.md#retention)) and `GEOLOC_BACKUP_DESTINATIONS` (see [Copies outside the server](operations.md#copies-outside-the-server)), `GEOLOC_BACKUP_EMAIL_RECIPIENTS`, `GEOLOC_BACKUP_EMAIL_SENDER` and `MAILER_DSN` (see [By e-mail](operations.md#by-e-mail)), and creates the data directory when it is missing. A missing or malformed key stops the container. A malformed `ADMIN_PASSWORD_HASH` stops the container too; an empty one does not. A `GEOLOC_BACKUP_RETENTION_COUNT` that is not a whole number of 2 or more stops the container. A `GEOLOC_BACKUP_DESTINATIONS` entry that cannot be read stops the container, and so do invalid e-mail settings when `GEOLOC_BACKUP_EMAIL_RECIPIENTS` is set (see [By e-mail](operations.md#by-e-mail)). The message names the entry by its position and never quotes it:
 
    ```
    GEOLOC_BACKUP_DESTINATIONS entry 1: unknown scheme "ftp", accepted: sftp, s3. Expected formats: "sftp://user:password@host:22/path", "sftp://user@host/path?private_key=/absolute/path/to/key", "s3://access-key-id:secret@bucket/prefix?region=eu-west-3", or "s3://access-key-id:secret@bucket/prefix?endpoint=https://s3.example.com" for an S3-compatible storage. See docs/operations.md, section "Copies outside the server".
@@ -381,7 +381,7 @@ A deployment that still runs from a clone of the repository with `compose.prod.y
    docker compose pull
    ```
 
-3. Add the three variables of [Install](#install) to `.env`: `GEOLOC_CONFIG_SOURCE=database`, `GEOLOC_ENCRYPTION_KEY` and `ADMIN_PASSWORD_HASH`, generated with the same commands. Leave `GEOLOC_OBJECTS` as it is.
+3. Add the three variables of [Install](#install) to `.env`: `GEOLOC_CONFIG_STORAGE=database`, `GEOLOC_ENCRYPTION_KEY` and `ADMIN_PASSWORD_HASH`, generated with the same commands. Leave `GEOLOC_OBJECTS` as it is.
 
 4. Check the maps before the switch (optional). A `GEOLOC_OBJECTS` that works in `json` mode can be refused by the import, and the base then stays empty: every map would answer 404 until you correct it (see [A `GEOLOC_OBJECTS` that the `json` mode accepts can be refused](configuration.md#a-geoloc_objects-that-the-json-mode-accepts-can-be-refused)). This one-off container runs the same import on a throwaway base in `/tmp` with the new image. The running container, the volume and the destinations of the backups are not touched:
 
@@ -440,7 +440,7 @@ Going back to the `json` mode means serving the maps from a file again. The chan
 
 3. Choose the image, then recreate the container:
 
-   - To keep the new image, set `GEOLOC_CONFIG_SOURCE=json` (or remove the line). `ADMIN_PASSWORD_HASH` is then ignored, and `/admin` answers 404.
+   - To keep the new image, set `GEOLOC_CONFIG_STORAGE=json` (or remove the line). `ADMIN_PASSWORD_HASH` is then ignored, and `/admin` answers 404.
    - To go back to the image noted in step 1 of the migration, set its tag and digest in `GEOLOC_MAP_VERSION`, such as `GEOLOC_MAP_VERSION=1.0.0@sha256:...` with the digest printed by that step. The older image does not read the database variables, so it ignores them.
 
    ```bash
@@ -483,7 +483,7 @@ To see which image each service runs:
 docker compose ps --format '{{.Service}} {{.Image}}'
 ```
 
-An image older than the `database` mode does not know `GEOLOC_CONFIG_SOURCE` and ignores it. Check that an image has the mode before you pin it: the command lists `app:configuration:export`, `app:configuration:import` and `app:configuration:import-initial` for a version that has it, and answers `There are no commands defined` for an older one:
+An image older than the `database` mode does not know `GEOLOC_CONFIG_STORAGE` and ignores it. Check that an image has the mode before you pin it: the command lists `app:configuration:export`, `app:configuration:import` and `app:configuration:import-initial` for a version that has it, and answers `There are no commands defined` for an older one:
 
 ```bash
 docker run --rm --entrypoint php nicolascodemate/geoloc-map:<version> bin/console list app:configuration

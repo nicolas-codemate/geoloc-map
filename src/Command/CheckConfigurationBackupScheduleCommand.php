@@ -24,7 +24,7 @@ use Throwable;
 /**
  * Builds the schedule as the scheduler service does, so a bad GEOLOC_BACKUP_SCHEDULE or json mode stops that service at its start.
  */
-#[AsCommand(name: 'app:backup:check-schedule', description: 'Checks GEOLOC_CONFIG_SOURCE and GEOLOC_BACKUP_SCHEDULE for the scheduler service and prints the next scheduled backup')]
+#[AsCommand(name: 'app:backup:check-schedule', description: 'Checks GEOLOC_CONFIG_STORAGE and GEOLOC_BACKUP_SCHEDULE for the scheduler service and prints the next scheduled backup')]
 final readonly class CheckConfigurationBackupScheduleCommand
 {
     private const string DISPLAYED_DATE_FORMAT = 'd/m/Y H:i:s';

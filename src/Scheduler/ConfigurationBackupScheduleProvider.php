@@ -28,7 +28,7 @@ final readonly class ConfigurationBackupScheduleProvider implements ScheduleProv
      * @param Closure(): ConfigurationBackupScheduleExpression $configurationBackupScheduleExpressionProvider
      */
     public function __construct(
-        #[Autowire(env: 'GEOLOC_CONFIG_SOURCE')]
+        #[Autowire(env: 'GEOLOC_CONFIG_STORAGE')]
         private string $configuredSourceValue,
         #[AutowireServiceClosure(ConfigurationBackupScheduleExpression::class)]
         private Closure $configurationBackupScheduleExpressionProvider,

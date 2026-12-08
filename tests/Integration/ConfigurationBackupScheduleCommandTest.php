@@ -90,7 +90,7 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
 
         $this->assertCommandFailed($executionResult);
         $this->assertStringContainsString(
-            'GEOLOC_CONFIG_SOURCE is json: scheduled backups need database mode, there is no database to back up. Remove the scheduler service or switch to database mode.',
+            'GEOLOC_CONFIG_STORAGE is json: scheduled backups need database mode, there is no database to back up. Remove the scheduler service or switch to database mode.',
             $this->flattenText($executionResult->getDisplay()),
         );
         $this->assertDirectoryDoesNotExist($this->dataDirectory);

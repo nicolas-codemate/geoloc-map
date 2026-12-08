@@ -34,7 +34,7 @@ final readonly class VerifyEncryptedDataCommand
      * @param Closure(): FileEncrypter                    $fileEncrypterProvider
      */
     public function __construct(
-        #[Autowire(env: 'GEOLOC_CONFIG_SOURCE')]
+        #[Autowire(env: 'GEOLOC_CONFIG_STORAGE')]
         private string $configuredSourceValue,
         #[AutowireServiceClosure(GeolocEncryptionKeyChecker::class)]
         private Closure $geolocEncryptionKeyCheckerProvider,

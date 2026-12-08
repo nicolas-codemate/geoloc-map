@@ -11,13 +11,13 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
 
 /**
- * Reads GEOLOC_CONFIG_SOURCE at runtime: the locator leaves the database source unbuilt in json mode, so no SQLite file is opened.
+ * Reads GEOLOC_CONFIG_STORAGE at runtime: the locator leaves the database source unbuilt in json mode, so no SQLite file is opened.
  */
 #[AsAlias(MapConfigurationSourceInterface::class)]
 final readonly class ConfiguredMapConfigurationSource implements MapConfigurationSourceInterface
 {
     public function __construct(
-        #[Autowire(env: 'GEOLOC_CONFIG_SOURCE')]
+        #[Autowire(env: 'GEOLOC_CONFIG_STORAGE')]
         private string $configuredSourceValue,
         #[AutowireLocator([JsonMapConfigurationSource::class, DatabaseMapConfigurationSource::class])]
         private ContainerInterface $mapConfigurationSources,
