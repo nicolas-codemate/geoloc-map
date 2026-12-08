@@ -23,6 +23,7 @@ use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use DateTimeZone;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -629,6 +630,7 @@ class AdministrationBackupListTest extends WebTestCase
         self::assertSelectorTextSame('p[role="status"]', 'La sauvegarde du 06/12/2026 10:00:00 a été supprimée.');
     }
 
+    #[Group('slow')]
     public function testDeletionWhileAnotherProcessHoldsTheBackupLockShowsAnErrorAndKeepsTheFile(): void
     {
         static::mockTime(new DateTimeImmutable('2026-12-06 10:00:00'));

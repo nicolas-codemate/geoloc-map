@@ -13,6 +13,7 @@ use App\Service\ScheduledConfigurationBackupRun;
 use App\Service\ScheduledConfigurationBackupRunStore;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\Group;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\DependencyInjection\ServicesResetterInterface;
 use Symfony\Component\Filesystem\Filesystem;
@@ -23,6 +24,7 @@ use Symfony\Component\Process\Process;
  * Runs scheduled backups in this process while another process imports configurations, both on the same SQLite file and backups directory.
  * Two processes in one container do not cover two containers on a named volume: the deployment check covers that part.
  */
+#[Group('slow')]
 class ScheduledConfigurationBackupConcurrencyTest extends KernelTestCase
 {
     use TemporarySqliteDatabaseTrait;
@@ -30,6 +32,9 @@ class ScheduledConfigurationBackupConcurrencyTest extends KernelTestCase
     private const int IMPORT_COUNT = 10;
 
     private const int MAP_COUNT_PER_CONFIGURATION = 12;
+
+    // One scheduled run takes about 20 ms and the import process runs for 0.5 s or more: 30 runs cover it on the development machine.
+    private const int RUNS_PER_IMPORT = 30;
 
     // High enough that the rotation deletes no snapshot written during the test.
     private const string BACKUP_RETENTION_COUNT = '1000';
@@ -65,9 +70,10 @@ class ScheduledConfigurationBackupConcurrencyTest extends KernelTestCase
         for ($importIndex = 0; $importIndex < self::IMPORT_COUNT; ++$importIndex) {
             $importProcess = $this->startImportProcess($importFilePaths[$importIndex % 2]);
 
-            while ($importProcess->isRunning()) {
+            for ($runIndex = 0; $runIndex < self::RUNS_PER_IMPORT; ++$runIndex) {
                 $scheduledRunStatuses[] = $this->runScheduledBackup();
             }
+            $importProcess->wait();
 
             $importProcessOutput = $importProcess->getOutput() . $importProcess->getErrorOutput();
             $this->assertTrue($importProcess->isSuccessful(), $importProcessOutput);
@@ -75,7 +81,6 @@ class ScheduledConfigurationBackupConcurrencyTest extends KernelTestCase
         }
         $scheduledRunStatuses[] = $this->runScheduledBackup();
 
-        $this->assertGreaterThan(self::IMPORT_COUNT, count($scheduledRunStatuses));
         foreach ($scheduledRunStatuses as $scheduledRunStatus) {
             $this->assertContains(
                 $scheduledRunStatus,
@@ -87,13 +92,13 @@ class ScheduledConfigurationBackupConcurrencyTest extends KernelTestCase
         $backupStore = $this->getBackupStore();
         $backups = $backupStore->list();
         $this->assertNotEmpty($backups);
+        $backupIdsHoldingNeitherConfiguration = [];
         foreach ($backups as $backup) {
-            $this->assertContains(
-                $backupStore->readDecryptedContents($backup->id),
-                $expectedExports,
-                sprintf('Backup "%s" holds neither of the two imported configurations.', $backup->id),
-            );
+            if (!in_array($backupStore->readDecryptedContents($backup->id), $expectedExports, true)) {
+                $backupIdsHoldingNeitherConfiguration[] = $backup->id;
+            }
         }
+        $this->assertSame([], $backupIdsHoldingNeitherConfiguration, 'These backups hold neither of the two imported configurations.');
 
         $lastImportedExport = $expectedExports[(self::IMPORT_COUNT - 1) % 2];
         $this->assertSame($lastImportedExport, $this->exportCurrentConfiguration());

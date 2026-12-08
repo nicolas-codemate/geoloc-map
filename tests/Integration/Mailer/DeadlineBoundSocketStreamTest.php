@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Mailer;
 
 use App\Mailer\DeadlineBoundSocketStream;
 use App\Mailer\SmtpSendDeadline;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Transport\Smtp\Stream\SocketStream;
@@ -50,6 +51,7 @@ class DeadlineBoundSocketStreamTest extends TestCase
         $deadlineBoundStream->write("EHLO example.org\r\n");
     }
 
+    #[Group('slow')]
     public function testReadingAConnectionClosedByTheServerAfterItsLastLineReturnsAnEmptyLine(): void
     {
         $deadlineBoundStream = $this->openStreamToScriptedServer('fwrite($connection, "220 ready\r\n"); fclose($connection);');
@@ -59,6 +61,7 @@ class DeadlineBoundSocketStreamTest extends TestCase
         $this->assertSame('', $deadlineBoundStream->readLine());
     }
 
+    #[Group('slow')]
     public function testALastLineWithoutLineEndBeforeTheServerClosesIsReturnedAsItIs(): void
     {
         $deadlineBoundStream = $this->openStreamToScriptedServer('fwrite($connection, "220 partial"); usleep(200000); fclose($connection);');
@@ -66,6 +69,7 @@ class DeadlineBoundSocketStreamTest extends TestCase
         $this->assertSame('220 partial', $deadlineBoundStream->readLine());
     }
 
+    #[Group('slow')]
     public function testAConnectionClosedWhileWaitingForAReplyKeepsItsOwnFailureInsideTheDeadline(): void
     {
         $deadlineBoundStream = $this->openStreamToScriptedServer('usleep(300000); fclose($connection);');
@@ -83,6 +87,7 @@ class DeadlineBoundSocketStreamTest extends TestCase
         $this->assertMatchesRegularExpression('/^Connection to "127\.0\.0\.1:\d+" has been closed unexpectedly\.$/', $transportException->getMessage());
     }
 
+    #[Group('slow')]
     public function testAFailedTlsHandshakeKeepsTheFailureOfTheSocketStream(): void
     {
         $deadlineBoundStream = $this->openStreamToScriptedServer('fread($connection, 1024); fwrite($connection, "this is not TLS\r\n"); usleep(500000); fclose($connection);');

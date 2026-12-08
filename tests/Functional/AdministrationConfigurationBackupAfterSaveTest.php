@@ -10,15 +10,18 @@ use App\Tests\Support\BackupsDirectoryLockHolderTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\DomCrawler\Field\FileFormField;
 
 class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
 {
     use BackupsDirectoryLockHolderTrait;
+    use ClockSensitiveTrait;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
 
@@ -118,23 +121,25 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
         $this->assertSame('Les règles horaires de la carte « depot » ont été enregistrées.', $redirectedCrawler->filter('p[role="status"]')->text());
     }
 
+    #[Group('slow')]
     public function testSaveWhileAnotherProcessHoldsTheBackupLockKeepsTheSaveAndShowsAWarningAfterTheMaximumWait(): void
     {
+        $clock = static::mockTime();
         $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET_WITH_TWO_OBJECTS]);
         $backupsDirectory = $this->getTemporarySqliteDirectory() . '/backups';
         mkdir($backupsDirectory, 0o700);
         $lockHolderProcess = $this->startBackupsDirectoryLockHolderProcess($backupsDirectory, ConfigurationBackupStore::CONFIGURATION_BACKUP_LOCK_NAME);
 
         try {
-            $startedAt = microtime(true);
+            $startedAt = $clock->now();
             $this->submitMapEditForm($client, 'fleet', ['defaultZoomLevel' => '15']);
-            $elapsedSeconds = microtime(true) - $startedAt;
+            $waitedMicroseconds = (int) $clock->now()->format('Uu') - (int) $startedAt->format('Uu');
         } finally {
             $lockHolderProcess->stop(0);
         }
 
         self::assertResponseStatusCodeSame(303);
-        $this->assertLessThan(15, $elapsedSeconds);
+        $this->assertSame(5_000_000, $waitedMicroseconds);
         $this->assertSame(15, (int) $this->getDatabaseConnection()->fetchOne('SELECT default_zoom_level FROM map_definition WHERE name = ?', ['fleet']));
         $this->assertSame([], $this->findBackupFileNames());
         $redirectedCrawler = $client->followRedirect();

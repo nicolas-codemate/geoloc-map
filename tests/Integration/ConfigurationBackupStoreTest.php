@@ -15,6 +15,7 @@ use App\Tests\Support\BackupsDirectoryLockHolderTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeZone;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Filesystem\Exception\IOException;
@@ -185,6 +186,7 @@ class ConfigurationBackupStoreTest extends KernelTestCase
         $this->assertFalse($ownerOnlyFileWriter->isTemporaryFileName('other-' . $hexadecimalPart, '.tmp-'));
     }
 
+    #[Group('slow')]
     public function testExclusiveOperationGivesUpAfterFiveSecondsWhileAnotherProcessHoldsTheLock(): void
     {
         $store = $this->createStore();
@@ -478,6 +480,7 @@ class ConfigurationBackupStoreTest extends KernelTestCase
         $lockAfterOperation->release();
     }
 
+    #[Group('slow')]
     public function testDestinationSynchronizationThatDoesNotWaitIsSkippedWhileAnotherProcessHoldsTheLock(): void
     {
         $store = $this->createStore();
