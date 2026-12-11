@@ -146,7 +146,8 @@ final readonly class GeolocationSourceTestResult
     {
         $elapsedPart = '';
         if (null !== $this->durationInMilliseconds) {
-            $elapsedPart = ' après ' . number_format($this->durationInMilliseconds / 1000, 1, ',', '') . ' s';
+            $elapsedSeconds = number_format($this->durationInMilliseconds / 1000, 1, ',', '');
+            $elapsedPart = '0,0' === $elapsedSeconds ? ' après moins d\'une seconde' : ' après ' . $elapsedSeconds . ' s';
         }
 
         return sprintf(

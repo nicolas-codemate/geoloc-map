@@ -278,7 +278,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
     }
 
     /**
-     *  return iterable<string, array{array<string, string>, list<array{string|null, string}>}>
+     * @return iterable<string, array{array<string, string>, list<array{string|null, string}>}>
      */
     public static function refusedSourceFieldsProvider(): iterable
     {
@@ -308,8 +308,8 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
     }
 
     /**
-     *  param array<string, string> $refusedFieldValues
-     *  param list<array{string|null, string}> $expectedParagraphs field id (null when no field) and text of each paragraph
+     * @param array<string, string> $refusedFieldValues
+     * @param list<array{string|null, string}> $expectedParagraphs field id (null when no field) and text of each paragraph
      */
     #[DataProvider('refusedSourceFieldsProvider')]
     public function testRefusedSourceFieldsAnswer422AndTheSourceIsNeverCalled(array $refusedFieldValues, array $expectedParagraphs): void

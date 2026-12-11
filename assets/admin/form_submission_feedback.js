@@ -2,6 +2,9 @@ import { markFormAsChanged } from './unsaved_changes.js';
 
 const NETWORK_FAILURE_MESSAGE = 'Enregistrement impossible : vérifiez votre connexion.';
 
+// Hiding the slot during a new attempt drops the focus of the retry button to the body.
+const formsSubmittedFromTheFailureSlot = new WeakSet();
+
 function hideSubmissionFailure(form) {
     const failureSlot = form.querySelector('[data-submission-failure]');
     if (!failureSlot) {
@@ -21,10 +24,22 @@ function showSubmissionFailure(form) {
     failureSlot.querySelector('[data-submission-failure-message]').textContent = NETWORK_FAILURE_MESSAGE;
     failureSlot.hidden = false;
     markFormAsChanged(form);
+
+    if (formsSubmittedFromTheFailureSlot.has(form)) {
+        failureSlot.querySelector('[data-submission-retry]').focus();
+    }
 }
 
 document.addEventListener('turbo:submit-start', (event) => {
-    hideSubmissionFailure(event.target);
+    const form = event.target;
+    const failureSlot = form.querySelector('[data-submission-failure]');
+    if (failureSlot?.contains(document.activeElement)) {
+        formsSubmittedFromTheFailureSlot.add(form);
+    } else {
+        formsSubmittedFromTheFailureSlot.delete(form);
+    }
+
+    hideSubmissionFailure(form);
 });
 
 document.addEventListener('turbo:submit-end', (event) => {

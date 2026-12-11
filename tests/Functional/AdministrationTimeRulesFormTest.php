@@ -353,6 +353,32 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertStringContainsString('Choisissez au moins un jour pour cette règle.', $rules->eq(1)->text());
     }
 
+    public function testTwoRulesRefusedForTheSameReasonAreNamedByTheirPriorityInTheErrorSummary(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $submittedCrawler = $this->submitRules($client, $crawler, [
+            ['weekdays' => ['Monday'], 'mode' => 'time_slots', 'timeSlots' => [['startTime' => '08:00', 'endTime' => '']]],
+            ['mode' => 'open_all_day'],
+            ['weekdays' => ['Tuesday'], 'mode' => 'time_slots', 'timeSlots' => [['startTime' => '08:00', 'endTime' => '']]],
+            ['mode' => 'closed_all_day'],
+        ]);
+
+        self::assertResponseStatusCodeSame(422);
+        $this->assertSame(
+            [
+                ['#time_rules_timeRules_0_timeSlots_error1', "Règle de priorité 1 – Créneaux horaires\u{202F}: Chaque créneau a besoin d'un début et d'une fin."],
+                ['#time_rules_timeRules_1_error1', 'Règle de priorité 2 – Choisissez au moins un jour pour cette règle.'],
+                ['#time_rules_timeRules_2_timeSlots_error1', "Règle de priorité 3 – Créneaux horaires\u{202F}: Chaque créneau a besoin d'un début et d'une fin."],
+                ['#time_rules_timeRules_3_error1', 'Règle de priorité 4 – Choisissez au moins un jour pour cette règle.'],
+            ],
+            $submittedCrawler->filter('[data-form-error-summary] a')->each(
+                static fn (Crawler $link): array => [$link->attr('href'), $link->text()],
+            ),
+        );
+    }
+
     public function testARuleCoveredByThePreviousRulesIsReportedAndStillSaved(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);

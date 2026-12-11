@@ -30,18 +30,39 @@ function focusTarget(target) {
     return target;
 }
 
+// Moving or removing a row rewrites the ids of every row, so each link keeps the element its id named when the page was shown.
+const targetsBySummaryLink = new WeakMap();
+
+function resolveSummaryLinkTargets() {
+    document.querySelectorAll('[data-form-error-summary] a[href^="#"]').forEach((summaryLink) => {
+        if (targetsBySummaryLink.has(summaryLink)) {
+            return;
+        }
+
+        const target = document.getElementById(decodeURIComponent(summaryLink.hash.slice(1)));
+        if (target) {
+            targetsBySummaryLink.set(summaryLink, target);
+        }
+    });
+}
+
+document.addEventListener('turbo:load', resolveSummaryLinkTargets);
+document.addEventListener('turbo:render', resolveSummaryLinkTargets);
+
 document.addEventListener('click', (clickEvent) => {
     const summaryLink = clickEvent.target.closest('[data-form-error-summary] a[href^="#"]');
     if (!summaryLink) {
         return;
     }
 
-    const target = document.getElementById(decodeURIComponent(summaryLink.hash.slice(1)));
-    if (!target) {
+    clickEvent.preventDefault();
+    const target = targetsBySummaryLink.get(summaryLink);
+    if (!target?.isConnected) {
+        summaryLink.setAttribute('aria-disabled', 'true');
+
         return;
     }
 
-    clickEvent.preventDefault();
     revealTarget(target);
     focusTarget(target).scrollIntoView({ block: 'center' });
 });

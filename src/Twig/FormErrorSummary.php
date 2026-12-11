@@ -19,7 +19,7 @@ final class FormErrorSummary
     public function listEntries(FormView $formView): array
     {
         $entries = [];
-        $this->collectEntries($formView, $entries);
+        $this->collectEntries($formView, '', $entries);
 
         return $entries;
     }
@@ -27,7 +27,7 @@ final class FormErrorSummary
     /**
      * @param list<FormErrorSummaryEntry> $entries
      */
-    private function collectEntries(FormView $formView, array &$entries): void
+    private function collectEntries(FormView $formView, string $rowPrefix, array &$entries): void
     {
         $fieldId = $formView->vars['id'];
         $isCompoundWithRenderedErrorList = $formView->vars['compound'] && !($formView->vars['expanded'] ?? false);
@@ -37,11 +37,15 @@ final class FormErrorSummary
         foreach ($formView->vars['errors'] as $formError) {
             ++$errorNumber;
             $targetId = $isCompoundWithRenderedErrorList ? $fieldId . '_error' . $errorNumber : $fieldId;
-            $entries[] = new FormErrorSummaryEntry($targetId, $labelPrefix . $formError->getMessage());
+            $entries[] = new FormErrorSummaryEntry($targetId, $rowPrefix . $labelPrefix . $formError->getMessage());
         }
 
+        $collectionEntryName = $formView->vars['error_summary_entry_name'] ?? null;
+        $childPosition = 0;
         foreach ($formView->children as $childView) {
-            $this->collectEntries($childView, $entries);
+            ++$childPosition;
+            $childRowPrefix = null === $collectionEntryName ? $rowPrefix : $rowPrefix . $collectionEntryName . ' ' . $childPosition . ' – ';
+            $this->collectEntries($childView, $childRowPrefix, $entries);
         }
     }
 
