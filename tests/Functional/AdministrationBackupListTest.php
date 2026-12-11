@@ -94,8 +94,8 @@ class AdministrationBackupListTest extends WebTestCase
         ));
         $this->assertSame(
             [
-                ['06/12/2026 11:30:00', 'Manuel', '1', $this->formatSizeInKilobytes($manualBackup)],
-                ['06/12/2026 10:00:00', 'Modification', '1', $this->formatSizeInKilobytes($modificationBackup)],
+                ['06/12/2026 11:30:00', 'Manuel', 'Cartes : 1', $this->formatSizeInKilobytes($manualBackup)],
+                ['06/12/2026 10:00:00', 'Modification', 'Cartes : 1', $this->formatSizeInKilobytes($modificationBackup)],
             ],
             $crawler->filter('tbody tr')->each(static fn (Crawler $row): array => [
                 $row->filter('th')->text(),

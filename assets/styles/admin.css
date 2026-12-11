@@ -200,14 +200,25 @@ code {
 }
 
 @media (max-width: 40rem) {
+    .app-header nav {
+        column-gap: var(--space-3);
+    }
+
     .app-name {
         flex: 1;
+        min-width: 0;
+        white-space: normal;
     }
 
     .app-header ul {
         order: 3;
         flex-basis: 100%;
-        overflow-x: auto;
+        flex-wrap: wrap;
+        column-gap: 0;
+    }
+
+    .app-header ul a {
+        padding-inline: var(--space-2);
     }
 }
 
@@ -217,18 +228,6 @@ main {
     max-width: var(--page-width);
     margin-inline: auto;
     padding: var(--space-5) var(--space-4) var(--space-6);
-}
-
-/* The page width minus the side padding of main. */
-.flash-message {
-    max-width: calc(var(--page-width) - 2 * var(--space-4));
-    margin: var(--space-4) auto 0;
-}
-
-@media (max-width: 74rem) {
-    .flash-message {
-        margin-inline: var(--space-4);
-    }
 }
 
 .page-heading {
@@ -459,6 +458,18 @@ button.quiet:disabled:hover {
 [role="alert"] ul {
     margin: 0;
     padding-left: var(--space-5);
+}
+
+/* The page width minus the side padding of main. */
+.flash-message {
+    max-width: calc(var(--page-width) - 2 * var(--space-4));
+    margin: var(--space-5) auto 0;
+}
+
+@media (max-width: 74rem) {
+    .flash-message {
+        margin-inline: var(--space-4);
+    }
 }
 
 .error-summary h2 {
@@ -859,6 +870,7 @@ tbody tr:last-child > * {
 }
 
 .table-card {
+    position: relative;
     overflow-x: auto;
     background-color: var(--color-surface);
     border: 1px solid var(--color-border);
@@ -877,18 +889,61 @@ tbody tr:last-child > * {
     display: contents;
 }
 
+.table-actions .button,
+.table-actions button {
+    white-space: nowrap;
+}
+
+.table-card-label {
+    display: none;
+}
+
+@media (max-width: 48rem) {
+    .table-card thead {
+        display: none;
+    }
+
+    .table-card table,
+    .table-card tbody {
+        display: block;
+    }
+
+    .table-card tr {
+        display: grid;
+        gap: var(--space-2) var(--space-3);
+        padding: var(--space-4);
+        border-bottom: 1px solid var(--color-border);
+    }
+
+    .table-card tbody tr:last-child {
+        border-bottom: 0;
+    }
+
+    .table-card th,
+    .table-card td {
+        padding: 0;
+        border: 0;
+    }
+
+    .table-card .table-actions {
+        flex-wrap: wrap;
+        justify-content: flex-start;
+    }
+
+    .table-card-label {
+        display: inline;
+    }
+}
+
 /* Map list */
 
 .map-list-name {
     font-size: var(--font-size-body);
     font-weight: 700;
-    color: var(--color-text);
-    text-decoration: none;
 }
 
-.map-list-name:hover {
-    color: var(--color-action);
-    text-decoration: underline;
+.map-list th[scope="row"] {
+    overflow-wrap: anywhere;
 }
 
 .map-list td:last-child {
@@ -907,31 +962,8 @@ tbody tr:last-child > * {
 }
 
 @media (max-width: 48rem) {
-    .map-list thead {
-        display: none;
-    }
-
     .map-list tr {
-        display: grid;
-        grid-template-columns: 1fr auto;
-        gap: var(--space-2) var(--space-3);
-        padding: var(--space-4);
-        border-bottom: 1px solid var(--color-border);
-    }
-
-    .map-list tbody tr:last-child {
-        border-bottom: 0;
-    }
-
-    .map-list th,
-    .map-list td {
-        padding: 0;
-        border: 0;
-    }
-
-    .map-list td:nth-child(3),
-    .map-list td:nth-child(4) {
-        grid-column: 1 / -1;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .map-list td:last-child {
@@ -940,7 +972,20 @@ tbody tr:last-child > * {
 
     .map-list .table-actions {
         flex-wrap: wrap;
-        justify-content: flex-start;
+    }
+
+    .backup-list tr {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .backup-list td:nth-child(3),
+    .backup-list td:nth-child(4) {
+        font-size: var(--font-size-small);
+        color: var(--color-text-muted);
+    }
+
+    .backup-list td:last-child {
+        grid-column: 1 / -1;
     }
 }
 

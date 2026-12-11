@@ -37,9 +37,10 @@
                     {% for mapListEntry in mapListEntries %}
                         {% set summary = mapListEntry.summary %}
                         {% set publicUrl = mapListEntry.publicUrl %}
+                        {% set editUrl = path('admin_map_edit', {id: summary.id}) %}
                         <tr>
                             <th scope="row">
-                                <a class="map-list-name" href="{{ path('admin_map_edit', {id: summary.id}) }}">{{ summary.name }}</a>
+                                <a class="map-list-name" href="{{ editUrl }}">{{ summary.name }}</a>
                                 <span class="map-list-address">{{ publicUrl ?? 'Adresse indisponible' }}</span>
                             </th>
                             <td>
@@ -55,6 +56,7 @@
                             </td>
                             <td>
                                 <div class="table-actions">
+                                    <a class="button small" href="{{ editUrl }}">Modifier<span class="visually-hidden"> la carte {{ summary.name }}</span></a>
                                     {% if publicUrl is not null %}
                                         {{ include('admin/map/_embed_code.html.twig', {mapId: summary.id, mapName: summary.name, publicUrl: publicUrl}, with_context = false) }}
                                         <a class="button small" href="{{ publicUrl }}" target="_blank" rel="noopener noreferrer">Voir la carte<span class="visually-hidden"> {{ summary.name }}</span></a>
@@ -66,6 +68,5 @@
                 </tbody>
             </table>
         </div>
-        <p class="muted small">Cliquez sur le nom d'une carte pour modifier ses réglages, ses objets géolocalisés et ses règles horaires, ou pour la supprimer.</p>
     {% endif %}
 {% endblock %}
