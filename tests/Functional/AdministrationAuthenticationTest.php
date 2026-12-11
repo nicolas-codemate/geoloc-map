@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Form\ExpiredFormMessage;
+use App\Security\AdministrationLoginEntryPoint;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -104,6 +105,74 @@ class AdministrationAuthenticationTest extends WebTestCase
         self::assertSelectorTextContains('nav[aria-label="Administration"]', 'Sauvegardes');
         self::assertSelectorTextContains('h1', 'Cartes');
         self::assertResponseHasAdministrationSecurityHeaders($client);
+    }
+
+    public function testPostWithoutSessionTellsNothingWasSavedAndLoginReturnsToTheFormPage(): void
+    {
+        $client = $this->createAdministrationClient();
+
+        $client->request('POST', '/admin/maps/1/edit', server: ['HTTP_REFERER' => 'https://localhost/admin/maps/1/edit']);
+        self::assertResponseRedirects('/admin/login');
+
+        $client->followRedirect();
+        self::assertSelectorTextContains('[role="alert"]', AdministrationLoginEntryPoint::EXPIRED_SESSION_MESSAGE);
+
+        $client->submitForm('Se connecter', ['_password' => self::ADMIN_PASSWORD]);
+        self::assertResponseRedirects('https://localhost/admin/maps/1/edit');
+    }
+
+    public function testPostOnlyRouteWithoutSessionReturnsToThePageItWasSentFrom(): void
+    {
+        $client = $this->createAdministrationClient();
+
+        $client->request('POST', '/admin/backups/create', server: ['HTTP_REFERER' => 'https://localhost/admin/backups']);
+        self::assertResponseRedirects('/admin/login');
+
+        $client->followRedirect();
+        $client->submitForm('Se connecter', ['_password' => self::ADMIN_PASSWORD]);
+        self::assertResponseRedirects('https://localhost/admin/backups');
+    }
+
+    /**
+     * @return iterable<string, array{array<string, string>}>
+     */
+    public static function refererWithoutPageOfOriginProvider(): iterable
+    {
+        yield 'no Referer' => [[]];
+        yield 'another host' => [['HTTP_REFERER' => 'https://evil.example/admin/maps/1/edit']];
+        yield 'login page' => [['HTTP_REFERER' => 'https://localhost/admin/login']];
+    }
+
+    /**
+     * @param array<string, string> $serverParameters
+     */
+    #[DataProvider('refererWithoutPageOfOriginProvider')]
+    public function testPostWithoutSessionAndWithoutUsableRefererReturnsToTheHomePage(array $serverParameters): void
+    {
+        $client = $this->createAdministrationClient();
+
+        $client->request('POST', '/admin/maps/1/edit', server: $serverParameters);
+        self::assertResponseRedirects('/admin/login');
+
+        $client->followRedirect();
+        self::assertSelectorTextContains('[role="alert"]', AdministrationLoginEntryPoint::EXPIRED_SESSION_MESSAGE);
+
+        $client->submitForm('Se connecter', ['_password' => self::ADMIN_PASSWORD]);
+        self::assertResponseRedirects('/admin');
+    }
+
+    public function testAnonymousGetShowsNoSessionMessageAndStillReturnsToTheRequestedPage(): void
+    {
+        $client = $this->createAdministrationClient();
+
+        $client->request('GET', '/admin/backups');
+        self::assertResponseRedirects('/admin/login');
+
+        $client->followRedirect();
+        self::assertSelectorNotExists('[role="alert"]');
+
+        $client->submitForm('Se connecter', ['_password' => self::ADMIN_PASSWORD]);
+        self::assertResponseRedirects('https://localhost/admin/backups');
     }
 
     public function testLoginPageLoadsTheAdministrationAssetsInsteadOfThePublicOnes(): void

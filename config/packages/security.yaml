@@ -16,6 +16,7 @@ security:
             pattern: ^/admin(?:/|\z)
             lazy: true
             provider: administrator
+            entry_point: App\Security\AdministrationLoginEntryPoint
             form_login:
                 login_path: admin_login
                 check_path: admin_login
