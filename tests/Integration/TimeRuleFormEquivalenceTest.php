@@ -56,8 +56,8 @@ class TimeRuleFormEquivalenceTest extends WebTestCase
         $client = $this->createLoggedInAdministrationClientWithAnEmptyMap();
         $this->submitRulesThroughTheForm($client, [
             ['holidays' => ['easter_monday'], 'mode' => 'open_all_day'],
-            ['annualDates' => '05-01', 'mode' => 'time_slots', 'timeSlots' => [['startTime' => '10:00', 'endTime' => '12:00']]],
-            ['fullDates' => '2025-12-24', 'mode' => 'time_slots', 'timeSlots' => [['startTime' => '09:00', 'endTime' => '12:00']]],
+            ['annualDates' => '01/05', 'mode' => 'time_slots', 'timeSlots' => [['startTime' => '10:00', 'endTime' => '12:00']]],
+            ['fullDates' => '24/12/2025', 'mode' => 'time_slots', 'timeSlots' => [['startTime' => '09:00', 'endTime' => '12:00']]],
             ['allFrenchHolidays' => '1', 'mode' => 'closed_all_day'],
             [
                 'weekdays' => self::WEEKDAYS,

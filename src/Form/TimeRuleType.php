@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Form;
 
+use App\Enum\FrenchDateFormat;
 use App\Enum\FrenchHoliday;
 use App\Enum\TimeRuleMode;
 use App\Enum\Weekday;
 use App\Form\DataTransformer\DayListTransformer;
 use App\Form\Model\TimeRuleSettings;
 use App\Form\Model\TimeSlotSettings;
-use App\Model\DayMatcher;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
 use Symfony\Component\Form\Extension\Core\Type\CollectionType;
@@ -47,14 +47,14 @@ final class TimeRuleType extends AbstractType
             ->add('annualDates', TextType::class, [
                 'label' => 'Dates annuelles',
                 'required' => false,
-                'help' => 'Format MM-JJ, séparées par des virgules, par exemple 05-01, 12-24. Le 29 février (02-29) est accepté.',
-                'invalid_message' => 'Saisissez des dates annuelles au format MM-JJ, séparées par des virgules.',
+                'help' => 'Format JJ/MM, séparées par des virgules, par exemple 01/05, 24/12. Le 29 février (29/02) est accepté.',
+                'invalid_message' => 'Saisissez des dates annuelles au format JJ/MM, séparées par des virgules.',
             ])
             ->add('fullDates', TextType::class, [
                 'label' => 'Dates précises',
                 'required' => false,
-                'help' => 'Format AAAA-MM-JJ, séparées par des virgules, par exemple 2025-12-24.',
-                'invalid_message' => 'Saisissez des dates au format AAAA-MM-JJ, séparées par des virgules.',
+                'help' => 'Format JJ/MM/AAAA, séparées par des virgules, par exemple 24/12/2025.',
+                'invalid_message' => 'Saisissez des dates au format JJ/MM/AAAA, séparées par des virgules.',
             ])
             ->add('mode', EnumType::class, [
                 'class' => TimeRuleMode::class,
@@ -75,8 +75,8 @@ final class TimeRuleType extends AbstractType
                 'prototype_data' => new TimeSlotSettings(),
             ]);
 
-        $builder->get('annualDates')->addViewTransformer(new DayListTransformer(DayMatcher::FIXED_MONTH_DAY_PATTERN));
-        $builder->get('fullDates')->addViewTransformer(new DayListTransformer(DayMatcher::FULL_DATE_PATTERN));
+        $builder->get('annualDates')->addViewTransformer(new DayListTransformer(FrenchDateFormat::DayAndMonth));
+        $builder->get('fullDates')->addViewTransformer(new DayListTransformer(FrenchDateFormat::DayMonthAndYear));
     }
 
     public function configureOptions(OptionsResolver $resolver): void

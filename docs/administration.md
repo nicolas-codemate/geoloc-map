@@ -96,8 +96,8 @@ Days of a rule (at least one, of any kind, in any combination):
 | Weekdays | Checkboxes `Lundi` to `Dimanche` | `Lundi`, `Mardi` |
 | All public holidays | Checkbox `Tous les jours fériés` | `french_holidays` |
 | Specific public holidays | Checkboxes, one per French holiday (including Easter Monday, Ascension and Whit Monday, whose date changes each year) | `easter_monday` |
-| Annual dates | Text, `MM-JJ` separated by commas | `05-01, 12-24` |
-| Precise dates | Text, `AAAA-MM-JJ` separated by commas | `2025-12-24` |
+| Annual dates | Text, `JJ/MM` separated by commas | `01/05, 24/12` |
+| Precise dates | Text, `JJ/MM/AAAA` separated by commas | `24/12/2025` |
 
 Modes of a rule:
 
@@ -118,8 +118,10 @@ Every value is checked when the form is sent. Nothing is saved while one rule is
 | Times | `HH:MM`, from `00:00` to `23:59`. |
 | Slot | The start is before the end. A slot cannot cross midnight: for a night from `22:00` to `06:00`, enter two slots, `22:00` to `23:59` and `00:00` to `06:00`. A slot that ends at `00:00` is refused: enter `23:59` as its end. A slot from `23:59` to `00:00` is refused as empty, and a slot that starts at `23:59` and crosses midnight is refused with the advice to start it at `00:00`. |
 | Slots of a rule | No overlap. The start and the end are included: `08:00` to `12:00` and `12:00` to `18:00` overlap. |
-| Annual dates | The date exists. `02-29` is accepted and applies each 29 February; `02-30` is refused. |
-| Precise dates | The date exists in that year: `2025-02-29` is refused. |
+| Annual dates | The date exists. `29/02` is accepted and applies each 29 February; `30/02` is refused. |
+| Precise dates | The date exists in that year: `29/02/2025` is refused. |
+
+The dates are saved in the pivot format of `GEOLOC_OBJECTS`: `MM-JJ` for an annual date (`05-01`) and `AAAA-MM-JJ` for a precise date (`2025-12-24`). A date entered in that order in the form is refused.
 
 Saving replaces all the rules of the map, and the geolocated objects are not touched. The days of a rule are saved in a fixed form and order: weekdays from Monday to Sunday, then `french_holidays`, then the holidays, then the annual and the precise dates. A rule imported as `monday` or ` LABOR_DAY` is saved as `Monday` or `labor_day`, with the same meaning.
 

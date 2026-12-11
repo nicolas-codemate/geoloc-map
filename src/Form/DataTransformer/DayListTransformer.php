@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Form\DataTransformer;
 
+use App\Enum\FrenchDateFormat;
+use App\Model\DayMatcher;
 use Symfony\Component\Form\DataTransformerInterface;
 use Symfony\Component\Form\Exception\TransformationFailedException;
 
@@ -12,7 +14,7 @@ use Symfony\Component\Form\Exception\TransformationFailedException;
  */
 final readonly class DayListTransformer implements DataTransformerInterface
 {
-    public function __construct(private string $tokenPattern)
+    public function __construct(private FrenchDateFormat $frenchDateFormat)
     {
     }
 
@@ -22,7 +24,7 @@ final readonly class DayListTransformer implements DataTransformerInterface
             return '';
         }
 
-        return implode(', ', $value);
+        return implode(', ', array_map($this->frenchDateFormat->formatPivotDate(...), $value));
     }
 
     /**
@@ -39,12 +41,29 @@ final readonly class DayListTransformer implements DataTransformerInterface
             throw new TransformationFailedException('The day list cannot be split.');
         }
 
+        $pivotDates = [];
         foreach ($tokens as $token) {
-            if (1 !== preg_match($this->tokenPattern, $token)) {
-                throw new TransformationFailedException(sprintf('"%s" does not match the expected day format.', $token));
-            }
+            $pivotDates[] = $this->convertFrenchDateToPivotDate($token);
         }
 
-        return $tokens;
+        return $pivotDates;
+    }
+
+    private function convertFrenchDateToPivotDate(string $frenchDate): string
+    {
+        $pivotDate = $this->frenchDateFormat->parseFrenchDate($frenchDate);
+        if (null === $pivotDate) {
+            throw new TransformationFailedException(sprintf('"%s" does not match the expected date format.', $frenchDate));
+        }
+
+        if (!DayMatcher::fromString($pivotDate)->designatesAnExistingDate()) {
+            throw new TransformationFailedException(
+                sprintf('"%s" is not an existing date.', $frenchDate),
+                invalidMessage: $this->frenchDateFormat->getMissingDateMessage(),
+                invalidMessageParameters: ['{{ value }}' => $this->frenchDateFormat->formatPivotDate($pivotDate)],
+            );
+        }
+
+        return $pivotDate;
     }
 }
