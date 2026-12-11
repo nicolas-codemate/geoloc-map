@@ -28,8 +28,6 @@ final readonly class AdministrationLoginEntryPoint implements AuthenticationEntr
 
     private const string ADMINISTRATION_PATH_PREFIX = '/admin/';
 
-    private const string LOGIN_PATH = '/admin/login';
-
     public function __construct(
         private UrlGeneratorInterface $urlGenerator,
     ) {
@@ -82,7 +80,7 @@ final readonly class AdministrationLoginEntryPoint implements AuthenticationEntr
             return null;
         }
 
-        if (self::LOGIN_PATH === parse_url($referer, PHP_URL_PATH)) {
+        if ($this->urlGenerator->generate('admin_login') === parse_url($referer, PHP_URL_PATH)) {
             return null;
         }
 

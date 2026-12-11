@@ -3,7 +3,7 @@ const LEAVE_CONFIRMATION_QUESTION = 'Quitter sans enregistrer ?';
 
 export function markFormAsChanged(form) {
     const unsavedChangesMessage = form?.querySelector('[data-unsaved-changes]');
-    if (!unsavedChangesMessage) {
+    if (!unsavedChangesMessage || !unsavedChangesMessage.hidden) {
         return;
     }
 
