@@ -298,6 +298,32 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertSame('24/12/2026', $reopenedRule->filter('input[name$="[fullDates]"]')->attr('value'));
     }
 
+    public function testLenientTimesAreStoredAsHoursAndMinutesAndShownAgainAsHoursAndMinutes(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $this->submitRules($client, $crawler, [
+            [
+                'weekdays' => ['Monday'],
+                'mode' => 'time_slots',
+                'timeSlots' => [['startTime' => '8h', 'endTime' => '12h'], ['startTime' => '13:30', 'endTime' => '1800']],
+            ],
+        ]);
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame(
+            [['days' => ['Monday'], 'timeSlots' => [['startTime' => '08:00', 'endTime' => '12:00'], ['startTime' => '13:30', 'endTime' => '18:00']]]],
+            $this->fetchStoredTimeRanges('fleet'),
+        );
+
+        $reopenedCrawler = $client->followRedirect();
+        $this->assertSame(
+            [['weekdays' => ['Monday'], 'mode' => 'time_slots', 'timeSlots' => [['startTime' => '08:00', 'endTime' => '12:00'], ['startTime' => '13:30', 'endTime' => '18:00']]]],
+            $this->normalizeSubmittedRules($this->readSubmittedRules($reopenedCrawler)),
+        );
+    }
+
     /**
      * @return iterable<string, array{array<string, mixed>, string}>
      */
@@ -309,6 +335,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         yield 'time slots mode without slot' => [['weekdays' => ['Monday'], 'mode' => 'time_slots'], 'Ajoutez au moins un créneau horaire.'];
         yield 'slot without end' => [['weekdays' => ['Monday'], 'mode' => 'time_slots', 'timeSlots' => [$slot('08:00', '')]], "Chaque créneau a besoin d'un début et d'une fin."];
         yield 'time 24:00' => [['weekdays' => ['Monday'], 'mode' => 'time_slots', 'timeSlots' => [$slot('08:00', '24:00')]], "L'heure « 24:00 » doit être au format HH:MM, de 00:00 à 23:59."];
+        yield 'time 8h60 is quoted as typed' => [['weekdays' => ['Monday'], 'mode' => 'time_slots', 'timeSlots' => [$slot('8h60', '12h')]], "L'heure « 8h60 » doit être au format HH:MM, de 00:00 à 23:59."];
         yield 'start equals end' => [['weekdays' => ['Monday'], 'mode' => 'time_slots', 'timeSlots' => [$slot('08:00', '08:00')]], 'Le créneau de 08:00 à 08:00 doit finir après son début.'];
         yield 'slot crossing midnight' => [['weekdays' => ['Monday'], 'mode' => 'time_slots', 'timeSlots' => [$slot('22:00', '06:00')]], 'Le créneau de 22:00 à 06:00 passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de 22:00 à 23:59 et de 00:00 à 06:00.'];
         yield 'overlapping slots' => [['weekdays' => ['Monday'], 'mode' => 'time_slots', 'timeSlots' => [$slot('08:00', '12:00'), $slot('12:00', '18:00')]], 'Les créneaux de 08:00 à 12:00 et de 12:00 à 18:00 se chevauchent'];

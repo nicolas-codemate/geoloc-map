@@ -64,7 +64,7 @@ final class TimeRuleType extends AbstractType
             ])
             ->add('timeSlots', CollectionType::class, [
                 'label' => 'Créneaux horaires',
-                'help' => "Début et fin inclus. Un créneau ne peut pas passer minuit : pour ouvrir de 22:00 à 06:00, saisissez deux créneaux, de 22:00 à 23:59 et de 00:00 à 06:00.",
+                'help' => "Saisissez une heure comme 8h, 8h30 ou 08:30, elle est enregistrée au format HH:MM. Début et fin inclus. Un créneau ne peut pas passer minuit : pour ouvrir de 22:00 à 06:00, saisissez deux créneaux, de 22:00 à 23:59 et de 00:00 à 06:00.",
                 'entry_type' => TimeSlotType::class,
                 'entry_options' => ['label' => false],
                 'allow_add' => true,

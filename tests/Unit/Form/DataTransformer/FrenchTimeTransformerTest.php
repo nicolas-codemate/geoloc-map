@@ -1,0 +1,86 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Form\DataTransformer;
+
+use App\Form\DataTransformer\FrenchTimeTransformer;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+class FrenchTimeTransformerTest extends TestCase
+{
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function readableTimeProvider(): iterable
+    {
+        yield 'hours only' => ['8', '08:00'];
+        yield 'hours with h' => ['8h', '08:00'];
+        yield 'hours with an upper case H' => ['8H', '08:00'];
+        yield 'hours and minutes with h' => ['8h30', '08:30'];
+        yield 'hours with h and surrounding spaces' => [' 9h ', '09:00'];
+        yield 'hours and minutes with a colon' => ['8:00', '08:00'];
+        yield 'already in the HH:MM format' => ['08:00', '08:00'];
+        yield 'four digits' => ['0830', '08:30'];
+        yield 'three digits' => ['830', '08:30'];
+        yield 'two digit hours with h and minutes' => ['17h45', '17:45'];
+        yield 'the last minute of the day' => ['23:59', '23:59'];
+        yield 'midnight' => ['0', '00:00'];
+    }
+
+    #[DataProvider('readableTimeProvider')]
+    public function testReverseTransformRewritesAReadableTimeAsHoursAndMinutes(string $typedTime, string $expectedTime): void
+    {
+        $this->assertSame($expectedTime, (new FrenchTimeTransformer())->reverseTransform($typedTime));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function unreadableTimeProvider(): iterable
+    {
+        yield 'hours past 23' => ['24:00'];
+        yield 'minutes past 59' => ['8h60'];
+        yield 'one digit of minutes' => ['8h3'];
+        yield 'letters' => ['abc'];
+        yield 'five digits' => ['12345'];
+        yield 'a time with seconds' => ['08:00:00'];
+    }
+
+    #[DataProvider('unreadableTimeProvider')]
+    public function testReverseTransformLeavesAnUnreadableTimeAsTyped(string $typedTime): void
+    {
+        $this->assertSame($typedTime, (new FrenchTimeTransformer())->reverseTransform($typedTime));
+    }
+
+    public function testReverseTransformKeepsTheSpacesOfAnUnreadableTime(): void
+    {
+        $this->assertSame(' 24h ', (new FrenchTimeTransformer())->reverseTransform(' 24h '));
+    }
+
+    /**
+     * @return iterable<string, array{string|null}>
+     */
+    public static function emptyTimeProvider(): iterable
+    {
+        yield 'an empty string' => [''];
+        yield 'null' => [null];
+    }
+
+    #[DataProvider('emptyTimeProvider')]
+    public function testReverseTransformGivesNullForAnEmptyTime(?string $emptyTime): void
+    {
+        $this->assertNull((new FrenchTimeTransformer())->reverseTransform($emptyTime));
+    }
+
+    public function testTransformShowsNoTimeAsAnEmptyString(): void
+    {
+        $this->assertSame('', (new FrenchTimeTransformer())->transform(null));
+    }
+
+    public function testTransformShowsAStoredTimeUnchanged(): void
+    {
+        $this->assertSame('08:30', (new FrenchTimeTransformer())->transform('08:30'));
+    }
+}
