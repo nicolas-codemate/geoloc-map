@@ -1,6 +1,6 @@
 import { setEditorExpanded } from './time_rules_editor.js';
 
-const FIELD_SELECTOR = 'input, select, textarea';
+const FIELD_SELECTOR = 'input:not([type="hidden"]):not(:disabled), select:not(:disabled), textarea:not(:disabled)';
 
 function revealTarget(target) {
     const foldedRuleEditor = target.closest('[data-time-rule-editor][hidden]');

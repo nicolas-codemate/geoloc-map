@@ -11,6 +11,7 @@ use App\Form\GeolocatedObjectType;
 use App\Form\Model\GeolocatedObjectSettings;
 use App\Repository\MapDefinitionRepository;
 use App\Service\GeolocationSourceTester;
+use App\Twig\FormErrorSummary;
 use Doctrine\DBAL\Types\Exception\ValueNotConvertible;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Clock\ClockInterface;
@@ -129,7 +130,7 @@ class AdministrationGeolocationSourceTestController extends AbstractController
      */
     private function describeFieldErrors(FormInterface $geolocatedObjectForm, GeolocatedObjectSettings $geolocatedObjectSettings): array
     {
-        $formView = $geolocatedObjectForm->createView();
+        $formView = null;
         $fieldErrorsByKey = [];
 
         foreach ($this->validator->validate($geolocatedObjectSettings, groups: [GeolocatedObjectSettings::SOURCE_TEST_VALIDATION_GROUP]) as $violation) {
@@ -142,9 +143,9 @@ class AdministrationGeolocationSourceTestController extends AbstractController
                 continue;
             }
 
+            $formView ??= $geolocatedObjectForm->createView();
             $fieldView = $formView->children[$propertyPath];
-            $fieldLabel = $fieldView->vars['label'];
-            $text = is_string($fieldLabel) && '' !== $fieldLabel ? $fieldLabel . ' : ' . $message : $message;
+            $text = FormErrorSummary::buildLabelPrefix($fieldView->vars['label']) . $message;
             $fieldErrorsByKey[$propertyPath . '|' . $message] = ['fieldId' => $fieldView->vars['id'], 'text' => $text];
         }
 

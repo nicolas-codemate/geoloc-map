@@ -31,7 +31,7 @@ final class FormErrorSummary
     {
         $fieldId = $formView->vars['id'];
         $isCompoundWithRenderedErrorList = $formView->vars['compound'] && !($formView->vars['expanded'] ?? false);
-        $labelPrefix = $this->buildLabelPrefix($formView->vars['label'] ?? null);
+        $labelPrefix = self::buildLabelPrefix($formView->vars['label'] ?? null);
 
         $errorNumber = 0;
         foreach ($formView->vars['errors'] as $formError) {
@@ -49,7 +49,7 @@ final class FormErrorSummary
         }
     }
 
-    private function buildLabelPrefix(mixed $label): string
+    public static function buildLabelPrefix(mixed $label): string
     {
         if (!is_string($label) || '' === $label) {
             return '';
