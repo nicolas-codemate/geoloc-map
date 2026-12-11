@@ -68,8 +68,11 @@ final readonly class GeolocationSourceTester
             $this->clock,
         );
 
+        $testStartedAt = $this->clock->now();
+
         $result = $this->fetchAndClassify(
             $geolocatableObject,
+            $testStartedAt,
             GeolocationSourceUrlRedactor::describeRequestedUrl($url, $queryParameters),
             GeolocationSourceUrlRedactor::listSecretQueryParameterValues($url, $queryParameters),
         );
@@ -84,13 +87,14 @@ final readonly class GeolocationSourceTester
      */
     private function fetchAndClassify(
         GeolocatableObject $geolocatableObject,
+        \DateTimeImmutable $testStartedAt,
         string $requestedUrlDescription,
         array $secretValuesToMask,
     ): GeolocationSourceTestResult {
         try {
             $response = $geolocatableObject->requestGeolocationSource();
         } catch (TransportExceptionInterface $exception) {
-            return $this->classifyTransportFailure($exception, $geolocatableObject, null, $requestedUrlDescription, $secretValuesToMask);
+            return $this->classifyTransportFailure($exception, $geolocatableObject, null, $testStartedAt, $requestedUrlDescription, $secretValuesToMask);
         }
 
         try {
@@ -106,7 +110,7 @@ final readonly class GeolocationSourceTester
                 receivedContentType: $response->getHeaders(false)['content-type'][0] ?? null,
             );
         } catch (TransportExceptionInterface $exception) {
-            return $this->classifyTransportFailure($exception, $geolocatableObject, $response, $requestedUrlDescription, $secretValuesToMask);
+            return $this->classifyTransportFailure($exception, $geolocatableObject, $response, $testStartedAt, $requestedUrlDescription, $secretValuesToMask);
         } catch (InvalidCoordinatePathException $exception) {
             return $this->failedWithResponse(
                 GeolocationSourceTestFailure::CoordinatePathNotFound,
@@ -156,6 +160,7 @@ final readonly class GeolocationSourceTester
         TransportExceptionInterface $exception,
         GeolocatableObject $geolocatableObject,
         ?ResponseInterface $response,
+        \DateTimeImmutable $testStartedAt,
         string $requestedUrlDescription,
         array $secretValuesToMask,
     ): GeolocationSourceTestResult {
@@ -164,7 +169,19 @@ final readonly class GeolocationSourceTester
             ? GeolocationSourceTestFailure::TlsCertificate
             : GeolocationSourceTestFailure::Unreachable;
 
-        return GeolocationSourceTestResult::failed($failure, $requestedUrlDescription, $secretValuesToMask);
+        return GeolocationSourceTestResult::failed(
+            $failure,
+            $requestedUrlDescription,
+            $secretValuesToMask,
+            durationInMilliseconds: $this->measureElapsedMilliseconds($testStartedAt),
+        );
+    }
+
+    private function measureElapsedMilliseconds(\DateTimeImmutable $startedAt): int
+    {
+        $elapsedSeconds = (float) $this->clock->now()->format('U.u') - (float) $startedAt->format('U.u');
+
+        return (int) round($elapsedSeconds * 1000);
     }
 
     /**

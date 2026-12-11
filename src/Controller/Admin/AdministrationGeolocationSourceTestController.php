@@ -17,6 +17,7 @@ use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Clock\NativeClock;
 use Symfony\Component\DependencyInjection\Attribute\AutowireInline;
 use Symfony\Component\DependencyInjection\Attribute\Target;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\KeyManagement\Exception\ExceptionInterface as KeyManagementExceptionInterface;
@@ -77,18 +78,16 @@ class AdministrationGeolocationSourceTestController extends AbstractController
             return $this->renderRateLimitRefusal($rateLimit->getRetryAfter());
         }
 
-        $this->createForm(GeolocatedObjectType::class, $geolocatedObjectSettings, ['validation_groups' => false])->handleRequest($request);
+        $geolocatedObjectForm = $this->createForm(GeolocatedObjectType::class, $geolocatedObjectSettings, ['validation_groups' => false]);
+        $geolocatedObjectForm->handleRequest($request);
 
         if ($geolocatedObjectSettings->isSandboxEnabled()) {
             return $this->renderErrorMessages(['La simulation n\'appelle aucune source : il n\'y a rien à tester.'], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        $violationMessages = [];
-        foreach ($this->validator->validate($geolocatedObjectSettings, groups: [GeolocatedObjectSettings::SOURCE_TEST_VALIDATION_GROUP]) as $violation) {
-            $violationMessages[] = (string) $violation->getMessage();
-        }
-        if ([] !== $violationMessages) {
-            return $this->renderErrorMessages(array_values(array_unique($violationMessages)), Response::HTTP_UNPROCESSABLE_ENTITY);
+        $fieldErrors = $this->describeFieldErrors($geolocatedObjectForm, $geolocatedObjectSettings);
+        if ([] !== $fieldErrors) {
+            return $this->renderFragment(['fieldErrors' => $fieldErrors], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
         $result = $this->geolocationSourceTester->testSource(
@@ -123,6 +122,33 @@ class AdministrationGeolocationSourceTestController extends AbstractController
         $response->headers->set('Retry-After', (string) $secondsBeforeRetry);
 
         return $response;
+    }
+
+    /**
+     * @return list<array{fieldId: string|null, text: string}>
+     */
+    private function describeFieldErrors(FormInterface $geolocatedObjectForm, GeolocatedObjectSettings $geolocatedObjectSettings): array
+    {
+        $formView = $geolocatedObjectForm->createView();
+        $fieldErrorsByKey = [];
+
+        foreach ($this->validator->validate($geolocatedObjectSettings, groups: [GeolocatedObjectSettings::SOURCE_TEST_VALIDATION_GROUP]) as $violation) {
+            $message = (string) $violation->getMessage();
+            $propertyPath = $violation->getPropertyPath();
+
+            if (!$geolocatedObjectForm->has($propertyPath)) {
+                $fieldErrorsByKey[$message] = ['fieldId' => null, 'text' => $message];
+
+                continue;
+            }
+
+            $fieldView = $formView->children[$propertyPath];
+            $fieldLabel = $fieldView->vars['label'];
+            $text = is_string($fieldLabel) && '' !== $fieldLabel ? $fieldLabel . ' : ' . $message : $message;
+            $fieldErrorsByKey[$propertyPath . '|' . $message] = ['fieldId' => $fieldView->vars['id'], 'text' => $text];
+        }
+
+        return array_values($fieldErrorsByKey);
     }
 
     /**

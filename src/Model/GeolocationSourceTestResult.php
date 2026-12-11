@@ -98,7 +98,7 @@ final readonly class GeolocationSourceTestResult
     {
         return match ($this->failure) {
             null => 'La source répond.',
-            GeolocationSourceTestFailure::Unreachable => 'La source est injoignable (hôte introuvable, connexion refusée ou délai de 5 secondes dépassé). Vérifiez l\'adresse et qu\'elle est accessible depuis le conteneur.',
+            GeolocationSourceTestFailure::Unreachable => $this->describeUnreachableInFrench(),
             GeolocationSourceTestFailure::TlsCertificate => 'Le certificat TLS de la source n\'a pas pu être vérifié, souvent parce que le serveur n\'envoie pas sa chaîne de certificats complète. Voir frankenphp/trusted-ca-certificates/README.md.',
             GeolocationSourceTestFailure::HttpStatus => $this->describeHttpStatusInFrench(),
             GeolocationSourceTestFailure::EmptyBody => sprintf(
@@ -139,6 +139,19 @@ final readonly class GeolocationSourceTestResult
             'https://www.openstreetmap.org/?mlat=%1$s&mlon=%2$s#map=17/%1$s/%2$s',
             $this->latitude,
             $this->longitude,
+        );
+    }
+
+    private function describeUnreachableInFrench(): string
+    {
+        $elapsedPart = '';
+        if (null !== $this->durationInMilliseconds) {
+            $elapsedPart = ' après ' . number_format($this->durationInMilliseconds / 1000, 1, ',', '') . ' s';
+        }
+
+        return sprintf(
+            'La source est injoignable%s (hôte introuvable, connexion refusée ou délai de 5 secondes dépassé). Vérifiez l\'adresse et qu\'elle est accessible depuis le serveur qui héberge geoloc-map.',
+            $elapsedPart,
         );
     }
 
