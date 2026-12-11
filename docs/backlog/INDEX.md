@@ -13,6 +13,7 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Dates et dernière erreur de la destination e-mail partagées entre conteneurs](dates-et-derniere-erreur-de-la-destination-e-mail-partagees.md) | technical_debt | #82 |
 | [Donner à chaque cause de panne une seule portée (instantané, destinataire, destination)](donner-a-chaque-cause-de-panne-une-seule-portee-instantane-d.md) | technical_debt | #79 |
 | [Élargir la fenêtre de temps du test d'envoi lent depuis l'administration](elargir-la-fenetre-de-temps-du-test-d-envoi-lent-depuis-l-ad.md) | test_gap | #83 |
+| [Espace avant les deux-points dans le libellé « Cartes : » de la page des sauvegardes](espace-avant-les-deux-points-dans-le-libelle-cartes-de-la-pa.md) | bug | #95 |
 | [Faire du mode tolérant une réaction du parcours strict plutôt qu'un second parcours](faire-du-mode-tolerant-une-reaction-du-parcours-strict-pluto.md) | technical_debt | #59 |
 | [Garder l'entité de la carte gérée après l'enregistrement des plages horaires](garder-l-entite-de-la-carte-geree-apres-l-enregistrement-des.md) | bug | #79 |
 | [Laisser le widget replié se déplier lui-même](laisser-le-widget-replie-se-deplier-lui-meme.md) | technical_debt | #94 |
@@ -26,6 +27,7 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Recalculer une infobulle quand sa taille change plutôt qu'à chaque rafraîchissement](recalculer-une-infobulle-quand-sa-taille-change-plutot-qu-a.md) | technical_debt | #63 |
 | [Recentrer reste sans effet s'il est cliqué pendant l'animation d'un zoom à la molette](recentrer-reste-sans-effet-s-il-est-clique-pendant-l-animati.md) | bug | #63 |
 | [Reconnaître une erreur TLS sans lire le texte du message de transport](reconnaitre-une-erreur-tls-sans-lire-le-texte-du-message-de.md) | technical_debt | #28 |
+| [« Réessayer » puis « Enregistrer » envoient deux fois le même formulaire](reessayer-puis-enregistrer-envoient-deux-fois-le-meme-formula.md) | bug | #95 |
 | [Refuser proprement un paramètre de requête non UTF-8 à l'enregistrement d'un objet](refuser-proprement-un-parametre-de-requete-non-utf-8-a-l-enreg.md) | bug | #56 |
 | [Rendre les styles de base des messages surchargeables sans dépendre de l'ordre du fichier](rendre-les-styles-de-base-des-messages-surchargeables-sans-d.md) | technical_debt | #101 |
 | [Résumé d'erreurs sur la confirmation de restauration d'une sauvegarde stockée](resume-d-erreurs-sur-la-confirmation-de-restauration-d-une-s.md) | product | #94 |
