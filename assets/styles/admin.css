@@ -787,6 +787,11 @@ html:has(.save-bar) {
 }
 
 /* Sticky save bar at the bottom of a long form */
+/* A focused or invalid field scrolls into view above the save bar instead of under it. */
+html:has(.save-bar) {
+    scroll-padding-bottom: 6rem;
+}
+
 .save-bar {
     position: sticky;
     bottom: 0;
@@ -1052,8 +1057,10 @@ tbody tr:last-child > * {
 
 /* Center picker of the map settings */
 
+/* Leaflet layers its panes up to z-index 1000: isolating the map keeps them under the save bar. */
 .center-picker {
     position: relative;
+    isolation: isolate;
     height: 18rem;
     overflow: hidden;
     border: 1px solid var(--color-border);
@@ -1063,6 +1070,12 @@ tbody tr:last-child > * {
 .center-picker-map {
     width: 100%;
     height: 100%;
+}
+
+/* The frame clips anything drawn outside the map, so its focus ring is drawn inside. */
+.center-picker-map:focus-visible {
+    outline: 3px solid var(--color-focus-ring);
+    outline-offset: -3px;
 }
 
 /* The target marks the center that the coordinate fields receive. */
