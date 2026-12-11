@@ -4,6 +4,7 @@ import {
     removeItemAndFocusNeighbour,
     rewriteIndexedAttributes,
 } from './indexed_collection.js';
+import { normalizeTimeInput, SPACE_CHARACTERS, summarizeRule } from './time_rule_summary.js';
 import { markFormAsChanged } from './unsaved_changes.js';
 
 const TIME_SLOTS_MODE_VALUE = 'time_slots';
@@ -11,6 +12,8 @@ const RULE_INDEX_PATTERN = /(\[timeRules\]\[|_timeRules_)(\d+|__rule__)(?=\]|_|$
 const SLOT_INDEX_PATTERN = /(\[timeSlots\]\[|_timeSlots_)(\d+|__slot__)(?=\]|_|$)/g;
 const EXPANDED_TOGGLE_LABEL = 'Replier';
 const COLLAPSED_TOGGLE_LABEL = 'Modifier';
+const TIME_FIELD_SELECTOR = 'input[name$="[startTime]"], input[name$="[endTime]"]';
+const DAY_LIST_SEPARATOR_PATTERN = new RegExp(`[${SPACE_CHARACTERS},]+`);
 
 const removedRuleByPlaceholder = new WeakMap();
 
@@ -90,11 +93,66 @@ function hideOutdatedSavedFeedback() {
     });
 }
 
-// The summary was written by the server for the saved rule: once the rule changes, it would describe the old one.
+function readCheckboxLabelsAndStates(ruleItem, checkboxSelector) {
+    return Array.from(ruleItem.querySelectorAll(checkboxSelector)).map((checkbox) => ({
+        label: ruleItem.querySelector(`label[for="${checkbox.id}"]`).textContent.trim(),
+        isChecked: checkbox.checked,
+    }));
+}
+
+function splitTypedDates(dateField) {
+    return dateField.value.split(DAY_LIST_SEPARATOR_PATTERN).filter((typedDate) => typedDate !== '');
+}
+
+function describeRuleFromFields(ruleItem) {
+    const checkedModeRadioButton = ruleItem.querySelector('input[type="radio"][name$="[mode]"]:checked');
+    const timeSlots = listSlots(ruleItem).map((slotItem) => ({
+        startTime: normalizeTimeInput(slotItem.querySelector('input[name$="[startTime]"]').value),
+        endTime: normalizeTimeInput(slotItem.querySelector('input[name$="[endTime]"]').value),
+    }));
+
+    return {
+        weekdays: readCheckboxLabelsAndStates(ruleItem, 'input[type="checkbox"][name$="[weekdays][]"]'),
+        includesAllFrenchHolidays: ruleItem.querySelector('input[type="checkbox"][name$="[allFrenchHolidays]"]').checked,
+        holidayNames: readCheckboxLabelsAndStates(ruleItem, 'input[type="checkbox"][name$="[holidays][]"]')
+            .filter((holiday) => holiday.isChecked)
+            .map((holiday) => holiday.label),
+        annualDates: splitTypedDates(ruleItem.querySelector('input[name$="[annualDates]"]')),
+        fullDates: splitTypedDates(ruleItem.querySelector('input[name$="[fullDates]"]')),
+        mode: checkedModeRadioButton?.value ?? null,
+        timeSlots,
+    };
+}
+
+function refreshRuleSummary(ruleItem) {
+    const summaryElement = ruleItem.querySelector('[data-time-rule-summary]');
+    const untitledElement = ruleItem.querySelector('[data-time-rule-untitled]');
+    const summary = summarizeRule(describeRuleFromFields(ruleItem));
+
+    summaryElement.textContent = summary ?? '';
+    summaryElement.hidden = summary === null;
+    untitledElement.hidden = summary !== null;
+}
+
 function markRuleAsModified(ruleItem) {
-    ruleItem.querySelector('[data-time-rule-summary]')?.setAttribute('hidden', '');
-    ruleItem.querySelector('[data-time-rule-untitled]').hidden = false;
     ruleItem.querySelector('[data-time-rule-modified]').hidden = false;
+    refreshRuleSummary(ruleItem);
+}
+
+function refreshRuleAfterAnEdit(ruleItem) {
+    hideOutdatedSavedFeedback();
+    markRuleAsModified(ruleItem);
+    refreshParticularDaysMarker(ruleItem);
+}
+
+function refreshSummariesOfRulesWithoutOne() {
+    if (!findRuleList()) {
+        return;
+    }
+
+    listRules()
+        .filter((ruleItem) => ruleItem.querySelector('[data-time-rule-summary]').textContent.trim() === '')
+        .forEach(refreshRuleSummary);
 }
 
 export function setEditorExpanded(ruleItem, isExpanded) {
@@ -174,6 +232,7 @@ function addRuleFromPreset(presetName) {
         slotItem.querySelector('input[name$="[startTime]"]').value = startTime;
         slotItem.querySelector('input[name$="[endTime]"]').value = endTime;
     }
+    refreshRuleSummary(ruleItem);
 
     ruleItem.scrollIntoView({ block: 'nearest' });
     ruleItem.querySelector('[data-time-rule-action="toggle-editor"]').focus();
@@ -274,8 +333,8 @@ function runRuleAction(actionButton) {
             focusFirstField(addSlot(ruleItem));
             break;
         case 'remove-slot':
-            markRuleAsModified(ruleItem);
             removeSlot(actionButton.closest('[data-time-slot]'));
+            markRuleAsModified(ruleItem);
             break;
         default:
             return;
@@ -301,6 +360,17 @@ document.addEventListener('click', (clickEvent) => {
     }
 });
 
+// A text field fires `change` on the mousedown of the next click: refreshing the summary at each key press keeps the
+// header from growing at that moment, which would move the clicked control away before the mouseup.
+document.addEventListener('input', (inputEvent) => {
+    const ruleItem = inputEvent.target.closest('[data-time-rule]');
+    if (!ruleItem) {
+        return;
+    }
+
+    refreshRuleAfterAnEdit(ruleItem);
+});
+
 document.addEventListener('change', (changeEvent) => {
     const changedField = changeEvent.target;
     const ruleItem = changedField.closest('[data-time-rule]');
@@ -308,12 +378,18 @@ document.addEventListener('change', (changeEvent) => {
         return;
     }
 
-    hideOutdatedSavedFeedback();
-    markRuleAsModified(ruleItem);
-    refreshParticularDaysMarker(ruleItem);
+    if (changedField.matches(TIME_FIELD_SELECTOR)) {
+        changedField.value = normalizeTimeInput(changedField.value);
+    }
+
+    refreshRuleAfterAnEdit(ruleItem);
 
     const isModeRadioButton = changedField.matches('input[type="radio"][name$="[mode]"]');
     if (isModeRadioButton) {
         showTimeSlotsSectionForMode(ruleItem, changedField.value);
     }
 });
+
+// Turbo fires turbo:load after a visit, but only turbo:render when it shows a form refused by the server (422).
+document.addEventListener('turbo:load', refreshSummariesOfRulesWithoutOne);
+document.addEventListener('turbo:render', refreshSummariesOfRulesWithoutOne);

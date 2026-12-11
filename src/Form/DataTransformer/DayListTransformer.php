@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Form\DataTransformer;
 
+use App\Enum\FrenchDateFormat;
 use Symfony\Component\Form\DataTransformerInterface;
 use Symfony\Component\Form\Exception\TransformationFailedException;
 
@@ -12,7 +13,9 @@ use Symfony\Component\Form\Exception\TransformationFailedException;
  */
 final readonly class DayListTransformer implements DataTransformerInterface
 {
-    public function __construct(private string $tokenPattern)
+    private const string DATE_SEPARATOR_PATTERN = '/[' . FrenchTimeTransformer::SPACE_CHARACTERS . ',]+/u';
+
+    public function __construct(private FrenchDateFormat $frenchDateFormat)
     {
     }
 
@@ -22,7 +25,7 @@ final readonly class DayListTransformer implements DataTransformerInterface
             return '';
         }
 
-        return implode(', ', $value);
+        return implode(', ', array_map($this->frenchDateFormat->formatPivotDate(...), $value));
     }
 
     /**
@@ -34,17 +37,26 @@ final readonly class DayListTransformer implements DataTransformerInterface
             return [];
         }
 
-        $tokens = preg_split('/[\s,]+/', $value, -1, PREG_SPLIT_NO_EMPTY);
+        $tokens = preg_split(self::DATE_SEPARATOR_PATTERN, $value, -1, PREG_SPLIT_NO_EMPTY);
         if (false === $tokens) {
             throw new TransformationFailedException('The day list cannot be split.');
         }
 
+        $pivotDates = [];
         foreach ($tokens as $token) {
-            if (1 !== preg_match($this->tokenPattern, $token)) {
-                throw new TransformationFailedException(sprintf('"%s" does not match the expected day format.', $token));
-            }
+            $pivotDates[] = $this->convertFrenchDateToPivotDate($token);
         }
 
-        return $tokens;
+        return $pivotDates;
+    }
+
+    private function convertFrenchDateToPivotDate(string $frenchDate): string
+    {
+        $pivotDate = $this->frenchDateFormat->parseFrenchDate($frenchDate);
+        if (null === $pivotDate) {
+            throw new TransformationFailedException(sprintf('"%s" does not match the expected date format.', $frenchDate));
+        }
+
+        return $pivotDate;
     }
 }

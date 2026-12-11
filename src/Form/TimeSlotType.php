@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Form;
 
+use App\Form\DataTransformer\FrenchTimeTransformer;
 use App\Form\Model\TimeSlotSettings;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
@@ -18,13 +19,16 @@ final class TimeSlotType extends AbstractType
             ->add('startTime', TextType::class, [
                 'label' => 'Début',
                 'required' => false,
-                'attr' => ['maxlength' => 5, 'placeholder' => 'HH:MM'],
+                'attr' => ['placeholder' => 'HH:MM'],
             ])
             ->add('endTime', TextType::class, [
                 'label' => 'Fin',
                 'required' => false,
-                'attr' => ['maxlength' => 5, 'placeholder' => 'HH:MM'],
+                'attr' => ['placeholder' => 'HH:MM'],
             ]);
+
+        $builder->get('startTime')->addViewTransformer(new FrenchTimeTransformer());
+        $builder->get('endTime')->addViewTransformer(new FrenchTimeTransformer());
     }
 
     public function configureOptions(OptionsResolver $resolver): void

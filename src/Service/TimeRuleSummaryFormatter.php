@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Enum\FrenchDateFormat;
 use App\Enum\FrenchHoliday;
 use App\Enum\TimeRuleMode;
 use App\Enum\Weekday;
@@ -52,8 +53,8 @@ final readonly class TimeRuleSummaryFormatter
                 DayMatcherType::DayOfWeek => $weekdays[$normalizedDay] = Weekday::from($normalizedDay),
                 DayMatcherType::AllFrenchHolidays => $includesAllFrenchHolidays = true,
                 DayMatcherType::Holiday => $holidays[$normalizedDay] = FrenchHoliday::from($normalizedDay),
-                DayMatcherType::FixedMonthDay => $annualDates[$normalizedDay] = $this->formatAnnualDate($normalizedDay),
-                DayMatcherType::FullDate => $fullDates[$normalizedDay] = $this->formatFullDate($normalizedDay),
+                DayMatcherType::FixedMonthDay => $annualDates[$normalizedDay] = FrenchDateFormat::DayAndMonth->formatPivotDate($normalizedDay),
+                DayMatcherType::FullDate => $fullDates[$normalizedDay] = FrenchDateFormat::DayMonthAndYear->formatPivotDate($normalizedDay),
             };
         }
 
@@ -139,20 +140,6 @@ final readonly class TimeRuleSummaryFormatter
         $groups[] = $currentGroup;
 
         return $groups;
-    }
-
-    private function formatAnnualDate(string $monthDay): string
-    {
-        [$month, $day] = explode('-', $monthDay);
-
-        return sprintf('%s/%s', $day, $month);
-    }
-
-    private function formatFullDate(string $fullDate): string
-    {
-        [$year, $month, $day] = explode('-', $fullDate);
-
-        return sprintf('%s/%s/%s', $day, $month, $year);
     }
 
     /**

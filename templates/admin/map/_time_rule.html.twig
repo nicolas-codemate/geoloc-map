@@ -11,9 +11,7 @@
             <span class="time-rule-priority" aria-hidden="true" data-time-rule-priority>{{ priority }}</span>
             <div class="time-rule-heading">
                 <p class="time-rule-summary">
-                    {% if summary is not null %}
-                        <span data-time-rule-summary>{{ summary }}</span>
-                    {% endif %}
+                    <span data-time-rule-summary{% if summary is null %} hidden{% endif %}>{{ summary }}</span>
                     <span data-time-rule-untitled{% if summary is not null %} hidden{% endif %}>Règle de priorité <span data-time-rule-priority>{{ priority }}</span></span>
                 </p>
                 <span class="tag" data-time-rule-modified{% if summary is not null %} hidden{% endif %}>Non enregistrée</span>

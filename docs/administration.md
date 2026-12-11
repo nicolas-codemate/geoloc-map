@@ -96,8 +96,8 @@ Days of a rule (at least one, of any kind, in any combination):
 | Weekdays | Checkboxes `Lundi` to `Dimanche` | `Lundi`, `Mardi` |
 | All public holidays | Checkbox `Tous les jours fériés` | `french_holidays` |
 | Specific public holidays | Checkboxes, one per French holiday (including Easter Monday, Ascension and Whit Monday, whose date changes each year) | `easter_monday` |
-| Annual dates | Text, `MM-JJ` separated by commas | `05-01, 12-24` |
-| Precise dates | Text, `AAAA-MM-JJ` separated by commas | `2025-12-24` |
+| Annual dates | Text, `JJ/MM` separated by commas | `01/05, 24/12` |
+| Precise dates | Text, `JJ/MM/AAAA` separated by commas | `24/12/2025` |
 
 Modes of a rule:
 
@@ -105,7 +105,7 @@ Modes of a rule:
 - `Ouvert toute la journée`: the map is open 24 hours on these days.
 - `Fermé toute la journée`: the map is closed on these days.
 
-Each rule shows its summary (for example `Du lundi au vendredi : 08:00 à 12:00 et 14:00 à 18:00`) when the page is displayed. A rule changed on the page shows `Règle de priorité 2` and `Non enregistrée` instead, until the rules are saved: the summary would describe the rule as it was. The summaries of the other rules stay. A rule that no day can reach, because the rules above it already cover all its days, shows `Cette règle ne s'appliquera jamais`. It is a warning: the rules are saved anyway.
+Each rule shows its summary (for example `Du lundi au vendredi : 08:00 à 12:00 et 14:00 à 18:00`) when the page is displayed. A rule added or changed on the page shows its summary computed on the page, next to `Non enregistrée`, until the rules are saved. A rule without a day, or in `Créneaux horaires` mode without a complete slot, shows `Règle de priorité 2` since there is nothing to summarize yet. The summaries of the other rules stay. The times are rewritten as `HH:MM` when the field is left (`8h30` becomes `08:30`); a value that cannot be read stays as typed and is refused when the rules are saved. A rule that no day can reach, because the rules above it already cover all its days, shows `Cette règle ne s'appliquera jamais`. It is a warning: the rules are saved anyway.
 
 Above the rules, a sentence gives the state of the map when the page is displayed: `Actuellement ouverte` or `fermée`, the rule that decides it (`règle n° 2`, the same number as `Priorité 2`) or the reason there is none, then the next change, searched within one year (`Prochaine ouverture : lundi à 08:00.`). A closing is shown with the last open minute (`Prochaine fermeture : aujourd'hui après 18:00.`), since the end of a slot is included. The sentence is not updated while the page stays open: like the warnings `Cette règle ne s'appliquera jamais`, it disappears as soon as the rules are changed on the page, until they are saved. It is not shown after a refused save.
 
@@ -115,11 +115,13 @@ Every value is checked when the form is sent. Nothing is saved while one rule is
 |-------|------|
 | Days | At least one day per rule. |
 | Slots | At least one slot in `Créneaux horaires` mode, each with a start and an end. |
-| Times | `HH:MM`, from `00:00` to `23:59`. |
+| Times | `HH:MM`, from `00:00` to `23:59`. `8`, `8h`, `8h30`, `8:00` and `0830` are accepted and saved as `08:00`, `08:30`. |
 | Slot | The start is before the end. A slot cannot cross midnight: for a night from `22:00` to `06:00`, enter two slots, `22:00` to `23:59` and `00:00` to `06:00`. A slot that ends at `00:00` is refused: enter `23:59` as its end. A slot from `23:59` to `00:00` is refused as empty, and a slot that starts at `23:59` and crosses midnight is refused with the advice to start it at `00:00`. |
 | Slots of a rule | No overlap. The start and the end are included: `08:00` to `12:00` and `12:00` to `18:00` overlap. |
-| Annual dates | The date exists. `02-29` is accepted and applies each 29 February; `02-30` is refused. |
-| Precise dates | The date exists in that year: `2025-02-29` is refused. |
+| Annual dates | The date exists. `29/02` is accepted and applies each 29 February; `30/02` is refused. |
+| Precise dates | The date exists in that year: `29/02/2025` is refused. |
+
+The dates are saved in the pivot format of `GEOLOC_OBJECTS`: `MM-JJ` for an annual date (`05-01`) and `AAAA-MM-JJ` for a precise date (`2025-12-24`). A date entered in that order in the form is refused.
 
 Saving replaces all the rules of the map, and the geolocated objects are not touched. The days of a rule are saved in a fixed form and order: weekdays from Monday to Sunday, then `french_holidays`, then the holidays, then the annual and the precise dates. A rule imported as `monday` or ` LABOR_DAY` is saved as `Monday` or `labor_day`, with the same meaning.
 

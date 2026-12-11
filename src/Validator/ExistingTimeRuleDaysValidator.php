@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Validator;
 
+use App\Enum\FrenchDateFormat;
 use App\Exception\InvalidDayMatcherException;
 use App\Model\DayMatcher;
 use App\Model\DayMatcherType;
@@ -55,14 +56,18 @@ final class ExistingTimeRuleDaysValidator extends ConstraintValidator
             return;
         }
 
-        $missingDateMessage = match ($dayMatcher->getType()) {
-            DayMatcherType::FixedMonthDay => $constraint->missingAnnualDateMessage,
-            DayMatcherType::FullDate => $constraint->missingFullDateMessage,
-            DayMatcherType::DayOfWeek, DayMatcherType::Holiday, DayMatcherType::AllFrenchHolidays => $constraint->unknownDayMessage,
+        [$missingDateMessage, $frenchDateFormat] = match ($dayMatcher->getType()) {
+            DayMatcherType::FixedMonthDay => [$constraint->missingAnnualDateMessage, FrenchDateFormat::DayAndMonth],
+            DayMatcherType::FullDate => [$constraint->missingFullDateMessage, FrenchDateFormat::DayMonthAndYear],
+            DayMatcherType::DayOfWeek, DayMatcherType::Holiday, DayMatcherType::AllFrenchHolidays => [$constraint->unknownDayMessage, null],
         };
 
+        $quotedDay = $constraint->showsDatesInFrench && null !== $frenchDateFormat
+            ? $frenchDateFormat->formatPivotDate($pivotDay)
+            : $pivotDay;
+
         $this->context->buildViolation($missingDateMessage)
-            ->setParameter('{{ value }}', $pivotDay)
+            ->setParameter('{{ value }}', $quotedDay)
             ->addViolation();
     }
 }
