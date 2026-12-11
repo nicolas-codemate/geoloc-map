@@ -173,6 +173,25 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertStringStartsWith('Rétablir', $restoreButton->text());
     }
 
+    public function testPageHoldsAnEmptyHiddenSummaryInTheTemplateOfANewRuleAndShowsTheSummaryOfASavedRule(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            ['mapName' => 'fleet', 'time_ranges' => [['days' => ['christmas'], 'startTime' => 'closed']]],
+        ]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $ruleTemplate = new Crawler($crawler->filter('template[data-time-rule-prototype]')->html());
+        $newRuleSummary = $ruleTemplate->filter('[data-time-rule-summary]');
+        $this->assertCount(1, $newRuleSummary);
+        $this->assertSame('', $newRuleSummary->text());
+        $this->assertTrue($newRuleSummary->getNode(0)->hasAttribute('hidden'));
+        $this->assertFalse($ruleTemplate->filter('[data-time-rule-untitled]')->getNode(0)->hasAttribute('hidden'));
+
+        $savedRuleSummary = $crawler->filter('ol[data-time-rule-list] > li[data-time-rule] [data-time-rule-summary]');
+        $this->assertCount(1, $savedRuleSummary);
+        $this->assertFalse($savedRuleSummary->getNode(0)->hasAttribute('hidden'));
+    }
+
     public function testPageOfAMapWithoutRuleShowsThatNothingWillChange(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);

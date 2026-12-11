@@ -1,0 +1,152 @@
+const HOURS_WITH_SEPARATOR_PATTERN = /^(\d{1,2})(?:\s*[hH:]\s*(\d{2})?)?$/;
+const HOURS_AND_MINUTES_WITHOUT_SEPARATOR_PATTERN = /^(\d{1,2})(\d{2})$/;
+const LAST_HOUR = 23;
+const LAST_MINUTE = 59;
+
+const ANNUAL_DATE_PATTERN = /^(\d{1,2})\/(\d{1,2})$/;
+const FULL_DATE_PATTERN = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/;
+
+const MINIMUM_CONSECUTIVE_WEEKDAYS_FOR_A_RANGE = 3;
+
+const MODE_DESCRIPTIONS = {
+    time_slots: (timeSlots) => joinWithCommasAndAnd(timeSlots.map((timeSlot) => `${timeSlot.startTime} à ${timeSlot.endTime}`)),
+    open_all_day: () => 'ouvert toute la journée',
+    closed_all_day: () => 'fermé',
+};
+
+export function normalizeTimeInput(time) {
+    const trimmedTime = time.trim();
+    const matches = trimmedTime.match(HOURS_WITH_SEPARATOR_PATTERN) ?? trimmedTime.match(HOURS_AND_MINUTES_WITHOUT_SEPARATOR_PATTERN);
+    if (matches === null) {
+        return time;
+    }
+
+    const hours = Number(matches[1]);
+    const minutes = Number(matches[2] ?? 0);
+    if (hours > LAST_HOUR || minutes > LAST_MINUTE) {
+        return time;
+    }
+
+    return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+}
+
+function joinWithCommasAndAnd(parts) {
+    if (parts.length <= 1) {
+        return parts.join('');
+    }
+
+    const allPartsButLast = parts.slice(0, -1);
+    const lastPart = parts[parts.length - 1];
+
+    return `${allPartsButLast.join(', ')} et ${lastPart}`;
+}
+
+function groupConsecutiveCheckedWeekdays(weekdays) {
+    const groups = [];
+    let currentGroup = [];
+
+    for (const weekday of weekdays) {
+        if (weekday.isChecked) {
+            currentGroup.push(weekday);
+            continue;
+        }
+
+        if (currentGroup.length > 0) {
+            groups.push(currentGroup);
+            currentGroup = [];
+        }
+    }
+
+    if (currentGroup.length > 0) {
+        groups.push(currentGroup);
+    }
+
+    return groups;
+}
+
+function describeWeekdays(weekdays) {
+    const checkedWeekdaysCount = weekdays.filter((weekday) => weekday.isChecked).length;
+    if (checkedWeekdaysCount === 0) {
+        return [];
+    }
+
+    if (checkedWeekdaysCount === weekdays.length) {
+        return ['tous les jours'];
+    }
+
+    const descriptions = [];
+    for (const consecutiveWeekdays of groupConsecutiveCheckedWeekdays(weekdays)) {
+        const firstWeekdayLabel = consecutiveWeekdays[0].label.toLowerCase();
+        const lastWeekdayLabel = consecutiveWeekdays[consecutiveWeekdays.length - 1].label.toLowerCase();
+
+        if (consecutiveWeekdays.length >= MINIMUM_CONSECUTIVE_WEEKDAYS_FOR_A_RANGE) {
+            descriptions.push(`du ${firstWeekdayLabel} au ${lastWeekdayLabel}`);
+            continue;
+        }
+
+        for (const weekday of consecutiveWeekdays) {
+            descriptions.push(weekday.label.toLowerCase());
+        }
+    }
+
+    return descriptions;
+}
+
+function padDatePart(datePart) {
+    return datePart.padStart(2, '0');
+}
+
+function describeDates(annualDates, fullDates) {
+    const describedAnnualDates = new Set();
+    const describedFullDates = new Set();
+    const unreadableDates = new Set();
+
+    for (const annualDate of annualDates) {
+        const matches = annualDate.match(ANNUAL_DATE_PATTERN);
+        if (matches === null) {
+            unreadableDates.add(annualDate);
+            continue;
+        }
+        describedAnnualDates.add(`${padDatePart(matches[1])}/${padDatePart(matches[2])}`);
+    }
+
+    for (const fullDate of fullDates) {
+        const matches = fullDate.match(FULL_DATE_PATTERN);
+        if (matches === null) {
+            unreadableDates.add(fullDate);
+            continue;
+        }
+        describedFullDates.add(`${padDatePart(matches[1])}/${padDatePart(matches[2])}/${matches[3]}`);
+    }
+
+    return [...describedAnnualDates, ...describedFullDates, ...unreadableDates];
+}
+
+/**
+ * Port of TimeRuleSummaryFormatter::summarize() for a rule read from the form fields.
+ * Returns null when there is nothing to summarize yet.
+ *
+ * `weekdays` lists the seven weekdays in week order, `{ label, isChecked }`.
+ * `annualDates` and `fullDates` are the typed tokens. `mode` is the checked mode value or null.
+ * `timeSlots` lists `{ startTime, endTime }`.
+ */
+export function summarizeRule({ weekdays, includesAllFrenchHolidays, holidayNames, annualDates, fullDates, mode, timeSlots }) {
+    const dayDescriptions = [
+        ...describeWeekdays(weekdays),
+        ...(includesAllFrenchHolidays ? ['jours fériés'] : []),
+        ...holidayNames,
+        ...describeDates(annualDates, fullDates),
+    ];
+    if (dayDescriptions.length === 0 || !Object.hasOwn(MODE_DESCRIPTIONS, mode)) {
+        return null;
+    }
+
+    const completeTimeSlots = timeSlots.filter((timeSlot) => timeSlot.startTime !== '' && timeSlot.endTime !== '');
+    if (mode === 'time_slots' && completeTimeSlots.length === 0) {
+        return null;
+    }
+
+    const summary = `${joinWithCommasAndAnd(dayDescriptions)} : ${MODE_DESCRIPTIONS[mode](completeTimeSlots)}`;
+
+    return summary.charAt(0).toUpperCase() + summary.slice(1);
+}
