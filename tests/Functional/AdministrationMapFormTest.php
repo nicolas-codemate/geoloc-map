@@ -175,6 +175,9 @@ class AdministrationMapFormTest extends WebTestCase
         $this->assertCount(0, $crawler->filter('[aria-invalid]'));
         $this->assertNoErrorSummary($crawler);
         $this->assertTrue($crawler->filter('[data-unsaved-changes]')->getNode(0)->hasAttribute('hidden'));
+        $this->assertTrue($crawler->filter('.save-bar [data-submission-failure]')->getNode(0)->hasAttribute('hidden'));
+        $this->assertSame('', trim($crawler->filter('.save-bar [data-submission-failure-message]')->text()));
+        $this->assertSame('Réessayer', trim($crawler->filter('.save-bar [data-submission-retry]')->text()));
     }
 
     /**

@@ -262,6 +262,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertStringContainsString($expectedMessage, $ruleOnPage->text());
         $this->assertCount(0, $submittedCrawler->filter('form > ul'));
         $this->assertFalse($submittedCrawler->filter('[data-unsaved-changes]')->getNode(0)->hasAttribute('hidden'));
+        $this->assertTrue($submittedCrawler->filter('.save-bar [data-submission-failure]')->getNode(0)->hasAttribute('hidden'));
         $this->assertStringContainsString($expectedMessage, $submittedCrawler->filter('[data-form-error-summary]')->text());
         $this->assertErrorSummaryIsFocusedAndLinksToExistingElements($submittedCrawler, 'Non enregistré', $submittedCrawler->filter('[data-form-error-summary] a')->count());
         $this->assertSame([['days' => ['Monday'], 'startTime' => 'closed']], $this->fetchStoredTimeRanges('fleet'));

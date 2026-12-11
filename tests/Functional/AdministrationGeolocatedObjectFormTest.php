@@ -171,6 +171,7 @@ class AdministrationGeolocatedObjectFormTest extends WebTestCase
         $this->assertStringContainsString('Saisissez une adresse absolue commençant par http:// ou https://.', $submittedCrawler->filter('main')->text());
         $this->assertSame(0, $this->countRows('geolocated_object_definition'));
         $this->assertFalse($submittedCrawler->filter('[data-unsaved-changes]')->getNode(0)->hasAttribute('hidden'));
+        $this->assertTrue($submittedCrawler->filter('.save-bar [data-submission-failure]')->getNode(0)->hasAttribute('hidden'));
         $this->assertSame('true', $submittedCrawler->filter('#geolocated_object_url')->attr('aria-invalid'));
         $this->assertErrorSummaryIsFocusedAndLinksToExistingElements($submittedCrawler, 'Non enregistré', 1);
         $this->assertSame('#geolocated_object_url', $submittedCrawler->filter('[data-form-error-summary] a')->attr('href'));

@@ -815,6 +815,19 @@ html:has(.save-bar) {
     color: var(--color-warning);
 }
 
+.save-bar .submission-failure {
+    display: flex;
+    flex-basis: 100%;
+    order: -1;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.save-bar .submission-failure [role="alert"] {
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+}
+
 /* Tables */
 
 table {
