@@ -1192,6 +1192,18 @@ tbody tr:last-child > * {
     box-shadow: var(--shadow-card);
 }
 
+[data-removed-time-rule] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    color: var(--color-text-muted);
+    border: 1px dashed var(--color-border);
+    border-radius: var(--radius-card);
+}
+
 [data-time-rule]:has([data-time-rule-editor]:not([hidden])) {
     border-color: var(--color-selection-border);
     box-shadow: 0 0 0 3px var(--color-selection-background);

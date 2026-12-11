@@ -131,6 +131,22 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertCount(1, $reopenedCrawler->filter('.flash-message[data-flash-type="success"][role="status"]'));
     }
 
+    public function testPageHoldsTheTemplateOfTheLineThatReplacesADeletedRule(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $placeholderTemplate = $crawler->filter('template[data-removed-time-rule-prototype]');
+        $this->assertCount(1, $placeholderTemplate);
+
+        $placeholderCrawler = new Crawler($placeholderTemplate->html());
+        $this->assertCount(1, $placeholderCrawler->filter('[data-removed-time-rule]'));
+        $this->assertSame('Règle supprimée', $placeholderCrawler->filter('[data-removed-time-rule] > span')->text());
+        $restoreButton = $placeholderCrawler->filter('button[data-time-rule-action="restore-rule"][type="button"]');
+        $this->assertCount(1, $restoreButton);
+        $this->assertStringStartsWith('Rétablir', $restoreButton->text());
+    }
+
     public function testPageOfAMapWithoutRuleShowsThatNothingWillChange(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);

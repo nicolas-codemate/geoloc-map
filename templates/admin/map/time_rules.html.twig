@@ -37,6 +37,13 @@
                     }, with_context = false) }}
                 </template>
 
+                <template data-removed-time-rule-prototype>
+                    <li data-removed-time-rule class="removed-time-rule">
+                        <span>Règle supprimée</span>
+                        <button type="button" class="small" data-time-rule-action="restore-rule">Rétablir<span class="visually-hidden"> la règle supprimée</span></button>
+                    </li>
+                </template>
+
                 <div class="time-rule-presets">
                     <button type="button" data-time-rule-action="add-rule">Ajouter une règle</button>
                     <span class="muted small">ou partir d'un modèle :</span>
