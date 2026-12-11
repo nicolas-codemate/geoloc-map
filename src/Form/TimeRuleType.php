@@ -71,6 +71,7 @@ final class TimeRuleType extends AbstractType
                 'allow_delete' => true,
                 'error_bubbling' => false,
                 'prototype_name' => '__slot__',
+                'error_summary_entry_name' => 'Créneau',
                 'prototype_data' => new TimeSlotSettings(),
             ]);
 

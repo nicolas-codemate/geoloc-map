@@ -28,6 +28,8 @@
         <h1>Nouvelle carte</h1>
     {% endif %}
 
+    {{ include('admin/_form_error_summary.html.twig', {form: form, refusalTitle: 'Non enregistré'}, with_context = false) }}
+
     {{ form_start(form, {attr: {'data-unsaved-changes-form': ''}}) }}
         {{ form_errors(form) }}
 
@@ -91,7 +93,7 @@
 
         <div class="save-bar">
             <div>
-                <p data-unsaved-changes hidden>Modifications non enregistrées</p>
+                {{ include('admin/_save_bar_status.html.twig', {form: form}, with_context = false) }}
                 <a class="button" href="{{ isEdit ? path('admin_map_edit', {id: mapSheetHeader.id}) : path('admin_home') }}">Annuler</a>
                 <button type="submit" class="primary">{{ isEdit ? 'Enregistrer' : 'Créer la carte' }}</button>
             </div>

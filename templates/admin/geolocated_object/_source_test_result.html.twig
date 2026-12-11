@@ -16,6 +16,9 @@
     </div>
 {% else %}
     <div role="alert">
+        {% for fieldError in fieldErrors|default([]) %}
+            <p id="geolocation-source-test-error-{{ loop.index }}"{% if fieldError.fieldId %} data-source-test-field-id="{{ fieldError.fieldId }}"{% endif %}>{{ fieldError.text }}</p>
+        {% endfor %}
         {% for errorMessage in errorMessages|default([]) %}
             <p>{{ errorMessage }}</p>
         {% endfor %}

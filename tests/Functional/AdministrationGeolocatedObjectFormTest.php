@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Service\DatabaseMapConfigurationSource;
+use App\Tests\Support\ErrorSummaryAssertionsTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -16,6 +17,7 @@ use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
 class AdministrationGeolocatedObjectFormTest extends WebTestCase
 {
+    use ErrorSummaryAssertionsTrait;
     use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
@@ -168,6 +170,21 @@ class AdministrationGeolocatedObjectFormTest extends WebTestCase
         self::assertResponseStatusCodeSame(422);
         $this->assertStringContainsString('Saisissez une adresse absolue commençant par http:// ou https://.', $submittedCrawler->filter('main')->text());
         $this->assertSame(0, $this->countRows('geolocated_object_definition'));
+        $this->assertFalse($submittedCrawler->filter('[data-unsaved-changes]')->getNode(0)->hasAttribute('hidden'));
+        $this->assertTrue($submittedCrawler->filter('.save-bar [data-submission-failure]')->getNode(0)->hasAttribute('hidden'));
+        $this->assertSame('true', $submittedCrawler->filter('#geolocated_object_url')->attr('aria-invalid'));
+        $this->assertErrorSummaryIsFocusedAndLinksToExistingElements($submittedCrawler, 'Non enregistré', 1);
+        $this->assertSame('#geolocated_object_url', $submittedCrawler->filter('[data-form-error-summary] a')->attr('href'));
+    }
+
+    public function testNewObjectFormShowsNoErrorSummaryBeforeASubmit(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+
+        $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
+
+        self::assertResponseIsSuccessful();
+        $this->assertNoErrorSummary($crawler);
     }
 
     public function testSimulationIsSavedWithoutUrlNorPaths(): void
@@ -240,6 +257,31 @@ class AdministrationGeolocatedObjectFormTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(422);
         $this->assertStringContainsString('Deux paramètres portent la clé « device_id ».', $submittedCrawler->filter('main')->text());
+    }
+
+    public function testTwoParametersRefusedForTheSameReasonAreNamedByTheirPositionInTheErrorSummary(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+        $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
+
+        $submittedCrawler = $this->submitObjectForm($client, $crawler, self::CREATE_BUTTON_LABEL, [
+            'name' => 'Truck',
+            'url' => 'https://api.example.com/truck',
+            'queryParameters' => [['key' => '', 'value' => '1'], ['key' => '', 'value' => '2']],
+            'latitudeJsonPath' => 'lat',
+            'longitudeJsonPath' => 'lng',
+        ]);
+
+        self::assertResponseStatusCodeSame(422);
+        $this->assertSame(
+            [
+                ['#geolocated_object_queryParameters_0_key', "Paramètre 1 – Clé\u{202F}: La clé du paramètre est obligatoire."],
+                ['#geolocated_object_queryParameters_1_key', "Paramètre 2 – Clé\u{202F}: La clé du paramètre est obligatoire."],
+            ],
+            $submittedCrawler->filter('[data-form-error-summary] a')->each(
+                static fn (Crawler $link): array => [$link->attr('href'), $link->text()],
+            ),
+        );
     }
 
     public function testASecretValueIsNeverSentBackToTheBrowser(): void

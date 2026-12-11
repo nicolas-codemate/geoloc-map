@@ -9,6 +9,7 @@ use App\Form\ExpiredFormMessage;
 use App\Form\Model\MapSettings;
 use App\Model\MapConfig;
 use App\Service\ConfigurationBackupRecorder;
+use App\Tests\Support\ErrorSummaryAssertionsTrait;
 use App\Tests\Support\LivePropsExtractionTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
@@ -21,6 +22,7 @@ use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
 class AdministrationMapFormTest extends WebTestCase
 {
+    use ErrorSummaryAssertionsTrait;
     use InteractsWithLiveComponents;
     use LivePropsExtractionTrait;
     use LoggedInAdministrationClientTrait;
@@ -157,6 +159,25 @@ class AdministrationMapFormTest extends WebTestCase
         self::assertResponseStatusCodeSame(422);
         $this->assertSame([$expectedMessage], $this->collectFieldErrors($crawler, $fieldName));
         $this->assertSame(0, $this->countRows('map_definition'));
+        $this->assertFieldIsMarkedInvalidAndLinkedToItsErrors($crawler, '#map_settings_' . $fieldName);
+        $this->assertErrorSummaryIsFocusedAndLinksToExistingElements($crawler, 'Non enregistré', 1);
+        $this->assertSame('#map_settings_' . $fieldName, $crawler->filter('[data-form-error-summary] a')->attr('href'));
+        $this->assertFalse($crawler->filter('[data-unsaved-changes]')->getNode(0)->hasAttribute('hidden'));
+    }
+
+    public function testCreateFormShowsNoInvalidFieldAndHidesTheUnsavedChangesMention(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+
+        $crawler = $client->request('GET', '/admin/maps/new');
+
+        self::assertResponseIsSuccessful();
+        $this->assertCount(0, $crawler->filter('[aria-invalid]'));
+        $this->assertNoErrorSummary($crawler);
+        $this->assertTrue($crawler->filter('[data-unsaved-changes]')->getNode(0)->hasAttribute('hidden'));
+        $this->assertTrue($crawler->filter('.save-bar [data-submission-failure]')->getNode(0)->hasAttribute('hidden'));
+        $this->assertSame('', trim($crawler->filter('.save-bar [data-submission-failure-message]')->text()));
+        $this->assertSame('Réessayer', trim($crawler->filter('.save-bar [data-submission-retry]')->text()));
     }
 
     /**
@@ -552,6 +573,18 @@ class AdministrationMapFormTest extends WebTestCase
         }
 
         return $prefixedValues;
+    }
+
+    private function assertFieldIsMarkedInvalidAndLinkedToItsErrors(Crawler $crawler, string $fieldSelector): void
+    {
+        $field = $crawler->filter($fieldSelector);
+        $this->assertSame('true', $field->attr('aria-invalid'));
+
+        $describedByIds = explode(' ', (string) $field->attr('aria-describedby'));
+        $this->assertNotSame([''], $describedByIds);
+        foreach ($describedByIds as $describedById) {
+            $this->assertCount(1, $crawler->filter('#' . $describedById), 'No element has the id ' . $describedById);
+        }
     }
 
     /**

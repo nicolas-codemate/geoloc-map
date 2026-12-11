@@ -25,6 +25,7 @@ final class TimeRulesType extends AbstractType
             'allow_delete' => true,
             'error_bubbling' => false,
             'prototype_name' => '__rule__',
+            'error_summary_entry_name' => 'Règle de priorité',
             'prototype_data' => new TimeRuleSettings(),
         ]);
 

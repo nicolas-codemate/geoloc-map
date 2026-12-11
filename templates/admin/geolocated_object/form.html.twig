@@ -15,6 +15,8 @@
     </ol>
     <h1>{{ pageTitle }}</h1>
 
+    {{ include('admin/_form_error_summary.html.twig', {form: form, refusalTitle: 'Non enregistré'}, with_context = false) }}
+
     {{ form_start(form, {attr: {'data-unsaved-changes-form': ''}}) }}
         {{ form_errors(form) }}
 
@@ -70,7 +72,7 @@
 
         <div class="save-bar">
             <div>
-                <p data-unsaved-changes hidden>Modifications non enregistrées</p>
+                {{ include('admin/_save_bar_status.html.twig', {form: form}, with_context = false) }}
                 <a class="button" href="{{ path('admin_map_geolocated_objects', {id: mapId}) }}">Annuler</a>
                 <button type="submit" class="primary">{{ isEdit ? "Enregistrer l'objet" : "Créer l'objet" }}</button>
             </div>

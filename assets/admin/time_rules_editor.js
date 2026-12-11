@@ -95,7 +95,7 @@ function markRuleAsModified(ruleItem) {
     ruleItem.querySelector('[data-time-rule-modified]').hidden = false;
 }
 
-function setEditorExpanded(ruleItem, isExpanded) {
+export function setEditorExpanded(ruleItem, isExpanded) {
     const toggleButton = ruleItem.querySelector('[data-time-rule-action="toggle-editor"]');
     ruleItem.querySelector('[data-time-rule-editor]').hidden = !isExpanded;
     toggleButton.setAttribute('aria-expanded', String(isExpanded));

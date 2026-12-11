@@ -278,33 +278,41 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
     }
 
     /**
-     * @return iterable<string, array{array<string, string>, string}>
+     * @return iterable<string, array{array<string, string>, list<array{string|null, string}>}>
      */
     public static function refusedSourceFieldsProvider(): iterable
     {
         yield 'url with another scheme' => [
             ['url' => 'ftp://files.example.com/position'],
-            'Saisissez une adresse absolue commençant par http:// ou https://.',
+            [['geolocated_object_url', 'URL : Saisissez une adresse absolue commençant par http:// ou https://.']],
         ];
         yield 'empty path' => [
             ['longitudeJsonPath' => ''],
-            'Le chemin est obligatoire pour une source HTTP.',
+            [['geolocated_object_longitudeJsonPath', 'Chemin de la longitude : Le chemin est obligatoire pour une source HTTP.']],
+        ];
+        yield 'both paths empty' => [
+            ['latitudeJsonPath' => '', 'longitudeJsonPath' => ''],
+            [
+                ['geolocated_object_latitudeJsonPath', 'Chemin de la latitude : Le chemin est obligatoire pour une source HTTP.'],
+                ['geolocated_object_longitudeJsonPath', 'Chemin de la longitude : Le chemin est obligatoire pour une source HTTP.'],
+            ],
         ];
         yield 'missing source type' => [
             ['sourceType' => ''],
-            'Choisissez un type de source.',
+            [['geolocated_object_sourceType', 'Type de source : Choisissez un type de source.']],
         ];
         yield 'simulation' => [
             ['sourceType' => 'sandbox'],
-            'La simulation n\'appelle aucune source : il n\'y a rien à tester.',
+            [[null, 'La simulation n\'appelle aucune source : il n\'y a rien à tester.']],
         ];
     }
 
     /**
      * @param array<string, string> $refusedFieldValues
+     * @param list<array{string|null, string}> $expectedParagraphs field id (null when no field) and text of each paragraph
      */
     #[DataProvider('refusedSourceFieldsProvider')]
-    public function testRefusedSourceFieldsAnswer422AndTheSourceIsNeverCalled(array $refusedFieldValues, string $expectedMessage): void
+    public function testRefusedSourceFieldsAnswer422AndTheSourceIsNeverCalled(array $refusedFieldValues, array $expectedParagraphs): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT], keepKernelBetweenRequests: true);
         $this->programSource($client, static fn (): MockResponse => new MockResponse('{"lat": 1, "lng": 2}'));
@@ -314,7 +322,13 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(422);
         self::assertResponseHasHeader('X-Geolocation-Source-Test-Fragment');
-        $this->assertStringContainsString($expectedMessage, $fragmentCrawler->filter('[role="alert"]')->text());
+        $paragraphs = $fragmentCrawler->filter('[role="alert"] p');
+        $this->assertCount(count($expectedParagraphs), $paragraphs);
+        foreach ($expectedParagraphs as $paragraphIndex => [$expectedFieldId, $expectedText]) {
+            $paragraph = $paragraphs->eq($paragraphIndex);
+            $this->assertSame($expectedText, trim($paragraph->text()));
+            $this->assertSame($expectedFieldId, $paragraph->attr('data-source-test-field-id'));
+        }
         $this->assertSame([], $this->requestedUrls);
     }
 

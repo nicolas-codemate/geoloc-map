@@ -9,6 +9,7 @@ use App\Form\ExpiredFormMessage;
 use App\Service\MapConfigurationExporter;
 use App\Service\PendingConfigurationImportStore;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
+use App\Tests\Support\ErrorSummaryAssertionsTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -25,6 +26,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
 {
     use AdministrationSecurityHeadersAssertionsTrait;
     use ClockSensitiveTrait;
+    use ErrorSummaryAssertionsTrait;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
 
@@ -135,6 +137,8 @@ class AdministrationConfigurationImportTest extends WebTestCase
             ["cartes[1].time_ranges[0].days[0] : « Mondy » n'est pas un jour reconnu."],
             $crawler->filter('[data-refused-file-errors] li')->each(static fn(Crawler $errorItem): string => $errorItem->text()),
         );
+        $this->assertErrorSummaryIsFocusedAndLinksToExistingElements($crawler, 'Aperçu impossible', 1);
+        $this->assertSame('#configuration_import_configurationFile', $crawler->filter('[data-form-error-summary] a')->attr('href'));
         $this->assertNothingIsWaitingForConfirmation($client);
         $this->assertSame(['kept_map'], $this->fetchStoredMapNamesOrderedBy('name'));
     }
@@ -162,6 +166,16 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertNothingIsWaitingForConfirmation($client);
     }
 
+    public function testConfigurationPageShowsNoErrorSummaryBeforeASubmit(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+
+        $crawler = $client->request('GET', '/admin/configuration');
+
+        self::assertResponseIsSuccessful();
+        $this->assertNoErrorSummary($crawler);
+    }
+
     public function testFormWithoutFileIsRefused(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([]);
@@ -171,6 +185,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(422);
         $this->assertStringContainsString('Choisissez un fichier JSON.', $crawler->filter('main')->text());
+        $this->assertErrorSummaryIsFocusedAndLinksToExistingElements($crawler, 'Aperçu impossible', 1);
     }
 
     public function testValuesInTheRefusedMessagesAreEscaped(): void

@@ -10,6 +10,7 @@ use App\Service\GeolocationSourceTester;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\Clock;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -89,6 +90,53 @@ class GeolocationSourceTesterTest extends TestCase
         $this->assertSame(GeolocationSourceTestFailure::Unreachable, $result->failure);
         $this->assertStringContainsString('La source est injoignable', $result->describeInFrench());
         $this->assertStringContainsString('délai de 5 secondes', $result->describeInFrench());
+        $this->assertStringContainsString('serveur qui héberge geoloc-map', $result->describeInFrench());
+    }
+
+    public function testUnreachableSourceStatesTheTimeSpentBeforeGivingUp(): void
+    {
+        $clock = new MockClock();
+        $httpClient = new MockHttpClient(static function () use ($clock): MockResponse {
+            $clock->sleep(9.4);
+
+            return new MockResponse('', ['error' => 'Could not resolve host: tracker.example.test']);
+        });
+
+        $result = (new GeolocationSourceTester($httpClient, $this->logger, $clock))->testSource('my_car', 'Car', self::SOURCE_URL, [], 'latitude', 'longitude');
+
+        $this->assertSame(GeolocationSourceTestFailure::Unreachable, $result->failure);
+        $this->assertStringContainsString('La source est injoignable après 9,4 s', $result->describeInFrench());
+        $this->assertStringContainsString('serveur qui héberge geoloc-map', $result->describeInFrench());
+        $this->assertStringNotContainsString('conteneur', $result->describeInFrench());
+    }
+
+    /**
+     * @return iterable<string, array{float, non-empty-string}>
+     */
+    public static function timeSpentBeforeGivingUpProvider(): iterable
+    {
+        yield 'immediate failure' => [0.0, 'La source est injoignable après moins d\'une seconde (hôte introuvable'];
+        yield 'failure that rounds down to zero' => [0.049, 'La source est injoignable après moins d\'une seconde (hôte introuvable'];
+        yield 'failure that rounds up to a tenth of a second' => [0.05, 'La source est injoignable après 0,1 s (hôte introuvable'];
+    }
+
+    /**
+     * @param non-empty-string $expectedSentenceStart
+     */
+    #[DataProvider('timeSpentBeforeGivingUpProvider')]
+    public function testUnreachableSourceNeverStatesZeroSecondsSpent(float $secondsSpent, string $expectedSentenceStart): void
+    {
+        $clock = new MockClock();
+        $httpClient = new MockHttpClient(static function () use ($clock, $secondsSpent): MockResponse {
+            $clock->sleep($secondsSpent);
+
+            return new MockResponse('', ['error' => 'Connection refused']);
+        });
+
+        $result = (new GeolocationSourceTester($httpClient, $this->logger, $clock))->testSource('my_car', 'Car', self::SOURCE_URL, [], 'latitude', 'longitude');
+
+        $this->assertStringStartsWith($expectedSentenceStart, $result->describeInFrench());
+        $this->assertStringNotContainsString('0,0 s', $result->describeInFrench());
     }
 
     public function testTlsCertificateFailure(): void

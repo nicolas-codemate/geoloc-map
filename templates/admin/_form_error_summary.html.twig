@@ -1,0 +1,17 @@
+{% set refusedFileErrors = refusedFileErrors|default([]) %}
+{% set refusedFileFieldId = refusedFileFieldId|default(null) %}
+{% set summaryEntries = form_error_summary_entries(form) %}
+{% set totalErrors = summaryEntries|length + refusedFileErrors|length %}
+{% if totalErrors > 0 %}
+    <div class="error-summary" role="alert" tabindex="-1" autofocus data-form-error-summary>
+        <h2>{{ refusalTitle }} : {{ totalErrors }} {{ totalErrors > 1 ? 'erreurs' : 'erreur' }} à corriger</h2>
+        <ul class="error-summary-list">
+            {% for summaryEntry in summaryEntries %}
+                <li><a href="#{{ summaryEntry.targetId }}">{{ summaryEntry.text }}</a></li>
+            {% endfor %}
+            {% for refusedFileError in refusedFileErrors %}
+                <li><a href="#{{ refusedFileFieldId }}">{{ refusedFileError }}</a></li>
+            {% endfor %}
+        </ul>
+    </div>
+{% endif %}

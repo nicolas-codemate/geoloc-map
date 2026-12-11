@@ -1,0 +1,5 @@
+<p data-unsaved-changes{% if not (form.vars.submitted and not form.vars.valid) %} hidden{% endif %}>Modifications non enregistrées</p>
+<div class="submission-failure" data-submission-failure hidden>
+    <div role="alert" data-submission-failure-message></div>
+    <button type="button" class="small" data-submission-retry>Réessayer</button>
+</div>

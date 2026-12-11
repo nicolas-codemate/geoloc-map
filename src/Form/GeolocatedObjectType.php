@@ -54,6 +54,7 @@ final class GeolocatedObjectType extends AbstractType
                 'allow_delete' => true,
                 'error_bubbling' => false,
                 'prototype_name' => '__parameter__',
+                'error_summary_entry_name' => 'Paramètre',
                 'prototype_data' => new QueryParameterSettings(),
             ])
             ->add('latitudeJsonPath', TextType::class, [

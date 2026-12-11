@@ -161,7 +161,7 @@ Otherwise, the result gives the cause:
 
 | Message | Cause and hint |
 |---------|----------------|
-| `La source est injoignable` | Host not found, connection refused or no answer within 5 seconds. Check the address, and that it can be reached from the container, not only from your browser. |
+| `La source est injoignable` | Host not found, connection refused or no answer within 5 seconds; the message gives the time spent before giving up. Check the address, and that it can be reached from the server that hosts geoloc-map, not only from your browser. |
 | `Le certificat TLS de la source n'a pas pu être vérifié` | Often a server that does not send its full certificate chain. See `frankenphp/trusted-ca-certificates/README.md`. |
 | `La source a répondu avec le statut HTTP 404` | Any HTTP error status. After a `401` or a `403`, the message adds `Vérifiez la clé d'API.` |
 | `La réponse de la source est vide` | The source answered without any content, for example with a status `204`. The status and the content type received are shown. |

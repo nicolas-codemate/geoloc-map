@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Service\DatabaseMapConfigurationSource;
+use App\Tests\Support\ErrorSummaryAssertionsTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
@@ -19,6 +20,7 @@ use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 class AdministrationTimeRulesFormTest extends WebTestCase
 {
     use ClockSensitiveTrait;
+    use ErrorSummaryAssertionsTrait;
     use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
@@ -259,6 +261,10 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $ruleOnPage = $submittedCrawler->filter('ol[data-time-rule-list] > li[data-time-rule]')->first();
         $this->assertStringContainsString($expectedMessage, $ruleOnPage->text());
         $this->assertCount(0, $submittedCrawler->filter('form > ul'));
+        $this->assertFalse($submittedCrawler->filter('[data-unsaved-changes]')->getNode(0)->hasAttribute('hidden'));
+        $this->assertTrue($submittedCrawler->filter('.save-bar [data-submission-failure]')->getNode(0)->hasAttribute('hidden'));
+        $this->assertStringContainsString($expectedMessage, $submittedCrawler->filter('[data-form-error-summary]')->text());
+        $this->assertErrorSummaryIsFocusedAndLinksToExistingElements($submittedCrawler, 'Non enregistré', $submittedCrawler->filter('[data-form-error-summary] a')->count());
         $this->assertSame([['days' => ['Monday'], 'startTime' => 'closed']], $this->fetchStoredTimeRanges('fleet'));
     }
 
@@ -290,6 +296,8 @@ class AdministrationTimeRulesFormTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(422);
         $this->assertStringContainsString('La carte a été modifiée entre-temps.', $refusedCrawler->filter('form > ul')->text());
+        $this->assertErrorSummaryIsFocusedAndLinksToExistingElements($refusedCrawler, 'Non enregistré', 1);
+        $this->assertStringContainsString('La carte a été modifiée entre-temps.', $refusedCrawler->filter('[data-form-error-summary]')->text());
         $this->assertSame([['days' => ['Sunday'], 'startTime' => 'open']], $this->fetchStoredTimeRanges('fleet'));
         $this->assertSame([0], $this->fetchStoredPositions());
     }
@@ -343,6 +351,32 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertCount(2, $rules);
         $this->assertStringNotContainsString('Choisissez au moins un jour', $rules->eq(0)->text());
         $this->assertStringContainsString('Choisissez au moins un jour pour cette règle.', $rules->eq(1)->text());
+    }
+
+    public function testTwoRulesRefusedForTheSameReasonAreNamedByTheirPriorityInTheErrorSummary(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $submittedCrawler = $this->submitRules($client, $crawler, [
+            ['weekdays' => ['Monday'], 'mode' => 'time_slots', 'timeSlots' => [['startTime' => '08:00', 'endTime' => '']]],
+            ['mode' => 'open_all_day'],
+            ['weekdays' => ['Tuesday'], 'mode' => 'time_slots', 'timeSlots' => [['startTime' => '08:00', 'endTime' => '']]],
+            ['mode' => 'closed_all_day'],
+        ]);
+
+        self::assertResponseStatusCodeSame(422);
+        $this->assertSame(
+            [
+                ['#time_rules_timeRules_0_timeSlots_error1', "Règle de priorité 1 – Créneaux horaires\u{202F}: Chaque créneau a besoin d'un début et d'une fin."],
+                ['#time_rules_timeRules_1_error1', 'Règle de priorité 2 – Choisissez au moins un jour pour cette règle.'],
+                ['#time_rules_timeRules_2_timeSlots_error1', "Règle de priorité 3 – Créneaux horaires\u{202F}: Chaque créneau a besoin d'un début et d'une fin."],
+                ['#time_rules_timeRules_3_error1', 'Règle de priorité 4 – Choisissez au moins un jour pour cette règle.'],
+            ],
+            $submittedCrawler->filter('[data-form-error-summary] a')->each(
+                static fn (Crawler $link): array => [$link->attr('href'), $link->text()],
+            ),
+        );
     }
 
     public function testARuleCoveredByThePreviousRulesIsReportedAndStillSaved(): void

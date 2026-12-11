@@ -1,6 +1,8 @@
 # yaml-language-server: $schema=../schema.json
 twig:
     file_name_pattern: '*.twig'
+    form_themes:
+        - 'admin/form_theme.html.twig'
 
 when@test:
     twig:

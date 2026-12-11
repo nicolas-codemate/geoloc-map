@@ -5,6 +5,13 @@
 {% block body %}
     <h1>Export et import</h1>
 
+    {{ include('admin/_form_error_summary.html.twig', {
+        form: importForm,
+        refusalTitle: 'Aperçu impossible',
+        refusedFileErrors: refusedFileErrors,
+        refusedFileFieldId: importForm.configurationFile.vars.id,
+    }, with_context = false) }}
+
     <section>
         <h2>Exporter la configuration</h2>
         <p role="note">Le fichier exporté contient les secrets en clair (clés d'API, jetons) : conservez-le en lieu sûr et supprimez-le après usage.</p>
