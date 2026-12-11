@@ -30,7 +30,7 @@
 {% set flashRoleByType = {success: 'status', info: 'status', warning: 'alert', error: 'alert'} %}
 {% for flashType, flashMessages in app.flashes(flashRoleByType|keys) %}
     {% for flashMessage in flashMessages %}
-        <p role="{{ flashRoleByType[flashType] }}" class="flash-message">{{ flashMessage }}</p>
+        <p role="{{ flashRoleByType[flashType] }}" class="flash-message" data-flash-type="{{ flashType }}">{{ flashMessage }}</p>
     {% endfor %}
 {% endfor %}
 <main>

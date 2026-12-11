@@ -120,6 +120,17 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertCount(1, $crawler->filter('[data-schedule-state][data-saved-rules-feedback]'));
     }
 
+    public function testSuccessFlashCarriesTheMarkerThatHidesItAtTheFirstChange(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $this->submitRules($client, $crawler, [['weekdays' => ['Monday'], 'mode' => 'open_all_day']]);
+        $reopenedCrawler = $client->followRedirect();
+
+        $this->assertCount(1, $reopenedCrawler->filter('.flash-message[data-flash-type="success"][role="status"]'));
+    }
+
     public function testPageOfAMapWithoutRuleShowsThatNothingWillChange(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
