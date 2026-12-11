@@ -214,7 +214,8 @@ Do not run `docker compose pull` in that folder: a version that is not published
 Two GitHub Actions workflows run on the repository:
 
 - `.github/workflows/ci.yml`, on each push and pull request to `main`: PHPStan (level 8), PHPUnit and `lint:container` on PHP 8.6, and the coverage on PHP 8.5, sent to Codecov.
-- `.github/workflows/dockerhub.yml` builds the `frankenphp_prod` target for `linux/amd64` and `linux/arm64`, and pushes it to Docker Hub as `nicolascodemate/geoloc-map`. A push to `main` publishes the tags `main` and `latest`. A git tag `vX.Y.Z` publishes `X.Y.Z`, `X.Y` and `X`. See [Image version](installation.md#image-version).
+- `.github/workflows/dockerhub.yml` builds the `frankenphp_prod` target for `linux/amd64` and `linux/arm64`, and pushes it to Docker Hub as `nicolascodemate/geoloc-map`. A push to `main` publishes the tag `main` only. A git tag `vX.Y.Z` publishes `X.Y.Z`, `X.Y`, `X` and `latest`; a tag with a suffix, such as `v2.0.0-rc1`, does not move `latest`.
+- `.github/workflows/dockerhub-latest.yml`, started by hand from the Actions tab: points `latest` back at the image of the highest `vX.Y.Z` tag, without building anything. Use it when `latest` names another image. See [Image version](installation.md#image-version).
 
 ## Check the links
 

@@ -365,7 +365,7 @@ This section moves a deployment that serves its maps from `GEOLOC_OBJECTS` (`jso
 
 A deployment that still runs from a clone of the repository with `compose.prod.yaml` moves to `compose.yaml` first, in `json` mode: see [Move from `compose.prod.yaml`](#move-from-composeprodyaml).
 
-1. Note what runs now, and keep a copy of the settings. A tag can move (`latest` with each push to the `main` branch, `X.Y` and `X` with each release of their line, see [Image version](#image-version)), a digest does not, so the digest is what lets you pull the same image again:
+1. Note what runs now, and keep a copy of the settings. A tag can move (`main` with each push to the `main` branch, `latest` with each release, `X.Y` and `X` with each release of their line, see [Image version](#image-version)), a digest does not, so the digest is what lets you pull the same image again:
 
    ```bash
    docker image inspect --format '{{index .RepoDigests 0}}' "$(docker inspect --format '{{.Image}}' "$(docker compose ps -q php)")"
@@ -475,7 +475,7 @@ The version lives in `.env` only: `compose.yaml` stays the same from one version
 
 ### Image version
 
-`latest` and `main` move with each push to the `main` branch, so two servers started a month apart can run different code. For a deployment you keep, pin a version in `GEOLOC_MAP_VERSION`. The CI publishes `X.Y.Z`, `X.Y` and `X` for each `v*` git tag. Read the available tags on [Docker Hub](https://hub.docker.com/r/nicolascodemate/geoloc-map/tags). `X.Y.Z` never changes. `X.Y` and `X` follow the latest tag of their line. To pin the exact image, add its digest after the tag: `GEOLOC_MAP_VERSION=1.1.0@sha256:...`.
+`latest` names the last release, and moves with each new one. `main` is the development image: it moves with each push to the `main` branch and holds changes not released yet. With either, two servers started a month apart can run different code. For a deployment you keep, pin a version in `GEOLOC_MAP_VERSION`. The CI publishes `X.Y.Z`, `X.Y`, `X` and `latest` for each `v*` git tag. Read the available tags on [Docker Hub](https://hub.docker.com/r/nicolascodemate/geoloc-map/tags). `X.Y.Z` never changes. `X.Y` and `X` follow the latest tag of their line. To pin the exact image, add its digest after the tag: `GEOLOC_MAP_VERSION=1.1.0@sha256:...`.
 
 To see which image each service runs:
 
