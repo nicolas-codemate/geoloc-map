@@ -7,6 +7,7 @@
 
     <div class="time-rules-layout">
         <div>
+            {{ include('admin/_form_error_summary.html.twig', {form: form, refusalTitle: 'Non enregistré'}, with_context = false) }}
             {% if scheduleStateDescription is not null %}
                 <p class="{{ mapSheetHeader.isOpen ? 'schedule-state-open' : 'schedule-state-closed' }} card-section" data-schedule-state data-saved-rules-feedback>{{ scheduleStateDescription }}</p>
             {% endif %}

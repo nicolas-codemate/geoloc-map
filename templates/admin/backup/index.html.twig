@@ -11,6 +11,13 @@
         </form>
     </div>
 
+    {{ include('admin/_form_error_summary.html.twig', {
+        form: restoreForm,
+        refusalTitle: 'Non restauré',
+        refusedFileErrors: refusedFileErrors,
+        refusedFileFieldId: restoreForm.backupFile.vars.id,
+    }, with_context = false) }}
+
     <p>Une sauvegarde chiffrée est créée après chaque modification de la configuration. Les {{ retentionCount }} plus récentes sont conservées.</p>
 
     {% if lastScheduledBackupRun is null %}

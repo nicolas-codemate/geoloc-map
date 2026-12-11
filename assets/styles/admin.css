@@ -461,6 +461,21 @@ button.quiet:disabled:hover {
     padding-left: var(--space-5);
 }
 
+.error-summary h2 {
+    margin: 0 0 var(--space-2);
+    font-size: var(--font-size-body);
+}
+
+.error-summary-list a {
+    color: var(--color-danger);
+    text-decoration: underline;
+}
+
+.error-summary:focus {
+    outline: 3px solid var(--color-focus-ring);
+    outline-offset: 2px;
+}
+
 /* State badges */
 
 .schedule-state {

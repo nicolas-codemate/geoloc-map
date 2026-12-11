@@ -9,6 +9,7 @@ use App\Form\ExpiredFormMessage;
 use App\Form\Model\MapSettings;
 use App\Model\MapConfig;
 use App\Service\ConfigurationBackupRecorder;
+use App\Tests\Support\ErrorSummaryAssertionsTrait;
 use App\Tests\Support\LivePropsExtractionTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
@@ -21,6 +22,7 @@ use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
 class AdministrationMapFormTest extends WebTestCase
 {
+    use ErrorSummaryAssertionsTrait;
     use InteractsWithLiveComponents;
     use LivePropsExtractionTrait;
     use LoggedInAdministrationClientTrait;
@@ -158,6 +160,8 @@ class AdministrationMapFormTest extends WebTestCase
         $this->assertSame([$expectedMessage], $this->collectFieldErrors($crawler, $fieldName));
         $this->assertSame(0, $this->countRows('map_definition'));
         $this->assertFieldIsMarkedInvalidAndLinkedToItsErrors($crawler, '#map_settings_' . $fieldName);
+        $this->assertErrorSummaryIsFocusedAndLinksToExistingElements($crawler, 'Non enregistré', 1);
+        $this->assertSame('#map_settings_' . $fieldName, $crawler->filter('[data-form-error-summary] a')->attr('href'));
         $this->assertFalse($crawler->filter('[data-unsaved-changes]')->getNode(0)->hasAttribute('hidden'));
     }
 
@@ -169,6 +173,7 @@ class AdministrationMapFormTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         $this->assertCount(0, $crawler->filter('[aria-invalid]'));
+        $this->assertNoErrorSummary($crawler);
         $this->assertTrue($crawler->filter('[data-unsaved-changes]')->getNode(0)->hasAttribute('hidden'));
     }
 

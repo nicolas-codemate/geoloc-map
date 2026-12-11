@@ -15,6 +15,7 @@ use App\Service\PendingConfigurationImportStore;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
 use App\Tests\Support\ConfigurationBackupIdsTrait;
 use App\Tests\Support\DeliveryVanMapTrait;
+use App\Tests\Support\ErrorSummaryAssertionsTrait;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\ProgrammableMailerTransport;
@@ -37,6 +38,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
     use ClockSensitiveTrait;
     use ConfigurationBackupIdsTrait;
     use DeliveryVanMapTrait;
+    use ErrorSummaryAssertionsTrait;
     use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
@@ -411,6 +413,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(422);
         $this->assertStringContainsString('Cochez la confirmation pour restaurer.', $crawler->filter('main')->text());
+        $this->assertErrorSummaryIsFocusedAndLinksToExistingElements($crawler, 'Non restauré', 1);
         $this->assertSame($fingerprintBeforeRestore, $this->computeStoredConfigurationFingerprint());
         $this->assertSame([], $this->listBackupIds($this->getStore()));
     }
@@ -428,6 +431,8 @@ class AdministrationBackupRestoreTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(422);
         $this->assertStringContainsString('Choisissez un fichier de sauvegarde.', $crawler->filter('main')->text());
+        $this->assertErrorSummaryIsFocusedAndLinksToExistingElements($crawler, 'Non restauré', 1);
+        $this->assertSame('#configuration_backup_restore_backupFile', $crawler->filter('[data-form-error-summary] a')->attr('href'));
         $this->assertSame(['delivery_van'], $this->fetchStoredMapNamesOrderedBy('id'));
     }
 
@@ -463,6 +468,8 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->assertSame([self::UNDECRYPTABLE_FILE_ERROR], $crawler->filter('[data-refused-file-errors] li')->each(
             static fn (Crawler $errorItem): string => $errorItem->text(),
         ));
+        $this->assertErrorSummaryIsFocusedAndLinksToExistingElements($crawler, 'Non restauré', 1);
+        $this->assertSame('#configuration_backup_restore_backupFile', $crawler->filter('[data-form-error-summary] a')->attr('href'));
         $this->assertSame($rowCountsBeforeRestore, $this->countConfigurationRows());
         $this->assertSame($fingerprintBeforeRestore, $this->computeStoredConfigurationFingerprint());
         $this->assertSame([], $this->listBackupIds($this->getStore()));

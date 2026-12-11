@@ -5,5 +5,6 @@ import './admin/unsaved_changes.js';
 import './admin/map_rename_confirmation.js';
 import './admin/map_center_picker.js';
 import './admin/time_rules_editor.js';
+import './admin/form_error_summary.js';
 import './admin/geolocated_object_editor.js';
 import './admin/geolocation_source_tester.js';

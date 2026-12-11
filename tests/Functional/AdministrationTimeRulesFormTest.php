@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Service\DatabaseMapConfigurationSource;
+use App\Tests\Support\ErrorSummaryAssertionsTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
@@ -19,6 +20,7 @@ use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 class AdministrationTimeRulesFormTest extends WebTestCase
 {
     use ClockSensitiveTrait;
+    use ErrorSummaryAssertionsTrait;
     use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
@@ -260,6 +262,8 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertStringContainsString($expectedMessage, $ruleOnPage->text());
         $this->assertCount(0, $submittedCrawler->filter('form > ul'));
         $this->assertFalse($submittedCrawler->filter('[data-unsaved-changes]')->getNode(0)->hasAttribute('hidden'));
+        $this->assertStringContainsString($expectedMessage, $submittedCrawler->filter('[data-form-error-summary]')->text());
+        $this->assertErrorSummaryIsFocusedAndLinksToExistingElements($submittedCrawler, 'Non enregistré', $submittedCrawler->filter('[data-form-error-summary] a')->count());
         $this->assertSame([['days' => ['Monday'], 'startTime' => 'closed']], $this->fetchStoredTimeRanges('fleet'));
     }
 
@@ -291,6 +295,8 @@ class AdministrationTimeRulesFormTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(422);
         $this->assertStringContainsString('La carte a été modifiée entre-temps.', $refusedCrawler->filter('form > ul')->text());
+        $this->assertErrorSummaryIsFocusedAndLinksToExistingElements($refusedCrawler, 'Non enregistré', 1);
+        $this->assertStringContainsString('La carte a été modifiée entre-temps.', $refusedCrawler->filter('[data-form-error-summary]')->text());
         $this->assertSame([['days' => ['Sunday'], 'startTime' => 'open']], $this->fetchStoredTimeRanges('fleet'));
         $this->assertSame([0], $this->fetchStoredPositions());
     }

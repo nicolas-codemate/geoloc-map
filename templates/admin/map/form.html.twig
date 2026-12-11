@@ -28,6 +28,8 @@
         <h1>Nouvelle carte</h1>
     {% endif %}
 
+    {{ include('admin/_form_error_summary.html.twig', {form: form, refusalTitle: 'Non enregistré'}, with_context = false) }}
+
     {{ form_start(form, {attr: {'data-unsaved-changes-form': ''}}) }}
         {{ form_errors(form) }}
 
