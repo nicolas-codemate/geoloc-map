@@ -72,9 +72,11 @@ async function runSourceTest(testButton) {
         const response = await fetch(testButton.dataset.geolocationSourceTestUrl, {
             method: 'POST',
             body: new FormData(testButton.form),
+            // Following the redirect of a lost session would load the login page unseen, and use up the message it holds for the administrator.
+            redirect: 'manual',
         });
 
-        if (response.redirected) {
+        if (response.type === 'opaqueredirect') {
             showAlertMessage(resultRegion, testButton.dataset.expiredFormMessage);
             return;
         }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Form\ExpiredFormMessage;
+use App\Security\AdministrationLoginEntryPoint;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -12,6 +13,7 @@ use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\BrowserKit\Cookie as BrowserKitCookie;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Session\Session;
 
@@ -30,6 +32,16 @@ class AdministrationAuthenticationTest extends WebTestCase
         'REMOTE_ADDR' => self::PROXY_ADDRESS,
         'HTTP_X_FORWARDED_PROTO' => 'https',
         'HTTP_X_FORWARDED_PORT' => '443',
+    ];
+
+    /**
+     * A form sent by Turbo names text/html, like a form sent by the browser itself; a fetch() of the browser accepts anything.
+     */
+    private const string TURBO_FORM_ACCEPT_HEADER = 'text/vnd.turbo-stream.html, text/html, application/xhtml+xml';
+
+    private const array BACKGROUND_REQUEST_SERVER_PARAMETERS = [
+        'HTTP_ACCEPT' => '*/*',
+        'HTTP_REFERER' => 'https://localhost/admin/maps/1/objects/1/edit',
     ];
 
     protected function setUp(): void
@@ -104,6 +116,117 @@ class AdministrationAuthenticationTest extends WebTestCase
         self::assertSelectorTextContains('nav[aria-label="Administration"]', 'Sauvegardes');
         self::assertSelectorTextContains('h1', 'Cartes');
         self::assertResponseHasAdministrationSecurityHeaders($client);
+    }
+
+    public function testPostWithoutSessionTellsNothingWasSavedAndLoginReturnsToTheFormPage(): void
+    {
+        $client = $this->createAdministrationClient();
+
+        $client->request('POST', '/admin/maps/1/edit', server: ['HTTP_REFERER' => 'https://localhost/admin/maps/1/edit']);
+        self::assertResponseRedirects('/admin/login');
+
+        $client->followRedirect();
+        self::assertSelectorTextContains('[role="alert"]', AdministrationLoginEntryPoint::EXPIRED_SESSION_MESSAGE);
+
+        $client->submitForm('Se connecter', ['_password' => self::ADMIN_PASSWORD]);
+        self::assertResponseRedirects('https://localhost/admin/maps/1/edit');
+    }
+
+    public function testPostOnlyRouteWithoutSessionReturnsToThePageItWasSentFrom(): void
+    {
+        $client = $this->createAdministrationClient();
+
+        $client->request('POST', '/admin/backups/create', server: ['HTTP_REFERER' => 'https://localhost/admin/backups']);
+        self::assertResponseRedirects('/admin/login');
+
+        $client->followRedirect();
+        $client->submitForm('Se connecter', ['_password' => self::ADMIN_PASSWORD]);
+        self::assertResponseRedirects('https://localhost/admin/backups');
+    }
+
+    /**
+     * @return iterable<string, array{array<string, string>}>
+     */
+    public static function refererWithoutPageOfOriginProvider(): iterable
+    {
+        yield 'no Referer' => [[]];
+        yield 'another host' => [['HTTP_REFERER' => 'https://evil.example/admin/maps/1/edit']];
+        yield 'login page' => [['HTTP_REFERER' => 'https://localhost/admin/login']];
+    }
+
+    /**
+     * @param array<string, string> $serverParameters
+     */
+    #[DataProvider('refererWithoutPageOfOriginProvider')]
+    public function testPostWithoutSessionAndWithoutUsableRefererReturnsToTheHomePage(array $serverParameters): void
+    {
+        $client = $this->createAdministrationClient();
+
+        $client->request('POST', '/admin/maps/1/edit', server: $serverParameters);
+        self::assertResponseRedirects('/admin/login');
+
+        $client->followRedirect();
+        self::assertSelectorTextContains('[role="alert"]', AdministrationLoginEntryPoint::EXPIRED_SESSION_MESSAGE);
+
+        $client->submitForm('Se connecter', ['_password' => self::ADMIN_PASSWORD]);
+        self::assertResponseRedirects('/admin');
+    }
+
+    public function testAnonymousGetShowsNoSessionMessageAndStillReturnsToTheRequestedPage(): void
+    {
+        $client = $this->createAdministrationClient();
+
+        $client->request('GET', '/admin/backups');
+        self::assertResponseRedirects('/admin/login');
+
+        $client->followRedirect();
+        self::assertSelectorNotExists('[role="alert"]');
+
+        $client->submitForm('Se connecter', ['_password' => self::ADMIN_PASSWORD]);
+        self::assertResponseRedirects('https://localhost/admin/backups');
+    }
+
+    public function testTwoPostsInARowWithoutSessionShowTheExpiredSessionMessageOnce(): void
+    {
+        $client = $this->createAdministrationClient();
+
+        $client->request('POST', '/admin/maps/1/edit', server: ['HTTP_REFERER' => 'https://localhost/admin/maps/1/edit']);
+        self::assertResponseRedirects('/admin/login');
+        $client->request('POST', '/admin/maps/1/edit', server: ['HTTP_REFERER' => 'https://localhost/admin/maps/1/edit']);
+        self::assertResponseRedirects('/admin/login');
+
+        $loginPage = $client->followRedirect();
+        $this->assertSame([AdministrationLoginEntryPoint::EXPIRED_SESSION_MESSAGE], $loginPage->filter('[role="alert"]')->each(static fn (Crawler $alert): string => $alert->text()));
+    }
+
+    public function testBackgroundRequestWithoutSessionShowsNoMessageAndKeepsNoPageToReturnTo(): void
+    {
+        $client = $this->createAdministrationClient();
+
+        $client->request('POST', '/admin/maps/1/objects/1/source-test', server: self::BACKGROUND_REQUEST_SERVER_PARAMETERS);
+        self::assertResponseRedirects('/admin/login');
+
+        $client->followRedirect();
+        self::assertSelectorNotExists('[role="alert"]');
+
+        $client->submitForm('Se connecter', ['_password' => self::ADMIN_PASSWORD]);
+        self::assertResponseRedirects('/admin');
+    }
+
+    public function testFormSavedAfterABackgroundRequestWithoutSessionShowsTheExpiredSessionMessageOnce(): void
+    {
+        $client = $this->createAdministrationClient();
+
+        $client->request('POST', '/admin/maps/1/objects/1/source-test', server: self::BACKGROUND_REQUEST_SERVER_PARAMETERS);
+        self::assertResponseRedirects('/admin/login');
+        $client->request('POST', '/admin/maps/1/objects/1/edit', server: ['HTTP_REFERER' => 'https://localhost/admin/maps/1/objects/1/edit']);
+        self::assertResponseRedirects('/admin/login');
+
+        $loginPage = $client->followRedirect();
+        $this->assertSame([AdministrationLoginEntryPoint::EXPIRED_SESSION_MESSAGE], $loginPage->filter('[role="alert"]')->each(static fn (Crawler $alert): string => $alert->text()));
+
+        $client->submitForm('Se connecter', ['_password' => self::ADMIN_PASSWORD]);
+        self::assertResponseRedirects('https://localhost/admin/maps/1/objects/1/edit');
     }
 
     public function testLoginPageLoadsTheAdministrationAssetsInsteadOfThePublicOnes(): void
@@ -366,7 +489,7 @@ class AdministrationAuthenticationTest extends WebTestCase
         $this->createDatabaseSchema(self::bootKernel());
         self::ensureKernelShutdown();
 
-        return static::createClient();
+        return static::createClient(server: ['HTTP_ACCEPT' => self::TURBO_FORM_ACCEPT_HEADER]);
     }
 
     private function submitLoginForm(KernelBrowser $client, string $password): void

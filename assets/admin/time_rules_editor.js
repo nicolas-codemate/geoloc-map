@@ -12,6 +12,8 @@ const SLOT_INDEX_PATTERN = /(\[timeSlots\]\[|_timeSlots_)(\d+|__slot__)(?=\]|_|$
 const EXPANDED_TOGGLE_LABEL = 'Replier';
 const COLLAPSED_TOGGLE_LABEL = 'Modifier';
 
+const removedRuleByPlaceholder = new WeakMap();
+
 const ALL_WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const RULE_PRESETS = {
     'closed-on-french-holidays': {
@@ -178,16 +180,33 @@ function addRuleFromPreset(presetName) {
 }
 
 function removeRule(ruleItem) {
-    removeItemAndFocusNeighbour(
-        ruleItem,
-        listRules(),
-        renumberRulesAndSlots,
-        document.querySelector('[data-time-rule-action="add-rule"]'),
-    );
+    const placeholderPrototype = document.querySelector('[data-removed-time-rule-prototype]');
+    const placeholder = cloneFromPrototype(placeholderPrototype, '[data-removed-time-rule]');
+
+    ruleItem.replaceWith(placeholder);
+    removedRuleByPlaceholder.set(placeholder, ruleItem);
+    renumberRulesAndSlots();
+
+    placeholder.querySelector('[data-time-rule-action="restore-rule"]').focus();
+}
+
+function restoreRule(placeholder) {
+    const ruleItem = removedRuleByPlaceholder.get(placeholder);
+
+    // A checked radio button inserted with the name of another rule would uncheck the mode of that rule.
+    rewriteIndexedAttributes(ruleItem, RULE_INDEX_PATTERN, listRules().length);
+
+    placeholder.replaceWith(ruleItem);
+    removedRuleByPlaceholder.delete(placeholder);
+    renumberRulesAndSlots();
+
+    ruleItem.querySelector('[data-time-rule-action="toggle-editor"]').focus();
 }
 
 function moveRule(ruleItem, direction) {
-    const siblingRule = direction === 'up' ? ruleItem.previousElementSibling : ruleItem.nextElementSibling;
+    const rules = listRules();
+    const ruleIndex = rules.indexOf(ruleItem);
+    const siblingRule = direction === 'up' ? rules[ruleIndex - 1] : rules[ruleIndex + 1];
     if (!siblingRule) {
         return;
     }
@@ -238,6 +257,9 @@ function runRuleAction(actionButton) {
             break;
         case 'remove-rule':
             removeRule(ruleItem);
+            break;
+        case 'restore-rule':
+            restoreRule(actionButton.closest('[data-removed-time-rule]'));
             break;
         case 'move-up':
             moveRule(ruleItem, 'up');

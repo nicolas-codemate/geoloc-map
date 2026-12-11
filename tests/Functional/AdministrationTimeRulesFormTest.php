@@ -77,6 +77,32 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertTrue($crawler->filter('[data-empty-time-rules]')->getNode(0)->hasAttribute('hidden'));
     }
 
+    public function testPageDisablesMovingTheFirstRuleUpAndTheLastRuleDown(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            [
+                'mapName' => 'fleet',
+                'time_ranges' => [
+                    ['days' => ['christmas'], 'startTime' => 'closed'],
+                    ['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '12:00'],
+                    ['days' => ['Tuesday'], 'startTime' => '08:00', 'endTime' => '12:00'],
+                ],
+            ],
+        ]);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $moveButtonStates = $crawler->filter('ol[data-time-rule-list] > li[data-time-rule]')->each(static fn (Crawler $rule): array => [
+            'move-up' => null === $rule->filter('[data-time-rule-action="move-up"]')->attr('disabled') ? 'enabled' : 'disabled',
+            'move-down' => null === $rule->filter('[data-time-rule-action="move-down"]')->attr('disabled') ? 'enabled' : 'disabled',
+        ]);
+        $this->assertSame([
+            ['move-up' => 'disabled', 'move-down' => 'enabled'],
+            ['move-up' => 'enabled', 'move-down' => 'enabled'],
+            ['move-up' => 'enabled', 'move-down' => 'disabled'],
+        ], $moveButtonStates);
+    }
+
     public function testMapWithoutRuleShowsThatItIsAlwaysOpen(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
@@ -118,6 +144,33 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
 
         $this->assertCount(1, $crawler->filter('[data-schedule-state][data-saved-rules-feedback]'));
+    }
+
+    public function testSuccessFlashCarriesTheMarkerThatHidesItAtTheFirstChange(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $this->submitRules($client, $crawler, [['weekdays' => ['Monday'], 'mode' => 'open_all_day']]);
+        $reopenedCrawler = $client->followRedirect();
+
+        $this->assertCount(1, $reopenedCrawler->filter('.flash-message[data-flash-type="success"][role="status"]'));
+    }
+
+    public function testPageHoldsTheTemplateOfTheLineThatReplacesADeletedRule(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $placeholderTemplate = $crawler->filter('template[data-removed-time-rule-prototype]');
+        $this->assertCount(1, $placeholderTemplate);
+
+        $placeholderCrawler = new Crawler($placeholderTemplate->html());
+        $this->assertCount(1, $placeholderCrawler->filter('[data-removed-time-rule]'));
+        $this->assertSame('Règle supprimée', $placeholderCrawler->filter('[data-removed-time-rule] > span')->text());
+        $restoreButton = $placeholderCrawler->filter('button[data-time-rule-action="restore-rule"][type="button"]');
+        $this->assertCount(1, $restoreButton);
+        $this->assertStringStartsWith('Rétablir', $restoreButton->text());
     }
 
     public function testPageOfAMapWithoutRuleShowsThatNothingWillChange(): void
