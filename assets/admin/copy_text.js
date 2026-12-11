@@ -18,7 +18,11 @@ async function copyInputValue(copyButton) {
         resultLabel = COPIED_LABEL;
     } catch {
         // The Clipboard API is missing or refused: the code is shown and selected for a manual copy.
-        sourceInput.closest('[data-embed-code-field]')?.classList.remove('visually-hidden');
+        const embedCodeField = sourceInput.closest('[data-embed-code-field]');
+        embedCodeField?.classList.remove('visually-hidden');
+        embedCodeField?.removeAttribute('aria-hidden');
+        sourceInput.removeAttribute('tabindex');
+        sourceInput.focus();
         sourceInput.select();
     }
 

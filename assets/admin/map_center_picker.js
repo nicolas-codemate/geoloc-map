@@ -41,6 +41,11 @@ function writeField(field, value) {
 }
 
 async function startCenterPicker(pickerElement) {
+    if (pickerElement.dataset.centerPickerStarted === 'true') {
+        return;
+    }
+    pickerElement.dataset.centerPickerStarted = 'true';
+
     const latitudeField = document.getElementById(pickerElement.dataset.latitudeFieldId);
     const longitudeField = document.getElementById(pickerElement.dataset.longitudeFieldId);
     const zoomLevelField = document.getElementById(pickerElement.dataset.zoomLevelFieldId);
@@ -92,8 +97,12 @@ async function startCenterPicker(pickerElement) {
     }
 }
 
-document.addEventListener('turbo:load', () => {
+function startCenterPickersOfPage() {
     document.querySelectorAll('[data-map-center-picker]').forEach((pickerElement) => {
         startCenterPicker(pickerElement);
     });
-});
+}
+
+// Turbo fires turbo:load after a visit, but only turbo:render when it shows a form refused by the server (422).
+document.addEventListener('turbo:load', startCenterPickersOfPage);
+document.addEventListener('turbo:render', startCenterPickersOfPage);
