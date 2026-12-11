@@ -1,0 +1,10 @@
+{% extends 'form_div_layout.html.twig' %}
+
+{% block widget_attributes %}
+    {%- if errors|length > 0 and attr['aria-invalid'] is not defined -%}
+        {%- set describedByIds = help ? [id ~ '_help'] : [] -%}
+        {%- set describedByIds = describedByIds|merge(errors|map((_, index) => id ~ '_error' ~ (index + 1))) -%}
+        {%- set attr = attr|merge({'aria-invalid': 'true', 'aria-describedby': describedByIds|join(' ')}) -%}
+    {%- endif -%}
+    {{- parent() -}}
+{% endblock widget_attributes %}

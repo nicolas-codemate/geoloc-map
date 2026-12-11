@@ -168,6 +168,8 @@ class AdministrationGeolocatedObjectFormTest extends WebTestCase
         self::assertResponseStatusCodeSame(422);
         $this->assertStringContainsString('Saisissez une adresse absolue commençant par http:// ou https://.', $submittedCrawler->filter('main')->text());
         $this->assertSame(0, $this->countRows('geolocated_object_definition'));
+        $this->assertFalse($submittedCrawler->filter('[data-unsaved-changes]')->getNode(0)->hasAttribute('hidden'));
+        $this->assertSame('true', $submittedCrawler->filter('#geolocated_object_url')->attr('aria-invalid'));
     }
 
     public function testSimulationIsSavedWithoutUrlNorPaths(): void

@@ -91,7 +91,7 @@
 
         <div class="save-bar">
             <div>
-                <p data-unsaved-changes hidden>Modifications non enregistrées</p>
+                {{ include('admin/_save_bar_status.html.twig', {form: form}, with_context = false) }}
                 <a class="button" href="{{ isEdit ? path('admin_map_edit', {id: mapSheetHeader.id}) : path('admin_home') }}">Annuler</a>
                 <button type="submit" class="primary">{{ isEdit ? 'Enregistrer' : 'Créer la carte' }}</button>
             </div>

@@ -259,6 +259,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $ruleOnPage = $submittedCrawler->filter('ol[data-time-rule-list] > li[data-time-rule]')->first();
         $this->assertStringContainsString($expectedMessage, $ruleOnPage->text());
         $this->assertCount(0, $submittedCrawler->filter('form > ul'));
+        $this->assertFalse($submittedCrawler->filter('[data-unsaved-changes]')->getNode(0)->hasAttribute('hidden'));
         $this->assertSame([['days' => ['Monday'], 'startTime' => 'closed']], $this->fetchStoredTimeRanges('fleet'));
     }
 

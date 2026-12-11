@@ -535,6 +535,18 @@ input[type="file"] {
     padding: var(--space-2);
 }
 
+input:not([type="checkbox"])[aria-invalid="true"],
+textarea[aria-invalid="true"],
+select[aria-invalid="true"] {
+    border-color: var(--color-danger);
+    box-shadow: 0 0 0 1px var(--color-danger);
+}
+
+input[type="checkbox"][aria-invalid="true"] {
+    outline: 2px solid var(--color-danger);
+    outline-offset: 2px;
+}
+
 input[type="file"]::file-selector-button {
     margin-right: var(--space-3);
     padding: var(--space-1) var(--space-3);
@@ -698,6 +710,10 @@ fieldset {
     margin-right: var(--space-1);
 }
 
+.choice-pills[aria-invalid="true"] label {
+    border-color: var(--color-danger);
+}
+
 .choice-pills input:focus-visible + label {
     outline: 3px solid var(--color-focus-ring);
     outline-offset: 2px;
@@ -742,9 +758,17 @@ fieldset {
     box-shadow: var(--shadow-card);
 }
 
+.segmented-choice[aria-invalid="true"] {
+    box-shadow: inset 0 0 0 1px var(--color-danger);
+}
+
 .segmented-choice input:focus-visible + label {
     outline: 3px solid var(--color-focus-ring);
     outline-offset: 1px;
+}
+
+html:has(.save-bar) {
+    scroll-padding-bottom: 6rem;
 }
 
 /* Sticky save bar at the bottom of a long form */

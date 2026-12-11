@@ -49,7 +49,7 @@
 
                 <div class="save-bar">
                     <div>
-                        <p data-unsaved-changes hidden>Modifications non enregistrées</p>
+                        {{ include('admin/_save_bar_status.html.twig', {form: form}, with_context = false) }}
                         <a class="button" href="{{ path('admin_map_time_rules', {id: mapSheetHeader.id}) }}">Annuler</a>
                         <button type="submit" class="primary">Enregistrer les règles horaires</button>
                     </div>

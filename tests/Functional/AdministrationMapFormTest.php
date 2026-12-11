@@ -157,6 +157,19 @@ class AdministrationMapFormTest extends WebTestCase
         self::assertResponseStatusCodeSame(422);
         $this->assertSame([$expectedMessage], $this->collectFieldErrors($crawler, $fieldName));
         $this->assertSame(0, $this->countRows('map_definition'));
+        $this->assertFieldIsMarkedInvalidAndLinkedToItsErrors($crawler, '#map_settings_' . $fieldName);
+        $this->assertFalse($crawler->filter('[data-unsaved-changes]')->getNode(0)->hasAttribute('hidden'));
+    }
+
+    public function testCreateFormShowsNoInvalidFieldAndHidesTheUnsavedChangesMention(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+
+        $crawler = $client->request('GET', '/admin/maps/new');
+
+        self::assertResponseIsSuccessful();
+        $this->assertCount(0, $crawler->filter('[aria-invalid]'));
+        $this->assertTrue($crawler->filter('[data-unsaved-changes]')->getNode(0)->hasAttribute('hidden'));
     }
 
     /**
@@ -552,6 +565,18 @@ class AdministrationMapFormTest extends WebTestCase
         }
 
         return $prefixedValues;
+    }
+
+    private function assertFieldIsMarkedInvalidAndLinkedToItsErrors(Crawler $crawler, string $fieldSelector): void
+    {
+        $field = $crawler->filter($fieldSelector);
+        $this->assertSame('true', $field->attr('aria-invalid'));
+
+        $describedByIds = explode(' ', (string) $field->attr('aria-describedby'));
+        $this->assertNotSame([''], $describedByIds);
+        foreach ($describedByIds as $describedById) {
+            $this->assertCount(1, $crawler->filter('#' . $describedById), 'No element has the id ' . $describedById);
+        }
     }
 
     /**
