@@ -19,12 +19,12 @@ final class TimeSlotType extends AbstractType
             ->add('startTime', TextType::class, [
                 'label' => 'Début',
                 'required' => false,
-                'attr' => ['maxlength' => 5, 'placeholder' => 'HH:MM'],
+                'attr' => ['placeholder' => 'HH:MM'],
             ])
             ->add('endTime', TextType::class, [
                 'label' => 'Fin',
                 'required' => false,
-                'attr' => ['maxlength' => 5, 'placeholder' => 'HH:MM'],
+                'attr' => ['placeholder' => 'HH:MM'],
             ]);
 
         $builder->get('startTime')->addViewTransformer(new FrenchTimeTransformer());

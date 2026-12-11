@@ -13,7 +13,8 @@ const SLOT_INDEX_PATTERN = /(\[timeSlots\]\[|_timeSlots_)(\d+|__slot__)(?=\]|_|$
 const EXPANDED_TOGGLE_LABEL = 'Replier';
 const COLLAPSED_TOGGLE_LABEL = 'Modifier';
 const TIME_FIELD_SELECTOR = 'input[name$="[startTime]"], input[name$="[endTime]"]';
-const DAY_LIST_SEPARATOR_PATTERN = /[\s,]+/;
+// `\s` holds U+FEFF in JavaScript and U+0085 and U+180E in PCRE: all three are listed, here and on the server.
+const DAY_LIST_SEPARATOR_PATTERN = /[\s\u0085\u180E\uFEFF,]+/;
 
 const removedRuleByPlaceholder = new WeakMap();
 
@@ -137,6 +138,12 @@ function refreshRuleSummary(ruleItem) {
 function markRuleAsModified(ruleItem) {
     ruleItem.querySelector('[data-time-rule-modified]').hidden = false;
     refreshRuleSummary(ruleItem);
+}
+
+function refreshRuleAfterAnEdit(ruleItem) {
+    hideOutdatedSavedFeedback();
+    markRuleAsModified(ruleItem);
+    refreshParticularDaysMarker(ruleItem);
 }
 
 function refreshSummariesOfRulesWithoutOne() {
@@ -354,6 +361,17 @@ document.addEventListener('click', (clickEvent) => {
     }
 });
 
+// A text field fires `change` on the mousedown of the next click: refreshing the summary at each key press keeps the
+// header from growing at that moment, which would move the clicked control away before the mouseup.
+document.addEventListener('input', (inputEvent) => {
+    const ruleItem = inputEvent.target.closest('[data-time-rule]');
+    if (!ruleItem) {
+        return;
+    }
+
+    refreshRuleAfterAnEdit(ruleItem);
+});
+
 document.addEventListener('change', (changeEvent) => {
     const changedField = changeEvent.target;
     const ruleItem = changedField.closest('[data-time-rule]');
@@ -365,9 +383,7 @@ document.addEventListener('change', (changeEvent) => {
         changedField.value = normalizeTimeInput(changedField.value);
     }
 
-    hideOutdatedSavedFeedback();
-    markRuleAsModified(ruleItem);
-    refreshParticularDaysMarker(ruleItem);
+    refreshRuleAfterAnEdit(ruleItem);
 
     const isModeRadioButton = changedField.matches('input[type="radio"][name$="[mode]"]');
     if (isModeRadioButton) {

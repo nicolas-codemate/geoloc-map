@@ -27,6 +27,13 @@ class FrenchTimeTransformerTest extends TestCase
         yield 'two digit hours with h and minutes' => ['17h45', '17:45'];
         yield 'the last minute of the day' => ['23:59', '23:59'];
         yield 'midnight' => ['0', '00:00'];
+        yield 'spaces around h and minutes' => ['18 h 30', '18:30'];
+        yield 'spaces around a colon' => ['18 : 30', '18:30'];
+        yield 'no-break space before h' => ["8\u{00A0}h", '08:00'];
+        yield 'no-break space after h' => ["8h\u{00A0}30", '08:30'];
+        yield 'narrow no-break space before a colon' => ["8\u{202F}:30", '08:30'];
+        yield 'leading no-break space' => ["\u{00A0}8h", '08:00'];
+        yield 'trailing zero width no-break space' => ["0830\u{FEFF}", '08:30'];
     }
 
     #[DataProvider('readableTimeProvider')]
@@ -46,6 +53,7 @@ class FrenchTimeTransformerTest extends TestCase
         yield 'letters' => ['abc'];
         yield 'five digits' => ['12345'];
         yield 'a time with seconds' => ['08:00:00'];
+        yield 'digits that are not latin digits' => ["\u{0668}h"];
     }
 
     #[DataProvider('unreadableTimeProvider')]

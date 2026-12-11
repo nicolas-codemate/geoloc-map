@@ -343,6 +343,69 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         );
     }
 
+    public function testTimeFieldsDoNotCutATimeWrittenWithSpacesSoItKeepsItsMinutes(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            ['mapName' => 'fleet', 'time_ranges' => [['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '12:00']]],
+        ]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $timeFieldsWithAMaximumLength = $crawler->filter('input[name$="[startTime]"][maxlength], input[name$="[endTime]"][maxlength]');
+        $this->assertCount(0, $timeFieldsWithAMaximumLength);
+
+        $this->submitRules($client, $crawler, [
+            ['weekdays' => ['Monday'], 'mode' => 'time_slots', 'timeSlots' => [['startTime' => '08 h 30', 'endTime' => '18 : 30']]],
+        ]);
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame(
+            [['days' => ['Monday'], 'startTime' => '08:30', 'endTime' => '18:30']],
+            $this->fetchStoredTimeRanges('fleet'),
+        );
+    }
+
+    public function testEveryDateThatDoesNotExistIsReportedOnceAndTheRuleIsNotAskedForADay(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            ['mapName' => 'fleet', 'time_ranges' => [['days' => ['Monday'], 'startTime' => 'closed']]],
+        ]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $submittedCrawler = $this->submitRules($client, $crawler, [
+            ['annualDates' => '30/02, 31/04', 'fullDates' => '29/02/2025, 31/04/2026', 'mode' => 'open_all_day'],
+        ]);
+
+        self::assertResponseStatusCodeSame(422);
+        $ruleOnPage = $submittedCrawler->filter('ol[data-time-rule-list] > li[data-time-rule]')->first();
+        $this->assertSame(
+            [
+                "La date annuelle «\u{202F}30/02\u{202F}» n'existe pas.",
+                "La date annuelle «\u{202F}31/04\u{202F}» n'existe pas.",
+                "La date «\u{202F}29/02/2025\u{202F}» n'existe pas.",
+                "La date «\u{202F}31/04/2026\u{202F}» n'existe pas.",
+            ],
+            $ruleOnPage->filter('[id*="_error"]')->each(static fn (Crawler $error): string => $error->text()),
+        );
+        $this->assertCount(4, $submittedCrawler->filter('[data-form-error-summary] a'));
+        $this->assertSame([['days' => ['Monday'], 'startTime' => 'closed']], $this->fetchStoredTimeRanges('fleet'));
+    }
+
+    public function testDatesSeparatedByUnicodeSpacesAreSavedLikeTheSummaryOfThePageReadsThem(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $this->submitRules($client, $crawler, [
+            ['annualDates' => "01/05,\u{00A0}24/12", 'fullDates' => "24/12/2026\u{202F}, 25/12/2026", 'mode' => 'closed_all_day'],
+        ]);
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame(
+            [['days' => ['05-01', '12-24', '2026-12-24', '2026-12-25'], 'startTime' => 'closed']],
+            $this->fetchStoredTimeRanges('fleet'),
+        );
+    }
+
     /**
      * @return iterable<string, array{array<string, mixed>, string}>
      */

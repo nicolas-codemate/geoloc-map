@@ -1,5 +1,7 @@
-const HOURS_WITH_SEPARATOR_PATTERN = /^(\d{1,2})(?:\s*[hH:]\s*(\d{2})?)?$/;
-const HOURS_AND_MINUTES_WITHOUT_SEPARATOR_PATTERN = /^(\d{1,2})(\d{2})$/;
+// `\s` holds U+FEFF in JavaScript and U+0085 and U+180E in PCRE: all three are listed, here and on the server.
+const OPTIONAL_SPACES = '[\\s\\u0085\\u180E\\uFEFF]*';
+const HOURS_WITH_SEPARATOR_PATTERN = new RegExp(`^${OPTIONAL_SPACES}([0-9]{1,2})(?:${OPTIONAL_SPACES}[hH:]${OPTIONAL_SPACES}([0-9]{2})?)?${OPTIONAL_SPACES}$`);
+const HOURS_AND_MINUTES_WITHOUT_SEPARATOR_PATTERN = new RegExp(`^${OPTIONAL_SPACES}([0-9]{1,2})([0-9]{2})${OPTIONAL_SPACES}$`);
 const LAST_HOUR = 23;
 const LAST_MINUTE = 59;
 
@@ -15,8 +17,7 @@ const MODE_DESCRIPTIONS = {
 };
 
 export function normalizeTimeInput(time) {
-    const trimmedTime = time.trim();
-    const matches = trimmedTime.match(HOURS_WITH_SEPARATOR_PATTERN) ?? trimmedTime.match(HOURS_AND_MINUTES_WITHOUT_SEPARATOR_PATTERN);
+    const matches = time.match(HOURS_WITH_SEPARATOR_PATTERN) ?? time.match(HOURS_AND_MINUTES_WITHOUT_SEPARATOR_PATTERN);
     if (matches === null) {
         return time;
     }

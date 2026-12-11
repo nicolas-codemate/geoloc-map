@@ -17,7 +17,10 @@ final class ExistingTimeRuleDays extends Constraint
 
     public string $missingFullDateMessage = "La date « {{ value }} » n'existe pas.";
 
-    public function __construct(?array $groups = null, mixed $payload = null)
+    /**
+     * @param bool $showsDatesInFrench quotes a missing date as typed in the form (`30/02`), not in the pivot format (`02-30`)
+     */
+    public function __construct(public bool $showsDatesInFrench = false, ?array $groups = null, mixed $payload = null)
     {
         parent::__construct(null, $groups, $payload);
     }

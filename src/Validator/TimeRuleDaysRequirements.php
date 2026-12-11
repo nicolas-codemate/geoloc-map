@@ -17,13 +17,18 @@ final class TimeRuleDaysRequirements extends Compound
 {
     public const string NOT_A_LIST_MESSAGE = 'Les jours doivent être une liste.';
 
+    public function __construct(public bool $showsDatesInFrench = false, ?array $groups = null, mixed $payload = null)
+    {
+        parent::__construct(null, $groups, $payload);
+    }
+
     protected function getConstraints(array $options): array
     {
         return [
             new Sequentially([
                 new Type(type: 'array', message: self::NOT_A_LIST_MESSAGE),
                 new Count(min: 1, minMessage: 'Choisissez au moins un jour pour cette règle.'),
-                new ExistingTimeRuleDays(),
+                new ExistingTimeRuleDays(showsDatesInFrench: $this->showsDatesInFrench),
             ]),
         ];
     }

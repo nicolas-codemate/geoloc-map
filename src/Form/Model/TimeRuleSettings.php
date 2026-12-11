@@ -75,7 +75,7 @@ final class TimeRuleSettings
     /**
      * @return list<string>
      */
-    #[TimeRuleDaysRequirements]
+    #[TimeRuleDaysRequirements(showsDatesInFrench: true)]
     public function getPivotDays(): array
     {
         $pivotDays = [];

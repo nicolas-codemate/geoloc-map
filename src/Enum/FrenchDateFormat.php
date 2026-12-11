@@ -36,14 +36,6 @@ enum FrenchDateFormat
         };
     }
 
-    public function getMissingDateMessage(): string
-    {
-        return match ($this) {
-            self::DayAndMonth => "La date annuelle «\u{202F}{{ value }}\u{202F}» n'existe pas.",
-            self::DayMonthAndYear => "La date «\u{202F}{{ value }}\u{202F}» n'existe pas.",
-        };
-    }
-
     private function formatMonthAndDay(string $monthAndDay): string
     {
         [$month, $day] = explode('-', $monthAndDay);

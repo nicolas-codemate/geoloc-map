@@ -11,9 +11,15 @@ use Symfony\Component\Form\DataTransformerInterface;
  */
 final readonly class FrenchTimeTransformer implements DataTransformerInterface
 {
-    private const string HOURS_WITH_SEPARATOR_PATTERN = '/^(?<hours>\d{1,2})(?:\s*[hH:]\s*(?<minutes>\d{2})?)?$/';
+    /**
+     * `\s` holds U+FEFF in JavaScript and U+0085 and U+180E in PCRE: all three are listed, here and in the page,
+     * so that the page and the server read the same times.
+     */
+    private const string OPTIONAL_SPACES = '[\s\x{0085}\x{180E}\x{FEFF}]*';
 
-    private const string HOURS_AND_MINUTES_WITHOUT_SEPARATOR_PATTERN = '/^(?<hours>\d{1,2})(?<minutes>\d{2})$/';
+    private const string HOURS_WITH_SEPARATOR_PATTERN = '/^' . self::OPTIONAL_SPACES . '(?<hours>[0-9]{1,2})(?:' . self::OPTIONAL_SPACES . '[hH:]' . self::OPTIONAL_SPACES . '(?<minutes>[0-9]{2})?)?' . self::OPTIONAL_SPACES . '$/u';
+
+    private const string HOURS_AND_MINUTES_WITHOUT_SEPARATOR_PATTERN = '/^' . self::OPTIONAL_SPACES . '(?<hours>[0-9]{1,2})(?<minutes>[0-9]{2})' . self::OPTIONAL_SPACES . '$/u';
 
     private const int LAST_HOUR = 23;
 
@@ -24,10 +30,8 @@ final readonly class FrenchTimeTransformer implements DataTransformerInterface
      */
     public static function normalizeTime(string $time): string
     {
-        $trimmedTime = trim($time);
-
-        $isMatching = 1 === preg_match(self::HOURS_WITH_SEPARATOR_PATTERN, $trimmedTime, $matches)
-            || 1 === preg_match(self::HOURS_AND_MINUTES_WITHOUT_SEPARATOR_PATTERN, $trimmedTime, $matches);
+        $isMatching = 1 === preg_match(self::HOURS_WITH_SEPARATOR_PATTERN, $time, $matches)
+            || 1 === preg_match(self::HOURS_AND_MINUTES_WITHOUT_SEPARATOR_PATTERN, $time, $matches);
         if (!$isMatching) {
             return $time;
         }

@@ -84,28 +84,51 @@ class DayListTransformerTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{FrenchDateFormat, string, string, string}>
+     * @return iterable<string, array{FrenchDateFormat, string, list<string>}>
      */
     public static function missingDateProvider(): iterable
     {
-        yield 'an annual date that does not exist' => [FrenchDateFormat::DayAndMonth, '30/02', "La date annuelle «\u{202F}{{ value }}\u{202F}» n'existe pas.", '30/02'];
-        yield 'an annual date with a month 13' => [FrenchDateFormat::DayAndMonth, '1/13', "La date annuelle «\u{202F}{{ value }}\u{202F}» n'existe pas.", '01/13'];
-        yield 'the 29 February of a year that is not a leap year' => [FrenchDateFormat::DayMonthAndYear, '29/02/2025', "La date «\u{202F}{{ value }}\u{202F}» n'existe pas.", '29/02/2025'];
+        yield 'annual dates that do not exist' => [FrenchDateFormat::DayAndMonth, '30/02, 31/04', ['02-30', '04-31']];
+        yield 'an annual date with a month 13' => [FrenchDateFormat::DayAndMonth, '1/13', ['13-01']];
+        yield 'full dates that do not exist' => [FrenchDateFormat::DayMonthAndYear, '29/02/2025, 31/04/2026', ['2025-02-29', '2026-04-31']];
     }
 
+    /**
+     * @param list<string> $expectedPivotDates
+     */
     #[DataProvider('missingDateProvider')]
-    public function testReverseTransformRefusesADateThatDoesNotExistWithItsOwnMessage(
-        FrenchDateFormat $frenchDateFormat,
-        string $text,
-        string $expectedInvalidMessage,
-        string $expectedShownValue,
-    ): void {
-        try {
-            (new DayListTransformer($frenchDateFormat))->reverseTransform($text);
-            $this->fail('The date should have been refused.');
-        } catch (TransformationFailedException $transformationFailedException) {
-            $this->assertSame($expectedInvalidMessage, $transformationFailedException->getInvalidMessage());
-            $this->assertSame(['{{ value }}' => $expectedShownValue], $transformationFailedException->getInvalidMessageParameters());
-        }
+    public function testReverseTransformLeavesEveryDateThatDoesNotExistToTheValidation(FrenchDateFormat $frenchDateFormat, string $text, array $expectedPivotDates): void
+    {
+        $this->assertSame($expectedPivotDates, (new DayListTransformer($frenchDateFormat))->reverseTransform($text));
+    }
+
+    /**
+     * @return iterable<string, array{FrenchDateFormat, string}>
+     */
+    public static function unicodeSpaceSeparatorProvider(): iterable
+    {
+        yield 'comma and no-break space' => [FrenchDateFormat::DayAndMonth, "01/05,\u{00A0}24/12"];
+        yield 'no-break space alone' => [FrenchDateFormat::DayAndMonth, "01/05\u{00A0}24/12"];
+        yield 'no-break space before the comma' => [FrenchDateFormat::DayAndMonth, "01/05\u{00A0}, 24/12"];
+        yield 'narrow no-break space copied from a summary' => [FrenchDateFormat::DayAndMonth, "01/05\u{202F}, 24/12"];
+        yield 'thin space' => [FrenchDateFormat::DayAndMonth, "01/05,\u{2009}24/12"];
+        yield 'ideographic space' => [FrenchDateFormat::DayAndMonth, "01/05,\u{3000}24/12"];
+        yield 'zero width no-break space' => [FrenchDateFormat::DayAndMonth, "01/05,\u{FEFF}24/12"];
+        yield 'next line' => [FrenchDateFormat::DayAndMonth, "01/05,\u{0085}24/12"];
+        yield 'mongolian vowel separator' => [FrenchDateFormat::DayAndMonth, "01/05,\u{180E}24/12"];
+    }
+
+    #[DataProvider('unicodeSpaceSeparatorProvider')]
+    public function testReverseTransformSeparatesDatesWithTheUnicodeSpacesThePageAccepts(FrenchDateFormat $frenchDateFormat, string $text): void
+    {
+        $this->assertSame(['05-01', '12-24'], (new DayListTransformer($frenchDateFormat))->reverseTransform($text));
+    }
+
+    public function testReverseTransformSeparatesFullDatesWithANoBreakSpace(): void
+    {
+        $this->assertSame(
+            ['2026-12-24', '2026-12-25'],
+            (new DayListTransformer(FrenchDateFormat::DayMonthAndYear))->reverseTransform("24/12/2026,\u{00A0}25/12/2026"),
+        );
     }
 }

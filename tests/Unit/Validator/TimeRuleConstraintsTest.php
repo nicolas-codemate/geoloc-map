@@ -49,6 +49,19 @@ class TimeRuleConstraintsTest extends TestCase
         $this->assertSame($expectedMessages, $this->collectMessages($pivotDays, new TimeRuleDaysRequirements()));
     }
 
+    public function testDaysRequirementsOfTheFormQuoteEveryMissingDateAsTypedInTheForm(): void
+    {
+        $this->assertSame(
+            [
+                "La date annuelle «\u{202F}30/02\u{202F}» n'existe pas.",
+                "La date annuelle «\u{202F}31/04\u{202F}» n'existe pas.",
+                "La date «\u{202F}29/02/2025\u{202F}» n'existe pas.",
+                "«\u{202F}someday\u{202F}» n'est pas un jour reconnu.",
+            ],
+            $this->collectMessages(['Monday', '02-30', '04-31', '2025-02-29', 'someday'], new TimeRuleDaysRequirements(showsDatesInFrench: true)),
+        );
+    }
+
     /**
      * @return iterable<string, array{mixed, list<string>}>
      */
