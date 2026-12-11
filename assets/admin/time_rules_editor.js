@@ -208,7 +208,7 @@ function moveRule(ruleItem, direction) {
     const ruleIndex = rules.indexOf(ruleItem);
     const siblingRule = direction === 'up' ? rules[ruleIndex - 1] : rules[ruleIndex + 1];
     if (!siblingRule) {
-        return;
+        return false;
     }
 
     if (direction === 'up') {
@@ -217,6 +217,8 @@ function moveRule(ruleItem, direction) {
         siblingRule.after(ruleItem);
     }
     renumberRulesAndSlots();
+
+    return true;
 }
 
 function removeSlot(slotItem) {
@@ -262,11 +264,15 @@ function runRuleAction(actionButton) {
             restoreRule(actionButton.closest('[data-removed-time-rule]'));
             break;
         case 'move-up':
-            moveRule(ruleItem, 'up');
+            if (!moveRule(ruleItem, 'up')) {
+                return;
+            }
             focusMovedRuleButton(actionButton);
             break;
         case 'move-down':
-            moveRule(ruleItem, 'down');
+            if (!moveRule(ruleItem, 'down')) {
+                return;
+            }
             focusMovedRuleButton(actionButton);
             break;
         case 'add-slot':

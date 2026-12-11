@@ -37,7 +37,7 @@ final readonly class AdministrationLoginEntryPoint implements AuthenticationEntr
 
     public function start(Request $request, ?AuthenticationException $authException = null): Response
     {
-        if (!$request->isMethodSafe() && $request->hasSession()) {
+        if (!$request->isMethodSafe() && $request->hasSession() && $this->asksForAPage($request)) {
             $session = $request->getSession();
 
             $pageOfOrigin = $this->findPageOfOriginFromReferer($request);
@@ -46,11 +46,29 @@ final readonly class AdministrationLoginEntryPoint implements AuthenticationEntr
             }
 
             if ($session instanceof FlashBagAwareSessionInterface) {
-                $session->getFlashBag()->add('warning', self::EXPIRED_SESSION_MESSAGE);
+                $this->addExpiredSessionMessageOnce($session);
             }
         }
 
         return new RedirectResponse($this->urlGenerator->generate('admin_login', [], UrlGeneratorInterface::ABSOLUTE_URL));
+    }
+
+    /**
+     * A form sent by the browser or by Turbo names text/html; a background request (the source test) accepts anything and shows no page.
+     */
+    private function asksForAPage(Request $request): bool
+    {
+        return in_array('text/html', $request->getAcceptableContentTypes(), true);
+    }
+
+    private function addExpiredSessionMessageOnce(FlashBagAwareSessionInterface $session): void
+    {
+        $flashBag = $session->getFlashBag();
+        if (in_array(self::EXPIRED_SESSION_MESSAGE, $flashBag->peek('warning'), true)) {
+            return;
+        }
+
+        $flashBag->add('warning', self::EXPIRED_SESSION_MESSAGE);
     }
 
     private function findPageOfOriginFromReferer(Request $request): ?string

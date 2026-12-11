@@ -77,6 +77,32 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertTrue($crawler->filter('[data-empty-time-rules]')->getNode(0)->hasAttribute('hidden'));
     }
 
+    public function testPageDisablesMovingTheFirstRuleUpAndTheLastRuleDown(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            [
+                'mapName' => 'fleet',
+                'time_ranges' => [
+                    ['days' => ['christmas'], 'startTime' => 'closed'],
+                    ['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '12:00'],
+                    ['days' => ['Tuesday'], 'startTime' => '08:00', 'endTime' => '12:00'],
+                ],
+            ],
+        ]);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $moveButtonStates = $crawler->filter('ol[data-time-rule-list] > li[data-time-rule]')->each(static fn (Crawler $rule): array => [
+            'move-up' => null === $rule->filter('[data-time-rule-action="move-up"]')->attr('disabled') ? 'enabled' : 'disabled',
+            'move-down' => null === $rule->filter('[data-time-rule-action="move-down"]')->attr('disabled') ? 'enabled' : 'disabled',
+        ]);
+        $this->assertSame([
+            ['move-up' => 'disabled', 'move-down' => 'enabled'],
+            ['move-up' => 'enabled', 'move-down' => 'enabled'],
+            ['move-up' => 'enabled', 'move-down' => 'disabled'],
+        ], $moveButtonStates);
+    }
+
     public function testMapWithoutRuleShowsThatItIsAlwaysOpen(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);

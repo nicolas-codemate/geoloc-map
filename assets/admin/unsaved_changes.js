@@ -1,9 +1,6 @@
 const FORM_SELECTOR = 'form[data-unsaved-changes-form]';
 const LEAVE_CONFIRMATION_QUESTION = 'Quitter sans enregistrer ?';
 
-// A successful save and the redirect to the login page are Turbo visits: they must never ask.
-let isTrackedFormSubmitting = false;
-
 export function markFormAsChanged(form) {
     const unsavedChangesMessage = form?.querySelector('[data-unsaved-changes]');
     if (!unsavedChangesMessage) {
@@ -25,37 +22,25 @@ function hasUnsavedChanges() {
     return Boolean(unsavedChangesMessage) && !unsavedChangesMessage.hidden;
 }
 
-function shouldAskBeforeLeaving() {
-    return hasUnsavedChanges() && !isTrackedFormSubmitting;
-}
-
 document.addEventListener('input', markClosestFormAsChanged);
 document.addEventListener('change', markClosestFormAsChanged);
 
-document.addEventListener('turbo:submit-start', (event) => {
-    if (event.target.matches(FORM_SELECTOR)) {
-        isTrackedFormSubmitting = true;
-    }
-});
-
+// The page that answers a sent form replaces it, be it the saved page or the login page of a lost session: showing it never asks.
 document.addEventListener('turbo:submit-end', (event) => {
-    if (!event.detail.success) {
-        isTrackedFormSubmitting = false;
+    const unsavedChangesMessage = event.target.querySelector('[data-unsaved-changes]');
+    if (event.detail.success && unsavedChangesMessage) {
+        unsavedChangesMessage.hidden = true;
     }
-});
-
-document.addEventListener('turbo:load', () => {
-    isTrackedFormSubmitting = false;
 });
 
 document.addEventListener('turbo:before-visit', (event) => {
-    if (shouldAskBeforeLeaving() && !window.confirm(LEAVE_CONFIRMATION_QUESTION)) {
+    if (hasUnsavedChanges() && !window.confirm(LEAVE_CONFIRMATION_QUESTION)) {
         event.preventDefault();
     }
 });
 
 window.addEventListener('beforeunload', (event) => {
-    if (shouldAskBeforeLeaving()) {
+    if (hasUnsavedChanges()) {
         event.preventDefault();
         event.returnValue = '';
     }

@@ -19,8 +19,8 @@
                 <span class="tag" data-time-rule-modified{% if summary is not null %} hidden{% endif %}>Non enregistrée</span>
             </div>
             <div class="time-rule-actions">
-                <button type="button" class="quiet icon" data-time-rule-action="move-up"><span aria-hidden="true">▲</span><span class="visually-hidden">Monter la règle de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
-                <button type="button" class="quiet icon" data-time-rule-action="move-down"><span aria-hidden="true">▼</span><span class="visually-hidden">Descendre la règle de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
+                <button type="button" class="quiet icon" data-time-rule-action="move-up"{% if isFirst %} disabled{% endif %}><span aria-hidden="true">▲</span><span class="visually-hidden">Monter la règle de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
+                <button type="button" class="quiet icon" data-time-rule-action="move-down"{% if isLast %} disabled{% endif %}><span aria-hidden="true">▼</span><span class="visually-hidden">Descendre la règle de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
                 <button type="button" class="small" data-time-rule-action="toggle-editor" aria-controls="{{ editorId }}" aria-expanded="{{ isEditorExpanded ? 'true' : 'false' }}"><span data-toggle-editor-label>{{ isEditorExpanded ? 'Replier' : 'Modifier' }}</span><span class="visually-hidden"> la règle de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
             </div>
         </div>

@@ -22,6 +22,8 @@
                         {{ include('admin/map/_time_rule.html.twig', {
                             rule: rule,
                             priority: loop.index,
+                            isFirst: loop.first,
+                            isLast: loop.last,
                             summary: ruleSummaries[ruleKey] ?? null,
                             isShadowed: ruleKey in shadowedRuleKeys,
                         }, with_context = false) }}
@@ -32,6 +34,8 @@
                     {{ include('admin/map/_time_rule.html.twig', {
                         rule: form.timeRules.vars.prototype,
                         priority: 'N',
+                        isFirst: false,
+                        isLast: false,
                         summary: null,
                         isShadowed: false,
                     }, with_context = false) }}

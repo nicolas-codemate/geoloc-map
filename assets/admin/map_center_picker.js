@@ -68,9 +68,20 @@ async function startCenterPicker(pickerElement) {
     leaflet.tileLayer(TILE_URL, { attribution: TILE_ATTRIBUTION, referrerPolicy: 'strict-origin-when-cross-origin' }).addTo(map);
 
     let isUpdatingFromFields = false;
+    // Leaflet ends a change of the map size with a moveend whose center is off by a fraction of a pixel: nobody chose it.
+    let isNextMoveEndCausedByResize = false;
+
+    map.on('resize', () => {
+        isNextMoveEndCausedByResize = true;
+    });
 
     map.on('moveend', () => {
         if (isUpdatingFromFields) {
+            return;
+        }
+
+        if (isNextMoveEndCausedByResize) {
+            isNextMoveEndCausedByResize = false;
             return;
         }
 
