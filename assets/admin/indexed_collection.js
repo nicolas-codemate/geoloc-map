@@ -1,4 +1,4 @@
-const INDEXED_ATTRIBUTE_NAMES = ['name', 'id', 'for', 'aria-describedby', 'aria-labelledby'];
+const INDEXED_ATTRIBUTE_NAMES = ['name', 'id', 'for', 'aria-describedby', 'aria-labelledby', 'aria-controls'];
 const FIRST_FIELD_SELECTOR = 'input:not([type="hidden"]):not(:disabled)';
 
 export function rewriteIndexedAttributes(rootElement, indexPattern, newIndex) {

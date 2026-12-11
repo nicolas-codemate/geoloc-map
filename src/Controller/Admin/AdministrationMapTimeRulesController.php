@@ -38,6 +38,7 @@ class AdministrationMapTimeRulesController extends AbstractController
         private readonly MapScheduleStateCalculator $mapScheduleStateCalculator,
         private readonly MapScheduleStateDescriber $mapScheduleStateDescriber,
         private readonly ConfigurationBackupRecorder $configurationBackupRecorder,
+        private readonly MapSheetHeaderVariables $mapSheetHeaderVariables,
     ) {
     }
 
@@ -50,6 +51,7 @@ class AdministrationMapTimeRulesController extends AbstractController
         }
 
         $timeRulesSettings = TimeRulesSettings::fromMapDefinition($mapDefinition);
+        $mapSheetHeader = $this->mapSheetHeaderVariables->build($mapDefinition);
 
         $form = $this->createForm(TimeRulesType::class, $timeRulesSettings);
         $form->handleRequest($request);
@@ -73,10 +75,13 @@ class AdministrationMapTimeRulesController extends AbstractController
             $form->addError(new FormError(self::STALE_PAGE_MESSAGE));
         }
 
-        return $this->renderTimeRulesPage($form, $mapDefinition, $timeRulesSettings);
+        return $this->renderTimeRulesPage($form, $mapDefinition, $timeRulesSettings, $mapSheetHeader);
     }
 
-    private function renderTimeRulesPage(FormInterface $form, MapDefinition $mapDefinition, TimeRulesSettings $timeRulesSettings): Response
+    /**
+     * @param array{id: int, name: string, isOpen: bool, publicUrl: string|null, geolocatedObjectCount: int, timeRuleCount: int} $mapSheetHeader
+     */
+    private function renderTimeRulesPage(FormInterface $form, MapDefinition $mapDefinition, TimeRulesSettings $timeRulesSettings, array $mapSheetHeader): Response
     {
         $ruleSummaries = [];
         $shadowedRuleKeys = [];
@@ -90,8 +95,7 @@ class AdministrationMapTimeRulesController extends AbstractController
 
         return $this->render('admin/map/time_rules.html.twig', [
             'form' => $form,
-            'mapId' => $mapDefinition->getId(),
-            'mapName' => $mapDefinition->getName(),
+            'mapSheetHeader' => $mapSheetHeader,
             'timeZoneName' => $this->clock->now()->getTimezone()->getName(),
             'ruleSummaries' => $ruleSummaries,
             'shadowedRuleKeys' => $shadowedRuleKeys,

@@ -1,59 +1,107 @@
 {% extends 'admin/layout.html.twig' %}
 
 {% set isEdit = mapSettings.originalName is not null %}
-{% set pageTitle = isEdit ? 'Modifier la carte « ' ~ mapSettings.originalName ~ ' »' : 'Nouvelle carte' %}
+{% set pageTitle = isEdit ? 'Réglages de la carte « ' ~ mapSheetHeader.name ~ ' »' : 'Nouvelle carte' %}
 
 {% block title %}{{ pageTitle }}{% endblock %}
 
-{% block body %}
-    <h1>{{ pageTitle }}</h1>
+{% macro fieldWithUnit(field, unit) %}
+    <div class="field">
+        {{ form_label(field) }}
+        <span class="input-with-unit">
+            {{ form_widget(field) }}
+            <span class="input-unit">{{ unit }}</span>
+        </span>
+        {{ form_help(field) }}
+        {{ form_errors(field) }}
+    </div>
+{% endmacro %}
 
-    {{ form_start(form) }}
+{% block body %}
+    {% if isEdit %}
+        {{ include('admin/map/_sheet_header.html.twig', {mapSheetHeader: mapSheetHeader, currentTab: 'settings'}, with_context = false) }}
+    {% else %}
+        <ol class="breadcrumb" aria-label="Fil d'Ariane">
+            <li><a href="{{ path('admin_home') }}">Cartes</a></li>
+            <li>Nouvelle carte</li>
+        </ol>
+        <h1>Nouvelle carte</h1>
+    {% endif %}
+
+    {{ form_start(form, {attr: {'data-unsaved-changes-form': ''}}) }}
         {{ form_errors(form) }}
 
-        {{ form_row(form.name) }}
-        {% if isEdit %}
-            <p>{{ mapSettings.describeRenameWarning(mapSettings.originalName) }}</p>
-            {{ form_row(form.renameConfirmed) }}
-        {% endif %}
+        <section class="card-section">
+            <div class="form-stack">
+                {{ form_row(form.name, {attr: {'data-original-map-name': mapSettings.originalName}}) }}
+                {% if isEdit %}
+                    {% set isRenameConfirmationShown = form.name.vars.value != mapSettings.originalName or form.renameConfirmed.vars.errors|length > 0 %}
+                    <div class="warning" data-rename-confirmation{% if not isRenameConfirmationShown %} hidden{% endif %}>
+                        <p>{{ mapSettings.describeRenameWarning(mapSettings.originalName) }}</p>
+                        <div class="checkbox-row">
+                            {{ form_widget(form.renameConfirmed) }}
+                            {{ form_label(form.renameConfirmed) }}
+                            {{ form_errors(form.renameConfirmed) }}
+                        </div>
+                    </div>
+                {% endif %}
+            </div>
+        </section>
 
-        {{ form_row(form.defaultLatitude) }}
-        {{ form_row(form.defaultLongitude) }}
-        {{ form_row(form.defaultZoomLevel) }}
-        {{ form_row(form.refreshIntervalInSeconds) }}
-        {% if mapSettings.isStoredRefreshIntervalRounded %}
-            {% set roundedSeconds = (mapSettings.storedRefreshIntervalInMilliseconds / 1000)|round(0, 'ceil') %}
-            <p>Valeur enregistrée : {{ mapSettings.storedRefreshIntervalInMilliseconds }} ms, affichée arrondie à {{ roundedSeconds }} s. Elle sera enregistrée à {{ roundedSeconds }} s si vous validez.</p>
-        {% endif %}
-        <div>
-            {{ form_label(form.lastKnownPositionMaxAgeInMinutes) }}
-            {{ form_widget(form.lastKnownPositionMaxAgeInMinutes) }} minutes
-            {{ form_help(form.lastKnownPositionMaxAgeInMinutes) }}
-            {{ form_errors(form.lastKnownPositionMaxAgeInMinutes) }}
+        <section class="card-section">
+            <h2>Vue de départ</h2>
+            <div class="form-stack">
+                <div class="field">
+                    <div class="center-picker" data-map-center-picker
+                        data-latitude-field-id="{{ form.defaultLatitude.vars.id }}"
+                        data-longitude-field-id="{{ form.defaultLongitude.vars.id }}"
+                        data-zoom-level-field-id="{{ form.defaultZoomLevel.vars.id }}"
+                        hidden>
+                        <div class="center-picker-map"></div>
+                        <span class="center-picker-target" aria-hidden="true"></span>
+                    </div>
+                    <p class="field-help" data-map-center-picker-help hidden>Déplacez et zoomez la carte : son centre et son zoom remplissent les champs ci-dessous.</p>
+                </div>
+                <div class="field-grid">
+                    {{ form_row(form.defaultLatitude) }}
+                    {{ form_row(form.defaultLongitude) }}
+                </div>
+                {{ form_row(form.defaultZoomLevel) }}
+            </div>
+        </section>
+
+        <section class="card-section">
+            <h2>Actualisation</h2>
+            <div class="form-stack">
+                {{ _self.fieldWithUnit(form.refreshIntervalInSeconds, 'secondes') }}
+                {% if mapSettings.isStoredRefreshIntervalRounded %}
+                    {% set roundedSeconds = (mapSettings.storedRefreshIntervalInMilliseconds / 1000)|round(0, 'ceil') %}
+                    <p class="field-help">Valeur enregistrée : {{ mapSettings.storedRefreshIntervalInMilliseconds }} ms, affichée arrondie à {{ roundedSeconds }} s. Elle sera enregistrée à {{ roundedSeconds }} s si vous validez.</p>
+                {% endif %}
+                {{ _self.fieldWithUnit(form.lastKnownPositionMaxAgeInMinutes, 'minutes') }}
+            </div>
+        </section>
+
+        <section class="card-section">
+            <h2>Message</h2>
+            <div class="form-stack">
+                {{ form_row(form.customMessage) }}
+            </div>
+        </section>
+
+        <div class="save-bar">
+            <div>
+                <p data-unsaved-changes hidden>Modifications non enregistrées</p>
+                <a class="button" href="{{ isEdit ? path('admin_map_edit', {id: mapSheetHeader.id}) : path('admin_home') }}">Annuler</a>
+                <button type="submit" class="primary">{{ isEdit ? 'Enregistrer' : 'Créer la carte' }}</button>
+            </div>
         </div>
-        {{ form_row(form.customMessage) }}
-
-        <button type="submit">{{ isEdit ? 'Enregistrer' : 'Créer la carte' }}</button>
-        <a href="{{ path('admin_home') }}">Annuler</a>
     {{ form_end(form) }}
 
     {% if isEdit %}
-        <h2>Objets géolocalisés</h2>
-        {% if geolocatedObjectSummaries is empty %}
-            <p>Aucun objet : la page publique affiche le message de la carte pour les données absentes.</p>
-        {% else %}
-            <ol data-geolocated-object-list>
-                {% for geolocatedObjectSummary in geolocatedObjectSummaries %}
-                    <li>
-                        <span data-geolocated-object-name>{{ geolocatedObjectSummary.name }}</span>
-                        <a href="{{ path('admin_map_geolocated_object_edit', {id: mapSettings.mapDefinitionId, objectId: geolocatedObjectSummary.id}) }}">Modifier<span class="visually-hidden"> l'objet {{ geolocatedObjectSummary.name }}</span></a>
-                        <a href="{{ path('admin_map_geolocated_object_delete', {id: mapSettings.mapDefinitionId, objectId: geolocatedObjectSummary.id}) }}">Supprimer<span class="visually-hidden"> l'objet {{ geolocatedObjectSummary.name }}</span></a>
-                    </li>
-                {% endfor %}
-            </ol>
-        {% endif %}
-        <p><a href="{{ path('admin_map_geolocated_object_new', {id: mapSettings.mapDefinitionId}) }}">Ajouter un objet</a></p>
-
-        <p><a href="{{ path('admin_map_time_rules', {id: mapSettings.mapDefinitionId}) }}">Gérer les règles horaires</a></p>
+        <section class="card-section danger-zone">
+            <p>Supprimer la carte, ses objets géolocalisés et ses règles horaires. Son adresse publique répondra 404.</p>
+            <a class="button danger-quiet" href="{{ path('admin_map_delete', {id: mapSheetHeader.id}) }}">Supprimer la carte<span class="visually-hidden"> {{ mapSheetHeader.name }}</span></a>
+        </section>
     {% endif %}
 {% endblock %}

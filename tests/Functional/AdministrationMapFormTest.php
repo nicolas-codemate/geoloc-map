@@ -47,17 +47,18 @@ class AdministrationMapFormTest extends WebTestCase
         $this->removeTemporarySqliteDatabase();
     }
 
-    public function testCreatingAMapMakesItAvailableOnItsPublicAddressAndInTheList(): void
+    public function testCreatingAMapMakesItAvailableOnItsPublicAddressAndOpensItsObjects(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([]);
 
         $this->submitCreateForm($client, []);
 
         self::assertResponseStatusCodeSame(303);
-        $this->assertSame('/admin', $client->getResponse()->headers->get('Location'));
+        $this->assertSame('/admin/maps/' . $this->fetchMapId('new_map') . '/objects', $client->getResponse()->headers->get('Location'));
         $crawler = $client->followRedirect();
-        $this->assertStringContainsString('La carte « new_map » a été créée.', $crawler->filter('[role="status"]')->text());
-        $this->assertSame('new_map', $crawler->filter('tbody th')->text());
+        $this->assertStringContainsString('La carte « new_map » a été créée. Ajoutez-lui ses objets géolocalisés.', $crawler->filter('[role="status"]')->text());
+        $this->assertSame('new_map', $crawler->filter('h1')->text());
+        $this->assertSame('/admin/maps/' . $this->fetchMapId('new_map') . '/objects/new', $crawler->selectLink('Ajouter un objet')->attr('href'));
 
         $client->request('GET', '/new_map');
         self::assertResponseIsSuccessful();

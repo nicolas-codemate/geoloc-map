@@ -3,7 +3,13 @@
 {% block title %}Sauvegardes{% endblock %}
 
 {% block body %}
-    <h1>Sauvegardes</h1>
+    <div class="page-heading">
+        <h1>Sauvegardes</h1>
+        <form method="post" action="{{ path('admin_backup_create') }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('create-backup') }}">
+            <button type="submit" class="primary">Créer une sauvegarde</button>
+        </form>
+    </div>
 
     <p>Une sauvegarde chiffrée est créée après chaque modification de la configuration. Les {{ retentionCount }} plus récentes sont conservées.</p>
 
@@ -20,15 +26,11 @@
         {% endif %}
     {% endif %}
 
-    <form method="post" action="{{ path('admin_backup_create') }}">
-        <input type="hidden" name="_token" value="{{ csrf_token('create-backup') }}">
-        <button type="submit">Créer une sauvegarde</button>
-    </form>
-
     {% if backups is empty %}
         <p>Aucune sauvegarde pour l'instant.</p>
     {% else %}
         <p role="note">Le fichier téléchargé contient les secrets en clair (clés d'API, jetons) : conservez-le en lieu sûr et supprimez-le après usage.</p>
+        <div class="table-card">
         <table>
             <caption class="visually-hidden">Sauvegardes de la configuration</caption>
             <thead>
@@ -37,7 +39,7 @@
                     <th scope="col">Motif</th>
                     <th scope="col">Cartes</th>
                     <th scope="col">Taille</th>
-                    <th scope="col">Actions</th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
                 </tr>
             </thead>
             <tbody>
@@ -49,18 +51,21 @@
                         <td>{{ backup.mapCount }}</td>
                         <td>{{ (backup.sizeInBytes / 1024)|number_format(1, ',', ' ') }} Ko</td>
                         <td>
-                            {# A file download is not a page Turbo Drive can render. #}
-                            <form method="post" action="{{ path('admin_backup_download', {backupId: backup.id}) }}" data-turbo="false">
-                                <input type="hidden" name="_token" value="{{ csrf_token('download-backup-' ~ backup.id) }}">
-                                <button type="submit">Télécharger<span class="visually-hidden"> la sauvegarde du {{ backupCreatedAt }}</span></button>
-                            </form>
-                            <a href="{{ path('admin_backup_restore', {backupId: backup.id}) }}">Restaurer<span class="visually-hidden"> la sauvegarde du {{ backupCreatedAt }}</span></a>
-                            <a href="{{ path('admin_backup_delete', {backupId: backup.id}) }}">Supprimer<span class="visually-hidden"> la sauvegarde du {{ backupCreatedAt }}</span></a>
+                            <div class="table-actions">
+                                {# A file download is not a page Turbo Drive can render. #}
+                                <form method="post" action="{{ path('admin_backup_download', {backupId: backup.id}) }}" data-turbo="false">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('download-backup-' ~ backup.id) }}">
+                                    <button type="submit" class="small">Télécharger<span class="visually-hidden"> la sauvegarde du {{ backupCreatedAt }}</span></button>
+                                </form>
+                                <a class="button small" href="{{ path('admin_backup_restore', {backupId: backup.id}) }}">Restaurer<span class="visually-hidden"> la sauvegarde du {{ backupCreatedAt }}</span></a>
+                                <a class="button danger-quiet small" href="{{ path('admin_backup_delete', {backupId: backup.id}) }}">Supprimer<span class="visually-hidden"> la sauvegarde du {{ backupCreatedAt }}</span></a>
+                            </div>
                         </td>
                     </tr>
                 {% endfor %}
             </tbody>
         </table>
+        </div>
     {% endif %}
 
     {% if backupDestinationOverviews is not empty %}
@@ -88,7 +93,7 @@
                     {% endif %}
                     <form method="post" action="{{ path('admin_backup_destination_test', {position: backupDestinationOverview.position}) }}">
                         <input type="hidden" name="_token" value="{{ csrf_token('test-backup-destination-' ~ backupDestinationOverview.position) }}">
-                        <button type="submit">{{ backupDestinationOverview.type.getTestButtonFrenchLabel() }}<span class="visually-hidden"> {{ backupDestinationOverview.frenchLabel }}</span></button>
+                        <button type="submit" class="small">{{ backupDestinationOverview.type.getTestButtonFrenchLabel() }}<span class="visually-hidden"> {{ backupDestinationOverview.frenchLabel }}</span></button>
                     </form>
                 </div>
             {% endfor %}
@@ -110,12 +115,12 @@
             </div>
         {% endif %}
 
-        {{ form_start(restoreForm) }}
+        {{ form_start(restoreForm, {attr: {class: 'form-stack'}}) }}
             {{ form_errors(restoreForm) }}
             {{ form_row(restoreForm.backupFile) }}
             {{ form_row(restoreForm.confirmReplacement) }}
             {{ form_row(restoreForm.allowRestoreWithoutPriorBackup) }}
-            <button type="submit" class="danger">Restaurer depuis le fichier</button>
+            <div><button type="submit" class="danger">Restaurer depuis le fichier</button></div>
         {{ form_end(restoreForm) }}
     </section>
 {% endblock %}

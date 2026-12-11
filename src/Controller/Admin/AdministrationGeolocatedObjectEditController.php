@@ -55,7 +55,7 @@ class AdministrationGeolocatedObjectEditController extends AbstractController
 
             $this->addFlash('success', sprintf('L\'objet « %s » a été modifié.', $geolocatedObject->getName()));
 
-            return $this->redirectToRoute('admin_map_edit', ['id' => $id], Response::HTTP_SEE_OTHER);
+            return $this->redirectToRoute('admin_map_geolocated_objects', ['id' => $id], Response::HTTP_SEE_OTHER);
         }
 
         return $this->render('admin/geolocated_object/form.html.twig', [
@@ -79,6 +79,6 @@ class AdministrationGeolocatedObjectEditController extends AbstractController
             $geolocatedObjectSummary['name'],
         ));
 
-        return $this->redirectToRoute('admin_map_edit', ['id' => $mapId], Response::HTTP_SEE_OTHER);
+        return $this->redirectToRoute('admin_map_geolocated_objects', ['id' => $mapId], Response::HTTP_SEE_OTHER);
     }
 }

@@ -5,13 +5,12 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Repository\MapDefinitionRepository;
+use App\Service\MapPublicUrlGenerator;
 use App\Service\MapScheduleStateCalculator;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Routing\Exception\InvalidParameterException;
-use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 class AdministrationHomeController extends AbstractController
 {
@@ -19,6 +18,7 @@ class AdministrationHomeController extends AbstractController
         private readonly MapDefinitionRepository $mapDefinitionRepository,
         private readonly MapScheduleStateCalculator $mapScheduleStateCalculator,
         private readonly ClockInterface $clock,
+        private readonly MapPublicUrlGenerator $mapPublicUrlGenerator,
     ) {
     }
 
@@ -30,7 +30,7 @@ class AdministrationHomeController extends AbstractController
         foreach ($this->mapDefinitionRepository->findMapSummaries() as $mapSummary) {
             $mapListEntries[] = [
                 'summary' => $mapSummary,
-                'publicUrl' => $this->generatePublicUrlOrNull($mapSummary['name']),
+                'publicUrl' => $this->mapPublicUrlGenerator->generateOrNull($mapSummary['name']),
                 'isOpen' => $isOpenByMapId[$mapSummary['id']],
             ];
         }
@@ -56,17 +56,5 @@ class AdministrationHomeController extends AbstractController
         }
 
         return $isOpenByMapId;
-    }
-
-    /**
-     * A name imported from the configuration can be one the public route refuses (for example one containing "/").
-     */
-    private function generatePublicUrlOrNull(string $mapName): ?string
-    {
-        try {
-            return $this->generateUrl('map', ['mapName' => $mapName], UrlGeneratorInterface::ABSOLUTE_URL);
-        } catch (InvalidParameterException) {
-            return null;
-        }
     }
 }

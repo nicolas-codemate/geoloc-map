@@ -1,0 +1,45 @@
+{% set mapSheetTabs = [
+    {key: 'settings', label: 'Réglages', route: 'admin_map_edit', count: null},
+    {key: 'geolocated_objects', label: 'Objets géolocalisés', route: 'admin_map_geolocated_objects', count: mapSheetHeader.geolocatedObjectCount},
+    {key: 'time_rules', label: 'Règles horaires', route: 'admin_map_time_rules', count: mapSheetHeader.timeRuleCount},
+] %}
+<ol class="breadcrumb" aria-label="Fil d'Ariane">
+    <li><a href="{{ path('admin_home') }}">Cartes</a></li>
+    <li>{{ mapSheetHeader.name }}</li>
+</ol>
+<div class="map-sheet-heading">
+    <div>
+        <div class="map-sheet-title">
+            <h1>{{ mapSheetHeader.name }}</h1>
+            {% if mapSheetHeader.isOpen %}
+                <span class="schedule-state schedule-state-open">Ouverte</span>
+            {% else %}
+                <span class="schedule-state schedule-state-closed">Fermée</span>
+            {% endif %}
+        </div>
+        <p class="map-sheet-address">
+            {% if mapSheetHeader.publicUrl is null %}
+                Adresse indisponible
+            {% else %}
+                <a href="{{ mapSheetHeader.publicUrl }}" target="_blank" rel="noopener noreferrer">{{ mapSheetHeader.publicUrl }}</a>
+            {% endif %}
+        </p>
+    </div>
+    {% if mapSheetHeader.publicUrl is not null %}
+        <div class="button-row">
+            {{ include('admin/map/_embed_code.html.twig', {mapId: mapSheetHeader.id, mapName: mapSheetHeader.name, publicUrl: mapSheetHeader.publicUrl}, with_context = false) }}
+        </div>
+    {% endif %}
+</div>
+<nav aria-label="Pages de la carte {{ mapSheetHeader.name }}">
+    <ul class="map-sheet-tabs">
+        {% for mapSheetTab in mapSheetTabs %}
+            <li>
+                <a href="{{ path(mapSheetTab.route, {id: mapSheetHeader.id}) }}"{% if mapSheetTab.key == currentTab %} aria-current="page"{% endif %}>
+                    {{ mapSheetTab.label }}
+                    {% if mapSheetTab.count is not null %}<span class="tab-count">{{ mapSheetTab.count }}</span>{% endif %}
+                </a>
+            </li>
+        {% endfor %}
+    </ul>
+</nav>

@@ -3,18 +3,23 @@
 {% block title %}Connexion à l'administration{% endblock %}
 
 {% block body %}
-    <h1>Connexion à l'administration</h1>
+    <div class="card login-card">
+        <p class="app-name">geoloc-map <span class="muted">Administration</span></p>
+        <h1>Connexion à l'administration</h1>
 
-    {% if errorMessage %}
-        <p role="alert">{{ errorMessage }}</p>
-    {% endif %}
+        {% if errorMessage %}
+            <p role="alert">{{ errorMessage }}</p>
+        {% endif %}
 
-    {# form_login answers with a redirect, not with the 422 or 303 status Turbo expects from a form. #}
-    <form method="post" data-turbo="false">
-        <input type="hidden" name="_username" value="admin">
-        <label for="password">Mot de passe</label>
-        <input type="password" id="password" name="_password" autocomplete="current-password" required autofocus>
-        <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
-        <button type="submit">Se connecter</button>
-    </form>
+        {# form_login answers with a redirect, not with the 422 or 303 status Turbo expects from a form. #}
+        <form method="post" data-turbo="false" class="form-stack">
+            <input type="hidden" name="_username" value="admin">
+            <div>
+                <label for="password">Mot de passe</label>
+                <input type="password" id="password" name="_password" autocomplete="current-password" required autofocus>
+            </div>
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
+            <button type="submit" class="primary">Se connecter</button>
+        </form>
+    </div>
 {% endblock %}

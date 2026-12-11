@@ -20,13 +20,15 @@
         </div>
     {% endif %}
 
-    <form method="post" action="{{ path('admin_backup_restore', {backupId: backup.id}) }}">
+    <form method="post" action="{{ path('admin_backup_restore', {backupId: backup.id}) }}" class="form-stack">
         <input type="hidden" name="_token" value="{{ csrf_token('restore-backup-' ~ backup.id) }}">
-        <div>
+        <div class="checkbox-row">
             <input type="checkbox" id="allowRestoreWithoutPriorBackup" name="allowRestoreWithoutPriorBackup" value="1">
             <label for="allowRestoreWithoutPriorBackup">{{ constant('App\\Form\\ConfigurationBackupRestoreType::ALLOW_RESTORE_WITHOUT_PRIOR_BACKUP_LABEL') }}</label>
         </div>
-        <button type="submit" class="danger">Restaurer</button>
-        <a href="{{ path('admin_backups') }}">Annuler</a>
+        <div class="button-row">
+            <button type="submit" class="danger">Restaurer</button>
+            <a class="button" href="{{ path('admin_backups') }}">Annuler</a>
+        </div>
     </form>
 {% endblock %}

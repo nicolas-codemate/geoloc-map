@@ -60,13 +60,16 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
 
         self::assertResponseIsSuccessful();
-        $this->assertStringContainsString('Règles horaires de la carte « fleet »', $crawler->filter('h1')->text());
+        $this->assertSame('Règles horaires de la carte « fleet »', $crawler->filter('title')->text());
+        $this->assertSame('fleet', $crawler->filter('h1')->text());
         $rules = $crawler->filter('ol[data-time-rule-list] > li[data-time-rule]');
         $this->assertCount(2, $rules);
         $this->assertSame('Priorité 1', $rules->eq(0)->filter('legend')->first()->text());
-        $this->assertStringContainsString('Résumé : Noël : fermé', $rules->eq(0)->text());
+        $this->assertSame('Noël : fermé', $rules->eq(0)->filter('[data-time-rule-summary]')->text());
+        $this->assertTrue($rules->eq(0)->filter('[data-time-rule-editor]')->getNode(0)->hasAttribute('hidden'));
+        $this->assertSame('false', $rules->eq(0)->filter('[data-time-rule-action="toggle-editor"]')->attr('aria-expanded'));
         $this->assertSame('Priorité 2', $rules->eq(1)->filter('legend')->first()->text());
-        $this->assertStringContainsString('Résumé : Du lundi au vendredi : 08:00 à 12:00 et 14:00 à 18:00', $rules->eq(1)->text());
+        $this->assertSame('Du lundi au vendredi : 08:00 à 12:00 et 14:00 à 18:00', $rules->eq(1)->filter('[data-time-rule-summary]')->text());
         $this->assertStringContainsString('Fuseau horaire :', $crawler->filter('main')->text());
         $this->assertStringContainsString('Un créneau ne peut pas passer minuit', $rules->eq(1)->filter('[data-time-slots-section]')->text());
         $this->assertTrue($crawler->filter('[data-empty-time-rules]')->getNode(0)->hasAttribute('hidden'));
@@ -166,8 +169,8 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $reopenedCrawler = $client->followRedirect();
         $this->assertStringContainsString('Les règles horaires de la carte « fleet » ont été enregistrées.', $reopenedCrawler->filter('[role="status"]')->text());
         $reopenedRules = $reopenedCrawler->filter('ol[data-time-rule-list] > li[data-time-rule]');
-        $this->assertStringContainsString('Résumé : Noël : fermé', $reopenedRules->eq(0)->text());
-        $this->assertStringContainsString('Résumé : Lundi : 08:00 à 12:00', $reopenedRules->eq(1)->text());
+        $this->assertSame('Noël : fermé', $reopenedRules->eq(0)->filter('[data-time-rule-summary]')->text());
+        $this->assertSame('Lundi : 08:00 à 12:00', $reopenedRules->eq(1)->filter('[data-time-rule-summary]')->text());
     }
 
     public function testEveryKindOfDayAndEveryModeIsSavedAndShownAgain(): void
@@ -498,18 +501,27 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertSame([['days' => ['Monday'], 'startTime' => 'closed']], $this->fetchStoredTimeRanges('fleet'));
     }
 
-    public function testListAndEditPagesLinkToTheTimeRulesPage(): void
+    public function testListLinksToTheMapAndEachPageOfTheMapLinksToTheOthersThroughItsTabs(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
         $mapId = $this->fetchMapId('fleet');
+        $tabUrls = [
+            'Réglages' => '/admin/maps/' . $mapId . '/edit',
+            'Objets géolocalisés' => '/admin/maps/' . $mapId . '/objects',
+            'Règles horaires' => '/admin/maps/' . $mapId . '/time-rules',
+        ];
 
         $listCrawler = $client->request('GET', '/admin');
-        $editCrawler = $client->request('GET', '/admin/maps/' . $mapId . '/edit');
+        $this->assertSame($tabUrls['Réglages'], $listCrawler->filter('tbody th a.map-list-name')->attr('href'));
 
-        $expectedUrl = '/admin/maps/' . $mapId . '/time-rules';
-        $this->assertSame($expectedUrl, $listCrawler->filter('tbody a[href$="/time-rules"]')->attr('href'));
-        $this->assertStringContainsString('Règles horaires de la carte fleet', $listCrawler->filter('tbody a[href$="/time-rules"]')->text());
-        $this->assertSame($expectedUrl, $editCrawler->selectLink('Gérer les règles horaires')->attr('href'));
+        foreach ($tabUrls as $currentTabLabel => $currentTabUrl) {
+            $pageCrawler = $client->request('GET', $currentTabUrl);
+            self::assertResponseIsSuccessful();
+
+            $tabLinks = $pageCrawler->filter('.map-sheet-tabs a');
+            $this->assertSame(array_values($tabUrls), $tabLinks->each(static fn (Crawler $tabLink): ?string => $tabLink->attr('href')));
+            $this->assertStringStartsWith($currentTabLabel, $pageCrawler->filter('.map-sheet-tabs a[aria-current="page"]')->text());
+        }
     }
 
     /**

@@ -4,6 +4,7 @@ import {
     removeItemAndFocusNeighbour,
     rewriteIndexedAttributes,
 } from './indexed_collection.js';
+import { markFormAsChanged } from './unsaved_changes.js';
 
 const SANDBOX_SOURCE_TYPE_VALUE = 'sandbox';
 const PARAMETER_INDEX_PATTERN = /(\[queryParameters\]\[|_queryParameters_)(\d+|__parameter__)(?=\]|_|$)/g;
@@ -46,6 +47,8 @@ document.addEventListener('click', (clickEvent) => {
         return;
     }
 
+    const form = actionButton.form;
+
     switch (actionButton.dataset.queryParameterAction) {
         case 'add':
             addParameter();
@@ -54,6 +57,8 @@ document.addEventListener('click', (clickEvent) => {
             removeParameter(actionButton.closest('[data-query-parameter]'));
             break;
     }
+
+    markFormAsChanged(form);
 });
 
 document.addEventListener('change', (changeEvent) => {
@@ -63,5 +68,7 @@ document.addEventListener('change', (changeEvent) => {
         return;
     }
 
-    document.querySelector('[data-http-source-fields]').hidden = changedField.value === SANDBOX_SOURCE_TYPE_VALUE;
+    document.querySelectorAll('[data-http-source-fields]').forEach((httpSourceSection) => {
+        httpSourceSection.hidden = changedField.value === SANDBOX_SOURCE_TYPE_VALUE;
+    });
 });

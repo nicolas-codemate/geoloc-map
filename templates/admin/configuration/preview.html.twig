@@ -51,16 +51,18 @@
         </section>
     {% endif %}
 
-    <form method="post" action="{{ path('admin_configuration_import_confirm') }}">
-        <input type="hidden" name="_token" value="{{ csrf_token('confirm-configuration-import') }}">
-        <input type="hidden" name="pendingImportId" value="{{ pendingImportId }}">
-        <button type="submit" class="danger">Remplacer la configuration</button>
-    </form>
+    <div class="button-row">
+        <form method="post" action="{{ path('admin_configuration_import_confirm') }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('confirm-configuration-import') }}">
+            <input type="hidden" name="pendingImportId" value="{{ pendingImportId }}">
+            <button type="submit" class="danger">Remplacer la configuration</button>
+        </form>
 
-    <form method="post" action="{{ path('admin_configuration_import_cancel') }}">
-        <input type="hidden" name="_token" value="{{ csrf_token('cancel-configuration-import') }}">
-        <button type="submit">Annuler</button>
-    </form>
+        <form method="post" action="{{ path('admin_configuration_import_cancel') }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('cancel-configuration-import') }}">
+            <button type="submit">Annuler</button>
+        </form>
+    </div>
 {% endblock %}
 
 {% macro mapNameList(mapNames, previewCategory) %}

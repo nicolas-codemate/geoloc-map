@@ -10,5 +10,5 @@
     {% endif %}
     {{ form_row(parameter.value, {help: valueHelp}) }}
     {{ form_widget(parameter.storedKey) }}
-    <button type="button" class="danger" data-query-parameter-action="remove">Supprimer le paramètre</button>
+    <button type="button" class="quiet icon" data-query-parameter-action="remove"><span aria-hidden="true">✕</span><span class="visually-hidden">Supprimer le paramètre</span></button>
 </li>

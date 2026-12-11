@@ -8,22 +8,23 @@ async function copyInputValue(copyButton) {
         return;
     }
 
-    const originalLabel = copyButton.dataset.originalLabel ?? copyButton.textContent;
+    const labelElement = copyButton.querySelector('[data-copy-label]') ?? copyButton;
+    const originalLabel = copyButton.dataset.originalLabel ?? labelElement.textContent;
     copyButton.dataset.originalLabel = originalLabel;
-
-    sourceInput.select();
 
     let resultLabel = SELECTED_LABEL;
     try {
         await navigator.clipboard.writeText(sourceInput.value);
         resultLabel = COPIED_LABEL;
     } catch {
-        // The Clipboard API is missing or refused: the code stays selected for a manual copy.
+        // The Clipboard API is missing or refused: the code is shown and selected for a manual copy.
+        sourceInput.closest('[data-embed-code-field]')?.classList.remove('visually-hidden');
+        sourceInput.select();
     }
 
-    copyButton.textContent = resultLabel;
+    labelElement.textContent = resultLabel;
     window.setTimeout(() => {
-        copyButton.textContent = originalLabel;
+        labelElement.textContent = originalLabel;
     }, LABEL_RESET_DELAY_IN_MILLISECONDS);
 }
 
