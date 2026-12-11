@@ -18,6 +18,7 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Garder l'entité de la carte gérée après l'enregistrement des plages horaires](garder-l-entite-de-la-carte-geree-apres-l-enregistrement-des.md) | bug | #79 |
 | [Laisser le widget replié se déplier lui-même](laisser-le-widget-replie-se-deplier-lui-meme.md) | technical_debt | #94 |
 | [Laisser Leaflet décider si un geste déplace la carte avant de couper le suivi](laisser-leaflet-decider-si-un-geste-deplace-la-carte-avant-d.md) | technical_debt | #63 |
+| [Le résumé des règles horaires existe en double, en PHP et en JavaScript, sans test qui les compare](le-resume-des-regles-horaires-existe-en-double-en-php-et-en.md) | technical_debt | #96 |
 | [Lire GEOLOC_CONFIG_STORAGE en un seul endroit plutôt que dans chaque service](lire-geoloc-config-storage-en-un-seul-endroit-plutot-que-dans.md) | technical_debt | #91 |
 | [Lire une seule fois par worker chaque carte du mode json et ses avertissements](lire-une-seule-fois-par-worker-chaque-carte-du-mode-json-et.md) | technical_debt | #59 |
 | [Marquer le champ d'heure refusé dans « Règles horaires »](marquer-le-champ-d-heure-refuse-dans-regles-horaires.md) | product | #94 |
