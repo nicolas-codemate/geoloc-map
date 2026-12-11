@@ -210,10 +210,6 @@ code {
         white-space: normal;
     }
 
-    .app-header nav > form {
-        margin-left: auto;
-    }
-
     .app-header ul {
         order: 3;
         flex-basis: 100%;
@@ -893,17 +889,57 @@ tbody tr:last-child > * {
     display: contents;
 }
 
+.table-actions .button,
+.table-actions button {
+    white-space: nowrap;
+}
+
+.table-card-label {
+    display: none;
+}
+
+@media (max-width: 48rem) {
+    .table-card thead {
+        display: none;
+    }
+
+    .table-card table,
+    .table-card tbody {
+        display: block;
+    }
+
+    .table-card tr {
+        display: grid;
+        gap: var(--space-2) var(--space-3);
+        padding: var(--space-4);
+        border-bottom: 1px solid var(--color-border);
+    }
+
+    .table-card tbody tr:last-child {
+        border-bottom: 0;
+    }
+
+    .table-card th,
+    .table-card td {
+        padding: 0;
+        border: 0;
+    }
+
+    .table-card .table-actions {
+        flex-wrap: wrap;
+        justify-content: flex-start;
+    }
+
+    .table-card-label {
+        display: inline;
+    }
+}
+
 /* Map list */
 
 .map-list-name {
     font-size: var(--font-size-body);
     font-weight: 700;
-    color: var(--color-action);
-    text-decoration: underline;
-}
-
-.map-list-name:hover {
-    color: var(--color-action-hover);
 }
 
 .map-list th[scope="row"] {
@@ -918,12 +954,6 @@ tbody tr:last-child > * {
     flex-wrap: nowrap;
 }
 
-.map-list .table-actions > .button,
-.map-list .table-actions button {
-    flex-shrink: 0;
-    white-space: nowrap;
-}
-
 .map-list-address {
     display: block;
     font-size: var(--font-size-small);
@@ -932,31 +962,8 @@ tbody tr:last-child > * {
 }
 
 @media (max-width: 48rem) {
-    .map-list thead {
-        display: none;
-    }
-
-    .map-list,
-    .map-list tbody {
-        display: block;
-    }
-
     .map-list tr {
-        display: grid;
         grid-template-columns: minmax(0, 1fr);
-        gap: var(--space-2) var(--space-3);
-        padding: var(--space-4);
-        border-bottom: 1px solid var(--color-border);
-    }
-
-    .map-list tbody tr:last-child {
-        border-bottom: 0;
-    }
-
-    .map-list th,
-    .map-list td {
-        padding: 0;
-        border: 0;
     }
 
     .map-list td:last-child {
@@ -965,36 +972,10 @@ tbody tr:last-child > * {
 
     .map-list .table-actions {
         flex-wrap: wrap;
-        justify-content: flex-start;
-    }
-}
-
-@media (max-width: 48rem) {
-    .backup-list thead {
-        display: none;
-    }
-
-    .backup-list,
-    .backup-list tbody {
-        display: block;
     }
 
     .backup-list tr {
-        display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: var(--space-2) var(--space-3);
-        padding: var(--space-4);
-        border-bottom: 1px solid var(--color-border);
-    }
-
-    .backup-list tbody tr:last-child {
-        border-bottom: 0;
-    }
-
-    .backup-list th,
-    .backup-list td {
-        padding: 0;
-        border: 0;
     }
 
     .backup-list td:nth-child(3),
@@ -1003,16 +984,8 @@ tbody tr:last-child > * {
         color: var(--color-text-muted);
     }
 
-    .backup-list td:nth-child(3)::before {
-        content: "Cartes : ";
-    }
-
     .backup-list td:last-child {
         grid-column: 1 / -1;
-    }
-
-    .backup-list .table-actions {
-        justify-content: flex-start;
     }
 }
 

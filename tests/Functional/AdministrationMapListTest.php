@@ -61,9 +61,7 @@ class AdministrationMapListTest extends WebTestCase
         $this->assertStringContainsString('2 règles horaires', $fleetRow->text());
         $this->assertStringContainsString('0 objet géolocalisé', $this->findMapRow($crawler, 'empty_map')->text());
 
-        $editButton = $fleetRow->filter('.table-actions')->children()->first();
-        $this->assertSame('a', $editButton->nodeName());
-        $this->assertStringContainsString('button', $editButton->attr('class'));
+        $editButton = $fleetRow->filter('.table-actions > a.button:first-child');
         $this->assertStringStartsWith('Modifier', $editButton->text());
         $this->assertSame($fleetRow->filter('th .map-list-name')->attr('href'), $editButton->attr('href'));
         $this->assertSelectorTextNotContains('main', "Cliquez sur le nom d'une carte");
