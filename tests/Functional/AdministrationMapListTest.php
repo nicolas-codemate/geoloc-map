@@ -61,6 +61,13 @@ class AdministrationMapListTest extends WebTestCase
         $this->assertStringContainsString('2 règles horaires', $fleetRow->text());
         $this->assertStringContainsString('0 objet géolocalisé', $this->findMapRow($crawler, 'empty_map')->text());
 
+        $editButton = $fleetRow->filter('.table-actions')->children()->first();
+        $this->assertSame('a', $editButton->nodeName());
+        $this->assertStringContainsString('button', $editButton->attr('class'));
+        $this->assertStringStartsWith('Modifier', $editButton->text());
+        $this->assertSame($fleetRow->filter('th .map-list-name')->attr('href'), $editButton->attr('href'));
+        $this->assertSelectorTextNotContains('main', "Cliquez sur le nom d'une carte");
+
         $publicLink = $fleetRow->filter('a[target="_blank"]');
         $this->assertCount(1, $publicLink);
         $this->assertSame('https://localhost/fleet', $publicLink->attr('href'));
@@ -110,6 +117,7 @@ class AdministrationMapListTest extends WebTestCase
         $this->assertSame('Adresse indisponible', $crawler->filter('tbody th .map-list-address')->text());
         $this->assertCount(0, $crawler->filter('tbody a[target="_blank"]'));
         $this->assertCount(0, $crawler->filter('input[readonly]'));
+        $this->assertCount(1, $crawler->filter('.table-actions a.button:contains("Modifier")'));
     }
 
     public function testMapNameWithQuotesCannotBreakOutOfTheEmbedCodeTitle(): void

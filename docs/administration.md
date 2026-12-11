@@ -43,7 +43,7 @@ The password is never written in the logs.
 
 ## Manage maps
 
-The home page of the administration, `/admin`, lists the maps in `database` mode, by name. Each row shows the name of the map with its public address, its current state (`Ouverte` or `Fermée`, computed from its time rules when the page is displayed), the number of geolocated objects and of time rules, a button `Copier le code d'intégration` that copies the iframe code to embed the map in a website, and a link `Voir la carte` to its public page. When the browser refuses the copy, the code is shown and selected: copy it with Ctrl+C. Without any map, the page offers to create the first one.
+The home page of the administration, `/admin`, lists the maps in `database` mode, by name. Each row shows the name of the map with its public address, its current state (`Ouverte` or `Fermée`, computed from its time rules when the page is displayed), the number of geolocated objects and of time rules, a button `Modifier` that opens the `Réglages` tab of the map, a button `Copier le code d'intégration` that copies the iframe code to embed the map in a website, and a link `Voir la carte` to its public page. When the browser refuses the copy, the code is shown and selected: copy it with Ctrl+C. Without any map, the page offers to create the first one.
 
 The name of a map opens its pages. They share a header with the name, the state, the public address and the copy button, and three tabs:
 

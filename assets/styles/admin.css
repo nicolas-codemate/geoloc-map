@@ -859,6 +859,7 @@ tbody tr:last-child > * {
 }
 
 .table-card {
+    position: relative;
     overflow-x: auto;
     background-color: var(--color-surface);
     border: 1px solid var(--color-border);
@@ -882,13 +883,16 @@ tbody tr:last-child > * {
 .map-list-name {
     font-size: var(--font-size-body);
     font-weight: 700;
-    color: var(--color-text);
-    text-decoration: none;
+    color: var(--color-action);
+    text-decoration: underline;
 }
 
 .map-list-name:hover {
-    color: var(--color-action);
-    text-decoration: underline;
+    color: var(--color-action-hover);
+}
+
+.map-list th[scope="row"] {
+    overflow-wrap: anywhere;
 }
 
 .map-list td:last-child {
@@ -897,6 +901,12 @@ tbody tr:last-child > * {
 
 .map-list .table-actions {
     flex-wrap: nowrap;
+}
+
+.map-list .table-actions > .button,
+.map-list .table-actions button {
+    flex-shrink: 0;
+    white-space: nowrap;
 }
 
 .map-list-address {
@@ -911,9 +921,14 @@ tbody tr:last-child > * {
         display: none;
     }
 
+    .map-list,
+    .map-list tbody {
+        display: block;
+    }
+
     .map-list tr {
         display: grid;
-        grid-template-columns: 1fr auto;
+        grid-template-columns: minmax(0, 1fr);
         gap: var(--space-2) var(--space-3);
         padding: var(--space-4);
         border-bottom: 1px solid var(--color-border);
@@ -927,11 +942,6 @@ tbody tr:last-child > * {
     .map-list td {
         padding: 0;
         border: 0;
-    }
-
-    .map-list td:nth-child(3),
-    .map-list td:nth-child(4) {
-        grid-column: 1 / -1;
     }
 
     .map-list td:last-child {
