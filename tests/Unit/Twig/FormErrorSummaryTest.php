@@ -79,6 +79,19 @@ class FormErrorSummaryTest extends TestCase
         );
     }
 
+    public function testALabelWrittenAsASentenceLosesItsFinalPeriodBeforeTheMessage(): void
+    {
+        $form = Forms::createFormFactory()->createNamedBuilder('target_form', FormType::class)
+            ->add('confirmReplacement', TextType::class, ['label' => 'Je confirme le remplacement.'])
+            ->getForm();
+        $form->get('confirmReplacement')->addError(new FormError('Cochez la confirmation.'));
+
+        $this->assertSame(
+            [['target_form_confirmReplacement', 'Je confirme le remplacement' . self::NARROW_NO_BREAK_SPACE . ': Cochez la confirmation.']],
+            $this->describeEntries($form),
+        );
+    }
+
     private function buildFormWithTextAndChoiceAndCompoundChildren(): FormInterface
     {
         $formFactory = Forms::createFormFactory();

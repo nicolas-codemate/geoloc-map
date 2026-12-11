@@ -51,6 +51,8 @@ final class FormErrorSummary
             return '';
         }
 
-        return $label . " : ";
+        $labelWithoutFinalPeriod = rtrim($label, '.');
+
+        return $labelWithoutFinalPeriod . " : ";
     }
 }
