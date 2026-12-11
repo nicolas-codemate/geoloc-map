@@ -200,14 +200,29 @@ code {
 }
 
 @media (max-width: 40rem) {
+    .app-header nav {
+        column-gap: var(--space-3);
+    }
+
     .app-name {
         flex: 1;
+        min-width: 0;
+        white-space: normal;
+    }
+
+    .app-header nav > form {
+        margin-left: auto;
     }
 
     .app-header ul {
         order: 3;
         flex-basis: 100%;
-        overflow-x: auto;
+        flex-wrap: wrap;
+        column-gap: 0;
+    }
+
+    .app-header ul a {
+        padding-inline: var(--space-2);
     }
 }
 
@@ -217,18 +232,6 @@ main {
     max-width: var(--page-width);
     margin-inline: auto;
     padding: var(--space-5) var(--space-4) var(--space-6);
-}
-
-/* The page width minus the side padding of main. */
-.flash-message {
-    max-width: calc(var(--page-width) - 2 * var(--space-4));
-    margin: var(--space-4) auto 0;
-}
-
-@media (max-width: 74rem) {
-    .flash-message {
-        margin-inline: var(--space-4);
-    }
 }
 
 .page-heading {
@@ -459,6 +462,18 @@ button.quiet:disabled:hover {
 [role="alert"] ul {
     margin: 0;
     padding-left: var(--space-5);
+}
+
+/* The page width minus the side padding of main. */
+.flash-message {
+    max-width: calc(var(--page-width) - 2 * var(--space-4));
+    margin: var(--space-5) auto 0;
+}
+
+@media (max-width: 74rem) {
+    .flash-message {
+        margin-inline: var(--space-4);
+    }
 }
 
 .error-summary h2 {
@@ -950,6 +965,53 @@ tbody tr:last-child > * {
 
     .map-list .table-actions {
         flex-wrap: wrap;
+        justify-content: flex-start;
+    }
+}
+
+@media (max-width: 48rem) {
+    .backup-list thead {
+        display: none;
+    }
+
+    .backup-list,
+    .backup-list tbody {
+        display: block;
+    }
+
+    .backup-list tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--space-2) var(--space-3);
+        padding: var(--space-4);
+        border-bottom: 1px solid var(--color-border);
+    }
+
+    .backup-list tbody tr:last-child {
+        border-bottom: 0;
+    }
+
+    .backup-list th,
+    .backup-list td {
+        padding: 0;
+        border: 0;
+    }
+
+    .backup-list td:nth-child(3),
+    .backup-list td:nth-child(4) {
+        font-size: var(--font-size-small);
+        color: var(--color-text-muted);
+    }
+
+    .backup-list td:nth-child(3)::before {
+        content: "Cartes : ";
+    }
+
+    .backup-list td:last-child {
+        grid-column: 1 / -1;
+    }
+
+    .backup-list .table-actions {
         justify-content: flex-start;
     }
 }
