@@ -1,5 +1,6 @@
 // `\s` holds U+FEFF in JavaScript and U+0085 and U+180E in PCRE: all three are listed, here and on the server.
-const OPTIONAL_SPACES = '[\\s\\u0085\\u180E\\uFEFF]*';
+export const SPACE_CHARACTERS = '\\s\\u0085\\u180E\\uFEFF';
+const OPTIONAL_SPACES = `[${SPACE_CHARACTERS}]*`;
 const HOURS_WITH_SEPARATOR_PATTERN = new RegExp(`^${OPTIONAL_SPACES}([0-9]{1,2})(?:${OPTIONAL_SPACES}[hH:]${OPTIONAL_SPACES}([0-9]{2})?)?${OPTIONAL_SPACES}$`);
 const HOURS_AND_MINUTES_WITHOUT_SEPARATOR_PATTERN = new RegExp(`^${OPTIONAL_SPACES}([0-9]{1,2})([0-9]{2})${OPTIONAL_SPACES}$`);
 const LAST_HOUR = 23;
@@ -93,8 +94,15 @@ function describeWeekdays(weekdays) {
     return descriptions;
 }
 
-function padDatePart(datePart) {
-    return datePart.padStart(2, '0');
+function describeTypedDates(typedDates, datePattern, formatMatchedDate, describedDates, unreadableDates) {
+    for (const typedDate of typedDates) {
+        const matches = typedDate.match(datePattern);
+        if (matches === null) {
+            unreadableDates.add(typedDate);
+            continue;
+        }
+        describedDates.add(formatMatchedDate(matches.slice(1).map((datePart) => datePart.padStart(2, '0'))));
+    }
 }
 
 function describeDates(annualDates, fullDates) {
@@ -102,23 +110,8 @@ function describeDates(annualDates, fullDates) {
     const describedFullDates = new Set();
     const unreadableDates = new Set();
 
-    for (const annualDate of annualDates) {
-        const matches = annualDate.match(ANNUAL_DATE_PATTERN);
-        if (matches === null) {
-            unreadableDates.add(annualDate);
-            continue;
-        }
-        describedAnnualDates.add(`${padDatePart(matches[1])}/${padDatePart(matches[2])}`);
-    }
-
-    for (const fullDate of fullDates) {
-        const matches = fullDate.match(FULL_DATE_PATTERN);
-        if (matches === null) {
-            unreadableDates.add(fullDate);
-            continue;
-        }
-        describedFullDates.add(`${padDatePart(matches[1])}/${padDatePart(matches[2])}/${matches[3]}`);
-    }
+    describeTypedDates(annualDates, ANNUAL_DATE_PATTERN, ([day, month]) => `${day}/${month}`, describedAnnualDates, unreadableDates);
+    describeTypedDates(fullDates, FULL_DATE_PATTERN, ([day, month, year]) => `${day}/${month}/${year}`, describedFullDates, unreadableDates);
 
     return [...describedAnnualDates, ...describedFullDates, ...unreadableDates];
 }

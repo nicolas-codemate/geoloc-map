@@ -54,17 +54,13 @@ class FrenchTimeTransformerTest extends TestCase
         yield 'five digits' => ['12345'];
         yield 'a time with seconds' => ['08:00:00'];
         yield 'digits that are not latin digits' => ["\u{0668}h"];
+        yield 'spaces around an unreadable time' => [' 24h '];
     }
 
     #[DataProvider('unreadableTimeProvider')]
     public function testReverseTransformLeavesAnUnreadableTimeAsTyped(string $typedTime): void
     {
         $this->assertSame($typedTime, (new FrenchTimeTransformer())->reverseTransform($typedTime));
-    }
-
-    public function testReverseTransformKeepsTheSpacesOfAnUnreadableTime(): void
-    {
-        $this->assertSame(' 24h ', (new FrenchTimeTransformer())->reverseTransform(' 24h '));
     }
 
     /**

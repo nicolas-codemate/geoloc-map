@@ -46,6 +46,10 @@ class DayListTransformerTest extends TestCase
         yield 'the 29 February of a leap year' => [FrenchDateFormat::DayMonthAndYear, '29/02/2028', ['2028-02-29']];
         yield 'an empty annual field' => [FrenchDateFormat::DayAndMonth, '', []];
         yield 'an empty full date field' => [FrenchDateFormat::DayMonthAndYear, '', []];
+        yield 'full dates separated by a no-break space' => [FrenchDateFormat::DayMonthAndYear, "24/12/2026,\u{00A0}25/12/2026", ['2026-12-24', '2026-12-25']];
+        yield 'annual dates that do not exist are left to the validation' => [FrenchDateFormat::DayAndMonth, '30/02, 31/04', ['02-30', '04-31']];
+        yield 'an annual date with a month 13 is left to the validation' => [FrenchDateFormat::DayAndMonth, '1/13', ['13-01']];
+        yield 'full dates that do not exist are left to the validation' => [FrenchDateFormat::DayMonthAndYear, '29/02/2025, 31/04/2026', ['2025-02-29', '2026-04-31']];
     }
 
     /**
@@ -84,25 +88,6 @@ class DayListTransformerTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{FrenchDateFormat, string, list<string>}>
-     */
-    public static function missingDateProvider(): iterable
-    {
-        yield 'annual dates that do not exist' => [FrenchDateFormat::DayAndMonth, '30/02, 31/04', ['02-30', '04-31']];
-        yield 'an annual date with a month 13' => [FrenchDateFormat::DayAndMonth, '1/13', ['13-01']];
-        yield 'full dates that do not exist' => [FrenchDateFormat::DayMonthAndYear, '29/02/2025, 31/04/2026', ['2025-02-29', '2026-04-31']];
-    }
-
-    /**
-     * @param list<string> $expectedPivotDates
-     */
-    #[DataProvider('missingDateProvider')]
-    public function testReverseTransformLeavesEveryDateThatDoesNotExistToTheValidation(FrenchDateFormat $frenchDateFormat, string $text, array $expectedPivotDates): void
-    {
-        $this->assertSame($expectedPivotDates, (new DayListTransformer($frenchDateFormat))->reverseTransform($text));
-    }
-
-    /**
      * @return iterable<string, array{FrenchDateFormat, string}>
      */
     public static function unicodeSpaceSeparatorProvider(): iterable
@@ -122,13 +107,5 @@ class DayListTransformerTest extends TestCase
     public function testReverseTransformSeparatesDatesWithTheUnicodeSpacesThePageAccepts(FrenchDateFormat $frenchDateFormat, string $text): void
     {
         $this->assertSame(['05-01', '12-24'], (new DayListTransformer($frenchDateFormat))->reverseTransform($text));
-    }
-
-    public function testReverseTransformSeparatesFullDatesWithANoBreakSpace(): void
-    {
-        $this->assertSame(
-            ['2026-12-24', '2026-12-25'],
-            (new DayListTransformer(FrenchDateFormat::DayMonthAndYear))->reverseTransform("24/12/2026,\u{00A0}25/12/2026"),
-        );
     }
 }

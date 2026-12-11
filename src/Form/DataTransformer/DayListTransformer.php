@@ -13,11 +13,7 @@ use Symfony\Component\Form\Exception\TransformationFailedException;
  */
 final readonly class DayListTransformer implements DataTransformerInterface
 {
-    /**
-     * `\s` holds U+FEFF in JavaScript and U+0085 and U+180E in PCRE: all three are listed, here and in the page,
-     * so that the summary of the page reads the dates the server reads.
-     */
-    private const string DATE_SEPARATOR_PATTERN = '/[\s\x{0085}\x{180E}\x{FEFF},]+/u';
+    private const string DATE_SEPARATOR_PATTERN = '/[' . FrenchTimeTransformer::SPACE_CHARACTERS . ',]+/u';
 
     public function __construct(private FrenchDateFormat $frenchDateFormat)
     {

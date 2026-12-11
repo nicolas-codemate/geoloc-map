@@ -13,9 +13,11 @@ final readonly class FrenchTimeTransformer implements DataTransformerInterface
 {
     /**
      * `\s` holds U+FEFF in JavaScript and U+0085 and U+180E in PCRE: all three are listed, here and in the page,
-     * so that the page and the server read the same times.
+     * so that the page and the server read the same times and the same date lists.
      */
-    private const string OPTIONAL_SPACES = '[\s\x{0085}\x{180E}\x{FEFF}]*';
+    public const string SPACE_CHARACTERS = '\s\x{0085}\x{180E}\x{FEFF}';
+
+    private const string OPTIONAL_SPACES = '[' . self::SPACE_CHARACTERS . ']*';
 
     private const string HOURS_WITH_SEPARATOR_PATTERN = '/^' . self::OPTIONAL_SPACES . '(?<hours>[0-9]{1,2})(?:' . self::OPTIONAL_SPACES . '[hH:]' . self::OPTIONAL_SPACES . '(?<minutes>[0-9]{2})?)?' . self::OPTIONAL_SPACES . '$/u';
 
@@ -28,7 +30,7 @@ final readonly class FrenchTimeTransformer implements DataTransformerInterface
     /**
      * Rewrites `8`, `8h`, `8h30`, `8:00` or `0830` as `HH:MM`, and returns any other value as typed.
      */
-    public static function normalizeTime(string $time): string
+    private function normalizeTime(string $time): string
     {
         $isMatching = 1 === preg_match(self::HOURS_WITH_SEPARATOR_PATTERN, $time, $matches)
             || 1 === preg_match(self::HOURS_AND_MINUTES_WITHOUT_SEPARATOR_PATTERN, $time, $matches);
@@ -56,6 +58,6 @@ final readonly class FrenchTimeTransformer implements DataTransformerInterface
             return null;
         }
 
-        return self::normalizeTime($value);
+        return $this->normalizeTime($value);
     }
 }

@@ -4,7 +4,7 @@ import {
     removeItemAndFocusNeighbour,
     rewriteIndexedAttributes,
 } from './indexed_collection.js';
-import { normalizeTimeInput, summarizeRule } from './time_rule_summary.js';
+import { normalizeTimeInput, SPACE_CHARACTERS, summarizeRule } from './time_rule_summary.js';
 import { markFormAsChanged } from './unsaved_changes.js';
 
 const TIME_SLOTS_MODE_VALUE = 'time_slots';
@@ -13,8 +13,7 @@ const SLOT_INDEX_PATTERN = /(\[timeSlots\]\[|_timeSlots_)(\d+|__slot__)(?=\]|_|$
 const EXPANDED_TOGGLE_LABEL = 'Replier';
 const COLLAPSED_TOGGLE_LABEL = 'Modifier';
 const TIME_FIELD_SELECTOR = 'input[name$="[startTime]"], input[name$="[endTime]"]';
-// `\s` holds U+FEFF in JavaScript and U+0085 and U+180E in PCRE: all three are listed, here and on the server.
-const DAY_LIST_SEPARATOR_PATTERN = /[\s\u0085\u180E\uFEFF,]+/;
+const DAY_LIST_SEPARATOR_PATTERN = new RegExp(`[${SPACE_CHARACTERS},]+`);
 
 const removedRuleByPlaceholder = new WeakMap();
 
