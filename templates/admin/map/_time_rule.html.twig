@@ -1,45 +1,77 @@
+{% set isEditorExpanded = summary is null %}
+{% set editorId = rule.vars.id ~ '_editor' %}
+{% set particularDayFields = [rule.allFrenchHolidays, rule.holidays, rule.annualDates, rule.fullDates] %}
+{% set hasParticularDays = rule.allFrenchHolidays.vars.checked or rule.holidays.vars.value is not empty or rule.annualDates.vars.value is not empty or rule.fullDates.vars.value is not empty %}
+{% set hasParticularDayErrors = particularDayFields|filter(field => field.vars.errors|length > 0) is not empty %}
 <li data-time-rule>
     <fieldset>
-        <legend>Priorité <span data-time-rule-priority>{{ priority }}</span></legend>
+        <legend class="visually-hidden">Priorité <span data-time-rule-priority>{{ priority }}</span></legend>
 
-        {% if summary is not null %}
-            <p data-saved-rules-feedback>Résumé : {{ summary }}</p>
-        {% endif %}
+        <div class="time-rule-header">
+            <span class="time-rule-priority" aria-hidden="true" data-time-rule-priority>{{ priority }}</span>
+            <div class="time-rule-heading">
+                <p class="time-rule-summary">
+                    {% if summary is not null %}
+                        <span data-time-rule-summary>{{ summary }}</span>
+                    {% endif %}
+                    <span data-time-rule-untitled{% if summary is not null %} hidden{% endif %}>Règle de priorité <span data-time-rule-priority>{{ priority }}</span></span>
+                </p>
+                <span class="tag" data-time-rule-modified{% if summary is not null %} hidden{% endif %}>Non enregistrée</span>
+            </div>
+            <div class="time-rule-actions">
+                <button type="button" class="quiet icon" data-time-rule-action="move-up"><span aria-hidden="true">▲</span><span class="visually-hidden">Monter la règle de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
+                <button type="button" class="quiet icon" data-time-rule-action="move-down"><span aria-hidden="true">▼</span><span class="visually-hidden">Descendre la règle de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
+                <button type="button" class="small" data-time-rule-action="toggle-editor" aria-controls="{{ editorId }}" aria-expanded="{{ isEditorExpanded ? 'true' : 'false' }}"><span data-toggle-editor-label>{{ isEditorExpanded ? 'Replier' : 'Modifier' }}</span><span class="visually-hidden"> la règle de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
+            </div>
+        </div>
+
         {% if isShadowed %}
             <p class="warning" data-saved-rules-feedback>Cette règle ne s'appliquera jamais : les règles précédentes couvrent déjà tous ses jours.</p>
         {% endif %}
-        {{ form_errors(rule) }}
 
-        <fieldset>
-            <legend>Jours</legend>
-            {{ form_row(rule.weekdays) }}
-            {{ form_row(rule.allFrenchHolidays) }}
-            {{ form_row(rule.holidays) }}
-            {{ form_row(rule.annualDates) }}
-            {{ form_row(rule.fullDates) }}
-        </fieldset>
+        <div id="{{ editorId }}" data-time-rule-editor{% if not isEditorExpanded %} hidden{% endif %}>
+            {{ form_errors(rule) }}
 
-        {{ form_row(rule.mode) }}
+            <fieldset>
+                <legend>Jours</legend>
+                {{ form_row(rule.weekdays, {label_attr: {class: 'visually-hidden'}, attr: {class: 'choice-pills'}}) }}
 
-        <div data-time-slots-section{% if rule.mode.vars.value != 'time_slots' %} hidden{% endif %}>
-            {{ form_label(rule.timeSlots) }}
-            {{ form_help(rule.timeSlots) }}
-            {{ form_errors(rule.timeSlots) }}
-            <ol data-time-slot-list>
-                {% for slot in rule.timeSlots %}
-                    {{ include('admin/map/_time_slot.html.twig', {slot: slot}, with_context = false) }}
-                {% endfor %}
-            </ol>
-            <template data-time-slot-prototype>
-                {{ include('admin/map/_time_slot.html.twig', {slot: rule.timeSlots.vars.prototype}, with_context = false) }}
-            </template>
-            <button type="button" data-time-rule-action="add-slot">Ajouter un créneau</button>
-        </div>
+                <details class="time-rule-details"{% if hasParticularDays or hasParticularDayErrors %} open{% endif %}>
+                    <summary>Jours fériés et dates particulières<span data-no-particular-days{% if hasParticularDays %} hidden{% endif %}> : aucun</span></summary>
+                    <div>
+                        <div class="checkbox-row">
+                            {{ form_widget(rule.allFrenchHolidays) }}
+                            {{ form_label(rule.allFrenchHolidays) }}
+                            {{ form_errors(rule.allFrenchHolidays) }}
+                        </div>
+                        {{ form_row(rule.holidays, {attr: {class: 'choice-pills compact'}}) }}
+                        {{ form_row(rule.annualDates) }}
+                        {{ form_row(rule.fullDates) }}
+                    </div>
+                </details>
+            </fieldset>
 
-        <div>
-            <button type="button" data-time-rule-action="move-up">Monter<span class="visually-hidden"> la règle de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
-            <button type="button" data-time-rule-action="move-down">Descendre<span class="visually-hidden"> la règle de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
-            <button type="button" class="danger" data-time-rule-action="remove-rule">Supprimer la règle<span class="visually-hidden"> de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
+            {{ form_row(rule.mode, {attr: {class: 'segmented-choice'}}) }}
+
+            <div data-time-slots-section{% if rule.mode.vars.value != 'time_slots' %} hidden{% endif %}>
+                {{ form_label(rule.timeSlots) }}
+                {{ form_help(rule.timeSlots) }}
+                {{ form_errors(rule.timeSlots) }}
+                <ol data-time-slot-list>
+                    {% for slot in rule.timeSlots %}
+                        {{ include('admin/map/_time_slot.html.twig', {slot: slot}, with_context = false) }}
+                    {% endfor %}
+                </ol>
+                <template data-time-slot-prototype>
+                    {{ include('admin/map/_time_slot.html.twig', {slot: rule.timeSlots.vars.prototype}, with_context = false) }}
+                </template>
+                <button type="button" class="quiet small" data-time-rule-action="add-slot">+ Ajouter un créneau</button>
+            </div>
+
+            <div class="time-rule-editor-footer">
+                <button type="button" class="danger-quiet small" data-time-rule-action="remove-rule">Supprimer la règle<span class="visually-hidden"> de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
+                <button type="button" class="small" data-time-rule-action="collapse-editor">Terminé</button>
+            </div>
         </div>
     </fieldset>
 </li>

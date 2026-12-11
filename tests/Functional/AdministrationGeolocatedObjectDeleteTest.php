@@ -51,15 +51,15 @@ class AdministrationGeolocatedObjectDeleteTest extends WebTestCase
         self::assertSelectorTextContains('h1', 'Supprimer l\'objet « Van » de la carte « fleet » ?');
         self::assertSelectorTextContains('main p', 'Son marqueur disparaît des pages publiques ouvertes à leur prochain rafraîchissement.');
         $this->assertSame(self::DELETE_BUTTON_LABEL, $crawler->filter('form button.danger')->text());
-        $this->assertSame('/admin/maps/' . $mapId . '/edit', $crawler->selectLink('Annuler')->attr('href'));
+        $this->assertSame('/admin/maps/' . $mapId . '/objects', $crawler->selectLink('Annuler')->attr('href'));
         $this->assertSame(3, $this->countRows('geolocated_object_definition'));
     }
 
-    public function testMapPageLinksToTheConfirmationPageOfEachObject(): void
+    public function testObjectsPageLinksToTheConfirmationPageOfEachObject(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET_WITH_THREE_OBJECTS]);
 
-        $crawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('fleet') . '/edit');
+        $crawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('fleet') . '/objects');
 
         $deleteLinkOfVan = $crawler->filter('ol[data-geolocated-object-list] a[href$="/delete"]')->eq(1);
         $this->assertSame($this->deleteUrl('fleet', 'Van'), $deleteLinkOfVan->attr('href'));
@@ -80,7 +80,7 @@ class AdministrationGeolocatedObjectDeleteTest extends WebTestCase
         $crawler = $client->request('GET', $this->deleteUrl('fleet', 'Truck'));
         $client->submit($crawler->selectButton(self::DELETE_BUTTON_LABEL)->form());
 
-        self::assertResponseRedirects('/admin/maps/' . $this->fetchMapId('fleet') . '/edit', 303);
+        self::assertResponseRedirects('/admin/maps/' . $this->fetchMapId('fleet') . '/objects', 303);
         $mapPageCrawler = $client->followRedirect();
         $this->assertStringContainsString('L\'objet « Truck » a été supprimé de la carte « fleet ».', $mapPageCrawler->filter('[role="status"]')->text());
         $this->assertFalse($openPage->call('refreshMap')->component()->hasMarkers);
@@ -124,7 +124,7 @@ class AdministrationGeolocatedObjectDeleteTest extends WebTestCase
         self::assertResponseIsSuccessful();
         $client->submit($crawler->selectButton(self::DELETE_BUTTON_LABEL)->form());
 
-        self::assertResponseRedirects('/admin/maps/' . $this->fetchMapId('fleet') . '/edit', 303);
+        self::assertResponseRedirects('/admin/maps/' . $this->fetchMapId('fleet') . '/objects', 303);
         $this->assertSame(0, $this->countRows('geolocated_object_definition'));
         $this->assertSame(1, $this->countRows('map_definition'));
     }

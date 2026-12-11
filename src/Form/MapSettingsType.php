@@ -48,7 +48,7 @@ final class MapSettingsType extends AbstractType
                 'attr' => ['min' => 0, 'max' => 19],
             ])
             ->add('refreshIntervalInSeconds', IntegerType::class, [
-                'label' => 'Intervalle de rafraîchissement (secondes)',
+                'label' => 'Intervalle de rafraîchissement',
                 'invalid_message' => "L'intervalle de rafraîchissement doit être un nombre entier de secondes.",
                 'attr' => ['min' => 1],
             ])

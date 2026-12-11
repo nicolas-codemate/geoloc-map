@@ -9,9 +9,9 @@
 
     <p>{{ backup.reason.frenchLabel }}, {{ backup.mapCount }} carte(s).</p>
 
-    <form method="post" action="{{ path('admin_backup_delete', {backupId: backup.id}) }}">
+    <form method="post" action="{{ path('admin_backup_delete', {backupId: backup.id}) }}" class="button-row">
         <input type="hidden" name="_token" value="{{ csrf_token('delete-backup-' ~ backup.id) }}">
         <button type="submit" class="danger">Supprimer définitivement</button>
-        <a href="{{ path('admin_backups') }}">Annuler</a>
+        <a class="button" href="{{ path('admin_backups') }}">Annuler</a>
     </form>
 {% endblock %}

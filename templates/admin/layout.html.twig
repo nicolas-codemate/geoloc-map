@@ -11,8 +11,9 @@
 </head>
 <body>
 {% if app.user %}
-    <header>
+    <header class="app-header">
         <nav aria-label="Administration">
+            <span class="app-name">geoloc-map <span>Administration</span></span>
             <ul>
                 {% set currentRoute = app.current_route|default('') %}
                 <li><a href="{{ path('admin_home') }}"{% if currentRoute == 'admin_home' or currentRoute starts with 'admin_map_' %} aria-current="page"{% endif %}>Cartes</a></li>
@@ -21,7 +22,7 @@
             </ul>
             <form method="post" action="{{ path('_logout_admin') }}" data-turbo="false">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
-                <button type="submit">Déconnexion</button>
+                <button type="submit" class="quiet">Déconnexion</button>
             </form>
         </nav>
     </header>
@@ -29,7 +30,7 @@
 {% set flashRoleByType = {success: 'status', info: 'status', warning: 'alert', error: 'alert'} %}
 {% for flashType, flashMessages in app.flashes(flashRoleByType|keys) %}
     {% for flashMessage in flashMessages %}
-        <p role="{{ flashRoleByType[flashType] }}">{{ flashMessage }}</p>
+        <p role="{{ flashRoleByType[flashType] }}" class="flash-message">{{ flashMessage }}</p>
     {% endfor %}
 {% endfor %}
 <main>

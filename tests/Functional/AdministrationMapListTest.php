@@ -54,7 +54,7 @@ class AdministrationMapListTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         $this->assertCount(2, $crawler->filter('tbody tr'));
-        $this->assertSame('empty_map', $this->findMapRow($crawler, 'empty_map')->filter('th')->text());
+        $this->assertSame('empty_map', $this->findMapRow($crawler, 'empty_map')->filter('th .map-list-name')->text());
 
         $fleetRow = $this->findMapRow($crawler, 'fleet');
         $this->assertStringContainsString('1 objet géolocalisé', $fleetRow->text());
@@ -104,7 +104,8 @@ class AdministrationMapListTest extends WebTestCase
         self::assertResponseIsSuccessful();
         $this->assertStringContainsString('&lt;b&gt;x&lt;/b&gt;', (string) $client->getResponse()->getContent());
         $this->assertCount(0, $crawler->filter('main b'));
-        $this->assertSame('<b>x</b>', $crawler->filter('tbody th')->text());
+        $this->assertSame('<b>x</b>', $crawler->filter('tbody th .map-list-name')->text());
+        $this->assertSame('Adresse indisponible', $crawler->filter('tbody th .map-list-address')->text());
         $this->assertCount(0, $crawler->filter('tbody a[target="_blank"]'));
         $this->assertCount(0, $crawler->filter('input[readonly]'));
     }
@@ -158,7 +159,7 @@ class AdministrationMapListTest extends WebTestCase
     private function findMapRow(Crawler $crawler, string $mapName): Crawler
     {
         $mapRow = $crawler->filter('tbody tr')->reduce(
-            static fn (Crawler $row): bool => $row->filter('th')->text() === $mapName,
+            static fn (Crawler $row): bool => $row->filter('th .map-list-name')->text() === $mapName,
         );
         $this->assertCount(1, $mapRow);
 

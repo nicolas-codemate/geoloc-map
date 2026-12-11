@@ -29,6 +29,7 @@ class AdministrationMapEditController extends AbstractController
         private readonly EntityManagerInterface $entityManager,
         private readonly ClockInterface $clock,
         private readonly ConfigurationBackupRecorder $configurationBackupRecorder,
+        private readonly MapSheetHeaderVariables $mapSheetHeaderVariables,
     ) {
     }
 
@@ -41,7 +42,7 @@ class AdministrationMapEditController extends AbstractController
         }
 
         $mapSettings = MapSettings::fromMapDefinition($mapDefinition);
-        $geolocatedObjectSummaries = $this->mapDefinitionRepository->findGeolocatedObjectSummariesOfMap($mapDefinition);
+        $mapSheetHeader = $this->mapSheetHeaderVariables->build($mapDefinition);
 
         $form = $this->createForm(MapSettingsType::class, $mapSettings, ['is_edit' => true]);
         $form->handleRequest($request);
@@ -63,27 +64,27 @@ class AdministrationMapEditController extends AbstractController
             } catch (UniqueConstraintViolationException) {
                 $form->get('name')->addError(new FormError('Une carte porte déjà ce nom.'));
 
-                return $this->renderMapForm($form, $mapSettings, $geolocatedObjectSummaries);
+                return $this->renderMapForm($form, $mapSettings, $mapSheetHeader);
             }
 
             $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
             $this->addFlash('success', sprintf('La carte « %s » a été modifiée.', $mapDefinition->getName()));
 
-            return $this->redirectToRoute('admin_home', [], Response::HTTP_SEE_OTHER);
+            return $this->redirectToRoute('admin_map_edit', ['id' => $id], Response::HTTP_SEE_OTHER);
         }
 
-        return $this->renderMapForm($form, $mapSettings, $geolocatedObjectSummaries);
+        return $this->renderMapForm($form, $mapSettings, $mapSheetHeader);
     }
 
     /**
-     * @param list<array{id: int, position: int, name: string}> $geolocatedObjectSummaries
+     * @param array{id: int, name: string, isOpen: bool, publicUrl: string|null, geolocatedObjectCount: int, timeRuleCount: int} $mapSheetHeader
      */
-    private function renderMapForm(FormInterface $form, MapSettings $mapSettings, array $geolocatedObjectSummaries): Response
+    private function renderMapForm(FormInterface $form, MapSettings $mapSettings, array $mapSheetHeader): Response
     {
         return $this->render('admin/map/form.html.twig', [
             'form' => $form,
             'mapSettings' => $mapSettings,
-            'geolocatedObjectSummaries' => $geolocatedObjectSummaries,
+            'mapSheetHeader' => $mapSheetHeader,
         ]);
     }
 }

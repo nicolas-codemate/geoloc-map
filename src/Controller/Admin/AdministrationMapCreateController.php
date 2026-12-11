@@ -65,9 +65,9 @@ class AdministrationMapCreateController extends AbstractController
             }
 
             $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
-            $this->addFlash('success', sprintf('La carte « %s » a été créée.', $mapDefinition->getName()));
+            $this->addFlash('success', sprintf('La carte « %s » a été créée. Ajoutez-lui ses objets géolocalisés.', $mapDefinition->getName()));
 
-            return $this->redirectToRoute('admin_home', [], Response::HTTP_SEE_OTHER);
+            return $this->redirectToRoute('admin_map_geolocated_objects', ['id' => $mapDefinition->getId()], Response::HTTP_SEE_OTHER);
         }
 
         return $this->render('admin/map/form.html.twig', ['form' => $form, 'mapSettings' => $mapSettings]);

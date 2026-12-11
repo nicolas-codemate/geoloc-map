@@ -34,7 +34,7 @@ class AdministrationMapDeleteTest extends WebTestCase
         self::assertSelectorTextContains('main p', '2 règles horaires');
         self::assertSelectorTextContains('main p', '/fleet répondra 404');
         $this->assertSame('Supprimer définitivement', $crawler->filter('form button.danger')->text());
-        $this->assertSame('/admin', $crawler->selectLink('Annuler')->attr('href'));
+        $this->assertSame('/admin/maps/' . $this->fetchMapId('fleet') . '/edit', $crawler->selectLink('Annuler')->attr('href'));
         $this->assertSame(2, $this->countRows('map_definition'));
     }
 
@@ -159,17 +159,15 @@ class AdministrationMapDeleteTest extends WebTestCase
         self::assertResponseRedirects('/admin/login');
     }
 
-    public function testListLinksToTheConfirmationPage(): void
+    public function testSettingsPageLinksToTheConfirmationPage(): void
     {
         $client = $this->createLoggedInAdministrationClientWithTwoMaps();
         $fleetId = $this->fetchMapId('fleet');
 
-        $crawler = $client->request('GET', '/admin');
+        $crawler = $client->request('GET', '/admin/maps/' . $fleetId . '/edit');
 
-        $this->assertSame(
-            '/admin/maps/' . $fleetId . '/delete',
-            $crawler->filter('tbody a[href$="/' . $fleetId . '/delete"]')->attr('href'),
-        );
+        $this->assertSame('/admin/maps/' . $fleetId . '/delete', $crawler->filter('.danger-zone a')->attr('href'));
+        $this->assertSame('Supprimer la carte fleet', $crawler->filter('.danger-zone a')->text());
     }
 
     private function assertNothingWasDeleted(): void

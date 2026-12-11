@@ -43,9 +43,17 @@ The password is never written in the logs.
 
 ## Manage maps
 
-The home page of the administration, `/admin`, lists the maps in `database` mode, by name. Each row shows the current state of the map (`Ouverte` or `Fermée`, computed from its time rules when the page is displayed), the public address, the number of geolocated objects and of time rules, and the iframe code to embed the map in a website, with a button to copy it. Without any map, the page offers to create the first one.
+The home page of the administration, `/admin`, lists the maps in `database` mode, by name. Each row shows the name of the map with its public address, its current state (`Ouverte` or `Fermée`, computed from its time rules when the page is displayed), the number of geolocated objects and of time rules, a button `Copier le code d'intégration` that copies the iframe code to embed the map in a website, and a link `Voir la carte` to its public page. When the browser refuses the copy, the code is shown and selected: copy it with Ctrl+C. Without any map, the page offers to create the first one.
 
-The create and edit pages change the settings of a map: name, default latitude and longitude, default zoom level, refresh interval, duration of the last known position and custom message. Geolocated objects have their own pages, described in [Manage geolocated objects](#manage-geolocated-objects), and so do time rules, described in [Manage time rules](#manage-time-rules). Every value is checked when the form is sent:
+The name of a map opens its pages. They share a header with the name, the state, the public address and the copy button, and three tabs:
+
+- `Réglages` (`/admin/maps/{id}/edit`): the settings of the map, described below, and its deletion.
+- `Objets géolocalisés` (`/admin/maps/{id}/objects`): see [Manage geolocated objects](#manage-geolocated-objects).
+- `Règles horaires` (`/admin/maps/{id}/time-rules`): see [Manage time rules](#manage-time-rules).
+
+The tabs show the number of objects and of time rules. Creating a map opens its `Objets géolocalisés` tab, to add its objects; saving its settings stays on `Réglages`. A form that has changes not saved yet shows `Modifications non enregistrées` next to its save button, which stays at the bottom of the screen.
+
+The create page and the `Réglages` tab change the settings of a map: name, default latitude and longitude, default zoom level, refresh interval, duration of the last known position and custom message. Above the coordinates, a map shows the default view: moving and zooming it fills the latitude, the longitude and the zoom level, and typing them moves it. Its tiles come from OpenStreetMap, like the public page. Every value is checked when the form is sent:
 
 | Field | Rule |
 |-------|------|
@@ -61,15 +69,23 @@ A map imported with a refresh interval that is not a whole number of seconds (fo
 
 Open map pages follow a saved change at their next refresh, except the default center, zoom level and refresh interval, which apply when the page is reloaded.
 
-Renaming a map changes its public address: `/old_name` answers 404 and the iframes that use it show an error. The edit form shows `Renommer la carte change son adresse publique : /old_name ne répondra plus et les iframes qui l'utilisent cesseront de fonctionner.` and refuses a new name until the box confirming the rename is checked.
+Renaming a map changes its public address: `/old_name` answers 404 and the iframes that use it show an error. As soon as the name differs from the saved one, the form shows `Renommer la carte change son adresse publique : /old_name ne répondra plus et les iframes qui l'utilisent cesseront de fonctionner.` and refuses a new name until the box confirming the rename is checked.
 
-Deleting a map shows a confirmation page with the number of objects and time rules deleted with it. The deletion needs that page: a request without its token is refused and deletes nothing. Its public address answers 404 at once. To get the map back, restore the backup written before the deletion (see [Backups](operations.md#backups)).
+`Supprimer la carte`, at the bottom of the `Réglages` tab, shows a confirmation page with the number of objects and time rules deleted with it. The deletion needs that page: a request without its token is refused and deletes nothing. Its public address answers 404 at once. To get the map back, restore the backup written before the deletion (see [Backups](operations.md#backups)).
 
 ## Manage time rules
 
-The time rules of a map decide when it shows its objects. The page `/admin/maps/{id}/time-rules` edits them: the list of maps and the edit page of a map link to it. It is the same data as `time_ranges` of `GEOLOC_OBJECTS`.
+The time rules of a map decide when it shows its objects. The `Règles horaires` tab of a map, `/admin/maps/{id}/time-rules`, edits them. It is the same data as `time_ranges` of `GEOLOC_OBJECTS`.
 
-A map without rule is always open. Rules are evaluated from the first to the last, by priority: the first rule that has the current day among its days decides alone, even when the time is outside its slots. When no rule has the current day, the map is closed. Put the exceptions first. For example, place `Jours fériés : fermé` before `Du lundi au vendredi`: otherwise a public holiday that falls on a Wednesday follows the Wednesday hours. The buttons `Monter` and `Descendre` change the priority of a rule, `Ajouter une règle` and `Supprimer la règle` add and remove one.
+A map without rule is always open. Rules are evaluated from the first to the last, by priority: the first rule that has the current day among its days decides alone, even when the time is outside its slots. When no rule has the current day, the map is closed. Put the exceptions first. For example, place `Jours fériés : fermé` before `Du lundi au vendredi`: otherwise a public holiday that falls on a Wednesday follows the Wednesday hours. The arrows next to a rule (`Monter` and `Descendre` for a screen reader) change its priority, `Ajouter une règle` and `Supprimer la règle` add and remove one.
+
+Each saved rule is shown as one line with its priority and its summary. `Modifier` opens its form below the line, `Replier` or `Terminé` closes it again; a new rule, and every rule after a refused save, opens with its form. Closing a form keeps what was typed in it. The public holidays and the dates of a rule are under `Jours fériés et dates particulières`, open when the rule has some.
+
+Next to `Ajouter une règle`, three models add a rule already filled, to check before saving:
+
+- `Jours fériés fermés`: all public holidays, `Fermé toute la journée`, placed first.
+- `Heures de bureau`: Monday to Friday, `09:00` to `12:00` and `14:00` to `18:00`, placed last.
+- `Ouvert tous les jours`: the seven days, `Ouvert toute la journée`, placed last.
 
 The hours are read in the time zone of the application, shown at the top of the page. A rule has days and a mode.
 
@@ -89,9 +105,9 @@ Modes of a rule:
 - `Ouvert toute la journée`: the map is open 24 hours on these days.
 - `Fermé toute la journée`: the map is closed on these days.
 
-Each rule shows its summary (for example `Du lundi au vendredi : 08:00 à 12:00 et 14:00 à 18:00`) when the page is displayed. A rule that no day can reach, because the rules above it already cover all its days, shows `Cette règle ne s'appliquera jamais`. It is a warning: the rules are saved anyway.
+Each rule shows its summary (for example `Du lundi au vendredi : 08:00 à 12:00 et 14:00 à 18:00`) when the page is displayed. A rule changed on the page shows `Règle de priorité 2` and `Non enregistrée` instead, until the rules are saved: the summary would describe the rule as it was. The summaries of the other rules stay. A rule that no day can reach, because the rules above it already cover all its days, shows `Cette règle ne s'appliquera jamais`. It is a warning: the rules are saved anyway.
 
-Above the rules, a sentence gives the state of the map when the page is displayed: `Actuellement ouverte` or `fermée`, the rule that decides it (`règle n° 2`, the same number as `Priorité 2`) or the reason there is none, then the next change, searched within one year (`Prochaine ouverture : lundi à 08:00.`). A closing is shown with the last open minute (`Prochaine fermeture : aujourd'hui après 18:00.`), since the end of a slot is included. The sentence is not updated while the page stays open: like the rule summaries, it disappears as soon as the rules are changed on the page, until they are saved. It is not shown after a refused save.
+Above the rules, a sentence gives the state of the map when the page is displayed: `Actuellement ouverte` or `fermée`, the rule that decides it (`règle n° 2`, the same number as `Priorité 2`) or the reason there is none, then the next change, searched within one year (`Prochaine ouverture : lundi à 08:00.`). A closing is shown with the last open minute (`Prochaine fermeture : aujourd'hui après 18:00.`), since the end of a slot is included. The sentence is not updated while the page stays open: like the warnings `Cette règle ne s'appliquera jamais`, it disappears as soon as the rules are changed on the page, until they are saved. It is not shown after a refused save.
 
 Every value is checked when the form is sent. Nothing is saved while one rule is refused, and the message appears in the rule concerned:
 
@@ -113,9 +129,9 @@ A rule imported with a slot that crosses midnight (for example `22:00` to `06:00
 
 ## Manage geolocated objects
 
-The edit page of a map lists its geolocated objects, in order, under the settings. `Ajouter un objet` opens the creation page; `Modifier` and `Supprimer` next to an object open its edit page and its deletion page. It is the same data as `objects` of `GEOLOC_OBJECTS`. A new object goes last, and the order of the list is the order of the markers on the public page. The order cannot be changed in the administration.
+The `Objets géolocalisés` tab of a map, `/admin/maps/{id}/objects`, lists its geolocated objects, in order. `Ajouter un objet` opens the creation page; `Modifier` and `Supprimer` next to an object open its edit page and its deletion page. Saving or deleting an object comes back to this list. It is the same data as `objects` of `GEOLOC_OBJECTS`. A new object goes last, and the order of the list is the order of the markers on the public page. The order cannot be changed in the administration.
 
-Each page reads only the object it works on. An object whose parameters cannot be decrypted (see [Wrong key](operations.md#wrong-key)) stays listed: its edit page redirects to the map with an error, and it can still be deleted.
+Each page reads only the object it works on. An object whose parameters cannot be decrypted (see [Wrong key](operations.md#wrong-key)) stays listed: its edit page redirects to the list of objects with an error, and it can still be deleted.
 
 Fields of an object:
 
@@ -137,7 +153,7 @@ Open map pages follow a saved change at their next refresh. Deleting an object s
 
 ### Test a source
 
-In the form of a `Source HTTP` object, `Tester la source` calls the source with the values as typed, before anything is saved, and shows the result under the button. The test reads the same way as the public page (same URL, query parameters and coordinate paths), but it answers within 5 seconds at most, follows at most 3 redirects, and never reads or writes the position cache: it always calls the source. A secret parameter left empty uses its stored value; a value typed in the field is used instead. The name, the uniqueness of the name and the rows of the query parameters are not checked by a test, only the URL and the two paths, with the same messages as when the form is saved.
+In the form of a `Source HTTP` object, `Tester la source`, in the panel next to the fields, calls the source with the values as typed, before anything is saved, and shows the result under the button. The test reads the same way as the public page (same URL, query parameters and coordinate paths), but it answers within 5 seconds at most, follows at most 3 redirects, and never reads or writes the position cache: it always calls the source. A secret parameter left empty uses its stored value; a value typed in the field is used instead. The name, the uniqueness of the name and the rows of the query parameters are not checked by a test, only the URL and the two paths, with the same messages as when the form is saved.
 
 On success, the result shows the HTTP status, the duration, the latitude and the longitude read from the response, a link to see the point on OpenStreetMap, and the URL called. The response itself is never shown, only the names of the keys at the level where a path fails and the two values read. When the source sends back the value of a secret parameter in its response, that value reads `[masqué]` there too.
 

@@ -3,66 +3,69 @@
 {% block title %}Cartes{% endblock %}
 
 {% block body %}
-    <h1>Cartes</h1>
+    <div class="page-heading">
+        <div>
+            <h1>Cartes</h1>
+            {% if mapListEntries is not empty %}
+                <p class="muted small">{{ mapListEntries|length }} {{ mapListEntries|length > 1 ? 'cartes' : 'carte' }}. L'état est calculé à l'affichage de la page.</p>
+            {% endif %}
+        </div>
+        {% if mapListEntries is not empty %}
+            <a class="button primary" href="{{ path('admin_map_new') }}">Créer une carte</a>
+        {% endif %}
+    </div>
 
     {% if mapListEntries is empty %}
-        <p>Aucune carte pour l'instant.</p>
-        <p><a href="{{ path('admin_map_new') }}">Créer la première carte</a></p>
+        <section>
+            <h2>Aucune carte pour l'instant.</h2>
+            <p>Une carte affiche ses objets géolocalisés à une adresse publique, que vous intégrez dans un site avec son code d'intégration.</p>
+            <a class="button primary" href="{{ path('admin_map_new') }}">Créer la première carte</a>
+        </section>
     {% else %}
-        <p><a href="{{ path('admin_map_new') }}">Créer une carte</a></p>
-        <table>
-            <caption class="visually-hidden">Cartes configurées</caption>
-            <thead>
-                <tr>
-                    <th scope="col">Nom</th>
-                    <th scope="col">État</th>
-                    <th scope="col">Adresse publique</th>
-                    <th scope="col">Contenu</th>
-                    <th scope="col">Code d'intégration</th>
-                    <th scope="col">Actions</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for mapListEntry in mapListEntries %}
-                    {% set summary = mapListEntry.summary %}
-                    {% set publicUrl = mapListEntry.publicUrl %}
+        <div class="table-card">
+            <table class="map-list">
+                <caption class="visually-hidden">Cartes configurées</caption>
+                <thead>
                     <tr>
-                        <th scope="row">{{ summary.name }}</th>
-                        <td>
-                            {% if mapListEntry.isOpen %}
-                                <span class="schedule-state schedule-state-open">Ouverte</span>
-                            {% else %}
-                                <span class="schedule-state schedule-state-closed">Fermée</span>
-                            {% endif %}
-                        </td>
-                        <td>
-                            {% if publicUrl is null %}
-                                Adresse indisponible
-                            {% else %}
-                                <a href="{{ publicUrl }}" target="_blank" rel="noopener noreferrer">{{ publicUrl }}</a>
-                            {% endif %}
-                        </td>
-                        <td>
-                            {{ summary.geolocatedObjectCount }} {{ summary.geolocatedObjectCount > 1 ? 'objets géolocalisés' : 'objet géolocalisé' }},
-                            {{ summary.timeRuleCount }} {{ summary.timeRuleCount > 1 ? 'règles horaires' : 'règle horaire' }}
-                        </td>
-                        <td>
-                            {% if publicUrl is not null %}
-                                {% set embedCodeInputId = 'embed-code-' ~ summary.id %}
-                                {% set embedCode = '<iframe src="' ~ publicUrl ~ '" width="100%" height="400" style="border:0" loading="lazy" title="Carte ' ~ summary.name|e('html_attr') ~ '"></iframe>' %}
-                                <label for="{{ embedCodeInputId }}">Code d'intégration de la carte {{ summary.name }}</label>
-                                <input type="text" id="{{ embedCodeInputId }}" class="embed-code" value="{{ embedCode }}" readonly>
-                                <button type="button" data-copy-target="{{ embedCodeInputId }}">Copier le code d'intégration</button>
-                            {% endif %}
-                        </td>
-                        <td>
-                            <a href="{{ path('admin_map_edit', {id: summary.id}) }}">Modifier<span class="visually-hidden"> la carte {{ summary.name }}</span></a>
-                            <a href="{{ path('admin_map_time_rules', {id: summary.id}) }}">Règles horaires<span class="visually-hidden"> de la carte {{ summary.name }}</span></a>
-                            <a href="{{ path('admin_map_delete', {id: summary.id}) }}">Supprimer<span class="visually-hidden"> la carte {{ summary.name }}</span></a>
-                        </td>
+                        <th scope="col">Carte</th>
+                        <th scope="col">État</th>
+                        <th scope="col">Contenu</th>
+                        <th scope="col"><span class="visually-hidden">Actions</span></th>
                     </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    {% for mapListEntry in mapListEntries %}
+                        {% set summary = mapListEntry.summary %}
+                        {% set publicUrl = mapListEntry.publicUrl %}
+                        <tr>
+                            <th scope="row">
+                                <a class="map-list-name" href="{{ path('admin_map_edit', {id: summary.id}) }}">{{ summary.name }}</a>
+                                <span class="map-list-address">{{ publicUrl ?? 'Adresse indisponible' }}</span>
+                            </th>
+                            <td>
+                                {% if mapListEntry.isOpen %}
+                                    <span class="schedule-state schedule-state-open">Ouverte</span>
+                                {% else %}
+                                    <span class="schedule-state schedule-state-closed">Fermée</span>
+                                {% endif %}
+                            </td>
+                            <td class="small">
+                                {{ summary.geolocatedObjectCount }} {{ summary.geolocatedObjectCount > 1 ? 'objets géolocalisés' : 'objet géolocalisé' }},
+                                {{ summary.timeRuleCount }} {{ summary.timeRuleCount > 1 ? 'règles horaires' : 'règle horaire' }}
+                            </td>
+                            <td>
+                                <div class="table-actions">
+                                    {% if publicUrl is not null %}
+                                        {{ include('admin/map/_embed_code.html.twig', {mapId: summary.id, mapName: summary.name, publicUrl: publicUrl}, with_context = false) }}
+                                        <a class="button small" href="{{ publicUrl }}" target="_blank" rel="noopener noreferrer">Voir la carte<span class="visually-hidden"> {{ summary.name }}</span></a>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="muted small">Cliquez sur le nom d'une carte pour modifier ses réglages, ses objets géolocalisés et ses règles horaires, ou pour la supprimer.</p>
     {% endif %}
 {% endblock %}

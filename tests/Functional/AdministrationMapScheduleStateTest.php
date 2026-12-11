@@ -80,7 +80,7 @@ class AdministrationMapScheduleStateTest extends WebTestCase
     private function findFleetRow(Crawler $crawler): Crawler
     {
         $fleetRow = $crawler->filter('tbody tr')->reduce(
-            static fn (Crawler $row): bool => 'fleet' === $row->filter('th')->text(),
+            static fn (Crawler $row): bool => 'fleet' === $row->filter('th .map-list-name')->text(),
         );
         $this->assertCount(1, $fleetRow);
 

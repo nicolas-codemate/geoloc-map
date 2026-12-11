@@ -2,7 +2,7 @@
     <div role="{{ result.isSuccessful() ? 'status' : 'alert' }}">
         {% if result.isSuccessful() %}
             <p><strong>{{ result.describeInFrench() }}</strong></p>
-            <ul>
+            <ul class="source-test-values">
                 <li>Statut HTTP : {{ result.httpStatusCode }}</li>
                 <li>Durée : {{ result.durationInMilliseconds }} ms</li>
                 <li>Latitude : {{ result.latitude }}</li>
@@ -12,7 +12,7 @@
         {% else %}
             <p>{{ result.describeInFrench() }}</p>
         {% endif %}
-        <p>URL appelée : {{ result.requestedUrlDescription }}</p>
+        <p class="source-test-url">URL appelée : {{ result.requestedUrlDescription }}</p>
     </div>
 {% else %}
     <div role="alert">

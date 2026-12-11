@@ -2,47 +2,78 @@
 
 {% set isEdit = originalObjectName is not null %}
 {% set pageTitle = isEdit ? "Modifier l'objet « " ~ originalObjectName ~ ' » de la carte « ' ~ mapName ~ ' »' : 'Nouvel objet de la carte « ' ~ mapName ~ ' »' %}
+{% set isHttpSourceHidden = form.sourceType.vars.value == 'sandbox' %}
 
 {% block title %}{{ pageTitle }}{% endblock %}
 
 {% block body %}
+    <ol class="breadcrumb" aria-label="Fil d'Ariane">
+        <li><a href="{{ path('admin_home') }}">Cartes</a></li>
+        <li><a href="{{ path('admin_map_edit', {id: mapId}) }}">{{ mapName }}</a></li>
+        <li><a href="{{ path('admin_map_geolocated_objects', {id: mapId}) }}">Objets géolocalisés</a></li>
+        <li>{{ isEdit ? originalObjectName : 'Nouvel objet' }}</li>
+    </ol>
     <h1>{{ pageTitle }}</h1>
-    <p><a href="{{ path('admin_map_edit', {id: mapId}) }}">Retour à la carte « {{ mapName }} »</a></p>
 
-    {{ form_start(form) }}
+    {{ form_start(form, {attr: {'data-unsaved-changes-form': ''}}) }}
         {{ form_errors(form) }}
 
-        {{ form_row(form.name) }}
-        {{ form_row(form.sourceType) }}
+        <div class="object-form-layout">
+            <div>
+                <section class="card-section">
+                    <div class="form-stack">
+                        {{ form_row(form.name) }}
+                        {{ form_row(form.sourceType, {attr: {class: 'segmented-choice'}}) }}
+                    </div>
+                </section>
 
-        <div data-http-source-fields{% if form.sourceType.vars.value == 'sandbox' %} hidden{% endif %}>
-            {{ form_row(form.url) }}
+                <section class="card-section" data-http-source-fields{% if isHttpSourceHidden %} hidden{% endif %}>
+                    <h2>Appel de la source</h2>
+                    <div class="form-stack">
+                        {{ form_row(form.url) }}
 
-            <fieldset>
-                <legend>Paramètres de requête</legend>
-                {{ form_help(form.queryParameters) }}
-                {{ form_errors(form.queryParameters) }}
-                <ol data-query-parameter-list>
-                    {% for parameter in form.queryParameters %}
-                        {{ include('admin/geolocated_object/_query_parameter.html.twig', {parameter: parameter}, with_context = false) }}
-                    {% endfor %}
-                </ol>
-                <template data-query-parameter-prototype>
-                    {{ include('admin/geolocated_object/_query_parameter.html.twig', {parameter: form.queryParameters.vars.prototype}, with_context = false) }}
-                </template>
-                <button type="button" data-query-parameter-action="add">Ajouter un paramètre</button>
-            </fieldset>
+                        <fieldset>
+                            <legend>Paramètres de requête</legend>
+                            {{ form_help(form.queryParameters) }}
+                            {{ form_errors(form.queryParameters) }}
+                            <ol data-query-parameter-list>
+                                {% for parameter in form.queryParameters %}
+                                    {{ include('admin/geolocated_object/_query_parameter.html.twig', {parameter: parameter}, with_context = false) }}
+                                {% endfor %}
+                            </ol>
+                            <template data-query-parameter-prototype>
+                                {{ include('admin/geolocated_object/_query_parameter.html.twig', {parameter: form.queryParameters.vars.prototype}, with_context = false) }}
+                            </template>
+                            <button type="button" class="quiet small" data-query-parameter-action="add">+ Ajouter un paramètre</button>
+                        </fieldset>
 
-            {% do form.queryParameters.setRendered %}
+                        {% do form.queryParameters.setRendered %}
+                    </div>
+                </section>
 
-            {{ form_row(form.latitudeJsonPath) }}
-            {{ form_row(form.longitudeJsonPath) }}
+                <section class="card-section" data-http-source-fields{% if isHttpSourceHidden %} hidden{% endif %}>
+                    <h2>Lecture de la position</h2>
+                    <div class="field-grid">
+                        {{ form_row(form.latitudeJsonPath) }}
+                        {{ form_row(form.longitudeJsonPath) }}
+                    </div>
+                </section>
+            </div>
 
-            <button type="button" data-geolocation-source-test-url="{{ sourceTestUrl }}" data-expired-form-message="{{ constant('App\\Form\\ExpiredFormMessage::TEXT') }}">Tester la source</button>
-            <div data-geolocation-source-test-result aria-live="polite"></div>
+            <aside class="card-section source-test-panel" data-http-source-fields{% if isHttpSourceHidden %} hidden{% endif %}>
+                <h2>Tester la source</h2>
+                <p class="field-help">Appelle la source avec les valeurs saisies, sans rien enregistrer.</p>
+                <button type="button" data-geolocation-source-test-url="{{ sourceTestUrl }}" data-expired-form-message="{{ constant('App\\Form\\ExpiredFormMessage::TEXT') }}">Tester la source</button>
+                <div data-geolocation-source-test-result aria-live="polite"></div>
+            </aside>
         </div>
 
-        <button type="submit">{{ isEdit ? "Enregistrer l'objet" : "Créer l'objet" }}</button>
-        <a href="{{ path('admin_map_edit', {id: mapId}) }}">Annuler</a>
+        <div class="save-bar">
+            <div>
+                <p data-unsaved-changes hidden>Modifications non enregistrées</p>
+                <a class="button" href="{{ path('admin_map_geolocated_objects', {id: mapId}) }}">Annuler</a>
+                <button type="submit" class="primary">{{ isEdit ? "Enregistrer l'objet" : "Créer l'objet" }}</button>
+            </div>
+        </div>
     {{ form_end(form) }}
 {% endblock %}

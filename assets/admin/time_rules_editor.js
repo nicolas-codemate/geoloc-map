@@ -4,10 +4,38 @@ import {
     removeItemAndFocusNeighbour,
     rewriteIndexedAttributes,
 } from './indexed_collection.js';
+import { markFormAsChanged } from './unsaved_changes.js';
 
 const TIME_SLOTS_MODE_VALUE = 'time_slots';
 const RULE_INDEX_PATTERN = /(\[timeRules\]\[|_timeRules_)(\d+|__rule__)(?=\]|_|$)/g;
 const SLOT_INDEX_PATTERN = /(\[timeSlots\]\[|_timeSlots_)(\d+|__slot__)(?=\]|_|$)/g;
+const EXPANDED_TOGGLE_LABEL = 'Replier';
+const COLLAPSED_TOGGLE_LABEL = 'Modifier';
+
+const ALL_WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const RULE_PRESETS = {
+    'closed-on-french-holidays': {
+        isPlacedFirst: true,
+        weekdays: [],
+        allFrenchHolidays: true,
+        mode: 'closed_all_day',
+        timeSlots: [],
+    },
+    'office-hours': {
+        isPlacedFirst: false,
+        weekdays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+        allFrenchHolidays: false,
+        mode: TIME_SLOTS_MODE_VALUE,
+        timeSlots: [['09:00', '12:00'], ['14:00', '18:00']],
+    },
+    'open-every-day': {
+        isPlacedFirst: false,
+        weekdays: ALL_WEEKDAYS,
+        allFrenchHolidays: false,
+        mode: 'open_all_day',
+        timeSlots: [],
+    },
+};
 
 function findRuleList() {
     return document.querySelector('[data-time-rule-list]');
@@ -60,6 +88,32 @@ function hideOutdatedSavedFeedback() {
     });
 }
 
+// The summary was written by the server for the saved rule: once the rule changes, it would describe the old one.
+function markRuleAsModified(ruleItem) {
+    ruleItem.querySelector('[data-time-rule-summary]')?.setAttribute('hidden', '');
+    ruleItem.querySelector('[data-time-rule-untitled]').hidden = false;
+    ruleItem.querySelector('[data-time-rule-modified]').hidden = false;
+}
+
+function setEditorExpanded(ruleItem, isExpanded) {
+    const toggleButton = ruleItem.querySelector('[data-time-rule-action="toggle-editor"]');
+    ruleItem.querySelector('[data-time-rule-editor]').hidden = !isExpanded;
+    toggleButton.setAttribute('aria-expanded', String(isExpanded));
+    toggleButton.querySelector('[data-toggle-editor-label]').textContent = isExpanded ? EXPANDED_TOGGLE_LABEL : COLLAPSED_TOGGLE_LABEL;
+}
+
+function refreshParticularDaysMarker(ruleItem) {
+    const particularDaysDetails = ruleItem.querySelector('.time-rule-details');
+    const hasCheckedDay = particularDaysDetails.querySelector('input[type="checkbox"]:checked') !== null;
+    const hasTypedDate = Array.from(particularDaysDetails.querySelectorAll('input[type="text"]')).some((dateField) => dateField.value.trim() !== '');
+
+    particularDaysDetails.querySelector('[data-no-particular-days]').hidden = hasCheckedDay || hasTypedDate;
+}
+
+function showTimeSlotsSectionForMode(ruleItem, modeValue) {
+    ruleItem.querySelector('[data-time-slots-section]').hidden = modeValue !== TIME_SLOTS_MODE_VALUE;
+}
+
 function addSlot(ruleItem) {
     const slotPrototype = ruleItem.querySelector('[data-time-slot-prototype]');
     const slotItem = cloneFromPrototype(slotPrototype, '[data-time-slot]');
@@ -67,17 +121,60 @@ function addSlot(ruleItem) {
 
     ruleItem.querySelector('[data-time-slot-list]').append(slotItem);
     renumberRulesAndSlots();
-    focusFirstField(slotItem);
+
+    return slotItem;
 }
 
-function addRule() {
+function insertRule(isPlacedFirst) {
     const rulePrototype = document.querySelector('[data-time-rule-prototype]');
     const ruleItem = cloneFromPrototype(rulePrototype, '[data-time-rule]');
 
-    findRuleList().append(ruleItem);
+    if (isPlacedFirst) {
+        findRuleList().prepend(ruleItem);
+    } else {
+        findRuleList().append(ruleItem);
+    }
     renumberRulesAndSlots();
+
+    return ruleItem;
+}
+
+function addRule() {
+    const ruleItem = insertRule(false);
     addSlot(ruleItem);
     focusFirstField(ruleItem);
+}
+
+function addRuleFromPreset(presetName) {
+    const preset = RULE_PRESETS[presetName];
+    if (!preset) {
+        return;
+    }
+
+    const ruleItem = insertRule(preset.isPlacedFirst);
+
+    ruleItem.querySelectorAll('input[type="checkbox"][name$="[weekdays][]"]').forEach((weekdayCheckbox) => {
+        weekdayCheckbox.checked = preset.weekdays.includes(weekdayCheckbox.value);
+    });
+    ruleItem.querySelector('input[type="checkbox"][name$="[allFrenchHolidays]"]').checked = preset.allFrenchHolidays;
+    if (preset.allFrenchHolidays) {
+        ruleItem.querySelector('.time-rule-details').open = true;
+    }
+    refreshParticularDaysMarker(ruleItem);
+
+    ruleItem.querySelectorAll('input[type="radio"][name$="[mode]"]').forEach((modeRadioButton) => {
+        modeRadioButton.checked = modeRadioButton.value === preset.mode;
+    });
+    showTimeSlotsSectionForMode(ruleItem, preset.mode);
+
+    for (const [startTime, endTime] of preset.timeSlots) {
+        const slotItem = addSlot(ruleItem);
+        slotItem.querySelector('input[name$="[startTime]"]').value = startTime;
+        slotItem.querySelector('input[name$="[endTime]"]').value = endTime;
+    }
+
+    ruleItem.scrollIntoView({ block: 'nearest' });
+    ruleItem.querySelector('[data-time-rule-action="toggle-editor"]').focus();
 }
 
 function removeRule(ruleItem) {
@@ -125,15 +222,17 @@ function focusMovedRuleButton(actionButton) {
     buttonGroup.querySelector(`[data-time-rule-action="${oppositeAction}"]`).focus();
 }
 
-document.addEventListener('click', (clickEvent) => {
-    const actionButton = clickEvent.target.closest('button[data-time-rule-action]');
-    if (!actionButton) {
-        return;
-    }
-
+function runRuleAction(actionButton) {
     const ruleItem = actionButton.closest('[data-time-rule]');
 
     switch (actionButton.dataset.timeRuleAction) {
+        case 'toggle-editor':
+            setEditorExpanded(ruleItem, actionButton.getAttribute('aria-expanded') !== 'true');
+            return;
+        case 'collapse-editor':
+            setEditorExpanded(ruleItem, false);
+            ruleItem.querySelector('[data-time-rule-action="toggle-editor"]').focus();
+            return;
         case 'add-rule':
             addRule();
             break;
@@ -149,9 +248,11 @@ document.addEventListener('click', (clickEvent) => {
             focusMovedRuleButton(actionButton);
             break;
         case 'add-slot':
-            addSlot(ruleItem);
+            markRuleAsModified(ruleItem);
+            focusFirstField(addSlot(ruleItem));
             break;
         case 'remove-slot':
+            markRuleAsModified(ruleItem);
             removeSlot(actionButton.closest('[data-time-slot]'));
             break;
         default:
@@ -159,6 +260,23 @@ document.addEventListener('click', (clickEvent) => {
     }
 
     hideOutdatedSavedFeedback();
+    markFormAsChanged(actionButton.form ?? findRuleList().closest('form'));
+}
+
+document.addEventListener('click', (clickEvent) => {
+    const presetButton = clickEvent.target.closest('button[data-time-rule-preset]');
+    if (presetButton) {
+        addRuleFromPreset(presetButton.dataset.timeRulePreset);
+        hideOutdatedSavedFeedback();
+        markFormAsChanged(presetButton.form);
+
+        return;
+    }
+
+    const actionButton = clickEvent.target.closest('button[data-time-rule-action]');
+    if (actionButton) {
+        runRuleAction(actionButton);
+    }
 });
 
 document.addEventListener('change', (changeEvent) => {
@@ -169,11 +287,11 @@ document.addEventListener('change', (changeEvent) => {
     }
 
     hideOutdatedSavedFeedback();
+    markRuleAsModified(ruleItem);
+    refreshParticularDaysMarker(ruleItem);
 
     const isModeRadioButton = changedField.matches('input[type="radio"][name$="[mode]"]');
-    if (!isModeRadioButton) {
-        return;
+    if (isModeRadioButton) {
+        showTimeSlotsSectionForMode(ruleItem, changedField.value);
     }
-
-    ruleItem.querySelector('[data-time-slots-section]').hidden = changedField.value !== TIME_SLOTS_MODE_VALUE;
 });

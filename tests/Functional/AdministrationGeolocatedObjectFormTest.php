@@ -75,7 +75,7 @@ class AdministrationGeolocatedObjectFormTest extends WebTestCase
 
         $this->submitObjectForm($client, $crawler, self::CREATE_BUTTON_LABEL, ['name' => 'Van', 'sourceType' => 'sandbox']);
 
-        self::assertResponseRedirects('/admin/maps/' . $this->fetchMapId('fleet') . '/edit', 303);
+        self::assertResponseRedirects('/admin/maps/' . $this->fetchMapId('fleet') . '/objects', 303);
         $mapPageCrawler = $client->followRedirect();
         $this->assertStringContainsString("L'objet « Van » a été ajouté à la carte « fleet ».", $mapPageCrawler->filter('[role="status"]')->text());
         $listedNames = $mapPageCrawler->filter('ol[data-geolocated-object-list] [data-geolocated-object-name]')->each(
@@ -85,11 +85,11 @@ class AdministrationGeolocatedObjectFormTest extends WebTestCase
         $this->assertSame([['Truck', 0], ['Van', 1]], $this->fetchStoredNamesAndPositions());
     }
 
-    public function testMapPageShowsAMessageWhenTheMapHasNoObject(): void
+    public function testObjectsPageShowsAMessageWhenTheMapHasNoObject(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
 
-        $crawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('fleet') . '/edit');
+        $crawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('fleet') . '/objects');
 
         self::assertResponseIsSuccessful();
         $this->assertStringContainsString('Aucun objet', $crawler->filter('main')->text());
@@ -598,13 +598,13 @@ class AdministrationGeolocatedObjectFormTest extends WebTestCase
         $mapId = $this->fetchMapId('fleet');
         $this->alterStoredQueryParameters('Truck');
 
-        $mapPageCrawler = $client->request('GET', '/admin/maps/' . $mapId . '/edit');
+        $mapPageCrawler = $client->request('GET', '/admin/maps/' . $mapId . '/objects');
         self::assertResponseIsSuccessful();
         $this->assertStringContainsString('Truck', $mapPageCrawler->filter('ol[data-geolocated-object-list]')->text());
 
         $client->request('GET', '/admin/maps/' . $mapId . '/objects/' . $truckId . '/edit');
 
-        self::assertResponseRedirects('/admin/maps/' . $mapId . '/edit', 303);
+        self::assertResponseRedirects('/admin/maps/' . $mapId . '/objects', 303);
         $redirectedCrawler = $client->followRedirect();
         $this->assertStringContainsString('ne peut pas être modifié', $redirectedCrawler->filter('[role="alert"]')->text());
     }

@@ -3,17 +3,24 @@
 {% block title %}Supprimer la carte « {{ mapSummary.name }} »{% endblock %}
 
 {% block body %}
+    <ol class="breadcrumb" aria-label="Fil d'Ariane">
+        <li><a href="{{ path('admin_home') }}">Cartes</a></li>
+        <li><a href="{{ path('admin_map_edit', {id: mapSummary.id}) }}">{{ mapSummary.name }}</a></li>
+        <li>Suppression</li>
+    </ol>
     <h1>Supprimer la carte « {{ mapSummary.name }} » ?</h1>
 
-    <p>
-        Ses {{ mapSummary.geolocatedObjectCount }} {{ mapSummary.geolocatedObjectCount > 1 ? 'objets géolocalisés' : 'objet géolocalisé' }}
-        et {{ mapSummary.timeRuleCount }} {{ mapSummary.timeRuleCount > 1 ? 'règles horaires' : 'règle horaire' }}
-        seront supprimés avec elle. Son adresse publique /{{ mapSummary.name }} répondra 404.
-    </p>
+    <section>
+        <p>
+            Ses {{ mapSummary.geolocatedObjectCount }} {{ mapSummary.geolocatedObjectCount > 1 ? 'objets géolocalisés' : 'objet géolocalisé' }}
+            et {{ mapSummary.timeRuleCount }} {{ mapSummary.timeRuleCount > 1 ? 'règles horaires' : 'règle horaire' }}
+            seront supprimés avec elle. Son adresse publique /{{ mapSummary.name }} répondra 404.
+        </p>
 
-    <form method="post" action="{{ path('admin_map_delete', {id: mapSummary.id}) }}">
-        <input type="hidden" name="_token" value="{{ csrf_token('delete-map-' ~ mapSummary.id) }}">
-        <button type="submit" class="danger">Supprimer définitivement</button>
-        <a href="{{ path('admin_home') }}">Annuler</a>
-    </form>
+        <form method="post" action="{{ path('admin_map_delete', {id: mapSummary.id}) }}" class="button-row">
+            <input type="hidden" name="_token" value="{{ csrf_token('delete-map-' ~ mapSummary.id) }}">
+            <button type="submit" class="danger">Supprimer définitivement</button>
+            <a class="button" href="{{ path('admin_map_edit', {id: mapSummary.id}) }}">Annuler</a>
+        </form>
+    </section>
 {% endblock %}
