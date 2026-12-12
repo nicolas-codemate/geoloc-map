@@ -6,6 +6,7 @@ namespace App\Controller\Admin;
 
 use App\Service\BackupDestinationOverviewProvider;
 use App\Service\ConfigurationBackupRetentionCount;
+use App\Service\ConfigurationBackupScheduleDescriber;
 use App\Service\ConfigurationBackupStore;
 use App\Service\ScheduledConfigurationBackupRunStore;
 use Symfony\Component\Clock\ClockInterface;
@@ -30,13 +31,18 @@ final readonly class BackupListPageVariables
     public function build(FormInterface $restoreForm, array $refusedFileErrors): array
     {
         $now = $this->clock->now();
+        $lastScheduledBackupRun = $this->scheduledConfigurationBackupRunStore->findLast();
+        $scheduledBackupFrequency = null === $lastScheduledBackupRun
+            ? null
+            : ConfigurationBackupScheduleDescriber::describeInFrench($lastScheduledBackupRun->scheduleExpression);
 
         return [
             'backups' => $this->configurationBackupStore->list(),
             'now' => $now,
             'timeZone' => $now->getTimezone(),
             'retentionCount' => $this->configurationBackupRetentionCount->resolve(),
-            'lastScheduledBackupRun' => $this->scheduledConfigurationBackupRunStore->findLast(),
+            'lastScheduledBackupRun' => $lastScheduledBackupRun,
+            'scheduledBackupFrequency' => $scheduledBackupFrequency,
             'backupDestinationOverviews' => $this->backupDestinationOverviewProvider->listOverviews(),
             'restoreForm' => $restoreForm,
             'refusedFileErrors' => $refusedFileErrors,

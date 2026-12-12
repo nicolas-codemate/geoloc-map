@@ -80,9 +80,20 @@
         </div>
     {% endif %}
 
-    {% if backupDestinationOverviews is not empty %}
-        <section>
-            <h2>Destinations externes</h2>
+    <section data-backup-copies>
+        <h2>Copies hors du serveur</h2>
+        {% if backupDestinationOverviews is empty %}
+            <p>Aucune copie hors du serveur : les sauvegardes restent uniquement sur ce serveur. La personne qui a installé l'application peut configurer un envoi par SFTP, S3 ou e-mail.</p>
+            <p>Les {{ retentionCount }} sauvegardes les plus récentes sont conservées sur ce serveur.</p>
+        {% else %}
+            {% if lastScheduledBackupRun is null %}
+                <p data-backup-copies-frequency>Envoi après chaque modification.</p>
+            {% elseif scheduledBackupFrequency is not null %}
+                <p data-backup-copies-frequency>Envoi après chaque modification et {{ scheduledBackupFrequency }}.</p>
+            {% else %}
+                <p data-backup-copies-frequency>Envoi après chaque modification et à chaque exécution planifiée, prochaine le {{ lastScheduledBackupRun.formatNextRunAt(timeZone) }}.</p>
+            {% endif %}
+            <p>Les {{ retentionCount }} sauvegardes les plus récentes sont conservées sur ce serveur et sur chaque destination SFTP ou S3 ; une destination e-mail garde tous les envois.</p>
             {% for backupDestinationOverview in backupDestinationOverviews %}
                 {% set backupDestinationStatus = backupDestinationOverview.status %}
                 <div data-backup-destination>
@@ -109,8 +120,8 @@
                     </form>
                 </div>
             {% endfor %}
-        </section>
-    {% endif %}
+        {% endif %}
+    </section>
 
     <section>
         <h2>Restaurer depuis un fichier</h2>
