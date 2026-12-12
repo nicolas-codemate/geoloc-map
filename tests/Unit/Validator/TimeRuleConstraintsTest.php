@@ -121,6 +121,39 @@ class TimeRuleConstraintsTest extends TestCase
         $this->assertSame($expectedMessages, $this->collectMessages($pivotTimeSlots, new TimeSlotsRequirements()));
     }
 
+    /**
+     * @return iterable<string, array{mixed, list<string>}>
+     */
+    public static function frenchTimeSlotsProvider(): iterable
+    {
+        $slot = static fn (string $startTime, string $endTime): array => ['startTime' => $startTime, 'endTime' => $endTime];
+
+        yield 'valid slots' => [[$slot('08:00', '12:00'), $slot('14:00', '18:30')], []];
+        yield 'unreadable time' => [[$slot('abc', '12:00')], ["L'heure « abc » n'est pas lisible : saisissez une heure de 0h à 23h59, comme 8h ou 8h30."]];
+        yield 'slot ending before its start' => [[$slot('22:00', '06:00')], [
+            "Le créneau de 22h à 6h passe minuit, ce qui n'est pas possible. Saisissez deux créneaux : de 22h à 23h59 et de 0h à 6h.",
+        ]];
+        yield 'empty slot' => [[$slot('08:30', '08:30')], ['Le créneau de 8h30 à 8h30 doit finir après son début.']];
+        yield 'slot ending at midnight' => [[$slot('18:00', '00:00')], [
+            "Le créneau de 18h à 0h passe minuit, ce qui n'est pas possible. Saisissez un créneau de 18h à 23h59.",
+        ]];
+        yield 'slot starting at the last minute' => [[$slot('23:59', '06:00')], [
+            "Le créneau de 23h59 à 6h passe minuit, ce qui n'est pas possible. Saisissez un créneau de 0h à 6h.",
+        ]];
+        yield 'overlapping slots' => [[$slot('08:00', '12:00'), $slot('11:30', '14:00')], [
+            'Les créneaux de 8h à 12h et de 11h30 à 14h se chevauchent : les heures de début et de fin sont incluses dans un créneau.',
+        ]];
+    }
+
+    /**
+     * @param list<string> $expectedMessages
+     */
+    #[DataProvider('frenchTimeSlotsProvider')]
+    public function testTimeSlotsRequirementsShowTheTimesInFrenchWhenAsked(mixed $pivotTimeSlots, array $expectedMessages): void
+    {
+        $this->assertSame($expectedMessages, $this->collectMessages($pivotTimeSlots, new TimeSlotsRequirements(showsTimesInFrench: true)));
+    }
+
     public function testEveryAdvisedTimeSlotIsAccepted(): void
     {
         $times = ['00:00', '00:01', '06:00', '12:00', '23:58', '23:59'];

@@ -49,7 +49,7 @@ class MapLiveClosingNoticeTest extends KernelTestCase
 
         $mapLive->getMap();
 
-        $this->assertSame('Carte fermée, réouverture lundi à 08:00', $mapLive->closingNotice);
+        $this->assertSame('Carte fermée, réouverture lundi à 8h', $mapLive->closingNotice);
         $this->assertFalse($mapLive->hasMarkers);
         $this->assertFalse($mapLive->isLoading);
     }
@@ -77,7 +77,7 @@ class MapLiveClosingNoticeTest extends KernelTestCase
     {
         $mapLive = $this->buildMapLiveOnMap([self::WEEKDAYS_FROM_EIGHT_TO_SIX]);
         $mapLive->getMap();
-        $this->assertSame('Carte fermée, réouverture lundi à 08:00', $mapLive->closingNotice);
+        $this->assertSame('Carte fermée, réouverture lundi à 8h', $mapLive->closingNotice);
 
         $this->clock->sleep(2 * 86400);
         $mapLive->refreshMap();
@@ -96,7 +96,7 @@ class MapLiveClosingNoticeTest extends KernelTestCase
         $this->clock->sleep(8 * 3600 + 120);
         $mapLive->refreshMap();
 
-        $this->assertSame('Carte fermée, réouverture mardi à 08:00', $mapLive->closingNotice);
+        $this->assertSame('Carte fermée, réouverture mardi à 8h', $mapLive->closingNotice);
         $this->assertFalse($mapLive->hasMarkers);
     }
 
@@ -104,24 +104,24 @@ class MapLiveClosingNoticeTest extends KernelTestCase
     {
         $mapLive = $this->buildMapLiveOnMap([self::WEEKDAYS_FROM_EIGHT_TO_SIX]);
         $mapLive->getMap();
-        $this->assertSame('Carte fermée, réouverture lundi à 08:00', $mapLive->closingNotice);
+        $this->assertSame('Carte fermée, réouverture lundi à 8h', $mapLive->closingNotice);
 
         $mondayAtNine = new DateTimeImmutable('2025-06-16 09:00:00', new DateTimeZone('Europe/Paris'));
         $this->replaceTheOnlyRememberedNextOpening(new MapScheduleChange($mondayAtNine, ScheduleChangeDirection::Opening));
         $mapLive->refreshMap();
 
-        $this->assertSame('Carte fermée, réouverture lundi à 09:00', $mapLive->closingNotice);
+        $this->assertSame('Carte fermée, réouverture lundi à 9h', $mapLive->closingNotice);
     }
 
     public function testRememberedNextOpeningIsDescribedFromTheCurrentTime(): void
     {
         $mapLive = $this->buildMapLiveOnMap([self::WEEKDAYS_FROM_EIGHT_TO_SIX]);
         $mapLive->getMap();
-        $this->assertSame('Carte fermée, réouverture lundi à 08:00', $mapLive->closingNotice);
+        $this->assertSame('Carte fermée, réouverture lundi à 8h', $mapLive->closingNotice);
 
         $this->clock->sleep(43 * 3600);
         $mapLive->refreshMap();
-        $this->assertSame("Carte fermée, réouverture aujourd'hui à 08:00", $mapLive->closingNotice);
+        $this->assertSame("Carte fermée, réouverture aujourd'hui à 8h", $mapLive->closingNotice);
 
         $this->clock->sleep(3 * 3600);
         $mapLive->refreshMap();
@@ -132,12 +132,12 @@ class MapLiveClosingNoticeTest extends KernelTestCase
     {
         $mapLiveOnTheFirstRules = $this->buildMapLiveOnMap([self::WEEKDAYS_FROM_EIGHT_TO_SIX]);
         $mapLiveOnTheFirstRules->getMap();
-        $this->assertSame('Carte fermée, réouverture lundi à 08:00', $mapLiveOnTheFirstRules->closingNotice);
+        $this->assertSame('Carte fermée, réouverture lundi à 8h', $mapLiveOnTheFirstRules->closingNotice);
 
         $mapLiveOnTheChangedRules = $this->buildMapLiveOnMap([['days' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'], 'startTime' => '09:30', 'endTime' => '18:00']]);
         $mapLiveOnTheChangedRules->getMap();
 
-        $this->assertSame('Carte fermée, réouverture lundi à 09:30', $mapLiveOnTheChangedRules->closingNotice);
+        $this->assertSame('Carte fermée, réouverture lundi à 9h30', $mapLiveOnTheChangedRules->closingNotice);
     }
 
     public function testCustomMessageIsConfiguredOnlyWhenItDiffersFromTheDefaultOne(): void

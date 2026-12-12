@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Form\DataTransformer;
 
+use App\Service\FrenchHourFormatter;
 use Symfony\Component\Form\DataTransformerInterface;
 
 /**
@@ -49,7 +50,11 @@ final readonly class FrenchTimeTransformer implements DataTransformerInterface
 
     public function transform(mixed $value): string
     {
-        return $value ?? '';
+        if (null === $value || '' === $value) {
+            return '';
+        }
+
+        return FrenchHourFormatter::formatPivotTime($value);
     }
 
     public function reverseTransform(mixed $value): ?string

@@ -149,7 +149,7 @@ final readonly class TimeRuleSummaryFormatter
     {
         return match ($mode) {
             TimeRuleMode::TimeSlots => $this->joinWithCommasAndAnd(array_map(
-                static fn (array $timeSlot): string => sprintf('%s à %s', $timeSlot['startTime'], $timeSlot['endTime']),
+                static fn (array $timeSlot): string => sprintf('%s à %s', FrenchHourFormatter::formatPivotTime($timeSlot['startTime']), FrenchHourFormatter::formatPivotTime($timeSlot['endTime'])),
                 $timeSlots,
             )),
             TimeRuleMode::OpenAllDay => 'ouvert toute la journée',

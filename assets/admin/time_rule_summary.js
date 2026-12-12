@@ -11,8 +11,10 @@ const FULL_DATE_PATTERN = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/;
 
 const MINIMUM_CONSECUTIVE_WEEKDAYS_FOR_A_RANGE = 3;
 
+const PIVOT_TIME_PATTERN = /^(\d{2}):(\d{2})$/;
+
 const MODE_DESCRIPTIONS = {
-    time_slots: (timeSlots) => joinWithCommasAndAnd(timeSlots.map((timeSlot) => `${timeSlot.startTime} à ${timeSlot.endTime}`)),
+    time_slots: (timeSlots) => joinWithCommasAndAnd(timeSlots.map((timeSlot) => `${formatPivotTimeInFrench(timeSlot.startTime)} à ${formatPivotTimeInFrench(timeSlot.endTime)}`)),
     open_all_day: () => 'ouvert toute la journée',
     closed_all_day: () => 'fermé',
 };
@@ -30,6 +32,22 @@ export function normalizeTimeInput(time) {
     }
 
     return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+}
+
+/**
+ * Rewrites `08:30` as `8h30`, `08:00` as `8h` and `00:00` as `0h`, and returns any other value as given.
+ * Same rule as FrenchHourFormatter::formatPivotTime().
+ */
+export function formatPivotTimeInFrench(pivotTime) {
+    const matches = pivotTime.match(PIVOT_TIME_PATTERN);
+    if (matches === null) {
+        return pivotTime;
+    }
+
+    const hours = Number(matches[1]);
+    const minutes = matches[2] === '00' ? '' : matches[2];
+
+    return `${hours}h${minutes}`;
 }
 
 function joinWithCommasAndAnd(parts) {

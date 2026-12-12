@@ -83,7 +83,7 @@ final readonly class MapScheduleStateDescriber
 
     private function describeDayAndTime(DateTimeImmutable $instant, DateTimeImmutable $now): string
     {
-        return sprintf('%s à %s', $this->describeDay($instant, $now), $instant->format('H:i'));
+        return sprintf('%s à %s', $this->describeDay($instant, $now), FrenchHourFormatter::formatInstant($instant));
     }
 
     private function describeClosing(MapScheduleChange $nextChange, DateTimeImmutable $now): string
@@ -93,7 +93,7 @@ final readonly class MapScheduleStateDescriber
         return sprintf(
             'Prochaine fermeture : %s après %s.',
             $this->describeDay($lastOpenMinute, $now),
-            $lastOpenMinute->format('H:i'),
+            FrenchHourFormatter::formatInstant($lastOpenMinute),
         );
     }
 

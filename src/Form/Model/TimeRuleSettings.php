@@ -102,7 +102,7 @@ final class TimeRuleSettings
     /**
      * @return list<array{startTime: string, endTime: string}>|null
      */
-    #[TimeSlotsRequirements]
+    #[TimeSlotsRequirements(showsTimesInFrench: true)]
     public function getPivotTimeSlots(): ?array
     {
         if (TimeRuleMode::TimeSlots !== $this->mode) {

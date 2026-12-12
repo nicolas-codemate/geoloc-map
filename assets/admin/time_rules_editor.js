@@ -4,7 +4,7 @@ import {
     removeItemAndFocusNeighbour,
     rewriteIndexedAttributes,
 } from './indexed_collection.js';
-import { normalizeTimeInput, SPACE_CHARACTERS, summarizeRule } from './time_rule_summary.js';
+import { formatPivotTimeInFrench, normalizeTimeInput, SPACE_CHARACTERS, summarizeRule } from './time_rule_summary.js';
 import { markFormAsChanged } from './unsaved_changes.js';
 
 const TIME_SLOTS_MODE_VALUE = 'time_slots';
@@ -229,8 +229,8 @@ function addRuleFromPreset(presetName) {
 
     for (const [startTime, endTime] of preset.timeSlots) {
         const slotItem = addSlot(ruleItem);
-        slotItem.querySelector('input[name$="[startTime]"]').value = startTime;
-        slotItem.querySelector('input[name$="[endTime]"]').value = endTime;
+        slotItem.querySelector('input[name$="[startTime]"]').value = formatPivotTimeInFrench(startTime);
+        slotItem.querySelector('input[name$="[endTime]"]').value = formatPivotTimeInFrench(endTime);
     }
     refreshRuleSummary(ruleItem);
 
@@ -379,7 +379,7 @@ document.addEventListener('change', (changeEvent) => {
     }
 
     if (changedField.matches(TIME_FIELD_SELECTOR)) {
-        changedField.value = normalizeTimeInput(changedField.value);
+        changedField.value = formatPivotTimeInFrench(normalizeTimeInput(changedField.value));
     }
 
     refreshRuleAfterAnEdit(ruleItem);

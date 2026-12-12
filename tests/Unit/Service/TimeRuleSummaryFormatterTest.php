@@ -25,10 +25,10 @@ class TimeRuleSummaryFormatterTest extends TestCase
             ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
             TimeRuleMode::TimeSlots,
             $morningAndAfternoon,
-            'Du lundi au vendredi : 08:00 à 12:00 et 14:00 à 18:00',
+            'Du lundi au vendredi : 8h à 12h et 14h à 18h',
         ];
         yield 'ticket example with holidays' => [['french_holidays'], TimeRuleMode::ClosedAllDay, [], 'Jours fériés : fermé'];
-        yield 'one slot' => [['Saturday'], TimeRuleMode::TimeSlots, [['startTime' => '09:00', 'endTime' => '12:30']], 'Samedi : 09:00 à 12:30'];
+        yield 'one slot' => [['Saturday'], TimeRuleMode::TimeSlots, [['startTime' => '09:00', 'endTime' => '12:30']], 'Samedi : 9h à 12h30'];
         yield 'open all day' => [['Sunday'], TimeRuleMode::OpenAllDay, [], 'Dimanche : ouvert toute la journée'];
         yield 'every weekday' => [
             ['Sunday', 'Saturday', 'Friday', 'Thursday', 'Wednesday', 'Tuesday', 'Monday'],

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Validator;
 
 use App\Model\TimeSlot;
+use App\Service\FrenchHourFormatter;
 use Symfony\Component\Validator\Constraint;
 use Symfony\Component\Validator\ConstraintValidator;
 use Symfony\Component\Validator\Exception\UnexpectedTypeException;
@@ -12,6 +13,10 @@ use Symfony\Component\Validator\Exception\UnexpectedValueException;
 
 final class TimeSlotsRequirementsValidator extends ConstraintValidator
 {
+    private const string MIDNIGHT = '00:00';
+
+    private const string LAST_MINUTE = '23:59';
+
     public function validate(mixed $value, Constraint $constraint): void
     {
         if (!$constraint instanceof TimeSlotsRequirements) {
@@ -61,7 +66,8 @@ final class TimeSlotsRequirementsValidator extends ConstraintValidator
                 continue;
             }
 
-            $this->context->buildViolation($constraint->invalidTimeMessage)
+            $invalidTimeMessage = $constraint->showsTimesInFrench ? $constraint->invalidTimeInFrenchMessage : $constraint->invalidTimeMessage;
+            $this->context->buildViolation($invalidTimeMessage)
                 ->setParameter('{{ value }}', $time)
                 ->addViolation();
             $bothTimesAreValid = false;
@@ -71,26 +77,35 @@ final class TimeSlotsRequirementsValidator extends ConstraintValidator
             return null;
         }
 
-        if ($startTime === $endTime || ('23:59' === $startTime && '00:00' === $endTime)) {
+        $displayedStartTime = $this->formatTime($startTime, $constraint);
+        $displayedEndTime = $this->formatTime($endTime, $constraint);
+        $displayedMidnight = $this->formatTime(self::MIDNIGHT, $constraint);
+        $displayedLastMinute = $this->formatTime(self::LAST_MINUTE, $constraint);
+
+        if ($startTime === $endTime || (self::LAST_MINUTE === $startTime && self::MIDNIGHT === $endTime)) {
             $this->context->buildViolation($constraint->emptyTimeSlotMessage)
-                ->setParameter('{{ start }}', $startTime)
-                ->setParameter('{{ end }}', $endTime)
+                ->setParameter('{{ start }}', $displayedStartTime)
+                ->setParameter('{{ end }}', $displayedEndTime)
                 ->addViolation();
 
             return null;
         }
 
-        if ('00:00' === $endTime) {
+        if (self::MIDNIGHT === $endTime) {
             $this->context->buildViolation($constraint->slotEndingAtMidnightMessage)
-                ->setParameter('{{ start }}', $startTime)
+                ->setParameter('{{ start }}', $displayedStartTime)
+                ->setParameter('{{ midnight }}', $displayedMidnight)
+                ->setParameter('{{ last_minute }}', $displayedLastMinute)
                 ->addViolation();
 
             return null;
         }
 
-        if ('23:59' === $startTime) {
+        if (self::LAST_MINUTE === $startTime) {
             $this->context->buildViolation($constraint->overnightSlotStartingAtLastMinuteMessage)
-                ->setParameter('{{ end }}', $endTime)
+                ->setParameter('{{ end }}', $displayedEndTime)
+                ->setParameter('{{ midnight }}', $displayedMidnight)
+                ->setParameter('{{ last_minute }}', $displayedLastMinute)
                 ->addViolation();
 
             return null;
@@ -98,8 +113,10 @@ final class TimeSlotsRequirementsValidator extends ConstraintValidator
 
         if ($startTime > $endTime) {
             $this->context->buildViolation($constraint->overnightTimeSlotMessage)
-                ->setParameter('{{ start }}', $startTime)
-                ->setParameter('{{ end }}', $endTime)
+                ->setParameter('{{ start }}', $displayedStartTime)
+                ->setParameter('{{ end }}', $displayedEndTime)
+                ->setParameter('{{ midnight }}', $displayedMidnight)
+                ->setParameter('{{ last_minute }}', $displayedLastMinute)
                 ->addViolation();
 
             return null;
@@ -119,9 +136,19 @@ final class TimeSlotsRequirementsValidator extends ConstraintValidator
             }
 
             $this->context->buildViolation($constraint->overlappingTimeSlotsMessage)
-                ->setParameter('{{ a }}', sprintf('%s à %s', $acceptedTimeSlot->startTime, $acceptedTimeSlot->endTime))
-                ->setParameter('{{ b }}', sprintf('%s à %s', $timeSlot->startTime, $timeSlot->endTime))
+                ->setParameter('{{ a }}', $this->describeTimeSlot($acceptedTimeSlot, $constraint))
+                ->setParameter('{{ b }}', $this->describeTimeSlot($timeSlot, $constraint))
                 ->addViolation();
         }
+    }
+
+    private function describeTimeSlot(TimeSlot $timeSlot, TimeSlotsRequirements $constraint): string
+    {
+        return sprintf('%s à %s', $this->formatTime($timeSlot->startTime, $constraint), $this->formatTime($timeSlot->endTime, $constraint));
+    }
+
+    private function formatTime(string $pivotTime, TimeSlotsRequirements $constraint): string
+    {
+        return $constraint->showsTimesInFrench ? FrenchHourFormatter::formatPivotTime($pivotTime) : $pivotTime;
     }
 }
