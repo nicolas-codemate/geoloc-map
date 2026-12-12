@@ -83,7 +83,7 @@ Open map pages follow a saved change at their next refresh, except the default c
 
 Renaming a map changes its public address: `/old_name` answers 404 and the iframes that use it show an error. Its addresses in the administration change too: `/admin/maps/old_name/edit` shows `Carte introuvable`, so update a bookmark of it. As soon as the name differs from the saved one, the form shows `Renommer la carte change son adresse publique : /old_name ne répondra plus et les iframes qui l'utilisent cesseront de fonctionner. Son adresse dans l'administration change aussi.` and refuses a new name until the box confirming the rename is checked.
 
-`Supprimer la carte`, at the bottom of the `Réglages` tab, shows a confirmation page with the number of objects and time rules deleted with it (`La suppression efface aussi son contenu : 1 objet géolocalisé et 2 règles horaires.`) and the warning that the public address stops working, including on the sites where the map is embedded. The deletion needs that page and its button `Supprimer la carte`: a request without its token is refused and deletes nothing. Its public address answers 404 at once.
+`Supprimer la carte`, at the bottom of the `Réglages` tab, opens a confirmation window, without leaving the page (the page `/admin/maps/{mapName}/delete` shows the same content and still answers). It gives the number of objects and time rules deleted with it (`La suppression efface aussi son contenu : 1 objet géolocalisé et 2 règles horaires.`) and the warning that the public address stops working, including on the sites where the map is embedded. The deletion needs that window and its button `Supprimer la carte`: a request without its token is refused and deletes nothing. Its public address answers 404 at once.
 
 Just before the deletion, the current configuration is saved in an `Avant suppression` backup, and the message names it: `La carte « fleet » a été supprimée. L'état précédent est dans la sauvegarde « Avant suppression » du …`. When the newest backup already holds this configuration, no file is written and the message names that backup, for example `« Modification »`. To get the map back, restore that backup on the page `Sauvegardes` (see [Restore](operations.md#restore)): the restore replaces the whole configuration, so the changes saved since the deletion are lost too. The deletion is never refused because of this backup:
 
@@ -153,7 +153,7 @@ A rule imported with a slot that crosses midnight (for example `22:00` to `06:00
 
 ## Manage geolocated objects
 
-The `Objets géolocalisés` tab of a map, `/admin/maps/{mapName}/objects`, lists its geolocated objects, in order. `Ajouter un objet` opens the creation page; `Modifier` and `Supprimer` next to an object open its edit page and its deletion page. Saving or deleting an object comes back to this list. It is the same data as `objects` of `GEOLOC_OBJECTS`. A new object goes last. The order of the list is kept in the export, but it has no effect on the public page, and it cannot be changed in the administration. Under the name of each object, the list shows its source type (`Source HTTP` or `Simulation`) and its source state, described in [Source state](#source-state).
+The `Objets géolocalisés` tab of a map, `/admin/maps/{mapName}/objects`, lists its geolocated objects, in order. `Ajouter un objet` opens the creation page; `Modifier` next to an object opens its edit page, and `Supprimer` opens a confirmation window (the page `/admin/maps/{mapName}/objects/{objectId}/delete` shows the same content and still answers). Saving or deleting an object comes back to this list. It is the same data as `objects` of `GEOLOC_OBJECTS`. A new object goes last. The order of the list is kept in the export, but it has no effect on the public page, and it cannot be changed in the administration. Under the name of each object, the list shows its source type (`Source HTTP` or `Simulation`) and its source state, described in [Source state](#source-state).
 
 The pages of an object carry its identifier after the name of the map, for example `/admin/maps/fleet/objects/12/edit`, since the name of an object can hold any character. This identifier changes at each import and restore: an address of an object page saved before then answers 404. Open the object again from the list.
 
@@ -175,7 +175,7 @@ The value of a query parameter whose key contains `key`, `token`, `secret`, `pas
 
 A value imported as a number, a boolean or a list is shown as its JSON text. Saving the form without touching it keeps the imported value as it was; editing it stores the new text as a string.
 
-Open map pages follow a saved change at their next refresh. Deleting an object shows a confirmation page, and the deletion needs it: a request without its token is refused and deletes nothing. Its marker disappears from open pages at their next refresh.
+Open map pages follow a saved change at their next refresh. Deleting an object shows a confirmation window, and the deletion needs it: a request without its token is refused and deletes nothing. Its marker disappears from open pages at their next refresh.
 
 ### Source state
 

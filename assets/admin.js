@@ -1,6 +1,7 @@
 import '@hotwired/turbo';
 import './styles/admin.css';
 import './admin/copy_text.js';
+import './admin/confirmation_dialog.js';
 import './admin/embed_code_size.js';
 import './admin/password_visibility_toggle.js';
 import './admin/save_shortcut.js';

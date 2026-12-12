@@ -65,7 +65,12 @@
                                     <button type="submit" class="small">Télécharger<span class="visually-hidden"> la sauvegarde du {{ backupCreatedAt }}</span></button>
                                 </form>
                                 <a class="button small" href="{{ path('admin_backup_restore', {backupId: backup.id}) }}">Restaurer<span class="visually-hidden"> la sauvegarde du {{ backupCreatedAt }}</span></a>
-                                <a class="button danger-quiet small" href="{{ path('admin_backup_delete', {backupId: backup.id}) }}">Supprimer<span class="visually-hidden"> la sauvegarde du {{ backupCreatedAt }}</span></a>
+                                {% set deleteDialogId = 'delete-backup-dialog-' ~ loop.index %}
+                                <a class="button danger-quiet small" href="{{ path('admin_backup_delete', {backupId: backup.id}) }}" data-confirmation-dialog="{{ deleteDialogId }}">Supprimer<span class="visually-hidden"> la sauvegarde du {{ backupCreatedAt }}</span></a>
+                                <dialog class="confirmation-dialog" id="{{ deleteDialogId }}" aria-labelledby="{{ deleteDialogId }}-title">
+                                    <h2 id="{{ deleteDialogId }}-title">Supprimer la sauvegarde du {{ backupCreatedAt }} ?</h2>
+                                    {{ include('admin/backup/_delete_confirmation.html.twig', {backup: backup, isInDialog: true}, with_context = false) }}
+                                </dialog>
                             </div>
                         </td>
                     </tr>

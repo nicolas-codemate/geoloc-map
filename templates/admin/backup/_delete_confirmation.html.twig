@@ -1,0 +1,11 @@
+<p>{{ backup.reason.frenchLabel }}, {{ backup.mapCount }} {{ backup.mapCount > 1 ? 'cartes' : 'carte' }}.</p>
+
+<form method="post" action="{{ path('admin_backup_delete', {backupId: backup.id}) }}" class="button-row align-end">
+    <input type="hidden" name="_token" value="{{ csrf_token('delete-backup-' ~ backup.id) }}">
+    {% if isInDialog %}
+        <button type="button" data-confirmation-dialog-close autofocus>Annuler</button>
+    {% else %}
+        <a class="button" href="{{ path('admin_backups') }}">Annuler</a>
+    {% endif %}
+    <button type="submit" class="danger">Supprimer définitivement</button>
+</form>

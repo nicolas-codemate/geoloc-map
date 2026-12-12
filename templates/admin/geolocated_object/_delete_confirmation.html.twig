@@ -1,0 +1,11 @@
+<p>Son marqueur disparaît des pages publiques ouvertes à leur prochain rafraîchissement.</p>
+
+<form method="post" action="{{ path('admin_map_geolocated_object_delete', {mapName: mapName, objectId: objectId}) }}" class="button-row align-end">
+    <input type="hidden" name="_token" value="{{ csrf_token('delete-geolocated-object-' ~ objectId) }}">
+    {% if isInDialog %}
+        <button type="button" data-confirmation-dialog-close autofocus>Annuler</button>
+    {% else %}
+        <a class="button" href="{{ path('admin_map_geolocated_objects', {mapName: mapName}) }}">Annuler</a>
+    {% endif %}
+    <button type="submit" class="danger">Supprimer définitivement</button>
+</form>

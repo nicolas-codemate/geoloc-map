@@ -1,0 +1,20 @@
+<p>
+    {% if mapSummary.geolocatedObjectCount > 0 or mapSummary.timeRuleCount > 0 %}
+        La suppression efface aussi son contenu : {{ mapSummary.geolocatedObjectCount }} {{ mapSummary.geolocatedObjectCount > 1 ? 'objets géolocalisés' : 'objet géolocalisé' }}
+        et {{ mapSummary.timeRuleCount }} {{ mapSummary.timeRuleCount > 1 ? 'règles horaires' : 'règle horaire' }}.
+    {% endif %}
+    Son adresse publique /{{ mapSummary.name }} ne fonctionnera plus, y compris sur les sites où la carte est intégrée.
+</p>
+<p>
+    La configuration actuelle est d'abord sauvegardée, sauf si des objets ne peuvent pas être déchiffrés : pour récupérer la carte, restaurez cette sauvegarde depuis <a href="{{ path('admin_backups') }}">Sauvegardes</a>.
+</p>
+
+<form method="post" action="{{ path('admin_map_delete', {mapName: mapSummary.name}) }}" class="button-row align-end">
+    <input type="hidden" name="_token" value="{{ csrf_token('delete-map-' ~ mapSummary.id) }}">
+    {% if isInDialog %}
+        <button type="button" data-confirmation-dialog-close autofocus>Annuler</button>
+    {% else %}
+        <a class="button" href="{{ path('admin_map_edit', {mapName: mapSummary.name}) }}">Annuler</a>
+    {% endif %}
+    <button type="submit" class="danger">Supprimer la carte</button>
+</form>

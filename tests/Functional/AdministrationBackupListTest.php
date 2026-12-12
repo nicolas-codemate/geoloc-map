@@ -651,6 +651,34 @@ class AdministrationBackupListTest extends WebTestCase
         $this->assertCount(1, $this->findBackupFileNames());
     }
 
+    public function testListHoldsTheDeleteConfirmationOfEachBackupInADialog(): void
+    {
+        static::mockTime(new DateTimeImmutable('2026-12-06 10:00:00'));
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
+        $backup = $this->writeBackupOfTheCurrentConfiguration(ConfigurationBackupReason::Modification);
+
+        $crawler = $client->request('GET', '/admin/backups');
+
+        self::assertResponseIsSuccessful();
+        $deleteLink = $crawler->filter('tbody tr a[data-confirmation-dialog]');
+        $this->assertSame('/admin/backups/' . $backup->id . '/delete', $deleteLink->attr('href'));
+        $dialog = $crawler->filter('dialog#' . $deleteLink->attr('data-confirmation-dialog'));
+        $this->assertCount(1, $dialog);
+        $this->assertSame($dialog->attr('id') . '-title', $dialog->attr('aria-labelledby'));
+        $this->assertSame('Supprimer la sauvegarde du 06/12/2026 10:00:00 ?', $dialog->filter('h2')->text());
+        $this->assertSame('Modification, 1 carte.', $dialog->filter('p')->text());
+        $firstControl = $dialog->filter('.button-row.align-end')->children('a, button, form')->first();
+        $this->assertSame('Annuler', $firstControl->text());
+        $this->assertSame('button', $firstControl->nodeName());
+        $this->assertTrue($firstControl->matches('[autofocus][data-confirmation-dialog-close]'));
+        $this->assertCount(1, $this->findBackupFileNames());
+
+        $client->submit($dialog->selectButton('Supprimer définitivement')->form());
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame([], $this->findBackupFileNames());
+    }
+
     public function testDeletionRemovesOnlyThatBackup(): void
     {
         $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);

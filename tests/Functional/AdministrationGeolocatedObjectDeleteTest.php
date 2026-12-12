@@ -66,6 +66,44 @@ class AdministrationGeolocatedObjectDeleteTest extends WebTestCase
         $this->assertStringContainsString("l'objet Van", $deleteLinkOfVan->text());
     }
 
+    public function testObjectsPageHoldsTheDeleteConfirmationOfEachObjectInADialog(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET_WITH_THREE_OBJECTS]);
+        $vanId = $this->fetchObjectId('Van');
+
+        $crawler = $client->request('GET', '/admin/maps/fleet/objects');
+
+        $deleteLink = $crawler->filter('a[data-confirmation-dialog="delete-geolocated-object-dialog-' . $vanId . '"]');
+        $this->assertSame($this->deleteUrl('fleet', 'Van'), $deleteLink->attr('href'));
+        $dialog = $crawler->filter('dialog#delete-geolocated-object-dialog-' . $vanId);
+        $this->assertCount(1, $dialog);
+        $this->assertSame('delete-geolocated-object-dialog-' . $vanId . '-title', $dialog->attr('aria-labelledby'));
+        $this->assertSame('Supprimer l\'objet « Van » de la carte « fleet » ?', $dialog->filter('h2')->text());
+        $this->assertSame('Son marqueur disparaît des pages publiques ouvertes à leur prochain rafraîchissement.', $dialog->filter('p')->text());
+        $firstControl = $dialog->filter('.button-row.align-end')->children('a, button, form')->first();
+        $this->assertSame('Annuler', $firstControl->text());
+        $this->assertTrue($firstControl->matches('button[autofocus][data-confirmation-dialog-close]'));
+        $this->assertSame(3, $this->countRows('geolocated_object_definition'));
+
+        $client->submit($dialog->selectButton(self::DELETE_BUTTON_LABEL)->form());
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame(2, $this->countRows('geolocated_object_definition'));
+    }
+
+    public function testObjectNameContainingHtmlIsEscapedInTheDialogOfTheObjectsPage(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            ['mapName' => 'fleet', 'objects' => [['name' => '<b>x</b>', 'enable_sandbox' => true]]],
+        ]);
+
+        $crawler = $client->request('GET', '/admin/maps/fleet/objects');
+
+        self::assertResponseIsSuccessful();
+        $this->assertCount(0, $crawler->filter('dialog b'));
+        $this->assertSame('Supprimer l\'objet « <b>x</b> » de la carte « fleet » ?', $crawler->filter('dialog h2')->text());
+    }
+
     public function testDeletionMakesTheMarkerDisappearAtTheNextRefreshOfAnOpenPageAndKeepsTheOtherObjects(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([[

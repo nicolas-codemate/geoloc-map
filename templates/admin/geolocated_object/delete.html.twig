@@ -12,12 +12,6 @@
     <h1>Supprimer l'objet « {{ geolocatedObjectSummary.name }} » de la carte « {{ mapSummary.name }} » ?</h1>
 
     <section>
-        <p>Son marqueur disparaît des pages publiques ouvertes à leur prochain rafraîchissement.</p>
-
-        <form method="post" action="{{ path('admin_map_geolocated_object_delete', {mapName: mapSummary.name, objectId: geolocatedObjectSummary.id}) }}" class="button-row align-end">
-            <input type="hidden" name="_token" value="{{ csrf_token('delete-geolocated-object-' ~ geolocatedObjectSummary.id) }}">
-            <a class="button" href="{{ path('admin_map_geolocated_objects', {mapName: mapSummary.name}) }}">Annuler</a>
-            <button type="submit" class="danger">Supprimer définitivement</button>
-        </form>
+        {{ include('admin/geolocated_object/_delete_confirmation.html.twig', {mapName: mapSummary.name, objectId: geolocatedObjectSummary.id, isInDialog: false}, with_context = false) }}
     </section>
 {% endblock %}

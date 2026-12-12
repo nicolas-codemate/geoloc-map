@@ -264,6 +264,48 @@ class AdministrationMapDeleteTest extends WebTestCase
         $this->assertSame('Supprimer la carte fleet', $crawler->filter('.danger-zone a')->text());
     }
 
+    public function testSettingsPageHoldsTheConfirmationInADialogWithTheSameContent(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithTwoMaps();
+
+        $crawler = $client->request('GET', '/admin/maps/fleet/edit');
+
+        $deleteLink = $crawler->filter('.danger-zone a[data-confirmation-dialog="delete-map-dialog"]');
+        $this->assertSame('/admin/maps/fleet/delete', $deleteLink->attr('href'));
+        $dialog = $crawler->filter('dialog#delete-map-dialog');
+        $this->assertCount(1, $dialog);
+        $this->assertSame('delete-map-dialog-title', $dialog->attr('aria-labelledby'));
+        $this->assertSame('Supprimer la carte « fleet » ?', $dialog->filter('h2')->text());
+        $this->assertSame(
+            "La suppression efface aussi son contenu : 1 objet géolocalisé et 2 règles horaires. Son adresse publique /fleet ne fonctionnera plus, y compris sur les sites où la carte est intégrée.",
+            $dialog->filter('p')->eq(0)->text(),
+        );
+        $this->assertSame(
+            "La configuration actuelle est d'abord sauvegardée, sauf si des objets ne peuvent pas être déchiffrés : pour récupérer la carte, restaurez cette sauvegarde depuis Sauvegardes.",
+            $dialog->filter('p')->eq(1)->text(),
+        );
+        $firstControl = $dialog->filter('.button-row.align-end')->children('a, button, form')->first();
+        $this->assertSame('Annuler', $firstControl->text());
+        $this->assertTrue($firstControl->matches('button[autofocus][data-confirmation-dialog-close]'));
+        $this->assertSame(2, $this->countRows('map_definition'));
+
+        $client->submit($dialog->selectButton('Supprimer la carte')->form());
+
+        self::assertResponseRedirects('/admin');
+        $this->assertSame(1, $this->countRows('map_definition'));
+    }
+
+    public function testMapNameContainingHtmlIsEscapedInTheDialogOfTheSettingsPage(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => '<b>x<b>']]);
+
+        $crawler = $client->request('GET', '/admin/maps/' . rawurlencode('<b>x<b>') . '/edit');
+
+        self::assertResponseIsSuccessful();
+        $this->assertCount(0, $crawler->filter('dialog b'));
+        $this->assertSame('Supprimer la carte « <b>x<b> » ?', $crawler->filter('dialog h2')->text());
+    }
+
     /**
      * @return list<string>
      */
