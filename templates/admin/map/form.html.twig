@@ -57,12 +57,12 @@
                     <div class="center-picker" data-map-center-picker
                         data-latitude-field-id="{{ form.defaultLatitude.vars.id }}"
                         data-longitude-field-id="{{ form.defaultLongitude.vars.id }}"
-                        data-zoom-level-field-id="{{ form.defaultZoomLevel.vars.id }}"
-                        hidden>
+                        data-zoom-level-field-id="{{ form.defaultZoomLevel.vars.id }}">
+                        <p class="center-picker-status" data-map-center-picker-status>Chargement de la carte…</p>
                         <div class="center-picker-map"></div>
                         <span class="center-picker-target" aria-hidden="true"></span>
                     </div>
-                    <p class="field-help" data-map-center-picker-help hidden>Déplacez et zoomez la carte : son centre et son zoom remplissent les champs ci-dessous.</p>
+                    <p class="field-help" data-map-center-picker-help>Déplacez et zoomez la carte : son centre et son zoom remplissent les champs ci-dessous.</p>
                 </div>
                 <div class="field-grid">
                     {{ form_row(form.defaultLatitude) }}

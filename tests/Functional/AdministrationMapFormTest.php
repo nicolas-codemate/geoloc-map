@@ -83,6 +83,42 @@ class AdministrationMapFormTest extends WebTestCase
         $this->assertCount(0, $crawler->filter('#map_settings_renameConfirmed'));
     }
 
+    public function testCreateFormIsPrefilledWithTheCenterShownByThePreview(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+
+        $crawler = $client->request('GET', '/admin/maps/new');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame(46.6, (float) $crawler->filter('#map_settings_defaultLatitude')->attr('value'));
+        $this->assertSame(2.4, (float) $crawler->filter('#map_settings_defaultLongitude')->attr('value'));
+        $this->assertFalse($crawler->filter('[data-map-center-picker]')->getNode(0)->hasAttribute('hidden'));
+        $this->assertFalse($crawler->filter('[data-map-center-picker-help]')->getNode(0)->hasAttribute('hidden'));
+        $this->assertSame('Chargement de la carte…', trim($crawler->filter('[data-map-center-picker-status]')->text()));
+    }
+
+    public function testCreatingAMapWithOnlyANameKeepsThePrefilledView(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+        $crawler = $client->request('GET', '/admin/maps/new');
+
+        $client->submit($crawler->selectButton('Créer la carte')->form(['map_settings[name]' => 'only_a_name']));
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame([46.6, 2.4, 12, 5000, null], $this->fetchStoredSettings('only_a_name'));
+    }
+
+    public function testOptionalCustomMessageIsLabelledAsOptionalAndLatitudeExplainsThePaste(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+
+        $crawler = $client->request('GET', '/admin/maps/new');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame('Message personnalisé (facultatif)', trim($crawler->filter('label[for="map_settings_customMessage"]')->text()));
+        $this->assertStringContainsString('Collez « 48.8566, 2.3522 » pour remplir aussi la longitude.', $crawler->filter('#map_settings_defaultLatitude')->ancestors()->filter('div')->first()->text());
+    }
+
     public function testLastKnownPositionDurationInMinutesIsStoredInSecondsAndShownInMinutesOnTheEditPage(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([]);
