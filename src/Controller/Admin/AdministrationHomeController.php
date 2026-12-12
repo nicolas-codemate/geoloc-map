@@ -33,17 +33,16 @@ class AdministrationHomeController extends AbstractController
         $now = $this->clock->now();
         $isOpenByMapId = $this->determineIsOpenByMapId($now);
         $objectNamesByMapId = $this->mapDefinitionRepository->findGeolocatedObjectNamesByMapDefinitionId();
+        $mapSummaries = $this->mapDefinitionRepository->findMapSummaries();
+        $sourcesSummariesByMapId = $this->mapGeolocationSourcesSummarizer->summarizeEachMap($mapSummaries, $objectNamesByMapId);
         $mapListEntries = [];
-        foreach ($this->mapDefinitionRepository->findMapSummaries() as $mapSummary) {
+        foreach ($mapSummaries as $mapSummary) {
             $mapListEntries[] = [
                 'summary' => $mapSummary,
                 'publicUrl' => $this->mapPublicUrlGenerator->generateOrNull($mapSummary['name']),
                 'editUrl' => $this->mapAdministrationUrlGenerator->generateEditUrlOrNull($mapSummary['name']),
                 'isOpen' => $isOpenByMapId[$mapSummary['id']],
-                'sourcesSummary' => $this->mapGeolocationSourcesSummarizer->summarize(
-                    $mapSummary['name'],
-                    $objectNamesByMapId[$mapSummary['id']] ?? [],
-                ),
+                'sourcesSummary' => $sourcesSummariesByMapId[$mapSummary['id']],
             ];
         }
 

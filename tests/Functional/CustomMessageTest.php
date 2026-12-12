@@ -58,8 +58,8 @@ class CustomMessageTest extends WebTestCase
 
         $this->assertFalse($props['hasMarkers'], 'hasMarkers should be false on weekend');
         $this->assertSame('Service temporairement indisponible', $props['customMessage']);
-        $this->assertSame('Carte fermée, réouverture lundi à 08:00', $props['closingNotice']);
-        self::assertSelectorTextContains('.map-overlay', 'Carte fermée, réouverture lundi à 08:00');
+        $this->assertSame('Carte fermée, réouverture lundi à 8h', $props['closingNotice']);
+        self::assertSelectorTextContains('.map-overlay', 'Carte fermée, réouverture lundi à 8h');
         self::assertSelectorTextContains('.map-overlay', 'Service temporairement indisponible');
         self::assertSelectorTextNotContains('.map-overlay', 'Chargement en cours');
     }
@@ -78,7 +78,7 @@ class CustomMessageTest extends WebTestCase
 
         $this->assertFalse($props['hasMarkers'], 'hasMarkers should be false before business hours');
         $this->assertSame('Service temporairement indisponible', $props['customMessage']);
-        $this->assertSame("Carte fermée, réouverture aujourd'hui à 08:00", $props['closingNotice']);
+        $this->assertSame("Carte fermée, réouverture aujourd'hui à 8h", $props['closingNotice']);
     }
 
     public function testCustomMessageWhenNoObjects(): void

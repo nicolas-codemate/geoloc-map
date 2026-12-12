@@ -1,0 +1,11 @@
+<span class="source-state source-state-{{ geolocatedObjectRow.sourceState.cssModifier }}" data-geolocated-object-source-state data-source-state-key="object-{{ geolocatedObjectRow.id }}">
+    <span>
+        {%- for sourceStateSegment in geolocatedObjectRow.sourceStateSegments -%}
+            {%- if sourceStateSegment.elapsedSince is null -%}
+                {{- sourceStateSegment.text -}}
+            {%- else -%}
+                <time datetime="{{ sourceStateSegment.elapsedSince|date('c') }}" data-elapsed-time>{{ sourceStateSegment.text }}</time>
+            {%- endif -%}
+        {%- endfor -%}
+    </span>
+</span>

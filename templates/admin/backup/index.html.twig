@@ -65,7 +65,11 @@
                                     <button type="submit" class="small">Télécharger<span class="visually-hidden"> la sauvegarde du {{ backupCreatedAt }}</span></button>
                                 </form>
                                 <a class="button small" href="{{ path('admin_backup_restore', {backupId: backup.id}) }}">Restaurer<span class="visually-hidden"> la sauvegarde du {{ backupCreatedAt }}</span></a>
-                                <a class="button danger-quiet small" href="{{ path('admin_backup_delete', {backupId: backup.id}) }}">Supprimer<span class="visually-hidden"> la sauvegarde du {{ backupCreatedAt }}</span></a>
+                                {% embed 'admin/_confirmation_dialog.html.twig' with {dialogId: 'delete-backup-dialog-' ~ loop.index, confirmationPageUrl: path('admin_backup_delete', {backupId: backup.id}), linkClass: 'button danger-quiet small'} %}
+                                    {% block link_label %}Supprimer<span class="visually-hidden"> la sauvegarde du {{ backupCreatedAt }}</span>{% endblock %}
+                                    {% block dialog_title %}Supprimer la sauvegarde du {{ backupCreatedAt }} ?{% endblock %}
+                                    {% block confirmation %}{{ include('admin/backup/_delete_confirmation.html.twig', {backup: backup, isInDialog: true}, with_context = false) }}{% endblock %}
+                                {% endembed %}
                             </div>
                         </td>
                     </tr>
@@ -75,9 +79,22 @@
         </div>
     {% endif %}
 
-    {% if backupDestinationOverviews is not empty %}
-        <section>
-            <h2>Destinations externes</h2>
+    <section data-backup-copies>
+        <h2>Copies hors du serveur</h2>
+        {% if backupDestinationOverviews is empty %}
+            <p>Aucune copie hors du serveur : les sauvegardes restent uniquement sur ce serveur. La personne qui a installé l'application peut configurer un envoi par SFTP, S3 ou e-mail.</p>
+            <p>Les {{ retentionCount }} sauvegardes les plus récentes sont conservées sur ce serveur.</p>
+        {% else %}
+            {% if lastScheduledBackupRun is null %}
+                <p data-backup-copies-frequency>Envoi après chaque modification.</p>
+            {% elseif lastScheduledBackupRun.isOverdue(now) %}
+                <p class="warning" data-backup-copies-frequency>Envoi après chaque modification. Exécution planifiée en retard : elle était prévue le {{ lastScheduledBackupRun.formatNextRunAt(timeZone) }}.</p>
+            {% elseif scheduledBackupFrequency is not null %}
+                <p data-backup-copies-frequency>Envoi après chaque modification et {{ scheduledBackupFrequency }}.</p>
+            {% else %}
+                <p data-backup-copies-frequency>Envoi après chaque modification et à chaque exécution planifiée, prochaine le {{ lastScheduledBackupRun.formatNextRunAt(timeZone) }}.</p>
+            {% endif %}
+            <p>Les {{ retentionCount }} sauvegardes les plus récentes sont conservées sur ce serveur et sur chaque destination SFTP ou S3 ; une destination e-mail garde tous les envois.</p>
             {% for backupDestinationOverview in backupDestinationOverviews %}
                 {% set backupDestinationStatus = backupDestinationOverview.status %}
                 <div data-backup-destination>
@@ -104,8 +121,8 @@
                     </form>
                 </div>
             {% endfor %}
-        </section>
-    {% endif %}
+        {% endif %}
+    </section>
 
     <section>
         <h2>Restaurer depuis un fichier</h2>

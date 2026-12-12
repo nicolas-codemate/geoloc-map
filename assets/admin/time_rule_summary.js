@@ -11,8 +11,12 @@ const FULL_DATE_PATTERN = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/;
 
 const MINIMUM_CONSECUTIVE_WEEKDAYS_FOR_A_RANGE = 3;
 
+const DAY_LIST_SEPARATOR_PATTERN = new RegExp(`[${SPACE_CHARACTERS},]+`);
+
+const PIVOT_TIME_PATTERN = /^(\d{2}):(\d{2})$/;
+
 const MODE_DESCRIPTIONS = {
-    time_slots: (timeSlots) => joinWithCommasAndAnd(timeSlots.map((timeSlot) => `${timeSlot.startTime} à ${timeSlot.endTime}`)),
+    time_slots: (timeSlots) => joinWithCommasAndAnd(timeSlots.map((timeSlot) => `${formatPivotTimeInFrench(timeSlot.startTime)} à ${formatPivotTimeInFrench(timeSlot.endTime)}`)),
     open_all_day: () => 'ouvert toute la journée',
     closed_all_day: () => 'fermé',
 };
@@ -30,6 +34,22 @@ export function normalizeTimeInput(time) {
     }
 
     return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+}
+
+/**
+ * Rewrites `08:30` as `8h30`, `08:00` as `8h` and `00:00` as `0h`, and returns any other value as given.
+ * Same rule as FrenchHourFormatter::formatPivotTime().
+ */
+export function formatPivotTimeInFrench(pivotTime) {
+    const matches = pivotTime.match(PIVOT_TIME_PATTERN);
+    if (matches === null) {
+        return pivotTime;
+    }
+
+    const hours = Number(matches[1]);
+    const minutes = matches[2] === '00' ? '' : matches[2];
+
+    return `${hours}h${minutes}`;
 }
 
 function joinWithCommasAndAnd(parts) {
@@ -94,26 +114,73 @@ function describeWeekdays(weekdays) {
     return descriptions;
 }
 
-function describeTypedDates(typedDates, datePattern, formatMatchedDate, describedDates, unreadableDates) {
+function compareSortKeys([, firstSortKey], [, secondSortKey]) {
+    if (firstSortKey === secondSortKey) {
+        return 0;
+    }
+
+    return firstSortKey < secondSortKey ? -1 : 1;
+}
+
+function listDatesInChronologicalOrder(sortKeyByDate) {
+    return Array.from(sortKeyByDate.entries()).sort(compareSortKeys).map(([date]) => date);
+}
+
+export function splitTypedDates(typedDates) {
+    return typedDates.split(DAY_LIST_SEPARATOR_PATTERN).filter((typedDate) => typedDate !== '');
+}
+
+/**
+ * Reads `1/5` as the annual date `01/05` and `4/1/2026` as the precise date `04/01/2026`.
+ * `year` is null for an annual date. Returns null for any other text.
+ */
+export function parseTypedDate(typedDate) {
+    const fullDateMatches = typedDate.match(FULL_DATE_PATTERN);
+    if (fullDateMatches !== null) {
+        const [day, month, year] = fullDateMatches.slice(1).map((datePart) => datePart.padStart(2, '0'));
+
+        return { day, month, year, text: `${day}/${month}/${year}`, sortKey: `${year}-${month}-${day}` };
+    }
+
+    const annualDateMatches = typedDate.match(ANNUAL_DATE_PATTERN);
+    if (annualDateMatches !== null) {
+        const [day, month] = annualDateMatches.slice(1).map((datePart) => datePart.padStart(2, '0'));
+
+        return { day, month, year: null, text: `${day}/${month}`, sortKey: `${month}-${day}` };
+    }
+
+    return null;
+}
+
+/**
+ * Same order as the server saves the dates: the annual dates, then the precise dates, each chronological, no duplicate.
+ */
+export function normalizeTypedDates(typedDates) {
+    const annualSortKeys = new Map();
+    const preciseSortKeys = new Map();
+    const unreadableDates = new Set();
+
     for (const typedDate of typedDates) {
-        const matches = typedDate.match(datePattern);
-        if (matches === null) {
+        const date = parseTypedDate(typedDate);
+        if (date === null) {
             unreadableDates.add(typedDate);
             continue;
         }
-        describedDates.add(formatMatchedDate(matches.slice(1).map((datePart) => datePart.padStart(2, '0'))));
+
+        const sortKeysOfItsKind = date.year === null ? annualSortKeys : preciseSortKeys;
+        sortKeysOfItsKind.set(date.text, date.sortKey);
     }
+
+    return {
+        readableDates: [...listDatesInChronologicalOrder(annualSortKeys), ...listDatesInChronologicalOrder(preciseSortKeys)],
+        unreadableDates: Array.from(unreadableDates),
+    };
 }
 
-function describeDates(annualDates, fullDates) {
-    const describedAnnualDates = new Set();
-    const describedFullDates = new Set();
-    const unreadableDates = new Set();
+function describeDates(typedDates) {
+    const { readableDates, unreadableDates } = normalizeTypedDates(typedDates);
 
-    describeTypedDates(annualDates, ANNUAL_DATE_PATTERN, ([day, month]) => `${day}/${month}`, describedAnnualDates, unreadableDates);
-    describeTypedDates(fullDates, FULL_DATE_PATTERN, ([day, month, year]) => `${day}/${month}/${year}`, describedFullDates, unreadableDates);
-
-    return [...describedAnnualDates, ...describedFullDates, ...unreadableDates];
+    return [...readableDates, ...unreadableDates];
 }
 
 /**
@@ -121,15 +188,15 @@ function describeDates(annualDates, fullDates) {
  * Returns null when there is nothing to summarize yet.
  *
  * `weekdays` lists the seven weekdays in week order, `{ label, isChecked }`.
- * `annualDates` and `fullDates` are the typed tokens. `mode` is the checked mode value or null.
+ * `dates` are the typed tokens of the one dates field. `mode` is the checked mode value or null.
  * `timeSlots` lists `{ startTime, endTime }`.
  */
-export function summarizeRule({ weekdays, includesAllFrenchHolidays, holidayNames, annualDates, fullDates, mode, timeSlots }) {
+export function summarizeRule({ weekdays, includesAllFrenchHolidays, holidayNames, dates, mode, timeSlots }) {
     const dayDescriptions = [
         ...describeWeekdays(weekdays),
         ...(includesAllFrenchHolidays ? ['jours fériés'] : []),
         ...holidayNames,
-        ...describeDates(annualDates, fullDates),
+        ...describeDates(dates),
     ];
     if (dayDescriptions.length === 0 || !Object.hasOwn(MODE_DESCRIPTIONS, mode)) {
         return null;

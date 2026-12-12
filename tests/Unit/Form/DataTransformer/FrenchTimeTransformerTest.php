@@ -83,8 +83,10 @@ class FrenchTimeTransformerTest extends TestCase
         $this->assertSame('', (new FrenchTimeTransformer())->transform(null));
     }
 
-    public function testTransformShowsAStoredTimeUnchanged(): void
+    public function testTransformShowsAStoredTimeInFrench(): void
     {
-        $this->assertSame('08:30', (new FrenchTimeTransformer())->transform('08:30'));
+        $this->assertSame('8h30', (new FrenchTimeTransformer())->transform('08:30'));
+        $this->assertSame('8h', (new FrenchTimeTransformer())->transform('08:00'));
+        $this->assertSame('0h', (new FrenchTimeTransformer())->transform('00:00'));
     }
 }

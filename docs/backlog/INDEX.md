@@ -25,13 +25,15 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Factoriser les assertions de fil d'Ariane et d'ordre des boutons dans les tests](factoriser-les-assertions-de-fil-d-ariane-et-d-ordre-des-bou.md) | technical_debt | #103 |
 | [Faire du mode tolérant une réaction du parcours strict plutôt qu'un second parcours](faire-du-mode-tolerant-une-reaction-du-parcours-strict-pluto.md) | technical_debt | #59 |
 | [Garder l'entité de la carte gérée après l'enregistrement des plages horaires](garder-l-entite-de-la-carte-geree-apres-l-enregistrement-des.md) | bug | #79 |
-| [Laisser le widget replié se déplier lui-même](laisser-le-widget-replie-se-deplier-lui-meme.md) | technical_debt | #94 |
 | [Laisser Leaflet décider si un geste déplace la carte avant de couper le suivi](laisser-leaflet-decider-si-un-geste-deplace-la-carte-avant-d.md) | technical_debt | #63 |
+| [Laisser le widget replié se déplier lui-même](laisser-le-widget-replie-se-deplier-lui-meme.md) | technical_debt | #94 |
 | [Le résumé des règles horaires existe en double, en PHP et en JavaScript, sans test qui les compare](le-resume-des-regles-horaires-existe-en-double-en-php-et-en.md) | technical_debt | #96 |
 | [Lire GEOLOC_CONFIG_STORAGE en un seul endroit plutôt que dans chaque service](lire-geoloc-config-storage-en-un-seul-endroit-plutot-que-dans.md) | technical_debt | #91 |
 | [Lire une seule fois par worker chaque carte du mode json et ses avertissements](lire-une-seule-fois-par-worker-chaque-carte-du-mode-json-et.md) | technical_debt | #59 |
 | [Marquer le champ d'heure refusé dans « Règles horaires »](marquer-le-champ-d-heure-refuse-dans-regles-horaires.md) | product | #94 |
+| [Ne demander que le badge des sources sur les onglets Réglages et Règles horaires](ne-demander-que-le-badge-des-sources-sur-reglages-et-regles.md) | technical_debt | #119 |
 | [Ne pas générer un lien public vide pour une carte nommée « .. »](ne-pas-generer-un-lien-public-vide-pour-une-carte-nommee.md) | bug | #99 |
+| [Ne pas réécrire le fichier de session à chaque relecture de l'état des sources](ne-pas-reecrire-la-session-a-chaque-releve-de-l-etat-des-sou.md) | technical_debt | #119 |
 | [Ne plus journaliser le message des erreurs de transport dans `MapLive::logFetchFailure()`](ne-plus-journaliser-le-message-des-erreurs-de-transport-dans.md) | technical_debt | #81 |
 | [Nommer le paramètre refusé dans « Tester la source »](nommer-le-parametre-refuse-dans-tester-la-source.md) | product | #94 |
 | [Placer la mémorisation de la prochaine ouverture dans MapScheduleStateCalculator](placer-la-memorisation-de-la-prochaine-ouverture-dans-mapsch.md) | technical_debt | #97 |
@@ -43,7 +45,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Reconnaître une erreur TLS sans lire le texte du message de transport](reconnaitre-une-erreur-tls-sans-lire-le-texte-du-message-de.md) | technical_debt | #28 |
 | [« Réessayer » puis « Enregistrer » envoient deux fois le même formulaire](reessayer-puis-enregistrer-envoient-deux-fois-le-meme-formula.md) | bug | #95 |
 | [Refuser proprement un paramètre de requête non UTF-8 à l'enregistrement d'un objet](refuser-proprement-un-parametre-de-requete-non-utf-8-a-l-enreg.md) | bug | #56 |
-| [Relier le libellé « Type de règle » d'une règle horaire à son groupe de choix](relier-le-libelle-type-de-regle-d-une-regle-horaire-a-son-gr.md) | bug | #103 |
 | [Remplacer l'icône Symfony par défaut de la page publique](remplacer-l-icone-symfony-par-defaut-de-la-page-publique.md) | product | #103 |
 | [Rendre les styles de base des messages surchargeables sans dépendre de l'ordre du fichier](rendre-les-styles-de-base-des-messages-surchargeables-sans-d.md) | technical_debt | #101 |
 | [Résumé d'erreurs sur la confirmation de restauration d'une sauvegarde stockée](resume-d-erreurs-sur-la-confirmation-de-restauration-d-une-s.md) | product | #94 |
@@ -52,5 +53,5 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Réunir import et restauration dans un seul service de remplacement protégé](reunir-import-et-restauration-dans-un-seul-service-de-rempla.md) | technical_debt | #99 |
 | [Réutiliser une seule session SMTP pour tous les destinataires d'un envoi](reutiliser-une-seule-session-smtp-pour-tous-les-destinataire.md) | technical_debt | #79 |
 | [Séparer la contrainte « URL absolue » de la contrainte « URL requise pour une source HTTP »](separer-la-contrainte-url-absolue-de-la-contrainte-url-requi.md) | technical_debt | #59 |
-| [Un seul style de pastille et une seule règle de repli pour la liste des cartes](un-seul-style-de-pastille-et-une-seule-regle-de-repli-pour-l.md) | technical_debt | #98 |
 | [Une seule source d'erreurs pour les fichiers refusés (import et restauration)](une-seule-source-d-erreurs-pour-les-fichiers-refuses-import.md) | technical_debt | #94 |
+| [Un seul style de pastille et une seule règle de repli pour la liste des cartes](un-seul-style-de-pastille-et-une-seule-regle-de-repli-pour-l.md) | technical_debt | #98 |

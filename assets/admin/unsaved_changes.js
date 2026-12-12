@@ -1,5 +1,19 @@
+import { isPlainLeftClick } from './plain_left_click.js';
+
 const FORM_SELECTOR = 'form[data-unsaved-changes-form]';
 const LEAVE_CONFIRMATION_QUESTION = 'Quitter sans enregistrer ?';
+
+function setUnsavedChangesShown(form, isShown) {
+    const unsavedChangesMessage = form.querySelector('[data-unsaved-changes]');
+    if (!unsavedChangesMessage) {
+        return;
+    }
+
+    unsavedChangesMessage.hidden = !isShown;
+    form.querySelectorAll('[data-discard-changes]').forEach((discardChangesLink) => {
+        discardChangesLink.hidden = !isShown;
+    });
+}
 
 export function markFormAsChanged(form) {
     const unsavedChangesMessage = form?.querySelector('[data-unsaved-changes]');
@@ -7,7 +21,7 @@ export function markFormAsChanged(form) {
         return;
     }
 
-    unsavedChangesMessage.hidden = false;
+    setUnsavedChangesShown(form, true);
     document.querySelectorAll('[data-flash-type="success"]').forEach((successFlash) => {
         successFlash.hidden = true;
     });
@@ -25,11 +39,24 @@ function hasUnsavedChanges() {
 document.addEventListener('input', markClosestFormAsChanged);
 document.addEventListener('change', markClosestFormAsChanged);
 
-// The page that answers a sent form replaces it, be it the saved page or the login page of a lost session: showing it never asks.
+// The page that answers a sent form replaces the whole page, be it the saved page, the login page of a lost session or the list
+// after a deletion confirmed in its window: showing it never asks.
 document.addEventListener('turbo:submit-end', (event) => {
-    const unsavedChangesMessage = event.target.querySelector('[data-unsaved-changes]');
-    if (event.detail.success && unsavedChangesMessage) {
-        unsavedChangesMessage.hidden = true;
+    if (!event.detail.success) {
+        return;
+    }
+
+    document.querySelectorAll(FORM_SELECTOR).forEach((replacedForm) => {
+        setUnsavedChangesShown(replacedForm, false);
+    });
+});
+
+// The label of the link already says that the changes are dropped, so leaving through it does not ask.
+document.addEventListener('click', (event) => {
+    const discardChangesLink = event.target.closest('[data-discard-changes]');
+    const formWithChanges = discardChangesLink?.closest(FORM_SELECTOR);
+    if (formWithChanges && isPlainLeftClick(event)) {
+        setUnsavedChangesShown(formWithChanges, false);
     }
 });
 

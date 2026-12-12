@@ -1,6 +1,8 @@
 import '@hotwired/turbo';
 import './styles/admin.css';
 import './admin/copy_text.js';
+import './admin/confirmation_dialog.js';
+import './admin/embed_code_size.js';
 import './admin/password_visibility_toggle.js';
 import './admin/save_shortcut.js';
 import './admin/unsaved_changes.js';
@@ -11,3 +13,4 @@ import './admin/time_rules_editor.js';
 import './admin/form_error_summary.js';
 import './admin/geolocated_object_editor.js';
 import './admin/geolocation_source_tester.js';
+import './admin/source_states.js';

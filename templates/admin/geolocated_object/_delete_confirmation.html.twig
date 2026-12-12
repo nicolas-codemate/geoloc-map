@@ -1,0 +1,9 @@
+<p>Son marqueur disparaît des pages publiques ouvertes à leur prochain rafraîchissement.</p>
+
+{{ include('admin/_confirmation_form.html.twig', {
+    action: path('admin_map_geolocated_object_delete', {mapName: mapName, objectId: objectId}),
+    csrfTokenId: 'delete-geolocated-object-' ~ objectId,
+    cancelUrl: path('admin_map_geolocated_objects', {mapName: mapName}),
+    submitLabel: 'Supprimer définitivement',
+    isInDialog: isInDialog,
+}, with_context = false) }}

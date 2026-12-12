@@ -29,10 +29,7 @@ final class TimeRuleSettings
     public array $holidays = [];
 
     /** @var list<string> */
-    public array $annualDates = [];
-
-    /** @var list<string> */
-    public array $fullDates = [];
+    public array $dates = [];
 
     #[Assert\NotNull(message: 'Choisissez un mode.')]
     public ?TimeRuleMode $mode = TimeRuleMode::TimeSlots;
@@ -45,6 +42,8 @@ final class TimeRuleSettings
         $timeRuleSettings = new self();
         $timeRuleSettings->mode = $timeRuleDefinition->getMode();
 
+        $storedHolidays = [];
+
         foreach ($timeRuleDefinition->getDays() as $storedDay) {
             try {
                 $dayMatcher = DayMatcher::fromString($storedDay);
@@ -56,10 +55,16 @@ final class TimeRuleSettings
             match ($dayMatcher->getType()) {
                 DayMatcherType::DayOfWeek => $timeRuleSettings->weekdays[] = Weekday::from($normalizedDay),
                 DayMatcherType::AllFrenchHolidays => $timeRuleSettings->allFrenchHolidays = true,
-                DayMatcherType::Holiday => $timeRuleSettings->holidays[] = FrenchHoliday::from($normalizedDay),
-                DayMatcherType::FixedMonthDay => $timeRuleSettings->annualDates[] = $normalizedDay,
-                DayMatcherType::FullDate => $timeRuleSettings->fullDates[] = $normalizedDay,
+                DayMatcherType::Holiday => $storedHolidays[] = FrenchHoliday::from($normalizedDay),
+                DayMatcherType::FixedMonthDay, DayMatcherType::FullDate => $timeRuleSettings->dates[] = $normalizedDay,
             };
+        }
+
+        if ($timeRuleSettings->allFrenchHolidays || FrenchHoliday::areAllIncluded($storedHolidays)) {
+            $timeRuleSettings->allFrenchHolidays = true;
+            $timeRuleSettings->holidays = FrenchHoliday::cases();
+        } else {
+            $timeRuleSettings->holidays = FrenchHoliday::inCalendarOrder($storedHolidays);
         }
 
         foreach ($timeRuleDefinition->getTimeSlots() as $storedTimeSlot) {
@@ -86,23 +91,21 @@ final class TimeRuleSettings
             }
         }
 
-        if ($this->allFrenchHolidays) {
+        if ($this->allFrenchHolidays || FrenchHoliday::areAllIncluded($this->holidays)) {
             $pivotDays[] = self::ALL_FRENCH_HOLIDAYS_KEYWORD;
-        }
-
-        foreach (FrenchHoliday::cases() as $holiday) {
-            if (in_array($holiday, $this->holidays, true)) {
+        } else {
+            foreach (FrenchHoliday::inCalendarOrder($this->holidays) as $holiday) {
                 $pivotDays[] = $holiday->getKeyword();
             }
         }
 
-        return [...$pivotDays, ...$this->annualDates, ...$this->fullDates];
+        return [...$pivotDays, ...$this->dates];
     }
 
     /**
      * @return list<array{startTime: string, endTime: string}>|null
      */
-    #[TimeSlotsRequirements]
+    #[TimeSlotsRequirements(showsTimesInFrench: true)]
     public function getPivotTimeSlots(): ?array
     {
         if (TimeRuleMode::TimeSlots !== $this->mode) {

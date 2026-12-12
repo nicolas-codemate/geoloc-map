@@ -6,6 +6,7 @@ namespace App\Tests\Functional;
 
 use App\Enum\GeolocationSourceFailure;
 use App\Model\GeolocationSourceStatus;
+use App\Model\SourceStateTextSegment;
 use App\Service\GeolocationSourceStatusDescriber;
 use App\Service\GeolocationSourceStatusStore;
 use App\Service\JsonMapConfigurationSource;
@@ -268,7 +269,12 @@ class GeolocatedObjectSavedDuringAPublicRefreshSourceStatusTest extends WebTestC
             return self::NO_STATUS;
         }
 
-        return new GeolocationSourceStatusDescriber()->describeInFrench($status, new DateTimeImmutable());
+        $segmentTexts = array_map(
+            static fn (SourceStateTextSegment $segment): string => $segment->text,
+            new GeolocationSourceStatusDescriber()->describeInFrenchSegments($status, new DateTimeImmutable()),
+        );
+
+        return implode('', $segmentTexts);
     }
 
     private function findStatusInThePoolOfTheContainer(): ?GeolocationSourceStatus

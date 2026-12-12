@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Form\DataTransformer;
 
 use App\Enum\FrenchDateFormat;
+use App\Model\DayMatcher;
+use App\Model\DayMatcherType;
+use LogicException;
 use Symfony\Component\Form\DataTransformerInterface;
 use Symfony\Component\Form\Exception\TransformationFailedException;
 
@@ -15,17 +18,15 @@ final readonly class DayListTransformer implements DataTransformerInterface
 {
     private const string DATE_SEPARATOR_PATTERN = '/[' . FrenchTimeTransformer::SPACE_CHARACTERS . ',]+/u';
 
-    public function __construct(private FrenchDateFormat $frenchDateFormat)
-    {
-    }
-
     public function transform(mixed $value): string
     {
         if (null === $value) {
             return '';
         }
 
-        return implode(', ', array_map($this->frenchDateFormat->formatPivotDate(...), $value));
+        $frenchDates = array_map($this->formatPivotDateInFrench(...), $this->sortAnnualDatesThenPreciseDates($value));
+
+        return implode(', ', $frenchDates);
     }
 
     /**
@@ -47,16 +48,55 @@ final readonly class DayListTransformer implements DataTransformerInterface
             $pivotDates[] = $this->convertFrenchDateToPivotDate($token);
         }
 
-        return $pivotDates;
+        return $this->sortAnnualDatesThenPreciseDates($pivotDates);
     }
 
     private function convertFrenchDateToPivotDate(string $frenchDate): string
     {
-        $pivotDate = $this->frenchDateFormat->parseFrenchDate($frenchDate);
+        $pivotDate = FrenchDateFormat::DayAndMonth->parseFrenchDate($frenchDate)
+            ?? FrenchDateFormat::DayMonthAndYear->parseFrenchDate($frenchDate);
         if (null === $pivotDate) {
             throw new TransformationFailedException(sprintf('"%s" does not match the expected date format.', $frenchDate));
         }
 
         return $pivotDate;
+    }
+
+    private function formatPivotDateInFrench(string $pivotDate): string
+    {
+        return $this->findFrenchDateFormat($pivotDate)->formatPivotDate($pivotDate);
+    }
+
+    private function findFrenchDateFormat(string $pivotDate): FrenchDateFormat
+    {
+        return match (DayMatcher::fromString($pivotDate)->getType()) {
+            DayMatcherType::FixedMonthDay => FrenchDateFormat::DayAndMonth,
+            DayMatcherType::FullDate => FrenchDateFormat::DayMonthAndYear,
+            DayMatcherType::DayOfWeek,
+            DayMatcherType::Holiday,
+            DayMatcherType::AllFrenchHolidays => throw new LogicException(sprintf('"%s" is not a date.', $pivotDate)),
+        };
+    }
+
+    /**
+     * @param list<string> $pivotDates
+     *
+     * @return list<string>
+     */
+    private function sortAnnualDatesThenPreciseDates(array $pivotDates): array
+    {
+        $annualDates = [];
+        $preciseDates = [];
+        foreach (array_unique($pivotDates) as $pivotDate) {
+            match ($this->findFrenchDateFormat($pivotDate)) {
+                FrenchDateFormat::DayAndMonth => $annualDates[] = $pivotDate,
+                FrenchDateFormat::DayMonthAndYear => $preciseDates[] = $pivotDate,
+            };
+        }
+
+        sort($annualDates, SORT_STRING);
+        sort($preciseDates, SORT_STRING);
+
+        return [...$annualDates, ...$preciseDates];
     }
 }

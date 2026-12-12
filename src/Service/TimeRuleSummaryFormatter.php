@@ -60,12 +60,14 @@ final readonly class TimeRuleSummaryFormatter
 
         $parts = $this->describeWeekdays(array_values($weekdays));
 
-        if ($includesAllFrenchHolidays) {
+        $includesEveryHolidayKeyword = FrenchHoliday::areAllIncluded(array_values($holidays));
+
+        if ($includesAllFrenchHolidays || $includesEveryHolidayKeyword) {
             $parts[] = 'jours fériés';
         }
 
-        foreach (FrenchHoliday::cases() as $holiday) {
-            if (isset($holidays[$holiday->value])) {
+        if (!$includesEveryHolidayKeyword) {
+            foreach (FrenchHoliday::inCalendarOrder(array_values($holidays)) as $holiday) {
                 $parts[] = $holiday->getFrenchName();
             }
         }
@@ -149,7 +151,7 @@ final readonly class TimeRuleSummaryFormatter
     {
         return match ($mode) {
             TimeRuleMode::TimeSlots => $this->joinWithCommasAndAnd(array_map(
-                static fn (array $timeSlot): string => sprintf('%s à %s', $timeSlot['startTime'], $timeSlot['endTime']),
+                static fn (array $timeSlot): string => sprintf('%s à %s', FrenchHourFormatter::formatPivotTime($timeSlot['startTime']), FrenchHourFormatter::formatPivotTime($timeSlot['endTime'])),
                 $timeSlots,
             )),
             TimeRuleMode::OpenAllDay => 'ouvert toute la journée',

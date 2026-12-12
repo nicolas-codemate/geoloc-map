@@ -20,6 +20,7 @@
     --color-selection-border: #1d5bd8;
     --color-selection-text: #133f99;
     --color-focus-ring: #1d5bd8;
+    --color-backdrop: rgb(27 31 36 / 55%);
 
     --color-danger: #b42318;
     --color-danger-hover: #8f1c13;
@@ -306,8 +307,26 @@ main > h1 {
     gap: var(--space-3);
 }
 
-.danger-zone p {
+.danger-zone > p {
     margin: 0;
+}
+
+.confirmation-dialog {
+    width: min(32rem, calc(100% - 2 * var(--space-4)));
+    padding: var(--space-5);
+    color: var(--color-text);
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+}
+
+.confirmation-dialog:modal {
+    margin: auto;
+}
+
+.confirmation-dialog::backdrop {
+    background-color: var(--color-backdrop);
 }
 
 /* Buttons: secondary by default, one primary action per screen, danger only where it destroys */
@@ -685,6 +704,15 @@ input[type="radio"] {
     color: var(--color-text-muted);
 }
 
+.help-text > p {
+    margin: 0;
+}
+
+.help-list {
+    margin: var(--space-1) 0 0;
+    padding-left: var(--space-5);
+}
+
 form ul:not([class]) {
     margin: 0;
     padding-left: var(--space-5);
@@ -973,12 +1001,13 @@ tbody tr:last-child > * {
     gap: var(--space-2);
 }
 
-.table-actions form {
+.table-actions > form {
     display: contents;
 }
 
-.table-actions .button,
-.table-actions button {
+.table-actions > .button,
+.table-actions > button,
+.table-actions > form > button {
     white-space: nowrap;
 }
 
@@ -1292,6 +1321,35 @@ tbody tr:last-child > * {
     transform: translate(-50%, -50%);
 }
 
+/* Start view of the map settings: the picker on the left, its coordinate fields on the right. */
+.form-stack > .start-view-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-5);
+    align-items: start;
+}
+
+@media (max-width: 48rem) {
+    .form-stack > .start-view-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* Embed code size of the map settings */
+.embed-size-choices {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+}
+
+.embed-size-choice {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: 400;
+}
+
 /* Time rules */
 
 .time-rules-layout {
@@ -1309,6 +1367,15 @@ tbody tr:last-child > * {
 .time-rules-explanation h2 {
     font-size: var(--font-size-small);
     color: var(--color-text);
+}
+
+.time-rules-explanation ol {
+    margin: 0 0 var(--space-3);
+    padding-left: var(--space-5);
+}
+
+.time-rules-explanation li + li {
+    margin-top: var(--space-2);
 }
 
 @media (max-width: 56rem) {
@@ -1434,6 +1501,29 @@ tbody tr:last-child > * {
     width: 100%;
 }
 
+[data-time-rule-editor] > fieldset > .segmented-choice {
+    display: inline-flex;
+    flex-direction: row;
+    width: auto;
+}
+
+[data-time-rule-editor] > fieldset > .weekday-shortcuts {
+    flex-direction: row;
+    flex-wrap: wrap;
+    width: auto;
+}
+
+.weekday-shortcuts button[aria-pressed="true"] {
+    color: var(--color-selection-text);
+    background-color: var(--color-selection-background);
+    border-color: var(--color-selection-border);
+}
+
+.weekday-shortcuts button[aria-pressed="true"]::before {
+    content: "✓";
+    margin-right: var(--space-1);
+}
+
 .time-rule-details {
     width: 100%;
 }
@@ -1460,7 +1550,8 @@ tbody tr:last-child > * {
     border-radius: var(--radius-control);
 }
 
-.time-rule-details > div > div {
+.time-rule-details > div > div,
+.time-rule-details > div > fieldset {
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
@@ -1469,6 +1560,59 @@ tbody tr:last-child > * {
 .time-rule-details > div > .checkbox-row {
     flex-direction: row;
     align-items: center;
+}
+
+.date-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.date-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding-right: 0;
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+}
+
+.date-tag button.icon {
+    width: 1.75rem;
+    min-height: 1.75rem;
+}
+
+.date-entry {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.date-entry-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.date-entry-controls input {
+    flex: 0 1 12rem;
+    min-width: 0;
+}
+
+.date-entry p {
+    margin: 0;
+}
+
+.field-error {
+    font-size: var(--font-size-small);
+    color: var(--color-danger);
+}
+
+.field-error:empty {
+    display: none;
 }
 
 [data-time-slot-list] {

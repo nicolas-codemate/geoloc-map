@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Form;
 
-use App\Enum\FrenchDateFormat;
 use App\Enum\FrenchHoliday;
 use App\Enum\TimeRuleMode;
 use App\Enum\Weekday;
@@ -24,6 +23,12 @@ final class TimeRuleType extends AbstractType
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
         $builder
+            ->add('mode', EnumType::class, [
+                'class' => TimeRuleMode::class,
+                'label' => 'Mode',
+                'expanded' => true,
+                'choice_label' => static fn (TimeRuleMode $mode): string => $mode->getFrenchLabel(),
+            ])
             ->add('weekdays', EnumType::class, [
                 'class' => Weekday::class,
                 'label' => 'Jours de la semaine',
@@ -44,27 +49,15 @@ final class TimeRuleType extends AbstractType
                 'required' => false,
                 'choice_label' => static fn (FrenchHoliday $holiday): string => $holiday->getFrenchName(),
             ])
-            ->add('annualDates', TextType::class, [
-                'label' => 'Dates annuelles',
+            ->add('dates', TextType::class, [
+                'label' => 'Dates',
                 'required' => false,
-                'help' => 'Format JJ/MM, séparées par des virgules, par exemple 01/05, 24/12. Le 29 février (29/02) est accepté.',
-                'invalid_message' => 'Saisissez des dates annuelles au format JJ/MM, séparées par des virgules.',
-            ])
-            ->add('fullDates', TextType::class, [
-                'label' => 'Dates précises',
-                'required' => false,
-                'help' => 'Format JJ/MM/AAAA, séparées par des virgules, par exemple 24/12/2025.',
-                'invalid_message' => 'Saisissez des dates au format JJ/MM/AAAA, séparées par des virgules.',
-            ])
-            ->add('mode', EnumType::class, [
-                'class' => TimeRuleMode::class,
-                'label' => 'Mode',
-                'expanded' => true,
-                'choice_label' => static fn (TimeRuleMode $mode): string => $mode->getFrenchLabel(),
+                'help' => 'Sans année, la date revient chaque année.',
+                'invalid_message' => 'Saisissez des dates comme 24/12 ou 24/12/2025, séparées par des virgules.',
             ])
             ->add('timeSlots', CollectionType::class, [
                 'label' => 'Créneaux horaires',
-                'help' => "Saisissez une heure comme 8h, 8h30 ou 08:30, elle est enregistrée au format HH:MM. Début et fin inclus. Un créneau ne peut pas passer minuit : pour ouvrir de 22:00 à 06:00, saisissez deux créneaux, de 22:00 à 23:59 et de 00:00 à 06:00.",
+                'help' => 'Saisissez une heure comme 8h, 8h30 ou 08:30. Début et fin inclus. Un créneau ne peut pas passer minuit : pour ouvrir de 22h à 6h, saisissez deux créneaux, de 22h à 23h59 et de 0h à 6h.',
                 'entry_type' => TimeSlotType::class,
                 'entry_options' => ['label' => false],
                 'allow_add' => true,
@@ -75,8 +68,7 @@ final class TimeRuleType extends AbstractType
                 'prototype_data' => new TimeSlotSettings(),
             ]);
 
-        $builder->get('annualDates')->addViewTransformer(new DayListTransformer(FrenchDateFormat::DayAndMonth));
-        $builder->get('fullDates')->addViewTransformer(new DayListTransformer(FrenchDateFormat::DayMonthAndYear));
+        $builder->get('dates')->addViewTransformer(new DayListTransformer());
     }
 
     public function configureOptions(OptionsResolver $resolver): void

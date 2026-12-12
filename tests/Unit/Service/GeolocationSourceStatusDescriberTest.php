@@ -8,6 +8,7 @@ use App\Enum\GeolocationSourceFailure;
 use App\Enum\GeolocationSourceState;
 use App\Model\Coordinates;
 use App\Model\GeolocationSourceStatus;
+use App\Model\SourceStateTextSegment;
 use App\Service\GeolocationSourceStatusDescriber;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -88,8 +89,52 @@ class GeolocationSourceStatusDescriberTest extends TestCase
         $describer = new GeolocationSourceStatusDescriber();
         $now = new DateTimeImmutable(self::NOW);
 
+        $segmentTexts = array_map(
+            static fn (SourceStateTextSegment $segment): string => $segment->text,
+            $describer->describeInFrenchSegments($status, $now),
+        );
+
         $this->assertSame($expectedState, $describer->determineState($status));
-        $this->assertSame($expectedText, $describer->describeInFrench($status, $now));
+        $this->assertSame($expectedText, implode('', $segmentTexts));
+    }
+
+    /**
+     * @return iterable<string, array{?GeolocationSourceStatus, list<array{string, int|null}>}>
+     */
+    public static function segmentsProvider(): iterable
+    {
+        yield 'no entry in the pool' => [null, [['Aucune position reçue', null]]];
+        yield 'position received three minutes ago' => [
+            GeolocationSourceStatus::noPositionReceived()->withReceivedPosition(self::positionReceivedSecondsAgo(180)),
+            [['Position reçue il y a ', null], ['3 min', 180]],
+        ];
+        yield 'unreachable since twelve minutes' => [
+            GeolocationSourceStatus::noPositionReceived()->withFailure(self::instantSecondsAgo(720), GeolocationSourceFailure::Unreachable, null),
+            [['Injoignable depuis ', null], ['12 min', 720]],
+        ];
+        yield 'failing with an older position' => [
+            GeolocationSourceStatus::noPositionReceived()
+                ->withReceivedPosition(self::positionReceivedSecondsAgo(7200))
+                ->withFailure(self::instantSecondsAgo(720), GeolocationSourceFailure::UnreadableResponse, null),
+            [['Réponse illisible depuis ', null], ['12 min', 720], [', dernière position il y a ', null], ['2 h', 7200]],
+        ];
+    }
+
+    /**
+     * @param list<array{string, int|null}> $expectedSegments text and seconds elapsed before NOW, null when the segment is not a duration
+     */
+    #[DataProvider('segmentsProvider')]
+    public function testEachDurationIsItsOwnSegmentWithTheInstantItCountsFrom(?GeolocationSourceStatus $status, array $expectedSegments): void
+    {
+        $now = new DateTimeImmutable(self::NOW);
+
+        $segments = (new GeolocationSourceStatusDescriber())->describeInFrenchSegments($status, $now);
+
+        $describedSegments = array_map(
+            static fn (SourceStateTextSegment $segment): array => [$segment->text, null === $segment->elapsedSince ? null : $now->getTimestamp() - $segment->elapsedSince->getTimestamp()],
+            $segments,
+        );
+        $this->assertSame($expectedSegments, $describedSegments);
     }
 
     public function testEveryStateHasACssModifier(): void

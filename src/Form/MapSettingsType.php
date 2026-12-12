@@ -23,7 +23,7 @@ final class MapSettingsType extends AbstractType
     {
         $builder
             ->add('name', TextType::class, [
-                'label' => 'Nom',
+                'label' => 'Nom de la carte',
                 'help' => "Lettres, chiffres, « _ » et « - ». Le nom fait partie de l'adresse publique.",
                 'attr' => ['maxlength' => 255],
             ])
@@ -63,9 +63,10 @@ final class MapSettingsType extends AbstractType
                 'label' => 'Message personnalisé (facultatif)',
                 'required' => false,
                 'help' => sprintf(
-                    'Affiché quand aucune position n\'est disponible, et sous « Carte fermée, réouverture … » en dehors des règles horaires. Vide : « %s ».',
-                    MapConfig::DEFAULT_CUSTOM_MESSAGE,
+                    '<p>Ce message apparaît sur la page publique dans deux cas :</p><ul class="help-list"><li>La carte est ouverte, mais aucun objet n\'a de position : il remplace « %s ».</li><li>La carte est fermée : il s\'affiche sous « Carte fermée, réouverture lundi à 8h ».</li></ul>',
+                    htmlspecialchars(MapConfig::DEFAULT_CUSTOM_MESSAGE),
                 ),
+                'help_html' => true,
                 'attr' => ['maxlength' => 500, 'rows' => 3],
             ]);
 

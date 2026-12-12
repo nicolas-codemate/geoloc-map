@@ -279,11 +279,15 @@ The page `/admin/backups`, `Sauvegardes` in the menu, lists the backups from the
 - `Créer une sauvegarde` writes a `Manuel` backup at once, for example before a series of changes.
 - `Télécharger` downloads `geoloc-map-backup-<identifier>.json`: the backup decrypted, in the format of an export. It holds the query parameters in clear, like an export: keep it readable by you only and delete it once used (see [Export](administration.md#export)). It can be restored in the section `Restaurer depuis un fichier` at the bottom of the page, on this instance or on another one whatever its key (see [Restore from a file](#restore-from-a-file)), imported on the page `Export et import`, or used as `GEOLOC_OBJECTS`. The download is refused when the backup cannot be decrypted (altered file, another key).
 - `Restaurer` opens a page that shows what the restore changes, then restores the backup (see [Restore](#restore)).
-- `Supprimer` opens a confirmation page, then deletes the file. The deletion cannot be undone. While another container holds the lock of the directory for more than 5 seconds, the deletion fails with an error and the file stays: try again. It deletes the local file only: a copy already sent to a destination stays there until newer backups replace it (see [Remote rotation](#remote-rotation)).
+- `Supprimer` opens a confirmation window on the list (the page `/admin/backups/<identifier>/delete` shows the same content and still answers), then deletes the file. The deletion cannot be undone. While another container holds the lock of the directory for more than 5 seconds, the deletion fails with an error and the file stays: try again. It deletes the local file only: a copy already sent to a destination stays there until newer backups replace it (see [Remote rotation](#remote-rotation)).
 
 Each action needs the token of its page: a request without it is refused and changes nothing.
 
-With `GEOLOC_BACKUP_DESTINATIONS` or `GEOLOC_BACKUP_EMAIL_RECIPIENTS`, the section `Destinations externes` shows one block per destination, with the last send and the button `Tester la destination`, or `Envoyer un e-mail de test` for the e-mail destination (see [The destinations on the "Sauvegardes" page](#the-destinations-on-the-sauvegardes-page)).
+The section `Copies hors du serveur` is always shown, and tells whether a copy of the backups leaves the server:
+
+- Without `GEOLOC_BACKUP_DESTINATIONS` and `GEOLOC_BACKUP_EMAIL_RECIPIENTS`, it says `Aucune copie hors du serveur : les sauvegardes restent uniquement sur ce serveur.`, that the person who installed the application can set up a send by SFTP, S3 or e-mail, and how many backups are kept on the server (`GEOLOC_BACKUP_RETENTION_COUNT`).
+- With a destination, it says how often the backups are sent (`Envoi après chaque modification`, then `et chaque jour à 3h` when the scheduled run is enabled; while the scheduled run is overdue, it says `Envoi après chaque modification. Exécution planifiée en retard : elle était prévue le …` as a warning instead, like the top of the page), how many backups are kept, then shows one block per destination, with the last send and the button `Tester la destination`, or `Envoyer un e-mail de test` for the e-mail destination (see [The destinations on the "Sauvegardes" page](#the-destinations-on-the-sauvegardes-page)).
+- The frequency of the scheduled run comes from the cron expression the `scheduler` service stored in `scheduled-backup-run.json`, never from `GEOLOC_BACKUP_SCHEDULE`, which the `php` service does not read. The page words `0 3 * * *` as `chaque jour à 3h`, `30 3 * * *` as `chaque jour à 3h30`, `0 3 * * 1` as `chaque lundi à 3h`, `@daily` as `chaque jour à 0h` and `@hourly` or `0 * * * *` as `toutes les heures`. Any other expression gives `et à chaque exécution planifiée, prochaine le <date>`. Without a scheduled run, only `Envoi après chaque modification` is said.
 
 ### Restore
 
@@ -599,7 +603,7 @@ The messages name a recipient by its position, from 1, and never quote an addres
 
 #### The destinations on the "Sauvegardes" page
 
-The section `Destinations externes` shows one block per destination, in the order of `GEOLOC_BACKUP_DESTINATIONS`, then the e-mail destination, with its type, host and path (its recipients for the e-mail one), and never a user name, password, key or secret:
+In the section `Copies hors du serveur`, after the frequency and the number of backups kept, the page shows one block per destination, in the order of `GEOLOC_BACKUP_DESTINATIONS`, then the e-mail destination, with its type, host and path (its recipients for the e-mail one), and never a user name, password, key or secret:
 
 ```
 SFTP – backup.example.com:22 – /backups/geoloc-map

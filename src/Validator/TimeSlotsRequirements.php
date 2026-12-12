@@ -21,15 +21,20 @@ final class TimeSlotsRequirements extends Constraint
 
     public string $emptyTimeSlotMessage = 'Le créneau de {{ start }} à {{ end }} doit finir après son début.';
 
-    public string $overnightTimeSlotMessage = 'Le créneau de {{ start }} à {{ end }} passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de {{ start }} à 23:59 et de 00:00 à {{ end }}.';
+    public string $invalidTimeInFrenchMessage = "L'heure « {{ value }} » n'est pas lisible : saisissez une heure de 0h à 23h59, comme 8h ou 8h30.";
 
-    public string $overnightSlotStartingAtLastMinuteMessage = 'Le créneau de 23:59 à {{ end }} passe minuit, ce qui n\'est pas possible. Saisissez un créneau de 00:00 à {{ end }}.';
+    public string $overnightTimeSlotMessage = 'Le créneau de {{ start }} à {{ end }} passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de {{ start }} à {{ last_minute }} et de {{ midnight }} à {{ end }}.';
 
-    public string $slotEndingAtMidnightMessage = 'Le créneau de {{ start }} à 00:00 passe minuit, ce qui n\'est pas possible. Saisissez un créneau de {{ start }} à 23:59.';
+    public string $overnightSlotStartingAtLastMinuteMessage = 'Le créneau de {{ last_minute }} à {{ end }} passe minuit, ce qui n\'est pas possible. Saisissez un créneau de {{ midnight }} à {{ end }}.';
+
+    public string $slotEndingAtMidnightMessage = 'Le créneau de {{ start }} à {{ midnight }} passe minuit, ce qui n\'est pas possible. Saisissez un créneau de {{ start }} à {{ last_minute }}.';
 
     public string $overlappingTimeSlotsMessage = 'Les créneaux de {{ a }} et de {{ b }} se chevauchent : les heures de début et de fin sont incluses dans un créneau.';
 
-    public function __construct(?array $groups = null, mixed $payload = null)
+    /**
+     * @param bool $showsTimesInFrench quotes the times as typed in the form (`8h30`), not in the pivot format (`08:30`)
+     */
+    public function __construct(public bool $showsTimesInFrench = false, ?array $groups = null, mixed $payload = null)
     {
         parent::__construct(null, $groups, $payload);
     }

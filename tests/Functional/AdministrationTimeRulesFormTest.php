@@ -29,6 +29,11 @@ class AdministrationTimeRulesFormTest extends WebTestCase
 
     private const string FIXTURE_PATH = __DIR__ . '/../Fixtures/geoloc_test.json';
 
+    private const array EVERY_HOLIDAY_KEYWORD = [
+        'new_year', 'easter_monday', 'labor_day', 'victory_day', 'ascension', 'whit_monday',
+        'bastille_day', 'assumption', 'all_saints', 'armistice', 'christmas',
+    ];
+
     private const array MAP_WITH_A_SANDBOX_OBJECT = [
         'mapName' => 'fleet',
         'objects' => [
@@ -71,7 +76,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertTrue($rules->eq(0)->filter('[data-time-rule-editor]')->getNode(0)->hasAttribute('hidden'));
         $this->assertSame('false', $rules->eq(0)->filter('[data-time-rule-action="toggle-editor"]')->attr('aria-expanded'));
         $this->assertSame('Priorité 2', $rules->eq(1)->filter('legend')->first()->text());
-        $this->assertSame('Du lundi au vendredi : 08:00 à 12:00 et 14:00 à 18:00', $rules->eq(1)->filter('[data-time-rule-summary]')->text());
+        $this->assertSame('Du lundi au vendredi : 8h à 12h et 14h à 18h', $rules->eq(1)->filter('[data-time-rule-summary]')->text());
         $this->assertStringContainsString('Fuseau horaire :', $crawler->filter('main')->text());
         $this->assertStringContainsString('Un créneau ne peut pas passer minuit', $rules->eq(1)->filter('[data-time-slots-section]')->text());
         $this->assertTrue($crawler->filter('[data-empty-time-rules]')->getNode(0)->hasAttribute('hidden'));
@@ -132,7 +137,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         $this->assertSame(
-            "Actuellement ouverte, règle n° 2 (Du lundi au vendredi : 08:00 à 18:00). Prochaine fermeture : aujourd'hui après 18:00.",
+            "Actuellement ouverte, règle n° 2 (Du lundi au vendredi : 8h à 18h). Prochaine fermeture : aujourd'hui après 18h.",
             $crawler->filter('[data-schedule-state]')->text(),
         );
     }
@@ -216,6 +221,31 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertCount(0, $submittedCrawler->filter('[data-schedule-state]'));
     }
 
+    public function testPageOffersToDiscardTheChangesOnlyOnceThereAreSome(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        self::assertResponseIsSuccessful();
+        $discardLink = $crawler->filter('.save-bar a[data-discard-changes]');
+        $this->assertCount(1, $discardLink);
+        $this->assertSame('Annuler les modifications', $discardLink->text());
+        $this->assertSame($this->timeRulesUrl('fleet'), $discardLink->attr('href'));
+        $this->assertTrue($discardLink->getNode(0)->hasAttribute('hidden'));
+    }
+
+    public function testARefusedSubmissionShowsTheDiscardLinkBecauseTheChangesAreNotSaved(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $submittedCrawler = $this->submitRules($client, $crawler, [['mode' => 'open_all_day']]);
+
+        self::assertResponseStatusCodeSame(422);
+        $this->assertFalse($submittedCrawler->filter('.save-bar a[data-discard-changes]')->getNode(0)->hasAttribute('hidden'));
+    }
+
     public function testSavingRulesInANewOrderStoresThemInThatOrder(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([
@@ -244,7 +274,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertStringContainsString('Les règles horaires de la carte « fleet » ont été enregistrées.', $reopenedCrawler->filter('[role="status"]')->text());
         $reopenedRules = $reopenedCrawler->filter('ol[data-time-rule-list] > li[data-time-rule]');
         $this->assertSame('Noël : fermé', $reopenedRules->eq(0)->filter('[data-time-rule-summary]')->text());
-        $this->assertSame('Lundi : 08:00 à 12:00', $reopenedRules->eq(1)->filter('[data-time-rule-summary]')->text());
+        $this->assertSame('Lundi : 8h à 12h', $reopenedRules->eq(1)->filter('[data-time-rule-summary]')->text());
     }
 
     public function testEveryKindOfDayAndEveryModeIsSavedAndShownAgain(): void
@@ -257,8 +287,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
                 'weekdays' => ['Wednesday'],
                 'allFrenchHolidays' => '1',
                 'holidays' => ['easter_monday'],
-                'annualDates' => '29/02',
-                'fullDates' => '24/12/2025',
+                'dates' => '24/12/2025, 29/02',
                 'mode' => 'time_slots',
                 'timeSlots' => [['startTime' => '08:00', 'endTime' => '12:00'], ['startTime' => '14:00', 'endTime' => '18:00']],
             ],
@@ -269,7 +298,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         self::assertResponseStatusCodeSame(303);
         $expectedTimeRanges = [
             [
-                'days' => ['Wednesday', 'french_holidays', 'easter_monday', '02-29', '2025-12-24'],
+                'days' => ['Wednesday', 'french_holidays', '02-29', '2025-12-24'],
                 'timeSlots' => [['startTime' => '08:00', 'endTime' => '12:00'], ['startTime' => '14:00', 'endTime' => '18:00']],
             ],
             ['days' => ['Sunday'], 'startTime' => 'open'],
@@ -281,19 +310,133 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertSame(
             [
                 [
+                    'mode' => 'time_slots',
                     'weekdays' => ['Wednesday'],
                     'allFrenchHolidays' => '1',
-                    'holidays' => ['easter_monday'],
-                    'annualDates' => '29/02',
-                    'fullDates' => '24/12/2025',
-                    'mode' => 'time_slots',
-                    'timeSlots' => [['startTime' => '08:00', 'endTime' => '12:00'], ['startTime' => '14:00', 'endTime' => '18:00']],
+                    'holidays' => self::EVERY_HOLIDAY_KEYWORD,
+                    'dates' => '29/02, 24/12/2025',
+                    'timeSlots' => [['startTime' => '8h', 'endTime' => '12h'], ['startTime' => '14h', 'endTime' => '18h']],
                 ],
-                ['weekdays' => ['Sunday'], 'mode' => 'open_all_day'],
-                ['weekdays' => ['Saturday'], 'mode' => 'closed_all_day'],
+                ['mode' => 'open_all_day', 'weekdays' => ['Sunday']],
+                ['mode' => 'closed_all_day', 'weekdays' => ['Saturday']],
             ],
             $this->normalizeSubmittedRules($this->readSubmittedRules($reopenedCrawler)),
         );
+    }
+
+    public function testTheElevenHolidaysSubmittedWithoutTheAllCheckboxAreSavedAsAllHolidaysAndTenAreSavedOneByOne(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+        $everyHolidayButChristmas = array_values(array_diff(self::EVERY_HOLIDAY_KEYWORD, ['christmas']));
+
+        $this->submitRules($client, $crawler, [
+            ['holidays' => self::EVERY_HOLIDAY_KEYWORD, 'mode' => 'closed_all_day'],
+            ['holidays' => $everyHolidayButChristmas, 'mode' => 'open_all_day'],
+        ]);
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame(
+            [
+                ['days' => ['french_holidays'], 'startTime' => 'closed'],
+                ['days' => $everyHolidayButChristmas, 'startTime' => 'open'],
+            ],
+            $this->fetchStoredTimeRanges('fleet'),
+        );
+    }
+
+    public function testStoredHolidaysAreShownWithTheAllCheckboxCheckedOnlyWhenEveryHolidayIsChecked(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            [
+                'mapName' => 'fleet',
+                'time_ranges' => [
+                    ['days' => ['french_holidays'], 'startTime' => 'closed'],
+                    ['days' => self::EVERY_HOLIDAY_KEYWORD, 'startTime' => 'open'],
+                    ['days' => ['christmas', 'labor_day'], 'startTime' => 'closed'],
+                ],
+            ],
+        ]);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $rules = $crawler->filter('ol[data-time-rule-list] > li[data-time-rule]');
+        $this->assertSame([true, 11], $this->readHolidayCheckboxStates($rules->eq(0)));
+        $this->assertSame([true, 11], $this->readHolidayCheckboxStates($rules->eq(1)));
+        $this->assertSame([false, 2], $this->readHolidayCheckboxStates($rules->eq(2)));
+        $this->assertSame('Jours fériés : ouvert toute la journée', $rules->eq(1)->filter('[data-time-rule-summary]')->text());
+        $this->assertSame('Fête du Travail et Noël : fermé', $rules->eq(2)->filter('[data-time-rule-summary]')->text());
+    }
+
+    public function testEachRuleAndTheNewRuleTemplateAskForTheModeBeforeTheDaysAndOfferTheWeekdayShortcuts(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            ['mapName' => 'fleet', 'time_ranges' => [['days' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'], 'startTime' => 'open']]],
+        ]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $savedRule = $crawler->filter('ol[data-time-rule-list] > li[data-time-rule]')->eq(0);
+        $newRuleTemplate = new Crawler($crawler->filter('template[data-time-rule-prototype]')->html());
+
+        foreach ([$savedRule, $newRuleTemplate->filter('[data-time-rule]')] as $rule) {
+            $editorLegends = $rule->filter('[data-time-rule-editor] legend')->each(static fn (Crawler $legend): string => trim($legend->text()));
+            $this->assertSame(['Mode', 'Jours'], array_slice($editorLegends, 0, 2));
+            $this->assertContains('Jours fériés précis', $editorLegends);
+            $this->assertSame(
+                ['Du lundi au vendredi', 'Week-end', 'Tous les jours'],
+                $rule->filter('button[data-time-rule-action="apply-weekday-shortcut"]')->each(static fn (Crawler $button): string => $button->text()),
+            );
+            $this->assertSame(
+                ['false', 'false', 'false'],
+                $rule->filter('button[data-time-rule-action="apply-weekday-shortcut"]')->each(static fn (Crawler $button): string => $button->attr('aria-pressed') ?? ''),
+            );
+        }
+    }
+
+    public function testWeekdayShortcutsCarryTheDaysTheyApply(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $newRuleTemplate = new Crawler($crawler->filter('template[data-time-rule-prototype]')->html());
+
+        $this->assertSame(
+            ['Monday,Tuesday,Wednesday,Thursday,Friday', 'Saturday,Sunday', 'Monday,Tuesday,Wednesday,Thursday,Friday,Saturday,Sunday'],
+            $newRuleTemplate->filter('button[data-time-rule-action="apply-weekday-shortcut"]')->each(static fn (Crawler $button): string => $button->attr('data-weekday-shortcut-days') ?? ''),
+        );
+    }
+
+    public function testThePanelExplainsThatTheDayChoosesTheRuleThenTheTimeDecidesInThatRuleOnly(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $panel = $crawler->filter('aside.time-rules-explanation');
+        $this->assertSame("La carte décide en deux temps\u{202F}:", $panel->filter('p')->eq(0)->text());
+        $steps = $panel->filter('ol > li')->each(static fn (Crawler $step): string => $step->text());
+        $this->assertSame(
+            [
+                "Le jour choisit la règle. Les règles sont lues une par une, dans l'ordre, et la lecture s'arrête à la première règle qui contient le jour actuel.",
+                "L'heure décide, dans cette règle seulement. La carte est ouverte pendant ses créneaux et fermée en dehors, même si une règle plus bas l'ouvrirait.",
+            ],
+            $steps,
+        );
+        $this->assertStringContainsString('Sans aucune règle, la carte est toujours ouverte. Si aucune règle ne contient le jour actuel, elle est fermée.', $panel->text());
+    }
+
+    public function testTheErrorSummaryListsTheModeBeforeTheDatesOfARule(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $submittedCrawler = $this->submitRules($client, $crawler, [['weekdays' => ['Monday'], 'dates' => 'abc']]);
+
+        self::assertResponseStatusCodeSame(422);
+        $messages = $submittedCrawler->filter('[data-form-error-summary] a')->each(static fn (Crawler $link): string => $link->text());
+        $this->assertCount(2, $messages);
+        $this->assertStringContainsString('Choisissez un mode.', $messages[0]);
+        $this->assertStringContainsString('Saisissez des dates comme 24/12', $messages[1]);
     }
 
     public function testFrenchDatesAreStoredInThePivotFormatAndStoredDatesAreShownInFrench(): void
@@ -302,7 +445,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
 
         $this->submitRules($client, $crawler, [
-            ['annualDates' => '1/5, 25/12', 'fullDates' => '24/12/2026', 'mode' => 'open_all_day'],
+            ['dates' => '24/12/2026, 25/12, 1/5', 'mode' => 'open_all_day'],
         ]);
 
         self::assertResponseStatusCodeSame(303);
@@ -313,8 +456,50 @@ class AdministrationTimeRulesFormTest extends WebTestCase
 
         $reopenedCrawler = $client->followRedirect();
         $reopenedRule = $reopenedCrawler->filter('ol[data-time-rule-list] > li[data-time-rule]')->first();
-        $this->assertSame('01/05, 25/12', $reopenedRule->filter('input[name$="[annualDates]"]')->attr('value'));
-        $this->assertSame('24/12/2026', $reopenedRule->filter('input[name$="[fullDates]"]')->attr('value'));
+        $this->assertSame('01/05, 25/12, 24/12/2026', $reopenedRule->filter('input[name$="[dates]"]')->attr('value'));
+    }
+
+    public function testAnnualAndPreciseDatesOfOneFieldAreSavedAnnualFirstThenChronologicalAndShownInThatOrder(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $this->submitRules($client, $crawler, [['dates' => '24/12/2025, 24/12, 01/05', 'mode' => 'open_all_day']]);
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame([['days' => ['05-01', '12-24', '2025-12-24'], 'startTime' => 'open']], $this->fetchStoredTimeRanges('fleet'));
+
+        $reopenedCrawler = $client->followRedirect();
+        $reopenedRule = $reopenedCrawler->filter('ol[data-time-rule-list] > li[data-time-rule]')->first();
+        $this->assertSame('01/05, 24/12, 24/12/2025', $reopenedRule->filter('input[name$="[dates]"]')->attr('value'));
+        $this->assertSame("01/05, 24/12 et 24/12/2025\u{202F}: ouvert toute la journée", $reopenedRule->filter('[data-time-rule-summary]')->text());
+    }
+
+    public function testEachRuleOffersOneDatesFieldAndAHiddenTagsAreaWhoseEntryFieldIsNotSubmitted(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            ['mapName' => 'fleet', 'time_ranges' => [['days' => ['05-01'], 'startTime' => 'open']]],
+        ]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $savedRule = $crawler->filter('ol[data-time-rule-list] > li[data-time-rule]')->eq(0);
+        $newRuleTemplate = (new Crawler($crawler->filter('template[data-time-rule-prototype]')->html()))->filter('[data-time-rule]');
+
+        foreach ([$savedRule, $newRuleTemplate] as $rule) {
+            $this->assertCount(1, $rule->filter('input[name$="[dates]"]'));
+            $this->assertCount(0, $rule->filter('input[name$="[annualDates]"], input[name$="[fullDates]"]'));
+            $this->assertSame('Dates', trim($rule->filter('[data-date-list-field] label')->text()));
+            $this->assertSame('Sans année, la date revient chaque année.', trim($rule->filter('[data-date-list-field] [id$="_dates_help"]')->text()));
+
+            $tagsArea = $rule->filter('fieldset[data-date-tags-area]');
+            $this->assertCount(1, $tagsArea);
+            $this->assertNotNull($tagsArea->getNode(0)->attributes->getNamedItem('hidden'));
+            $entryInput = $tagsArea->filter('input[data-date-entry-input]');
+            $this->assertNull($entryInput->attr('name'));
+            $this->assertSame($entryInput->attr('id'), $tagsArea->filter('label')->last()->attr('for'));
+        }
+
+        $this->assertSame('01/05', $savedRule->filter('input[name$="[dates]"]')->attr('value'));
     }
 
     public function testLenientTimesAreStoredAsHoursAndMinutesAndShownAgainAsHoursAndMinutes(): void
@@ -338,7 +523,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
 
         $reopenedCrawler = $client->followRedirect();
         $this->assertSame(
-            [['weekdays' => ['Monday'], 'mode' => 'time_slots', 'timeSlots' => [['startTime' => '08:00', 'endTime' => '12:00'], ['startTime' => '13:30', 'endTime' => '18:00']]]],
+            [['mode' => 'time_slots', 'weekdays' => ['Monday'], 'timeSlots' => [['startTime' => '8h', 'endTime' => '12h'], ['startTime' => '13h30', 'endTime' => '18h']]]],
             $this->normalizeSubmittedRules($this->readSubmittedRules($reopenedCrawler)),
         );
     }
@@ -372,7 +557,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
 
         $submittedCrawler = $this->submitRules($client, $crawler, [
-            ['annualDates' => '30/02, 31/04', 'fullDates' => '29/02/2025, 31/04/2026', 'mode' => 'open_all_day'],
+            ['dates' => '30/02, 31/04, 29/02/2025, 31/04/2026', 'mode' => 'open_all_day'],
         ]);
 
         self::assertResponseStatusCodeSame(422);
@@ -396,7 +581,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
 
         $this->submitRules($client, $crawler, [
-            ['annualDates' => "01/05,\u{00A0}24/12", 'fullDates' => "24/12/2026\u{202F}, 25/12/2026", 'mode' => 'closed_all_day'],
+            ['dates' => "01/05,\u{00A0}24/12,\u{00A0}24/12/2026\u{202F}, 25/12/2026", 'mode' => 'closed_all_day'],
         ]);
 
         self::assertResponseStatusCodeSame(303);
@@ -416,16 +601,16 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         yield 'no day' => [['mode' => 'open_all_day'], 'Choisissez au moins un jour pour cette règle.'];
         yield 'time slots mode without slot' => [['weekdays' => ['Monday'], 'mode' => 'time_slots'], 'Ajoutez au moins un créneau horaire.'];
         yield 'slot without end' => [['weekdays' => ['Monday'], 'mode' => 'time_slots', 'timeSlots' => [$slot('08:00', '')]], "Chaque créneau a besoin d'un début et d'une fin."];
-        yield 'time 24:00' => [['weekdays' => ['Monday'], 'mode' => 'time_slots', 'timeSlots' => [$slot('08:00', '24:00')]], "L'heure « 24:00 » doit être au format HH:MM, de 00:00 à 23:59."];
-        yield 'time 8h60 is quoted as typed' => [['weekdays' => ['Monday'], 'mode' => 'time_slots', 'timeSlots' => [$slot('8h60', '12h')]], "L'heure « 8h60 » doit être au format HH:MM, de 00:00 à 23:59."];
-        yield 'start equals end' => [['weekdays' => ['Monday'], 'mode' => 'time_slots', 'timeSlots' => [$slot('08:00', '08:00')]], 'Le créneau de 08:00 à 08:00 doit finir après son début.'];
-        yield 'slot crossing midnight' => [['weekdays' => ['Monday'], 'mode' => 'time_slots', 'timeSlots' => [$slot('22:00', '06:00')]], 'Le créneau de 22:00 à 06:00 passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de 22:00 à 23:59 et de 00:00 à 06:00.'];
-        yield 'overlapping slots' => [['weekdays' => ['Monday'], 'mode' => 'time_slots', 'timeSlots' => [$slot('08:00', '12:00'), $slot('12:00', '18:00')]], 'Les créneaux de 08:00 à 12:00 et de 12:00 à 18:00 se chevauchent'];
-        yield 'annual date that does not exist' => [['annualDates' => '30/02', 'mode' => 'open_all_day'], "La date annuelle «\u{202F}30/02\u{202F}» n'existe pas."];
-        yield 'full date that does not exist' => [['fullDates' => '29/02/2025', 'mode' => 'open_all_day'], "La date «\u{202F}29/02/2025\u{202F}» n'existe pas."];
-        yield 'annual date with a wrong format' => [['weekdays' => ['Monday'], 'annualDates' => 'abc', 'mode' => 'open_all_day'], 'Saisissez des dates annuelles au format JJ/MM, séparées par des virgules.'];
-        yield 'annual date in the old month-first order' => [['weekdays' => ['Monday'], 'annualDates' => '05-01', 'mode' => 'open_all_day'], 'Saisissez des dates annuelles au format JJ/MM, séparées par des virgules.'];
-        yield 'full date with a wrong format' => [['weekdays' => ['Monday'], 'fullDates' => '2025-12-24', 'mode' => 'open_all_day'], 'Saisissez des dates au format JJ/MM/AAAA, séparées par des virgules.'];
+        yield 'time 24:00' => [['weekdays' => ['Monday'], 'mode' => 'time_slots', 'timeSlots' => [$slot('08:00', '24:00')]], "L'heure « 24:00 » n'est pas lisible : saisissez une heure de 0h à 23h59, comme 8h ou 8h30."];
+        yield 'time 8h60 is quoted as typed' => [['weekdays' => ['Monday'], 'mode' => 'time_slots', 'timeSlots' => [$slot('8h60', '12h')]], "L'heure « 8h60 » n'est pas lisible : saisissez une heure de 0h à 23h59, comme 8h ou 8h30."];
+        yield 'start equals end' => [['weekdays' => ['Monday'], 'mode' => 'time_slots', 'timeSlots' => [$slot('08:00', '08:00')]], 'Le créneau de 8h à 8h doit finir après son début.'];
+        yield 'slot crossing midnight' => [['weekdays' => ['Monday'], 'mode' => 'time_slots', 'timeSlots' => [$slot('22:00', '06:00')]], 'Le créneau de 22h à 6h passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de 22h à 23h59 et de 0h à 6h.'];
+        yield 'overlapping slots' => [['weekdays' => ['Monday'], 'mode' => 'time_slots', 'timeSlots' => [$slot('08:00', '12:00'), $slot('12:00', '18:00')]], 'Les créneaux de 8h à 12h et de 12h à 18h se chevauchent'];
+        yield 'annual date that does not exist' => [['dates' => '30/02', 'mode' => 'open_all_day'], "La date annuelle «\u{202F}30/02\u{202F}» n'existe pas."];
+        yield 'precise date that does not exist' => [['dates' => '29/02/2025', 'mode' => 'open_all_day'], "La date «\u{202F}29/02/2025\u{202F}» n'existe pas."];
+        yield 'date with a wrong format' => [['weekdays' => ['Monday'], 'dates' => 'abc', 'mode' => 'open_all_day'], 'Saisissez des dates comme 24/12 ou 24/12/2025, séparées par des virgules.'];
+        yield 'annual date in the old month-first order' => [['weekdays' => ['Monday'], 'dates' => '05-01', 'mode' => 'open_all_day'], 'Saisissez des dates comme 24/12 ou 24/12/2025, séparées par des virgules.'];
+        yield 'precise date in the old year-first order' => [['weekdays' => ['Monday'], 'dates' => '2025-12-24', 'mode' => 'open_all_day'], 'Saisissez des dates comme 24/12 ou 24/12/2025, séparées par des virgules.'];
     }
 
     /**
@@ -606,14 +791,14 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITH_A_SANDBOX_OBJECT]);
         $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
         $everyDay = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-        $twoSlots = [['startTime' => '08:00', 'endTime' => '12:00'], ['startTime' => '14:00', 'endTime' => '18:00']];
+        $twoSlots = [['startTime' => '8h', 'endTime' => '12h'], ['startTime' => '14h', 'endTime' => '18h']];
 
         $this->submitRules($client, $crawler, [['weekdays' => $everyDay, 'mode' => 'time_slots', 'timeSlots' => $twoSlots]]);
 
         self::assertResponseStatusCodeSame(303);
         $reopenedCrawler = $client->followRedirect();
         $this->assertSame(
-            [['weekdays' => $everyDay, 'mode' => 'time_slots', 'timeSlots' => $twoSlots]],
+            [['mode' => 'time_slots', 'weekdays' => $everyDay, 'timeSlots' => $twoSlots]],
             $this->normalizeSubmittedRules($this->readSubmittedRules($reopenedCrawler)),
         );
 
@@ -751,6 +936,17 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $phpValues['time_rules']['timeRules'] = $rules;
 
         return $client->request('POST', $form->getUri(), $phpValues);
+    }
+
+    /**
+     * @return array{bool, int} whether the "all holidays" checkbox is checked, and how many holiday checkboxes are
+     */
+    private function readHolidayCheckboxStates(Crawler $rule): array
+    {
+        $isAllChecked = $rule->filter('input[name$="[allFrenchHolidays]"][checked]')->count() > 0;
+        $checkedHolidaysCount = $rule->filter('input[name$="[holidays][]"][checked]')->count();
+
+        return [$isAllChecked, $checkedHolidaysCount];
     }
 
     /**

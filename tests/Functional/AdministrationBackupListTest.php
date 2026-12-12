@@ -272,9 +272,9 @@ class AdministrationBackupListTest extends WebTestCase
         );
     }
 
-    public function testListWithoutDestinationShowsNoDestinationSection(): void
+    public function testListWithoutDestinationSaysNoCopyLeavesTheServer(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)], backupRetentionCount: '12');
         $this->saveBackupDestinationStatuses([
             self::SFTP_PASSWORD_DESTINATION => BackupDestinationStatus::neverAttempted()->withSuccess($this->createUtcDate('2026-12-07 02:00:00')),
         ]);
@@ -282,8 +282,120 @@ class AdministrationBackupListTest extends WebTestCase
         $crawler = $client->request('GET', '/admin/backups');
 
         self::assertResponseIsSuccessful();
-        $this->assertSame(['Restaurer depuis un fichier'], $crawler->filter('main h2')->each(static fn (Crawler $heading): string => $heading->text()));
+        $this->assertSame(
+            ['Copies hors du serveur', 'Restaurer depuis un fichier'],
+            $crawler->filter('main h2')->each(static fn (Crawler $heading): string => $heading->text()),
+        );
+        $this->assertSame(
+            [
+                "Aucune copie hors du serveur : les sauvegardes restent uniquement sur ce serveur. La personne qui a installé l'application peut configurer un envoi par SFTP, S3 ou e-mail.",
+                'Les 12 sauvegardes les plus récentes sont conservées sur ce serveur.',
+            ],
+            $crawler->filter('[data-backup-copies] > p')->each(static fn (Crawler $line): string => $line->text()),
+        );
         $this->assertCount(0, $crawler->filter('[data-backup-destination]'));
+        $this->assertCount(0, $crawler->filter('[data-backup-copies-frequency]'));
+    }
+
+    public function testListWithDestinationsWithoutScheduledRunSendsAfterEachModificationOnly(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings(
+            [$this->buildDeliveryVanMap(self::SECRET_API_KEY)],
+            backupRetentionCount: '12',
+            backupDestinations: self::SFTP_PASSWORD_DESTINATION_DSN,
+        );
+
+        $crawler = $client->request('GET', '/admin/backups');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame(['Envoi après chaque modification.'], $this->readBackupCopiesFrequencyLines($crawler));
+        $this->assertSame(
+            'Les 12 sauvegardes les plus récentes sont conservées sur ce serveur et sur chaque destination SFTP ou S3 ; une destination e-mail garde tous les envois.',
+            $crawler->filter('[data-backup-copies] > p')->eq(1)->text(),
+        );
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function describableScheduleExpressionProvider(): iterable
+    {
+        yield 'every day' => ['0 3 * * *', 'Envoi après chaque modification et chaque jour à 3h.'];
+        yield 'every monday' => ['30 3 * * 1', 'Envoi après chaque modification et chaque lundi à 3h30.'];
+        yield 'every hour' => ['@hourly', 'Envoi après chaque modification et toutes les heures.'];
+        yield 'not describable' => ['*/5 * * * *', 'Envoi après chaque modification et à chaque exécution planifiée, prochaine le 08/12/2026 03:00:00.'];
+    }
+
+    #[DataProvider('describableScheduleExpressionProvider')]
+    public function testListWithDestinationsAndAScheduledRunTellsHowOftenTheSchedulerSends(string $scheduleExpression, string $expectedLine): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings(
+            [$this->buildDeliveryVanMap(self::SECRET_API_KEY)],
+            backupDestinations: self::SFTP_PASSWORD_DESTINATION_DSN,
+        );
+        $this->saveScheduledBackupRun('2026-12-07 03:00:00', ConfigurationBackupRecordingStatus::Created, '2026-12-08 03:00:00', $scheduleExpression);
+        static::mockTime(new DateTimeImmutable('2026-12-07 09:00:00'));
+
+        $crawler = $client->request('GET', '/admin/backups');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame([$expectedLine], $this->readBackupCopiesFrequencyLines($crawler));
+    }
+
+    public function testListWithDestinationsAndAScheduledRunNotYetRunTellsHowOftenTheSchedulerSends(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings(
+            [$this->buildDeliveryVanMap(self::SECRET_API_KEY)],
+            backupDestinations: self::SFTP_PASSWORD_DESTINATION_DSN,
+        );
+        $this->saveScheduledBackupRun(null, null, '2026-12-08 03:00:00', '0 3 * * *');
+        static::mockTime(new DateTimeImmutable('2026-12-07 09:00:00'));
+
+        $crawler = $client->request('GET', '/admin/backups');
+
+        $this->assertSame(['Envoi après chaque modification et chaque jour à 3h.'], $this->readBackupCopiesFrequencyLines($crawler));
+    }
+
+    /**
+     * @return iterable<string, array{string|null, ConfigurationBackupRecordingStatus|null, string}>
+     */
+    public static function overdueScheduledRunProvider(): iterable
+    {
+        yield 'describable schedule, last run eleven days ago' => ['2026-11-27 03:00:00', ConfigurationBackupRecordingStatus::Created, '0 3 * * *'];
+        yield 'describable schedule, scheduler never ran' => [null, null, '0 3 * * *'];
+        yield 'schedule the page cannot word' => ['2026-11-27 03:00:00', ConfigurationBackupRecordingStatus::Created, '*/5 * * * *'];
+    }
+
+    #[DataProvider('overdueScheduledRunProvider')]
+    public function testListWithDestinationsAndAnOverdueScheduledRunPromisesNoScheduledSend(?string $ranAt, ?ConfigurationBackupRecordingStatus $status, string $scheduleExpression): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings(
+            [$this->buildDeliveryVanMap(self::SECRET_API_KEY)],
+            backupDestinations: self::SFTP_PASSWORD_DESTINATION_DSN,
+        );
+        $this->saveScheduledBackupRun($ranAt, $status, '2026-11-28 03:00:00', $scheduleExpression);
+        static::mockTime(new DateTimeImmutable('2026-12-08 05:00:00'));
+
+        $crawler = $client->request('GET', '/admin/backups');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame(
+            ['Envoi après chaque modification. Exécution planifiée en retard : elle était prévue le 28/11/2026 03:00:00.'],
+            $this->readBackupCopiesFrequencyLines($crawler),
+        );
+        $this->assertCount(1, $crawler->filter('p.warning[data-backup-copies-frequency]'));
+    }
+
+    public function testListWithoutDestinationShowsNoFrequencyEvenWithAScheduledRun(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
+        $this->saveScheduledBackupRun('2026-12-07 03:00:00', ConfigurationBackupRecordingStatus::Created, '2026-12-08 03:00:00', '0 3 * * *');
+        static::mockTime(new DateTimeImmutable('2026-12-07 09:00:00'));
+
+        $crawler = $client->request('GET', '/admin/backups');
+
+        $this->assertSame([], $this->readBackupCopiesFrequencyLines($crawler));
+        $this->assertSelectorTextContains('[data-backup-copies]', 'Aucune copie hors du serveur');
     }
 
     public function testListShowsTheLastSendOfEachDestinationWithoutAnyCredential(): void
@@ -309,7 +421,7 @@ class AdministrationBackupListTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         $this->assertSame(
-            ['Destinations externes', 'Restaurer depuis un fichier'],
+            ['Copies hors du serveur', 'Restaurer depuis un fichier'],
             $crawler->filter('main h2')->each(static fn (Crawler $heading): string => $heading->text()),
         );
         $this->assertSame(
@@ -651,6 +763,34 @@ class AdministrationBackupListTest extends WebTestCase
         $this->assertCount(1, $this->findBackupFileNames());
     }
 
+    public function testListHoldsTheDeleteConfirmationOfEachBackupInADialog(): void
+    {
+        static::mockTime(new DateTimeImmutable('2026-12-06 10:00:00'));
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
+        $backup = $this->writeBackupOfTheCurrentConfiguration(ConfigurationBackupReason::Modification);
+
+        $crawler = $client->request('GET', '/admin/backups');
+
+        self::assertResponseIsSuccessful();
+        $deleteLink = $crawler->filter('tbody tr a[data-confirmation-dialog]');
+        $this->assertSame('/admin/backups/' . $backup->id . '/delete', $deleteLink->attr('href'));
+        $dialog = $crawler->filter('dialog#' . $deleteLink->attr('data-confirmation-dialog'));
+        $this->assertCount(1, $dialog);
+        $this->assertSame($dialog->attr('id') . '-title', $dialog->attr('aria-labelledby'));
+        $this->assertSame('Supprimer la sauvegarde du 06/12/2026 10:00:00 ?', $dialog->filter('h2')->text());
+        $this->assertSame('Modification, 1 carte.', $dialog->filter('p')->text());
+        $firstControl = $dialog->filter('.button-row.align-end')->children('a, button, form')->first();
+        $this->assertSame('Annuler', $firstControl->text());
+        $this->assertSame('button', $firstControl->nodeName());
+        $this->assertTrue($firstControl->matches('[autofocus][data-confirmation-dialog-close]'));
+        $this->assertCount(1, $this->findBackupFileNames());
+
+        $client->submit($dialog->selectButton('Supprimer définitivement')->form());
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame([], $this->findBackupFileNames());
+    }
+
     public function testDeletionRemovesOnlyThatBackup(): void
     {
         $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
@@ -857,13 +997,13 @@ class AdministrationBackupListTest extends WebTestCase
         );
     }
 
-    private function saveScheduledBackupRun(?string $ranAt, ?ConfigurationBackupRecordingStatus $status, string $nextRunAt): void
+    private function saveScheduledBackupRun(?string $ranAt, ?ConfigurationBackupRecordingStatus $status, string $nextRunAt, string $scheduleExpression = '0 3 * * *'): void
     {
         $runStore = static::getContainer()->get(ScheduledConfigurationBackupRunStore::class);
         $this->assertInstanceOf(ScheduledConfigurationBackupRunStore::class, $runStore);
 
         $ranAtDate = null === $ranAt ? null : new DateTimeImmutable($ranAt);
-        $runStore->save(new ScheduledConfigurationBackupRun($ranAtDate, $status, new DateTimeImmutable($nextRunAt), '0 3 * * *'));
+        $runStore->save(new ScheduledConfigurationBackupRun($ranAtDate, $status, new DateTimeImmutable($nextRunAt), $scheduleExpression));
     }
 
     /**
@@ -872,6 +1012,14 @@ class AdministrationBackupListTest extends WebTestCase
     private function readScheduledBackupRunLines(Crawler $crawler): array
     {
         return $crawler->filter('[data-scheduled-backup-run]')->each(static fn (Crawler $line): string => $line->text());
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function readBackupCopiesFrequencyLines(Crawler $crawler): array
+    {
+        return $crawler->filter('[data-backup-copies-frequency]')->each(static fn (Crawler $line): string => $line->text());
     }
 
     /**
