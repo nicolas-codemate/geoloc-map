@@ -34,6 +34,7 @@ final readonly class MapConfigurationImporter
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
         private GeolocationSourceStatusStore $geolocationSourceStatusStore,
+        private MapConfigurationChangeDescriber $mapConfigurationChangeDescriber,
     ) {
     }
 
@@ -97,7 +98,7 @@ final readonly class MapConfigurationImporter
         $storedMapsByName = $this->readStoredMapsByName();
 
         $addedMapNames = [];
-        $modifiedMapNames = [];
+        $modifiedMaps = [];
         $unchangedMapNames = [];
         $notes = [];
         $importedMapNameSet = [];
@@ -115,7 +116,7 @@ final readonly class MapConfigurationImporter
 
             // The objects that cannot be decrypted cannot be compared: the map is reported as modified rather than unchanged.
             if ([] !== $storedMap['unreadableObjectNames']) {
-                $modifiedMapNames[] = $mapName;
+                $modifiedMaps[] = new ModifiedMapPreview($mapName, []);
                 foreach ($storedMap['unreadableObjectNames'] as $unreadableObjectName) {
                     $notes[] = sprintf(
                         "carte « %s » : l'objet « %s » ne peut pas être déchiffré, la carte est comptée comme modifiée.",
@@ -127,11 +128,17 @@ final readonly class MapConfigurationImporter
                 continue;
             }
 
-            if ($storedMap['pivotMapConfiguration'] === $this->convertToStoredPivot($normalizedMapConfiguration)) {
+            $importedPivotMapConfiguration = $this->convertToStoredPivot($normalizedMapConfiguration);
+            if ($storedMap['pivotMapConfiguration'] === $importedPivotMapConfiguration) {
                 $unchangedMapNames[] = $mapName;
-            } else {
-                $modifiedMapNames[] = $mapName;
+
+                continue;
             }
+
+            $modifiedMaps[] = new ModifiedMapPreview(
+                $mapName,
+                $this->mapConfigurationChangeDescriber->describeChanges($storedMap['pivotMapConfiguration'], $importedPivotMapConfiguration),
+            );
         }
 
         $deletedMapNames = [];
@@ -144,7 +151,7 @@ final readonly class MapConfigurationImporter
 
         return new MapConfigurationImportPreview(
             addedMapNames: $addedMapNames,
-            modifiedMapNames: $modifiedMapNames,
+            modifiedMaps: $modifiedMaps,
             deletedMapNames: $deletedMapNames,
             unchangedMapNames: $unchangedMapNames,
             notes: $notes,

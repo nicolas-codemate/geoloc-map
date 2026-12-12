@@ -5,51 +5,13 @@
 {% block body %}
     <h1>Aperçu de l'import</h1>
 
-    <p role="note"><strong>La configuration importée remplacera toute la configuration actuelle.</strong></p>
+    <p role="note">
+        <strong>La configuration importée remplacera toute la configuration actuelle.</strong>
+        La configuration actuelle est d'abord sauvegardée, sauf si des objets ne peuvent pas être déchiffrés : pour annuler l'import, restaurez cette sauvegarde depuis <a href="{{ path('admin_backups') }}">Sauvegardes</a>.
+    </p>
     <p>Le fichier contient {{ importedMapCount }} carte(s).</p>
 
-    <section>
-        <h2>Cartes ajoutées ({{ importPreview.addedMapNames|length }})</h2>
-        {{ _self.mapNameList(importPreview.addedMapNames, 'added') }}
-    </section>
-
-    <section>
-        <h2>Cartes modifiées ({{ importPreview.modifiedMapNames|length }})</h2>
-        {{ _self.mapNameList(importPreview.modifiedMapNames, 'modified') }}
-    </section>
-
-    <section>
-        <h2>Cartes supprimées ({{ importPreview.deletedMapNames|length }})</h2>
-        {% if importPreview.deletedMapNames is not empty %}
-            <p>Leurs objets et leurs règles horaires seront supprimés, et leurs adresses publiques répondront 404.</p>
-        {% endif %}
-        {{ _self.mapNameList(importPreview.deletedMapNames, 'deleted') }}
-    </section>
-
-    <p data-unchanged-map-count>{{ importPreview.unchangedMapNames|length }} carte(s) inchangée(s).</p>
-
-    {% if importWarnings is not empty %}
-        <section>
-            <h2>Avertissements</h2>
-            <p>Ces valeurs seront importées avec la valeur par défaut indiquée ou ignorées.</p>
-            <ul data-import-warnings>
-                {% for warning in importWarnings %}
-                    <li>{{ warning }}</li>
-                {% endfor %}
-            </ul>
-        </section>
-    {% endif %}
-
-    {% if importPreview.notes is not empty %}
-        <section>
-            <h2>Remarques</h2>
-            <ul data-import-notes>
-                {% for note in importPreview.notes %}
-                    <li>{{ note }}</li>
-                {% endfor %}
-            </ul>
-        </section>
-    {% endif %}
+    {{ include('admin/configuration/_preview_maps.html.twig', {preview: importPreview, warnings: importWarnings}, with_context = false) }}
 
     <div class="button-row">
         <form method="post" action="{{ path('admin_configuration_import_confirm') }}">
@@ -64,15 +26,3 @@
         </form>
     </div>
 {% endblock %}
-
-{% macro mapNameList(mapNames, previewCategory) %}
-    {% if mapNames is empty %}
-        <p>Aucune.</p>
-    {% else %}
-        <ul data-preview-maps="{{ previewCategory }}">
-            {% for mapName in mapNames %}
-                <li>{{ mapName }}</li>
-            {% endfor %}
-        </ul>
-    {% endif %}
-{% endmacro %}

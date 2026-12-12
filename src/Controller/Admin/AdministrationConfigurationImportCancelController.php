@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller\Admin;
 
+use App\Enum\PendingConfigurationPurpose;
 use App\Form\ExpiredFormMessage;
 use App\Service\PendingConfigurationImportSession;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -27,7 +28,7 @@ class AdministrationConfigurationImportCancelController extends AbstractControll
             return $this->redirectToRoute('admin_configuration_import_preview', [], Response::HTTP_SEE_OTHER);
         }
 
-        $this->pendingConfigurationImportSession->discard();
+        $this->pendingConfigurationImportSession->discard(PendingConfigurationPurpose::Import);
         $this->addFlash('success', "L'import a été annulé : la configuration n'a pas changé.");
 
         return $this->redirectToRoute('admin_configuration', [], Response::HTTP_SEE_OTHER);

@@ -129,8 +129,8 @@ class AdministrationMapChangeSourceStatusTest extends WebTestCase
 
     private function deleteMapThroughTheAdministration(KernelBrowser $client, string $mapName): void
     {
-        $deleteCrawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId($mapName) . '/delete');
-        $client->submit($deleteCrawler->selectButton('Supprimer définitivement')->form());
+        $deleteCrawler = $client->request('GET', '/admin/maps/' . $mapName . '/delete');
+        $client->submit($deleteCrawler->selectButton('Supprimer la carte')->form());
 
         self::assertResponseStatusCodeSame(303);
         $this->assertSame(0, $this->countRows('map_definition'));
@@ -139,7 +139,7 @@ class AdministrationMapChangeSourceStatusTest extends WebTestCase
 
     private function renameMapThroughTheAdministration(KernelBrowser $client, string $nameBeforeRename, string $nameAfterRename): void
     {
-        $editCrawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId($nameBeforeRename) . '/edit');
+        $editCrawler = $client->request('GET', '/admin/maps/' . $nameBeforeRename . '/edit');
         $editForm = $editCrawler->selectButton('Enregistrer')->form(['map_settings[name]' => $nameAfterRename]);
         $editForm['map_settings[renameConfirmed]']->tick();
         $client->submit($editForm);
@@ -155,7 +155,7 @@ class AdministrationMapChangeSourceStatusTest extends WebTestCase
         $client->submit($newMapCrawler->selectButton('Créer la carte')->form(['map_settings[name]' => $mapName]));
         self::assertResponseStatusCodeSame(303);
 
-        $newObjectCrawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId($mapName) . '/objects/new');
+        $newObjectCrawler = $client->request('GET', '/admin/maps/' . $mapName . '/objects/new');
         $newObjectForm = $newObjectCrawler->selectButton("Créer l'objet")->form();
         $submittedValues = $newObjectForm->getPhpValues();
         $submittedValues['geolocated_object'] = [
@@ -174,7 +174,7 @@ class AdministrationMapChangeSourceStatusTest extends WebTestCase
      */
     private function readSourceStatesShownByTheAdministration(KernelBrowser $client, string $mapName): array
     {
-        $objectsCrawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId($mapName) . '/objects');
+        $objectsCrawler = $client->request('GET', '/admin/maps/' . $mapName . '/objects');
         self::assertResponseIsSuccessful();
         $objectRow = $objectsCrawler->filter('ol[data-geolocated-object-list] li')->reduce(
             static fn (Crawler $candidate): bool => $candidate->filter('[data-geolocated-object-name]')->text() === self::OBJECT_NAME,

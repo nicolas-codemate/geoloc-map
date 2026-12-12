@@ -19,7 +19,7 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 #[UniqueMapName]
 final class MapSettings
 {
-    private const string RENAME_WARNING = "Renommer la carte change son adresse publique : /{{ originalName }} ne répondra plus et les iframes qui l'utilisent cesseront de fonctionner.";
+    private const string RENAME_WARNING = "Renommer la carte change son adresse publique : /{{ originalName }} ne répondra plus et les iframes qui l'utilisent cesseront de fonctionner. Son adresse dans l'administration change aussi.";
 
     public ?int $mapDefinitionId = null;
 

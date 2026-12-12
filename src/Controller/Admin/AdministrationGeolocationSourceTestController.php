@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Entity\GeolocatedObjectDefinition;
-use App\Entity\MapDefinition;
 use App\Form\ExpiredFormMessage;
 use App\Form\GeolocatedObjectType;
 use App\Form\Model\GeolocatedObjectSettings;
 use App\Repository\MapDefinitionRepository;
 use App\Service\GeolocationSourceTester;
+use App\Service\MapAdministrationUrlGenerator;
 use App\Twig\FormErrorSummary;
 use Doctrine\DBAL\Types\Exception\ValueNotConvertible;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -45,9 +45,9 @@ class AdministrationGeolocationSourceTestController extends AbstractController
     ) {
     }
 
-    #[Route('/admin/maps/{id}/objects/source-test', name: 'admin_map_geolocated_object_source_test_new', requirements: ['id' => '\d+'], defaults: ['objectId' => null], methods: ['POST'], priority: 1)]
-    #[Route('/admin/maps/{id}/objects/{objectId}/source-test', name: 'admin_map_geolocated_object_source_test_edit', requirements: ['id' => '\d+', 'objectId' => '\d+'], methods: ['POST'], priority: 1)]
-    public function __invoke(int $id, ?int $objectId, Request $request): Response
+    #[Route('/admin/maps/{mapName}/objects/source-test', name: 'admin_map_geolocated_object_source_test_new', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], defaults: ['objectId' => null], methods: ['POST'], priority: 1)]
+    #[Route('/admin/maps/{mapName}/objects/{objectId}/source-test', name: 'admin_map_geolocated_object_source_test_edit', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT, 'objectId' => '\d+'], methods: ['POST'], priority: 1)]
+    public function __invoke(string $mapName, ?int $objectId, Request $request): Response
     {
         if (!$this->isCsrfTokenValid(self::FORM_NAME, $this->readSubmittedCsrfToken($request))) {
             return $this->renderErrorMessages([ExpiredFormMessage::TEXT], Response::HTTP_FORBIDDEN);
@@ -55,14 +55,12 @@ class AdministrationGeolocationSourceTestController extends AbstractController
 
         $storedGeolocatedObject = null;
         if (null === $objectId) {
-            $mapDefinition = $this->mapDefinitionRepository->find($id);
-            if (!$mapDefinition instanceof MapDefinition) {
-                throw $this->createNotFoundException();
-            }
+            $mapDefinition = $this->mapDefinitionRepository->findOneBy(['name' => $mapName]) ?? throw $this->createNotFoundException();
             $geolocatedObjectSettings = GeolocatedObjectSettings::forNewObject($mapDefinition);
         } else {
+            $mapSummary = $this->mapDefinitionRepository->findMapSummaryByName($mapName) ?? throw $this->createNotFoundException();
             try {
-                $storedGeolocatedObject = $this->mapDefinitionRepository->findGeolocatedObjectOfMap($id, $objectId);
+                $storedGeolocatedObject = $this->mapDefinitionRepository->findGeolocatedObjectOfMap($mapSummary['id'], $objectId);
             } catch (KeyManagementExceptionInterface|ValueNotConvertible) {
                 return $this->renderErrorMessages(['Les paramètres enregistrés de cet objet n\'ont pas pu être déchiffrés : le test est impossible.'], Response::HTTP_UNPROCESSABLE_ENTITY);
             }

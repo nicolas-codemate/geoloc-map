@@ -36,7 +36,7 @@
     {% if backups is empty %}
         <p>Aucune sauvegarde pour l'instant.</p>
     {% else %}
-        <p role="note">Le fichier téléchargé contient les secrets en clair (clés d'API, jetons) : conservez-le en lieu sûr et supprimez-le après usage.</p>
+        <p role="note">Le fichier téléchargé contient les secrets en clair (clés d'API, jetons) : conservez-le en lieu sûr et supprimez-le après usage. Il se restaure avec « Restaurer depuis un fichier », en bas de cette page.</p>
         <div class="table-card">
         <table class="backup-list">
             <caption class="visually-hidden">Sauvegardes de la configuration</caption>
@@ -109,7 +109,7 @@
 
     <section>
         <h2>Restaurer depuis un fichier</h2>
-        <p>Déposez une sauvegarde chiffrée copiée depuis le dossier des sauvegardes d'une instance qui utilise la même clé de chiffrement. Toute la configuration actuelle sera remplacée.</p>
+        <p>Toute la configuration actuelle sera remplacée par celle du fichier. Un aperçu montre d'abord ce qui change : rien n'est remplacé avant votre confirmation.</p>
 
         {% if refusedFileErrors is not empty %}
             <div role="alert" data-refused-file-errors>
@@ -125,9 +125,7 @@
         {{ form_start(restoreForm, {attr: {class: 'form-stack'}}) }}
             {{ form_errors(restoreForm) }}
             {{ form_row(restoreForm.backupFile) }}
-            {{ form_row(restoreForm.confirmReplacement) }}
-            {{ form_row(restoreForm.allowRestoreWithoutPriorBackup) }}
-            <div><button type="submit" class="danger">Restaurer depuis le fichier</button></div>
+            <div><button type="submit">Voir l'aperçu</button></div>
         {{ form_end(restoreForm) }}
     </section>
 {% endblock %}

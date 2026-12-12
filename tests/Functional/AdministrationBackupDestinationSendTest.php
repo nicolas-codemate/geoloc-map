@@ -95,7 +95,7 @@ class AdministrationBackupDestinationSendTest extends WebTestCase
 
     private function saveFleetZoomLevel(KernelBrowser $client): void
     {
-        $crawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('fleet') . '/edit');
+        $crawler = $client->request('GET', '/admin/maps/fleet/edit');
         $client->submit($crawler->selectButton('Enregistrer')->form(['map_settings[defaultZoomLevel]' => '15']));
     }
 

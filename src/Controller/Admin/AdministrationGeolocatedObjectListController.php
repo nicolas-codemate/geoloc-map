@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Controller\Admin;
 
-use App\Entity\MapDefinition;
 use App\Enum\GeolocationSourceState;
 use App\Enum\GeolocationSourceType;
 use App\Model\GeolocationSourceStatus;
 use App\Repository\MapDefinitionRepository;
 use App\Service\GeolocationSourceStatusDescriber;
 use App\Service\GeolocationSourceStatusStore;
+use App\Service\MapAdministrationUrlGenerator;
 use App\Service\MapGeolocationSourcesSummarizer;
 use DateTimeInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -20,6 +20,8 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationGeolocatedObjectListController extends AbstractController
 {
+    use RendersUnknownMapPageTrait;
+
     public function __construct(
         private readonly MapDefinitionRepository $mapDefinitionRepository,
         private readonly MapSheetHeaderVariables $mapSheetHeaderVariables,
@@ -30,12 +32,12 @@ class AdministrationGeolocatedObjectListController extends AbstractController
     ) {
     }
 
-    #[Route('/admin/maps/{id}/objects', name: 'admin_map_geolocated_objects', requirements: ['id' => '\d+'], methods: ['GET'], priority: 1)]
-    public function __invoke(int $id): Response
+    #[Route('/admin/maps/{mapName}/objects', name: 'admin_map_geolocated_objects', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], methods: ['GET'], priority: 1)]
+    public function __invoke(string $mapName): Response
     {
-        $mapDefinition = $this->mapDefinitionRepository->find($id);
-        if (!$mapDefinition instanceof MapDefinition) {
-            throw $this->createNotFoundException();
+        $mapDefinition = $this->mapDefinitionRepository->findOneBy(['name' => $mapName]);
+        if (null === $mapDefinition) {
+            return $this->renderUnknownMapPage();
         }
 
         $geolocatedObjectSummaries = $this->mapDefinitionRepository->findGeolocatedObjectSummariesOfMap($mapDefinition);

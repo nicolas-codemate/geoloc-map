@@ -30,17 +30,24 @@ final readonly class ConfigurationBackupRestorer
     /**
      * A failed replacement gives StorageFailed, never an exception: the EntityManager is then closed, so the caller answers with a message only.
      *
-     * @param bool $allowRestoreWithoutBackupOfUnreadableConfiguration restores even when the current configuration holds an object that cannot be decrypted, which is then lost
+     * @param bool        $allowRestoreWithoutBackupOfUnreadableConfiguration restores even when the current configuration holds an object that cannot be decrypted, which is then lost
+     * @param string|null $expectedConfigurationFingerprint                   the fingerprint of the configuration the preview was built on; null when no preview was shown
      */
-    public function restore(string $plainConfigurationJson, bool $allowRestoreWithoutBackupOfUnreadableConfiguration = false): ConfigurationRestoreOutcome
-    {
+    public function restore(
+        string $plainConfigurationJson,
+        bool $allowRestoreWithoutBackupOfUnreadableConfiguration = false,
+        ?string $expectedConfigurationFingerprint = null,
+    ): ConfigurationRestoreOutcome {
         $importAnalysis = $this->mapConfigurationImporter->analyseFileContents($plainConfigurationJson);
         if ($importAnalysis->hasErrors()) {
             return new ConfigurationRestoreOutcome(ConfigurationRestoreStatus::RefusedByValidation, $importAnalysis);
         }
 
         // Taken before the snapshot of the current configuration, so a change saved in between makes the replacement fail.
-        $configurationFingerprint = $this->mapDefinitionRepository->computeConfigurationFingerprint();
+        $currentConfigurationFingerprint = $this->mapDefinitionRepository->computeConfigurationFingerprint();
+        if (null !== $expectedConfigurationFingerprint && $expectedConfigurationFingerprint !== $currentConfigurationFingerprint) {
+            return new ConfigurationRestoreOutcome(ConfigurationRestoreStatus::ConfigurationChanged, $importAnalysis);
+        }
 
         $beforeRestoreRecording = $this->configurationBackupRecorder->record(ConfigurationBackupReason::BeforeRestore);
 
@@ -60,7 +67,7 @@ final readonly class ConfigurationBackupRestorer
 
         // replaceConfiguration() rethrows whatever fails inside its transaction, a listener's exception included.
         try {
-            $this->mapConfigurationImporter->replaceConfiguration($importAnalysis, $configurationFingerprint);
+            $this->mapConfigurationImporter->replaceConfiguration($importAnalysis, $currentConfigurationFingerprint);
         } catch (StaleConfigurationImportException) {
             return new ConfigurationRestoreOutcome(ConfigurationRestoreStatus::ConfigurationChanged, $importAnalysis, $beforeRestoreRecording);
         } catch (Throwable $exception) {

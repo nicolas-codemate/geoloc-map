@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Repository\MapDefinitionRepository;
+use App\Service\MapAdministrationUrlGenerator;
 use App\Service\MapGeolocationSourcesSummarizer;
 use App\Service\MapPublicUrlGenerator;
 use App\Service\MapScheduleStateCalculator;
@@ -21,6 +22,7 @@ class AdministrationHomeController extends AbstractController
         private readonly ClockInterface $clock,
         private readonly MapPublicUrlGenerator $mapPublicUrlGenerator,
         private readonly MapGeolocationSourcesSummarizer $mapGeolocationSourcesSummarizer,
+        private readonly MapAdministrationUrlGenerator $mapAdministrationUrlGenerator,
     ) {
     }
 
@@ -34,6 +36,7 @@ class AdministrationHomeController extends AbstractController
             $mapListEntries[] = [
                 'summary' => $mapSummary,
                 'publicUrl' => $this->mapPublicUrlGenerator->generateOrNull($mapSummary['name']),
+                'editUrl' => $this->mapAdministrationUrlGenerator->generateEditUrlOrNull($mapSummary['name']),
                 'isOpen' => $isOpenByMapId[$mapSummary['id']],
                 'sourcesSummary' => $this->mapGeolocationSourcesSummarizer->summarize(
                     $mapSummary['name'],

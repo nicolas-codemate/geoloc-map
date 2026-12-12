@@ -1,0 +1,12 @@
+{% extends 'admin/layout.html.twig' %}
+
+{% block title %}Carte introuvable{% endblock %}
+
+{% block body %}
+    <h1>Carte introuvable</h1>
+
+    <section>
+        <p>Aucune carte ne porte ce nom. Les adresses de l'administration désignent une carte par son nom : une adresse enregistrée avant cette version, ou celle d'une carte renommée ou supprimée, ne répond plus.</p>
+        <a class="button" href="{{ path('admin_home') }}">Voir la liste des cartes</a>
+    </section>
+{% endblock %}

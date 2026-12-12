@@ -181,7 +181,7 @@ class GeolocatedObjectSavedDuringAPublicRefreshSourceStatusTest extends WebTestC
         $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP], keepKernelBetweenRequests: true);
         $this->usesThePoolOfTheContainer = true;
         $this->clearThePoolOfTheContainer();
-        $objectsUrl = sprintf('/admin/maps/%d/objects', $this->fetchMapId(self::MAP_NAME));
+        $objectsUrl = '/admin/maps/' . self::MAP_NAME . '/objects';
 
         $editCrawler = $client->request('GET', sprintf('%s/%d/edit', $objectsUrl, $this->fetchObjectId()));
         self::assertResponseIsSuccessful();

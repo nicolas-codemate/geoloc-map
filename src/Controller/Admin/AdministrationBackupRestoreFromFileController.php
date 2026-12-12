@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Controller\Admin;
 
+use App\Enum\PendingConfigurationPurpose;
 use App\Form\ConfigurationBackupRestoreType;
-use App\Service\ConfigurationBackupRestorer;
+use App\Repository\MapDefinitionRepository;
 use App\Service\FileEncrypter;
+use App\Service\MapConfigurationImporter;
+use App\Service\PendingConfigurationImportSession;
 use LogicException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\Request;
@@ -19,13 +21,12 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationBackupRestoreFromFileController extends AbstractController
 {
-    use RestoresConfigurationTrait;
-
     public function __construct(
         private readonly FileEncrypter $fileEncrypter,
-        private readonly ConfigurationBackupRestorer $configurationBackupRestorer,
+        private readonly MapConfigurationImporter $mapConfigurationImporter,
+        private readonly PendingConfigurationImportSession $pendingConfigurationImportSession,
+        private readonly MapDefinitionRepository $mapDefinitionRepository,
         private readonly BackupListPageVariables $backupListPageVariables,
-        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -50,29 +51,34 @@ class AdministrationBackupRestoreFromFileController extends AbstractController
             throw new LogicException('A valid backup restore form always holds a file.');
         }
 
-        // The decrypted configuration stays in memory: it is never written to disk nor put in the session.
+        $uploadedContents = $uploadedFile->getContent();
+
         try {
-            $plainConfigurationJson = $this->fileEncrypter->decryptContents($uploadedFile->getContent());
+            $plainConfigurationJson = $this->fileEncrypter->decryptContents($uploadedContents);
         } catch (KeyManagementExceptionInterface) {
-            return $this->renderBackupList($restoreForm, [
-                "Le fichier ne peut pas être déchiffré : il est altéré, n'est pas une sauvegarde de cette application, ou a été chiffré avec une autre clé que celle de cette instance (GEOLOC_ENCRYPTION_KEY).",
-            ]);
+            if ($this->fileEncrypter->looksEncrypted($uploadedContents)) {
+                return $this->renderBackupList($restoreForm, [
+                    "Le fichier ne peut pas être déchiffré : il est altéré, n'est pas une sauvegarde de cette application, ou a été chiffré avec une autre clé que celle de cette instance (GEOLOC_ENCRYPTION_KEY).",
+                ]);
+            }
+
+            // A downloaded backup holds the configuration in plain JSON.
+            $plainConfigurationJson = $uploadedContents;
         }
 
-        $restoreOutcome = $this->configurationBackupRestorer->restore(
+        $importAnalysis = $this->mapConfigurationImporter->analyseFileContents($plainConfigurationJson);
+        if ($importAnalysis->hasErrors()) {
+            return $this->renderBackupList($restoreForm, $importAnalysis->errors);
+        }
+
+        // Until the confirmation, the decrypted configuration waits encrypted in the pending store, never in the session.
+        $this->pendingConfigurationImportSession->start(
+            PendingConfigurationPurpose::Restore,
             $plainConfigurationJson,
-            true === $restoreForm->get('allowRestoreWithoutPriorBackup')->getData(),
+            $this->mapDefinitionRepository->computeConfigurationFingerprint(),
         );
 
-        return $this->respondToConfigurationRestoreOutcome(
-            $restoreOutcome,
-            sprintf(
-                'Le fichier de sauvegarde a été restauré : %d carte(s).',
-                count($restoreOutcome->analysis->normalizedMapConfigurations),
-            ),
-            fn (): Response => $this->renderBackupList($restoreForm, $restoreOutcome->analysis->errors),
-            'admin_backups',
-        );
+        return $this->redirectToRoute('admin_backup_restore_from_file_preview', [], Response::HTTP_SEE_OTHER);
     }
 
     /**

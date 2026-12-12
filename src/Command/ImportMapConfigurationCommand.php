@@ -126,7 +126,7 @@ final readonly class ImportMapConfigurationCommand
         $io->section('Preview');
         $io->listing([
             $this->formatMapNamesLine('Added', $preview->addedMapNames),
-            $this->formatMapNamesLine('Modified', $preview->modifiedMapNames),
+            $this->formatMapNamesLine('Modified', $preview->listModifiedMapNames()),
             $this->formatMapNamesLine('Deleted', $preview->deletedMapNames),
             $this->formatMapNamesLine('Unchanged', $preview->unchangedMapNames),
         ]);

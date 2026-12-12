@@ -5,7 +5,7 @@
 {% block body %}
     <ol class="breadcrumb" aria-label="Fil d'Ariane">
         <li><a href="{{ path('admin_home') }}">Cartes</a></li>
-        <li><a href="{{ path('admin_map_edit', {id: mapSummary.id}) }}">{{ mapSummary.name }}</a></li>
+        <li><a href="{{ path('admin_map_edit', {mapName: mapSummary.name}) }}">{{ mapSummary.name }}</a></li>
         <li>Suppression</li>
     </ol>
     <h1>Supprimer la carte « {{ mapSummary.name }} » ?</h1>
@@ -16,11 +16,14 @@
             et {{ mapSummary.timeRuleCount }} {{ mapSummary.timeRuleCount > 1 ? 'règles horaires' : 'règle horaire' }}
             seront supprimés avec elle. Son adresse publique /{{ mapSummary.name }} répondra 404.
         </p>
+        <p>
+            La configuration actuelle est d'abord sauvegardée, sauf si des objets ne peuvent pas être déchiffrés : pour récupérer la carte, restaurez cette sauvegarde depuis <a href="{{ path('admin_backups') }}">Sauvegardes</a>.
+        </p>
 
-        <form method="post" action="{{ path('admin_map_delete', {id: mapSummary.id}) }}" class="button-row">
+        <form method="post" action="{{ path('admin_map_delete', {mapName: mapSummary.name}) }}" class="button-row">
             <input type="hidden" name="_token" value="{{ csrf_token('delete-map-' ~ mapSummary.id) }}">
-            <button type="submit" class="danger">Supprimer définitivement</button>
-            <a class="button" href="{{ path('admin_map_edit', {id: mapSummary.id}) }}">Annuler</a>
+            <button type="submit" class="danger">Supprimer la carte</button>
+            <a class="button" href="{{ path('admin_map_edit', {mapName: mapSummary.name}) }}">Annuler</a>
         </form>
     </section>
 {% endblock %}

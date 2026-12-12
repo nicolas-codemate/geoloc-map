@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller\Admin;
 
+use App\Enum\PendingConfigurationPurpose;
 use App\Form\ConfigurationImportType;
 use App\Repository\MapDefinitionRepository;
 use App\Service\MapConfigurationImporter;
@@ -58,7 +59,7 @@ class AdministrationConfigurationImportController extends AbstractController
             ], new Response(status: Response::HTTP_UNPROCESSABLE_ENTITY));
         }
 
-        $this->pendingConfigurationImportSession->start($fileContents, $this->mapDefinitionRepository->computeConfigurationFingerprint());
+        $this->pendingConfigurationImportSession->start(PendingConfigurationPurpose::Import, $fileContents, $this->mapDefinitionRepository->computeConfigurationFingerprint());
 
         return $this->redirectToRoute('admin_configuration_import_preview', [], Response::HTTP_SEE_OTHER);
     }

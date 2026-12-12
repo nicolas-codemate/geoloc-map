@@ -62,7 +62,7 @@
                 <div class="save-bar">
                     <div>
                         {{ include('admin/_save_bar_status.html.twig', {form: form}, with_context = false) }}
-                        <a class="button" href="{{ path('admin_map_time_rules', {id: mapSheetHeader.id}) }}">Annuler</a>
+                        <a class="button" href="{{ path('admin_map_time_rules', {mapName: mapSheetHeader.name}) }}">Annuler</a>
                         <button type="submit" class="primary">Enregistrer les règles horaires</button>
                     </div>
                 </div>

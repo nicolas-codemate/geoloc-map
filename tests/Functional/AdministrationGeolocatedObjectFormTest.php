@@ -77,7 +77,7 @@ class AdministrationGeolocatedObjectFormTest extends WebTestCase
 
         $this->submitObjectForm($client, $crawler, self::CREATE_BUTTON_LABEL, ['name' => 'Van', 'sourceType' => 'sandbox']);
 
-        self::assertResponseRedirects('/admin/maps/' . $this->fetchMapId('fleet') . '/objects', 303);
+        self::assertResponseRedirects('/admin/maps/fleet/objects', 303);
         $mapPageCrawler = $client->followRedirect();
         $this->assertStringContainsString("L'objet « Van » a été ajouté à la carte « fleet ».", $mapPageCrawler->filter('[role="status"]')->text());
         $listedNames = $mapPageCrawler->filter('ol[data-geolocated-object-list] [data-geolocated-object-name]')->each(
@@ -91,11 +91,11 @@ class AdministrationGeolocatedObjectFormTest extends WebTestCase
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
 
-        $crawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('fleet') . '/objects');
+        $crawler = $client->request('GET', '/admin/maps/fleet/objects');
 
         self::assertResponseIsSuccessful();
         $this->assertStringContainsString('Aucun objet', $crawler->filter('main')->text());
-        $this->assertSame('/admin/maps/' . $this->fetchMapId('fleet') . '/objects/new', $crawler->selectLink('Ajouter un objet')->attr('href'));
+        $this->assertSame('/admin/maps/fleet/objects/new', $crawler->selectLink('Ajouter un objet')->attr('href'));
     }
 
     public function testNameAlreadyUsedInTheMapIgnoringCaseIsRefused(): void
@@ -607,7 +607,7 @@ class AdministrationGeolocatedObjectFormTest extends WebTestCase
         $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITH_A_SECRET_OBJECT, ['mapName' => 'other']]);
         $truckId = $this->fetchObjectId('Truck');
 
-        $client->request('GET', '/admin/maps/' . $this->fetchMapId('other') . '/objects/' . $truckId . '/edit');
+        $client->request('GET', '/admin/maps/other/objects/' . $truckId . '/edit');
 
         self::assertResponseStatusCodeSame(404);
     }
@@ -618,10 +618,10 @@ class AdministrationGeolocatedObjectFormTest extends WebTestCase
         $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
         $client = static::createClient();
 
-        $client->request('GET', '/admin/maps/1/objects/new');
+        $client->request('GET', '/admin/maps/fleet/objects/new');
         self::assertResponseRedirects('/admin/login');
 
-        $client->request('GET', '/admin/maps/1/objects/1/edit');
+        $client->request('GET', '/admin/maps/fleet/objects/1/edit');
         self::assertResponseRedirects('/admin/login');
     }
 
@@ -647,16 +647,15 @@ class AdministrationGeolocatedObjectFormTest extends WebTestCase
             ['mapName' => 'fleet', 'objects' => [['name' => 'Truck', 'url' => 'https://api.example.com/truck', 'query_params' => ['apikey' => 'secret']]]],
         ]);
         $truckId = $this->fetchObjectId('Truck');
-        $mapId = $this->fetchMapId('fleet');
         $this->alterStoredQueryParameters('Truck');
 
-        $mapPageCrawler = $client->request('GET', '/admin/maps/' . $mapId . '/objects');
+        $mapPageCrawler = $client->request('GET', '/admin/maps/fleet/objects');
         self::assertResponseIsSuccessful();
         $this->assertStringContainsString('Truck', $mapPageCrawler->filter('ol[data-geolocated-object-list]')->text());
 
-        $client->request('GET', '/admin/maps/' . $mapId . '/objects/' . $truckId . '/edit');
+        $client->request('GET', '/admin/maps/fleet/objects/' . $truckId . '/edit');
 
-        self::assertResponseRedirects('/admin/maps/' . $mapId . '/objects', 303);
+        self::assertResponseRedirects('/admin/maps/fleet/objects', 303);
         $redirectedCrawler = $client->followRedirect();
         $this->assertStringContainsString('ne peut pas être modifié', $redirectedCrawler->filter('[role="alert"]')->text());
     }
@@ -711,12 +710,12 @@ class AdministrationGeolocatedObjectFormTest extends WebTestCase
 
     private function newObjectUrl(string $mapName): string
     {
-        return '/admin/maps/' . $this->fetchMapId($mapName) . '/objects/new';
+        return '/admin/maps/' . $mapName . '/objects/new';
     }
 
     private function editObjectUrl(string $mapName, string $objectName): string
     {
-        return '/admin/maps/' . $this->fetchMapId($mapName) . '/objects/' . $this->fetchObjectId($objectName) . '/edit';
+        return '/admin/maps/' . $mapName . '/objects/' . $this->fetchObjectId($objectName) . '/edit';
     }
 
     private function fetchObjectId(string $objectName): int

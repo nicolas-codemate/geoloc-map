@@ -9,8 +9,8 @@
 {% block body %}
     <ol class="breadcrumb" aria-label="Fil d'Ariane">
         <li><a href="{{ path('admin_home') }}">Cartes</a></li>
-        <li><a href="{{ path('admin_map_edit', {id: mapId}) }}">{{ mapName }}</a></li>
-        <li><a href="{{ path('admin_map_geolocated_objects', {id: mapId}) }}">Objets géolocalisés</a></li>
+        <li><a href="{{ path('admin_map_edit', {mapName: mapName}) }}">{{ mapName }}</a></li>
+        <li><a href="{{ path('admin_map_geolocated_objects', {mapName: mapName}) }}">Objets géolocalisés</a></li>
         <li>{{ isEdit ? originalObjectName : 'Nouvel objet' }}</li>
     </ol>
     <h1>{{ pageTitle }}</h1>
@@ -73,7 +73,7 @@
         <div class="save-bar">
             <div>
                 {{ include('admin/_save_bar_status.html.twig', {form: form}, with_context = false) }}
-                <a class="button" href="{{ path('admin_map_geolocated_objects', {id: mapId}) }}">Annuler</a>
+                <a class="button" href="{{ path('admin_map_geolocated_objects', {mapName: mapName}) }}">Annuler</a>
                 <button type="submit" class="primary">{{ isEdit ? "Enregistrer l'objet" : "Créer l'objet" }}</button>
             </div>
         </div>

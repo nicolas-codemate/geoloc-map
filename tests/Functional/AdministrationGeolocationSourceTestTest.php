@@ -74,7 +74,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
         $testButton = $crawler->filter('button[data-geolocation-source-test-url]');
         $this->assertSame('Tester la source', $testButton->text());
         $this->assertSame('button', $testButton->attr('type'));
-        $this->assertSame('/admin/maps/' . $this->fetchMapId('fleet') . '/objects/source-test', $testButton->attr('data-geolocation-source-test-url'));
+        $this->assertSame('/admin/maps/fleet/objects/source-test', $testButton->attr('data-geolocation-source-test-url'));
         $this->assertSame(ExpiredFormMessage::TEXT, $testButton->attr('data-expired-form-message'));
         $this->assertCount(1, $crawler->filter('[data-geolocation-source-test-result][aria-live="polite"]'));
     }
@@ -86,7 +86,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
         $crawler = $client->request('GET', $this->editObjectUrl('fleet', 'Truck'));
 
         self::assertResponseIsSuccessful();
-        $expectedRoute = '/admin/maps/' . $this->fetchMapId('fleet') . '/objects/' . $this->fetchObjectId('Truck') . '/source-test';
+        $expectedRoute = '/admin/maps/fleet/objects/' . $this->fetchObjectId('Truck') . '/source-test';
         $this->assertSame($expectedRoute, $crawler->filter('button[data-geolocation-source-test-url]')->attr('data-geolocation-source-test-url'));
     }
 
@@ -383,7 +383,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
         $crawler = $client->request('GET', $this->editObjectUrl('fleet', 'Truck'));
         $formValues = $crawler->selectButton(self::SAVE_BUTTON_LABEL)->form()->getPhpValues();
 
-        $client->request('POST', '/admin/maps/' . $this->fetchMapId('other') . '/objects/' . $this->fetchObjectId('Truck') . '/source-test', $formValues);
+        $client->request('POST', '/admin/maps/other/objects/' . $this->fetchObjectId('Truck') . '/source-test', $formValues);
 
         self::assertResponseStatusCodeSame(404);
         $this->assertSame([], $this->requestedUrls);
@@ -393,7 +393,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT], keepKernelBetweenRequests: true);
         $this->programSource($client, static fn (): MockResponse => new MockResponse('{"lat": 1, "lng": 2}'));
-        $sourceTestUrl = '/admin/maps/' . $this->fetchMapId('fleet') . '/objects/source-test';
+        $sourceTestUrl = '/admin/maps/fleet/objects/source-test';
 
         $anonymousClient = new HttpsByDefaultKernelBrowser($client->getKernel());
         $anonymousClient->disableReboot();
@@ -458,12 +458,12 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
 
     private function newObjectUrl(string $mapName): string
     {
-        return '/admin/maps/' . $this->fetchMapId($mapName) . '/objects/new';
+        return '/admin/maps/' . $mapName . '/objects/new';
     }
 
     private function editObjectUrl(string $mapName, string $objectName): string
     {
-        return '/admin/maps/' . $this->fetchMapId($mapName) . '/objects/' . $this->fetchObjectId($objectName) . '/edit';
+        return '/admin/maps/' . $mapName . '/objects/' . $this->fetchObjectId($objectName) . '/edit';
     }
 
     private function fetchObjectId(string $objectName): int

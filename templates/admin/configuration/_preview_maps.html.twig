@@ -1,0 +1,71 @@
+<section>
+    <h2>Cartes supprimées ({{ preview.deletedMapNames|length }})</h2>
+    {% if preview.deletedMapNames is not empty %}
+        <p>Leurs objets et leurs règles horaires seront supprimés, et leurs adresses publiques répondront 404.</p>
+    {% endif %}
+    {{ _self.mapNameList(preview.deletedMapNames, 'deleted') }}
+</section>
+
+<section>
+    <h2>Cartes ajoutées ({{ preview.addedMapNames|length }})</h2>
+    {{ _self.mapNameList(preview.addedMapNames, 'added') }}
+</section>
+
+<section>
+    <h2>Cartes modifiées ({{ preview.modifiedMaps|length }})</h2>
+    {% if preview.modifiedMaps is empty %}
+        <p>Aucune.</p>
+    {% else %}
+        <ul data-preview-maps="modified">
+            {% for modifiedMap in preview.modifiedMaps %}
+                <li>
+                    <span data-preview-map-name>{{ modifiedMap.mapName }}</span>
+                    {% if modifiedMap.changeDescriptions is not empty %}
+                        <ul data-preview-map-changes>
+                            {% for changeDescription in modifiedMap.changeDescriptions %}
+                                <li>{{ changeDescription }}</li>
+                            {% endfor %}
+                        </ul>
+                    {% endif %}
+                </li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+</section>
+
+<p data-unchanged-map-count>{{ preview.unchangedMapNames|length }} carte(s) inchangée(s).</p>
+
+{% if warnings is not empty %}
+    <section>
+        <h2>Avertissements</h2>
+        <p>Ces valeurs seront importées avec la valeur par défaut indiquée ou ignorées.</p>
+        <ul data-import-warnings>
+            {% for warning in warnings %}
+                <li>{{ warning }}</li>
+            {% endfor %}
+        </ul>
+    </section>
+{% endif %}
+
+{% if preview.notes is not empty %}
+    <section>
+        <h2>Remarques</h2>
+        <ul data-import-notes>
+            {% for note in preview.notes %}
+                <li>{{ note }}</li>
+            {% endfor %}
+        </ul>
+    </section>
+{% endif %}
+
+{% macro mapNameList(mapNames, previewCategory) %}
+    {% if mapNames is empty %}
+        <p>Aucune.</p>
+    {% else %}
+        <ul data-preview-maps="{{ previewCategory }}">
+            {% for mapName in mapNames %}
+                <li><span data-preview-map-name>{{ mapName }}</span></li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+{% endmacro %}

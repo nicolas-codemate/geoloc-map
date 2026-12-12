@@ -239,6 +239,36 @@ class ConfigurationBackupRestorerTest extends KernelTestCase
         $this->assertSame(['delivery_van'], $this->fetchStoredMapNamesOrderedBy('id'));
     }
 
+    public function testConfigurationChangedSinceThePreviewIsNotReplacedAndNotBackedUp(): void
+    {
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
+        $rowCountsBeforeRestore = $this->countConfigurationRows();
+
+        $restoreOutcome = $this->createRestorer()->restore(
+            self::RESTORED_MAP_CONTENTS,
+            expectedConfigurationFingerprint: 'fingerprint of the configuration shown in the preview',
+        );
+
+        $this->assertSame(ConfigurationRestoreStatus::ConfigurationChanged, $restoreOutcome->status);
+        $this->assertNull($restoreOutcome->beforeRestoreRecording);
+        $this->assertSame($rowCountsBeforeRestore, $this->countConfigurationRows());
+        $this->assertSame(['delivery_van'], $this->fetchStoredMapNamesOrderedBy('id'));
+        $this->assertSame([], $this->listBackupIds($this->getStore()));
+    }
+
+    public function testConfigurationUnchangedSinceThePreviewIsReplaced(): void
+    {
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
+
+        $restoreOutcome = $this->createRestorer()->restore(
+            self::RESTORED_MAP_CONTENTS,
+            expectedConfigurationFingerprint: $this->computeStoredConfigurationFingerprint(),
+        );
+
+        $this->assertSame(ConfigurationRestoreStatus::Restored, $restoreOutcome->status);
+        $this->assertSame(['restored_map'], $this->fetchStoredMapNamesOrderedBy('id'));
+    }
+
     public function testInvalidContentsAreRefusedAndChangeNothing(): void
     {
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);

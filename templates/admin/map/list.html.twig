@@ -38,10 +38,14 @@
                     {% for mapListEntry in mapListEntries %}
                         {% set summary = mapListEntry.summary %}
                         {% set publicUrl = mapListEntry.publicUrl %}
-                        {% set editUrl = path('admin_map_edit', {id: summary.id}) %}
+                        {% set editUrl = mapListEntry.editUrl %}
                         <tr>
                             <th scope="row">
-                                <a class="map-list-name" href="{{ editUrl }}">{{ summary.name }}</a>
+                                {% if editUrl is not null %}
+                                    <a class="map-list-name" href="{{ editUrl }}">{{ summary.name }}</a>
+                                {% else %}
+                                    <span class="map-list-name">{{ summary.name }}</span>
+                                {% endif %}
                                 <span class="map-list-address">{{ publicUrl ?? 'Adresse indisponible' }}</span>
                             </th>
                             <td>
@@ -61,7 +65,11 @@
                             </td>
                             <td>
                                 <div class="table-actions">
-                                    <a class="button small" href="{{ editUrl }}">Modifier<span class="visually-hidden"> la carte {{ summary.name }}</span></a>
+                                    {% if editUrl is not null %}
+                                        <a class="button small" href="{{ editUrl }}">Modifier<span class="visually-hidden"> la carte {{ summary.name }}</span></a>
+                                    {% else %}
+                                        <span class="small muted">Modification impossible : le nom contient « / » ou vaut « . » ou « .. ». Corrigez-le dans un export, puis importez ce fichier.</span>
+                                    {% endif %}
                                     {% if publicUrl is not null %}
                                         {{ include('admin/map/_embed_code.html.twig', {mapId: summary.id, mapName: summary.name, publicUrl: publicUrl}, with_context = false) }}
                                         <a class="button small" href="{{ publicUrl }}" target="_blank" rel="noopener noreferrer">Voir la carte<span class="visually-hidden"> {{ summary.name }}</span></a>

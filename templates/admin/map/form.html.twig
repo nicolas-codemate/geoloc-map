@@ -94,7 +94,7 @@
         <div class="save-bar">
             <div>
                 {{ include('admin/_save_bar_status.html.twig', {form: form}, with_context = false) }}
-                <a class="button" href="{{ isEdit ? path('admin_map_edit', {id: mapSheetHeader.id}) : path('admin_home') }}">Annuler</a>
+                <a class="button" href="{{ isEdit ? path('admin_map_edit', {mapName: mapSheetHeader.name}) : path('admin_home') }}">Annuler</a>
                 <button type="submit" class="primary">{{ isEdit ? 'Enregistrer' : 'Créer la carte' }}</button>
             </div>
         </div>
@@ -103,7 +103,7 @@
     {% if isEdit %}
         <section class="card-section danger-zone">
             <p>Supprimer la carte, ses objets géolocalisés et ses règles horaires. Son adresse publique répondra 404.</p>
-            <a class="button danger-quiet" href="{{ path('admin_map_delete', {id: mapSheetHeader.id}) }}">Supprimer la carte<span class="visually-hidden"> {{ mapSheetHeader.name }}</span></a>
+            <a class="button danger-quiet" href="{{ path('admin_map_delete', {mapName: mapSheetHeader.name}) }}">Supprimer la carte<span class="visually-hidden"> {{ mapSheetHeader.name }}</span></a>
         </section>
     {% endif %}
 {% endblock %}

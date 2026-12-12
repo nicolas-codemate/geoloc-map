@@ -6,8 +6,7 @@ namespace App\Controller\Admin;
 
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Enum\ConfigurationRestoreStatus;
-use App\Form\ConfigurationBackupRestoreType;
-use App\Service\ConfigurationBackupRecording;
+use App\Form\RestoreWithoutPriorBackupOption;
 use App\Service\ConfigurationRestoreOutcome;
 use Closure;
 use LogicException;
@@ -18,6 +17,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 trait RestoresConfigurationTrait
 {
+    use NamesThePreviousStateBackupTrait;
+    use OffersRestoreWithoutPriorBackupTrait;
     use WarnsWhenConfigurationBackupFailedTrait;
 
     /**
@@ -27,6 +28,8 @@ trait RestoresConfigurationTrait
      * @param Closure(): Response      $renderRefusedByValidation
      * @param string                   $refusedUnreadableRedirectRouteName       the page holding the checkbox that allows the restore anyway
      * @param array<string, string>    $refusedUnreadableRedirectRouteParameters
+     * @param string                   $retryRouteName                           where to try again after the before-restore backup could not be written
+     * @param string|null              $configurationChangedMessage              null for the message of a stored backup restore
      */
     private function respondToConfigurationRestoreOutcome(
         ConfigurationRestoreOutcome $restoreOutcome,
@@ -34,11 +37,9 @@ trait RestoresConfigurationTrait
         Closure $renderRefusedByValidation,
         string $refusedUnreadableRedirectRouteName,
         array $refusedUnreadableRedirectRouteParameters = [],
+        string $retryRouteName = 'admin_backups',
+        ?string $configurationChangedMessage = null,
     ): Response {
-        foreach ($restoreOutcome->analysis->warnings as $analysisWarning) {
-            $this->addFlash('warning', sprintf('Avertissement : %s', $analysisWarning));
-        }
-
         return match ($restoreOutcome->status) {
             ConfigurationRestoreStatus::Restored => $this->redirectAfterSuccessfulRestore($restoreOutcome, $restoredMessage),
             ConfigurationRestoreStatus::RefusedByValidation => $renderRefusedByValidation(),
@@ -46,16 +47,17 @@ trait RestoresConfigurationTrait
                 sprintf(
                     "La restauration a été refusée : la configuration actuelle ne peut pas être sauvegardée d'abord, car des objets ne peuvent pas être déchiffrés (%s). La restaurer les perdrait sans retour possible. Cochez « %s » pour restaurer quand même.",
                     implode(' ; ', $restoreOutcome->beforeRestoreRecording->unreadableObjectLabels ?? []),
-                    ConfigurationBackupRestoreType::ALLOW_RESTORE_WITHOUT_PRIOR_BACKUP_LABEL,
+                    RestoreWithoutPriorBackupOption::LABEL,
                 ),
                 $refusedUnreadableRedirectRouteName,
-                $refusedUnreadableRedirectRouteParameters,
+                [...$refusedUnreadableRedirectRouteParameters, self::OFFER_RESTORE_WITHOUT_PRIOR_BACKUP_QUERY_PARAMETER => '1'],
             ),
             ConfigurationRestoreStatus::BeforeRestoreBackupFailed => $this->redirectWithRestoreError(
                 "La restauration a été refusée : la sauvegarde « Avant restauration » n'a pas pu être écrite. La configuration n'a pas été modifiée.",
+                $retryRouteName,
             ),
             ConfigurationRestoreStatus::ConfigurationChanged => $this->redirectWithRestoreError(
-                "La configuration a changé pendant la restauration : rien n'a été remplacé. Recommencez.",
+                $configurationChangedMessage ?? "La configuration a changé depuis l'aperçu : rien n'a été remplacé. Recommencez pour voir le nouvel aperçu.",
             ),
             ConfigurationRestoreStatus::StorageFailed => $this->redirectWithRestoreError(
                 "La restauration a échoué : la configuration n'a pas été modifiée.",
@@ -65,51 +67,30 @@ trait RestoresConfigurationTrait
 
     private function redirectAfterSuccessfulRestore(ConfigurationRestoreOutcome $restoreOutcome, string $restoredMessage): Response
     {
+        // Flashed only once restored: a refused restore leads back to the preview, which already lists them.
+        foreach ($restoreOutcome->analysis->warnings as $analysisWarning) {
+            $this->addFlash('warning', sprintf('Avertissement : %s', $analysisWarning));
+        }
+
         $beforeRestoreRecording = $restoreOutcome->beforeRestoreRecording
             ?? throw new LogicException('A restored configuration always has its before-restore recording.');
 
-        /** @var list<array{string, string}> $restoreFlashes */
-        $restoreFlashes = match ($beforeRestoreRecording->status) {
-            ConfigurationBackupRecordingStatus::Created,
-            ConfigurationBackupRecordingStatus::IdenticalToNewest => [
-                ['success', $this->buildPreviousStateMessage($restoredMessage, $beforeRestoreRecording)],
-            ],
-            ConfigurationBackupRecordingStatus::EmptyConfiguration => [
-                ['success', $restoredMessage],
-                ['info', 'Aucune sauvegarde « Avant restauration » : la configuration remplacée ne contenait aucune carte.'],
-            ],
-            ConfigurationBackupRecordingStatus::UnreadableConfiguration => [
-                ['success', $restoredMessage],
-                ['warning', sprintf(
-                    'Aucune sauvegarde « Avant restauration » : la configuration remplacée contenait des objets illisibles (%s).',
-                    implode(' ; ', $beforeRestoreRecording->unreadableObjectLabels),
-                )],
-            ],
-            ConfigurationBackupRecordingStatus::Failed => throw new LogicException('A restore never goes on after a failed backup of the current configuration.'),
-        };
-
-        foreach ($restoreFlashes as [$flashType, $flashMessage]) {
-            $this->addFlash($flashType, $flashMessage);
+        if (ConfigurationBackupRecordingStatus::Failed === $beforeRestoreRecording->status) {
+            throw new LogicException('A restore never goes on after a failed backup of the current configuration.');
         }
+
+        $this->addFlashesNamingThePreviousState(
+            $restoredMessage,
+            $beforeRestoreRecording,
+            emptyConfigurationInformation: 'Aucune sauvegarde « Avant restauration » : la configuration remplacée ne contenait aucune carte.',
+            unreadableConfigurationWarningFormat: 'Aucune sauvegarde « Avant restauration » : la configuration remplacée contenait des objets illisibles (%s).',
+        );
 
         $afterRestoreRecording = $restoreOutcome->afterRestoreRecording
             ?? throw new LogicException('A restored configuration always has its after-restore recording.');
         $this->warnWhenConfigurationBackupFailed($afterRestoreRecording);
 
         return $this->redirectToRoute('admin_backups', [], Response::HTTP_SEE_OTHER);
-    }
-
-    private function buildPreviousStateMessage(string $restoredMessage, ConfigurationBackupRecording $beforeRestoreRecording): string
-    {
-        $previousStateBackup = $beforeRestoreRecording->backup
-            ?? throw new LogicException('A created or identical backup recording always holds its backup.');
-
-        return sprintf(
-            "%s L'état précédent est dans la sauvegarde « %s » du %s.",
-            $restoredMessage,
-            $previousStateBackup->reason->getFrenchLabel(),
-            $previousStateBackup->formatCreatedAt($this->clock->now()->getTimezone()),
-        );
     }
 
     /**

@@ -11,6 +11,7 @@ use App\Form\TimeRulesType;
 use App\Model\MapGeolocationSourcesSummary;
 use App\Repository\MapDefinitionRepository;
 use App\Service\ConfigurationBackupRecorder;
+use App\Service\MapAdministrationUrlGenerator;
 use App\Service\MapScheduleStateCalculator;
 use App\Service\MapScheduleStateDescriber;
 use App\Service\MapTimeRulesReplacer;
@@ -27,6 +28,7 @@ use Symfony\Component\Routing\Attribute\Route;
 class AdministrationMapTimeRulesController extends AbstractController
 {
     use RecordsConfigurationBackupAfterSaveTrait;
+    use RendersUnknownMapPageTrait;
 
     private const string STALE_PAGE_MESSAGE = 'La carte a été modifiée entre-temps. Rechargez la page pour voir ses règles horaires actuelles, puis refaites vos changements.';
 
@@ -43,12 +45,12 @@ class AdministrationMapTimeRulesController extends AbstractController
     ) {
     }
 
-    #[Route('/admin/maps/{id}/time-rules', name: 'admin_map_time_rules', requirements: ['id' => '\d+'], methods: ['GET', 'POST'], priority: 1)]
-    public function __invoke(int $id, Request $request): Response
+    #[Route('/admin/maps/{mapName}/time-rules', name: 'admin_map_time_rules', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], methods: ['GET', 'POST'], priority: 1)]
+    public function __invoke(string $mapName, Request $request): Response
     {
-        $mapDefinition = $this->mapDefinitionRepository->find($id);
-        if (!$mapDefinition instanceof MapDefinition) {
-            throw $this->createNotFoundException();
+        $mapDefinition = $this->mapDefinitionRepository->findOneBy(['name' => $mapName]);
+        if (null === $mapDefinition) {
+            return $this->renderUnknownMapPage();
         }
 
         $timeRulesSettings = TimeRulesSettings::fromMapDefinition($mapDefinition);
@@ -59,7 +61,7 @@ class AdministrationMapTimeRulesController extends AbstractController
 
         if ($form->isSubmitted() && $form->isValid()) {
             $isSaved = null !== $timeRulesSettings->timeRulesVersion && $this->mapTimeRulesReplacer->replaceTimeRulesIfUnchanged(
-                $id,
+                $mapSheetHeader['id'],
                 $timeRulesSettings->timeRulesVersion,
                 $timeRulesSettings->toTimeRuleValues(),
                 $this->clock->now(),
@@ -70,7 +72,7 @@ class AdministrationMapTimeRulesController extends AbstractController
 
                 $this->addFlash('success', sprintf('Les règles horaires de la carte « %s » ont été enregistrées.', $mapDefinition->getName()));
 
-                return $this->redirectToRoute('admin_map_time_rules', ['id' => $id], Response::HTTP_SEE_OTHER);
+                return $this->redirectToRoute('admin_map_time_rules', ['mapName' => $mapName], Response::HTTP_SEE_OTHER);
             }
 
             $form->addError(new FormError(self::STALE_PAGE_MESSAGE));

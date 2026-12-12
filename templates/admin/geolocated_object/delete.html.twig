@@ -5,8 +5,8 @@
 {% block body %}
     <ol class="breadcrumb" aria-label="Fil d'Ariane">
         <li><a href="{{ path('admin_home') }}">Cartes</a></li>
-        <li><a href="{{ path('admin_map_edit', {id: mapSummary.id}) }}">{{ mapSummary.name }}</a></li>
-        <li><a href="{{ path('admin_map_geolocated_objects', {id: mapSummary.id}) }}">Objets géolocalisés</a></li>
+        <li><a href="{{ path('admin_map_edit', {mapName: mapSummary.name}) }}">{{ mapSummary.name }}</a></li>
+        <li><a href="{{ path('admin_map_geolocated_objects', {mapName: mapSummary.name}) }}">Objets géolocalisés</a></li>
         <li>Suppression</li>
     </ol>
     <h1>Supprimer l'objet « {{ geolocatedObjectSummary.name }} » de la carte « {{ mapSummary.name }} » ?</h1>
@@ -14,10 +14,10 @@
     <section>
         <p>Son marqueur disparaît des pages publiques ouvertes à leur prochain rafraîchissement.</p>
 
-        <form method="post" action="{{ path('admin_map_geolocated_object_delete', {id: mapSummary.id, objectId: geolocatedObjectSummary.id}) }}" class="button-row">
+        <form method="post" action="{{ path('admin_map_geolocated_object_delete', {mapName: mapSummary.name, objectId: geolocatedObjectSummary.id}) }}" class="button-row">
             <input type="hidden" name="_token" value="{{ csrf_token('delete-geolocated-object-' ~ geolocatedObjectSummary.id) }}">
             <button type="submit" class="danger">Supprimer définitivement</button>
-            <a class="button" href="{{ path('admin_map_geolocated_objects', {id: mapSummary.id}) }}">Annuler</a>
+            <a class="button" href="{{ path('admin_map_geolocated_objects', {mapName: mapSummary.name}) }}">Annuler</a>
         </form>
     </section>
 {% endblock %}
