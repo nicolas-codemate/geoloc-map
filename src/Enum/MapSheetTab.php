@@ -18,4 +18,13 @@ enum MapSheetTab: string
             self::TimeRules => 'admin_map_time_rules',
         };
     }
+
+    public function getLabel(): string
+    {
+        return match ($this) {
+            self::Settings => 'Réglages',
+            self::GeolocatedObjects => 'Objets géolocalisés',
+            self::TimeRules => 'Règles horaires',
+        };
+    }
 }

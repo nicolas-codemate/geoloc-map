@@ -55,7 +55,6 @@ final class MapLive
     private const string POSITION_CACHE_KEY_PREFIX = 'geoloc_position_';
     private const string LAST_KNOWN_CACHE_KEY_PREFIX = 'geoloc_last_known_';
     private const string NEXT_OPENING_CACHE_KEY_PREFIX = 'geoloc_next_opening_';
-    private const string OPENING_AFTER_MANUAL_CLOSURE_CACHE_KEY_PREFIX = 'geoloc_opening_after_closure_';
     private const int NEXT_OPENING_SEARCH_RETRY_IN_SECONDS = 60;
 
     #[LiveProp]
@@ -243,15 +242,7 @@ final class MapLive
             return new MapScheduleChange($reopensAt, ScheduleChangeDirection::Opening);
         }
 
-        $openingItem = $this->geolocatedObjectsCache->getItem($this->buildOpeningAfterManualClosureCacheKey($mapConfig, $reopensAt));
-        if ($openingItem->isHit()) {
-            return $openingItem->get()['opening'];
-        }
-
-        $opening = $this->mapScheduleStateCalculator->calculateNextChange($mapConfig->timeRangeContainer, $reopensAt);
-        $this->geolocatedObjectsCache->save($openingItem->set(['opening' => $opening])->expiresAt($reopensAt));
-
-        return $opening;
+        return $this->findNextOpening($mapConfig, $reopensAt);
     }
 
     /**
@@ -286,18 +277,6 @@ final class MapLive
         ]));
 
         return self::NEXT_OPENING_CACHE_KEY_PREFIX . $timeRulesFingerprint;
-    }
-
-    private function buildOpeningAfterManualClosureCacheKey(MapConfigInterface $mapConfig, DateTimeImmutable $reopensAt): string
-    {
-        $timeRulesFingerprint = hash('xxh128', serialize([
-            $mapConfig->mapName,
-            $reopensAt->getTimezone()->getName(),
-            $mapConfig->timeRangeContainer->getTimeRanges(),
-            $reopensAt->getTimestamp(),
-        ]));
-
-        return self::OPENING_AFTER_MANUAL_CLOSURE_CACHE_KEY_PREFIX . $timeRulesFingerprint;
     }
 
     /**

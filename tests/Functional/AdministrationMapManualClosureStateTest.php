@@ -5,35 +5,21 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Tests\Support\LoggedInAdministrationClientTrait;
+use App\Tests\Support\PublicMapPageAfterManualClosureTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use DateTimeZone;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\DomCrawler\Crawler;
-use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
 class AdministrationMapManualClosureStateTest extends WebTestCase
 {
     use ClockSensitiveTrait;
-    use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
+    use PublicMapPageAfterManualClosureTrait;
     use TemporarySqliteDatabaseTrait;
-
-    private const string FRIDAY_AT_NOON = '2025-06-13 12:00:00';
-
-    protected function tearDown(): void
-    {
-        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
-        $geolocatedObjectsPool->clear();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
 
     public function testAMapClosedByHandIsClosedEverywhereWhileItsRulesAreOpen(): void
     {
@@ -129,13 +115,6 @@ class AdministrationMapManualClosureStateTest extends WebTestCase
     private function readTimeRulesSentence(KernelBrowser $client): string
     {
         return $client->request('GET', '/admin/maps/fleet/time-rules')->filter('[data-schedule-state]')->text();
-    }
-
-    private function openPublicPage(KernelBrowser $client): object
-    {
-        $visitorClient = new KernelBrowser($client->getKernel());
-
-        return $this->createLiveComponent('MapLive', ['mapName' => 'fleet'], $visitorClient)->call('refreshMap')->component();
     }
 
     private function askPublicPageForMarkers(KernelBrowser $client): bool

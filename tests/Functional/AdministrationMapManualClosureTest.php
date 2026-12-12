@@ -6,37 +6,23 @@ namespace App\Tests\Functional;
 
 use App\Form\ExpiredFormMessage;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
+use App\Tests\Support\PublicMapPageAfterManualClosureTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use DateTimeZone;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\DomCrawler\Crawler;
-use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
 class AdministrationMapManualClosureTest extends WebTestCase
 {
     use ClockSensitiveTrait;
-    use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
+    use PublicMapPageAfterManualClosureTrait;
     use TemporarySqliteDatabaseTrait;
-
-    private const string FRIDAY_AT_NOON = '2025-06-13 12:00:00';
-
-    protected function tearDown(): void
-    {
-        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
-        $geolocatedObjectsPool->clear();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
 
     /**
      * @return iterable<string, array{string, string}>
@@ -502,13 +488,6 @@ class AdministrationMapManualClosureTest extends WebTestCase
         }
 
         return ['startedAt' => $storedClosure['manual_closure_started_at'], 'reopensAt' => $storedClosure['manual_closure_reopens_at']];
-    }
-
-    private function openPublicPage(KernelBrowser $client): object
-    {
-        $visitorClient = new KernelBrowser($client->getKernel());
-
-        return $this->createLiveComponent('MapLive', ['mapName' => 'fleet'], $visitorClient)->call('refreshMap')->component();
     }
 
     /**

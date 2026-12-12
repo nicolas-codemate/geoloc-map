@@ -28,7 +28,7 @@ class MapLiveManualClosureTest extends KernelTestCase
 
     private const array WEEKDAYS_FROM_EIGHT_TO_SIX = ['days' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'], 'startTime' => '08:00', 'endTime' => '18:00'];
 
-    private const string OPENING_AFTER_CLOSURE_CACHE_KEY_PREFIX = 'geoloc_opening_after_closure_';
+    private const string NEXT_OPENING_CACHE_KEY_PREFIX = 'geoloc_next_opening_';
 
     private ClockInterface $clock;
 
@@ -77,7 +77,7 @@ class MapLiveManualClosureTest extends KernelTestCase
         $this->assertSame('Carte fermée, réouverture lundi à 8h', $mapLive->closingNotice);
     }
 
-    public function testOpeningAfterTheClosureIsSearchedOnceAndRememberedUntilTheClosureEnds(): void
+    public function testOpeningAfterTheClosureIsSearchedOnceAndRememberedUntilThatOpening(): void
     {
         $mapLive = $this->buildMapLiveOnMap([self::WEEKDAYS_FROM_EIGHT_TO_SIX]);
         $this->closeManually(new DateTimeImmutable('2025-06-14 10:00:00', new DateTimeZone('Europe/Paris')));
@@ -89,7 +89,7 @@ class MapLiveManualClosureTest extends KernelTestCase
         $this->assertCount(1, $rememberedOpeningKeys);
         $this->assertTrue($this->geolocatedObjectsPool->getItem($rememberedOpeningKeys[0])->isHit());
 
-        $this->clock->sleep(22 * 3600);
+        $this->clock->sleep(68 * 3600);
         $this->assertFalse($this->geolocatedObjectsPool->getItem($rememberedOpeningKeys[0])->isHit());
     }
 
@@ -137,7 +137,7 @@ class MapLiveManualClosureTest extends KernelTestCase
 
         return array_values(array_filter(
             array_keys($this->geolocatedObjectsPool->getValues()),
-            static fn (string $cacheKey): bool => str_starts_with($cacheKey, self::OPENING_AFTER_CLOSURE_CACHE_KEY_PREFIX),
+            static fn (string $cacheKey): bool => str_starts_with($cacheKey, self::NEXT_OPENING_CACHE_KEY_PREFIX),
         ));
     }
 

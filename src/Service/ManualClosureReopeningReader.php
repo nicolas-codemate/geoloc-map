@@ -6,14 +6,15 @@ namespace App\Service;
 
 use App\Enum\FrenchDateFormat;
 use App\Form\DataTransformer\FrenchTimeTransformer;
+use App\Model\DayMatcher;
 use App\Model\ManualClosureReopeningReading;
+use App\Model\TimeSlot;
 use DateTimeImmutable;
 use DateTimeZone;
+use LogicException;
 
 final readonly class ManualClosureReopeningReader
 {
-    private const string NORMALIZED_TIME_PATTERN = '/^\d{2}:\d{2}$/';
-
     private const string WALL_CLOCK_TIME_FORMAT = 'Y-m-d H:i';
 
     public function __construct(
@@ -39,7 +40,7 @@ final readonly class ManualClosureReopeningReader
                 return ManualClosureReopeningReading::refused('Saisissez une date comme 15/12/2026.', ManualClosureReopeningReading::DATE_FIELD_NAME);
             }
 
-            if (!$this->isExistingDate($pivotDate)) {
+            if (!DayMatcher::fromString($pivotDate)->designatesAnExistingDate()) {
                 return ManualClosureReopeningReading::refused(sprintf("Le %s n'existe pas.", $typedDate), ManualClosureReopeningReading::DATE_FIELD_NAME);
             }
         } else {
@@ -51,15 +52,13 @@ final readonly class ManualClosureReopeningReader
             return ManualClosureReopeningReading::refused("Saisissez aussi l'heure de réouverture.", ManualClosureReopeningReading::TIME_FIELD_NAME);
         }
 
-        if (1 !== preg_match(self::NORMALIZED_TIME_PATTERN, $normalizedTime)) {
+        if (!TimeSlot::isValidTime($normalizedTime)) {
             return ManualClosureReopeningReading::refused('Saisissez une heure comme 8h, 8h30 ou 08:30.', ManualClosureReopeningReading::TIME_FIELD_NAME);
         }
 
         $typedWallClockTime = $pivotDate . ' ' . $normalizedTime;
-        $reopensAt = DateTimeImmutable::createFromFormat('!' . self::WALL_CLOCK_TIME_FORMAT, $typedWallClockTime, $defaultTimeZone);
-        if (false === $reopensAt) {
-            return ManualClosureReopeningReading::refused('Saisissez une heure comme 8h, 8h30 ou 08:30.', ManualClosureReopeningReading::TIME_FIELD_NAME);
-        }
+        $reopensAt = DateTimeImmutable::createFromFormat('!' . self::WALL_CLOCK_TIME_FORMAT, $typedWallClockTime, $defaultTimeZone)
+            ?: throw new LogicException('A validated date and time always form a wall clock time.');
 
         if ($reopensAt->format(self::WALL_CLOCK_TIME_FORMAT) !== $typedWallClockTime) {
             return ManualClosureReopeningReading::refused(
@@ -79,12 +78,5 @@ final readonly class ManualClosureReopeningReader
         }
 
         return ManualClosureReopeningReading::reopeningAt($reopensAt);
-    }
-
-    private function isExistingDate(string $pivotDate): bool
-    {
-        [$year, $month, $day] = array_map('intval', explode('-', $pivotDate));
-
-        return checkdate($month, $day, $year);
     }
 }

@@ -1,8 +1,7 @@
-{% set mapSheetTabs = [
-    {key: 'settings', label: 'Réglages', route: 'admin_map_edit', count: null},
-    {key: 'geolocated_objects', label: 'Objets géolocalisés', route: 'admin_map_geolocated_objects', count: mapSheetHeader.geolocatedObjectCount},
-    {key: 'time_rules', label: 'Règles horaires', route: 'admin_map_time_rules', count: mapSheetHeader.timeRuleCount},
-] %}
+{% set mapSheetTabCounts = {
+    geolocated_objects: mapSheetHeader.geolocatedObjectCount,
+    time_rules: mapSheetHeader.timeRuleCount,
+} %}
 <ol class="breadcrumb" aria-label="Fil d'Ariane">
     <li><a href="{{ path('admin_home') }}">Cartes</a></li>
     <li>{{ mapSheetHeader.name }}</li>
@@ -43,11 +42,12 @@
 </div>
 <nav aria-label="Pages de la carte {{ mapSheetHeader.name }}">
     <ul class="map-sheet-tabs">
-        {% for mapSheetTab in mapSheetTabs %}
+        {% for mapSheetTab in enum('App\\Enum\\MapSheetTab').cases() %}
             <li>
-                <a href="{{ path(mapSheetTab.route, {mapName: mapSheetHeader.name}) }}"{% if mapSheetTab.key == currentTab.value %} aria-current="page"{% endif %}>
+                <a href="{{ path(mapSheetTab.routeName, {mapName: mapSheetHeader.name}) }}"{% if mapSheetTab == currentTab %} aria-current="page"{% endif %}>
                     {{ mapSheetTab.label }}
-                    {% if mapSheetTab.count is not null %}<span class="tab-count">{{ mapSheetTab.count }}</span>{% endif %}
+                    {% set mapSheetTabCount = mapSheetTabCounts[mapSheetTab.value] ?? null %}
+                    {% if mapSheetTabCount is not null %}<span class="tab-count">{{ mapSheetTabCount }}</span>{% endif %}
                 </a>
             </li>
         {% endfor %}

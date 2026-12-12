@@ -40,9 +40,7 @@ final readonly class MapScheduleStateDescriber
             return "jusqu'à réouverture";
         }
 
-        $reopensToday = $reopensAt->setTimezone($now->getTimezone())->format('Y-m-d') === $now->format('Y-m-d');
-
-        if ($reopensToday) {
+        if (0 === $this->countDaysFromToday($reopensAt, $now)) {
             return sprintf("jusqu'à %s aujourd'hui", FrenchHourFormatter::formatInstant($reopensAt));
         }
 
@@ -127,15 +125,13 @@ final readonly class MapScheduleStateDescriber
 
     private function describeDay(DateTimeImmutable $instant, DateTimeImmutable $now): string
     {
-        $timeZone = $now->getTimezone();
-        $instantDay = $this->toMidnightUtcOfCalendarDay($instant, $timeZone);
-        $todayDay = $this->toMidnightUtcOfCalendarDay($now, $timeZone);
-        $daysFromToday = (int) $todayDay->diff($instantDay)->format('%r%a');
+        $daysFromToday = $this->countDaysFromToday($instant, $now);
 
         if (0 === $daysFromToday) {
             return "aujourd'hui";
         }
 
+        $instantDay = $this->toMidnightUtcOfCalendarDay($instant, $now->getTimezone());
         $weekdayLabel = mb_strtolower(Weekday::from($instantDay->format('l'))->getFrenchLabel());
 
         if ($daysFromToday < self::DAYS_FROM_WHICH_THE_DATE_IS_SHOWN) {
@@ -143,6 +139,15 @@ final readonly class MapScheduleStateDescriber
         }
 
         return $weekdayLabel . ' ' . $instantDay->format('d/m/Y');
+    }
+
+    private function countDaysFromToday(DateTimeImmutable $instant, DateTimeImmutable $now): int
+    {
+        $timeZone = $now->getTimezone();
+        $instantDay = $this->toMidnightUtcOfCalendarDay($instant, $timeZone);
+        $todayDay = $this->toMidnightUtcOfCalendarDay($now, $timeZone);
+
+        return (int) $todayDay->diff($instantDay)->format('%r%a');
     }
 
     private function toMidnightUtcOfCalendarDay(DateTimeImmutable $instant, DateTimeZone $timeZone): DateTimeImmutable
