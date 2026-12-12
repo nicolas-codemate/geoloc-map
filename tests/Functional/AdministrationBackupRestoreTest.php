@@ -74,7 +74,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
 
     private const array DAYS_REFUSED_BY_THE_VALIDATION = ['mapName' => 'depot', 'time_ranges' => [['days' => ['Mondy'], 'startTime' => 'open']]];
 
-    private const string DAYS_REFUSED_BY_THE_VALIDATION_ERROR = "cartes[0].time_ranges[0].days[0] : « Mondy » n'est pas un jour reconnu.";
+    private const string DAYS_REFUSED_BY_THE_VALIDATION_ERROR = "Carte « depot » (1re du fichier), time_ranges[0].days[0] : « Mondy » n'est pas un jour reconnu.";
 
     private const array DEPOT_WITHOUT_OBJECT = [
         'mapName' => 'depot',
@@ -218,7 +218,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->assertSame(['depot'], $this->fetchStoredMapNamesOrderedBy('id'));
         $listCrawler = $client->followRedirect();
         $this->assertSame(
-            ['Avertissement : cartes[0] : la clé « color » est inconnue et sera ignorée.'],
+            ['Avertissement : Carte « depot » (1re du fichier) : la clé « color » est inconnue et sera ignorée.'],
             $this->readFlashMessages($listCrawler, 'alert'),
         );
         $this->assertCount(1, $this->readFlashMessages($listCrawler, 'status'));
@@ -236,7 +236,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $confirmationCrawler = $client->followRedirect();
         $this->assertSame([self::UNREADABLE_CURRENT_CONFIGURATION_ERROR], $this->readFlashMessages($confirmationCrawler, 'alert'));
         $this->assertSame(
-            ['cartes[0] : la clé « color » est inconnue et sera ignorée.'],
+            ['Carte « depot » (1re du fichier) : la clé « color » est inconnue et sera ignorée.'],
             $confirmationCrawler->filter('[data-import-warnings] li')->each(static fn (Crawler $warningItem): string => $warningItem->text()),
         );
     }

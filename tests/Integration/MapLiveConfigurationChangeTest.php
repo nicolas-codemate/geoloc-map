@@ -93,9 +93,9 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
         $this->assertSame(5000, $this->mapLive->refreshInterval);
         $warningMessagesOfThePageOpening = $this->findWarningMessages($this->logger->cleanLogs());
         $this->assertCount(3, $warningMessagesOfThePageOpening);
-        $this->assertStringStartsWith(sprintf('cartes[%s].default_latitude : ', self::MAP_NAME), $warningMessagesOfThePageOpening[0]);
-        $this->assertStringStartsWith(sprintf('cartes[%s].refresh_interval : ', self::MAP_NAME), $warningMessagesOfThePageOpening[1]);
-        $this->assertStringStartsWith(sprintf('cartes[%s].objects[1].name : ', self::MAP_NAME), $warningMessagesOfThePageOpening[2]);
+        $this->assertStringStartsWith(sprintf('Carte « %s », default_latitude : ', self::MAP_NAME), $warningMessagesOfThePageOpening[0]);
+        $this->assertStringStartsWith(sprintf('Carte « %s », refresh_interval : ', self::MAP_NAME), $warningMessagesOfThePageOpening[1]);
+        $this->assertStringStartsWith(sprintf('Carte « %s », objects[1].name : ', self::MAP_NAME), $warningMessagesOfThePageOpening[2]);
 
         $this->mapLive->refreshMap();
         $this->mapLive->refreshMap();

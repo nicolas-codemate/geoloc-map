@@ -118,7 +118,12 @@ readonly class MapConfigBuilder
                 $timeRanges[(int) $index] = $this->buildTimeRange($normalizedRule);
             } catch (InvalidTimeRangeException|InvalidDayMatcherException $exception) {
                 $this->logger->warning(
-                    sprintf('cartes[%s].time_ranges[%s] : %s La règle est ignorée.', $mapName, $index, $exception->getMessage()),
+                    sprintf(
+                        '%s, time_ranges[%s] : %s La règle est ignorée.',
+                        PivotMapConfigurationValidator::describeMapByName($mapName),
+                        $index,
+                        $exception->getMessage(),
+                    ),
                     ['map_name' => $mapName],
                 );
             }

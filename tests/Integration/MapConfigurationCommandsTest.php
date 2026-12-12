@@ -206,7 +206,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
         $executionResult = self::runCommand('app:configuration:import', ['file-path' => $importFilePath]);
 
         $this->assertCommandFailed($executionResult);
-        $this->assertStringContainsString(" * cartes[1].time_ranges[0].days[2] : « Mondy » n'est pas un jour reconnu.", $executionResult->getDisplay());
+        $this->assertStringContainsString(" * Carte « second_map » (2e du fichier), time_ranges[0].days[2] : « Mondy » n'est pas un jour reconnu.", $executionResult->getDisplay());
         $this->assertStringContainsString('No map was imported.', $executionResult->getDisplay());
         $this->assertSame($rowCountsBeforeImport, $this->countConfigurationRows());
     }
@@ -219,7 +219,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
         $executionResult = self::runCommand('app:configuration:import', ['file-path' => $importFilePath, '--dry-run' => true]);
 
         $this->assertCommandIsSuccessful($executionResult);
-        $this->assertStringContainsString(' * cartes[0] : la clé « <fg=red>colour » est inconnue et sera ignorée.', $executionResult->getDisplay());
+        $this->assertStringContainsString(' * Carte « map_a » (1re du fichier) : la clé « <fg=red>colour » est inconnue et sera ignorée.', $executionResult->getDisplay());
     }
 
     public function testMissingFileIsRefused(): void

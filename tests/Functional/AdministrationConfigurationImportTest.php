@@ -191,7 +191,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         self::assertResponseStatusCodeSame(422);
         $this->assertSame('Le fichier a été refusé', $crawler->filter('[data-refused-file-errors] h3')->text());
         $this->assertSame(
-            ["cartes[1].time_ranges[0].days[0] : « Mondy » n'est pas un jour reconnu."],
+            ["Carte « new_map » (2e du fichier), time_ranges[0].days[0] : « Mondy » n'est pas un jour reconnu."],
             $crawler->filter('[data-refused-file-errors] li')->each(static fn(Crawler $errorItem): string => $errorItem->text()),
         );
         $this->assertErrorSummaryIsFocusedAndLinksToExistingElements($crawler, 'Aperçu impossible', 1);
@@ -270,8 +270,8 @@ class AdministrationConfigurationImportTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         $warnings = $previewCrawler->filter('[data-import-warnings] li')->each(static fn(Crawler $warningItem): string => $warningItem->text());
-        $this->assertContains("cartes[0].time_ranges[0] : les clés « start » et « end » sont ignorées : utilisez « startTime » et « endTime » (erreur d'une ancienne version du fichier d'exemple).", $warnings);
-        $this->assertContains('cartes[0] : la clé « <b>color</b> » est inconnue et sera ignorée.', $warnings);
+        $this->assertContains("Carte « new_map » (1re du fichier), time_ranges[0] : les clés « start » et « end » sont ignorées : utilisez « startTime » et « endTime » (erreur d'une ancienne version du fichier d'exemple).", $warnings);
+        $this->assertContains('Carte « new_map » (1re du fichier) : la clé « <b>color</b> » est inconnue et sera ignorée.', $warnings);
         $this->assertStringNotContainsString('<b>color</b>', (string) $client->getResponse()->getContent());
     }
 

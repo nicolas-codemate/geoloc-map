@@ -223,7 +223,7 @@ The skipped slots and rules above describe the `json` mode. The import into the 
 
 ### Warnings of the `json` mode
 
-In `json` mode, the map is read with the rules of the import, and a map is always served. Each deviation is one warning in the logs, in French, that starts with the place of the value: `cartes[<mapName>].refresh_interval`, `cartes[<mapName>].time_ranges[0].days[1]`, `cartes[<mapName>].objects[0].name`. The warning ends with what is done:
+In `json` mode, the map is read with the rules of the import, and a map is always served. Each deviation is one warning in the logs, in French, that starts with the place of the value: `Carte « <mapName> », refresh_interval`, `Carte « <mapName> », time_ranges[0].days[1]`, `Carte « <mapName> », objects[0].name`. The warning ends with what is done:
 
 | Deviation | What the `json` mode does |
 |-----------|---------------------------|
@@ -244,11 +244,12 @@ In `database` mode, every import checks the file with the rules of the [Configur
 
 ### Messages of the import
 
-Every import (initial import, administration, console) gives its errors and warnings in French, the language of the administration forms. Each message starts with the place of the value in the file, with indexes that start at 0: `cartes[1]` is the second map of the file, `time_ranges[0]` its first time rule. A message about the whole file starts with `fichier`:
+Every import (initial import, administration, console) gives its errors and warnings in French, the language of the administration forms. Each message starts with the place of the value in the file: the map, then the key inside the map. A map is named by its `mapName` and counted from 1: `Carte « company_fleet » (2e du fichier)` is the second map of the file. A map with no usable name (missing, malformed or reserved) is only counted: `2e carte du fichier`. Inside the map, the key keeps its technical name, and the indexes of a list start at 0: `time_ranges[0]` is the first time rule. A message about the whole file starts with `fichier`:
 
 ```
-cartes[1].time_ranges[0].days[2] : « Mondy » n'est pas un jour reconnu.
-cartes[0].refresh_interval : L'intervalle de rafraîchissement doit être un nombre entier de secondes. (valeur lue : 1500 ms)
+Carte « company_fleet » (2e du fichier), time_ranges[0].days[2] : « Mondy » n'est pas un jour reconnu.
+2e carte du fichier, mapName : Le nom de la carte est obligatoire.
+Carte « company_fleet » (1re du fichier), refresh_interval : L'intervalle de rafraîchissement doit être un nombre entier de secondes. (valeur lue : 1500 ms)
 fichier : Le fichier ne contient aucune carte.
 ```
 
