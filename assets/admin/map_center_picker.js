@@ -16,10 +16,14 @@ function readNumber(field) {
     return Number.isFinite(value) ? value : null;
 }
 
+function isWithinCoordinateBounds(latitude, longitude) {
+    return Math.abs(latitude) <= MAXIMUM_LATITUDE && Math.abs(longitude) <= MAXIMUM_LONGITUDE;
+}
+
 function readCenter(latitudeField, longitudeField) {
     const latitude = readNumber(latitudeField);
     const longitude = readNumber(longitudeField);
-    if (latitude === null || longitude === null || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
+    if (latitude === null || longitude === null || !isWithinCoordinateBounds(latitude, longitude)) {
         return null;
     }
 
@@ -50,8 +54,8 @@ function parseCoordinatePair(text) {
         return null;
     }
 
-    const [latitudeText, longitudeText] = [match[1], match[2]];
-    if (Math.abs(Number.parseFloat(latitudeText)) > MAXIMUM_LATITUDE || Math.abs(Number.parseFloat(longitudeText)) > MAXIMUM_LONGITUDE) {
+    const [, latitudeText, longitudeText] = match;
+    if (!isWithinCoordinateBounds(Number.parseFloat(latitudeText), Number.parseFloat(longitudeText))) {
         return null;
     }
 
@@ -109,7 +113,6 @@ async function startCenterPicker(pickerElement) {
         minZoom: MINIMUM_ZOOM_LEVEL,
         maxZoom: MAXIMUM_ZOOM_LEVEL,
     });
-    pickerElement.dataset.centerPickerLoaded = 'true';
     statusElement?.remove();
 
     // The administration sends no referrer, and the tile server refuses requests without one.

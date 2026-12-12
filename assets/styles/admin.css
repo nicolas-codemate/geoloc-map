@@ -1129,7 +1129,7 @@ tbody tr:last-child > * {
     color: var(--color-text-muted);
 }
 
-.center-picker:not([data-center-picker-loaded="true"]) .center-picker-target {
+.center-picker-status ~ .center-picker-target {
     display: none;
 }
 

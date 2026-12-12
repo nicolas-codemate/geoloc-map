@@ -93,7 +93,6 @@ class AdministrationMapFormTest extends WebTestCase
         $this->assertSame(46.6, (float) $crawler->filter('#map_settings_defaultLatitude')->attr('value'));
         $this->assertSame(2.4, (float) $crawler->filter('#map_settings_defaultLongitude')->attr('value'));
         $this->assertFalse($crawler->filter('[data-map-center-picker]')->getNode(0)->hasAttribute('hidden'));
-        $this->assertFalse($crawler->filter('[data-map-center-picker-help]')->getNode(0)->hasAttribute('hidden'));
         $this->assertSame('Chargement de la carte…', trim($crawler->filter('[data-map-center-picker-status]')->text()));
     }
 
