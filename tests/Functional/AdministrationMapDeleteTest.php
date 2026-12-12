@@ -36,9 +36,10 @@ class AdministrationMapDeleteTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('h1', 'Supprimer la carte « fleet » ?');
-        self::assertSelectorTextContains('main p', '1 objet géolocalisé');
-        self::assertSelectorTextContains('main p', '2 règles horaires');
-        self::assertSelectorTextContains('main p', '/fleet répondra 404');
+        $this->assertSame(
+            "La suppression efface aussi son contenu : 1 objet géolocalisé et 2 règles horaires. Son adresse publique /fleet ne fonctionnera plus, y compris sur les sites où la carte est intégrée.",
+            $crawler->filter('main section p')->eq(0)->text(),
+        );
         $this->assertSame(
             "La configuration actuelle est d'abord sauvegardée, sauf si des objets ne peuvent pas être déchiffrés : pour récupérer la carte, restaurez cette sauvegarde depuis Sauvegardes.",
             $crawler->filter('main section p')->eq(1)->text(),
@@ -47,6 +48,19 @@ class AdministrationMapDeleteTest extends WebTestCase
         $this->assertSame('Supprimer la carte', $crawler->filter('form button.danger')->text());
         $this->assertSame('/admin/maps/fleet/edit', $crawler->selectLink('Annuler')->attr('href'));
         $this->assertSame(2, $this->countRows('map_definition'));
+    }
+
+    public function testConfirmationPageUsesTheSingularAndZeroForms(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithTwoMaps();
+
+        $crawler = $client->request('GET', '/admin/maps/other_map/delete');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame(
+            "La suppression efface aussi son contenu : 0 objet géolocalisé et 1 règle horaire. Son adresse publique /other_map ne fonctionnera plus, y compris sur les sites où la carte est intégrée.",
+            $crawler->filter('main section p')->eq(0)->text(),
+        );
     }
 
     public function testDeletionWithTheTokenOfTheConfirmationPageRemovesTheMapItsRulesAndItsObjects(): void

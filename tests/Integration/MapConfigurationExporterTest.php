@@ -118,7 +118,7 @@ class MapConfigurationExporterTest extends KernelTestCase
                 $exception->unreadableObjectLabels,
             );
             $this->assertSame(
-                "L'export est impossible : 2 objet(s) ne peuvent pas être déchiffrés. Vérifiez GEOLOC_ENCRYPTION_KEY.",
+                "L'export est impossible : 2 objets ne peuvent pas être déchiffrés. Vérifiez GEOLOC_ENCRYPTION_KEY.",
                 $exception->getMessage(),
             );
             $this->assertStringNotContainsString(self::SECRET_API_KEY, $exception->getMessage() . implode("\n", $exception->unreadableObjectLabels));

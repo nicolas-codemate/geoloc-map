@@ -7,7 +7,7 @@
 {% block body %}
     <h1>Supprimer la sauvegarde du {{ backupCreatedAt }} ?</h1>
 
-    <p>{{ backup.reason.frenchLabel }}, {{ backup.mapCount }} carte(s).</p>
+    <p>{{ backup.reason.frenchLabel }}, {{ backup.mapCount }} {{ backup.mapCount > 1 ? 'cartes' : 'carte' }}.</p>
 
     <form method="post" action="{{ path('admin_backup_delete', {backupId: backup.id}) }}" class="button-row">
         <input type="hidden" name="_token" value="{{ csrf_token('delete-backup-' ~ backup.id) }}">

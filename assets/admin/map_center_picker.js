@@ -112,7 +112,9 @@ async function startCenterPicker(pickerElement) {
         zoom: readZoomLevel(zoomLevelField) ?? FALLBACK_ZOOM_LEVEL,
         minZoom: MINIMUM_ZOOM_LEVEL,
         maxZoom: MAXIMUM_ZOOM_LEVEL,
+        zoomControl: false,
     });
+    leaflet.control.zoom({ zoomInTitle: 'Zoomer', zoomOutTitle: 'Dézoomer' }).addTo(map);
     statusElement?.remove();
 
     // The administration sends no referrer, and the tile server refuses requests without one.

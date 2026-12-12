@@ -16,7 +16,8 @@
             <input type="hidden" name="_username" value="admin">
             <div>
                 <label for="password">Mot de passe</label>
-                <input type="password" id="password" name="_password" autocomplete="current-password" required autofocus>
+                <input type="password" id="password" name="_password" autocomplete="current-password" aria-describedby="password-help" required autofocus>
+                <p class="help-text" id="password-help">Mot de passe perdu ? La personne qui a installé l'application peut le redéfinir.</p>
             </div>
             <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
             <button type="submit" class="primary">Se connecter</button>

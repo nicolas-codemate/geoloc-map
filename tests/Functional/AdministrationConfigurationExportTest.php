@@ -138,7 +138,7 @@ class AdministrationConfigurationExportTest extends WebTestCase
         $client->followRedirect();
         self::assertSelectorTextSame(
             'p[role="alert"]',
-            "L'export est impossible : 1 objet(s) ne peuvent pas être déchiffrés. Vérifiez GEOLOC_ENCRYPTION_KEY. Objets concernés : carte « delivery_van », objet « Van ».",
+            "L'export est impossible : 1 objet ne peut pas être déchiffré. Vérifiez GEOLOC_ENCRYPTION_KEY. Objets concernés : carte « delivery_van », objet « Van ».",
         );
         $this->assertStringNotContainsString(self::SECRET_API_KEY, (string) $client->getResponse()->getContent());
     }

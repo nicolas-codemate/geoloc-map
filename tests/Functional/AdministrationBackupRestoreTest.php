@@ -118,7 +118,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         self::assertSelectorTextSame('h1', 'Restaurer la sauvegarde du 06/12/2026 10:00:00 ?');
         self::assertSelectorTextContains(
             'main',
-            "Toute la configuration actuelle sera remplacée par celle de la sauvegarde (2 carte(s)). La configuration actuelle est d'abord sauvegardée (« Avant restauration ») quand elle contient des cartes ; si elle ne peut pas l'être, la restauration est refusée.",
+            "Toute la configuration actuelle sera remplacée par celle de la sauvegarde (2 cartes). La configuration actuelle est d'abord sauvegardée (« Avant restauration ») quand elle contient des cartes ; si elle ne peut pas l'être, la restauration est refusée.",
         );
         $this->assertSame(['depot'], $this->readPreviewMapNames($crawler, 'deleted'));
         $this->assertSame(['fleet'], $this->readPreviewMapNames($crawler, 'added'));
@@ -177,7 +177,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->assertSame($changedConfigurationJson, $this->getStore()->readDecryptedContents($changedConfigurationBackup->id));
         $listCrawler = $client->followRedirect();
         $this->assertSame(
-            ["La sauvegarde du 06/12/2026 10:00:00 a été restaurée : 2 carte(s). L'état précédent est dans la sauvegarde « Modification » du 06/12/2026 10:05:00."],
+            ["La sauvegarde du 06/12/2026 10:00:00 a été restaurée : 2 cartes. L'état précédent est dans la sauvegarde « Modification » du 06/12/2026 10:05:00."],
             $this->readFlashMessages($listCrawler, 'status'),
         );
         $this->assertSame([], $this->readFlashMessages($listCrawler, 'alert'));
@@ -257,7 +257,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $listCrawler = $client->followRedirect();
         $this->assertSame(
             [
-                sprintf('La sauvegarde du %s a été restaurée : 1 carte(s).', $this->formatCreatedAt($backup)),
+                sprintf('La sauvegarde du %s a été restaurée : 1 carte.', $this->formatCreatedAt($backup)),
                 'Aucune sauvegarde « Avant restauration » : la configuration remplacée ne contenait aucune carte.',
             ],
             $this->readFlashMessages($listCrawler, 'status'),
@@ -454,7 +454,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->assertSame(0, $this->countRows('geolocated_object_definition'));
         $listCrawler = $client->followRedirect();
         $this->assertSame(
-            [sprintf('La sauvegarde du %s a été restaurée : 1 carte(s).', $this->formatCreatedAt($backup))],
+            [sprintf('La sauvegarde du %s a été restaurée : 1 carte.', $this->formatCreatedAt($backup))],
             $this->readFlashMessages($listCrawler, 'status'),
         );
         $this->assertSame([self::UNREADABLE_REPLACED_CONFIGURATION_WARNING], $this->readFlashMessages($listCrawler, 'alert'));
@@ -484,7 +484,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $listCrawler = $client->followRedirect();
         $this->assertSame(
             [sprintf(
-                "Le fichier de sauvegarde a été restauré : 2 carte(s). L'état précédent est dans la sauvegarde « Avant restauration » du %s.",
+                "Le fichier de sauvegarde a été restauré : 2 cartes. L'état précédent est dans la sauvegarde « Avant restauration » du %s.",
                 $this->formatCreatedAt($backups[1]),
             )],
             $this->readFlashMessages($listCrawler, 'status'),
@@ -537,7 +537,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $restoredCrawler = $client->followRedirect();
         $this->assertSame(
             [sprintf(
-                "Le fichier de sauvegarde a été restauré : 2 carte(s). L'état précédent est dans la sauvegarde « Avant restauration » du %s.",
+                "Le fichier de sauvegarde a été restauré : 2 cartes. L'état précédent est dans la sauvegarde « Avant restauration » du %s.",
                 $this->formatCreatedAt($backups[1]),
             )],
             $this->readFlashMessages($restoredCrawler, 'status'),
@@ -559,7 +559,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         self::assertSelectorTextSame('h1', 'Restaurer le fichier de sauvegarde ?');
         self::assertSelectorTextContains(
             'main',
-            "Toute la configuration actuelle sera remplacée par celle du fichier (2 carte(s)). La configuration actuelle est d'abord sauvegardée (« Avant restauration ») quand elle contient des cartes ; si elle ne peut pas l'être, la restauration est refusée.",
+            "Toute la configuration actuelle sera remplacée par celle du fichier (2 cartes). La configuration actuelle est d'abord sauvegardée (« Avant restauration ») quand elle contient des cartes ; si elle ne peut pas l'être, la restauration est refusée.",
         );
         self::assertSelectorTextSame('nav[aria-label="Administration"] a[aria-current="page"]', 'Sauvegardes');
         $this->assertSame([], $this->readPreviewMapNames($previewCrawler, 'deleted'));
@@ -727,7 +727,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         self::assertResponseRedirects('/admin/backups');
         $this->assertSame($backedUpConfigurationJson, $this->getExporter()->exportAsJson());
         $restoredCrawler = $client->followRedirect();
-        $this->assertStringStartsWith('Le fichier de sauvegarde a été restauré : 2 carte(s).', $this->readFlashMessages($restoredCrawler, 'status')[0] ?? '');
+        $this->assertStringStartsWith('Le fichier de sauvegarde a été restauré : 2 cartes.', $this->readFlashMessages($restoredCrawler, 'status')[0] ?? '');
     }
 
     public function testRestoringTheAttachmentOfABackupEmailAfterTheLossOfTheLocalSnapshots(): void
@@ -758,7 +758,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         self::assertResponseRedirects('/admin/backups');
         $this->assertSame($backedUpConfigurationJson, $this->getExporter()->exportAsJson());
         $restoredCrawler = $client->followRedirect();
-        $this->assertStringStartsWith('Le fichier de sauvegarde a été restauré : 2 carte(s).', $this->readFlashMessages($restoredCrawler, 'status')[0] ?? '');
+        $this->assertStringStartsWith('Le fichier de sauvegarde a été restauré : 2 cartes.', $this->readFlashMessages($restoredCrawler, 'status')[0] ?? '');
     }
 
     public function testFileRestoreWithoutAFileIsRefused(): void
@@ -930,7 +930,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->assertSame([], $this->findPendingFilePaths());
         $this->assertSame(['depot'], $this->fetchStoredMapNamesOrderedBy('id'));
         $listCrawler = $client->followRedirect();
-        $this->assertSame(['Le fichier de sauvegarde a été restauré : 1 carte(s).'], $this->readFlashMessages($listCrawler, 'status'));
+        $this->assertSame(['Le fichier de sauvegarde a été restauré : 1 carte.'], $this->readFlashMessages($listCrawler, 'status'));
         $this->assertSame([self::UNREADABLE_REPLACED_CONFIGURATION_WARNING], $this->readFlashMessages($listCrawler, 'alert'));
     }
 

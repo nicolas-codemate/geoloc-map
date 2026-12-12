@@ -13,9 +13,11 @@ class UnreadableConfigurationExportException extends RuntimeException
      */
     public function __construct(public readonly array $unreadableObjectLabels)
     {
-        parent::__construct(sprintf(
-            "L'export est impossible : %d objet(s) ne peuvent pas être déchiffrés. Vérifiez GEOLOC_ENCRYPTION_KEY.",
-            count($unreadableObjectLabels),
-        ));
+        $unreadableObjectCount = count($unreadableObjectLabels);
+        $unreadableObjectSentence = 1 === $unreadableObjectCount
+            ? '1 objet ne peut pas être déchiffré'
+            : sprintf('%d objets ne peuvent pas être déchiffrés', $unreadableObjectCount);
+
+        parent::__construct(sprintf("L'export est impossible : %s. Vérifiez GEOLOC_ENCRYPTION_KEY.", $unreadableObjectSentence));
     }
 }

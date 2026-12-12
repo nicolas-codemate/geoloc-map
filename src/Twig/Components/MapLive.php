@@ -35,6 +35,7 @@ use Symfony\UX\LiveComponent\Attribute\LiveProp;
 use Symfony\UX\LiveComponent\DefaultActionTrait;
 use Symfony\UX\Map\Bridge\Leaflet\LeafletOptions;
 use Symfony\UX\Map\Bridge\Leaflet\Option\TileLayer;
+use Symfony\UX\Map\Bridge\Leaflet\Option\ZoomControlOptions;
 use Symfony\UX\Map\InfoWindow;
 use Symfony\UX\Map\Live\ComponentWithMapTrait;
 use Symfony\UX\Map\Map;
@@ -99,6 +100,7 @@ final class MapLive
             ->fitBoundsToMarkers(false) // will handle this manually in javascript. See assets/controllers/map_controller.js
             ->options(
                 new LeafletOptions()
+                    ->zoomControlOptions(new ZoomControlOptions(zoomInTitle: 'Zoomer', zoomOutTitle: 'Dézoomer'))
                     ->tileLayer(
                         new TileLayer(
                             url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',

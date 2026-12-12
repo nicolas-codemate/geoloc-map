@@ -92,7 +92,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertSame(['new_map'], $this->readPreviewMapNames($previewCrawler, 'added'));
         $this->assertSame(['changed_map'], $this->readPreviewMapNames($previewCrawler, 'modified'));
         $this->assertSame(['removed_map'], $this->readPreviewMapNames($previewCrawler, 'deleted'));
-        self::assertSelectorTextSame('[data-unchanged-map-count]', '1 carte(s) inchangée(s).');
+        self::assertSelectorTextSame('[data-unchanged-map-count]', '1 carte inchangée.');
         self::assertResponseHasAdministrationSecurityHeaders($client);
 
         $this->assertStringNotContainsString(self::SECRET_API_KEY, (string) $client->getResponse()->getContent());
@@ -143,7 +143,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $client->followRedirect();
         self::assertSelectorTextSame(
             'p[role="status"]',
-            "La configuration importée a remplacé la configuration précédente : 2 carte(s). L'état précédent est dans la sauvegarde « Avant import » du 12/12/2026 10:00:00.",
+            "La configuration importée a remplacé la configuration précédente : 2 cartes. L'état précédent est dans la sauvegarde « Avant import » du 12/12/2026 10:00:00.",
         );
         self::assertSelectorNotExists('p[role="alert"]');
         $backupFileNames = $this->findBackupFileNames();
@@ -293,7 +293,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertSame(['broken_map'], $this->fetchStoredMapNamesOrderedBy('name'));
         $this->assertSame(0, $this->countRows('geolocated_object_definition'));
         $client->followRedirect();
-        self::assertSelectorTextSame('p[role="status"]', 'La configuration importée a remplacé la configuration précédente : 1 carte(s).');
+        self::assertSelectorTextSame('p[role="status"]', 'La configuration importée a remplacé la configuration précédente : 1 carte.');
         self::assertSelectorTextSame('p[role="alert"]', "Aucune sauvegarde de l'état précédent : des objets ne peuvent pas être déchiffrés (carte « broken_map », objet « Van »).");
     }
 
@@ -319,7 +319,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $client->followRedirect();
         self::assertSelectorTextSame(
             'p[role="status"]',
-            "La configuration importée a remplacé la configuration précédente : 1 carte(s). L'état précédent est dans la sauvegarde « Manuel » du 12/12/2026 09:00:00.",
+            "La configuration importée a remplacé la configuration précédente : 1 carte. L'état précédent est dans la sauvegarde « Manuel » du 12/12/2026 09:00:00.",
         );
     }
 
@@ -336,7 +336,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertCount(1, $backupFileNames);
         $this->assertStringContainsString('-import-1maps', $backupFileNames[0]);
         $client->followRedirect();
-        self::assertSelectorTextSame('p[role="status"]', 'La configuration importée a remplacé la configuration précédente : 1 carte(s).');
+        self::assertSelectorTextSame('p[role="status"]', 'La configuration importée a remplacé la configuration précédente : 1 carte.');
         self::assertSelectorNotExists('p[role="alert"]');
     }
 
