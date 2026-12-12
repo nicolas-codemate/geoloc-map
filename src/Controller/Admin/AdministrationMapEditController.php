@@ -12,6 +12,7 @@ use App\Model\MapGeolocationSourcesSummary;
 use App\Repository\MapDefinitionRepository;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\GeolocationSourceStatusStore;
+use App\Service\MapAdministrationUrlGenerator;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -25,6 +26,7 @@ use Symfony\Component\Routing\Attribute\Route;
 class AdministrationMapEditController extends AbstractController
 {
     use RecordsConfigurationBackupAfterSaveTrait;
+    use RendersUnknownMapPageTrait;
 
     public function __construct(
         private readonly MapDefinitionRepository $mapDefinitionRepository,
@@ -36,10 +38,15 @@ class AdministrationMapEditController extends AbstractController
     ) {
     }
 
-    #[Route('/admin/maps/{id}/edit', name: 'admin_map_edit', requirements: ['id' => '\d+'], methods: ['GET', 'POST'], priority: 1)]
-    public function __invoke(int $id, Request $request): Response
+    #[Route('/admin/maps/{mapName}/edit', name: 'admin_map_edit', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], methods: ['GET', 'POST'], priority: 1)]
+    public function __invoke(string $mapName, Request $request): Response
     {
-        $mapDefinition = $this->mapDefinitionRepository->find($id);
+        $mapDefinitionId = $this->mapDefinitionRepository->findMapIdByName($mapName);
+        if (null === $mapDefinitionId) {
+            return $this->renderUnknownMapPage();
+        }
+
+        $mapDefinition = $this->mapDefinitionRepository->find($mapDefinitionId);
         if (!$mapDefinition instanceof MapDefinition) {
             throw $this->createNotFoundException();
         }
@@ -72,12 +79,12 @@ class AdministrationMapEditController extends AbstractController
             }
 
             if ($nameBeforeEdit !== $mapDefinition->getName()) {
-                $this->forgetSourceStatusesOfTheObjects($id, $nameBeforeEdit, $mapDefinition->getName());
+                $this->forgetSourceStatusesOfTheObjects($mapDefinitionId, $nameBeforeEdit, $mapDefinition->getName());
             }
             $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
             $this->addFlash('success', sprintf('La carte « %s » a été modifiée.', $mapDefinition->getName()));
 
-            return $this->redirectToRoute('admin_map_edit', ['id' => $id], Response::HTTP_SEE_OTHER);
+            return $this->redirectToRoute('admin_map_edit', ['mapName' => $mapDefinition->getName()], Response::HTTP_SEE_OTHER);
         }
 
         return $this->renderMapForm($form, $mapSettings, $mapSheetHeader);

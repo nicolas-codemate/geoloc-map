@@ -698,7 +698,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
         $client = static::createClient();
 
-        $client->request('GET', '/admin/maps/1/time-rules');
+        $client->request('GET', '/admin/maps/fleet/time-rules');
 
         self::assertResponseRedirects('/admin/login');
     }
@@ -722,11 +722,10 @@ class AdministrationTimeRulesFormTest extends WebTestCase
     public function testListLinksToTheMapAndEachPageOfTheMapLinksToTheOthersThroughItsTabs(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
-        $mapId = $this->fetchMapId('fleet');
         $tabUrls = [
-            'Réglages' => '/admin/maps/' . $mapId . '/edit',
-            'Objets géolocalisés' => '/admin/maps/' . $mapId . '/objects',
-            'Règles horaires' => '/admin/maps/' . $mapId . '/time-rules',
+            'Réglages' => '/admin/maps/fleet/edit',
+            'Objets géolocalisés' => '/admin/maps/fleet/objects',
+            'Règles horaires' => '/admin/maps/fleet/time-rules',
         ];
 
         $listCrawler = $client->request('GET', '/admin');
@@ -801,7 +800,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
 
     private function timeRulesUrl(string $mapName): string
     {
-        return '/admin/maps/' . $this->fetchMapId($mapName) . '/time-rules';
+        return '/admin/maps/' . $mapName . '/time-rules';
     }
 
     /**

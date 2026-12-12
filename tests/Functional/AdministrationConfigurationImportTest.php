@@ -164,6 +164,23 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertRedirectedToTheConfigurationPageWithError($client, self::NO_PENDING_IMPORT_MESSAGE);
     }
 
+    public function testTheAdministrationAddressOfAMapStaysValidAfterAnImport(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMap('fleet')]);
+        $fleetIdBeforeImport = $this->fetchMapId('fleet');
+        $client->request('GET', '/admin/maps/fleet/edit');
+        self::assertResponseIsSuccessful();
+        $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('fleet', defaultLatitude: 45.764)]));
+        $previewCrawler = $client->followRedirect();
+
+        $client->submit($previewCrawler->selectButton('Remplacer la configuration')->form());
+
+        self::assertResponseRedirects('/admin');
+        $this->assertNotSame($fleetIdBeforeImport, $this->fetchMapId('fleet'));
+        $client->request('GET', '/admin/maps/fleet/edit');
+        self::assertResponseIsSuccessful();
+    }
+
     public function testFileWithAnUnknownDayIsRefusedWithTheLocatedMessage(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMap('kept_map')]);

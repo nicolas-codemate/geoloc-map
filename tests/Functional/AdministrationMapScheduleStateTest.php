@@ -89,8 +89,6 @@ class AdministrationMapScheduleStateTest extends WebTestCase
 
     private function timeRulesUrl(string $mapName): string
     {
-        $mapId = $this->fetchMapId($mapName);
-
-        return '/admin/maps/' . $mapId . '/time-rules';
+        return '/admin/maps/' . $mapName . '/time-rules';
     }
 }

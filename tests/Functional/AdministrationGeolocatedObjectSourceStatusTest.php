@@ -132,7 +132,7 @@ class AdministrationGeolocatedObjectSourceStatusTest extends WebTestCase
         $this->refreshPublicPage($client);
         $this->assertTrue($this->findStatus('Truck')?->isFailing());
 
-        $editCrawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('fleet') . '/objects/' . $this->fetchObjectId('Truck') . '/edit');
+        $editCrawler = $client->request('GET', '/admin/maps/fleet/objects/' . $this->fetchObjectId('Truck') . '/edit');
         $form = $editCrawler->selectButton("Enregistrer l'objet")->form();
         $form['geolocated_object[name]'] = 'Heavy truck';
         $client->submit($form);
@@ -151,7 +151,7 @@ class AdministrationGeolocatedObjectSourceStatusTest extends WebTestCase
         $this->refreshPublicPage($client);
         $this->assertTrue($this->findStatus('Truck')?->isFailing());
 
-        $deleteCrawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('fleet') . '/objects/' . $this->fetchObjectId('Truck') . '/delete');
+        $deleteCrawler = $client->request('GET', '/admin/maps/fleet/objects/' . $this->fetchObjectId('Truck') . '/delete');
         $client->submit($deleteCrawler->selectButton('Supprimer définitivement')->form());
 
         self::assertResponseStatusCodeSame(303);
@@ -160,7 +160,7 @@ class AdministrationGeolocatedObjectSourceStatusTest extends WebTestCase
 
     private function objectsUrl(): string
     {
-        return '/admin/maps/' . $this->fetchMapId('fleet') . '/objects';
+        return '/admin/maps/fleet/objects';
     }
 
     private function findRowOf(Crawler $crawler, string $objectName): Crawler

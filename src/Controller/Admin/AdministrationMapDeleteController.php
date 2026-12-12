@@ -9,6 +9,7 @@ use App\Form\ExpiredFormMessage;
 use App\Repository\MapDefinitionRepository;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\GeolocationSourceStatusStore;
+use App\Service\MapAdministrationUrlGenerator;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -19,6 +20,7 @@ class AdministrationMapDeleteController extends AbstractController
 {
     use NamesThePreviousStateBackupTrait;
     use RecordsConfigurationBackupAfterSaveTrait;
+    use RendersUnknownMapPageTrait;
 
     public function __construct(
         private readonly MapDefinitionRepository $mapDefinitionRepository,
@@ -28,10 +30,15 @@ class AdministrationMapDeleteController extends AbstractController
     ) {
     }
 
-    #[Route('/admin/maps/{id}/delete', name: 'admin_map_delete', requirements: ['id' => '\d+'], methods: ['GET', 'POST'], priority: 1)]
-    public function __invoke(int $id, Request $request): Response
+    #[Route('/admin/maps/{mapName}/delete', name: 'admin_map_delete', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], methods: ['GET', 'POST'], priority: 1)]
+    public function __invoke(string $mapName, Request $request): Response
     {
-        $mapSummary = $this->mapDefinitionRepository->findMapSummary($id);
+        $mapDefinitionId = $this->mapDefinitionRepository->findMapIdByName($mapName);
+        if (null === $mapDefinitionId) {
+            return $this->renderUnknownMapPage();
+        }
+
+        $mapSummary = $this->mapDefinitionRepository->findMapSummary($mapDefinitionId);
         if (null === $mapSummary) {
             throw $this->createNotFoundException();
         }
@@ -41,15 +48,15 @@ class AdministrationMapDeleteController extends AbstractController
         }
 
         $submittedToken = $request->getPayload()->getString('_token');
-        if (!$this->isCsrfTokenValid('delete-map-' . $id, $submittedToken)) {
+        if (!$this->isCsrfTokenValid('delete-map-' . $mapDefinitionId, $submittedToken)) {
             $this->addFlash('error', ExpiredFormMessage::TEXT);
 
-            return $this->redirectToRoute('admin_map_delete', ['id' => $id], Response::HTTP_SEE_OTHER);
+            return $this->redirectToRoute('admin_map_delete', ['mapName' => $mapName], Response::HTTP_SEE_OTHER);
         }
 
         $beforeDeletionRecording = $this->configurationBackupRecorder->record(ConfigurationBackupReason::BeforeDeletion);
-        $objectNamesOfTheMap = $this->mapDefinitionRepository->findGeolocatedObjectNamesOfMap($id);
-        $this->mapDefinitionRepository->deleteMapDefinition($id);
+        $objectNamesOfTheMap = $this->mapDefinitionRepository->findGeolocatedObjectNamesOfMap($mapDefinitionId);
+        $this->mapDefinitionRepository->deleteMapDefinition($mapDefinitionId);
         $this->geolocationSourceStatusStore->forgetEach($mapSummary['name'], $objectNamesOfTheMap);
         $this->addFlashesNamingThePreviousState(
             sprintf('La carte « %s » a été supprimée.', $mapSummary['name']),

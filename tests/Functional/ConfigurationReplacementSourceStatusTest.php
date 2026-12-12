@@ -262,7 +262,7 @@ class ConfigurationReplacementSourceStatusTest extends WebTestCase
      */
     private function readDisplayedSourceStates(KernelBrowser $client): array
     {
-        $objectsCrawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId(self::MAP_NAME) . '/objects');
+        $objectsCrawler = $client->request('GET', '/admin/maps/' . self::MAP_NAME . '/objects');
         self::assertResponseIsSuccessful();
         $objectRow = $objectsCrawler->filter('ol[data-geolocated-object-list] li')->reduce(
             static fn (Crawler $candidate): bool => $candidate->filter('[data-geolocated-object-name]')->text() === self::OBJECT_NAME,

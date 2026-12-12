@@ -100,9 +100,7 @@ class GeolocatedObjectFormEquivalenceTest extends WebTestCase
 
     private function submitDocumentedObjectThroughTheForm(KernelBrowser $client): void
     {
-        $mapId = $this->fetchMapId(self::MAP_NAME);
-
-        $crawler = $client->request('GET', '/admin/maps/' . $mapId . '/objects/new');
+        $crawler = $client->request('GET', '/admin/maps/' . self::MAP_NAME . '/objects/new');
         $form = $crawler->selectButton("Créer l'objet")->form();
         $phpValues = $form->getPhpValues();
         $phpValues['geolocated_object'] = [

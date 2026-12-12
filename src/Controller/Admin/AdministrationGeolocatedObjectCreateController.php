@@ -10,6 +10,7 @@ use App\Form\GeolocatedObjectType;
 use App\Form\Model\GeolocatedObjectSettings;
 use App\Repository\MapDefinitionRepository;
 use App\Service\ConfigurationBackupRecorder;
+use App\Service\MapAdministrationUrlGenerator;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -19,6 +20,7 @@ use Symfony\Component\Routing\Attribute\Route;
 class AdministrationGeolocatedObjectCreateController extends AbstractController
 {
     use RecordsConfigurationBackupAfterSaveTrait;
+    use RendersUnknownMapPageTrait;
 
     public function __construct(
         private readonly MapDefinitionRepository $mapDefinitionRepository,
@@ -27,10 +29,15 @@ class AdministrationGeolocatedObjectCreateController extends AbstractController
     ) {
     }
 
-    #[Route('/admin/maps/{id}/objects/new', name: 'admin_map_geolocated_object_new', requirements: ['id' => '\d+'], methods: ['GET', 'POST'], priority: 1)]
-    public function __invoke(int $id, Request $request): Response
+    #[Route('/admin/maps/{mapName}/objects/new', name: 'admin_map_geolocated_object_new', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], methods: ['GET', 'POST'], priority: 1)]
+    public function __invoke(string $mapName, Request $request): Response
     {
-        $mapDefinition = $this->mapDefinitionRepository->find($id);
+        $mapDefinitionId = $this->mapDefinitionRepository->findMapIdByName($mapName);
+        if (null === $mapDefinitionId) {
+            return $this->renderUnknownMapPage();
+        }
+
+        $mapDefinition = $this->mapDefinitionRepository->find($mapDefinitionId);
         if (!$mapDefinition instanceof MapDefinition) {
             throw $this->createNotFoundException();
         }
@@ -51,15 +58,14 @@ class AdministrationGeolocatedObjectCreateController extends AbstractController
 
             $this->addFlash('success', sprintf('L\'objet « %s » a été ajouté à la carte « %s ».', $geolocatedObject->getName(), $mapDefinition->getName()));
 
-            return $this->redirectToRoute('admin_map_geolocated_objects', ['id' => $id], Response::HTTP_SEE_OTHER);
+            return $this->redirectToRoute('admin_map_geolocated_objects', ['mapName' => $mapName], Response::HTTP_SEE_OTHER);
         }
 
         return $this->render('admin/geolocated_object/form.html.twig', [
             'form' => $form,
-            'mapId' => $id,
             'mapName' => $mapDefinition->getName(),
             'originalObjectName' => null,
-            'sourceTestUrl' => $this->generateUrl('admin_map_geolocated_object_source_test_new', ['id' => $id]),
+            'sourceTestUrl' => $this->generateUrl('admin_map_geolocated_object_source_test_new', ['mapName' => $mapName]),
         ]);
     }
 }

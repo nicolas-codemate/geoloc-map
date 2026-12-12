@@ -283,6 +283,22 @@ class MapDefinitionRepository extends ServiceEntityRepository
     }
 
     /**
+     * Matches the name case-sensitively, like the public address of the map.
+     */
+    public function findMapIdByName(string $mapName): ?int
+    {
+        /** @var int|string|null $mapDefinitionId */
+        $mapDefinitionId = $this->createQueryBuilder('mapDefinition')
+            ->select('mapDefinition.id')
+            ->where('mapDefinition.name = :mapName')
+            ->setParameter('mapName', $mapName)
+            ->getQuery()
+            ->getOneOrNullResult(AbstractQuery::HYDRATE_SINGLE_SCALAR);
+
+        return null === $mapDefinitionId ? null : (int) $mapDefinitionId;
+    }
+
+    /**
      * @return array{id: int, name: string, timeRuleCount: int, geolocatedObjectCount: int}|null
      */
     public function findMapSummary(int $mapDefinitionId): ?array

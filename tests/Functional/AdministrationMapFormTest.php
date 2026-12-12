@@ -9,6 +9,7 @@ use App\Form\ExpiredFormMessage;
 use App\Form\Model\MapSettings;
 use App\Model\MapConfig;
 use App\Service\ConfigurationBackupRecorder;
+use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
 use App\Tests\Support\ErrorSummaryAssertionsTrait;
 use App\Tests\Support\LivePropsExtractionTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
@@ -22,6 +23,7 @@ use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
 class AdministrationMapFormTest extends WebTestCase
 {
+    use AdministrationSecurityHeadersAssertionsTrait;
     use ErrorSummaryAssertionsTrait;
     use InteractsWithLiveComponents;
     use LivePropsExtractionTrait;
@@ -56,11 +58,11 @@ class AdministrationMapFormTest extends WebTestCase
         $this->submitCreateForm($client, []);
 
         self::assertResponseStatusCodeSame(303);
-        $this->assertSame('/admin/maps/' . $this->fetchMapId('new_map') . '/objects', $client->getResponse()->headers->get('Location'));
+        $this->assertSame('/admin/maps/new_map/objects', $client->getResponse()->headers->get('Location'));
         $crawler = $client->followRedirect();
         $this->assertStringContainsString('La carte « new_map » a été créée. Ajoutez-lui ses objets géolocalisés.', $crawler->filter('[role="status"]')->text());
         $this->assertSame('new_map', $crawler->filter('h1')->text());
-        $this->assertSame('/admin/maps/' . $this->fetchMapId('new_map') . '/objects/new', $crawler->selectLink('Ajouter un objet')->attr('href'));
+        $this->assertSame('/admin/maps/new_map/objects/new', $crawler->selectLink('Ajouter un objet')->attr('href'));
 
         $client->request('GET', '/new_map');
         self::assertResponseIsSuccessful();
@@ -126,7 +128,7 @@ class AdministrationMapFormTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(303);
         $this->assertSame(900, $this->fetchStoredLastKnownPositionMaxAge('new_map'));
-        $crawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('new_map') . '/edit');
+        $crawler = $client->request('GET', '/admin/maps/new_map/edit');
         $this->assertSame('15', $crawler->filter('#map_settings_lastKnownPositionMaxAgeInMinutes')->attr('value'));
     }
 
@@ -135,12 +137,11 @@ class AdministrationMapFormTest extends WebTestCase
         $client = $this->createLoggedInAdministrationClientWithMaps([
             ['mapName' => 'fleet', 'refresh_interval' => 7000, 'last_known_position_max_age' => 1200],
         ]);
-        $mapId = $this->fetchMapId('fleet');
 
-        $crawler = $client->request('GET', '/admin/maps/' . $mapId . '/edit');
+        $crawler = $client->request('GET', '/admin/maps/fleet/edit');
         $this->assertSame('20', $crawler->filter('#map_settings_lastKnownPositionMaxAgeInMinutes')->attr('value'));
 
-        $this->submitEditForm($client, $mapId, ['lastKnownPositionMaxAgeInMinutes' => '0']);
+        $this->submitEditForm($client, 'fleet', ['lastKnownPositionMaxAgeInMinutes' => '0']);
 
         self::assertResponseStatusCodeSame(303);
         $this->assertSame(0, $this->fetchStoredLastKnownPositionMaxAge('fleet'));
@@ -288,7 +289,7 @@ class AdministrationMapFormTest extends WebTestCase
         $this->submitCreateForm($client, ['customMessage' => $htmlMessage]);
         self::assertResponseStatusCodeSame(303);
 
-        $editCrawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('new_map') . '/edit');
+        $editCrawler = $client->request('GET', '/admin/maps/new_map/edit');
         self::assertResponseIsSuccessful();
         $this->assertStringNotContainsString($htmlMessage, (string) $client->getResponse()->getContent());
         $this->assertSame($htmlMessage, $editCrawler->filter('#map_settings_customMessage')->text());
@@ -339,16 +340,15 @@ class AdministrationMapFormTest extends WebTestCase
                 'custom_message' => 'Hors service',
             ],
         ]);
-        $mapId = $this->fetchMapId('fleet');
 
-        $crawler = $client->request('GET', '/admin/maps/' . $mapId . '/edit');
+        $crawler = $client->request('GET', '/admin/maps/fleet/edit');
 
         self::assertResponseIsSuccessful();
         $this->assertSame('fleet', $crawler->filter('#map_settings_name')->attr('value'));
         $this->assertSame('7', $crawler->filter('#map_settings_refreshIntervalInSeconds')->attr('value'));
         $this->assertCount(0, $crawler->filter('main p:contains("Valeur enregistrée")'));
 
-        $this->submitEditForm($client, $mapId, ['name' => 'fleet', 'refreshIntervalInSeconds' => '9', 'customMessage' => 'Retour demain']);
+        $this->submitEditForm($client, 'fleet', ['name' => 'fleet', 'refreshIntervalInSeconds' => '9', 'customMessage' => 'Retour demain']);
 
         self::assertResponseStatusCodeSame(303);
         $this->assertSame([10.5, 20.5, 8, 9000, 'Retour demain'], $this->fetchStoredSettings('fleet'));
@@ -361,9 +361,8 @@ class AdministrationMapFormTest extends WebTestCase
         $client = $this->createLoggedInAdministrationClientWithMaps([
             ['mapName' => 'fleet', 'default_latitude' => 48.857512, 'default_longitude' => 2.351423],
         ]);
-        $mapId = $this->fetchMapId('fleet');
 
-        $crawler = $client->request('GET', '/admin/maps/' . $mapId . '/edit');
+        $crawler = $client->request('GET', '/admin/maps/fleet/edit');
 
         self::assertResponseIsSuccessful();
         $this->assertSame(48.857512, (float) $crawler->filter('#map_settings_defaultLatitude')->attr('value'));
@@ -375,7 +374,7 @@ class AdministrationMapFormTest extends WebTestCase
         $backupFileNamesBeforeSave = $this->findBackupFileNames();
         $this->assertCount(1, $backupFileNamesBeforeSave);
 
-        $this->submitEditForm($client, $mapId, []);
+        $this->submitEditForm($client, 'fleet', []);
 
         self::assertResponseStatusCodeSame(303);
         $this->assertSame([48.857512, 2.351423], array_slice($this->fetchStoredSettings('fleet'), 0, 2));
@@ -387,14 +386,13 @@ class AdministrationMapFormTest extends WebTestCase
         $client = $this->createLoggedInAdministrationClientWithMaps([
             ['mapName' => 'fleet', 'default_latitude' => 48.123456789, 'default_longitude' => 2.987654321],
         ]);
-        $mapId = $this->fetchMapId('fleet');
         $configurationBackupRecorder = static::getContainer()->get(ConfigurationBackupRecorder::class);
         $this->assertInstanceOf(ConfigurationBackupRecorder::class, $configurationBackupRecorder);
         $configurationBackupRecorder->record(ConfigurationBackupReason::Modification);
         $backupFileNamesBeforeSave = $this->findBackupFileNames();
         $this->assertCount(1, $backupFileNamesBeforeSave);
 
-        $this->submitEditForm($client, $mapId, []);
+        $this->submitEditForm($client, 'fleet', []);
 
         self::assertResponseStatusCodeSame(303);
         $this->assertSame([48.1234568, 2.9876543], array_slice($this->fetchStoredSettings('fleet'), 0, 2));
@@ -404,9 +402,8 @@ class AdministrationMapFormTest extends WebTestCase
     public function testStoredIntervalThatIsNotAWholeNumberOfSecondsIsShownRoundedUpWithAHelpText(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet', 'refresh_interval' => 1500]]);
-        $mapId = $this->fetchMapId('fleet');
 
-        $crawler = $client->request('GET', '/admin/maps/' . $mapId . '/edit');
+        $crawler = $client->request('GET', '/admin/maps/fleet/edit');
 
         self::assertResponseIsSuccessful();
         $this->assertSame('2', $crawler->filter('#map_settings_refreshIntervalInSeconds')->attr('value'));
@@ -416,7 +413,7 @@ class AdministrationMapFormTest extends WebTestCase
         );
         $this->assertSame(1500, (int) $this->getDatabaseConnection()->fetchOne('SELECT refresh_interval FROM map_definition'));
 
-        $this->submitEditForm($client, $mapId, []);
+        $this->submitEditForm($client, 'fleet', []);
 
         self::assertResponseStatusCodeSame(303);
         $this->assertSame(2000, (int) $this->getDatabaseConnection()->fetchOne('SELECT refresh_interval FROM map_definition'));
@@ -425,9 +422,8 @@ class AdministrationMapFormTest extends WebTestCase
     public function testEditPageShowsTheRenameWarningWithThePublicAddress(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
-        $mapId = $this->fetchMapId('fleet');
 
-        $crawler = $client->request('GET', '/admin/maps/' . $mapId . '/edit');
+        $crawler = $client->request('GET', '/admin/maps/fleet/edit');
 
         self::assertResponseIsSuccessful();
         $expectedWarning = MapSettings::describeRenameWarning('fleet');
@@ -437,9 +433,8 @@ class AdministrationMapFormTest extends WebTestCase
     public function testRenameWithoutConfirmationIsRefusedAndKeepsTheName(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
-        $mapId = $this->fetchMapId('fleet');
 
-        $crawler = $this->submitEditForm($client, $mapId, ['name' => 'renamed']);
+        $crawler = $this->submitEditForm($client, 'fleet', ['name' => 'renamed']);
 
         self::assertResponseStatusCodeSame(422);
         $renameErrors = $this->collectFieldErrors($crawler, 'renameConfirmed');
@@ -451,9 +446,8 @@ class AdministrationMapFormTest extends WebTestCase
     public function testRenameWithConfirmationMovesThePublicAddress(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
-        $mapId = $this->fetchMapId('fleet');
 
-        $this->submitEditForm($client, $mapId, ['name' => 'renamed'], confirmRename: true);
+        $this->submitEditForm($client, 'fleet', ['name' => 'renamed'], confirmRename: true);
 
         self::assertResponseStatusCodeSame(303);
         $client->request('GET', '/fleet');
@@ -465,9 +459,8 @@ class AdministrationMapFormTest extends WebTestCase
     public function testRenameToAnotherMapNameIsRefusedEvenWhenConfirmed(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet'], ['mapName' => 'trucks']]);
-        $mapId = $this->fetchMapId('fleet');
 
-        $crawler = $this->submitEditForm($client, $mapId, ['name' => 'TRUCKS'], confirmRename: true);
+        $crawler = $this->submitEditForm($client, 'fleet', ['name' => 'TRUCKS'], confirmRename: true);
 
         self::assertResponseStatusCodeSame(422);
         $this->assertSame(['Une carte porte déjà ce nom.'], $this->collectFieldErrors($crawler, 'name'));
@@ -476,9 +469,8 @@ class AdministrationMapFormTest extends WebTestCase
     public function testCaseOnlyChangeOfTheOwnNameIsNotAUniquenessConflict(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
-        $mapId = $this->fetchMapId('fleet');
 
-        $this->submitEditForm($client, $mapId, ['name' => 'Fleet'], confirmRename: true);
+        $this->submitEditForm($client, 'fleet', ['name' => 'Fleet'], confirmRename: true);
 
         self::assertResponseStatusCodeSame(303);
     }
@@ -494,12 +486,11 @@ class AdministrationMapFormTest extends WebTestCase
                 ],
             ],
         ]);
-        $mapId = $this->fetchMapId('fleet');
         $visitorClient = new KernelBrowser($client->getKernel());
         $openPage = $this->createLiveComponent('MapLive', ['mapName' => 'fleet'], $visitorClient);
         $this->assertSame('Message A', $openPage->call('refreshMap')->component()->customMessage);
 
-        $this->submitEditForm($client, $mapId, ['customMessage' => 'Message B']);
+        $this->submitEditForm($client, 'fleet', ['customMessage' => 'Message B']);
         self::assertResponseStatusCodeSame(303);
 
         $refreshedComponent = $openPage->call('refreshMap')->component();
@@ -515,24 +506,64 @@ class AdministrationMapFormTest extends WebTestCase
             ],
         ]);
         $this->alterStoredQueryParameters('Truck');
-        $mapId = $this->fetchMapId('fleet');
 
-        $client->request('GET', '/admin/maps/' . $mapId . '/edit');
+        $client->request('GET', '/admin/maps/fleet/edit');
         self::assertResponseIsSuccessful();
-        $this->submitEditForm($client, $mapId, ['customMessage' => 'Message modifié']);
+        $this->submitEditForm($client, 'fleet', ['customMessage' => 'Message modifié']);
 
         self::assertResponseStatusCodeSame(303);
         $this->assertSame(1, $this->countRows('geolocated_object_definition'));
         $this->assertSame('Message modifié', $this->fetchStoredSettings('fleet')[4]);
     }
 
-    public function testEditOfAnUnknownMapAnswersNotFound(): void
+    public function testRenameMovesTheAdministrationAddress(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
 
-        $client->request('GET', '/admin/maps/999/edit');
+        $this->submitEditForm($client, 'fleet', ['name' => 'fleet2'], confirmRename: true);
+
+        self::assertResponseRedirects('/admin/maps/fleet2/edit', 303);
+        $client->followRedirect();
+        self::assertResponseIsSuccessful();
+        $crawler = $client->request('GET', '/admin/maps/fleet/edit');
+        self::assertResponseStatusCodeSame(404);
+        $this->assertSame('Carte introuvable', $crawler->filter('h1')->text());
+        $this->assertSame('/admin', $crawler->selectLink('Voir la liste des cartes')->attr('href'));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function unknownMapNameProvider(): iterable
+    {
+        yield 'an id, as in an address saved before the map names' => ['999', '/admin/maps/999/edit'];
+        yield 'the name with another case' => ['Fleet', '/admin/maps/Fleet/edit'];
+        yield 'a name no map carries' => ['trucks', '/admin/maps/trucks/edit'];
+    }
+
+    #[DataProvider('unknownMapNameProvider')]
+    public function testEditOfAnUnknownMapShowsTheUnknownMapPage(string $unknownMapName, string $editAddress): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+
+        $crawler = $client->request('GET', $editAddress);
 
         self::assertResponseStatusCodeSame(404);
+        self::assertResponseHasAdministrationSecurityHeaders($client);
+        $this->assertSame('Carte introuvable', $crawler->filter('h1')->text());
+        $this->assertStringContainsString('Aucune carte ne porte ce nom.', $crawler->filter('main')->text());
+        $this->assertStringNotContainsString($unknownMapName, $crawler->filter('main')->text());
+        $this->assertSame('/admin', $crawler->selectLink('Voir la liste des cartes')->attr('href'));
+    }
+
+    public function testAMapNamedNewOpensAtItsEditAddress(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'new']]);
+
+        $crawler = $client->request('GET', '/admin/maps/new/edit');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame('new', $crawler->filter('h1')->text());
     }
 
     public function testFormPagesRequireAuthentication(): void
@@ -544,19 +575,18 @@ class AdministrationMapFormTest extends WebTestCase
         $client->request('GET', '/admin/maps/new');
         self::assertResponseRedirects('/admin/login');
 
-        $client->request('GET', '/admin/maps/1/edit');
+        $client->request('GET', '/admin/maps/fleet/edit');
         self::assertResponseRedirects('/admin/login');
     }
 
     public function testListLinksToTheFormPages(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
-        $mapId = $this->fetchMapId('fleet');
 
         $crawler = $client->request('GET', '/admin');
 
         $this->assertSame('/admin/maps/new', $crawler->selectLink('Créer une carte')->attr('href'));
-        $this->assertSame('/admin/maps/' . $mapId . '/edit', $crawler->filter('tbody a[href$="/edit"]')->attr('href'));
+        $this->assertSame('/admin/maps/fleet/edit', $crawler->filter('tbody a[href$="/edit"]')->attr('href'));
     }
 
     public function testEmptyListLinksToTheCreationOfTheFirstMap(): void
@@ -582,9 +612,9 @@ class AdministrationMapFormTest extends WebTestCase
     /**
      * @param array<string, string> $overriddenValues
      */
-    private function submitEditForm(KernelBrowser $client, int $mapId, array $overriddenValues, bool $confirmRename = false): Crawler
+    private function submitEditForm(KernelBrowser $client, string $mapName, array $overriddenValues, bool $confirmRename = false): Crawler
     {
-        $crawler = $client->request('GET', '/admin/maps/' . $mapId . '/edit');
+        $crawler = $client->request('GET', '/admin/maps/' . $mapName . '/edit');
         self::assertResponseIsSuccessful();
 
         $form = $crawler->selectButton('Enregistrer')->form($this->prefixFieldNames($overriddenValues));

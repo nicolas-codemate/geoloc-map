@@ -151,7 +151,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $previousConfigurationJson = $this->getExporter()->exportAsJson();
 
         static::mockTime(new DateTimeImmutable('2026-12-06 10:05:00'));
-        $timeRulesCrawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('fleet') . '/time-rules');
+        $timeRulesCrawler = $client->request('GET', '/admin/maps/fleet/time-rules');
         $this->submitTimeRules($client, $timeRulesCrawler, [[
             'weekdays' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
             'mode' => 'closed_all_day',
@@ -189,6 +189,22 @@ class AdministrationBackupRestoreTest extends WebTestCase
         self::assertResponseRedirects('/admin/backups');
         $this->assertSame($changedConfigurationJson, $this->getExporter()->exportAsJson());
         $this->assertFalse($openPage->call('refreshMap')->component()->hasMarkers);
+    }
+
+    public function testTheAdministrationAddressOfAMapStaysValidAfterARestore(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET_WITH_SANDBOX_TRUCK]);
+        $fleetIdBeforeRestore = $this->fetchMapId('fleet');
+        $client->request('GET', '/admin/maps/fleet/edit');
+        self::assertResponseIsSuccessful();
+        $backup = $this->writeBackupOfTheCurrentConfiguration(ConfigurationBackupReason::Manual);
+
+        $this->confirmRestoreOfBackup($client, $backup);
+
+        self::assertResponseRedirects('/admin/backups');
+        $this->assertNotSame($fleetIdBeforeRestore, $this->fetchMapId('fleet'));
+        $client->request('GET', '/admin/maps/fleet/edit');
+        self::assertResponseIsSuccessful();
     }
 
     public function testRestoringABackupWithAnIgnoredKeyShowsTheWarningAfterTheRestore(): void

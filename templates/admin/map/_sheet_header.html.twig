@@ -36,7 +36,7 @@
     <ul class="map-sheet-tabs">
         {% for mapSheetTab in mapSheetTabs %}
             <li>
-                <a href="{{ path(mapSheetTab.route, {id: mapSheetHeader.id}) }}"{% if mapSheetTab.key == currentTab %} aria-current="page"{% endif %}>
+                <a href="{{ path(mapSheetTab.route, {mapName: mapSheetHeader.name}) }}"{% if mapSheetTab.key == currentTab %} aria-current="page"{% endif %}>
                     {{ mapSheetTab.label }}
                     {% if mapSheetTab.count is not null %}<span class="tab-count">{{ mapSheetTab.count }}</span>{% endif %}
                 </a>

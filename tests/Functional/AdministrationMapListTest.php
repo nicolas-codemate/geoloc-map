@@ -112,7 +112,7 @@ class AdministrationMapListTest extends WebTestCase
         $this->assertStringContainsString('2 objets géolocalisés', $this->findMapRow($crawler, 'fleet')->text());
     }
 
-    public function testMapNameContainingHtmlIsShownEscapedAndWithoutPublicLink(): void
+    public function testMapNameContainingHtmlAndASlashIsShownEscapedAndWithoutLinks(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => '<b>x</b>']]);
 
@@ -125,7 +125,11 @@ class AdministrationMapListTest extends WebTestCase
         $this->assertSame('Adresse indisponible', $crawler->filter('tbody th .map-list-address')->text());
         $this->assertCount(0, $crawler->filter('tbody a[target="_blank"]'));
         $this->assertCount(0, $crawler->filter('input[readonly]'));
-        $this->assertCount(1, $crawler->filter('.table-actions a.button:contains("Modifier")'));
+        $this->assertCount(0, $crawler->filter('tbody a'));
+        $this->assertSame(
+            "Modification impossible\u{202F}: le nom contient «\u{202F}/\u{202F}». Corrigez-le dans un export, puis importez ce fichier.",
+            $crawler->filter('.table-actions')->text(),
+        );
     }
 
     public function testMapNameWithQuotesCannotBreakOutOfTheEmbedCodeTitle(): void
@@ -192,9 +196,8 @@ class AdministrationMapListTest extends WebTestCase
         $this->assertSame('Aucune position reçue', $this->findMapRow($listCrawler, 'waiting_map')->filter('[data-map-sources-state]')->text());
         $this->assertSame('Aucun objet', $this->findMapRow($listCrawler, 'empty_map')->filter('[data-map-sources-state]')->text());
 
-        $failingMapId = $this->fetchMapId('failing_map');
         foreach (['edit', 'objects', 'time-rules'] as $tabPath) {
-            $headerCrawler = $client->request('GET', sprintf('/admin/maps/%d/%s', $failingMapId, $tabPath));
+            $headerCrawler = $client->request('GET', '/admin/maps/failing_map/' . $tabPath);
 
             self::assertResponseIsSuccessful();
             $this->assertSame("Horaires\u{202F}: ouverte", $headerCrawler->filter('.map-sheet-title .schedule-state')->text());
@@ -210,7 +213,7 @@ class AdministrationMapListTest extends WebTestCase
         $this->createLiveComponent('MapLive', ['mapName' => 'simulated_map'], $this->createVisitorClient($client))->call('refreshMap');
 
         $listCrawler = $client->request('GET', '/admin');
-        $headerCrawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('simulated_map') . '/edit');
+        $headerCrawler = $client->request('GET', '/admin/maps/simulated_map/edit');
 
         $this->assertSame('Positions reçues', $this->findMapRow($listCrawler, 'simulated_map')->filter('[data-map-sources-state].source-state-receiving')->text());
         $this->assertSame("Sources\u{202F}: positions reçues", $headerCrawler->filter('.map-sheet-title [data-map-sources-state].source-state-receiving')->text());
@@ -227,7 +230,7 @@ class AdministrationMapListTest extends WebTestCase
         $this->alterStoredQueryParameters('Truck');
 
         $listCrawler = $client->request('GET', '/admin');
-        $headerCrawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('fleet') . '/objects');
+        $headerCrawler = $client->request('GET', '/admin/maps/fleet/objects');
 
         self::assertResponseIsSuccessful();
         $this->assertSame('Aucune position reçue', $this->findMapRow($listCrawler, 'fleet')->filter('[data-map-sources-state]')->text());

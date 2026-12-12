@@ -191,7 +191,7 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([self::DEPOT_WITHOUT_OBJECT]);
 
-        $crawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('depot') . '/delete');
+        $crawler = $client->request('GET', '/admin/maps/depot/delete');
         $client->submit($crawler->selectButton(self::MAP_DELETE_BUTTON_LABEL)->form());
 
         self::assertResponseStatusCodeSame(303);
@@ -254,13 +254,13 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
 
     private function deleteMap(KernelBrowser $client): void
     {
-        $crawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('depot') . '/delete');
+        $crawler = $client->request('GET', '/admin/maps/depot/delete');
         $client->submit($crawler->selectButton(self::MAP_DELETE_BUTTON_LABEL)->form());
     }
 
     private function createObject(KernelBrowser $client): void
     {
-        $crawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('fleet') . '/objects/new');
+        $crawler = $client->request('GET', '/admin/maps/fleet/objects/new');
         $this->submitGeolocatedObjectForm($client, $crawler, "Créer l'objet", ['name' => 'Bike', 'sourceType' => 'sandbox']);
     }
 
@@ -297,7 +297,7 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
      */
     private function submitMapEditForm(KernelBrowser $client, string $mapName, array $changedValues): void
     {
-        $crawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId($mapName) . '/edit');
+        $crawler = $client->request('GET', '/admin/maps/' . $mapName . '/edit');
 
         $prefixedValues = [];
         foreach ($changedValues as $fieldName => $value) {
@@ -358,13 +358,13 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
 
     private function timeRulesUrl(string $mapName): string
     {
-        return '/admin/maps/' . $this->fetchMapId($mapName) . '/time-rules';
+        return '/admin/maps/' . $mapName . '/time-rules';
     }
 
     private function geolocatedObjectUrl(string $mapName, string $objectName): string
     {
         $objectId = (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM geolocated_object_definition WHERE name = ?', [$objectName]);
 
-        return '/admin/maps/' . $this->fetchMapId($mapName) . '/objects/' . $objectId;
+        return '/admin/maps/' . $mapName . '/objects/' . $objectId;
     }
 }

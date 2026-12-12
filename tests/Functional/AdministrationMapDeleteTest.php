@@ -32,7 +32,7 @@ class AdministrationMapDeleteTest extends WebTestCase
     {
         $client = $this->createLoggedInAdministrationClientWithTwoMaps();
 
-        $crawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('fleet') . '/delete');
+        $crawler = $client->request('GET', '/admin/maps/fleet/delete');
 
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('h1', 'Supprimer la carte « fleet » ?');
@@ -45,7 +45,7 @@ class AdministrationMapDeleteTest extends WebTestCase
         );
         $this->assertSame('/admin/backups', $crawler->filter('main section p')->eq(1)->filter('a')->attr('href'));
         $this->assertSame('Supprimer la carte', $crawler->filter('form button.danger')->text());
-        $this->assertSame('/admin/maps/' . $this->fetchMapId('fleet') . '/edit', $crawler->selectLink('Annuler')->attr('href'));
+        $this->assertSame('/admin/maps/fleet/edit', $crawler->selectLink('Annuler')->attr('href'));
         $this->assertSame(2, $this->countRows('map_definition'));
     }
 
@@ -57,7 +57,7 @@ class AdministrationMapDeleteTest extends WebTestCase
         $client->request('GET', '/fleet');
         self::assertResponseIsSuccessful();
 
-        $crawler = $client->request('GET', '/admin/maps/' . $fleetId . '/delete');
+        $crawler = $client->request('GET', '/admin/maps/fleet/delete');
         $client->submit($crawler->selectButton('Supprimer la carte')->form());
 
         self::assertResponseStatusCodeSame(303);
@@ -86,12 +86,11 @@ class AdministrationMapDeleteTest extends WebTestCase
     public function testDeletionWithoutTokenIsRefusedAndKeepsEverything(): void
     {
         $client = $this->createLoggedInAdministrationClientWithTwoMaps();
-        $fleetId = $this->fetchMapId('fleet');
 
-        $client->request('POST', '/admin/maps/' . $fleetId . '/delete');
+        $client->request('POST', '/admin/maps/fleet/delete');
 
         self::assertResponseStatusCodeSame(303);
-        self::assertResponseRedirects('/admin/maps/' . $fleetId . '/delete');
+        self::assertResponseRedirects('/admin/maps/fleet/delete');
         $client->followRedirect();
         self::assertSelectorTextContains('p[role="alert"]', ExpiredFormMessage::TEXT);
         $this->assertNothingWasDeleted();
@@ -100,22 +99,21 @@ class AdministrationMapDeleteTest extends WebTestCase
     public function testDeletionWithAWrongTokenIsRefusedAndKeepsEverything(): void
     {
         $client = $this->createLoggedInAdministrationClientWithTwoMaps();
-        $fleetId = $this->fetchMapId('fleet');
 
-        $client->request('POST', '/admin/maps/' . $fleetId . '/delete', ['_token' => 'forged']);
+        $client->request('POST', '/admin/maps/fleet/delete', ['_token' => 'forged']);
 
         self::assertResponseStatusCodeSame(303);
-        self::assertResponseRedirects('/admin/maps/' . $fleetId . '/delete');
+        self::assertResponseRedirects('/admin/maps/fleet/delete');
         $this->assertNothingWasDeleted();
     }
 
     public function testTokenOfAnotherMapDoesNotDeleteThisMap(): void
     {
         $client = $this->createLoggedInAdministrationClientWithTwoMaps();
-        $otherMapCrawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('other_map') . '/delete');
+        $otherMapCrawler = $client->request('GET', '/admin/maps/other_map/delete');
         $otherMapToken = $otherMapCrawler->filter('input[name="_token"]')->attr('value');
 
-        $client->request('POST', '/admin/maps/' . $this->fetchMapId('fleet') . '/delete', ['_token' => $otherMapToken]);
+        $client->request('POST', '/admin/maps/fleet/delete', ['_token' => $otherMapToken]);
 
         self::assertResponseStatusCodeSame(303);
         $this->assertNothingWasDeleted();
@@ -131,7 +129,7 @@ class AdministrationMapDeleteTest extends WebTestCase
         ]);
         $this->alterStoredQueryParameters('Van');
 
-        $crawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('fleet') . '/delete');
+        $crawler = $client->request('GET', '/admin/maps/fleet/delete');
         self::assertResponseIsSuccessful();
         $client->submit($crawler->selectButton('Supprimer la carte')->form());
 
@@ -157,7 +155,7 @@ class AdministrationMapDeleteTest extends WebTestCase
         $this->assertNotNull($manualRecording->backup);
 
         static::mockTime(new DateTimeImmutable('2026-12-12 10:00:00'));
-        $crawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('fleet') . '/delete');
+        $crawler = $client->request('GET', '/admin/maps/fleet/delete');
         $client->submit($crawler->selectButton('Supprimer la carte')->form());
 
         self::assertResponseRedirects('/admin');
@@ -176,7 +174,7 @@ class AdministrationMapDeleteTest extends WebTestCase
         $client = $this->createLoggedInAdministrationClientWithTwoMaps();
         touch($this->getTemporarySqliteDirectory() . '/backups');
 
-        $crawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('fleet') . '/delete');
+        $crawler = $client->request('GET', '/admin/maps/fleet/delete');
         $client->submit($crawler->selectButton('Supprimer la carte')->form());
 
         self::assertResponseRedirects('/admin');
@@ -192,12 +190,13 @@ class AdministrationMapDeleteTest extends WebTestCase
         );
     }
 
-    public function testDeleteOfAnUnknownMapAnswersNotFound(): void
+    public function testDeleteOfAnUnknownMapShowsTheUnknownMapPage(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([]);
 
-        $client->request('GET', '/admin/maps/999/delete');
+        $crawler = $client->request('GET', '/admin/maps/999/delete');
         self::assertResponseStatusCodeSame(404);
+        $this->assertSame('Carte introuvable', $crawler->filter('h1')->text());
 
         $client->request('POST', '/admin/maps/999/delete', ['_token' => 'forged']);
         self::assertResponseStatusCodeSame(404);
@@ -205,12 +204,12 @@ class AdministrationMapDeleteTest extends WebTestCase
 
     public function testMapNameContainingHtmlIsEscapedOnTheConfirmationPage(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => '<b>x</b>']]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => '<b>x<b>']]);
 
-        $crawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('<b>x</b>') . '/delete');
+        $crawler = $client->request('GET', '/admin/maps/' . rawurlencode('<b>x<b>') . '/delete');
 
         self::assertResponseIsSuccessful();
-        $this->assertStringContainsString('&lt;b&gt;x&lt;/b&gt;', (string) $client->getResponse()->getContent());
+        $this->assertStringContainsString('&lt;b&gt;x&lt;b&gt;', (string) $client->getResponse()->getContent());
         $this->assertCount(0, $crawler->filter('main b'));
     }
 
@@ -220,21 +219,20 @@ class AdministrationMapDeleteTest extends WebTestCase
         $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
         $client = static::createClient();
 
-        $client->request('GET', '/admin/maps/1/delete');
+        $client->request('GET', '/admin/maps/fleet/delete');
         self::assertResponseRedirects('/admin/login');
 
-        $client->request('POST', '/admin/maps/1/delete');
+        $client->request('POST', '/admin/maps/fleet/delete');
         self::assertResponseRedirects('/admin/login');
     }
 
     public function testSettingsPageLinksToTheConfirmationPage(): void
     {
         $client = $this->createLoggedInAdministrationClientWithTwoMaps();
-        $fleetId = $this->fetchMapId('fleet');
 
-        $crawler = $client->request('GET', '/admin/maps/' . $fleetId . '/edit');
+        $crawler = $client->request('GET', '/admin/maps/fleet/edit');
 
-        $this->assertSame('/admin/maps/' . $fleetId . '/delete', $crawler->filter('.danger-zone a')->attr('href'));
+        $this->assertSame('/admin/maps/fleet/delete', $crawler->filter('.danger-zone a')->attr('href'));
         $this->assertSame('Supprimer la carte fleet', $crawler->filter('.danger-zone a')->text());
     }
 

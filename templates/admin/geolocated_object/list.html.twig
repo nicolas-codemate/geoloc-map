@@ -7,7 +7,7 @@
 
     <div class="page-heading">
         <p class="muted small">Un nouvel objet s'ajoute à la fin de la liste.</p>
-        <a class="button primary" href="{{ path('admin_map_geolocated_object_new', {id: mapSheetHeader.id}) }}">Ajouter un objet</a>
+        <a class="button primary" href="{{ path('admin_map_geolocated_object_new', {mapName: mapSheetHeader.name}) }}">Ajouter un objet</a>
     </div>
 
     {% if geolocatedObjectRows is empty %}
@@ -33,8 +33,8 @@
                         </span>
                     </span>
                     <span class="button-row">
-                        <a class="button small" href="{{ path('admin_map_geolocated_object_edit', {id: mapSheetHeader.id, objectId: geolocatedObjectRow.id}) }}">Modifier<span class="visually-hidden"> l'objet {{ geolocatedObjectRow.name }}</span></a>
-                        <a class="button danger-quiet small" href="{{ path('admin_map_geolocated_object_delete', {id: mapSheetHeader.id, objectId: geolocatedObjectRow.id}) }}">Supprimer<span class="visually-hidden"> l'objet {{ geolocatedObjectRow.name }}</span></a>
+                        <a class="button small" href="{{ path('admin_map_geolocated_object_edit', {mapName: mapSheetHeader.name, objectId: geolocatedObjectRow.id}) }}">Modifier<span class="visually-hidden"> l'objet {{ geolocatedObjectRow.name }}</span></a>
+                        <a class="button danger-quiet small" href="{{ path('admin_map_geolocated_object_delete', {mapName: mapSheetHeader.name, objectId: geolocatedObjectRow.id}) }}">Supprimer<span class="visually-hidden"> l'objet {{ geolocatedObjectRow.name }}</span></a>
                     </span>
                 </li>
             {% endfor %}

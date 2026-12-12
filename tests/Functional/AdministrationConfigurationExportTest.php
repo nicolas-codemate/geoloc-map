@@ -117,8 +117,7 @@ class AdministrationConfigurationExportTest extends WebTestCase
     public function testTokenOfAnotherFormDoesNotExport(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
-        $mapId = $this->fetchMapId('delivery_van');
-        $deleteMapCrawler = $client->request('GET', '/admin/maps/' . $mapId . '/delete');
+        $deleteMapCrawler = $client->request('GET', '/admin/maps/delivery_van/delete');
         $deleteMapToken = $deleteMapCrawler->filter('input[name="_token"]')->attr('value');
 
         $client->request('POST', '/admin/configuration/export', ['_token' => $deleteMapToken]);

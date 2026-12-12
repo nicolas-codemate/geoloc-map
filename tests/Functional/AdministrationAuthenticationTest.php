@@ -41,7 +41,7 @@ class AdministrationAuthenticationTest extends WebTestCase
 
     private const array BACKGROUND_REQUEST_SERVER_PARAMETERS = [
         'HTTP_ACCEPT' => '*/*',
-        'HTTP_REFERER' => 'https://localhost/admin/maps/1/objects/1/edit',
+        'HTTP_REFERER' => 'https://localhost/admin/maps/fleet/objects/1/edit',
     ];
 
     protected function setUp(): void
@@ -122,14 +122,14 @@ class AdministrationAuthenticationTest extends WebTestCase
     {
         $client = $this->createAdministrationClient();
 
-        $client->request('POST', '/admin/maps/1/edit', server: ['HTTP_REFERER' => 'https://localhost/admin/maps/1/edit']);
+        $client->request('POST', '/admin/maps/fleet/edit', server: ['HTTP_REFERER' => 'https://localhost/admin/maps/fleet/edit']);
         self::assertResponseRedirects('/admin/login');
 
         $client->followRedirect();
         self::assertSelectorTextContains('[role="alert"]', AdministrationLoginEntryPoint::EXPIRED_SESSION_MESSAGE);
 
         $client->submitForm('Se connecter', ['_password' => self::ADMIN_PASSWORD]);
-        self::assertResponseRedirects('https://localhost/admin/maps/1/edit');
+        self::assertResponseRedirects('https://localhost/admin/maps/fleet/edit');
     }
 
     public function testPostOnlyRouteWithoutSessionReturnsToThePageItWasSentFrom(): void
@@ -150,7 +150,7 @@ class AdministrationAuthenticationTest extends WebTestCase
     public static function refererWithoutPageOfOriginProvider(): iterable
     {
         yield 'no Referer' => [[]];
-        yield 'another host' => [['HTTP_REFERER' => 'https://evil.example/admin/maps/1/edit']];
+        yield 'another host' => [['HTTP_REFERER' => 'https://evil.example/admin/maps/fleet/edit']];
         yield 'login page' => [['HTTP_REFERER' => 'https://localhost/admin/login']];
     }
 
@@ -162,7 +162,7 @@ class AdministrationAuthenticationTest extends WebTestCase
     {
         $client = $this->createAdministrationClient();
 
-        $client->request('POST', '/admin/maps/1/edit', server: $serverParameters);
+        $client->request('POST', '/admin/maps/fleet/edit', server: $serverParameters);
         self::assertResponseRedirects('/admin/login');
 
         $client->followRedirect();
@@ -190,9 +190,9 @@ class AdministrationAuthenticationTest extends WebTestCase
     {
         $client = $this->createAdministrationClient();
 
-        $client->request('POST', '/admin/maps/1/edit', server: ['HTTP_REFERER' => 'https://localhost/admin/maps/1/edit']);
+        $client->request('POST', '/admin/maps/fleet/edit', server: ['HTTP_REFERER' => 'https://localhost/admin/maps/fleet/edit']);
         self::assertResponseRedirects('/admin/login');
-        $client->request('POST', '/admin/maps/1/edit', server: ['HTTP_REFERER' => 'https://localhost/admin/maps/1/edit']);
+        $client->request('POST', '/admin/maps/fleet/edit', server: ['HTTP_REFERER' => 'https://localhost/admin/maps/fleet/edit']);
         self::assertResponseRedirects('/admin/login');
 
         $loginPage = $client->followRedirect();
@@ -203,7 +203,7 @@ class AdministrationAuthenticationTest extends WebTestCase
     {
         $client = $this->createAdministrationClient();
 
-        $client->request('POST', '/admin/maps/1/objects/1/source-test', server: self::BACKGROUND_REQUEST_SERVER_PARAMETERS);
+        $client->request('POST', '/admin/maps/fleet/objects/1/source-test', server: self::BACKGROUND_REQUEST_SERVER_PARAMETERS);
         self::assertResponseRedirects('/admin/login');
 
         $client->followRedirect();
@@ -217,16 +217,16 @@ class AdministrationAuthenticationTest extends WebTestCase
     {
         $client = $this->createAdministrationClient();
 
-        $client->request('POST', '/admin/maps/1/objects/1/source-test', server: self::BACKGROUND_REQUEST_SERVER_PARAMETERS);
+        $client->request('POST', '/admin/maps/fleet/objects/1/source-test', server: self::BACKGROUND_REQUEST_SERVER_PARAMETERS);
         self::assertResponseRedirects('/admin/login');
-        $client->request('POST', '/admin/maps/1/objects/1/edit', server: ['HTTP_REFERER' => 'https://localhost/admin/maps/1/objects/1/edit']);
+        $client->request('POST', '/admin/maps/fleet/objects/1/edit', server: ['HTTP_REFERER' => 'https://localhost/admin/maps/fleet/objects/1/edit']);
         self::assertResponseRedirects('/admin/login');
 
         $loginPage = $client->followRedirect();
         $this->assertSame([AdministrationLoginEntryPoint::EXPIRED_SESSION_MESSAGE], $loginPage->filter('[role="alert"]')->each(static fn (Crawler $alert): string => $alert->text()));
 
         $client->submitForm('Se connecter', ['_password' => self::ADMIN_PASSWORD]);
-        self::assertResponseRedirects('https://localhost/admin/maps/1/objects/1/edit');
+        self::assertResponseRedirects('https://localhost/admin/maps/fleet/objects/1/edit');
     }
 
     public function testLoginPageLoadsTheAdministrationAssetsInsteadOfThePublicOnes(): void

@@ -110,8 +110,7 @@ class TimeRuleFormEquivalenceTest extends WebTestCase
      */
     private function submitRulesThroughTheForm(KernelBrowser $client, array $rules): void
     {
-        $mapId = $this->fetchMapId(self::MAP_NAME);
-        $timeRulesUrl = '/admin/maps/' . $mapId . '/time-rules';
+        $timeRulesUrl = '/admin/maps/' . self::MAP_NAME . '/time-rules';
 
         $crawler = $client->request('GET', $timeRulesUrl);
         $form = $crawler->selectButton('Enregistrer les règles horaires')->form();
