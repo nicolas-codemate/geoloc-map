@@ -53,8 +53,7 @@ class MapLiveFirstRenderTest extends KernelTestCase
         $failingSource = new MockHttpClient(new MockResponse('', ['http_code' => 503]));
         $mapLive = $this->buildMapLiveOnMap([$this->buildObjectConfiguration()], $failingSource);
 
-        $mapLive->getMap();
-        $mapLive->refreshMap();
+        $this->openMapPage($mapLive);
 
         $this->assertFalse($mapLive->isLoading);
         $this->assertFalse($mapLive->hasMarkers);

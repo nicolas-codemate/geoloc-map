@@ -37,11 +37,7 @@ final readonly class MapScheduleStateDescriber
         }
 
         return match ($nextChange->direction) {
-            ScheduleChangeDirection::Opening => sprintf(
-                'Carte fermée, réouverture %s à %s',
-                $this->describeDay($nextChange->changeAt, $now),
-                $nextChange->changeAt->format('H:i'),
-            ),
+            ScheduleChangeDirection::Opening => sprintf('Carte fermée, réouverture %s', $this->describeDayAndTime($nextChange->changeAt, $now)),
             ScheduleChangeDirection::Closing => throw new LogicException('A closed map can only open next.'),
         };
     }
@@ -80,13 +76,14 @@ final readonly class MapScheduleStateDescriber
         }
 
         return match ($nextChange->direction) {
-            ScheduleChangeDirection::Opening => sprintf(
-                'Prochaine ouverture : %s à %s.',
-                $this->describeDay($nextChange->changeAt, $now),
-                $nextChange->changeAt->format('H:i'),
-            ),
+            ScheduleChangeDirection::Opening => sprintf('Prochaine ouverture : %s.', $this->describeDayAndTime($nextChange->changeAt, $now)),
             ScheduleChangeDirection::Closing => $this->describeClosing($nextChange, $now),
         };
+    }
+
+    private function describeDayAndTime(DateTimeImmutable $instant, DateTimeImmutable $now): string
+    {
+        return sprintf('%s à %s', $this->describeDay($instant, $now), $instant->format('H:i'));
     }
 
     private function describeClosing(MapScheduleChange $nextChange, DateTimeImmutable $now): string

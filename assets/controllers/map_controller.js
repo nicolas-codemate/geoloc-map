@@ -46,7 +46,6 @@ export default class extends Controller {
   pendingIndicatorsAnimationFrame = null;
   mapContainerListenersAbortController = null;
   positionsRefreshAbortController = null;
-  positionsRefreshTimeout = null;
 
   // Bound event handlers (arrow functions preserve 'this' context)
   _boundOnConnect = (event) => this._onConnect(event);
@@ -88,10 +87,6 @@ export default class extends Controller {
     if (this.positionsRefreshAbortController) {
       this.positionsRefreshAbortController.abort();
       this.positionsRefreshAbortController = null;
-    }
-    if (this.positionsRefreshTimeout !== null) {
-      clearTimeout(this.positionsRefreshTimeout);
-      this.positionsRefreshTimeout = null;
     }
     if (this.liveComponent) {
       this.liveComponent.off('render:finished', this._boundOnLiveRenderFinished);
@@ -151,7 +146,6 @@ export default class extends Controller {
 
   // Counted from the end of the previous refresh, so a refresh slower than the interval is never queued behind it
   async refreshPositionsThenScheduleNext(signal) {
-    this.positionsRefreshTimeout = null;
     await this.liveComponent.action('refreshMap');
     if (signal.aborted) {
       return;
@@ -161,10 +155,11 @@ export default class extends Controller {
   }
 
   scheduleNextPositionsRefresh(signal) {
-    this.positionsRefreshTimeout = setTimeout(
+    const timeoutId = setTimeout(
       () => this.refreshPositionsThenScheduleNext(signal),
       this.liveComponent.getData('refreshInterval'),
     );
+    signal.addEventListener('abort', () => clearTimeout(timeoutId), { once: true });
   }
 
   _onLiveRenderFinished() {

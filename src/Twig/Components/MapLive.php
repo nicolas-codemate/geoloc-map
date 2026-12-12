@@ -24,7 +24,6 @@ use DateTimeImmutable;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\ClockAwareTrait;
-use Symfony\Component\Clock\DatePoint;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpClientExceptionInterface;
 use Symfony\Contracts\HttpClient\Exception\HttpExceptionInterface;
@@ -141,7 +140,7 @@ final class MapLive
         $now = $this->now();
         $this->closingNotice = $this->buildClosingNotice($mapConfig, $now);
         $this->removeMarkersOfUnconfiguredObjects($map, $mapConfig);
-        $this->fetchGeolocationData($map, $mapConfig, $now);
+        $this->fetchGeolocationData($map, $mapConfig);
         $this->isLoading = false;
     }
 
@@ -159,9 +158,9 @@ final class MapLive
         }
     }
 
-    private function fetchGeolocationData(Map $map, MapConfigInterface $mapConfig, DateTimeImmutable $now): void
+    private function fetchGeolocationData(Map $map, MapConfigInterface $mapConfig): void
     {
-        if ($this->isClosedByItsTimeRules($mapConfig, $now)) {
+        if (null !== $this->closingNotice) {
             $this->hasMarkers = false;
             $this->logger->info(sprintf('Outside its time rules: %s', $mapConfig->timeRangeContainer));
 
@@ -206,16 +205,9 @@ final class MapLive
         return '' !== trim($this->customMessage) && MapConfig::DEFAULT_CUSTOM_MESSAGE !== $this->customMessage;
     }
 
-    private function isClosedByItsTimeRules(MapConfigInterface $mapConfig, DateTimeImmutable $now): bool
-    {
-        $nowPoint = new DatePoint($now->format(\DateTimeInterface::ATOM));
-
-        return false === $mapConfig->timeRangeContainer->matches($nowPoint);
-    }
-
     private function buildClosingNotice(MapConfigInterface $mapConfig, DateTimeImmutable $now): ?string
     {
-        if (!$this->isClosedByItsTimeRules($mapConfig, $now)) {
+        if ($this->mapScheduleStateCalculator->isOpen($mapConfig->timeRangeContainer, $now)) {
             return null;
         }
 
