@@ -43,9 +43,9 @@ The password is never written in the logs.
 
 ## Manage maps
 
-The home page of the administration, `/admin`, lists the maps in `database` mode, by name. Each row shows the name of the map with its public address, its current state (`Ouverte` or `Fermée`, computed from its time rules when the page is displayed), the number of geolocated objects and of time rules, a button `Modifier` that opens the `Réglages` tab of the map, a button `Copier le code d'intégration` that copies the iframe code to embed the map in a website, and a link `Voir la carte` to its public page. When the browser refuses the copy, the code is shown and selected: copy it with Ctrl+C. Without any map, the page offers to create the first one.
+The home page of the administration, `/admin`, lists the maps in `database` mode, by name. Each row shows the name of the map with its public address, its schedule state in the column `Horaires` (`Ouverte` or `Fermée`, computed from its time rules when the page is displayed), the state of its sources in the column `Sources` (`1 source en échec`, `Aucune position reçue`, `2 objets sans position`, `Positions reçues`, or `Aucun objet`; see [Source state](#source-state)), the number of geolocated objects and of time rules, a button `Modifier` that opens the `Réglages` tab of the map, a button `Copier le code d'intégration` that copies the iframe code to embed the map in a website, and a link `Voir la carte` to its public page. When the browser refuses the copy, the code is shown and selected: copy it with Ctrl+C. Without any map, the page offers to create the first one.
 
-The name of a map opens its pages. They share a header with the name, the state, the public address and the copy button, and three tabs:
+The name of a map opens its pages. They share a header with the name, the badges `Horaires : ouverte` or `Horaires : fermée` and `Sources : …`, the public address and the copy button, and three tabs:
 
 - `Réglages` (`/admin/maps/{id}/edit`): the settings of the map, described below, and its deletion.
 - `Objets géolocalisés` (`/admin/maps/{id}/objects`): see [Manage geolocated objects](#manage-geolocated-objects).
@@ -131,7 +131,7 @@ A rule imported with a slot that crosses midnight (for example `22:00` to `06:00
 
 ## Manage geolocated objects
 
-The `Objets géolocalisés` tab of a map, `/admin/maps/{id}/objects`, lists its geolocated objects, in order. `Ajouter un objet` opens the creation page; `Modifier` and `Supprimer` next to an object open its edit page and its deletion page. Saving or deleting an object comes back to this list. It is the same data as `objects` of `GEOLOC_OBJECTS`. A new object goes last, and the order of the list is the order of the markers on the public page. The order cannot be changed in the administration.
+The `Objets géolocalisés` tab of a map, `/admin/maps/{id}/objects`, lists its geolocated objects, in order. `Ajouter un objet` opens the creation page; `Modifier` and `Supprimer` next to an object open its edit page and its deletion page. Saving or deleting an object comes back to this list. It is the same data as `objects` of `GEOLOC_OBJECTS`. A new object goes last. The order of the list is kept in the export, but it has no effect on the public page, and it cannot be changed in the administration. Under the name of each object, the list shows its source type (`Source HTTP` or `Simulation`) and its source state, described in [Source state](#source-state).
 
 Each page reads only the object it works on. An object whose parameters cannot be decrypted (see [Wrong key](operations.md#wrong-key)) stays listed: its edit page redirects to the list of objects with an error, and it can still be deleted.
 
@@ -152,6 +152,20 @@ The value of a query parameter whose key contains `key`, `token`, `secret`, `pas
 A value imported as a number, a boolean or a list is shown as its JSON text. Saving the form without touching it keeps the imported value as it was; editing it stores the new text as a string.
 
 Open map pages follow a saved change at their next refresh. Deleting an object shows a confirmation page, and the deletion needs it: a request without its token is refused and deletes nothing. Its marker disappears from open pages at their next refresh.
+
+### Source state
+
+The administration shows, for each object, the last position its source gave to the public page, or the failure of its source, and for each map a summary of its objects. The state comes from the visits of the public page: nothing is called when the administration is displayed, and an object nobody has displayed yet reads `Aucune position reçue`.
+
+| State of an object | Meaning |
+|--------------------|---------|
+| `Aucune position reçue` | The public page has not reached this source yet, or its state was cleared. |
+| `Position reçue il y a 3 min` | The last call to the source gave a position. A `Simulation` object receives one at each refresh. |
+| `Injoignable depuis 12 min` | The calls to the source fail since that long. The cause is one of: `Injoignable`, `Statut HTTP 401` (the status code of the response), `Réponse illisible`, `Coordonnée introuvable dans la réponse`, `Coordonnée invalide` or `Erreur inattendue`. When a position had been received before, `dernière position il y a 2 h` follows. |
+
+On the map list and in the map header, `Sources` reads `1 source en échec` or `N sources en échec` as soon as one source fails, then `Aucune position reçue` when no object received a position, `N objets sans position` when some did not, and `Positions reçues` when all did. It is separate from `Horaires`: a closed map can have working sources.
+
+The states are kept 7 days, in the position cache, so they are not part of the export or of the backups, and they disappear when that cache is emptied. Saving or deleting an object clears its state, which reads `Aucune position reçue` until the next visit of the public page. Renaming or deleting a map clears the states of all its objects, and so does an import or a backup restore for every object of the replaced and of the imported configuration, even an object the file leaves unchanged. A visit of the public page that was already calling a source when the state was cleared does not record its answer. A state is never shown with the URL or the query parameters of the source: `Tester la source` gives the detail of a failure.
 
 ### Test a source
 

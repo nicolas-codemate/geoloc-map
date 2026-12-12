@@ -7,7 +7,7 @@
         <div>
             <h1>Cartes</h1>
             {% if mapListEntries is not empty %}
-                <p class="muted small">{{ mapListEntries|length }} {{ mapListEntries|length > 1 ? 'cartes' : 'carte' }}. L'état est calculé à l'affichage de la page.</p>
+                <p class="muted small">{{ mapListEntries|length }} {{ mapListEntries|length > 1 ? 'cartes' : 'carte' }}. Horaires calculés à l'affichage de la page, sources mises à jour par les visites de la page publique.</p>
             {% endif %}
         </div>
         {% if mapListEntries is not empty %}
@@ -28,7 +28,8 @@
                 <thead>
                     <tr>
                         <th scope="col">Carte</th>
-                        <th scope="col">État</th>
+                        <th scope="col">Horaires</th>
+                        <th scope="col">Sources</th>
                         <th scope="col">Contenu</th>
                         <th scope="col"><span class="visually-hidden">Actions</span></th>
                     </tr>
@@ -49,6 +50,10 @@
                                 {% else %}
                                     <span class="schedule-state schedule-state-closed">Fermée</span>
                                 {% endif %}
+                            </td>
+                            <td>
+                                {% set sourcesSummary = mapListEntry.sourcesSummary %}
+                                <span class="source-state source-state-{{ sourcesSummary.determineState.cssModifier }}" data-map-sources-state>{{ sourcesSummary.describeInFrench }}</span>
                             </td>
                             <td class="small">
                                 {{ summary.geolocatedObjectCount }} {{ summary.geolocatedObjectCount > 1 ? 'objets géolocalisés' : 'objet géolocalisé' }},

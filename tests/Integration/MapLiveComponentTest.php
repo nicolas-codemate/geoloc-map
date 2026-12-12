@@ -11,6 +11,7 @@ use App\Model\MapConfig;
 use App\Model\TimeRange;
 use App\Model\TimeRangeContainer;
 use App\Service\FrenchHolidayCalculator;
+use App\Service\GeolocationSourceStatusStore;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
 use App\Service\MapDefinitionConverter;
@@ -163,12 +164,14 @@ class MapLiveComponentTest extends TestCase
             new PivotMapConfigurationValidator(Validation::createValidator()),
             new Clock(),
         );
+        $geolocatedObjectsPool = new ArrayAdapter();
         $mapLive = new MapLive(
             $mapConfigBuilder,
             new MapScheduleStateCalculator($mapConfigBuilder, new MapDefinitionConverter(), $this->holidayCalculator),
             new MapScheduleStateDescriber(),
             new NullLogger(),
-            new ArrayAdapter(),
+            $geolocatedObjectsPool,
+            new GeolocationSourceStatusStore($geolocatedObjectsPool, new NullLogger(), new Clock()),
         );
         $mapLive->mapName = 'fleet';
 

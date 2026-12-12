@@ -10,6 +10,7 @@ use App\Form\ConfigurationImportType;
 use App\Repository\MapDefinitionRepository;
 use App\Service\FrenchHolidayCalculator;
 use App\Service\GeolocatedObjectDefinitionLoader;
+use App\Service\GeolocationSourceStatusStore;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
 use App\Service\MapConfigurationExporter;
@@ -487,6 +488,7 @@ class MapConfigurationImporterTest extends KernelTestCase
             $container->get(MapDefinitionConverter::class),
             $container->get(EntityManagerInterface::class),
             new MockClock('2026-12-07 10:00:00'),
+            $container->get(GeolocationSourceStatusStore::class),
         );
     }
 

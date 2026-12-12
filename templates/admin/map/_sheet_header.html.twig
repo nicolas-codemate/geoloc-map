@@ -12,10 +12,11 @@
         <div class="map-sheet-title">
             <h1>{{ mapSheetHeader.name }}</h1>
             {% if mapSheetHeader.isOpen %}
-                <span class="schedule-state schedule-state-open">Ouverte</span>
+                <span class="schedule-state schedule-state-open">Horaires : ouverte</span>
             {% else %}
-                <span class="schedule-state schedule-state-closed">Fermée</span>
+                <span class="schedule-state schedule-state-closed">Horaires : fermée</span>
             {% endif %}
+            <span class="source-state source-state-{{ mapSheetHeader.sourcesSummary.determineState.cssModifier }}" data-map-sources-state>Sources : {{ mapSheetHeader.sourcesSummary.describeInFrench|lower }}</span>
         </div>
         <p class="map-sheet-address">
             {% if mapSheetHeader.publicUrl is null %}

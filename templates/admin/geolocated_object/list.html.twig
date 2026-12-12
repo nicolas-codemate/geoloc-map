@@ -6,23 +6,35 @@
     {{ include('admin/map/_sheet_header.html.twig', {mapSheetHeader: mapSheetHeader, currentTab: 'geolocated_objects'}, with_context = false) }}
 
     <div class="page-heading">
-        <p class="muted small">Les marqueurs s'affichent sur la page publique dans l'ordre de cette liste. Un nouvel objet s'ajoute à la fin.</p>
+        <p class="muted small">Un nouvel objet s'ajoute à la fin de la liste.</p>
         <a class="button primary" href="{{ path('admin_map_geolocated_object_new', {id: mapSheetHeader.id}) }}">Ajouter un objet</a>
     </div>
 
-    {% if geolocatedObjectSummaries is empty %}
+    {% if geolocatedObjectRows is empty %}
         <section>
             <p>Aucun objet : la page publique affiche le message de la carte pour les données absentes.</p>
         </section>
     {% else %}
         <ol class="object-list card" data-geolocated-object-list>
-            {% for geolocatedObjectSummary in geolocatedObjectSummaries %}
+            {% for geolocatedObjectRow in geolocatedObjectRows %}
                 <li>
                     <span class="object-list-position" aria-hidden="true">{{ loop.index }}</span>
-                    <span class="object-list-name" data-geolocated-object-name>{{ geolocatedObjectSummary.name }}</span>
+                    <span class="object-list-identity">
+                        <span class="object-list-name" data-geolocated-object-name>{{ geolocatedObjectRow.name }}</span>
+                        <span class="object-list-source">
+                            <span class="tag" data-geolocated-object-source-type>{{ geolocatedObjectRow.sourceTypeLabel }}</span>
+                            <span class="source-state source-state-{{ geolocatedObjectRow.sourceState.cssModifier }}" data-geolocated-object-source-state>
+                                {%- if geolocatedObjectRow.lastReceivedAt is not null -%}
+                                    <time datetime="{{ geolocatedObjectRow.lastReceivedAt }}">{{ geolocatedObjectRow.sourceStateText }}</time>
+                                {%- else -%}
+                                    {{ geolocatedObjectRow.sourceStateText }}
+                                {%- endif -%}
+                            </span>
+                        </span>
+                    </span>
                     <span class="button-row">
-                        <a class="button small" href="{{ path('admin_map_geolocated_object_edit', {id: mapSheetHeader.id, objectId: geolocatedObjectSummary.id}) }}">Modifier<span class="visually-hidden"> l'objet {{ geolocatedObjectSummary.name }}</span></a>
-                        <a class="button danger-quiet small" href="{{ path('admin_map_geolocated_object_delete', {id: mapSheetHeader.id, objectId: geolocatedObjectSummary.id}) }}">Supprimer<span class="visually-hidden"> l'objet {{ geolocatedObjectSummary.name }}</span></a>
+                        <a class="button small" href="{{ path('admin_map_geolocated_object_edit', {id: mapSheetHeader.id, objectId: geolocatedObjectRow.id}) }}">Modifier<span class="visually-hidden"> l'objet {{ geolocatedObjectRow.name }}</span></a>
+                        <a class="button danger-quiet small" href="{{ path('admin_map_geolocated_object_delete', {id: mapSheetHeader.id, objectId: geolocatedObjectRow.id}) }}">Supprimer<span class="visually-hidden"> l'objet {{ geolocatedObjectRow.name }}</span></a>
                     </span>
                 </li>
             {% endfor %}

@@ -8,8 +8,10 @@ use App\Entity\MapDefinition;
 use App\Enum\ConfigurationBackupReason;
 use App\Form\MapSettingsType;
 use App\Form\Model\MapSettings;
+use App\Model\MapGeolocationSourcesSummary;
 use App\Repository\MapDefinitionRepository;
 use App\Service\ConfigurationBackupRecorder;
+use App\Service\GeolocationSourceStatusStore;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -30,6 +32,7 @@ class AdministrationMapEditController extends AbstractController
         private readonly ClockInterface $clock,
         private readonly ConfigurationBackupRecorder $configurationBackupRecorder,
         private readonly MapSheetHeaderVariables $mapSheetHeaderVariables,
+        private readonly GeolocationSourceStatusStore $geolocationSourceStatusStore,
     ) {
     }
 
@@ -48,6 +51,7 @@ class AdministrationMapEditController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
+            $nameBeforeEdit = $mapDefinition->getName();
             $mapDefinition->updateSettings(
                 (string) $mapSettings->name,
                 (float) $mapSettings->defaultLatitude,
@@ -67,6 +71,9 @@ class AdministrationMapEditController extends AbstractController
                 return $this->renderMapForm($form, $mapSettings, $mapSheetHeader);
             }
 
+            if ($nameBeforeEdit !== $mapDefinition->getName()) {
+                $this->forgetSourceStatusesOfTheObjects($id, $nameBeforeEdit, $mapDefinition->getName());
+            }
             $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
             $this->addFlash('success', sprintf('La carte « %s » a été modifiée.', $mapDefinition->getName()));
 
@@ -76,8 +83,16 @@ class AdministrationMapEditController extends AbstractController
         return $this->renderMapForm($form, $mapSettings, $mapSheetHeader);
     }
 
+    private function forgetSourceStatusesOfTheObjects(int $mapDefinitionId, string $nameBeforeEdit, string $nameAfterEdit): void
+    {
+        $objectNames = $this->mapDefinitionRepository->findGeolocatedObjectNamesOfMap($mapDefinitionId);
+
+        $this->geolocationSourceStatusStore->forgetEach($nameBeforeEdit, $objectNames);
+        $this->geolocationSourceStatusStore->forgetEach($nameAfterEdit, $objectNames);
+    }
+
     /**
-     * @param array{id: int, name: string, isOpen: bool, publicUrl: string|null, geolocatedObjectCount: int, timeRuleCount: int} $mapSheetHeader
+     * @param array{id: int, name: string, isOpen: bool, publicUrl: string|null, geolocatedObjectCount: int, timeRuleCount: int, sourcesSummary: MapGeolocationSourcesSummary} $mapSheetHeader
      */
     private function renderMapForm(FormInterface $form, MapSettings $mapSettings, array $mapSheetHeader): Response
     {

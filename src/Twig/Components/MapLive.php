@@ -5,6 +5,7 @@ declare(strict_types=1);
 
 namespace App\Twig\Components;
 
+use App\Enum\GeolocationSourceFailure;
 use App\Exception\InvalidCoordinateException;
 use App\Exception\InvalidCoordinatePathException;
 use App\Exception\MapConfigNotFoundException;
@@ -15,6 +16,7 @@ use App\Model\MapConfigInterface;
 use App\Model\MapScheduleChange;
 use App\Security\GeolocationSourceUrlRedactor;
 use App\Security\ThrowableLogDescriber;
+use App\Service\GeolocationSourceStatusStore;
 use App\Service\MapConfigBuilder;
 use App\Service\MapScheduleStateCalculator;
 use App\Service\MapScheduleStateDescriber;
@@ -74,6 +76,7 @@ final class MapLive
         private readonly LoggerInterface $logger,
         #[Target('geolocated_objects')]
         private readonly CacheItemPoolInterface $geolocatedObjectsCache,
+        private readonly GeolocationSourceStatusStore $geolocationSourceStatusStore,
     ) {
     }
 
@@ -123,6 +126,8 @@ final class MapLive
         assert($this->mapName !== null, 'mapName must be set');
         $map = $this->getMap();
 
+        // Taken before the definitions are read, so an answer of a source the administration replaced since is not recorded.
+        $definitionReadAt = $this->now();
         try {
             $mapConfig = $this->mapConfigBuilder->buildMapConfig($this->mapName);
         } catch (MapConfigNotFoundException) {
@@ -140,7 +145,7 @@ final class MapLive
         $now = $this->now();
         $this->closingNotice = $this->buildClosingNotice($mapConfig, $now);
         $this->removeMarkersOfUnconfiguredObjects($map, $mapConfig);
-        $this->fetchGeolocationData($map, $mapConfig);
+        $this->fetchGeolocationData($map, $mapConfig, $definitionReadAt);
         $this->isLoading = false;
     }
 
@@ -158,7 +163,7 @@ final class MapLive
         }
     }
 
-    private function fetchGeolocationData(Map $map, MapConfigInterface $mapConfig): void
+    private function fetchGeolocationData(Map $map, MapConfigInterface $mapConfig, DateTimeImmutable $definitionReadAt): void
     {
         if (null !== $this->closingNotice) {
             $this->hasMarkers = false;
@@ -167,7 +172,7 @@ final class MapLive
             return;
         }
 
-        $coordinatesByObjectIndex = $this->findCoordinatesOfEveryObject($mapConfig);
+        $coordinatesByObjectIndex = $this->findCoordinatesOfEveryObject($mapConfig, $definitionReadAt);
 
         $locatedObjectsCount = 0;
         foreach ($mapConfig->geolocatableObjects as $objectIndex => $geolocatableObject) {
@@ -251,7 +256,7 @@ final class MapLive
     /**
      * @return array<int, ?Coordinates> the coordinates of each object, keyed by its index in the map configuration
      */
-    private function findCoordinatesOfEveryObject(MapConfigInterface $mapConfig): array
+    private function findCoordinatesOfEveryObject(MapConfigInterface $mapConfig, DateTimeImmutable $definitionReadAt): array
     {
         $coordinatesByObjectIndex = [];
         $unreadResponsesByObjectIndex = [];
@@ -259,7 +264,7 @@ final class MapLive
         try {
             // Every request is started before any answer is read, so the sources answer at the same time.
             foreach ($mapConfig->geolocatableObjects as $objectIndex => $geolocatableObject) {
-                $coordinatesWithoutTheSource = $this->findCoordinatesWithoutCallingTheSource($geolocatableObject, $mapConfig);
+                $coordinatesWithoutTheSource = $this->findCoordinatesWithoutCallingTheSource($geolocatableObject, $mapConfig, $definitionReadAt);
                 if (null !== $coordinatesWithoutTheSource) {
                     $coordinatesByObjectIndex[$objectIndex] = $coordinatesWithoutTheSource;
 
@@ -269,7 +274,7 @@ final class MapLive
                 try {
                     $unreadResponsesByObjectIndex[$objectIndex] = $geolocatableObject->requestGeolocationSource();
                 } catch (Throwable $exception) {
-                    $coordinatesByObjectIndex[$objectIndex] = $this->handleSourceFailure($exception, $geolocatableObject, $mapConfig);
+                    $coordinatesByObjectIndex[$objectIndex] = $this->handleSourceFailure($exception, $geolocatableObject, $mapConfig, $definitionReadAt);
                 }
             }
 
@@ -280,12 +285,13 @@ final class MapLive
                 try {
                     $fetchedCoordinates = $geolocatableObject->extractCoordinates($pendingResponse);
                 } catch (Throwable $exception) {
-                    $coordinatesByObjectIndex[$objectIndex] = $this->handleSourceFailure($exception, $geolocatableObject, $mapConfig);
+                    $coordinatesByObjectIndex[$objectIndex] = $this->handleSourceFailure($exception, $geolocatableObject, $mapConfig, $definitionReadAt);
 
                     continue;
                 }
 
                 $this->saveFetchedPosition($fetchedCoordinates, $geolocatableObject, $mapConfig);
+                $this->geolocationSourceStatusStore->recordReceivedPosition($mapConfig->mapName, $geolocatableObject->name, $fetchedCoordinates, $definitionReadAt);
                 $coordinatesByObjectIndex[$objectIndex] = $fetchedCoordinates;
             }
         } finally {
@@ -301,7 +307,7 @@ final class MapLive
     /**
      * @return ?Coordinates null when the source has to be called
      */
-    private function findCoordinatesWithoutCallingTheSource(GeolocatableObjectInterface $geolocatableObject, MapConfigInterface $mapConfig): ?Coordinates
+    private function findCoordinatesWithoutCallingTheSource(GeolocatableObjectInterface $geolocatableObject, MapConfigInterface $mapConfig, DateTimeImmutable $definitionReadAt): ?Coordinates
     {
         $positionCacheKey = self::POSITION_CACHE_KEY_PREFIX . $geolocatableObject->definitionFingerprint;
         $refreshIntervalInSeconds = $this->refreshIntervalInWholeSeconds($mapConfig->refreshInterval);
@@ -321,6 +327,7 @@ final class MapLive
             $cachedItem->set($coordinates);
             $cachedItem->expiresAfter(3600); // cache for 1 hour for sandboxed objects
             $this->geolocatedObjectsCache->save($cachedItem);
+            $this->geolocationSourceStatusStore->recordReceivedPosition($mapConfig->mapName, $geolocatableObject->name, $coordinates, $definitionReadAt);
 
             return $coordinates;
         }
@@ -353,10 +360,12 @@ final class MapLive
         );
     }
 
-    private function handleSourceFailure(Throwable $exception, GeolocatableObjectInterface $geolocatableObject, MapConfigInterface $mapConfig): ?Coordinates
+    private function handleSourceFailure(Throwable $exception, GeolocatableObjectInterface $geolocatableObject, MapConfigInterface $mapConfig, DateTimeImmutable $definitionReadAt): ?Coordinates
     {
+        $httpStatusCode = $exception instanceof HttpExceptionInterface ? $exception->getResponse()->getStatusCode() : null;
+
         if ($exception instanceof HttpClientExceptionInterface) {
-            $this->logFetchFailure($exception, $geolocatableObject, $mapConfig);
+            $this->logFetchFailure($exception, $httpStatusCode, $geolocatableObject, $mapConfig);
         } elseif ($exception instanceof InvalidCoordinatePathException || $exception instanceof InvalidCoordinateException) {
             $this->logger->critical($exception->getMessage());
         } else {
@@ -370,6 +379,15 @@ final class MapLive
                 'method' => $geolocatableObject->method,
             ]);
         }
+
+        $this->geolocationSourceStatusStore->recordFailure(
+            $mapConfig->mapName,
+            $geolocatableObject->name,
+            $this->now(),
+            GeolocationSourceFailure::fromThrowable($exception),
+            $httpStatusCode,
+            $definitionReadAt,
+        );
 
         return $this->findLastKnownPosition($geolocatableObject, $mapConfig);
     }
@@ -405,6 +423,7 @@ final class MapLive
 
     private function logFetchFailure(
         HttpClientExceptionInterface $exception,
+        ?int $httpStatusCode,
         GeolocatableObjectInterface $geolocatableObject,
         MapConfigInterface $mapConfig,
     ): void {
@@ -414,9 +433,9 @@ final class MapLive
             'exceptionClass' => $exception::class,
         ];
 
-        if ($exception instanceof HttpExceptionInterface) {
+        if (null !== $httpStatusCode) {
             // HttpClient builds the message from the error body, which may echo the API key back.
-            $failure = sprintf('HTTP status %d', $exception->getResponse()->getStatusCode());
+            $failure = sprintf('HTTP status %d', $httpStatusCode);
         } else {
             $failure = new \ReflectionClass($exception)->getShortName();
             $logContext['reason'] = GeolocationSourceUrlRedactor::redactRequestedUrls($exception->getMessage());

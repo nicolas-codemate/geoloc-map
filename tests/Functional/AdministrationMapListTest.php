@@ -5,20 +5,30 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Tests\Support\LoggedInAdministrationClientTrait;
+use App\Tests\Support\ProgrammableHttpClient;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
+use Psr\Cache\CacheItemPoolInterface;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
 class AdministrationMapListTest extends WebTestCase
 {
     use ClockSensitiveTrait;
+    use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
 
     protected function tearDown(): void
     {
+        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
+        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
+        $geolocatedObjectsPool->clear();
+
         parent::tearDown();
 
         $this->removeTemporarySqliteDatabase();
@@ -149,10 +159,79 @@ class AdministrationMapListTest extends WebTestCase
         $crawler = $client->request('GET', '/admin');
 
         self::assertResponseIsSuccessful();
-        $this->assertSame('État', $crawler->filter('thead th')->eq(1)->text());
+        $this->assertSame('Horaires', $crawler->filter('thead th')->eq(1)->text());
+        $this->assertSame('Sources', $crawler->filter('thead th')->eq(2)->text());
         $this->assertSame('Ouverte', $this->findMapRow($crawler, 'open_map')->filter('.schedule-state-open')->text());
         $this->assertSame('Fermée', $this->findMapRow($crawler, 'closed_map')->filter('.schedule-state-closed')->text());
         $this->assertSame('Ouverte', $this->findMapRow($crawler, 'no_rule_map')->filter('.schedule-state-open')->text());
+    }
+
+    public function testEachMapShowsTheStateOfItsSourcesApartFromItsSchedule(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            [
+                'mapName' => 'failing_map',
+                'objects' => [
+                    ['name' => 'Truck', 'url' => 'https://api.example.com/truck', 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lng'],
+                    ['name' => 'Scooter', 'enable_sandbox' => true],
+                ],
+            ],
+            [
+                'mapName' => 'waiting_map',
+                'objects' => [['name' => 'Van', 'url' => 'https://api.example.com/van', 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lng']],
+            ],
+            ['mapName' => 'empty_map'],
+        ], keepKernelBetweenRequests: true);
+        $this->makeSourceFailThroughThePublicPage($client, 'failing_map');
+
+        $listCrawler = $client->request('GET', '/admin');
+
+        $failingSources = $this->findMapRow($listCrawler, 'failing_map')->filter('[data-map-sources-state]');
+        $this->assertSame('1 source en échec', $failingSources->text());
+        $this->assertStringContainsString('source-state-failing', (string) $failingSources->attr('class'));
+        $this->assertSame('Aucune position reçue', $this->findMapRow($listCrawler, 'waiting_map')->filter('[data-map-sources-state]')->text());
+        $this->assertSame('Aucun objet', $this->findMapRow($listCrawler, 'empty_map')->filter('[data-map-sources-state]')->text());
+
+        $failingMapId = $this->fetchMapId('failing_map');
+        foreach (['edit', 'objects', 'time-rules'] as $tabPath) {
+            $headerCrawler = $client->request('GET', sprintf('/admin/maps/%d/%s', $failingMapId, $tabPath));
+
+            self::assertResponseIsSuccessful();
+            $this->assertSame("Horaires\u{202F}: ouverte", $headerCrawler->filter('.map-sheet-title .schedule-state')->text());
+            $this->assertSame("Sources\u{202F}: 1 source en échec", $headerCrawler->filter('.map-sheet-title [data-map-sources-state]')->text());
+        }
+    }
+
+    public function testMapWhoseSourcesAllReceivedAPositionShowsItInTheListAndTheHeader(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            ['mapName' => 'simulated_map', 'objects' => [['name' => 'Scooter', 'enable_sandbox' => true]]],
+        ], keepKernelBetweenRequests: true);
+        $this->createLiveComponent('MapLive', ['mapName' => 'simulated_map'], $this->createVisitorClient($client))->call('refreshMap');
+
+        $listCrawler = $client->request('GET', '/admin');
+        $headerCrawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('simulated_map') . '/edit');
+
+        $this->assertSame('Positions reçues', $this->findMapRow($listCrawler, 'simulated_map')->filter('[data-map-sources-state].source-state-receiving')->text());
+        $this->assertSame("Sources\u{202F}: positions reçues", $headerCrawler->filter('.map-sheet-title [data-map-sources-state].source-state-receiving')->text());
+    }
+
+    public function testMapWhoseObjectsCannotBeDecryptedStillShowsItsSourcesState(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            [
+                'mapName' => 'fleet',
+                'objects' => [['name' => 'Truck', 'url' => 'https://api.example.com/truck', 'query_params' => ['api_key' => 'secret']]],
+            ],
+        ]);
+        $this->alterStoredQueryParameters('Truck');
+
+        $listCrawler = $client->request('GET', '/admin');
+        $headerCrawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('fleet') . '/objects');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame('Aucune position reçue', $this->findMapRow($listCrawler, 'fleet')->filter('[data-map-sources-state]')->text());
+        $this->assertSame("Sources\u{202F}: aucune position reçue", $headerCrawler->filter('.map-sheet-title [data-map-sources-state]')->text());
     }
 
     public function testNavigationMarksTheMapListAsTheCurrentPage(): void
@@ -162,6 +241,23 @@ class AdministrationMapListTest extends WebTestCase
         $client->request('GET', '/admin');
 
         self::assertSelectorTextSame('nav[aria-label="Administration"] a[aria-current="page"]', 'Cartes');
+    }
+
+    private function createVisitorClient(KernelBrowser $client): KernelBrowser
+    {
+        $visitorClient = new KernelBrowser($client->getKernel());
+        $visitorClient->disableReboot();
+
+        return $visitorClient;
+    }
+
+    private function makeSourceFailThroughThePublicPage(KernelBrowser $client, string $mapName): void
+    {
+        $programmableHttpClient = $client->getContainer()->get(ProgrammableHttpClient::class);
+        $this->assertInstanceOf(ProgrammableHttpClient::class, $programmableHttpClient);
+        $programmableHttpClient->respondWith(static fn (): MockResponse => new MockResponse('', ['http_code' => 401]));
+
+        $this->createLiveComponent('MapLive', ['mapName' => $mapName], $this->createVisitorClient($client))->call('refreshMap');
     }
 
     private function findMapRow(Crawler $crawler, string $mapName): Crawler
