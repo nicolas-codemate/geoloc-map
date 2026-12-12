@@ -102,7 +102,7 @@
 
     {% if isEdit %}
         <section class="card-section danger-zone">
-            <p>Supprimer la carte, ses objets géolocalisés et ses règles horaires. Son adresse publique répondra 404.</p>
+            <p>Supprimer la carte, ses objets géolocalisés et ses règles horaires. Son adresse publique ne fonctionnera plus, y compris sur les sites où la carte est intégrée.</p>
             <a class="button danger-quiet" href="{{ path('admin_map_delete', {mapName: mapSheetHeader.name}) }}">Supprimer la carte<span class="visually-hidden"> {{ mapSheetHeader.name }}</span></a>
         </section>
     {% endif %}

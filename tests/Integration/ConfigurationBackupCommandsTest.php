@@ -495,7 +495,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $executionResult = self::runCommand('app:backup:restore', ['backup-id' => $invalidBackup->id]);
 
         $this->assertCommandFailed($executionResult);
-        $this->assertStringContainsString(' * cartes[1].default_zoom_level', $executionResult->getDisplay());
+        $this->assertStringContainsString(' * 2e carte du fichier, default_zoom_level', $executionResult->getDisplay());
         $this->assertStringContainsString(sprintf('Backup %s is refused: nothing was restored.', $invalidBackup->id), $this->flattenText($executionResult->getDisplay()));
         $this->assertSame($rowCountsBeforeRestore, $this->countConfigurationRows());
         $this->assertCount(1, $this->getStore()->list());

@@ -24,7 +24,7 @@ trait RestoresConfigurationTrait
     /**
      * Every outcome but a refusal by the validation answers with a redirect: after a failed replacement the EntityManager is closed.
      *
-     * @param string                   $restoredMessage                          e.g. La sauvegarde du 06/12/2026 10:00:00 a été restaurée : 2 carte(s).
+     * @param string                   $restoredMessage                          e.g. La sauvegarde du 06/12/2026 10:00:00 a été restaurée : 2 cartes.
      * @param Closure(): Response      $renderRefusedByValidation
      * @param string                   $refusedUnreadableRedirectRouteName       the page holding the checkbox that allows the restore anyway
      * @param array<string, string>    $refusedUnreadableRedirectRouteParameters

@@ -278,7 +278,7 @@ class ConfigurationBackupRestorerTest extends KernelTestCase
 
         $this->assertSame(ConfigurationRestoreStatus::RefusedByValidation, $restoreOutcome->status);
         $this->assertNotSame([], $restoreOutcome->analysis->errors);
-        $this->assertStringStartsWith('cartes[1].default_zoom_level', $restoreOutcome->analysis->errors[0]);
+        $this->assertStringStartsWith('Carte « second_map » (2e du fichier), default_zoom_level', $restoreOutcome->analysis->errors[0]);
         $this->assertNull($restoreOutcome->beforeRestoreRecording);
         $this->assertSame($rowCountsBeforeRestore, $this->countConfigurationRows());
         $this->assertSame([], $this->listBackupIds($this->getStore()));

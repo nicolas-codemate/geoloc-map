@@ -78,9 +78,10 @@ class AdministrationBackupRestoreController extends AbstractController
         return $this->respondToConfigurationRestoreOutcome(
             $restoreOutcome,
             sprintf(
-                'La sauvegarde du %s a été restaurée : %d carte(s).',
+                'La sauvegarde du %s a été restaurée : %d %s.',
                 $backup->formatCreatedAt($timeZone),
                 count($restoreOutcome->analysis->normalizedMapConfigurations),
+                count($restoreOutcome->analysis->normalizedMapConfigurations) > 1 ? 'cartes' : 'carte',
             ),
             fn (): Response => $this->renderRestorePage(
                 $backup,

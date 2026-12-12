@@ -92,7 +92,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertSame(['new_map'], $this->readPreviewMapNames($previewCrawler, 'added'));
         $this->assertSame(['changed_map'], $this->readPreviewMapNames($previewCrawler, 'modified'));
         $this->assertSame(['removed_map'], $this->readPreviewMapNames($previewCrawler, 'deleted'));
-        self::assertSelectorTextSame('[data-unchanged-map-count]', '1 carte(s) inchangée(s).');
+        self::assertSelectorTextSame('[data-unchanged-map-count]', '1 carte inchangée.');
         self::assertResponseHasAdministrationSecurityHeaders($client);
 
         $this->assertStringNotContainsString(self::SECRET_API_KEY, (string) $client->getResponse()->getContent());
@@ -102,6 +102,43 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertCount(1, $pendingImportFilePaths);
         $this->assertStringNotContainsString(self::SECRET_API_KEY, (string) file_get_contents($pendingImportFilePaths[0]));
         $this->assertStringNotContainsString(self::SECRET_API_KEY, $this->readSessionFileContents($client));
+    }
+
+    /**
+     * @return iterable<string, array{list<string>, string}>
+     */
+    public static function deletedMapConsequenceProvider(): iterable
+    {
+        yield 'one deleted map' => [
+            ['removed_map'],
+            'Ses objets et ses règles horaires seront supprimés, et son adresse publique ne fonctionnera plus, y compris sur les sites où cette carte est intégrée.',
+        ];
+        yield 'two deleted maps' => [
+            ['first_removed_map', 'second_removed_map'],
+            'Leurs objets et leurs règles horaires seront supprimés, et leurs adresses publiques ne fonctionneront plus, y compris sur les sites où ces cartes sont intégrées.',
+        ];
+    }
+
+    /**
+     * @param list<string> $deletedMapNames
+     */
+    #[DataProvider('deletedMapConsequenceProvider')]
+    public function testPreviewAgreesTheConsequenceOfTheDeletionWithTheNumberOfDeletedMaps(array $deletedMapNames, string $expectedConsequence): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            $this->buildMap('kept_map'),
+            ...array_map(fn (string $deletedMapName): array => $this->buildMap($deletedMapName), $deletedMapNames),
+        ]);
+
+        $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('kept_map')]));
+        $previewCrawler = $client->followRedirect();
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame($deletedMapNames, $this->readPreviewMapNames($previewCrawler, 'deleted'));
+        $this->assertSame(
+            $expectedConsequence,
+            $previewCrawler->filterXPath('//section[h2[starts-with(normalize-space(.), "Cartes supprimées")]]/p')->text(),
+        );
     }
 
     public function testPreviewDescribesTheChangesOfAModifiedMapWithoutAnySecret(): void
@@ -143,7 +180,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $client->followRedirect();
         self::assertSelectorTextSame(
             'p[role="status"]',
-            "La configuration importée a remplacé la configuration précédente : 2 carte(s). L'état précédent est dans la sauvegarde « Avant import » du 12/12/2026 10:00:00.",
+            "La configuration importée a remplacé la configuration précédente : 2 cartes. L'état précédent est dans la sauvegarde « Avant import » du 12/12/2026 10:00:00.",
         );
         self::assertSelectorNotExists('p[role="alert"]');
         $backupFileNames = $this->findBackupFileNames();
@@ -191,7 +228,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         self::assertResponseStatusCodeSame(422);
         $this->assertSame('Le fichier a été refusé', $crawler->filter('[data-refused-file-errors] h3')->text());
         $this->assertSame(
-            ["cartes[1].time_ranges[0].days[0] : « Mondy » n'est pas un jour reconnu."],
+            ["Carte « new_map » (2e du fichier), time_ranges[0].days[0] : « Mondy » n'est pas un jour reconnu."],
             $crawler->filter('[data-refused-file-errors] li')->each(static fn(Crawler $errorItem): string => $errorItem->text()),
         );
         $this->assertErrorSummaryIsFocusedAndLinksToExistingElements($crawler, 'Aperçu impossible', 1);
@@ -205,7 +242,8 @@ class AdministrationConfigurationImportTest extends WebTestCase
      */
     public static function refusedFileProvider(): iterable
     {
-        yield 'malformed JSON' => ['[{"mapName": "car",}]', "fichier : Le fichier n'est pas un JSON valide"];
+        yield 'malformed JSON' => ['[{"mapName": "car",}]', "fichier\u{202F}: Le fichier n'est pas un JSON valide\u{202F}: erreur de syntaxe"];
+        yield 'empty file' => ['', 'Le fichier est vide. Choisissez un fichier exporté depuis cette page.'];
         yield 'empty list' => ['[]', 'fichier : Le fichier ne contient aucune carte.'];
         yield 'root object' => ['{"mapName": "car"}', 'fichier : La racine du fichier doit être un tableau de cartes.'];
         yield 'file over the size limit' => [str_repeat(' ', ConfigurationImportType::MAXIMUM_FILE_SIZE_IN_BYTES + 1), 'Le fichier dépasse la taille maximale de 1 Mo.'];
@@ -270,8 +308,8 @@ class AdministrationConfigurationImportTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         $warnings = $previewCrawler->filter('[data-import-warnings] li')->each(static fn(Crawler $warningItem): string => $warningItem->text());
-        $this->assertContains("cartes[0].time_ranges[0] : les clés « start » et « end » sont ignorées : utilisez « startTime » et « endTime » (erreur d'une ancienne version du fichier d'exemple).", $warnings);
-        $this->assertContains('cartes[0] : la clé « <b>color</b> » est inconnue et sera ignorée.', $warnings);
+        $this->assertContains("Carte « new_map » (1re du fichier), time_ranges[0] : les clés « start » et « end » sont ignorées : utilisez « startTime » et « endTime » (erreur d'une ancienne version du fichier d'exemple).", $warnings);
+        $this->assertContains('Carte « new_map » (1re du fichier) : la clé « <b>color</b> » est inconnue et sera ignorée.', $warnings);
         $this->assertStringNotContainsString('<b>color</b>', (string) $client->getResponse()->getContent());
     }
 
@@ -292,7 +330,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertSame(['broken_map'], $this->fetchStoredMapNamesOrderedBy('name'));
         $this->assertSame(0, $this->countRows('geolocated_object_definition'));
         $client->followRedirect();
-        self::assertSelectorTextSame('p[role="status"]', 'La configuration importée a remplacé la configuration précédente : 1 carte(s).');
+        self::assertSelectorTextSame('p[role="status"]', 'La configuration importée a remplacé la configuration précédente : 1 carte.');
         self::assertSelectorTextSame('p[role="alert"]', "Aucune sauvegarde de l'état précédent : des objets ne peuvent pas être déchiffrés (carte « broken_map », objet « Van »).");
     }
 
@@ -318,7 +356,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $client->followRedirect();
         self::assertSelectorTextSame(
             'p[role="status"]',
-            "La configuration importée a remplacé la configuration précédente : 1 carte(s). L'état précédent est dans la sauvegarde « Manuel » du 12/12/2026 09:00:00.",
+            "La configuration importée a remplacé la configuration précédente : 1 carte. L'état précédent est dans la sauvegarde « Manuel » du 12/12/2026 09:00:00.",
         );
     }
 
@@ -335,7 +373,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertCount(1, $backupFileNames);
         $this->assertStringContainsString('-import-1maps', $backupFileNames[0]);
         $client->followRedirect();
-        self::assertSelectorTextSame('p[role="status"]', 'La configuration importée a remplacé la configuration précédente : 1 carte(s).');
+        self::assertSelectorTextSame('p[role="status"]', 'La configuration importée a remplacé la configuration précédente : 1 carte.');
         self::assertSelectorNotExists('p[role="alert"]');
     }
 

@@ -39,6 +39,19 @@ class MapControllerTest extends WebTestCase
         self::assertSelectorExists('.map-overlay');
     }
 
+    public function testMapNamesItsZoomButtonsInFrench(): void
+    {
+        $client = static::createClient();
+        $client->request('GET', '/test_map_always_open');
+
+        self::assertResponseIsSuccessful();
+        $responseContent = (string) $client->getResponse()->getContent();
+        $this->assertStringContainsString('&quot;zoomInTitle&quot;:&quot;Zoomer&quot;', $responseContent);
+        $this->assertStringContainsString('&quot;zoomOutTitle&quot;:&quot;D\u00e9zoomer&quot;', $responseContent);
+        $this->assertStringNotContainsString('Zoom in', $responseContent);
+        $this->assertStringNotContainsString('Zoom out', $responseContent);
+    }
+
     public function testMapWeekdaysReturns200(): void
     {
         $client = static::createClient();

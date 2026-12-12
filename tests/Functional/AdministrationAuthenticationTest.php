@@ -241,6 +241,19 @@ class AdministrationAuthenticationTest extends WebTestCase
         $this->assertStringContainsString("import 'admin';", $crawler->filter('script[type="module"]')->text());
     }
 
+    public function testLoginPageTellsWhoCanResetALostPassword(): void
+    {
+        $client = $this->createAdministrationClient();
+        $crawler = $client->request('GET', '/admin/login');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame('password-help', $crawler->filter('input#password')->attr('aria-describedby'));
+        $this->assertSame(
+            "Mot de passe perdu ? La personne qui a installé l'application peut le redéfinir.",
+            $crawler->filter('#password-help')->text(),
+        );
+    }
+
     public function testWrongPasswordIsRefusedWithoutGivingTheCause(): void
     {
         $client = $this->createAdministrationClient();

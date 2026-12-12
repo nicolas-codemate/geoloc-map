@@ -88,7 +88,11 @@ class AdministrationConfigurationImportConfirmController extends AbstractControl
 
         $this->pendingConfigurationImportSession->discard(PendingConfigurationPurpose::Import);
         $this->addFlashesNamingThePreviousState(
-            sprintf('La configuration importée a remplacé la configuration précédente : %d carte(s).', count($importAnalysis->normalizedMapConfigurations)),
+            sprintf(
+                'La configuration importée a remplacé la configuration précédente : %d %s.',
+                count($importAnalysis->normalizedMapConfigurations),
+                count($importAnalysis->normalizedMapConfigurations) > 1 ? 'cartes' : 'carte',
+            ),
             $beforeImportRecording,
         );
         $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Import);

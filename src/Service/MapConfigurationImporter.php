@@ -50,7 +50,7 @@ final readonly class MapConfigurationImporter
         try {
             $decodedConfiguration = json_decode($fileContents, true, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException $jsonException) {
-            return $this->refuseFile(sprintf("Le fichier n'est pas un JSON valide (%s).", $jsonException->getMessage()));
+            return $this->refuseFile(self::describeJsonError($jsonException));
         }
 
         return $this->analyseDecodedConfiguration($decodedConfiguration);
@@ -260,6 +260,27 @@ final readonly class MapConfigurationImporter
             self::BYTE_ORDER_MARKS,
             static fn(string $byteOrderMark): bool => str_starts_with($fileContents, $byteOrderMark),
         );
+    }
+
+    private static function describeJsonError(JsonException $jsonException): string
+    {
+        $cause = match ($jsonException->getCode()) {
+            JSON_ERROR_SYNTAX => 'erreur de syntaxe',
+            JSON_ERROR_UTF8 => 'caractères qui ne sont pas en UTF-8',
+            JSON_ERROR_UTF16 => 'caractère UTF-16 invalide',
+            JSON_ERROR_CTRL_CHAR => 'caractère de contrôle inattendu',
+            JSON_ERROR_DEPTH => 'imbrication trop profonde',
+            JSON_ERROR_STATE_MISMATCH => 'structure incohérente',
+            JSON_ERROR_INVALID_PROPERTY_NAME => 'nom de clé invalide',
+            default => 'contenu illisible',
+        };
+
+        $position = '';
+        if (1 === preg_match('/near location (\d+):(\d+)/', $jsonException->getMessage(), $locationMatches)) {
+            $position = sprintf(' à la ligne %d, colonne %d', $locationMatches[1], $locationMatches[2]);
+        }
+
+        return sprintf("Le fichier n'est pas un JSON valide\u{202F}: %s%s.", $cause, $position);
     }
 
     private function refuseFile(string $message): MapConfigurationImportAnalysis

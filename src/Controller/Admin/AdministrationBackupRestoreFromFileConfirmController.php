@@ -62,7 +62,11 @@ class AdministrationBackupRestoreFromFileConfirmController extends AbstractContr
 
         return $this->respondToConfigurationRestoreOutcome(
             $restoreOutcome,
-            sprintf('Le fichier de sauvegarde a été restauré : %d carte(s).', count($restoreOutcome->analysis->normalizedMapConfigurations)),
+            sprintf(
+                'Le fichier de sauvegarde a été restauré : %d %s.',
+                count($restoreOutcome->analysis->normalizedMapConfigurations),
+                count($restoreOutcome->analysis->normalizedMapConfigurations) > 1 ? 'cartes' : 'carte',
+            ),
             fn (): Response => $this->redirectWithRestoreError(self::REFUSED_PENDING_FILE_MESSAGE),
             self::PREVIEW_ROUTE_NAME,
             retryRouteName: self::PREVIEW_ROUTE_NAME,

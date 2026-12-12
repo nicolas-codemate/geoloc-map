@@ -12,9 +12,11 @@
 
     <section>
         <p>
-            Ses {{ mapSummary.geolocatedObjectCount }} {{ mapSummary.geolocatedObjectCount > 1 ? 'objets géolocalisés' : 'objet géolocalisé' }}
-            et {{ mapSummary.timeRuleCount }} {{ mapSummary.timeRuleCount > 1 ? 'règles horaires' : 'règle horaire' }}
-            seront supprimés avec elle. Son adresse publique /{{ mapSummary.name }} répondra 404.
+            {% if mapSummary.geolocatedObjectCount > 0 or mapSummary.timeRuleCount > 0 %}
+                La suppression efface aussi son contenu : {{ mapSummary.geolocatedObjectCount }} {{ mapSummary.geolocatedObjectCount > 1 ? 'objets géolocalisés' : 'objet géolocalisé' }}
+                et {{ mapSummary.timeRuleCount }} {{ mapSummary.timeRuleCount > 1 ? 'règles horaires' : 'règle horaire' }}.
+            {% endif %}
+            Son adresse publique /{{ mapSummary.name }} ne fonctionnera plus, y compris sur les sites où la carte est intégrée.
         </p>
         <p>
             La configuration actuelle est d'abord sauvegardée, sauf si des objets ne peuvent pas être déchiffrés : pour récupérer la carte, restaurez cette sauvegarde depuis <a href="{{ path('admin_backups') }}">Sauvegardes</a>.

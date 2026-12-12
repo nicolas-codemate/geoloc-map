@@ -119,13 +119,16 @@ final readonly class PivotMapConfigurationValidator
         $normalizedMapConfigurations = [];
         $errors = [];
         $warnings = [];
-        $pathsByLowercasedMapName = [];
+        $descriptionsByLowercasedMapName = [];
 
         foreach ($decodedMapConfigurations as $mapIndex => $mapConfiguration) {
+            $mapRank = $mapIndex + 1;
+            $mapPositionInFile = sprintf('%s carte du fichier', self::formatOrdinal($mapRank));
             $normalizedMapConfiguration = $this->validateMap(
                 $mapConfiguration,
-                sprintf('cartes[%d]', $mapIndex),
-                $pathsByLowercasedMapName,
+                $this->describeMapInFile($mapConfiguration, $mapRank, $mapPositionInFile),
+                $mapPositionInFile,
+                $descriptionsByLowercasedMapName,
                 $errors,
                 $warnings,
             );
@@ -141,6 +144,33 @@ final readonly class PivotMapConfigurationValidator
         return new PivotValidationResult($normalizedMapConfigurations, $errors, $warnings);
     }
 
+    public static function describeMapByName(string $mapName): string
+    {
+        return sprintf("Carte «\u{202F}%s\u{202F}»", $mapName);
+    }
+
+    private function describeMapInFile(mixed $mapConfiguration, int $mapRank, string $mapPositionInFile): string
+    {
+        $mapName = self::isJsonObject($mapConfiguration) ? ($mapConfiguration['mapName'] ?? null) : null;
+        $mapNameIsUsable = is_string($mapName) && [] === $this->listViolationMessages($mapName, new MapNameRequirements());
+
+        if ($mapNameIsUsable) {
+            return sprintf('%s (%s du fichier)', self::describeMapByName($mapName), self::formatOrdinal($mapRank));
+        }
+
+        return $mapPositionInFile;
+    }
+
+    private static function formatOrdinal(int $rank): string
+    {
+        return 1 === $rank ? '1re' : $rank . 'e';
+    }
+
+    private static function mapKeyPath(string $mapLabel, string $mapKey): string
+    {
+        return sprintf('%s, %s', $mapLabel, $mapKey);
+    }
+
     /**
      * Reads one map the way the import does, but never refuses it: the map was found by its name, so the name is not checked.
      *
@@ -148,24 +178,24 @@ final readonly class PivotMapConfigurationValidator
      */
     public function readMapTolerantly(array $mapConfiguration, string $mapName): PivotTolerantReading
     {
-        $mapPath = sprintf('cartes[%s]', $mapName);
+        $mapLabel = self::describeMapByName($mapName);
         $warnings = [];
 
-        $this->warnAboutUnknownKeys($mapConfiguration, self::MAP_KEYS, $mapPath, $warnings);
+        $this->warnAboutUnknownKeys($mapConfiguration, self::MAP_KEYS, $mapLabel, $warnings);
         $knownValues = self::keepKnownKeysWithAValue($mapConfiguration, self::MAP_KEYS);
 
         $normalizedValue = [
             'mapName' => $mapName,
-            'default_latitude' => $this->readNumberOrDefault($knownValues, 'default_latitude', new DefaultLatitudeRequirements(), $mapPath, $warnings),
-            'default_longitude' => $this->readNumberOrDefault($knownValues, 'default_longitude', new DefaultLongitudeRequirements(), $mapPath, $warnings),
-            'default_zoom_level' => $this->readNumberOrDefault($knownValues, 'default_zoom_level', new DefaultZoomLevelRequirements(), $mapPath, $warnings),
+            'default_latitude' => $this->readNumberOrDefault($knownValues, 'default_latitude', new DefaultLatitudeRequirements(), $mapLabel, $warnings),
+            'default_longitude' => $this->readNumberOrDefault($knownValues, 'default_longitude', new DefaultLongitudeRequirements(), $mapLabel, $warnings),
+            'default_zoom_level' => $this->readNumberOrDefault($knownValues, 'default_zoom_level', new DefaultZoomLevelRequirements(), $mapLabel, $warnings),
             'refresh_interval' => $this->readWholeNumberOrDefault(
                 $knownValues,
                 'refresh_interval',
                 new RefreshIntervalRequirements(),
                 RefreshIntervalRequirements::MINIMUM_IN_MILLISECONDS,
                 RefreshIntervalRequirements::MAXIMUM_IN_MILLISECONDS,
-                $mapPath,
+                $mapLabel,
                 $warnings,
             ),
             'last_known_position_max_age' => $this->readWholeNumberOrDefault(
@@ -174,7 +204,7 @@ final readonly class PivotMapConfigurationValidator
                 new LastKnownPositionMaxAgeRequirements(),
                 LastKnownPositionMaxAgeRequirements::MINIMUM_IN_SECONDS,
                 LastKnownPositionMaxAgeRequirements::MAXIMUM_IN_SECONDS,
-                $mapPath,
+                $mapLabel,
                 $warnings,
             ),
         ];
@@ -185,17 +215,17 @@ final readonly class PivotMapConfigurationValidator
                 $normalizedValue['custom_message'] = $knownValues['custom_message'];
             } else {
                 $warnings[] = self::formatMessage(
-                    $mapPath . '.custom_message',
+                    self::mapKeyPath($mapLabel, 'custom_message'),
                     implode(' ', $customMessageViolations) . ' ' . self::DEFAULT_CUSTOM_MESSAGE_APPLIED_MESSAGE,
                 );
             }
         }
 
         if (array_key_exists('time_ranges', $knownValues)) {
-            $normalizedValue['time_ranges'] = $this->readTimeRangesAtPath($knownValues['time_ranges'], $mapPath . '.time_ranges', $warnings);
+            $normalizedValue['time_ranges'] = $this->readTimeRangesAtPath($knownValues['time_ranges'], self::mapKeyPath($mapLabel, 'time_ranges'), $warnings);
         }
 
-        $normalizedValue['objects'] = $this->readObjectsTolerantly($knownValues['objects'] ?? [], $mapPath . '.objects', $warnings);
+        $normalizedValue['objects'] = $this->readObjectsTolerantly($knownValues['objects'] ?? [], self::mapKeyPath($mapLabel, 'objects'), $warnings);
 
         return new PivotTolerantReading($normalizedValue, $warnings);
     }
@@ -208,7 +238,7 @@ final readonly class PivotMapConfigurationValidator
     public function readTimeRangesTolerantly(mixed $timeRanges, string $mapName): PivotTolerantReading
     {
         $warnings = [];
-        $normalizedTimeRanges = $this->readTimeRangesAtPath($timeRanges, sprintf('cartes[%s].time_ranges', $mapName), $warnings);
+        $normalizedTimeRanges = $this->readTimeRangesAtPath($timeRanges, self::mapKeyPath(self::describeMapByName($mapName), 'time_ranges'), $warnings);
 
         return new PivotTolerantReading($normalizedTimeRanges, $warnings);
     }
@@ -217,7 +247,7 @@ final readonly class PivotMapConfigurationValidator
      * @param array<string, mixed> $knownValues
      * @param list<string>         $warnings
      */
-    private function readNumberOrDefault(array $knownValues, string $mapKey, Constraint $constraint, string $mapPath, array &$warnings): int|float
+    private function readNumberOrDefault(array $knownValues, string $mapKey, Constraint $constraint, string $mapLabel, array &$warnings): int|float
     {
         [$defaultValue, $defaultValueUnit] = self::MAP_DEFAULT_VALUES[$mapKey];
         if (!array_key_exists($mapKey, $knownValues)) {
@@ -230,7 +260,7 @@ final readonly class PivotMapConfigurationValidator
         }
 
         $warnings[] = self::formatMessage(
-            $mapPath . '.' . $mapKey,
+            self::mapKeyPath($mapLabel, $mapKey),
             implode(' ', $violationMessages) . ' ' . sprintf(self::DEFAULT_VALUE_APPLIED_MESSAGE, $defaultValue, $defaultValueUnit),
         );
 
@@ -249,7 +279,7 @@ final readonly class PivotMapConfigurationValidator
         Constraint $constraint,
         int $minimum,
         int $maximum,
-        string $mapPath,
+        string $mapLabel,
         array &$warnings,
     ): int {
         [$defaultValue, $defaultValueUnit] = self::MAP_DEFAULT_VALUES[$mapKey];
@@ -266,13 +296,13 @@ final readonly class PivotMapConfigurationValidator
 
         $explanation = implode(' ', $violationMessages) . self::describeValueRead($value, $defaultValueUnit);
         if (is_int($value) && $value >= $minimum && $value <= $maximum) {
-            $warnings[] = self::formatMessage($mapPath . '.' . $mapKey, $explanation . ' ' . self::VALUE_KEPT_IN_JSON_MODE_MESSAGE);
+            $warnings[] = self::formatMessage(self::mapKeyPath($mapLabel, $mapKey), $explanation . ' ' . self::VALUE_KEPT_IN_JSON_MODE_MESSAGE);
 
             return $value;
         }
 
         $warnings[] = self::formatMessage(
-            $mapPath . '.' . $mapKey,
+            self::mapKeyPath($mapLabel, $mapKey),
             $explanation . ' ' . sprintf(self::DEFAULT_VALUE_APPLIED_MESSAGE, $defaultValue, $defaultValueUnit),
         );
 
@@ -527,12 +557,19 @@ final readonly class PivotMapConfigurationValidator
         }
 
         $keptObjects = [];
-        $pathsByLowercasedObjectName = [];
+        $ownerDescriptionsByLowercasedObjectName = [];
         foreach ($objects as $objectIndex => $object) {
             $objectPath = sprintf('%s[%d]', $objectsPath, $objectIndex);
-            $pathsBeforeThisObject = $pathsByLowercasedObjectName;
+            $ownerDescriptionsBeforeThisObject = $ownerDescriptionsByLowercasedObjectName;
             $objectErrors = [];
-            $normalizedObject = $this->validateObject($object, $objectPath, $pathsByLowercasedObjectName, $objectErrors, $warnings);
+            $normalizedObject = $this->validateObject(
+                $object,
+                $objectPath,
+                $objectIndex,
+                $ownerDescriptionsByLowercasedObjectName,
+                $objectErrors,
+                $warnings,
+            );
 
             // A text that is not an absolute URL, for example one holding a space, has always been requested as it is in json mode.
             $urlFormatError = self::formatMessage($objectPath . '.url', GeolocatedObjectUrlRequirements::NOT_AN_ABSOLUTE_URL_MESSAGE);
@@ -547,7 +584,7 @@ final readonly class PivotMapConfigurationValidator
                 continue;
             }
 
-            $pathsByLowercasedObjectName = $pathsBeforeThisObject;
+            $ownerDescriptionsByLowercasedObjectName = $ownerDescriptionsBeforeThisObject;
             self::appendErrorsAsWarnings($blockingErrors, self::OBJECT_IGNORED_MESSAGE, $warnings);
         }
 
@@ -555,21 +592,21 @@ final readonly class PivotMapConfigurationValidator
     }
 
     /**
-     * @param array<string, string> $pathsByLowercasedMapName
+     * @param array<string, string> $descriptionsByLowercasedMapName
      * @param list<string>          $errors
      * @param list<string>          $warnings
      *
      * @return array<string, mixed>|null
      */
-    private function validateMap(mixed $mapConfiguration, string $mapPath, array &$pathsByLowercasedMapName, array &$errors, array &$warnings): ?array
+    private function validateMap(mixed $mapConfiguration, string $mapLabel, string $mapPositionInFile, array &$descriptionsByLowercasedMapName, array &$errors, array &$warnings): ?array
     {
         if (!self::isJsonObject($mapConfiguration)) {
-            $errors[] = self::formatMessage($mapPath, 'la carte doit être un objet JSON.');
+            $errors[] = self::formatMessage($mapLabel, 'la carte doit être un objet JSON.');
 
             return null;
         }
 
-        $this->warnAboutUnknownKeys($mapConfiguration, self::MAP_KEYS, $mapPath, $warnings);
+        $this->warnAboutUnknownKeys($mapConfiguration, self::MAP_KEYS, $mapLabel, $warnings);
         $normalizedMapConfiguration = self::keepKnownKeysWithAValue($mapConfiguration, self::MAP_KEYS);
 
         foreach (self::MAP_DEFAULT_VALUES as $mapKey => [$defaultValue, $defaultValueUnit]) {
@@ -579,54 +616,60 @@ final readonly class PivotMapConfigurationValidator
 
             $normalizedMapConfiguration[$mapKey] = $defaultValue;
             $warnings[] = self::formatMessage(
-                $mapPath . '.' . $mapKey,
+                self::mapKeyPath($mapLabel, $mapKey),
                 sprintf('valeur absente, la valeur par défaut %s%s est appliquée.', $defaultValue, $defaultValueUnit),
             );
         }
 
         if (!array_key_exists('objects', $normalizedMapConfiguration)) {
             $normalizedMapConfiguration['objects'] = [];
-            $warnings[] = self::formatMessage($mapPath . '.objects', 'valeur absente, la carte est importée sans objet.');
+            $warnings[] = self::formatMessage(self::mapKeyPath($mapLabel, 'objects'), 'valeur absente, la carte est importée sans objet.');
         }
 
         $mapName = $normalizedMapConfiguration['mapName'] ?? null;
-        $mapNameIsValid = $this->reportViolations($mapName, new MapNameRequirements(), $mapPath . '.mapName', $errors);
+        $mapNameIsValid = $this->reportViolations($mapName, new MapNameRequirements(), self::mapKeyPath($mapLabel, 'mapName'), $errors);
         if ($mapNameIsValid && is_string($mapName)) {
-            $this->reportDuplicateName($mapName, $mapPath . '.mapName', $pathsByLowercasedMapName, $mapPath, $errors);
+            $this->reportDuplicateName(
+                $mapName,
+                self::mapKeyPath($mapLabel, 'mapName'),
+                $descriptionsByLowercasedMapName,
+                'la ' . $mapPositionInFile,
+                $errors,
+            );
         }
 
-        $this->reportViolations($normalizedMapConfiguration['default_latitude'], new DefaultLatitudeRequirements(), $mapPath . '.default_latitude', $errors);
-        $this->reportViolations($normalizedMapConfiguration['default_longitude'], new DefaultLongitudeRequirements(), $mapPath . '.default_longitude', $errors);
-        $this->reportViolations($normalizedMapConfiguration['default_zoom_level'], new DefaultZoomLevelRequirements(), $mapPath . '.default_zoom_level', $errors);
+        $this->reportViolations($normalizedMapConfiguration['default_latitude'], new DefaultLatitudeRequirements(), self::mapKeyPath($mapLabel, 'default_latitude'), $errors);
+        $this->reportViolations($normalizedMapConfiguration['default_longitude'], new DefaultLongitudeRequirements(), self::mapKeyPath($mapLabel, 'default_longitude'), $errors);
+        $this->reportViolations($normalizedMapConfiguration['default_zoom_level'], new DefaultZoomLevelRequirements(), self::mapKeyPath($mapLabel, 'default_zoom_level'), $errors);
         $this->reportViolationsWithValueRead(
             $normalizedMapConfiguration['refresh_interval'],
             new RefreshIntervalRequirements(),
             self::MAP_DEFAULT_VALUES['refresh_interval'][1],
-            $mapPath . '.refresh_interval',
+            self::mapKeyPath($mapLabel, 'refresh_interval'),
             $errors,
         );
         $this->reportViolationsWithValueRead(
             $normalizedMapConfiguration['last_known_position_max_age'],
             new LastKnownPositionMaxAgeRequirements(),
             self::MAP_DEFAULT_VALUES['last_known_position_max_age'][1],
-            $mapPath . '.last_known_position_max_age',
+            self::mapKeyPath($mapLabel, 'last_known_position_max_age'),
             $errors,
         );
 
         if (array_key_exists('custom_message', $normalizedMapConfiguration)) {
-            $this->reportViolations($normalizedMapConfiguration['custom_message'], new CustomMessageRequirements(), $mapPath . '.custom_message', $errors);
+            $this->reportViolations($normalizedMapConfiguration['custom_message'], new CustomMessageRequirements(), self::mapKeyPath($mapLabel, 'custom_message'), $errors);
         }
 
         if (array_key_exists('time_ranges', $normalizedMapConfiguration)) {
             $normalizedMapConfiguration['time_ranges'] = $this->validateTimeRanges(
                 $normalizedMapConfiguration['time_ranges'],
-                $mapPath . '.time_ranges',
+                self::mapKeyPath($mapLabel, 'time_ranges'),
                 $errors,
                 $warnings,
             );
         }
 
-        $normalizedMapConfiguration['objects'] = $this->validateObjects($normalizedMapConfiguration['objects'], $mapPath . '.objects', $errors, $warnings);
+        $normalizedMapConfiguration['objects'] = $this->validateObjects($normalizedMapConfiguration['objects'], self::mapKeyPath($mapLabel, 'objects'), $errors, $warnings);
 
         return $normalizedMapConfiguration;
     }
@@ -934,12 +977,13 @@ final readonly class PivotMapConfigurationValidator
         }
 
         $normalizedObjects = [];
-        $pathsByLowercasedObjectName = [];
+        $ownerDescriptionsByLowercasedObjectName = [];
         foreach ($objects as $objectIndex => $object) {
             $normalizedObjects[] = $this->validateObject(
                 $object,
                 sprintf('%s[%d]', $objectsPath, $objectIndex),
-                $pathsByLowercasedObjectName,
+                $objectIndex,
+                $ownerDescriptionsByLowercasedObjectName,
                 $errors,
                 $warnings,
             );
@@ -949,13 +993,13 @@ final readonly class PivotMapConfigurationValidator
     }
 
     /**
-     * @param array<string, string> $pathsByLowercasedObjectName
+     * @param array<string, string> $ownerDescriptionsByLowercasedObjectName
      * @param list<string>          $errors
      * @param list<string>          $warnings
      *
      * @return array<string, mixed>
      */
-    private function validateObject(mixed $object, string $objectPath, array &$pathsByLowercasedObjectName, array &$errors, array &$warnings): array
+    private function validateObject(mixed $object, string $objectPath, int $objectIndex, array &$ownerDescriptionsByLowercasedObjectName, array &$errors, array &$warnings): array
     {
         if (!self::isJsonObject($object)) {
             $errors[] = self::formatMessage($objectPath, "l'objet géolocalisé doit être un objet JSON.");
@@ -969,7 +1013,7 @@ final readonly class PivotMapConfigurationValidator
         $objectName = $normalizedObject['name'] ?? null;
         $objectNameIsValid = $this->reportViolations($objectName, new GeolocatedObjectNameRequirements(), $objectPath . '.name', $errors);
         if ($objectNameIsValid && is_string($objectName)) {
-            $this->reportDuplicateName($objectName, $objectPath . '.name', $pathsByLowercasedObjectName, $objectPath, $errors);
+            $this->reportDuplicateName($objectName, $objectPath . '.name', $ownerDescriptionsByLowercasedObjectName, sprintf('objects[%d]', $objectIndex), $errors);
         }
 
         $this->validateSource($normalizedObject, $objectPath, $errors);
@@ -1041,21 +1085,21 @@ final readonly class PivotMapConfigurationValidator
     /**
      * Names are compared ignoring case, like the forms do, so « Car » and « car » are duplicates.
      *
-     * @param array<string, string> $pathsByLowercasedName
+     * @param array<string, string> $ownerDescriptionsByLowercasedName
      * @param list<string>          $errors
      */
-    private function reportDuplicateName(string $name, string $namePath, array &$pathsByLowercasedName, string $ownerPath, array &$errors): void
+    private function reportDuplicateName(string $name, string $namePath, array &$ownerDescriptionsByLowercasedName, string $ownerDescription, array &$errors): void
     {
         $lowercasedName = mb_strtolower($name);
-        $earlierOwnerPath = $pathsByLowercasedName[$lowercasedName] ?? null;
+        $earlierOwnerDescription = $ownerDescriptionsByLowercasedName[$lowercasedName] ?? null;
 
-        if (null === $earlierOwnerPath) {
-            $pathsByLowercasedName[$lowercasedName] = $ownerPath;
+        if (null === $earlierOwnerDescription) {
+            $ownerDescriptionsByLowercasedName[$lowercasedName] = $ownerDescription;
 
             return;
         }
 
-        $errors[] = self::formatMessage($namePath, sprintf('le nom « %s » est déjà utilisé par %s.', $name, $earlierOwnerPath));
+        $errors[] = self::formatMessage($namePath, sprintf('le nom « %s » est déjà utilisé par %s.', $name, $earlierOwnerDescription));
     }
 
     /**

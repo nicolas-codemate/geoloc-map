@@ -128,7 +128,7 @@ class MapConfigurationImporterTest extends KernelTestCase
 
         $importAnalysis = $importer->analyseFileContents($invalidFileContents);
 
-        $this->assertSame(["cartes[1].time_ranges[0].days[2] : « Mondy » n'est pas un jour reconnu."], $importAnalysis->errors);
+        $this->assertSame(["Carte « second_map » (2e du fichier), time_ranges[0].days[2] : « Mondy » n'est pas un jour reconnu."], $importAnalysis->errors);
         $this->assertSame([], $importAnalysis->normalizedMapConfigurations);
 
         try {
@@ -177,17 +177,27 @@ class MapConfigurationImporterTest extends KernelTestCase
         $this->assertSame([], $importAnalysis->normalizedMapConfigurations);
     }
 
-    public function testMalformedJsonGivesOneClearMessageNamingTheSyntaxError(): void
+    public function testMalformedJsonGivesOneFrenchMessageWithThePositionOfTheSyntaxErrorWhenPhpGivesIt(): void
     {
         $importAnalysis = $this->createImporter()->analyseFileContents('[{"mapName": ');
 
         $this->assertCount(1, $importAnalysis->errors);
-        // PHP 8.5 and later append the position of the error ("near location 1:14") to the parser message.
         $this->assertMatchesRegularExpression(
-            "/^fichier : Le fichier n'est pas un JSON valide \\(Syntax error( near location \\d+:\\d+)?\\)\\.$/",
+            '/^' . preg_quote("fichier\u{202F}: Le fichier n'est pas un JSON valide\u{202F}: erreur de syntaxe", '/') . '( à la ligne 1, colonne 14)?\.$/u',
             $importAnalysis->errors[0],
         );
         $this->assertSame([], $importAnalysis->normalizedMapConfigurations);
+    }
+
+    public function testJsonWithInvalidUtf8GivesAFrenchMessageWithThePositionOfTheByteWhenPhpGivesIt(): void
+    {
+        $importAnalysis = $this->createImporter()->analyseFileContents("[\"\xB1\"]");
+
+        $this->assertCount(1, $importAnalysis->errors);
+        $this->assertMatchesRegularExpression(
+            '/^' . preg_quote("fichier\u{202F}: Le fichier n'est pas un JSON valide\u{202F}: caractères qui ne sont pas en UTF-8", '/') . '( à la ligne 1, colonne 2)?\.$/u',
+            $importAnalysis->errors[0],
+        );
     }
 
     public function testFileLargerThanTheUploadLimitIsRead(): void
@@ -209,7 +219,7 @@ class MapConfigurationImporterTest extends KernelTestCase
 
         $this->assertSame([], $importAnalysis->errors);
         $this->assertContains(
-            "cartes[0].time_ranges[0] : les clés « start » et « end » sont ignorées : utilisez « startTime » et « endTime » (erreur d'une ancienne version du fichier d'exemple).",
+            "Carte « map_with_legacy_keys » (1re du fichier), time_ranges[0] : les clés « start » et « end » sont ignorées : utilisez « startTime » et « endTime » (erreur d'une ancienne version du fichier d'exemple).",
             $importAnalysis->warnings,
         );
     }
