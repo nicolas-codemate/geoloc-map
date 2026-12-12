@@ -218,7 +218,7 @@ class MapLiveLastKnownPositionTest extends KernelTestCase
         });
 
         $mapLive = $this->buildMapLive($this->mutableSource, $sourceHttpClient, new NullLogger(), self::MAP_NAME);
-        $mapLive->getMap();
+        $this->openMapPage($mapLive);
 
         return $mapLive;
     }

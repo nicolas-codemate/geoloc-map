@@ -49,8 +49,7 @@ class MapLiveConcurrentSourcesTest extends KernelTestCase
         });
         $mapLive = $this->buildMapLiveOnTwoSources($sourceHttpClient);
 
-        $mapLive->getMap();
-        $mapLive->refreshMap();
+        $this->openMapPage($mapLive);
 
         $this->assertSame([self::SECOND_OBJECT_NAME], $this->getMarkerIds($mapLive));
         $this->assertTrue($mapLive->hasMarkers);
@@ -73,8 +72,7 @@ class MapLiveConcurrentSourcesTest extends KernelTestCase
         });
         $mapLive = $this->buildMapLiveOnTwoSources($sourceHttpClient);
 
-        $mapLive->getMap();
-        $mapLive->refreshMap();
+        $this->openMapPage($mapLive);
 
         $this->assertSame(
             [
@@ -98,8 +96,7 @@ class MapLiveConcurrentSourcesTest extends KernelTestCase
         });
         $mapLive = $this->buildMapLiveOnTwoSources($sourceHttpClient);
 
-        $mapLive->getMap();
-        $mapLive->refreshMap();
+        $this->openMapPage($mapLive);
 
         $this->assertCount(2, $capturedOptions);
         foreach ($capturedOptions as $options) {
@@ -121,8 +118,7 @@ class MapLiveConcurrentSourcesTest extends KernelTestCase
             return $this->answerWithThePositionOfTheRequestedSource($url);
         });
         $mapLive = $this->buildMapLiveOnTwoSources($sourceHttpClient);
-        $mapLive->getMap();
-        $mapLive->refreshMap();
+        $this->openMapPage($mapLive);
         $this->assertSame([self::FIRST_OBJECT_NAME, self::SECOND_OBJECT_NAME], $this->getMarkerIds($mapLive));
 
         $this->timingOutSourceUrls = [self::FIRST_SOURCE_URL];

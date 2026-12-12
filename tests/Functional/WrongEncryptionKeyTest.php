@@ -69,7 +69,7 @@ class WrongEncryptionKeyTest extends WebTestCase
     }
 
     #[DataProvider('encryptionKeyOtherThanTheStoringOneProvider')]
-    public function testMapPageKeepsTheReadableObjectsWhenAnObjectCannotBeDecrypted(string $encryptionKey): void
+    public function testMapPageIsServedWithoutWaitingForTheSourcesWhenAnObjectCannotBeDecrypted(string $encryptionKey): void
     {
         $this->replaceEncryptionKeyEnvironmentValue($encryptionKey);
         $client = static::createClient();
@@ -79,8 +79,9 @@ class WrongEncryptionKeyTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         $liveProps = $this->extractLiveProps($crawler);
+        $this->assertTrue($liveProps['isLoading']);
         $this->assertTrue($liveProps['hasMarkers']);
-        $this->assertSame([self::SANDBOX_OBJECT_NAME], array_column($liveProps['map']['markers'], 'id'));
+        $this->assertSame([], $liveProps['map']['markers']);
     }
 
     #[DataProvider('encryptionKeyOtherThanTheStoringOneProvider')]
@@ -145,6 +146,7 @@ class WrongEncryptionKeyTest extends WebTestCase
         $mapLive = new MapLive($container->get(MapConfigBuilder::class), $this->mapLiveLogger, $geolocatedObjectsPool);
         $mapLive->mapName = $mapName;
         $mapLive->getMap();
+        $mapLive->refreshMap();
 
         return $mapLive;
     }

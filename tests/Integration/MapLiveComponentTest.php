@@ -163,6 +163,8 @@ class MapLiveComponentTest extends TestCase
         $mapLive = new MapLive($mapConfigBuilder, new NullLogger(), new ArrayAdapter());
         $mapLive->mapName = 'fleet';
 
+        $mapLive->getMap();
+        $mapLive->refreshMap();
         $markers = $mapLive->getMap()->toArray()['markers'];
 
         $this->assertCount(1, $markers);

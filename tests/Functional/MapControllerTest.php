@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Tests\Support\MutableMapConfigurationSource;
+use App\Tests\Support\ProgrammableHttpClient;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\HttpClient\Response\MockResponse;
 
 /**
  * Functional tests for MapController HTTP responses.
  *
- * Note: LiveComponent state (isLoading, hasMarkers) is only updated after JavaScript hydration.
+ * Note: the first render of the LiveComponent calls no source: positions come with the first refreshMap request of the browser.
  * For testing time range logic, see TimeRangeIntegrationTest which tests the business logic directly.
  * These tests verify:
  * - Correct HTTP responses (200/404)
@@ -74,6 +76,36 @@ class MapControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
         $liveProps = json_decode((string) $crawler->filter('[data-live-props-value]')->attr('data-live-props-value'), true, 512, JSON_THROW_ON_ERROR);
         $this->assertSame(5000, $liveProps['refreshInterval']);
+    }
+
+    public function testMapPageCallsNoSourceAndWaitsForTheFirstRefresh(): void
+    {
+        $client = static::createClient();
+        $client->disableReboot();
+        $mutableSource = static::getContainer()->get(MutableMapConfigurationSource::class);
+        $this->assertInstanceOf(MutableMapConfigurationSource::class, $mutableSource);
+        $mutableSource->replaceMapConfigurations([[
+            'mapName' => 'real_source',
+            'time_ranges' => [],
+            'objects' => [['name' => 'Delivery van', 'url' => 'https://a.test/position', 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lng']],
+        ]]);
+        $sourceCallsCount = 0;
+        $programmableHttpClient = static::getContainer()->get(ProgrammableHttpClient::class);
+        $this->assertInstanceOf(ProgrammableHttpClient::class, $programmableHttpClient);
+        $programmableHttpClient->respondWith(static function () use (&$sourceCallsCount): MockResponse {
+            ++$sourceCallsCount;
+
+            return new MockResponse('{"lat": 48.1, "lng": 2.1}');
+        });
+
+        $crawler = $client->request('GET', '/real_source');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame(0, $sourceCallsCount);
+        $liveProps = json_decode((string) $crawler->filter('[data-live-props-value]')->attr('data-live-props-value'), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertTrue($liveProps['isLoading']);
+        $this->assertSame([], $liveProps['map']['markers']);
+        self::assertSelectorTextContains('.map-overlay', 'Chargement en cours');
     }
 
     public function testMapContainsLeafletMap(): void

@@ -96,9 +96,11 @@ final class MapLive
                     )
             );
 
-        $this->fetchGeolocationData($map, $mapConfig);
-
-        $this->isLoading = false;
+        $hasNoSourceToWaitFor = $this->isClosedByItsTimeRules($mapConfig) || [] === $mapConfig->geolocatableObjects;
+        if ($hasNoSourceToWaitFor) {
+            $this->hasMarkers = false;
+            $this->isLoading = false;
+        }
 
         return $map;
     }
@@ -116,6 +118,7 @@ final class MapLive
             $map->removeAllMarkers();
             $this->hasMarkers = false;
             $this->customMessage = MapConfig::DEFAULT_CUSTOM_MESSAGE;
+            $this->isLoading = false;
 
             return;
         }
@@ -123,6 +126,7 @@ final class MapLive
         $this->customMessage = $mapConfig->customMessage;
         $this->removeMarkersOfUnconfiguredObjects($map, $mapConfig);
         $this->fetchGeolocationData($map, $mapConfig);
+        $this->isLoading = false;
     }
 
     private function removeMarkersOfUnconfiguredObjects(Map $map, MapConfigInterface $mapConfig): void
@@ -141,8 +145,7 @@ final class MapLive
 
     private function fetchGeolocationData(Map $map, MapConfigInterface $mapConfig): void
     {
-        $now = new DatePoint($this->now()->format(\DateTimeInterface::ATOM));
-        if (false === $mapConfig->timeRangeContainer->matches($now)) {
+        if ($this->isClosedByItsTimeRules($mapConfig)) {
             $this->hasMarkers = false;
             $this->logger->info(sprintf('Outside its time rules: %s', $mapConfig->timeRangeContainer));
 
@@ -180,6 +183,13 @@ final class MapLive
         }
 
         $this->hasMarkers = $locatedObjectsCount > 0;
+    }
+
+    private function isClosedByItsTimeRules(MapConfigInterface $mapConfig): bool
+    {
+        $now = new DatePoint($this->now()->format(\DateTimeInterface::ATOM));
+
+        return false === $mapConfig->timeRangeContainer->matches($now);
     }
 
     /**

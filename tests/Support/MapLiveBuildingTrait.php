@@ -71,6 +71,15 @@ trait MapLiveBuildingTrait
     }
 
     /**
+     * What the browser does when the page is shown: the first render, then the first positions request.
+     */
+    protected function openMapPage(MapLive $mapLive): void
+    {
+        $mapLive->getMap();
+        $mapLive->refreshMap();
+    }
+
+    /**
      * @return list<string>
      */
     protected function getMarkerIds(MapLive $mapLive): array

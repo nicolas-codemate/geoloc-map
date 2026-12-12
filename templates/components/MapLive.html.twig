@@ -68,16 +68,16 @@
         }
 
     </style>
-    <div style="position: relative;" class="map-loading {{ false == isLoading and hasMarkers ? 'map-loaded' : '' }}">
+    <div style="position: relative;" class="map-loading {{ false == this.isLoading and this.hasMarkers ? 'map-loaded' : '' }}">
         {{ ux_map(map, {'data-controller': 'map', style: 'height: ' ~ mapHeight ~ ';z-index:10'}) }}
 
-        <div class="map-overlay {{ false == isLoading and hasMarkers ? 'deblur' : '' }}">
-            {% if isLoading %}
+        <div class="map-overlay {{ false == this.isLoading and this.hasMarkers ? 'deblur' : '' }}">
+            {% if this.isLoading %}
                 <div class="overlay-text">Chargement en cours…</div>
             {% endif %}
 
-            {% if false == hasMarkers %}
-                <div class="overlay-text">{{ customMessage }}</div>
+            {% if false == this.hasMarkers %}
+                <div class="overlay-text">{{ this.customMessage }}</div>
             {% endif %}
         </div>
     </div>

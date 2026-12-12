@@ -17,8 +17,9 @@ use Symfony\Component\Clock\Test\ClockSensitiveTrait;
  * - Outside of configured time ranges
  * - No geolocation data is available
  *
- * Note: LiveComponent renders with initial state (isLoading=true, hasMarkers=true),
- * then updates props after instantiateMap(). We test the final props values
+ * Note: the first render of the LiveComponent calls no source. A map closed by its time rules
+ * or without object gets its final props (isLoading=false, hasMarkers=false) at once; any other
+ * map keeps (isLoading=true, hasMarkers=true) until the first refreshMap. We test the props
  * serialized in data-live-props-value attribute.
  */
 class CustomMessageTest extends WebTestCase
@@ -37,6 +38,8 @@ class CustomMessageTest extends WebTestCase
 
         $this->assertFalse($props['hasMarkers'], 'hasMarkers should be false when always closed');
         $this->assertSame(MapConfig::DEFAULT_CUSTOM_MESSAGE, $props['customMessage']);
+        self::assertSelectorTextContains('.map-overlay', MapConfig::DEFAULT_CUSTOM_MESSAGE);
+        self::assertSelectorTextNotContains('.map-overlay', 'Chargement en cours');
     }
 
     public function testCustomMessageWhenOutsideTimeRangesOnWeekend(): void
@@ -53,6 +56,8 @@ class CustomMessageTest extends WebTestCase
 
         $this->assertFalse($props['hasMarkers'], 'hasMarkers should be false on weekend');
         $this->assertSame('Service temporairement indisponible', $props['customMessage']);
+        self::assertSelectorTextContains('.map-overlay', 'Service temporairement indisponible');
+        self::assertSelectorTextNotContains('.map-overlay', 'Chargement en cours');
     }
 
     public function testCustomMessageWhenOutsideBusinessHours(): void

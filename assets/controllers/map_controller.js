@@ -129,6 +129,11 @@ export default class extends Controller {
 
     this.liveComponent = liveComponent;
     this.liveComponent.on('render:finished', this._boundOnLiveRenderFinished);
+
+    // The poll waits one full refresh interval before its first request
+    if (this.liveComponent.getData('isLoading')) {
+      this.liveComponent.action('refreshMap');
+    }
   }
 
   _onLiveRenderFinished() {
