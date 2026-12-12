@@ -18,6 +18,7 @@ use Symfony\Component\KeyManagement\Exception\ExceptionInterface as KeyManagemen
 
 /**
  * Replaces every stored map with the maps of the file, never merges them: a stored map missing from the file is deleted.
+ * A map of the file keeps the manual closure of the stored map of the same name.
  */
 final readonly class MapConfigurationImporter
 {
@@ -182,12 +183,17 @@ final readonly class MapConfigurationImporter
             }
 
             $objectNamesOfEveryReplacedMap = $this->findObjectNamesOfEveryStoredMap();
+            $manualClosuresByMapName = $this->mapDefinitionRepository->findManualClosuresKeyedByMapName();
             $this->mapDefinitionRepository->deleteAllMapDefinitions();
             $this->entityManager->clear();
 
             $objectNamesOfEveryImportedMap = [];
             foreach ($analysis->normalizedMapConfigurations as $normalizedMapConfiguration) {
                 $importedMapDefinition = $this->mapDefinitionConverter->toMapDefinition($normalizedMapConfiguration, $importedAt);
+                $manualClosureOfSameNameMap = $manualClosuresByMapName[$importedMapDefinition->getName()] ?? null;
+                if (null !== $manualClosureOfSameNameMap) {
+                    $importedMapDefinition->closeManually($manualClosureOfSameNameMap->startedAt, $manualClosureOfSameNameMap->reopensAt);
+                }
                 $this->entityManager->persist($importedMapDefinition);
                 $objectNamesOfEveryImportedMap[] = $this->listObjectNamesOfImportedMap($importedMapDefinition);
             }

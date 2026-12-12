@@ -80,6 +80,7 @@ readonly class MapConfigBuilder
                 ...array_values($timeRanges),
             ),
             $normalizedConfig['custom_message'] ?? MapConfig::DEFAULT_CUSTOM_MESSAGE,
+            $this->mapConfigurationSource->findManualClosureByMapName($mapName),
             ...$objects,
         );
     }

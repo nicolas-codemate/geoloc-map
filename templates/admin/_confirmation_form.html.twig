@@ -5,5 +5,5 @@
     {% else %}
         <a class="button" href="{{ cancelUrl }}">Annuler</a>
     {% endif %}
-    <button type="submit" class="danger">{{ submitLabel }}</button>
+    <button type="submit" class="{{ submitClass|default('danger') }}">{{ submitLabel }}</button>
 </form>

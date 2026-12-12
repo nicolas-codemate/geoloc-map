@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Support;
 
+use App\Entity\MapDefinition;
 use App\Repository\MapDefinitionRepository;
 use App\Service\MapDefinitionConverter;
 use Closure;
@@ -265,6 +266,34 @@ trait TemporarySqliteDatabaseTrait
         foreach ($pivotMapConfigurations as $pivotMapConfiguration) {
             $entityManager->persist($mapDefinitionConverter->toMapDefinition($pivotMapConfiguration, $createdAt));
         }
+        $entityManager->flush();
+        $entityManager->clear();
+    }
+
+    protected function closeStoredMapManually(string $mapName, DateTimeImmutable $closedAt, ?DateTimeImmutable $reopensAt): void
+    {
+        $this->changeStoredMapAndFlush(
+            $mapName,
+            static fn (MapDefinition $mapDefinition) => $mapDefinition->closeManually($closedAt, $reopensAt),
+        );
+    }
+
+    protected function reopenStoredMap(string $mapName): void
+    {
+        $this->changeStoredMapAndFlush($mapName, static fn (MapDefinition $mapDefinition) => $mapDefinition->reopenManually());
+    }
+
+    /**
+     * @param Closure(MapDefinition): mixed $change
+     */
+    private function changeStoredMapAndFlush(string $mapName, Closure $change): void
+    {
+        $container = static::getContainer();
+        $mapDefinition = $container->get(MapDefinitionRepository::class)->findOneWithTimeRulesByName($mapName);
+        $this->assertNotNull($mapDefinition);
+
+        $change($mapDefinition);
+        $entityManager = $container->get(EntityManagerInterface::class);
         $entityManager->flush();
         $entityManager->clear();
     }

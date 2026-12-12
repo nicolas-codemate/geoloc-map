@@ -21,6 +21,7 @@ use App\Service\MapDefinitionConverter;
 use App\Service\PivotMapConfigurationValidator;
 use App\Service\StoredMapPivotReader;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Events;
 use LogicException;
@@ -373,6 +374,56 @@ class MapConfigurationImporterTest extends KernelTestCase
             ['map_z', 'map_b', 'map_c'],
             $this->fetchStoredMapNamesOrderedBy('id'),
         );
+    }
+
+    public function testReplacementKeepsTheManualClosureOfTheMapOfTheSameNameAndDropsTheOthers(): void
+    {
+        $this->storeMapConfigurations([['mapName' => 'kept_map'], ['mapName' => 'removed_map'], ['mapName' => 'renamed_map']]);
+        $closedAt = new DateTimeImmutable('2026-12-12 10:00:00');
+        $reopensAt = new DateTimeImmutable('2026-12-15 08:00:00');
+        $this->closeStoredMapManually('kept_map', $closedAt, $reopensAt);
+        $this->closeStoredMapManually('removed_map', $closedAt, null);
+        $this->closeStoredMapManually('renamed_map', $closedAt, null);
+
+        $this->importFileContents($this->createImporter(), '[{"mapName": "kept_map"}, {"mapName": "Renamed_Map"}, {"mapName": "new_map"}]');
+
+        $mapDefinitionRepository = static::getContainer()->get(MapDefinitionRepository::class);
+        $keptManualClosure = $mapDefinitionRepository->findManualClosureByMapName('kept_map');
+        $this->assertNotNull($keptManualClosure);
+        $this->assertSame($closedAt->getTimestamp(), $keptManualClosure->startedAt->getTimestamp());
+        $this->assertSame($reopensAt->getTimestamp(), $keptManualClosure->reopensAt?->getTimestamp());
+        $this->assertSame(['kept_map'], array_keys($mapDefinitionRepository->findManualClosuresKeyedByMapName()));
+    }
+
+    public function testClosingAMapDoesNotChangeTheConfigurationFingerprint(): void
+    {
+        $this->storeMapConfigurations([['mapName' => 'delivery_fleet', 'custom_message' => 'Retour demain']]);
+        $openFingerprint = $this->computeStoredConfigurationFingerprint();
+
+        $this->closeStoredMapManually('delivery_fleet', new DateTimeImmutable('2026-12-12 10:00:00'), new DateTimeImmutable('2026-12-15 08:00:00'));
+
+        $this->assertSame($openFingerprint, $this->computeStoredConfigurationFingerprint());
+
+        $this->reopenStoredMap('delivery_fleet');
+
+        $this->assertSame($openFingerprint, $this->computeStoredConfigurationFingerprint());
+    }
+
+    public function testPreviewTakenBeforeAClosureStillReplacesTheConfiguration(): void
+    {
+        $this->storeMapConfigurations([['mapName' => 'delivery_fleet']]);
+        $importer = $this->createImporter();
+        $importAnalysis = $importer->analyseFileContents('[{"mapName": "delivery_fleet", "custom_message": "Retour demain"}]');
+        $fingerprintOfThePreview = $importer->buildPreview($importAnalysis)->configurationFingerprint;
+
+        $this->closeStoredMapManually('delivery_fleet', new DateTimeImmutable('2026-12-12 10:00:00'), null);
+        $importer->replaceConfiguration($importAnalysis, $fingerprintOfThePreview);
+
+        $this->assertSame(
+            'Retour demain',
+            $this->getDatabaseConnection()->fetchOne("SELECT custom_message FROM map_definition WHERE name = 'delivery_fleet'"),
+        );
+        $this->assertNotNull(static::getContainer()->get(MapDefinitionRepository::class)->findManualClosureByMapName('delivery_fleet'));
     }
 
     public function testImportedObjectsAreNumberedWithoutRepeatWhenAStoredObjectWasDeleted(): void

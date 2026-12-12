@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Enum\ConfigurationSource;
+use App\Model\ManualClosure;
 use Psr\Container\ContainerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -32,6 +33,11 @@ final readonly class ConfiguredMapConfigurationSource implements MapConfiguratio
     public function findAll(): array
     {
         return $this->activeSource()->findAll();
+    }
+
+    public function findManualClosureByMapName(string $mapName): ?ManualClosure
+    {
+        return $this->activeSource()->findManualClosureByMapName($mapName);
     }
 
     private function activeSource(): MapConfigurationSourceInterface

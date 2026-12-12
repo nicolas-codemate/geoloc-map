@@ -8,7 +8,7 @@
             <h1>Cartes</h1>
             {% if mapListEntries is not empty %}
                 <p class="muted small">{{ mapListEntries|length }} {{ mapListEntries|length > 1 ? 'cartes' : 'carte' }}. Horaires à {{ scheduleComputedAt|french_hour }} : rechargez la page pour les actualiser. L'état des sources vient des visites de la page publique : sans visite, il n'évolue pas.</p>
-                <p class="muted small" data-schedule-state-legend>« Ouverte » : la page publique montre les objets géolocalisés. « Fermée » : elle affiche « Carte fermée », avec la prochaine réouverture quand elle est connue.</p>
+                <p class="muted small" data-schedule-state-legend>« Ouverte » : la page publique montre les objets géolocalisés. « Fermée » : elle affiche « Carte fermée », avec la prochaine réouverture quand elle est connue. « Fermée manuellement » : fermée depuis l'administration, quelles que soient ses règles horaires.</p>
             {% endif %}
         </div>
         {% if mapListEntries is not empty %}
@@ -50,11 +50,7 @@
                                 <span class="map-list-address">{{ publicUrl ?? 'Adresse indisponible' }}</span>
                             </th>
                             <td>
-                                {% if mapListEntry.isOpen %}
-                                    <span class="schedule-state schedule-state-open">Ouverte</span>
-                                {% else %}
-                                    <span class="schedule-state schedule-state-closed">Fermée</span>
-                                {% endif %}
+                                <span class="schedule-state {{ mapListEntry.openingState.scheduleStateCssClass }}">{{ mapListEntry.openingState.listLabel }}</span>
                             </td>
                             <td>
                                 {{ include('admin/map/_sources_state_badge.html.twig', {mapId: summary.id, sourcesSummary: mapListEntry.sourcesSummary, isPrefixed: false}, with_context = false) }}

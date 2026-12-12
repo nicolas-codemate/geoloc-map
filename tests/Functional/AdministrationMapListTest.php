@@ -215,7 +215,7 @@ class AdministrationMapListTest extends WebTestCase
             "1 carte. Horaires à 17h : rechargez la page pour les actualiser. L'état des sources vient des visites de la page publique : sans visite, il n'évolue pas.",
         );
         $this->assertSame(
-            "« Ouverte » : la page publique montre les objets géolocalisés. « Fermée » : elle affiche « Carte fermée », avec la prochaine réouverture quand elle est connue.",
+            "« Ouverte » : la page publique montre les objets géolocalisés. « Fermée » : elle affiche « Carte fermée », avec la prochaine réouverture quand elle est connue. « Fermée manuellement » : fermée depuis l'administration, quelles que soient ses règles horaires.",
             $crawler->filter('[data-schedule-state-legend]')->text(),
         );
     }

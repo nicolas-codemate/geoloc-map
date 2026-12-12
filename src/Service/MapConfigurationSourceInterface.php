@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Model\ManualClosure;
+
 interface MapConfigurationSourceInterface
 {
     /**
@@ -15,4 +17,9 @@ interface MapConfigurationSourceInterface
      * @return list<array<string, mixed>>
      */
     public function findAll(): array;
+
+    /**
+     * Always null in json mode: a manual closure only exists in the database.
+     */
+    public function findManualClosureByMapName(string $mapName): ?ManualClosure;
 }

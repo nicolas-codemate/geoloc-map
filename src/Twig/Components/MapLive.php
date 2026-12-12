@@ -6,11 +6,13 @@ declare(strict_types=1);
 namespace App\Twig\Components;
 
 use App\Enum\GeolocationSourceFailure;
+use App\Enum\ScheduleChangeDirection;
 use App\Exception\InvalidCoordinateException;
 use App\Exception\InvalidCoordinatePathException;
 use App\Exception\MapConfigNotFoundException;
 use App\Model\Coordinates;
 use App\Model\GeolocatableObjectInterface;
+use App\Model\ManualClosure;
 use App\Model\MapConfig;
 use App\Model\MapConfigInterface;
 use App\Model\MapScheduleChange;
@@ -214,11 +216,33 @@ final class MapLive
 
     private function buildClosingNotice(MapConfigInterface $mapConfig, DateTimeImmutable $now): ?string
     {
+        $manualClosure = $mapConfig->manualClosure;
+        if (null !== $manualClosure && $manualClosure->isActiveAt($now)) {
+            return $this->mapScheduleStateDescriber->describeClosedMap($this->findOpeningAfterManualClosure($mapConfig, $manualClosure), $now);
+        }
+
         if ($this->mapScheduleStateCalculator->isOpen($mapConfig->timeRangeContainer, $now)) {
             return null;
         }
 
         return $this->mapScheduleStateDescriber->describeClosedMap($this->findNextOpening($mapConfig, $now), $now);
+    }
+
+    /**
+     * The map opens again at the end of the closure when its time rules are open then, otherwise at their next opening.
+     */
+    private function findOpeningAfterManualClosure(MapConfigInterface $mapConfig, ManualClosure $manualClosure): ?MapScheduleChange
+    {
+        $reopensAt = $manualClosure->reopensAt;
+        if (null === $reopensAt) {
+            return null;
+        }
+
+        if ($this->mapScheduleStateCalculator->isOpen($mapConfig->timeRangeContainer, $reopensAt)) {
+            return new MapScheduleChange($reopensAt, ScheduleChangeDirection::Opening);
+        }
+
+        return $this->findNextOpening($mapConfig, $reopensAt);
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service;
 
 use App\Entity\MapDefinition;
+use App\Enum\MapOpeningState;
 use App\Enum\ScheduleChangeDirection;
 use App\Enum\ScheduleStateReason;
 use App\Enum\TimeRuleMode;
@@ -278,9 +279,60 @@ class MapScheduleStateCalculatorTest extends TestCase
         $mapDefinition->appendTimeRule(['french_holidays'], TimeRuleMode::ClosedAllDay, []);
         $mapDefinition->appendTimeRule(self::WEEKDAYS, TimeRuleMode::TimeSlots, [['startTime' => '08:00', 'endTime' => '18:00']]);
 
-        $this->assertTrue($this->calculator->isOpenForMapDefinition($mapDefinition, $this->at('2025-06-13 18:00')));
-        $this->assertFalse($this->calculator->isOpenForMapDefinition($mapDefinition, $this->at('2025-06-13 18:01')));
-        $this->assertFalse($this->calculator->isOpenForMapDefinition($mapDefinition, $this->at('2025-07-14 10:00')));
+        $this->assertSame(MapOpeningState::OpenByTimeRules, $this->calculator->determineOpeningStateForMapDefinition($mapDefinition, $this->at('2025-06-13 18:00')));
+        $this->assertSame(MapOpeningState::ClosedByTimeRules, $this->calculator->determineOpeningStateForMapDefinition($mapDefinition, $this->at('2025-06-13 18:01')));
+        $this->assertSame(MapOpeningState::ClosedByTimeRules, $this->calculator->determineOpeningStateForMapDefinition($mapDefinition, $this->at('2025-07-14 10:00')));
+    }
+
+    public function testActiveManualClosureComesBeforeTheTimeRules(): void
+    {
+        $mapDefinition = $this->buildWeekdaysMapDefinition();
+        $mapDefinition->closeManually($this->at('2025-06-13 09:00'), $this->at('2025-06-13 17:00'));
+        $now = $this->at('2025-06-13 12:00');
+
+        $state = $this->calculator->calculateForMapDefinition($mapDefinition, $now);
+
+        $this->assertSame(MapOpeningState::ClosedManually, $this->calculator->determineOpeningStateForMapDefinition($mapDefinition, $now));
+        $this->assertFalse($state->isOpen);
+        $this->assertSame(ScheduleStateReason::ManualClosure, $state->reason);
+        $this->assertNull($state->decidingRulePosition);
+        $this->assertNull($state->nextChange);
+        $this->assertEquals($mapDefinition->getManualClosure(), $state->manualClosure);
+    }
+
+    public function testManualClosureWithoutEndStaysActive(): void
+    {
+        $mapDefinition = $this->buildWeekdaysMapDefinition();
+        $mapDefinition->closeManually($this->at('2025-06-13 09:00'), null);
+
+        $this->assertSame(MapOpeningState::ClosedManually, $this->calculator->determineOpeningStateForMapDefinition($mapDefinition, $this->at('2026-01-05 10:00')));
+    }
+
+    public function testRulesApplyAgainFromTheEndOfTheManualClosure(): void
+    {
+        $mapDefinition = $this->buildWeekdaysMapDefinition();
+        $mapDefinition->closeManually($this->at('2025-06-13 09:00'), $this->at('2025-06-13 17:00'));
+
+        $this->assertSame(MapOpeningState::ClosedManually, $this->calculator->determineOpeningStateForMapDefinition($mapDefinition, $this->at('2025-06-13 16:59')));
+        $this->assertSame(MapOpeningState::OpenByTimeRules, $this->calculator->determineOpeningStateForMapDefinition($mapDefinition, $this->at('2025-06-13 17:00')));
+        $this->assertSame(ScheduleStateReason::DecidingTimeRule, $this->calculator->calculateForMapDefinition($mapDefinition, $this->at('2025-06-13 17:00'))->reason);
+    }
+
+    public function testReopenedMapFollowsItsRulesAgain(): void
+    {
+        $mapDefinition = $this->buildWeekdaysMapDefinition();
+        $mapDefinition->closeManually($this->at('2025-06-13 09:00'), null);
+        $mapDefinition->reopenManually();
+
+        $this->assertSame(MapOpeningState::OpenByTimeRules, $this->calculator->determineOpeningStateForMapDefinition($mapDefinition, $this->at('2025-06-13 12:00')));
+    }
+
+    private function buildWeekdaysMapDefinition(): MapDefinition
+    {
+        $mapDefinition = new MapDefinition(self::MAP_NAME, 48.8575, 2.3514, 12, 5000, 600, null, $this->at('2025-01-01 00:00'));
+        $mapDefinition->appendTimeRule(self::WEEKDAYS, TimeRuleMode::TimeSlots, [['startTime' => '08:00', 'endTime' => '18:00']]);
+
+        return $mapDefinition;
     }
 
     public function testStateFromMapDefinitionEqualsStateFromItsPivotTimeRanges(): void

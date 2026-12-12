@@ -101,7 +101,7 @@ class AdministrationGeolocatedObjectDeleteTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         $this->assertCount(0, $crawler->filter('dialog b'));
-        $this->assertSame('Supprimer l\'objet « <b>x</b> » de la carte « fleet » ?', $crawler->filter('dialog h2')->text());
+        $this->assertSame('Supprimer l\'objet « <b>x</b> » de la carte « fleet » ?', $crawler->filter('dialog[id^="delete-geolocated-object-dialog-"] h2')->text());
     }
 
     public function testDeletionMakesTheMarkerDisappearAtTheNextRefreshOfAnOpenPageAndKeepsTheOtherObjects(): void

@@ -28,6 +28,7 @@ class MapConfig implements MapConfigInterface
         public int $lastKnownPositionMaxAge,
         public TimeRangeContainer $timeRangeContainer,
         public string $customMessage = self::DEFAULT_CUSTOM_MESSAGE,
+        public ?ManualClosure $manualClosure = null,
         GeolocatableObjectInterface ...$geolocatableObjects,
     ) {
         $this->geolocatableObjects = $geolocatableObjects;

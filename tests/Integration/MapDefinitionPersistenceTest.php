@@ -12,6 +12,7 @@ use App\Repository\MapDefinitionRepository;
 use App\Service\MapTimeRulesReplacer;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
+use DateTimeZone;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
@@ -40,6 +41,48 @@ class MapDefinitionPersistenceTest extends KernelTestCase
         parent::tearDown();
 
         $this->removeTemporarySqliteDatabase();
+    }
+
+    public function testManualClosureRoundTripKeepsTheSameInstantsWhateverTheirZone(): void
+    {
+        $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
+        $closedAt = new DateTimeImmutable('2026-12-12 09:00:00', new DateTimeZone('UTC'));
+        $reopensAt = new DateTimeImmutable('2026-12-15 07:00:00', new DateTimeZone('UTC'));
+        $this->closeStoredMapManually('delivery_van', $closedAt, $reopensAt);
+
+        $manualClosure = $this->mapDefinitionRepository->findManualClosureByMapName('delivery_van');
+
+        $this->assertNotNull($manualClosure);
+        $this->assertSame($closedAt->getTimestamp(), $manualClosure->startedAt->getTimestamp());
+        $this->assertSame($reopensAt->getTimestamp(), $manualClosure->reopensAt?->getTimestamp());
+        $reloadedMapDefinition = $this->mapDefinitionRepository->findOneWithTimeRulesByName('delivery_van');
+        $this->assertEquals($manualClosure, $reloadedMapDefinition?->getManualClosure());
+    }
+
+    public function testReopeningClearsTheManualClosure(): void
+    {
+        $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
+        $this->closeStoredMapManually('delivery_van', new DateTimeImmutable('2026-12-12 10:00:00'), null);
+        $closedMapDefinition = $this->mapDefinitionRepository->findOneWithTimeRulesByName('delivery_van');
+        $this->assertNotNull($closedMapDefinition?->getManualClosure());
+
+        $closedMapDefinition->reopenManually();
+        $this->entityManager->flush();
+        $this->entityManager->clear();
+
+        $this->assertNull($this->mapDefinitionRepository->findManualClosureByMapName('delivery_van'));
+        $this->assertNull($this->mapDefinitionRepository->findOneWithTimeRulesByName('delivery_van')?->getManualClosure());
+    }
+
+    public function testManualClosureIsFoundByTheExactNameOnly(): void
+    {
+        $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
+        $this->closeStoredMapManually('delivery_van', new DateTimeImmutable('2026-12-12 10:00:00'), null);
+
+        $this->assertNotNull($this->mapDefinitionRepository->findManualClosureByMapName('delivery_van'));
+        $this->assertNull($this->mapDefinitionRepository->findManualClosureByMapName('Delivery_Van'));
+        $this->assertNull($this->mapDefinitionRepository->findManualClosureByMapName('unknown_map'));
+        $this->assertSame(['delivery_van'], array_keys($this->mapDefinitionRepository->findManualClosuresKeyedByMapName()));
     }
 
     public function testMapIsReloadedWithItsTimeRulesAndGeolocatedObjectsInInsertionOrder(): void

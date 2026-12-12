@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Entity\MapDefinition;
+use App\Enum\MapOpeningState;
 use App\Enum\ScheduleChangeDirection;
 use App\Enum\ScheduleStateReason;
 use App\Model\MapScheduleChange;
@@ -32,17 +33,29 @@ final readonly class MapScheduleStateCalculator
 
     public function calculateForMapDefinition(MapDefinition $mapDefinition, DateTimeImmutable $now): MapScheduleState
     {
+        $manualClosure = $mapDefinition->getManualClosure();
+        if (null !== $manualClosure && $manualClosure->isActiveAt($now)) {
+            return new MapScheduleState(false, ScheduleStateReason::ManualClosure, null, null, $manualClosure);
+        }
+
         $pivotMapConfiguration = $this->mapDefinitionConverter->toPivot($mapDefinition, []);
 
         return $this->calculate($pivotMapConfiguration['time_ranges'], $mapDefinition->getName(), $now);
     }
 
-    public function isOpenForMapDefinition(MapDefinition $mapDefinition, DateTimeImmutable $now): bool
+    public function determineOpeningStateForMapDefinition(MapDefinition $mapDefinition, DateTimeImmutable $now): MapOpeningState
     {
+        $manualClosure = $mapDefinition->getManualClosure();
+        if (null !== $manualClosure && $manualClosure->isActiveAt($now)) {
+            return MapOpeningState::ClosedManually;
+        }
+
         $pivotMapConfiguration = $this->mapDefinitionConverter->toPivot($mapDefinition, []);
         $timeRanges = $this->mapConfigBuilder->buildTimeRanges($pivotMapConfiguration['time_ranges'], $mapDefinition->getName());
 
-        return $this->isOpen($this->buildTimeRangeContainer($timeRanges), $now);
+        return $this->isOpen($this->buildTimeRangeContainer($timeRanges), $now)
+            ? MapOpeningState::OpenByTimeRules
+            : MapOpeningState::ClosedByTimeRules;
     }
 
     public function isOpen(TimeRangeContainer $timeRangeContainer, DateTimeImmutable $now): bool

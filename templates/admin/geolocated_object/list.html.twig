@@ -3,7 +3,7 @@
 {% block title %}Objets géolocalisés de la carte « {{ mapSheetHeader.name }} »{% endblock %}
 
 {% block body %}
-    {{ include('admin/map/_sheet_header.html.twig', {mapSheetHeader: mapSheetHeader, currentTab: 'geolocated_objects'}, with_context = false) }}
+    {{ include('admin/map/_sheet_header.html.twig', {mapSheetHeader: mapSheetHeader, currentTab: constant('App\\Enum\\MapSheetTab::GeolocatedObjects')}, with_context = false) }}
 
     <div class="page-heading">
         <p class="muted small">Un nouvel objet s'ajoute à la fin de la liste. L'état des sources vient des visites de la page publique : sans visite, il n'évolue pas.</p>

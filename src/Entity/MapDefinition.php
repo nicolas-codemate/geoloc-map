@@ -6,9 +6,11 @@ namespace App\Entity;
 
 use App\Enum\TimeRuleMode;
 use App\Model\Coordinates;
+use App\Model\ManualClosure;
 use App\Model\MapConfig;
 use App\Repository\MapDefinitionRepository;
 use DateTimeImmutable;
+use DateTimeZone;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Types\Types;
@@ -54,6 +56,12 @@ class MapDefinition
 
     #[ORM\Column(options: ['default' => 1])]
     private int $timeRulesVersion = 1;
+
+    #[ORM\Column(nullable: true)]
+    private ?DateTimeImmutable $manualClosureStartedAt = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?DateTimeImmutable $manualClosureReopensAt = null;
 
     /** @var Collection<int, TimeRuleDefinition> */
     #[ORM\OneToMany(targetEntity: TimeRuleDefinition::class, mappedBy: 'mapDefinition', cascade: ['persist', 'remove'], orphanRemoval: true)]
@@ -106,6 +114,21 @@ class MapDefinition
         $this->lastKnownPositionMaxAge = $lastKnownPositionMaxAge;
         $this->customMessage = $customMessage;
         $this->updatedAt = $updatedAt;
+    }
+
+    public function closeManually(DateTimeImmutable $closedAt, ?DateTimeImmutable $reopensAt): void
+    {
+        // The column keeps the wall clock time without its zone, and reads it back in the default zone.
+        $storedZone = new DateTimeZone(date_default_timezone_get());
+
+        $this->manualClosureStartedAt = $closedAt->setTimezone($storedZone);
+        $this->manualClosureReopensAt = $reopensAt?->setTimezone($storedZone);
+    }
+
+    public function reopenManually(): void
+    {
+        $this->manualClosureStartedAt = null;
+        $this->manualClosureReopensAt = null;
     }
 
     /**
@@ -209,6 +232,15 @@ class MapDefinition
     public function getTimeRulesVersion(): int
     {
         return $this->timeRulesVersion;
+    }
+
+    public function getManualClosure(): ?ManualClosure
+    {
+        if (null === $this->manualClosureStartedAt) {
+            return null;
+        }
+
+        return new ManualClosure($this->manualClosureStartedAt, $this->manualClosureReopensAt);
     }
 
     /**

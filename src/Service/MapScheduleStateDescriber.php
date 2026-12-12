@@ -24,10 +24,27 @@ final readonly class MapScheduleStateDescriber
      */
     public function describe(MapScheduleState $mapScheduleState, array $ruleSummariesByPosition, DateTimeImmutable $now): string
     {
-        $currentStateSentence = $this->describeCurrentState($mapScheduleState, $ruleSummariesByPosition);
-        $nextChangeSentence = $this->describeNextChange($mapScheduleState->nextChange, $now);
+        return match ($mapScheduleState->reason) {
+            ScheduleStateReason::ManualClosure => $this->describeManualClosure($mapScheduleState, $now),
+            ScheduleStateReason::NoTimeRule,
+            ScheduleStateReason::NoApplicableTimeRule,
+            ScheduleStateReason::DecidingTimeRule => $this->describeCurrentState($mapScheduleState, $ruleSummariesByPosition)
+                . ' '
+                . $this->describeNextChange($mapScheduleState->nextChange, $now),
+        };
+    }
 
-        return $currentStateSentence . ' ' . $nextChangeSentence;
+    public function describeManualClosureEnd(?DateTimeImmutable $reopensAt, DateTimeImmutable $now): string
+    {
+        if (null === $reopensAt) {
+            return "jusqu'à réouverture";
+        }
+
+        if (0 === $this->countDaysFromToday($reopensAt, $now)) {
+            return sprintf("jusqu'à %s aujourd'hui", FrenchHourFormatter::formatInstant($reopensAt));
+        }
+
+        return sprintf("jusqu'au %s", $this->describeDayAndTime($reopensAt, $now));
     }
 
     public function describeClosedMap(?MapScheduleChange $nextChange, DateTimeImmutable $now): string
@@ -42,6 +59,14 @@ final readonly class MapScheduleStateDescriber
         };
     }
 
+    private function describeManualClosure(MapScheduleState $mapScheduleState, DateTimeImmutable $now): string
+    {
+        $manualClosure = $mapScheduleState->manualClosure
+            ?? throw new LogicException('A manual closure state always carries its closure.');
+
+        return sprintf('Actuellement fermée manuellement, %s.', $this->describeManualClosureEnd($manualClosure->reopensAt, $now));
+    }
+
     /**
      * @param list<string> $ruleSummariesByPosition
      */
@@ -53,6 +78,7 @@ final readonly class MapScheduleStateDescriber
             ScheduleStateReason::DecidingTimeRule => $this->describeDecidingRule($mapScheduleState, $ruleSummariesByPosition),
             ScheduleStateReason::NoApplicableTimeRule => "aucune règle ne s'applique à ce jour",
             ScheduleStateReason::NoTimeRule => "la carte n'a aucune règle",
+            ScheduleStateReason::ManualClosure => throw new LogicException('A manual closure is described by describe().'),
         };
 
         return sprintf('%s, %s.', $stateLabel, $reasonLabel);
@@ -99,15 +125,13 @@ final readonly class MapScheduleStateDescriber
 
     private function describeDay(DateTimeImmutable $instant, DateTimeImmutable $now): string
     {
-        $timeZone = $now->getTimezone();
-        $instantDay = $this->toMidnightUtcOfCalendarDay($instant, $timeZone);
-        $todayDay = $this->toMidnightUtcOfCalendarDay($now, $timeZone);
-        $daysFromToday = (int) $todayDay->diff($instantDay)->format('%r%a');
+        $daysFromToday = $this->countDaysFromToday($instant, $now);
 
         if (0 === $daysFromToday) {
             return "aujourd'hui";
         }
 
+        $instantDay = $this->toMidnightUtcOfCalendarDay($instant, $now->getTimezone());
         $weekdayLabel = mb_strtolower(Weekday::from($instantDay->format('l'))->getFrenchLabel());
 
         if ($daysFromToday < self::DAYS_FROM_WHICH_THE_DATE_IS_SHOWN) {
@@ -115,6 +139,15 @@ final readonly class MapScheduleStateDescriber
         }
 
         return $weekdayLabel . ' ' . $instantDay->format('d/m/Y');
+    }
+
+    private function countDaysFromToday(DateTimeImmutable $instant, DateTimeImmutable $now): int
+    {
+        $timeZone = $now->getTimezone();
+        $instantDay = $this->toMidnightUtcOfCalendarDay($instant, $timeZone);
+        $todayDay = $this->toMidnightUtcOfCalendarDay($now, $timeZone);
+
+        return (int) $todayDay->diff($instantDay)->format('%r%a');
     }
 
     private function toMidnightUtcOfCalendarDay(DateTimeImmutable $instant, DateTimeZone $timeZone): DateTimeImmutable
