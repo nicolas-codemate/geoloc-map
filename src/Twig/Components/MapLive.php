@@ -149,9 +149,11 @@ final class MapLive
             return;
         }
 
+        $coordinatesByObjectIndex = $this->findCoordinatesOfEveryObject($mapConfig);
+
         $locatedObjectsCount = 0;
-        foreach ($mapConfig->geolocatableObjects as $geolocatableObject) {
-            $coordinates = $this->getObjectCoordinates($geolocatableObject, $mapConfig);
+        foreach ($mapConfig->geolocatableObjects as $objectIndex => $geolocatableObject) {
+            $coordinates = $coordinatesByObjectIndex[$objectIndex];
             if (null === $coordinates) {
                 $map->removeMarker($geolocatableObject->name);
 
@@ -180,7 +182,52 @@ final class MapLive
         $this->hasMarkers = $locatedObjectsCount > 0;
     }
 
-    private function getObjectCoordinates(GeolocatableObjectInterface $geolocatableObject, MapConfigInterface $mapConfig): ?Coordinates
+    /**
+     * @return array<int, ?Coordinates> the coordinates of each object, keyed by its index in the map configuration
+     */
+    private function findCoordinatesOfEveryObject(MapConfigInterface $mapConfig): array
+    {
+        $coordinatesByObjectIndex = [];
+        $pendingResponsesByObjectIndex = [];
+
+        // Every request is started before any answer is read, so the sources answer at the same time.
+        foreach ($mapConfig->geolocatableObjects as $objectIndex => $geolocatableObject) {
+            $coordinatesWithoutTheSource = $this->findCoordinatesWithoutCallingTheSource($geolocatableObject, $mapConfig);
+            if (null !== $coordinatesWithoutTheSource) {
+                $coordinatesByObjectIndex[$objectIndex] = $coordinatesWithoutTheSource;
+
+                continue;
+            }
+
+            try {
+                $pendingResponsesByObjectIndex[$objectIndex] = $geolocatableObject->requestGeolocationSource();
+            } catch (Throwable $exception) {
+                $coordinatesByObjectIndex[$objectIndex] = $this->handleSourceFailure($exception, $geolocatableObject, $mapConfig);
+            }
+        }
+
+        foreach ($pendingResponsesByObjectIndex as $objectIndex => $pendingResponse) {
+            $geolocatableObject = $mapConfig->geolocatableObjects[$objectIndex];
+
+            try {
+                $fetchedCoordinates = $geolocatableObject->extractCoordinates($pendingResponse);
+            } catch (Throwable $exception) {
+                $coordinatesByObjectIndex[$objectIndex] = $this->handleSourceFailure($exception, $geolocatableObject, $mapConfig);
+
+                continue;
+            }
+
+            $this->saveFetchedPosition($fetchedCoordinates, $geolocatableObject, $mapConfig);
+            $coordinatesByObjectIndex[$objectIndex] = $fetchedCoordinates;
+        }
+
+        return $coordinatesByObjectIndex;
+    }
+
+    /**
+     * @return ?Coordinates null when the source has to be called
+     */
+    private function findCoordinatesWithoutCallingTheSource(GeolocatableObjectInterface $geolocatableObject, MapConfigInterface $mapConfig): ?Coordinates
     {
         $positionCacheKey = self::POSITION_CACHE_KEY_PREFIX . $geolocatableObject->definitionFingerprint;
         $refreshIntervalInSeconds = $this->refreshIntervalInWholeSeconds($mapConfig->refreshInterval);
@@ -210,34 +257,16 @@ final class MapLive
             return $positionItem->get();
         }
 
-        try {
-            $coordinates = $geolocatableObject->fetchGeolocationData();
-        } catch (HttpClientExceptionInterface $exception) {
-            $this->logFetchFailure($exception, $geolocatableObject, $mapConfig);
+        return null;
+    }
 
-            return $this->findLastKnownPosition($geolocatableObject, $mapConfig);
-        } catch (InvalidCoordinatePathException|InvalidCoordinateException $exception) {
-            $this->logger->critical($exception->getMessage());
-
-            return $this->findLastKnownPosition($geolocatableObject, $mapConfig);
-        } catch (Throwable $exception) {
-            $this->logger->critical(sprintf(
-                'Unexpected error fetching geolocation data of object "%s" on map "%s": %s',
-                $geolocatableObject->name,
-                $mapConfig->mapName,
-                ThrowableLogDescriber::describe($exception),
-            ), [
-                'url' => GeolocationSourceUrlRedactor::redactConfiguredUrl($geolocatableObject->url),
-                'method' => $geolocatableObject->method,
-            ]);
-
-            return $this->findLastKnownPosition($geolocatableObject, $mapConfig);
-        }
-
+    private function saveFetchedPosition(Coordinates $coordinates, GeolocatableObjectInterface $geolocatableObject, MapConfigInterface $mapConfig): void
+    {
+        $positionItem = $this->geolocatedObjectsCache->getItem(self::POSITION_CACHE_KEY_PREFIX . $geolocatableObject->definitionFingerprint);
         $this->geolocatedObjectsCache->save(
             $positionItem
                 ->set($coordinates)
-                ->expiresAfter($refreshIntervalInSeconds)
+                ->expiresAfter($this->refreshIntervalInWholeSeconds($mapConfig->refreshInterval))
         );
 
         // Kept for the longest allowed max age, whatever the current one: the max age of the map may be raised later,
@@ -248,8 +277,27 @@ final class MapLive
                 ->set($coordinates)
                 ->expiresAfter(LastKnownPositionMaxAgeRequirements::MAXIMUM_IN_SECONDS)
         );
+    }
 
-        return $coordinates;
+    private function handleSourceFailure(Throwable $exception, GeolocatableObjectInterface $geolocatableObject, MapConfigInterface $mapConfig): ?Coordinates
+    {
+        if ($exception instanceof HttpClientExceptionInterface) {
+            $this->logFetchFailure($exception, $geolocatableObject, $mapConfig);
+        } elseif ($exception instanceof InvalidCoordinatePathException || $exception instanceof InvalidCoordinateException) {
+            $this->logger->critical($exception->getMessage());
+        } else {
+            $this->logger->critical(sprintf(
+                'Unexpected error fetching geolocation data of object "%s" on map "%s": %s',
+                $geolocatableObject->name,
+                $mapConfig->mapName,
+                ThrowableLogDescriber::describe($exception),
+            ), [
+                'url' => GeolocationSourceUrlRedactor::redactConfiguredUrl($geolocatableObject->url),
+                'method' => $geolocatableObject->method,
+            ]);
+        }
+
+        return $this->findLastKnownPosition($geolocatableObject, $mapConfig);
     }
 
     private function findLastKnownPosition(GeolocatableObjectInterface $geolocatableObject, MapConfigInterface $mapConfig): ?Coordinates
