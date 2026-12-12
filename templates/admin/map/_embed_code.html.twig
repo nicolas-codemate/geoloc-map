@@ -1,7 +1,20 @@
+{% set embedWidth = embedWidth|default('100%') %}
+{% set embedHeight = embedHeight|default(400) %}
 {% set embedCodeInputId = 'embed-code-' ~ mapId %}
-{% set embedCode = '<iframe src="' ~ publicUrl ~ '" width="100%" height="400" style="border:0" loading="lazy" title="Carte ' ~ mapName|e('html_attr') ~ '"></iframe>' %}
-<span class="visually-hidden" data-embed-code-field aria-hidden="true">
-    <label for="{{ embedCodeInputId }}">Code d'intégration de la carte {{ mapName }}</label>
-    <input type="text" id="{{ embedCodeInputId }}" class="embed-code" value="{{ embedCode }}" readonly tabindex="-1">
-</span>
-<button type="button" class="small" data-copy-target="{{ embedCodeInputId }}"><span data-copy-label>Copier le code d'intégration</span><span class="visually-hidden"> de la carte {{ mapName }}</span></button>
+{% set embedCode = '<iframe src="' ~ publicUrl ~ '" width="' ~ embedWidth ~ '" height="' ~ embedHeight ~ '" style="border:0" loading="lazy" title="Carte ' ~ mapName|e('html_attr') ~ '"></iframe>' %}
+{% if variant|default('button') == 'settings' %}
+    {% set settingsEmbedCodeInputId = 'embed-code-settings-' ~ mapId %}
+    <div class="field">
+        <label for="{{ settingsEmbedCodeInputId }}">Code d'intégration</label>
+        <textarea id="{{ settingsEmbedCodeInputId }}" class="embed-code" rows="3" readonly data-embed-code-output>{{ embedCode }}</textarea>
+    </div>
+    <div class="button-row">
+        <button type="button" class="small" data-copy-target="{{ settingsEmbedCodeInputId }}"><span data-copy-label>Copier le code d'intégration</span><span class="visually-hidden"> de la carte {{ mapName }}</span></button>
+    </div>
+{% else %}
+    <span class="visually-hidden" data-embed-code-field aria-hidden="true">
+        <label for="{{ embedCodeInputId }}">Code d'intégration de la carte {{ mapName }}</label>
+        <input type="text" id="{{ embedCodeInputId }}" class="embed-code" value="{{ embedCode }}" readonly tabindex="-1">
+    </span>
+    <button type="button" class="small" data-copy-target="{{ embedCodeInputId }}"><span data-copy-label>Copier le code d'intégration</span><span class="visually-hidden"> de la carte {{ mapName }}</span></button>
+{% endif %}

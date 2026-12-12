@@ -53,22 +53,27 @@
         <section class="card-section">
             <h2>Vue de départ</h2>
             <div class="form-stack">
-                <div class="field">
-                    <div class="center-picker" data-map-center-picker
-                        data-latitude-field-id="{{ form.defaultLatitude.vars.id }}"
-                        data-longitude-field-id="{{ form.defaultLongitude.vars.id }}"
-                        data-zoom-level-field-id="{{ form.defaultZoomLevel.vars.id }}">
-                        <p class="center-picker-status" data-map-center-picker-status>Chargement de la carte…</p>
-                        <div class="center-picker-map"></div>
-                        <span class="center-picker-target" aria-hidden="true"></span>
+                <p class="field-help">Ce que montre la carte publique à l'ouverture, et tant qu'aucun objet n'a de position (carte fermée, source indisponible). Dès qu'un objet est localisé, la carte se recadre sur lui, sans zoomer plus près que ce zoom.</p>
+                <div class="start-view-layout">
+                    <div class="field">
+                        <div class="center-picker" data-map-center-picker
+                            data-latitude-field-id="{{ form.defaultLatitude.vars.id }}"
+                            data-longitude-field-id="{{ form.defaultLongitude.vars.id }}"
+                            data-zoom-level-field-id="{{ form.defaultZoomLevel.vars.id }}">
+                            <p class="center-picker-status" data-map-center-picker-status>Chargement de la carte…</p>
+                            <div class="center-picker-map"></div>
+                            <span class="center-picker-target" aria-hidden="true"></span>
+                        </div>
+                        <p class="field-help">Déplacez et zoomez la carte : son centre et son zoom remplissent la latitude, la longitude et le zoom.</p>
                     </div>
-                    <p class="field-help">Déplacez et zoomez la carte : son centre et son zoom remplissent les champs ci-dessous.</p>
+                    <div class="form-stack">
+                        <div class="field-grid">
+                            {{ form_row(form.defaultLatitude) }}
+                            {{ form_row(form.defaultLongitude) }}
+                        </div>
+                        {{ form_row(form.defaultZoomLevel) }}
+                    </div>
                 </div>
-                <div class="field-grid">
-                    {{ form_row(form.defaultLatitude) }}
-                    {{ form_row(form.defaultLongitude) }}
-                </div>
-                {{ form_row(form.defaultZoomLevel) }}
             </div>
         </section>
 
@@ -94,11 +99,43 @@
         <div class="save-bar">
             <div>
                 {{ include('admin/_save_bar_status.html.twig', {form: form}, with_context = false) }}
-                <a class="button" href="{{ isEdit ? path('admin_map_edit', {mapName: mapSheetHeader.name}) : path('admin_home') }}">Annuler</a>
+                {% if isEdit %}
+                    <a class="button" data-discard-changes href="{{ path('admin_map_edit', {mapName: mapSheetHeader.name}) }}"{% if not (form.vars.submitted and not form.vars.valid) %} hidden{% endif %}>Annuler les modifications</a>
+                {% else %}
+                    <a class="button" href="{{ path('admin_home') }}">Annuler</a>
+                {% endif %}
                 <button type="submit" class="primary">{{ isEdit ? 'Enregistrer' : 'Créer la carte' }}</button>
             </div>
         </div>
     {{ form_end(form) }}
+
+    {% if isEdit and mapSheetHeader.publicUrl is not null %}
+        <section class="card-section" data-embed-code-settings>
+            <h2>Intégration</h2>
+            <div class="form-stack">
+                <p class="field-help">Sur un site, la taille de la carte est celle du cadre (iframe) : choisissez-la, puis copiez le code.</p>
+                <fieldset class="embed-size-field">
+                    <legend>Largeur</legend>
+                    <div class="embed-size-choices">
+                        <label class="embed-size-choice"><input type="radio" name="embed-width-mode" value="percent" checked> 100 %</label>
+                        <label class="embed-size-choice"><input type="radio" name="embed-width-mode" value="pixels"> En pixels</label>
+                        <span class="input-with-unit">
+                            <input type="number" min="100" step="1" value="600" data-embed-width-pixels aria-label="Largeur en pixels" disabled>
+                            <span class="input-unit">px</span>
+                        </span>
+                    </div>
+                </fieldset>
+                <div class="field">
+                    <label for="embed-height">Hauteur</label>
+                    <span class="input-with-unit">
+                        <input type="number" id="embed-height" min="100" step="1" value="400" data-embed-height>
+                        <span class="input-unit">px</span>
+                    </span>
+                </div>
+                {{ include('admin/map/_embed_code.html.twig', {mapId: mapSheetHeader.id, mapName: mapSheetHeader.name, publicUrl: mapSheetHeader.publicUrl, variant: 'settings'}, with_context = false) }}
+            </div>
+        </section>
+    {% endif %}
 
     {% if isEdit %}
         <section class="card-section danger-zone">

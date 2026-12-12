@@ -216,6 +216,31 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertCount(0, $submittedCrawler->filter('[data-schedule-state]'));
     }
 
+    public function testPageOffersToDiscardTheChangesOnlyOnceThereAreSome(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        self::assertResponseIsSuccessful();
+        $discardLink = $crawler->filter('.save-bar a[data-discard-changes]');
+        $this->assertCount(1, $discardLink);
+        $this->assertSame('Annuler les modifications', $discardLink->text());
+        $this->assertSame($this->timeRulesUrl('fleet'), $discardLink->attr('href'));
+        $this->assertTrue($discardLink->getNode(0)->hasAttribute('hidden'));
+    }
+
+    public function testARefusedSubmissionShowsTheDiscardLinkBecauseTheChangesAreNotSaved(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $submittedCrawler = $this->submitRules($client, $crawler, [['mode' => 'open_all_day']]);
+
+        self::assertResponseStatusCodeSame(422);
+        $this->assertFalse($submittedCrawler->filter('.save-bar a[data-discard-changes]')->getNode(0)->hasAttribute('hidden'));
+    }
+
     public function testSavingRulesInANewOrderStoresThemInThatOrder(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([

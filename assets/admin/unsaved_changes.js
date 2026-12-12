@@ -8,6 +8,9 @@ export function markFormAsChanged(form) {
     }
 
     unsavedChangesMessage.hidden = false;
+    form.querySelectorAll('[data-discard-changes]').forEach((discardChangesLink) => {
+        discardChangesLink.hidden = false;
+    });
     document.querySelectorAll('[data-flash-type="success"]').forEach((successFlash) => {
         successFlash.hidden = true;
     });
@@ -29,6 +32,18 @@ document.addEventListener('change', markClosestFormAsChanged);
 document.addEventListener('turbo:submit-end', (event) => {
     const unsavedChangesMessage = event.target.querySelector('[data-unsaved-changes]');
     if (event.detail.success && unsavedChangesMessage) {
+        unsavedChangesMessage.hidden = true;
+        event.target.querySelectorAll('[data-discard-changes]').forEach((discardChangesLink) => {
+            discardChangesLink.hidden = true;
+        });
+    }
+});
+
+// The label of the link already says that the changes are dropped, so leaving through it does not ask.
+document.addEventListener('click', (event) => {
+    const discardChangesLink = event.target.closest('[data-discard-changes]');
+    const unsavedChangesMessage = discardChangesLink?.closest(FORM_SELECTOR)?.querySelector('[data-unsaved-changes]');
+    if (unsavedChangesMessage) {
         unsavedChangesMessage.hidden = true;
     }
 });

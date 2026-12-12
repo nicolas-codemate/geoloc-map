@@ -120,6 +120,132 @@ class AdministrationMapFormTest extends WebTestCase
         $this->assertStringContainsString('Collez « 48.8566, 2.3522 » pour remplir aussi la longitude.', $crawler->filter('#map_settings_defaultLatitude')->ancestors()->filter('div')->first()->text());
     }
 
+    public function testMapNameFieldIsLabelledAsTheNameOfTheMap(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+
+        $crawler = $client->request('GET', '/admin/maps/new');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame('Nom de la carte', trim($crawler->filter('label[for="map_settings_name"]')->text()));
+    }
+
+    public function testCustomMessageHelpNamesTheTwoCasesWhereItAppearsAndStaysLinkedToTheField(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+
+        $crawler = $client->request('GET', '/admin/maps/new');
+
+        self::assertResponseIsSuccessful();
+        $help = $crawler->filter('#map_settings_customMessage_help');
+        $this->assertSame('map_settings_customMessage_help', $crawler->filter('#map_settings_customMessage')->attr('aria-describedby'));
+        $this->assertSame("Ce message apparaît sur la page publique dans deux cas :", $help->filter('p')->text());
+        $helpItems = $help->filter('ul > li');
+        $this->assertCount(2, $helpItems);
+        $this->assertSame("La carte est ouverte, mais aucun objet n'a de position : il remplace « Aucune donnée de géolocalisation ».", $helpItems->eq(0)->text());
+        $this->assertSame("La carte est fermée : il s'affiche sous « Carte fermée, réouverture lundi à 8h ».", $helpItems->eq(1)->text());
+    }
+
+    public function testStartViewIsExplainedAndItsCoordinatesSitNextToThePicker(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+
+        $crawler = $client->request('GET', '/admin/maps/new');
+
+        self::assertResponseIsSuccessful();
+        $startView = $crawler->filter('h2:contains("Vue de départ")')->ancestors()->filter('section')->first();
+        $this->assertStringContainsString("Ce que montre la carte publique à l'ouverture, et tant qu'aucun objet n'a de position (carte fermée, source indisponible). Dès qu'un objet est localisé, la carte se recadre sur lui, sans zoomer plus près que ce zoom.", $startView->text());
+        $this->assertStringContainsString("Déplacez et zoomez la carte : son centre et son zoom remplissent la latitude, la longitude et le zoom.", $startView->text());
+        $layout = $startView->filter('.start-view-layout');
+        $this->assertCount(1, $layout);
+        $this->assertCount(1, $layout->filter('[data-map-center-picker]'));
+        foreach (['defaultLatitude', 'defaultLongitude', 'defaultZoomLevel'] as $fieldName) {
+            $this->assertCount(1, $layout->filter('#map_settings_' . $fieldName), $fieldName);
+        }
+    }
+
+    public function testEditPageOffersToDiscardTheChangesOnlyOnceThereAreSome(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+
+        $crawler = $client->request('GET', '/admin/maps/fleet/edit');
+
+        self::assertResponseIsSuccessful();
+        $discardLink = $crawler->filter('.save-bar a[data-discard-changes]');
+        $this->assertCount(1, $discardLink);
+        $this->assertSame('Annuler les modifications', $discardLink->text());
+        $this->assertSame('/admin/maps/fleet/edit', $discardLink->attr('href'));
+        $this->assertTrue($discardLink->getNode(0)->hasAttribute('hidden'));
+        $this->assertCount(0, $crawler->filter('.save-bar a:contains("Annuler"):not([data-discard-changes])'));
+    }
+
+    public function testRefusedEditShowsTheDiscardLinkBecauseTheChangesAreNotSaved(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+
+        $crawler = $this->submitEditForm($client, 'fleet', ['defaultZoomLevel' => '99']);
+
+        self::assertResponseStatusCodeSame(422);
+        $this->assertFalse($crawler->filter('.save-bar a[data-discard-changes]')->getNode(0)->hasAttribute('hidden'));
+    }
+
+    public function testCreationKeepsACancelLinkBackToTheList(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+
+        $crawler = $client->request('GET', '/admin/maps/new');
+
+        self::assertResponseIsSuccessful();
+        $this->assertCount(0, $crawler->filter('[data-discard-changes]'));
+        $cancelLink = $crawler->filter('.save-bar')->selectLink('Annuler');
+        $this->assertCount(1, $cancelLink);
+        $this->assertSame('/admin', $cancelLink->attr('href'));
+    }
+
+    public function testEditPageShowsTheEmbedSectionWithTheDefaultSizeAndTheCodeOfTheMap(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+
+        $crawler = $client->request('GET', '/admin/maps/fleet/edit');
+
+        self::assertResponseIsSuccessful();
+        $section = $crawler->filter('[data-embed-code-settings]');
+        $this->assertCount(1, $section);
+        $this->assertSame('Intégration', $section->filter('h2')->text());
+        $this->assertStringContainsString("Sur un site, la taille de la carte est celle du cadre (iframe) : choisissez-la, puis copiez le code.", $section->text());
+        $this->assertSame('percent', $section->filter('input[name="embed-width-mode"][checked]')->attr('value'));
+        $this->assertTrue($section->filter('[data-embed-width-pixels]')->getNode(0)->hasAttribute('disabled'));
+        $this->assertSame('400', $section->filter('[data-embed-height]')->attr('value'));
+        $embedCode = $section->filter('textarea[readonly][data-embed-code-output]');
+        $this->assertSame('<iframe src="https://localhost/fleet" width="100%" height="400" style="border:0" loading="lazy" title="Carte fleet"></iframe>', $embedCode->text());
+        $this->assertSame('Code d\'intégration', trim($section->filter('label[for="' . $embedCode->attr('id') . '"]')->text()));
+        $this->assertSame($embedCode->attr('id'), $section->filter('button[data-copy-target]')->attr('data-copy-target'));
+        $this->assertCount(0, $crawler->filter('form input[name="embed-width-mode"], form [data-embed-height]'));
+    }
+
+    public function testEditPageHeaderKeepsTheDefaultSizeInItsCopyButtonCode(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+
+        $crawler = $client->request('GET', '/admin/maps/fleet/edit');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame(
+            '<iframe src="https://localhost/fleet" width="100%" height="400" style="border:0" loading="lazy" title="Carte fleet"></iframe>',
+            $crawler->filter('[data-embed-code-field] input')->attr('value'),
+        );
+    }
+
+    public function testCreationShowsNoEmbedSection(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+
+        $crawler = $client->request('GET', '/admin/maps/new');
+
+        self::assertResponseIsSuccessful();
+        $this->assertCount(0, $crawler->filter('[data-embed-code-settings]'));
+    }
+
     public function testLastKnownPositionDurationInMinutesIsStoredInSecondsAndShownInMinutesOnTheEditPage(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([]);
@@ -658,7 +784,7 @@ class AdministrationMapFormTest extends WebTestCase
     private function collectFieldErrors(Crawler $crawler, string $fieldName): array
     {
         $fieldRow = $crawler->filter('#map_settings_' . $fieldName)->ancestors()->filter('div')->first();
-        $errorMessages = $fieldRow->filter('ul > li')->each(static fn (Crawler $item): string => trim($item->text()));
+        $errorMessages = $fieldRow->filter('ul:not([class]) > li')->each(static fn (Crawler $item): string => trim($item->text()));
 
         return array_values($errorMessages);
     }
