@@ -87,7 +87,7 @@ class AdministrationBackupListTest extends WebTestCase
         );
         self::assertSelectorTextSame(
             'p[role="note"]',
-            "Le fichier téléchargé contient les secrets en clair (clés d'API, jetons) : conservez-le en lieu sûr et supprimez-le après usage.",
+            "Le fichier téléchargé contient les secrets en clair (clés d'API, jetons) : conservez-le en lieu sûr et supprimez-le après usage. Il se restaure avec « Restaurer depuis un fichier », en bas de cette page.",
         );
         $this->assertSame(['Date', 'Motif', 'Cartes', 'Taille', 'Actions'], $crawler->filter('thead th')->each(
             static fn (Crawler $headerCell): string => $headerCell->text(),
@@ -110,6 +110,33 @@ class AdministrationBackupListTest extends WebTestCase
             $crawler->filter('tbody tr')->first()->selectLink('Supprimer')->attr('href'),
         );
         $this->assertStringNotContainsString(self::SECRET_API_KEY, (string) $client->getResponse()->getContent());
+    }
+
+    public function testRestoreFromFileAsksOnlyForTheFileThenShowsAPreview(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
+
+        $crawler = $client->request('GET', '/admin/backups');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains(
+            'main > section:last-child > p',
+            "Toute la configuration actuelle sera remplacée par celle du fichier. Un aperçu montre d'abord ce qui change : rien n'est remplacé avant votre confirmation.",
+        );
+        $restoreForm = $crawler->filter('form[action="/admin/backups/restore-from-file"]');
+        $this->assertSame(
+            ['configuration_backup_restore[backupFile]', 'configuration_backup_restore[_token]'],
+            $restoreForm->filter('input')->each(static fn (Crawler $input): string => (string) $input->attr('name')),
+        );
+        $this->assertSame('Fichier de sauvegarde (.json ou .json.enc)', $restoreForm->filter('label')->text());
+        $this->assertSame('.json,.enc,application/json,application/octet-stream', $restoreForm->filter('input[type="file"]')->attr('accept'));
+        $this->assertSame(
+            "Fichier obtenu avec « Télécharger », ou copié depuis le dossier des sauvegardes d'une instance qui utilise la même clé de chiffrement. 1 Mo au maximum.",
+            $restoreForm->filter('.help-text, .field-help, [id$="_help"]')->first()->text(),
+        );
+        $previewButton = $restoreForm->selectButton("Voir l'aperçu");
+        $this->assertCount(1, $previewButton);
+        $this->assertNull($previewButton->attr('class'));
     }
 
     public function testListWithoutAnyBackupShowsTheEmptyStateAndTheCreateButton(): void
@@ -233,7 +260,7 @@ class AdministrationBackupListTest extends WebTestCase
         static::mockTime(new DateTimeImmutable('2026-12-07 09:00:00'));
         $crawler = $client->request('GET', '/admin/backups');
 
-        $refusedCrawler = $client->submit($crawler->selectButton('Restaurer depuis le fichier')->form());
+        $refusedCrawler = $client->submit($crawler->selectButton("Voir l'aperçu")->form());
 
         self::assertResponseStatusCodeSame(422);
         $this->assertSame(
@@ -469,7 +496,7 @@ class AdministrationBackupListTest extends WebTestCase
         ]);
         $crawler = $client->request('GET', '/admin/backups');
 
-        $refusedCrawler = $client->submit($crawler->selectButton('Restaurer depuis le fichier')->form());
+        $refusedCrawler = $client->submit($crawler->selectButton("Voir l'aperçu")->form());
 
         self::assertResponseStatusCodeSame(422);
         $this->assertSame(

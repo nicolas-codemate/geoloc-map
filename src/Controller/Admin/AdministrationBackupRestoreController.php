@@ -145,6 +145,7 @@ class AdministrationBackupRestoreController extends AbstractController
             'restoreFormAction' => $this->generateUrl('admin_backup_restore', $this->buildRestorePageRouteParameters($backup, $request)),
             'restoreTokenId' => 'restore-backup-' . $backup->id,
             'restoreHiddenFields' => $restoreHiddenFields,
+            'restoreCancelForm' => null,
             'offersRestoreWithoutPriorBackup' => $this->offersRestoreWithoutPriorBackup($request),
         ], $response);
     }
@@ -154,11 +155,6 @@ class AdministrationBackupRestoreController extends AbstractController
      */
     private function buildRestorePageRouteParameters(ConfigurationBackup $backup, Request $request): array
     {
-        $restorePageRouteParameters = ['backupId' => $backup->id];
-        if ($this->offersRestoreWithoutPriorBackup($request)) {
-            $restorePageRouteParameters[self::OFFER_RESTORE_WITHOUT_PRIOR_BACKUP_QUERY_PARAMETER] = '1';
-        }
-
-        return $restorePageRouteParameters;
+        return ['backupId' => $backup->id, ...$this->keepOfferToRestoreWithoutPriorBackup($request)];
     }
 }

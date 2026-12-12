@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Enum\ConfigurationBackupReason;
+use App\Enum\PendingConfigurationPurpose;
 use App\Exception\StaleConfigurationImportException;
 use App\Form\ExpiredFormMessage;
 use App\Security\ThrowableLogDescriber;
@@ -43,7 +44,7 @@ class AdministrationConfigurationImportConfirmController extends AbstractControl
             return $this->redirectToRoute('admin_configuration_import_preview', [], Response::HTTP_SEE_OTHER);
         }
 
-        $pendingImport = $this->pendingConfigurationImportSession->findReadable();
+        $pendingImport = $this->pendingConfigurationImportSession->findReadable(PendingConfigurationPurpose::Import);
         if (null === $pendingImport) {
             return $this->discardPendingImportAndRedirect(self::NO_PENDING_IMPORT_MESSAGE);
         }
@@ -71,7 +72,7 @@ class AdministrationConfigurationImportConfirmController extends AbstractControl
             return $this->redirectToRoute('admin_configuration_import_preview', [], Response::HTTP_SEE_OTHER);
         }
 
-        $this->pendingConfigurationImportSession->discard();
+        $this->pendingConfigurationImportSession->discard(PendingConfigurationPurpose::Import);
         $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Import);
         $this->addFlash('success', sprintf(
             'La configuration importée a remplacé la configuration précédente : %d carte(s).',

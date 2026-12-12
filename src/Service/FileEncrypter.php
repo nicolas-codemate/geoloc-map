@@ -8,6 +8,8 @@ use App\Exception\UnreadableEncryptedFileException;
 use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\KeyManagement\Exception\ExceptionInterface as KeyManagementExceptionInterface;
+use Symfony\Component\KeyManagement\SelfContainedFormat;
+use Symfony\Component\KeyManagement\StoredFormat;
 
 /**
  * Encrypts a whole file with GEOLOC_ENCRYPTION_KEY. The whole file is held in memory: the SQLite base is small.
@@ -34,6 +36,18 @@ final readonly class FileEncrypter
     public function decryptContents(string $encryptedContents): string
     {
         return $this->contentEncrypter->decrypt($encryptedContents, self::ADDITIONAL_AUTHENTICATED_DATA);
+    }
+
+    /**
+     * Tells an encrypted file that cannot be decrypted from a plain one: every encrypted file starts with the id of its envelope format.
+     */
+    public function looksEncrypted(string $contents): bool
+    {
+        if ('' === $contents) {
+            return false;
+        }
+
+        return in_array(ord($contents[0]), [SelfContainedFormat::ID, StoredFormat::ID], true);
     }
 
     /**

@@ -7,7 +7,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | Entry | Category | Origin |
 |---|---|---|
 | [Ajouter la balise viewport à la page publique d'une carte](ajouter-la-balise-viewport-a-la-page-publique-d-une-carte.md) | bug | #97 |
-| [Ajouter une marge sous le tableau des sauvegardes](ajouter-une-marge-sous-le-tableau-des-sauvegardes.md) | bug | #101 |
 | [Annoncer l'échec réseau de la restauration depuis un fichier et de l'aperçu d'import](annoncer-l-echec-reseau-de-la-restauration-depuis-un-fichier.md) | product | #94 |
 | [Calculer les changements d'état d'un créneau depuis ses bornes](calculer-les-changements-d-etat-d-un-creneau-depuis-ses-born.md) | technical_debt | #59 |
 | [Clé de l'état des sources : un identifiant de source plutôt que les noms](cle-de-l-etat-des-sources-un-identifiant-de-source-plutot-qu.md) | technical_debt | #98 |

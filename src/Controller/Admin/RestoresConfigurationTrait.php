@@ -11,7 +11,6 @@ use App\Service\ConfigurationBackupRecording;
 use App\Service\ConfigurationRestoreOutcome;
 use Closure;
 use LogicException;
-use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -19,17 +18,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 trait RestoresConfigurationTrait
 {
+    use OffersRestoreWithoutPriorBackupTrait;
     use WarnsWhenConfigurationBackupFailedTrait;
-
-    /**
-     * Set on the page that a refusal for unreadable objects redirects to: only then does it offer to restore without a prior backup.
-     */
-    private const string OFFER_RESTORE_WITHOUT_PRIOR_BACKUP_QUERY_PARAMETER = 'offerRestoreWithoutPriorBackup';
-
-    private function offersRestoreWithoutPriorBackup(Request $request): bool
-    {
-        return $request->query->getBoolean(self::OFFER_RESTORE_WITHOUT_PRIOR_BACKUP_QUERY_PARAMETER);
-    }
 
     /**
      * Every outcome but a refusal by the validation answers with a redirect: after a failed replacement the EntityManager is closed.
@@ -38,6 +28,8 @@ trait RestoresConfigurationTrait
      * @param Closure(): Response      $renderRefusedByValidation
      * @param string                   $refusedUnreadableRedirectRouteName       the page holding the checkbox that allows the restore anyway
      * @param array<string, string>    $refusedUnreadableRedirectRouteParameters
+     * @param string                   $retryRouteName                           where to try again after the before-restore backup could not be written
+     * @param string|null              $configurationChangedMessage              null for the message of a stored backup restore
      */
     private function respondToConfigurationRestoreOutcome(
         ConfigurationRestoreOutcome $restoreOutcome,
@@ -45,6 +37,8 @@ trait RestoresConfigurationTrait
         Closure $renderRefusedByValidation,
         string $refusedUnreadableRedirectRouteName,
         array $refusedUnreadableRedirectRouteParameters = [],
+        string $retryRouteName = 'admin_backups',
+        ?string $configurationChangedMessage = null,
     ): Response {
         return match ($restoreOutcome->status) {
             ConfigurationRestoreStatus::Restored => $this->redirectAfterSuccessfulRestore($restoreOutcome, $restoredMessage),
@@ -60,9 +54,10 @@ trait RestoresConfigurationTrait
             ),
             ConfigurationRestoreStatus::BeforeRestoreBackupFailed => $this->redirectWithRestoreError(
                 "La restauration a été refusée : la sauvegarde « Avant restauration » n'a pas pu être écrite. La configuration n'a pas été modifiée.",
+                $retryRouteName,
             ),
             ConfigurationRestoreStatus::ConfigurationChanged => $this->redirectWithRestoreError(
-                "La configuration a changé depuis l'aperçu : rien n'a été remplacé. Recommencez pour voir le nouvel aperçu.",
+                $configurationChangedMessage ?? "La configuration a changé depuis l'aperçu : rien n'a été remplacé. Recommencez pour voir le nouvel aperçu.",
             ),
             ConfigurationRestoreStatus::StorageFailed => $this->redirectWithRestoreError(
                 "La restauration a échoué : la configuration n'a pas été modifiée.",

@@ -36,9 +36,18 @@
                 {% endif %}
                 <div class="button-row">
                     <button type="submit" class="danger">Restaurer</button>
-                    <a class="button" href="{{ path('admin_backups') }}">Annuler</a>
+                    {% if restoreCancelForm is null %}
+                        <a class="button" href="{{ path('admin_backups') }}">Annuler</a>
+                    {% else %}
+                        <button type="submit" form="restoreCancelForm">Annuler</button>
+                    {% endif %}
                 </div>
             </form>
+            {% if restoreCancelForm is not null %}
+                <form method="post" action="{{ restoreCancelForm.action }}" id="restoreCancelForm" hidden>
+                    <input type="hidden" name="_token" value="{{ csrf_token(restoreCancelForm.tokenId) }}">
+                </form>
+            {% endif %}
         </section>
     {% endif %}
 {% endblock %}
