@@ -581,6 +581,16 @@ class AdministrationGeolocatedObjectFormTest extends WebTestCase
         $this->assertStringContainsString('__parameter__', $crawler->filter('template[data-query-parameter-prototype]')->html());
     }
 
+    public function testQueryParametersLegendIsLabelledAsOptional(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+
+        $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame('Paramètres de requête (facultatif)', trim($crawler->filter('[data-http-source-fields] legend')->text()));
+    }
+
     public function testUnknownMapAnswersNotFound(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([]);

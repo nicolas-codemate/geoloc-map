@@ -29,6 +29,7 @@ final class MapSettingsType extends AbstractType
             ])
             ->add('defaultLatitude', NumberType::class, [
                 'label' => 'Latitude du centre par défaut',
+                'help' => 'Collez « 48.8566, 2.3522 » pour remplir aussi la longitude.',
                 'html5' => true,
                 'scale' => Coordinates::DEFAULT_COORDINATE_DECIMALS,
                 'invalid_message' => 'La latitude doit être un nombre.',
@@ -59,7 +60,7 @@ final class MapSettingsType extends AbstractType
                 'attr' => ['min' => intdiv(LastKnownPositionMaxAgeRequirements::MINIMUM_IN_SECONDS, LastKnownPositionMaxAgeRequirements::SECONDS_PER_MINUTE)],
             ])
             ->add('customMessage', TextareaType::class, [
-                'label' => 'Message personnalisé',
+                'label' => 'Message personnalisé (facultatif)',
                 'required' => false,
                 'help' => sprintf('Vide : « %s ».', MapConfig::DEFAULT_CUSTOM_MESSAGE),
                 'attr' => ['maxlength' => 500, 'rows' => 3],

@@ -5,6 +5,10 @@ const MINIMUM_ZOOM_LEVEL = 0;
 const MAXIMUM_ZOOM_LEVEL = 19;
 const FALLBACK_CENTER = [46.6, 2.4];
 const FALLBACK_ZOOM_LEVEL = 5;
+const MAXIMUM_LATITUDE = 90;
+const MAXIMUM_LONGITUDE = 180;
+const COORDINATE_PAIR_PATTERN = /^\s*(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)\s*$/;
+const LOAD_FAILURE_MESSAGE = "La carte n'a pas pu se charger. Saisissez la latitude, la longitude et le niveau de zoom.";
 
 function readNumber(field) {
     const value = Number.parseFloat(field.value);
@@ -12,10 +16,14 @@ function readNumber(field) {
     return Number.isFinite(value) ? value : null;
 }
 
+function isWithinCoordinateBounds(latitude, longitude) {
+    return Math.abs(latitude) <= MAXIMUM_LATITUDE && Math.abs(longitude) <= MAXIMUM_LONGITUDE;
+}
+
 function readCenter(latitudeField, longitudeField) {
     const latitude = readNumber(latitudeField);
     const longitude = readNumber(longitudeField);
-    if (latitude === null || longitude === null || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
+    if (latitude === null || longitude === null || !isWithinCoordinateBounds(latitude, longitude)) {
         return null;
     }
 
@@ -40,6 +48,38 @@ function writeField(field, value) {
     field.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
+function parseCoordinatePair(text) {
+    const match = COORDINATE_PAIR_PATTERN.exec(text);
+    if (match === null) {
+        return null;
+    }
+
+    const [, latitudeText, longitudeText] = match;
+    if (!isWithinCoordinateBounds(Number.parseFloat(latitudeText), Number.parseFloat(longitudeText))) {
+        return null;
+    }
+
+    return { latitudeText, longitudeText };
+}
+
+function listenToCoordinatePairPaste(latitudeField, longitudeField) {
+    const fillBothFieldsFromPaste = (event) => {
+        const pastedText = event.clipboardData?.getData('text') ?? '';
+        const coordinatePair = parseCoordinatePair(pastedText);
+        if (coordinatePair === null) {
+            return;
+        }
+
+        event.preventDefault();
+        writeField(latitudeField, coordinatePair.latitudeText);
+        writeField(longitudeField, coordinatePair.longitudeText);
+        longitudeField.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+
+    latitudeField.addEventListener('paste', fillBothFieldsFromPaste);
+    longitudeField.addEventListener('paste', fillBothFieldsFromPaste);
+}
+
 async function startCenterPicker(pickerElement) {
     if (pickerElement.dataset.centerPickerStarted === 'true') {
         return;
@@ -53,10 +93,19 @@ async function startCenterPicker(pickerElement) {
         return;
     }
 
-    const [leaflet] = await Promise.all([import('leaflet'), import('leaflet/dist/leaflet.min.css')]);
+    listenToCoordinatePairPaste(latitudeField, longitudeField);
 
-    pickerElement.hidden = false;
-    pickerElement.parentElement.querySelector('[data-map-center-picker-help]')?.removeAttribute('hidden');
+    const statusElement = pickerElement.querySelector('[data-map-center-picker-status]');
+
+    let leaflet;
+    try {
+        [leaflet] = await Promise.all([import('leaflet'), import('leaflet/dist/leaflet.min.css')]);
+    } catch {
+        if (statusElement) {
+            statusElement.textContent = LOAD_FAILURE_MESSAGE;
+        }
+        return;
+    }
 
     const map = leaflet.map(pickerElement.querySelector('.center-picker-map'), {
         center: readCenter(latitudeField, longitudeField) ?? FALLBACK_CENTER,
@@ -64,6 +113,8 @@ async function startCenterPicker(pickerElement) {
         minZoom: MINIMUM_ZOOM_LEVEL,
         maxZoom: MAXIMUM_ZOOM_LEVEL,
     });
+    statusElement?.remove();
+
     // The administration sends no referrer, and the tile server refuses requests without one.
     leaflet.tileLayer(TILE_URL, { attribution: TILE_ATTRIBUTION, referrerPolicy: 'strict-origin-when-cross-origin' }).addTo(map);
 

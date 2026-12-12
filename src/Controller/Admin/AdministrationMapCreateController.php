@@ -25,6 +25,10 @@ class AdministrationMapCreateController extends AbstractController
 {
     use RecordsConfigurationBackupAfterSaveTrait;
 
+    // Center of metropolitan France, the view the preview shows
+    private const float NEW_MAP_DEFAULT_LATITUDE = 46.6;
+    private const float NEW_MAP_DEFAULT_LONGITUDE = 2.4;
+
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly ClockInterface $clock,
@@ -36,6 +40,8 @@ class AdministrationMapCreateController extends AbstractController
     public function __invoke(Request $request): Response
     {
         $mapSettings = new MapSettings();
+        $mapSettings->defaultLatitude = self::NEW_MAP_DEFAULT_LATITUDE;
+        $mapSettings->defaultLongitude = self::NEW_MAP_DEFAULT_LONGITUDE;
         $mapSettings->defaultZoomLevel = MapConfig::DEFAULT_ZOOM_LEVEL;
         $mapSettings->refreshIntervalInSeconds = intdiv(MapConfig::DEFAULT_REFRESH_INTERVAL, RefreshIntervalRequirements::MILLISECONDS_PER_SECOND);
         $mapSettings->lastKnownPositionMaxAgeInMinutes = intdiv(MapConfig::DEFAULT_LAST_KNOWN_POSITION_MAX_AGE, LastKnownPositionMaxAgeRequirements::SECONDS_PER_MINUTE);
