@@ -18,6 +18,7 @@ use App\Tests\Support\BufferedLogMessagesTrait;
 use App\Tests\Support\ConfigurationBackupIdsTrait;
 use App\Tests\Support\DeliveryVanMapTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use DateTimeImmutable;
 use Doctrine\Persistence\ManagerRegistry;
 use Psr\Log\LogLevel;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -101,6 +102,21 @@ class ConfigurationBackupRestorerTest extends KernelTestCase
         $this->assertSame($configurationBeforeRestore, $this->getExporter()->exportAsJson());
         $this->assertSame(['delivery_van', 'bike_fleet'], $this->fetchStoredMapNamesOrderedBy('id'));
         $this->assertStringContainsString(self::SECRET_API_KEY, $this->getExporter()->exportAsJson());
+    }
+
+    public function testRestoreKeepsTheManualClosureOfTheMapsStillInTheBackup(): void
+    {
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
+        $deliveryVanBackup = $this->recordBackup(ConfigurationBackupReason::Modification);
+        $this->storeMapConfigurations([['mapName' => 'bike_fleet']]);
+        $this->closeStoredMapManually('delivery_van', new DateTimeImmutable('2026-12-12 10:00:00'), null);
+        $this->closeStoredMapManually('bike_fleet', new DateTimeImmutable('2026-12-12 10:00:00'), null);
+
+        $restoreOutcome = $this->createRestorer()->restore($this->getStore()->readDecryptedContents($deliveryVanBackup->id));
+
+        $this->assertSame(ConfigurationRestoreStatus::Restored, $restoreOutcome->status);
+        $mapDefinitionRepository = static::getContainer()->get(MapDefinitionRepository::class);
+        $this->assertSame(['delivery_van'], array_keys($mapDefinitionRepository->findManualClosuresKeyedByMapName()));
     }
 
     public function testBeforeRestoreBackupIsNotWrittenWhenTheConfigurationEqualsTheNewestBackup(): void

@@ -12,6 +12,7 @@ use App\Service\MapDefinitionConverter;
 use App\Service\StoredMapPivotReader;
 use App\Tests\Support\DeliveryVanMapTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use DateTimeImmutable;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -75,6 +76,17 @@ class MapConfigurationExporterTest extends KernelTestCase
             ['device_id' => 'car_tracker_123', 'token' => 'bearer-token-here'],
             $exportedMapConfigurations[2]['objects'][0]['query_params'],
         );
+    }
+
+    public function testExportOfAManuallyClosedMapEqualsTheExportOfTheSameOpenMap(): void
+    {
+        $this->storeMapConfigurations($this->readJsonFile(dirname(__DIR__, 2) . '/GEOLOC_OBJECTS.example.json'));
+        $exportOfTheOpenMaps = $this->createExporter()->exportAsJson();
+        $firstMapName = json_decode($exportOfTheOpenMaps, true, flags: JSON_THROW_ON_ERROR)[0]['mapName'];
+
+        $this->closeStoredMapManually($firstMapName, new DateTimeImmutable('2026-12-12 10:00:00'), new DateTimeImmutable('2026-12-15 08:00:00'));
+
+        $this->assertSame($exportOfTheOpenMaps, $this->createExporter()->exportAsJson());
     }
 
     public function testWholeNumberCoordinatesKeepTheirDecimalPart(): void

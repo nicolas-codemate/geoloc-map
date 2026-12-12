@@ -269,6 +269,30 @@ trait TemporarySqliteDatabaseTrait
         $entityManager->clear();
     }
 
+    protected function closeStoredMapManually(string $mapName, DateTimeImmutable $closedAt, ?DateTimeImmutable $reopensAt): void
+    {
+        $container = static::getContainer();
+        $mapDefinition = $container->get(MapDefinitionRepository::class)->findOneWithTimeRulesByName($mapName);
+        $this->assertNotNull($mapDefinition);
+
+        $mapDefinition->closeManually($closedAt, $reopensAt);
+        $entityManager = $container->get(EntityManagerInterface::class);
+        $entityManager->flush();
+        $entityManager->clear();
+    }
+
+    protected function reopenStoredMap(string $mapName): void
+    {
+        $container = static::getContainer();
+        $mapDefinition = $container->get(MapDefinitionRepository::class)->findOneWithTimeRulesByName($mapName);
+        $this->assertNotNull($mapDefinition);
+
+        $mapDefinition->reopenManually();
+        $entityManager = $container->get(EntityManagerInterface::class);
+        $entityManager->flush();
+        $entityManager->clear();
+    }
+
     protected function makeEveryFlushFailWithALostConnection(string $driverMessage = 'Simulated lost connection'): void
     {
         $entityManager = static::getContainer()->get(EntityManagerInterface::class);
