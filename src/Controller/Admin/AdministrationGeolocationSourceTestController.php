@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Entity\GeolocatedObjectDefinition;
-use App\Entity\MapDefinition;
 use App\Form\ExpiredFormMessage;
 use App\Form\GeolocatedObjectType;
 use App\Form\Model\GeolocatedObjectSettings;
@@ -54,21 +53,14 @@ class AdministrationGeolocationSourceTestController extends AbstractController
             return $this->renderErrorMessages([ExpiredFormMessage::TEXT], Response::HTTP_FORBIDDEN);
         }
 
-        $mapDefinitionId = $this->mapDefinitionRepository->findMapIdByName($mapName);
-        if (null === $mapDefinitionId) {
-            throw $this->createNotFoundException();
-        }
-
         $storedGeolocatedObject = null;
         if (null === $objectId) {
-            $mapDefinition = $this->mapDefinitionRepository->find($mapDefinitionId);
-            if (!$mapDefinition instanceof MapDefinition) {
-                throw $this->createNotFoundException();
-            }
+            $mapDefinition = $this->mapDefinitionRepository->findOneBy(['name' => $mapName]) ?? throw $this->createNotFoundException();
             $geolocatedObjectSettings = GeolocatedObjectSettings::forNewObject($mapDefinition);
         } else {
+            $mapSummary = $this->mapDefinitionRepository->findMapSummaryByName($mapName) ?? throw $this->createNotFoundException();
             try {
-                $storedGeolocatedObject = $this->mapDefinitionRepository->findGeolocatedObjectOfMap($mapDefinitionId, $objectId);
+                $storedGeolocatedObject = $this->mapDefinitionRepository->findGeolocatedObjectOfMap($mapSummary['id'], $objectId);
             } catch (KeyManagementExceptionInterface|ValueNotConvertible) {
                 return $this->renderErrorMessages(['Les paramètres enregistrés de cet objet n\'ont pas pu être déchiffrés : le test est impossible.'], Response::HTTP_UNPROCESSABLE_ENTITY);
             }

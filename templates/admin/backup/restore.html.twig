@@ -5,7 +5,7 @@
 {% block body %}
     <h1>{{ restoreHeading }}</h1>
 
-    <p>{{ restoreIntroduction }}</p>
+    <p>Toute la configuration actuelle sera remplacée par celle {{ restoreSource }} ({{ restoredMapCount }} carte(s)). La configuration actuelle est d'abord sauvegardée (« Avant restauration ») quand elle contient des cartes ; si elle ne peut pas l'être, la restauration est refusée.</p>
 
     {% if refusedBackupErrors is not empty %}
         <div role="alert" data-refused-file-errors>

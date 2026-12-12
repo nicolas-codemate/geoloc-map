@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Controller\Admin;
 
-use App\Entity\MapDefinition;
 use App\Enum\ConfigurationBackupReason;
 use App\Form\MapSettingsType;
 use App\Form\Model\MapSettings;
@@ -41,14 +40,9 @@ class AdministrationMapEditController extends AbstractController
     #[Route('/admin/maps/{mapName}/edit', name: 'admin_map_edit', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], methods: ['GET', 'POST'], priority: 1)]
     public function __invoke(string $mapName, Request $request): Response
     {
-        $mapDefinitionId = $this->mapDefinitionRepository->findMapIdByName($mapName);
-        if (null === $mapDefinitionId) {
+        $mapDefinition = $this->mapDefinitionRepository->findOneBy(['name' => $mapName]);
+        if (null === $mapDefinition) {
             return $this->renderUnknownMapPage();
-        }
-
-        $mapDefinition = $this->mapDefinitionRepository->find($mapDefinitionId);
-        if (!$mapDefinition instanceof MapDefinition) {
-            throw $this->createNotFoundException();
         }
 
         $mapSettings = MapSettings::fromMapDefinition($mapDefinition);
@@ -79,7 +73,7 @@ class AdministrationMapEditController extends AbstractController
             }
 
             if ($nameBeforeEdit !== $mapDefinition->getName()) {
-                $this->forgetSourceStatusesOfTheObjects($mapDefinitionId, $nameBeforeEdit, $mapDefinition->getName());
+                $this->forgetSourceStatusesOfTheObjects($mapSheetHeader['id'], $nameBeforeEdit, $mapDefinition->getName());
             }
             $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
             $this->addFlash('success', sprintf('La carte « %s » a été modifiée.', $mapDefinition->getName()));

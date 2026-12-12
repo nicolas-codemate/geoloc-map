@@ -13,10 +13,19 @@ use LogicException;
  */
 trait NamesThePreviousStateBackupTrait
 {
+    private const string UNREADABLE_PREVIOUS_STATE_WARNING_FORMAT = "Aucune sauvegarde de l'état précédent : des objets ne peuvent pas être déchiffrés (%s).";
+
     /**
-     * @param string $doneMessage e.g. La carte « fleet » a été supprimée.
+     * @param string      $doneMessage                          e.g. La carte « fleet » a été supprimée.
+     * @param string|null $emptyConfigurationInformation        flashed when the previous state held no map; nothing is flashed when null
+     * @param string      $unreadableConfigurationWarningFormat a sprintf format receiving the labels of the objects that cannot be decrypted
      */
-    private function addFlashesNamingThePreviousState(string $doneMessage, ConfigurationBackupRecording $beforeChangeRecording): void
+    private function addFlashesNamingThePreviousState(
+        string $doneMessage,
+        ConfigurationBackupRecording $beforeChangeRecording,
+        ?string $emptyConfigurationInformation = null,
+        string $unreadableConfigurationWarningFormat = self::UNREADABLE_PREVIOUS_STATE_WARNING_FORMAT,
+    ): void
     {
         /** @var list<array{string, string}> $flashes */
         $flashes = match ($beforeChangeRecording->status) {
@@ -24,13 +33,13 @@ trait NamesThePreviousStateBackupTrait
             ConfigurationBackupRecordingStatus::IdenticalToNewest => [
                 ['success', $this->buildPreviousStateMessage($doneMessage, $beforeChangeRecording)],
             ],
-            ConfigurationBackupRecordingStatus::EmptyConfiguration => [
-                ['success', $doneMessage],
-            ],
+            ConfigurationBackupRecordingStatus::EmptyConfiguration => null === $emptyConfigurationInformation
+                ? [['success', $doneMessage]]
+                : [['success', $doneMessage], ['info', $emptyConfigurationInformation]],
             ConfigurationBackupRecordingStatus::UnreadableConfiguration => [
                 ['success', $doneMessage],
                 ['warning', sprintf(
-                    "Aucune sauvegarde de l'état précédent : des objets ne peuvent pas être déchiffrés (%s).",
+                    $unreadableConfigurationWarningFormat,
                     implode(' ; ', $beforeChangeRecording->unreadableObjectLabels),
                 )],
             ],

@@ -67,7 +67,7 @@ final readonly class ConfigurationBackupRestorer
 
         // replaceConfiguration() rethrows whatever fails inside its transaction, a listener's exception included.
         try {
-            $this->mapConfigurationImporter->replaceConfiguration($importAnalysis, $expectedConfigurationFingerprint ?? $currentConfigurationFingerprint);
+            $this->mapConfigurationImporter->replaceConfiguration($importAnalysis, $currentConfigurationFingerprint);
         } catch (StaleConfigurationImportException) {
             return new ConfigurationRestoreOutcome(ConfigurationRestoreStatus::ConfigurationChanged, $importAnalysis, $beforeRestoreRecording);
         } catch (Throwable $exception) {

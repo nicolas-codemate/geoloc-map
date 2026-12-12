@@ -135,10 +135,8 @@ class AdministrationBackupRestoreController extends AbstractController
 
         return $this->render('admin/backup/restore.html.twig', [
             'restoreHeading' => sprintf('Restaurer la sauvegarde du %s ?', $backup->formatCreatedAt($timeZone)),
-            'restoreIntroduction' => sprintf(
-                "Toute la configuration actuelle sera remplacée par celle de la sauvegarde (%d carte(s)). La configuration actuelle est d'abord sauvegardée (« Avant restauration ») quand elle contient des cartes ; si elle ne peut pas l'être, la restauration est refusée.",
-                $backup->mapCount,
-            ),
+            'restoreSource' => 'de la sauvegarde',
+            'restoredMapCount' => $backup->mapCount,
             'restorePreview' => $restorePreview,
             'restoreWarnings' => $restoreWarnings,
             'refusedBackupErrors' => $refusedBackupErrors,

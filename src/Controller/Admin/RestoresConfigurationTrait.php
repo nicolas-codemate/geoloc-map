@@ -75,29 +75,16 @@ trait RestoresConfigurationTrait
         $beforeRestoreRecording = $restoreOutcome->beforeRestoreRecording
             ?? throw new LogicException('A restored configuration always has its before-restore recording.');
 
-        /** @var list<array{string, string}> $restoreFlashes */
-        $restoreFlashes = match ($beforeRestoreRecording->status) {
-            ConfigurationBackupRecordingStatus::Created,
-            ConfigurationBackupRecordingStatus::IdenticalToNewest => [
-                ['success', $this->buildPreviousStateMessage($restoredMessage, $beforeRestoreRecording)],
-            ],
-            ConfigurationBackupRecordingStatus::EmptyConfiguration => [
-                ['success', $restoredMessage],
-                ['info', 'Aucune sauvegarde « Avant restauration » : la configuration remplacée ne contenait aucune carte.'],
-            ],
-            ConfigurationBackupRecordingStatus::UnreadableConfiguration => [
-                ['success', $restoredMessage],
-                ['warning', sprintf(
-                    'Aucune sauvegarde « Avant restauration » : la configuration remplacée contenait des objets illisibles (%s).',
-                    implode(' ; ', $beforeRestoreRecording->unreadableObjectLabels),
-                )],
-            ],
-            ConfigurationBackupRecordingStatus::Failed => throw new LogicException('A restore never goes on after a failed backup of the current configuration.'),
-        };
-
-        foreach ($restoreFlashes as [$flashType, $flashMessage]) {
-            $this->addFlash($flashType, $flashMessage);
+        if (ConfigurationBackupRecordingStatus::Failed === $beforeRestoreRecording->status) {
+            throw new LogicException('A restore never goes on after a failed backup of the current configuration.');
         }
+
+        $this->addFlashesNamingThePreviousState(
+            $restoredMessage,
+            $beforeRestoreRecording,
+            emptyConfigurationInformation: 'Aucune sauvegarde « Avant restauration » : la configuration remplacée ne contenait aucune carte.',
+            unreadableConfigurationWarningFormat: 'Aucune sauvegarde « Avant restauration » : la configuration remplacée contenait des objets illisibles (%s).',
+        );
 
         $afterRestoreRecording = $restoreOutcome->afterRestoreRecording
             ?? throw new LogicException('A restored configuration always has its after-restore recording.');

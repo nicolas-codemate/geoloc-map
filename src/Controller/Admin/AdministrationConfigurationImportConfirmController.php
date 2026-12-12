@@ -25,7 +25,7 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationConfigurationImportConfirmController extends AbstractController
 {
-    use DiscardsPendingConfigurationImportTrait;
+    use DiscardsPendingConfigurationTrait;
     use NamesThePreviousStateBackupTrait;
     use RecordsConfigurationBackupAfterSaveTrait;
 
@@ -53,7 +53,7 @@ class AdministrationConfigurationImportConfirmController extends AbstractControl
 
         $pendingImport = $this->pendingConfigurationImportSession->findReadable(PendingConfigurationPurpose::Import);
         if (null === $pendingImport) {
-            return $this->discardPendingImportAndRedirect(self::NO_PENDING_IMPORT_MESSAGE);
+            return $this->discardMissingPendingConfigurationAndRedirect(PendingConfigurationPurpose::Import);
         }
 
         if ($payload->getString('pendingImportId') !== $pendingImport->id) {
@@ -64,12 +64,12 @@ class AdministrationConfigurationImportConfirmController extends AbstractControl
 
         $importAnalysis = $this->mapConfigurationImporter->analyseFileContents($pendingImport->fileContents);
         if ($importAnalysis->hasErrors()) {
-            return $this->discardPendingImportAndRedirect(self::REFUSED_PENDING_IMPORT_MESSAGE);
+            return $this->discardPendingConfigurationAndRedirect(PendingConfigurationPurpose::Import, self::REFUSED_PENDING_FILE_MESSAGE);
         }
 
         // Checked before the backup too, so a stale preview leaves no "Avant import" backup behind.
         if ($this->mapDefinitionRepository->computeConfigurationFingerprint() !== $pendingImport->configurationFingerprint) {
-            return $this->discardPendingImportAndRedirect(self::CONFIGURATION_CHANGED_SINCE_PREVIEW_MESSAGE);
+            return $this->discardPendingConfigurationAndRedirect(PendingConfigurationPurpose::Import, self::CONFIGURATION_CHANGED_SINCE_PREVIEW_MESSAGE);
         }
 
         $beforeImportRecording = $this->configurationBackupRecorder->record(ConfigurationBackupReason::BeforeImport);
@@ -78,7 +78,7 @@ class AdministrationConfigurationImportConfirmController extends AbstractControl
         try {
             $this->mapConfigurationImporter->replaceConfiguration($importAnalysis, $pendingImport->configurationFingerprint);
         } catch (StaleConfigurationImportException) {
-            return $this->discardPendingImportAndRedirect(self::CONFIGURATION_CHANGED_SINCE_PREVIEW_MESSAGE);
+            return $this->discardPendingConfigurationAndRedirect(PendingConfigurationPurpose::Import, self::CONFIGURATION_CHANGED_SINCE_PREVIEW_MESSAGE);
         } catch (DatabaseException|ORMException|KeyManagementExceptionInterface $exception) {
             $this->logger->error(sprintf('Configuration import failed, nothing was replaced: %s', ThrowableLogDescriber::describe($exception)));
             $this->addFlash('error', "L'import a échoué : aucune modification n'a été enregistrée.");

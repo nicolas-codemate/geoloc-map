@@ -17,7 +17,7 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationBackupRestoreFromFileConfirmController extends AbstractController
 {
-    use DiscardsPendingConfigurationRestoreTrait;
+    use DiscardsPendingConfigurationTrait;
     use RestoresConfigurationTrait;
 
     private const string PREVIEW_ROUTE_NAME = 'admin_backup_restore_from_file_preview';
@@ -43,7 +43,7 @@ class AdministrationBackupRestoreFromFileConfirmController extends AbstractContr
 
         $pendingRestore = $this->pendingConfigurationImportSession->findReadable(PendingConfigurationPurpose::Restore);
         if (null === $pendingRestore) {
-            return $this->discardPendingRestoreAndRedirect(self::NO_PENDING_RESTORE_MESSAGE);
+            return $this->discardMissingPendingConfigurationAndRedirect(PendingConfigurationPurpose::Restore);
         }
 
         if ($payload->getString('pendingRestoreId') !== $pendingRestore->id) {
@@ -63,7 +63,7 @@ class AdministrationBackupRestoreFromFileConfirmController extends AbstractContr
         return $this->respondToConfigurationRestoreOutcome(
             $restoreOutcome,
             sprintf('Le fichier de sauvegarde a été restauré : %d carte(s).', count($restoreOutcome->analysis->normalizedMapConfigurations)),
-            fn (): Response => $this->redirectWithRestoreError(self::REFUSED_PENDING_RESTORE_MESSAGE),
+            fn (): Response => $this->redirectWithRestoreError(self::REFUSED_PENDING_FILE_MESSAGE),
             self::PREVIEW_ROUTE_NAME,
             retryRouteName: self::PREVIEW_ROUTE_NAME,
             configurationChangedMessage: "La configuration a changé depuis le dépôt du fichier : rien n'a été remplacé. Déposez à nouveau le fichier.",

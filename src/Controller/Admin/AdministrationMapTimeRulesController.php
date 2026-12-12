@@ -48,14 +48,9 @@ class AdministrationMapTimeRulesController extends AbstractController
     #[Route('/admin/maps/{mapName}/time-rules', name: 'admin_map_time_rules', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], methods: ['GET', 'POST'], priority: 1)]
     public function __invoke(string $mapName, Request $request): Response
     {
-        $mapDefinitionId = $this->mapDefinitionRepository->findMapIdByName($mapName);
-        if (null === $mapDefinitionId) {
+        $mapDefinition = $this->mapDefinitionRepository->findOneBy(['name' => $mapName]);
+        if (null === $mapDefinition) {
             return $this->renderUnknownMapPage();
-        }
-
-        $mapDefinition = $this->mapDefinitionRepository->find($mapDefinitionId);
-        if (!$mapDefinition instanceof MapDefinition) {
-            throw $this->createNotFoundException();
         }
 
         $timeRulesSettings = TimeRulesSettings::fromMapDefinition($mapDefinition);
@@ -66,7 +61,7 @@ class AdministrationMapTimeRulesController extends AbstractController
 
         if ($form->isSubmitted() && $form->isValid()) {
             $isSaved = null !== $timeRulesSettings->timeRulesVersion && $this->mapTimeRulesReplacer->replaceTimeRulesIfUnchanged(
-                $mapDefinitionId,
+                $mapSheetHeader['id'],
                 $timeRulesSettings->timeRulesVersion,
                 $timeRulesSettings->toTimeRuleValues(),
                 $this->clock->now(),

@@ -283,38 +283,29 @@ class MapDefinitionRepository extends ServiceEntityRepository
     }
 
     /**
-     * Matches the name case-sensitively, like the public address of the map.
-     */
-    public function findMapIdByName(string $mapName): ?int
-    {
-        /** @var int|string|null $mapDefinitionId */
-        $mapDefinitionId = $this->createQueryBuilder('mapDefinition')
-            ->select('mapDefinition.id')
-            ->where('mapDefinition.name = :mapName')
-            ->setParameter('mapName', $mapName)
-            ->getQuery()
-            ->getOneOrNullResult(AbstractQuery::HYDRATE_SINGLE_SCALAR);
-
-        return null === $mapDefinitionId ? null : (int) $mapDefinitionId;
-    }
-
-    /**
      * @return array{id: int, name: string, timeRuleCount: int, geolocatedObjectCount: int}|null
      */
     public function findMapSummary(int $mapDefinitionId): ?array
     {
-        /** @var array{id: int, name: string, timeRuleCount: int|string, geolocatedObjectCount: int|string}|null $rawSummary */
-        $rawSummary = $this->createMapSummaryQueryBuilder()
-            ->where('mapDefinition.id = :mapDefinitionId')
-            ->setParameter('mapDefinitionId', $mapDefinitionId)
-            ->getQuery()
-            ->getOneOrNullResult(AbstractQuery::HYDRATE_ARRAY);
+        return $this->findOneMapSummary(
+            $this->createMapSummaryQueryBuilder()
+                ->where('mapDefinition.id = :mapDefinitionId')
+                ->setParameter('mapDefinitionId', $mapDefinitionId),
+        );
+    }
 
-        if (null === $rawSummary) {
-            return null;
-        }
-
-        return $this->castMapSummaryCounts($rawSummary);
+    /**
+     * Matches the name case-sensitively, like the public address of the map.
+     *
+     * @return array{id: int, name: string, timeRuleCount: int, geolocatedObjectCount: int}|null
+     */
+    public function findMapSummaryByName(string $mapName): ?array
+    {
+        return $this->findOneMapSummary(
+            $this->createMapSummaryQueryBuilder()
+                ->where('mapDefinition.name = :mapName')
+                ->setParameter('mapName', $mapName),
+        );
     }
 
     /**
@@ -376,6 +367,23 @@ class MapDefinitionRepository extends ServiceEntityRepository
             ->select('mapDefinition.id', 'mapDefinition.name')
             ->addSelect(sprintf('(%s) AS timeRuleCount', $timeRuleCountQuery))
             ->addSelect(sprintf('(%s) AS geolocatedObjectCount', $geolocatedObjectCountQuery));
+    }
+
+    /**
+     * @return array{id: int, name: string, timeRuleCount: int, geolocatedObjectCount: int}|null
+     */
+    private function findOneMapSummary(QueryBuilder $mapSummaryQueryBuilder): ?array
+    {
+        /** @var array{id: int, name: string, timeRuleCount: int|string, geolocatedObjectCount: int|string}|null $rawSummary */
+        $rawSummary = $mapSummaryQueryBuilder
+            ->getQuery()
+            ->getOneOrNullResult(AbstractQuery::HYDRATE_ARRAY);
+
+        if (null === $rawSummary) {
+            return null;
+        }
+
+        return $this->castMapSummaryCounts($rawSummary);
     }
 
     /**

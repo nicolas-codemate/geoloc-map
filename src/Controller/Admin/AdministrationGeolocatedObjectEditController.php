@@ -36,15 +36,15 @@ class AdministrationGeolocatedObjectEditController extends AbstractController
     #[Route('/admin/maps/{mapName}/objects/{objectId}/edit', name: 'admin_map_geolocated_object_edit', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT, 'objectId' => '\d+'], methods: ['GET', 'POST'], priority: 1)]
     public function __invoke(string $mapName, int $objectId, Request $request): Response
     {
-        $mapDefinitionId = $this->mapDefinitionRepository->findMapIdByName($mapName);
-        if (null === $mapDefinitionId) {
+        $mapSummary = $this->mapDefinitionRepository->findMapSummaryByName($mapName);
+        if (null === $mapSummary) {
             return $this->renderUnknownMapPage();
         }
 
         try {
-            $geolocatedObject = $this->mapDefinitionRepository->findGeolocatedObjectOfMap($mapDefinitionId, $objectId);
+            $geolocatedObject = $this->mapDefinitionRepository->findGeolocatedObjectOfMap($mapSummary['id'], $objectId);
         } catch (KeyManagementExceptionInterface|ValueNotConvertible) {
-            return $this->redirectBecauseObjectIsUnreadable($mapDefinitionId, $mapName, $objectId);
+            return $this->redirectBecauseObjectIsUnreadable($mapSummary['id'], $mapName, $objectId);
         }
 
         if (!$geolocatedObject instanceof GeolocatedObjectDefinition) {

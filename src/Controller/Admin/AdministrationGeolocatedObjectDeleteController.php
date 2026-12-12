@@ -30,14 +30,13 @@ class AdministrationGeolocatedObjectDeleteController extends AbstractController
     #[Route('/admin/maps/{mapName}/objects/{objectId}/delete', name: 'admin_map_geolocated_object_delete', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT, 'objectId' => '\d+'], methods: ['GET', 'POST'], priority: 1)]
     public function __invoke(string $mapName, int $objectId, Request $request): Response
     {
-        $mapDefinitionId = $this->mapDefinitionRepository->findMapIdByName($mapName);
-        if (null === $mapDefinitionId) {
+        $mapSummary = $this->mapDefinitionRepository->findMapSummaryByName($mapName);
+        if (null === $mapSummary) {
             return $this->renderUnknownMapPage();
         }
 
-        $mapSummary = $this->mapDefinitionRepository->findMapSummary($mapDefinitionId);
-        $geolocatedObjectSummary = $this->mapDefinitionRepository->findGeolocatedObjectSummaryOfMap($mapDefinitionId, $objectId);
-        if (null === $mapSummary || null === $geolocatedObjectSummary) {
+        $geolocatedObjectSummary = $this->mapDefinitionRepository->findGeolocatedObjectSummaryOfMap($mapSummary['id'], $objectId);
+        if (null === $geolocatedObjectSummary) {
             throw $this->createNotFoundException();
         }
 
@@ -55,7 +54,7 @@ class AdministrationGeolocatedObjectDeleteController extends AbstractController
             return $this->redirectToRoute('admin_map_geolocated_object_delete', ['mapName' => $mapName, 'objectId' => $objectId], Response::HTTP_SEE_OTHER);
         }
 
-        $this->mapDefinitionRepository->deleteGeolocatedObjectOfMap($mapDefinitionId, $objectId);
+        $this->mapDefinitionRepository->deleteGeolocatedObjectOfMap($mapSummary['id'], $objectId);
         $this->geolocationSourceStatusStore->forget($mapSummary['name'], $geolocatedObjectSummary['name']);
         $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
         $this->addFlash('success', sprintf('L\'objet « %s » a été supprimé de la carte « %s ».', $geolocatedObjectSummary['name'], $mapSummary['name']));

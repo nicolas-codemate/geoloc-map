@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Controller\Admin;
 
-use App\Entity\MapDefinition;
 use App\Enum\ConfigurationBackupReason;
 use App\Form\GeolocatedObjectType;
 use App\Form\Model\GeolocatedObjectSettings;
@@ -32,14 +31,9 @@ class AdministrationGeolocatedObjectCreateController extends AbstractController
     #[Route('/admin/maps/{mapName}/objects/new', name: 'admin_map_geolocated_object_new', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], methods: ['GET', 'POST'], priority: 1)]
     public function __invoke(string $mapName, Request $request): Response
     {
-        $mapDefinitionId = $this->mapDefinitionRepository->findMapIdByName($mapName);
-        if (null === $mapDefinitionId) {
+        $mapDefinition = $this->mapDefinitionRepository->findOneBy(['name' => $mapName]);
+        if (null === $mapDefinition) {
             return $this->renderUnknownMapPage();
-        }
-
-        $mapDefinition = $this->mapDefinitionRepository->find($mapDefinitionId);
-        if (!$mapDefinition instanceof MapDefinition) {
-            throw $this->createNotFoundException();
         }
 
         $geolocatedObjectSettings = GeolocatedObjectSettings::forNewObject($mapDefinition);

@@ -16,4 +16,12 @@ enum PendingConfigurationPurpose
             self::Restore => 'pending_configuration_restore',
         };
     }
+
+    public function getUploadPageRouteName(): string
+    {
+        return match ($this) {
+            self::Import => 'admin_configuration',
+            self::Restore => 'admin_backups',
+        };
+    }
 }

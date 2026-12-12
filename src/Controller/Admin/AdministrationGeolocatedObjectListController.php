@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Controller\Admin;
 
-use App\Entity\MapDefinition;
 use App\Enum\GeolocationSourceState;
 use App\Enum\GeolocationSourceType;
 use App\Model\GeolocationSourceStatus;
@@ -36,14 +35,9 @@ class AdministrationGeolocatedObjectListController extends AbstractController
     #[Route('/admin/maps/{mapName}/objects', name: 'admin_map_geolocated_objects', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], methods: ['GET'], priority: 1)]
     public function __invoke(string $mapName): Response
     {
-        $mapDefinitionId = $this->mapDefinitionRepository->findMapIdByName($mapName);
-        if (null === $mapDefinitionId) {
+        $mapDefinition = $this->mapDefinitionRepository->findOneBy(['name' => $mapName]);
+        if (null === $mapDefinition) {
             return $this->renderUnknownMapPage();
-        }
-
-        $mapDefinition = $this->mapDefinitionRepository->find($mapDefinitionId);
-        if (!$mapDefinition instanceof MapDefinition) {
-            throw $this->createNotFoundException();
         }
 
         $geolocatedObjectSummaries = $this->mapDefinitionRepository->findGeolocatedObjectSummariesOfMap($mapDefinition);

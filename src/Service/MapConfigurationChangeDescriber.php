@@ -15,6 +15,16 @@ final readonly class MapConfigurationChangeDescriber
 {
     private const string OTHER_CHANGE_DESCRIPTION = 'autre modification';
 
+    private const array OBJECT_FIELD_CHANGE_DESCRIPTIONS_BEFORE_QUERY_PARAMETERS = [
+        'url' => 'URL modifiée',
+    ];
+
+    private const array OBJECT_FIELD_CHANGE_DESCRIPTIONS_AFTER_QUERY_PARAMETERS = [
+        'latitude_json_path' => 'chemin de la latitude modifié',
+        'longitude_json_path' => 'chemin de la longitude modifié',
+        'enable_sandbox' => 'type de source modifié',
+    ];
+
     /**
      * Both maps in the shape a stored map is read back with (MapDefinitionConverter::toPivot()).
      *
@@ -212,28 +222,30 @@ final readonly class MapConfigurationChangeDescriber
      */
     private function describeObjectFieldChanges(array $storedObject, array $importedObject): array
     {
-        $fieldChangeDescriptions = [];
-
-        if (($storedObject['url'] ?? null) !== ($importedObject['url'] ?? null)) {
-            $fieldChangeDescriptions[] = 'URL modifiée';
-        }
-
-        $fieldChangeDescriptions = [
-            ...$fieldChangeDescriptions,
+        return [
+            ...$this->describeChangedObjectFields($storedObject, $importedObject, self::OBJECT_FIELD_CHANGE_DESCRIPTIONS_BEFORE_QUERY_PARAMETERS),
             ...$this->describeQueryParameterChanges(
                 $this->readArray($storedObject, 'query_params'),
                 $this->readArray($importedObject, 'query_params'),
             ),
+            ...$this->describeChangedObjectFields($storedObject, $importedObject, self::OBJECT_FIELD_CHANGE_DESCRIPTIONS_AFTER_QUERY_PARAMETERS),
         ];
+    }
 
-        if (($storedObject['latitude_json_path'] ?? null) !== ($importedObject['latitude_json_path'] ?? null)) {
-            $fieldChangeDescriptions[] = 'chemin de la latitude modifié';
-        }
-        if (($storedObject['longitude_json_path'] ?? null) !== ($importedObject['longitude_json_path'] ?? null)) {
-            $fieldChangeDescriptions[] = 'chemin de la longitude modifié';
-        }
-        if (($storedObject['enable_sandbox'] ?? null) !== ($importedObject['enable_sandbox'] ?? null)) {
-            $fieldChangeDescriptions[] = 'type de source modifié';
+    /**
+     * @param array<mixed, mixed>   $storedObject
+     * @param array<mixed, mixed>   $importedObject
+     * @param array<string, string> $changeDescriptionsByFieldKey
+     *
+     * @return list<string>
+     */
+    private function describeChangedObjectFields(array $storedObject, array $importedObject, array $changeDescriptionsByFieldKey): array
+    {
+        $fieldChangeDescriptions = [];
+        foreach ($changeDescriptionsByFieldKey as $fieldKey => $fieldChangeDescription) {
+            if (($storedObject[$fieldKey] ?? null) !== ($importedObject[$fieldKey] ?? null)) {
+                $fieldChangeDescriptions[] = $fieldChangeDescription;
+            }
         }
 
         return $fieldChangeDescriptions;

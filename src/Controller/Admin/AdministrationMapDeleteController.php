@@ -33,14 +33,9 @@ class AdministrationMapDeleteController extends AbstractController
     #[Route('/admin/maps/{mapName}/delete', name: 'admin_map_delete', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], methods: ['GET', 'POST'], priority: 1)]
     public function __invoke(string $mapName, Request $request): Response
     {
-        $mapDefinitionId = $this->mapDefinitionRepository->findMapIdByName($mapName);
-        if (null === $mapDefinitionId) {
-            return $this->renderUnknownMapPage();
-        }
-
-        $mapSummary = $this->mapDefinitionRepository->findMapSummary($mapDefinitionId);
+        $mapSummary = $this->mapDefinitionRepository->findMapSummaryByName($mapName);
         if (null === $mapSummary) {
-            throw $this->createNotFoundException();
+            return $this->renderUnknownMapPage();
         }
 
         if (!$request->isMethod(Request::METHOD_POST)) {
@@ -48,15 +43,15 @@ class AdministrationMapDeleteController extends AbstractController
         }
 
         $submittedToken = $request->getPayload()->getString('_token');
-        if (!$this->isCsrfTokenValid('delete-map-' . $mapDefinitionId, $submittedToken)) {
+        if (!$this->isCsrfTokenValid('delete-map-' . $mapSummary['id'], $submittedToken)) {
             $this->addFlash('error', ExpiredFormMessage::TEXT);
 
             return $this->redirectToRoute('admin_map_delete', ['mapName' => $mapName], Response::HTTP_SEE_OTHER);
         }
 
         $beforeDeletionRecording = $this->configurationBackupRecorder->record(ConfigurationBackupReason::BeforeDeletion);
-        $objectNamesOfTheMap = $this->mapDefinitionRepository->findGeolocatedObjectNamesOfMap($mapDefinitionId);
-        $this->mapDefinitionRepository->deleteMapDefinition($mapDefinitionId);
+        $objectNamesOfTheMap = $this->mapDefinitionRepository->findGeolocatedObjectNamesOfMap($mapSummary['id']);
+        $this->mapDefinitionRepository->deleteMapDefinition($mapSummary['id']);
         $this->geolocationSourceStatusStore->forgetEach($mapSummary['name'], $objectNamesOfTheMap);
         $this->addFlashesNamingThePreviousState(
             sprintf('La carte « %s » a été supprimée.', $mapSummary['name']),
