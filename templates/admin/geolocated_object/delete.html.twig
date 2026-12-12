@@ -14,10 +14,10 @@
     <section>
         <p>Son marqueur disparaît des pages publiques ouvertes à leur prochain rafraîchissement.</p>
 
-        <form method="post" action="{{ path('admin_map_geolocated_object_delete', {mapName: mapSummary.name, objectId: geolocatedObjectSummary.id}) }}" class="button-row">
+        <form method="post" action="{{ path('admin_map_geolocated_object_delete', {mapName: mapSummary.name, objectId: geolocatedObjectSummary.id}) }}" class="button-row align-end">
             <input type="hidden" name="_token" value="{{ csrf_token('delete-geolocated-object-' ~ geolocatedObjectSummary.id) }}">
-            <button type="submit" class="danger">Supprimer définitivement</button>
             <a class="button" href="{{ path('admin_map_geolocated_objects', {mapName: mapSummary.name}) }}">Annuler</a>
+            <button type="submit" class="danger">Supprimer définitivement</button>
         </form>
     </section>
 {% endblock %}

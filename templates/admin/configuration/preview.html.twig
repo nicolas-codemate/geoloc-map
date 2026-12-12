@@ -3,26 +3,39 @@
 {% block title %}Aperçu de l'import{% endblock %}
 
 {% block body %}
+    {% set importChangesNothing = importPreview.changesNothing %}
+    <ol class="breadcrumb" aria-label="Fil d'Ariane">
+        <li><a href="{{ path('admin_configuration') }}">Export et import</a></li>
+        <li>Aperçu</li>
+    </ol>
     <h1>Aperçu de l'import</h1>
 
-    <p role="note">
-        <strong>La configuration importée remplacera toute la configuration actuelle.</strong>
-        La configuration actuelle est d'abord sauvegardée, sauf si des objets ne peuvent pas être déchiffrés : pour annuler l'import, restaurez cette sauvegarde depuis <a href="{{ path('admin_backups') }}">Sauvegardes</a>.
-    </p>
-    <p>Le fichier contient {{ importedMapCount }} {{ importedMapCount > 1 ? 'cartes' : 'carte' }}.</p>
+    {% if importChangesNothing %}
+        <p data-import-identical>Ce fichier est identique à la configuration actuelle : rien à importer.</p>
 
-    {{ include('admin/configuration/_preview_maps.html.twig', {preview: importPreview, warnings: importWarnings}, with_context = false) }}
+        {{ include('admin/configuration/_import_warnings.html.twig', {warnings: importWarnings}, with_context = false) }}
+    {% else %}
+        <p role="note">
+            <strong>La configuration importée remplacera toute la configuration actuelle.</strong>
+            La configuration actuelle est d'abord sauvegardée, sauf si des objets ne peuvent pas être déchiffrés : pour annuler l'import, restaurez cette sauvegarde depuis <a href="{{ path('admin_backups') }}">Sauvegardes</a>.
+        </p>
+        <p>Le fichier contient {{ importedMapCount }} {{ importedMapCount > 1 ? 'cartes' : 'carte' }}.</p>
 
-    <div class="button-row">
-        <form method="post" action="{{ path('admin_configuration_import_confirm') }}">
-            <input type="hidden" name="_token" value="{{ csrf_token('confirm-configuration-import') }}">
-            <input type="hidden" name="pendingImportId" value="{{ pendingImportId }}">
-            <button type="submit" class="danger">Remplacer la configuration</button>
-        </form>
+        {{ include('admin/configuration/_preview_maps.html.twig', {preview: importPreview, warnings: importWarnings}, with_context = false) }}
+    {% endif %}
 
+    <div class="button-row align-end">
         <form method="post" action="{{ path('admin_configuration_import_cancel') }}">
             <input type="hidden" name="_token" value="{{ csrf_token('cancel-configuration-import') }}">
-            <button type="submit">Annuler</button>
+            <button type="submit">{{ importChangesNothing ? 'Retour' : 'Annuler' }}</button>
         </form>
+
+        {% if not importChangesNothing %}
+            <form method="post" action="{{ path('admin_configuration_import_confirm') }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('confirm-configuration-import') }}">
+                <input type="hidden" name="pendingImportId" value="{{ pendingImportId }}">
+                <button type="submit" class="danger">Remplacer la configuration</button>
+            </form>
+        {% endif %}
     </div>
 {% endblock %}

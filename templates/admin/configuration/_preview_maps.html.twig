@@ -37,17 +37,7 @@
 
 <p data-unchanged-map-count>{{ preview.unchangedMapNames|length }} {{ preview.unchangedMapNames|length > 1 ? 'cartes inchangées' : 'carte inchangée' }}.</p>
 
-{% if warnings is not empty %}
-    <section>
-        <h2>Avertissements</h2>
-        <p>Ces valeurs seront importées avec la valeur par défaut indiquée ou ignorées.</p>
-        <ul data-import-warnings>
-            {% for warning in warnings %}
-                <li>{{ warning }}</li>
-            {% endfor %}
-        </ul>
-    </section>
-{% endif %}
+{{ include('admin/configuration/_import_warnings.html.twig', {warnings: warnings}, with_context = false) }}
 
 {% if preview.notes is not empty %}
     <section>

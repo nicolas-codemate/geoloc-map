@@ -121,16 +121,17 @@ code {
     display: none !important;
 }
 
+/* Important, so that a component rule matching the same element, like the messages of [role="status"], cannot give it a size. */
 .visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    padding: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-    border: 0;
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    margin: -1px !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    clip-path: inset(50%) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
 }
 
 .muted {
@@ -161,6 +162,15 @@ code {
 .app-name {
     font-weight: 700;
     white-space: nowrap;
+}
+
+a.app-name {
+    color: var(--color-text);
+    text-decoration: none;
+}
+
+a.app-name:hover {
+    text-decoration: underline;
 }
 
 .app-name span {
@@ -419,6 +429,10 @@ button.quiet:disabled:hover {
     gap: var(--space-2) var(--space-3);
 }
 
+.button-row.align-end {
+    justify-content: flex-end;
+}
+
 /* Messages */
 
 [role="alert"],
@@ -656,6 +670,15 @@ input[type="radio"] {
     gap: var(--space-2) var(--space-3);
 }
 
+/* A confirmation ends its buttons on the right edge of its card, past the width of the fields. */
+.form-stack:has(> .button-row.align-end) {
+    max-width: none;
+}
+
+.form-stack:has(> .button-row.align-end) > :not(.button-row) {
+    max-width: var(--form-width);
+}
+
 .help-text,
 .field-help {
     font-size: var(--font-size-small);
@@ -744,6 +767,18 @@ fieldset {
     margin: 0;
     padding: 0;
     border: 0;
+}
+
+.form-stack > fieldset:has(> .segmented-choice) {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
+}
+
+.form-stack > fieldset:has(> .segmented-choice) > legend {
+    margin-bottom: var(--space-1);
+    padding: 0;
 }
 
 /* Choices shown as pills: the box stays focusable but hidden, its label carries the state. */
@@ -1600,8 +1635,23 @@ tbody tr:last-child > * {
     font-size: var(--font-size-section);
 }
 
-.login-card button {
+.login-card button[type="submit"] {
     width: 100%;
+}
+
+.password-field {
+    position: relative;
+}
+
+.password-field input {
+    padding-right: 7.5rem;
+}
+
+.password-field button {
+    position: absolute;
+    top: 50%;
+    right: var(--space-1);
+    transform: translateY(-50%);
 }
 
 /* Backups */

@@ -1,6 +1,10 @@
 const COPIED_LABEL = 'Code copié';
 const SELECTED_LABEL = 'Sélectionné : copiez avec Ctrl+C';
+const COPY_ANNOUNCEMENT = "Code d'intégration copié";
 const LABEL_RESET_DELAY_IN_MILLISECONDS = 2000;
+
+const pendingLabelResetTimeoutByCopyButton = new WeakMap();
+let pendingAnnouncementResetTimeout = null;
 
 async function copyInputValue(copyButton) {
     const sourceInput = document.getElementById(copyButton.dataset.copyTarget);
@@ -12,10 +16,10 @@ async function copyInputValue(copyButton) {
     const originalLabel = copyButton.dataset.originalLabel ?? labelElement.textContent;
     copyButton.dataset.originalLabel = originalLabel;
 
-    let resultLabel = SELECTED_LABEL;
+    let hasCopied = false;
     try {
         await navigator.clipboard.writeText(sourceInput.value);
-        resultLabel = COPIED_LABEL;
+        hasCopied = true;
     } catch {
         // The Clipboard API is missing or refused: the code is shown and selected for a manual copy.
         const embedCodeField = sourceInput.closest('[data-embed-code-field]');
@@ -26,10 +30,33 @@ async function copyInputValue(copyButton) {
         sourceInput.select();
     }
 
-    labelElement.textContent = resultLabel;
-    window.setTimeout(() => {
+    window.clearTimeout(pendingLabelResetTimeoutByCopyButton.get(copyButton));
+
+    // The shorter success label keeps the width of the button; the longer fallback label lets it grow.
+    if (!hasCopied) {
+        copyButton.style.minWidth = '';
+    } else if (!copyButton.style.minWidth) {
         labelElement.textContent = originalLabel;
-    }, LABEL_RESET_DELAY_IN_MILLISECONDS);
+        copyButton.style.minWidth = `${copyButton.offsetWidth}px`;
+    }
+    labelElement.textContent = hasCopied ? COPIED_LABEL : SELECTED_LABEL;
+
+    const copyAnnouncementElement = document.querySelector('[data-copy-announcement]');
+    if (copyAnnouncementElement) {
+        window.clearTimeout(pendingAnnouncementResetTimeout);
+        copyAnnouncementElement.textContent = '';
+        if (hasCopied) {
+            copyAnnouncementElement.textContent = COPY_ANNOUNCEMENT;
+            pendingAnnouncementResetTimeout = window.setTimeout(() => {
+                copyAnnouncementElement.textContent = '';
+            }, LABEL_RESET_DELAY_IN_MILLISECONDS);
+        }
+    }
+
+    pendingLabelResetTimeoutByCopyButton.set(copyButton, window.setTimeout(() => {
+        labelElement.textContent = originalLabel;
+        copyButton.style.minWidth = '';
+    }, LABEL_RESET_DELAY_IN_MILLISECONDS));
 }
 
 document.addEventListener('click', (clickEvent) => {

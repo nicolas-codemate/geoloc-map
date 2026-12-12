@@ -13,6 +13,7 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Clé de l'état des sources : un identifiant de source plutôt que les noms](cle-de-l-etat-des-sources-un-identifiant-de-source-plutot-qu.md) | technical_debt | #98 |
 | [Construire MapConfigBuilder dans les tests par un seul helper de tests/Support](construire-mapconfigbuilder-dans-les-tests-par-un-seul-helpe.md) | technical_debt | #83 |
 | [Dates et dernière erreur de la destination e-mail partagées entre conteneurs](dates-et-derniere-erreur-de-la-destination-e-mail-partagees.md) | technical_debt | #82 |
+| [Déclaration en double de `html:has(.save-bar)` dans admin.css](declaration-en-double-de-html-has-save-bar-dans-admin-css.md) | technical_debt | #103 |
 | [Déduire l'option « Restaurer sans sauvegarder » des données plutôt que d'un paramètre d'adresse](deduire-l-option-restaurer-sans-sauvegarder-des-donnees-plut.md) | technical_debt | #99 |
 | [Définir la vue de départ d'une nouvelle carte en un seul endroit](definir-la-vue-de-depart-d-une-nouvelle-carte-en-un-seul-end.md) | technical_debt | #100 |
 | [Dire l'âge des positions dans le badge « Sources » de la liste des cartes](dire-l-age-des-positions-dans-le-badge-sources-de-la-liste-d.md) | product | #98 |
@@ -21,6 +22,7 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Écrire l'état d'une source seulement quand il change](ecrire-l-etat-d-une-source-seulement-quand-il-change.md) | technical_debt | #98 |
 | [Élargir la fenêtre de temps du test d'envoi lent depuis l'administration](elargir-la-fenetre-de-temps-du-test-d-envoi-lent-depuis-l-ad.md) | test_gap | #83 |
 | [Espace avant les deux-points dans le libellé « Cartes : » de la page des sauvegardes](espace-avant-les-deux-points-dans-le-libelle-cartes-de-la-pa.md) | bug | #95 |
+| [Factoriser les assertions de fil d'Ariane et d'ordre des boutons dans les tests](factoriser-les-assertions-de-fil-d-ariane-et-d-ordre-des-bou.md) | technical_debt | #103 |
 | [Faire du mode tolérant une réaction du parcours strict plutôt qu'un second parcours](faire-du-mode-tolerant-une-reaction-du-parcours-strict-pluto.md) | technical_debt | #59 |
 | [Garder l'entité de la carte gérée après l'enregistrement des plages horaires](garder-l-entite-de-la-carte-geree-apres-l-enregistrement-des.md) | bug | #79 |
 | [Laisser le widget replié se déplier lui-même](laisser-le-widget-replie-se-deplier-lui-meme.md) | technical_debt | #94 |
@@ -34,12 +36,15 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Nommer le paramètre refusé dans « Tester la source »](nommer-le-parametre-refuse-dans-tester-la-source.md) | product | #94 |
 | [Placer la mémorisation de la prochaine ouverture dans MapScheduleStateCalculator](placer-la-memorisation-de-la-prochaine-ouverture-dans-mapsch.md) | technical_debt | #97 |
 | [Préciser le sens de « depuis » quand la source n'a pas été appelée pendant une période](preciser-le-sens-de-depuis-quand-la-source-n-a-pas-ete-appel.md) | product | #98 |
+| [Proposer de ne pas restaurer une sauvegarde identique à la configuration actuelle](proposer-de-ne-pas-restaurer-une-sauvegarde-identique-a-la-c.md) | product | #103 |
 | [Purger tous les pools de cache prunables plutôt qu'une liste écrite en dur](purger-tous-les-pools-de-cache-prunables-plutot-qu-une-liste.md) | technical_debt | #61 |
 | [Recalculer une infobulle quand sa taille change plutôt qu'à chaque rafraîchissement](recalculer-une-infobulle-quand-sa-taille-change-plutot-qu-a.md) | technical_debt | #63 |
 | [Recentrer reste sans effet s'il est cliqué pendant l'animation d'un zoom à la molette](recentrer-reste-sans-effet-s-il-est-clique-pendant-l-animati.md) | bug | #63 |
 | [Reconnaître une erreur TLS sans lire le texte du message de transport](reconnaitre-une-erreur-tls-sans-lire-le-texte-du-message-de.md) | technical_debt | #28 |
 | [« Réessayer » puis « Enregistrer » envoient deux fois le même formulaire](reessayer-puis-enregistrer-envoient-deux-fois-le-meme-formula.md) | bug | #95 |
 | [Refuser proprement un paramètre de requête non UTF-8 à l'enregistrement d'un objet](refuser-proprement-un-parametre-de-requete-non-utf-8-a-l-enreg.md) | bug | #56 |
+| [Relier le libellé « Type de règle » d'une règle horaire à son groupe de choix](relier-le-libelle-type-de-regle-d-une-regle-horaire-a-son-gr.md) | bug | #103 |
+| [Remplacer l'icône Symfony par défaut de la page publique](remplacer-l-icone-symfony-par-defaut-de-la-page-publique.md) | product | #103 |
 | [Rendre les styles de base des messages surchargeables sans dépendre de l'ordre du fichier](rendre-les-styles-de-base-des-messages-surchargeables-sans-d.md) | technical_debt | #101 |
 | [Résumé d'erreurs sur la confirmation de restauration d'une sauvegarde stockée](resume-d-erreurs-sur-la-confirmation-de-restauration-d-une-s.md) | product | #94 |
 | [Retirer fetchGeolocationData() de GeolocatableObjectInterface](retirer-fetchgeolocationdata-de-geolocatableobjectinterface.md) | technical_debt | #97 |

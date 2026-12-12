@@ -6,14 +6,15 @@
     {# Turbo prefetches links on hover and keeps visited pages in its cache, which would show admin pages after logout. #}
     <meta name="turbo-prefetch" content="false">
     <meta name="turbo-cache-control" content="no-cache">
-    <title>{% block title %}Administration{% endblock %}</title>
+    <title>{% block title %}Administration{% endblock %} — geoloc-map</title>
+    <link rel="icon" href="{{ asset('images/favicon.svg') }}" type="image/svg+xml">
     {% block importmap %}{{ importmap('admin') }}{% endblock %}
 </head>
 <body>
 {% if app.user %}
     <header class="app-header">
         <nav aria-label="Administration">
-            <span class="app-name">geoloc-map <span>Administration</span></span>
+            <a class="app-name" href="{{ path('admin_home') }}">geoloc-map <span>Administration</span></a>
             <ul>
                 {% set currentRoute = app.current_route|default('') %}
                 <li><a href="{{ path('admin_home') }}"{% if currentRoute == 'admin_home' or currentRoute starts with 'admin_map_' %} aria-current="page"{% endif %}>Cartes</a></li>
@@ -36,5 +37,6 @@
 <main>
     {% block body %}{% endblock %}
 </main>
+<div class="visually-hidden" role="status" data-copy-announcement></div>
 </body>
 </html>

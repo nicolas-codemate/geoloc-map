@@ -133,6 +133,12 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->assertSame($fingerprintBeforeRestore, $restoreForm->filter('input[type="hidden"][name="configurationFingerprint"]')->attr('value'));
         $this->assertSame('Restaurer', $restoreForm->filter('.button-row button.danger')->text());
         $this->assertSame('/admin/backups', $restoreForm->filter('.button-row')->selectLink('Annuler')->attr('href'));
+        $this->assertSame('Annuler', $restoreForm->filter('.button-row.align-end')->children('a, button, form')->first()->text());
+        $breadcrumbLinks = $crawler->filter('ol.breadcrumb[aria-label="Fil d\'Ariane"] a');
+        $this->assertCount(1, $breadcrumbLinks);
+        $this->assertSame('Sauvegardes', $breadcrumbLinks->text());
+        $this->assertSame('/admin/backups', $breadcrumbLinks->attr('href'));
+        self::assertSelectorTextSame('ol.breadcrumb li:last-child', 'Restauration');
         self::assertSelectorTextSame('nav[aria-label="Administration"] a[aria-current="page"]', 'Sauvegardes');
         $pageContents = (string) $client->getResponse()->getContent();
         $this->assertStringNotContainsString(self::SECRET_API_KEY, $pageContents);
@@ -575,6 +581,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->assertMatchesRegularExpression('/^[a-f0-9]{32}\z/', (string) $restoreForm->filter('input[type="hidden"][name="pendingRestoreId"]')->attr('value'));
         $this->assertSame('Restaurer', $restoreForm->filter('.button-row button.danger')->text());
         $this->assertSame('restoreCancelForm', $restoreForm->filter('.button-row')->selectButton('Annuler')->attr('form'));
+        $this->assertSame('Annuler', $restoreForm->filter('.button-row.align-end')->children('a, button, form')->first()->text());
         $pageContents = (string) $client->getResponse()->getContent();
         $this->assertStringNotContainsString(self::SECRET_API_KEY, $pageContents);
         $this->assertStringNotContainsString(self::CURRENT_API_KEY, $pageContents);

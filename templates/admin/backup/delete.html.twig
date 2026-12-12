@@ -5,13 +5,17 @@
 {% block title %}Supprimer la sauvegarde du {{ backupCreatedAt }}{% endblock %}
 
 {% block body %}
+    <ol class="breadcrumb" aria-label="Fil d'Ariane">
+        <li><a href="{{ path('admin_backups') }}">Sauvegardes</a></li>
+        <li>Suppression</li>
+    </ol>
     <h1>Supprimer la sauvegarde du {{ backupCreatedAt }} ?</h1>
 
     <p>{{ backup.reason.frenchLabel }}, {{ backup.mapCount }} {{ backup.mapCount > 1 ? 'cartes' : 'carte' }}.</p>
 
-    <form method="post" action="{{ path('admin_backup_delete', {backupId: backup.id}) }}" class="button-row">
+    <form method="post" action="{{ path('admin_backup_delete', {backupId: backup.id}) }}" class="button-row align-end">
         <input type="hidden" name="_token" value="{{ csrf_token('delete-backup-' ~ backup.id) }}">
-        <button type="submit" class="danger">Supprimer définitivement</button>
         <a class="button" href="{{ path('admin_backups') }}">Annuler</a>
+        <button type="submit" class="danger">Supprimer définitivement</button>
     </form>
 {% endblock %}

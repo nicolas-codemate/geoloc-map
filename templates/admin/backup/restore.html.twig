@@ -3,6 +3,10 @@
 {% block title %}{{ restoreHeading }}{% endblock %}
 
 {% block body %}
+    <ol class="breadcrumb" aria-label="Fil d'Ariane">
+        <li><a href="{{ path('admin_backups') }}">Sauvegardes</a></li>
+        <li>Restauration</li>
+    </ol>
     <h1>{{ restoreHeading }}</h1>
 
     <p>Toute la configuration actuelle sera remplacée par celle {{ restoreSource }} ({{ restoredMapCount }} {{ restoredMapCount > 1 ? 'cartes' : 'carte' }}). La configuration actuelle est d'abord sauvegardée (« Avant restauration ») quand elle contient des cartes ; si elle ne peut pas l'être, la restauration est refusée.</p>
@@ -34,13 +38,13 @@
                         <p class="help-text" id="allowRestoreWithoutPriorBackupConsequence">{{ constant('App\\Form\\RestoreWithoutPriorBackupOption::CONSEQUENCE') }}</p>
                     </div>
                 {% endif %}
-                <div class="button-row">
-                    <button type="submit" class="danger">Restaurer</button>
+                <div class="button-row align-end">
                     {% if restoreCancelForm is null %}
                         <a class="button" href="{{ path('admin_backups') }}">Annuler</a>
                     {% else %}
                         <button type="submit" form="restoreCancelForm">Annuler</button>
                     {% endif %}
+                    <button type="submit" class="danger">Restaurer</button>
                 </div>
             </form>
             {% if restoreCancelForm is not null %}

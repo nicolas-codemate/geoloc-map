@@ -591,6 +591,23 @@ class AdministrationGeolocatedObjectFormTest extends WebTestCase
         $this->assertSame('Paramètres de requête (facultatif)', trim($crawler->filter('[data-http-source-fields] legend')->text()));
     }
 
+    public function testSourceTypeChoicesAreGroupedUnderTheirLegend(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+
+        $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
+
+        self::assertResponseIsSuccessful();
+        $sourceTypeLegend = $crawler->filter('fieldset > legend')->reduce(
+            static fn (Crawler $legend): bool => 'Type de source' === trim($legend->text()),
+        );
+        $this->assertCount(1, $sourceTypeLegend);
+        $sourceTypeFieldset = $sourceTypeLegend->ancestors()->first();
+        $this->assertCount(2, $sourceTypeFieldset->filter('input[name="geolocated_object[sourceType]"]'));
+        $this->assertCount(2, $crawler->filter('input[name="geolocated_object[sourceType]"]'));
+        $this->assertCount(1, $sourceTypeFieldset->filter('.segmented-choice[aria-describedby="geolocated_object_sourceType_help"]'));
+    }
+
     public function testUnknownMapAnswersNotFound(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([]);

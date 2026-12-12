@@ -62,7 +62,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
 
         self::assertResponseIsSuccessful();
-        $this->assertSame('Règles horaires de la carte « fleet »', $crawler->filter('title')->text());
+        $this->assertSame('Règles horaires de la carte « fleet » — geoloc-map', $crawler->filter('title')->text());
         $this->assertSame('fleet', $crawler->filter('h1')->text());
         $rules = $crawler->filter('ol[data-time-rule-list] > li[data-time-rule]');
         $this->assertCount(2, $rules);
