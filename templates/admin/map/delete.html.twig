@@ -22,10 +22,10 @@
             La configuration actuelle est d'abord sauvegardée, sauf si des objets ne peuvent pas être déchiffrés : pour récupérer la carte, restaurez cette sauvegarde depuis <a href="{{ path('admin_backups') }}">Sauvegardes</a>.
         </p>
 
-        <form method="post" action="{{ path('admin_map_delete', {mapName: mapSummary.name}) }}" class="button-row">
+        <form method="post" action="{{ path('admin_map_delete', {mapName: mapSummary.name}) }}" class="button-row align-end">
             <input type="hidden" name="_token" value="{{ csrf_token('delete-map-' ~ mapSummary.id) }}">
-            <button type="submit" class="danger">Supprimer la carte</button>
             <a class="button" href="{{ path('admin_map_edit', {mapName: mapSummary.name}) }}">Annuler</a>
+            <button type="submit" class="danger">Supprimer la carte</button>
         </form>
     </section>
 {% endblock %}

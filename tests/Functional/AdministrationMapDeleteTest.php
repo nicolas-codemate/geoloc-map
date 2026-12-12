@@ -47,6 +47,7 @@ class AdministrationMapDeleteTest extends WebTestCase
         $this->assertSame('/admin/backups', $crawler->filter('main section p')->eq(1)->filter('a')->attr('href'));
         $this->assertSame('Supprimer la carte', $crawler->filter('form button.danger')->text());
         $this->assertSame('/admin/maps/fleet/edit', $crawler->selectLink('Annuler')->attr('href'));
+        $this->assertSame('Annuler', $crawler->filter('.button-row.align-end')->children('a, button, form')->first()->text());
         $this->assertSame(2, $this->countRows('map_definition'));
     }
 

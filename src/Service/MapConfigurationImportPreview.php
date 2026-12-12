@@ -24,6 +24,11 @@ final readonly class MapConfigurationImportPreview
     ) {
     }
 
+    public function changesNothing(): bool
+    {
+        return [] === $this->addedMapNames && [] === $this->modifiedMaps && [] === $this->deletedMapNames;
+    }
+
     /**
      * @return list<string>
      */

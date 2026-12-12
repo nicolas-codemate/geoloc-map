@@ -84,6 +84,12 @@ class AdministrationConfigurationImportTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         self::assertSelectorTextSame('h1', "Aperçu de l'import");
+        $breadcrumbLinks = $previewCrawler->filter('ol.breadcrumb[aria-label="Fil d\'Ariane"] a');
+        $this->assertCount(1, $breadcrumbLinks);
+        $this->assertSame('Export et import', $breadcrumbLinks->text());
+        $this->assertSame('/admin/configuration', $breadcrumbLinks->attr('href'));
+        self::assertSelectorTextSame('ol.breadcrumb li:last-child', 'Aperçu');
+        $this->assertSame('Annuler', $previewCrawler->filter('.button-row.align-end')->children('a, button, form')->first()->text());
         self::assertSelectorTextSame(
             'p[role="note"]',
             "La configuration importée remplacera toute la configuration actuelle. La configuration actuelle est d'abord sauvegardée, sauf si des objets ne peuvent pas être déchiffrés : pour annuler l'import, restaurez cette sauvegarde depuis Sauvegardes.",
@@ -499,6 +505,27 @@ class AdministrationConfigurationImportTest extends WebTestCase
         self::assertSelectorTextSame('p[role="alert"]', 'Un autre fichier a été déposé depuis cet aperçu : vérifiez le nouvel aperçu.');
         $this->assertSame(['second_file_map'], $this->readPreviewMapNames($previewCrawler, 'added'));
         $this->assertSame(['kept_map'], $this->fetchStoredMapNamesOrderedBy('name'));
+    }
+
+    public function testIdenticalFileOffersOnlyToGoBack(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMap('fleet')]);
+        $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('fleet')]));
+        self::assertResponseRedirects(self::PREVIEW_PATH);
+        $previewCrawler = $client->followRedirect();
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextSame('[data-import-identical]', 'Ce fichier est identique à la configuration actuelle : rien à importer.');
+        $this->assertCount(0, $previewCrawler->selectButton('Remplacer la configuration'));
+        $this->assertCount(0, $previewCrawler->filter('p[role="note"]'));
+        $this->assertCount(1, $previewCrawler->filter('main form button'));
+        $this->assertCount(1, $previewCrawler->selectButton('Retour'));
+        $this->assertCount(1, $this->findPendingImportFilePaths());
+
+        $client->submit($previewCrawler->selectButton('Retour')->form());
+
+        self::assertResponseRedirects('/admin/configuration');
+        $this->assertSame([], $this->findPendingImportFilePaths());
     }
 
     public function testCancellationDeletesThePendingFile(): void

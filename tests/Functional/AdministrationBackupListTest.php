@@ -642,6 +642,12 @@ class AdministrationBackupListTest extends WebTestCase
         self::assertSelectorTextSame('h1', 'Supprimer la sauvegarde du 06/12/2026 10:00:00 ?');
         $this->assertSame('Supprimer définitivement', $crawler->filter('form button.danger')->text());
         $this->assertSame('/admin/backups', $crawler->selectLink('Annuler')->attr('href'));
+        $this->assertSame('Annuler', $crawler->filter('.button-row.align-end')->children('a, button, form')->first()->text());
+        $breadcrumbLinks = $crawler->filter('ol.breadcrumb[aria-label="Fil d\'Ariane"] a');
+        $this->assertCount(1, $breadcrumbLinks);
+        $this->assertSame('Sauvegardes', $breadcrumbLinks->text());
+        $this->assertSame('/admin/backups', $breadcrumbLinks->attr('href'));
+        self::assertSelectorTextSame('ol.breadcrumb li:last-child', 'Suppression');
         $this->assertCount(1, $this->findBackupFileNames());
     }
 

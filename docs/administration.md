@@ -245,7 +245,7 @@ The import replaces the whole configuration with the maps of the file. It never 
 
 1. Choose a JSON file, 1 MB at most (import a larger file [from the console](#from-the-console)), and click `Voir l'aperçu`. The file is checked with the rules of [Values that refuse the import](configuration.md#values-that-refuse-the-import). A refused file shows every error, with its place in the file (see [Messages of the import](configuration.md#messages-of-the-import)), and nothing is kept.
 2. The preview lists the maps by name: the deleted maps first, then the added maps, then the modified maps, and the number of unchanged maps. A map of the file matches a stored map with exactly the same name, in the same case, since the name is the public address: a map renamed in the file reads as one map deleted and one added. The warnings of [Values imported with a warning](configuration.md#values-imported-with-a-warning) follow.
-3. `Remplacer la configuration` saves the current configuration in an `Avant import` backup, then replaces the configuration in one transaction. When anything fails, nothing is changed. `Annuler` forgets the file.
+3. `Remplacer la configuration` saves the current configuration in an `Avant import` backup, then replaces the configuration in one transaction. When anything fails, nothing is changed. `Annuler` forgets the file. Like every confirmation of the administration, the page puts `Annuler` before the action, on the right. A file identical to the current configuration offers nothing to replace: the page says so and has a single `Retour` button, which forgets the file.
 
 Under each modified map, the preview says what changes:
 

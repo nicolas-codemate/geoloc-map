@@ -51,6 +51,7 @@ class AdministrationGeolocatedObjectDeleteTest extends WebTestCase
         self::assertSelectorTextContains('main p', 'Son marqueur disparaît des pages publiques ouvertes à leur prochain rafraîchissement.');
         $this->assertSame(self::DELETE_BUTTON_LABEL, $crawler->filter('form button.danger')->text());
         $this->assertSame('/admin/maps/fleet/objects', $crawler->selectLink('Annuler')->attr('href'));
+        $this->assertSame('Annuler', $crawler->filter('.button-row.align-end')->children('a, button, form')->first()->text());
         $this->assertSame(3, $this->countRows('geolocated_object_definition'));
     }
 
