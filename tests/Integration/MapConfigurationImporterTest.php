@@ -177,17 +177,25 @@ class MapConfigurationImporterTest extends KernelTestCase
         $this->assertSame([], $importAnalysis->normalizedMapConfigurations);
     }
 
-    public function testMalformedJsonGivesOneClearMessageNamingTheSyntaxError(): void
+    public function testMalformedJsonGivesOneFrenchMessageWithThePositionOfTheSyntaxError(): void
     {
         $importAnalysis = $this->createImporter()->analyseFileContents('[{"mapName": ');
 
-        $this->assertCount(1, $importAnalysis->errors);
-        // PHP 8.5 and later append the position of the error ("near location 1:14") to the parser message.
-        $this->assertMatchesRegularExpression(
-            "/^fichier : Le fichier n'est pas un JSON valide \\(Syntax error( near location \\d+:\\d+)?\\)\\.$/",
-            $importAnalysis->errors[0],
+        $this->assertSame(
+            ["fichier\u{202F}: Le fichier n'est pas un JSON valide\u{202F}: erreur de syntaxe à la ligne 1, colonne 14."],
+            $importAnalysis->errors,
         );
         $this->assertSame([], $importAnalysis->normalizedMapConfigurations);
+    }
+
+    public function testJsonWithInvalidUtf8GivesAFrenchMessageWithThePositionOfTheByte(): void
+    {
+        $importAnalysis = $this->createImporter()->analyseFileContents("[\"\xB1\"]");
+
+        $this->assertSame(
+            ["fichier\u{202F}: Le fichier n'est pas un JSON valide\u{202F}: caractères qui ne sont pas en UTF-8 à la ligne 1, colonne 2."],
+            $importAnalysis->errors,
+        );
     }
 
     public function testFileLargerThanTheUploadLimitIsRead(): void

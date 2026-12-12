@@ -8,7 +8,6 @@ use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\FileType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
-use Symfony\Component\Validator\Constraints\File;
 use Symfony\Component\Validator\Constraints\NotNull;
 
 final class ConfigurationImportType extends AbstractType
@@ -25,11 +24,7 @@ final class ConfigurationImportType extends AbstractType
             'attr' => ['accept' => '.json,application/json'],
             'constraints' => [
                 new NotNull(message: 'Choisissez un fichier JSON.'),
-                new File(
-                    maxSize: self::MAXIMUM_FILE_SIZE_IN_BYTES,
-                    maxSizeMessage: self::FILE_TOO_LARGE_MESSAGE,
-                    uploadIniSizeErrorMessage: self::FILE_TOO_LARGE_MESSAGE,
-                ),
+                ConfigurationFileConstraint::build('Le fichier est vide. Choisissez un fichier exporté depuis cette page.'),
             ],
         ]);
     }

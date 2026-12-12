@@ -8,7 +8,6 @@ use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\FileType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
-use Symfony\Component\Validator\Constraints\File;
 use Symfony\Component\Validator\Constraints\NotNull;
 
 final class ConfigurationBackupRestoreType extends AbstractType
@@ -21,12 +20,7 @@ final class ConfigurationBackupRestoreType extends AbstractType
             'attr' => ['accept' => '.json,.enc,application/json,application/octet-stream'],
             'constraints' => [
                 new NotNull(message: 'Choisissez un fichier de sauvegarde.'),
-                new File(
-                    maxSize: ConfigurationImportType::MAXIMUM_FILE_SIZE_IN_BYTES,
-                    maxSizeMessage: ConfigurationImportType::FILE_TOO_LARGE_MESSAGE,
-                    uploadIniSizeErrorMessage: ConfigurationImportType::FILE_TOO_LARGE_MESSAGE,
-                    disallowEmptyMessage: 'Le fichier est vide.',
-                ),
+                ConfigurationFileConstraint::build('Le fichier est vide.'),
             ],
         ]);
     }

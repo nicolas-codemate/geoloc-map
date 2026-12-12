@@ -824,7 +824,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         ];
         yield 'truncated downloaded file' => [
             '[{"mapName":"depot"',
-            "fichier : Le fichier n'est pas un JSON valide (Syntax error near location 1:20).",
+            "fichier\u{202F}: Le fichier n'est pas un JSON valide\u{202F}: erreur de syntaxe à la ligne 1, colonne 20.",
         ];
     }
 
