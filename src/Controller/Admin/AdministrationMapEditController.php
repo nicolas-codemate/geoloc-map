@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Enum\ConfigurationBackupReason;
+use App\Enum\MapOpeningState;
 use App\Form\MapSettingsType;
 use App\Form\Model\MapSettings;
 use App\Model\MapGeolocationSourcesSummary;
@@ -93,7 +94,7 @@ class AdministrationMapEditController extends AbstractController
     }
 
     /**
-     * @param array{id: int, name: string, isOpen: bool, publicUrl: string|null, geolocatedObjectCount: int, timeRuleCount: int, sourcesSummary: MapGeolocationSourcesSummary} $mapSheetHeader
+     * @param array{id: int, name: string, openingState: MapOpeningState, publicUrl: string|null, geolocatedObjectCount: int, timeRuleCount: int, sourcesSummary: MapGeolocationSourcesSummary} $mapSheetHeader
      */
     private function renderMapForm(FormInterface $form, MapSettings $mapSettings, array $mapSheetHeader): Response
     {

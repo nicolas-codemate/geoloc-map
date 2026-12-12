@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Entity\MapDefinition;
+use App\Enum\MapOpeningState;
 use App\Model\MapGeolocationSourcesSummary;
 use App\Repository\MapDefinitionRepository;
 use App\Service\MapGeolocationSourcesSummarizer;
@@ -32,7 +33,7 @@ final readonly class MapSheetHeaderVariables
      *
      * @param MapGeolocationSourcesSummary|null $sourcesSummary already built by a page that read the source states of the objects; read here otherwise
      *
-     * @return array{id: int, name: string, isOpen: bool, publicUrl: string|null, geolocatedObjectCount: int, timeRuleCount: int, sourcesSummary: MapGeolocationSourcesSummary}
+     * @return array{id: int, name: string, openingState: MapOpeningState, publicUrl: string|null, geolocatedObjectCount: int, timeRuleCount: int, sourcesSummary: MapGeolocationSourcesSummary}
      */
     public function build(MapDefinition $mapDefinition, ?MapGeolocationSourcesSummary $sourcesSummary = null): array
     {
@@ -50,7 +51,7 @@ final readonly class MapSheetHeaderVariables
         return [
             'id' => $mapSummary['id'],
             'name' => $mapSummary['name'],
-            'isOpen' => $this->mapScheduleStateCalculator->isOpenForMapDefinition($mapDefinition, $this->clock->now()),
+            'openingState' => $this->mapScheduleStateCalculator->determineOpeningStateForMapDefinition($mapDefinition, $this->clock->now()),
             'publicUrl' => $this->mapPublicUrlGenerator->generateOrNull($mapSummary['name']),
             'geolocatedObjectCount' => $mapSummary['geolocatedObjectCount'],
             'timeRuleCount' => $mapSummary['timeRuleCount'],

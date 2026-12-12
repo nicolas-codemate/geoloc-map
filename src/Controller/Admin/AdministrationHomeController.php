@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller\Admin;
 
+use App\Enum\MapOpeningState;
 use App\Repository\MapDefinitionRepository;
 use App\Service\MapAdministrationUrlGenerator;
 use App\Service\MapGeolocationSourcesSummarizer;
@@ -31,7 +32,7 @@ class AdministrationHomeController extends AbstractController
     public function __invoke(): Response
     {
         $now = $this->clock->now();
-        $isOpenByMapId = $this->determineIsOpenByMapId($now);
+        $openingStateByMapId = $this->determineOpeningStateByMapId($now);
         $objectNamesByMapId = $this->mapDefinitionRepository->findGeolocatedObjectNamesByMapDefinitionId();
         $mapSummaries = $this->mapDefinitionRepository->findMapSummaries();
         $sourcesSummariesByMapId = $this->mapGeolocationSourcesSummarizer->summarizeEachMap($mapSummaries, $objectNamesByMapId);
@@ -41,7 +42,7 @@ class AdministrationHomeController extends AbstractController
                 'summary' => $mapSummary,
                 'publicUrl' => $this->mapPublicUrlGenerator->generateOrNull($mapSummary['name']),
                 'editUrl' => $this->mapAdministrationUrlGenerator->generateEditUrlOrNull($mapSummary['name']),
-                'isOpen' => $isOpenByMapId[$mapSummary['id']],
+                'openingState' => $openingStateByMapId[$mapSummary['id']],
                 'sourcesSummary' => $sourcesSummariesByMapId[$mapSummary['id']],
             ];
         }
@@ -53,11 +54,11 @@ class AdministrationHomeController extends AbstractController
     }
 
     /**
-     * @return array<int, bool>
+     * @return array<int, MapOpeningState>
      */
-    private function determineIsOpenByMapId(DateTimeImmutable $now): array
+    private function determineOpeningStateByMapId(DateTimeImmutable $now): array
     {
-        $isOpenByMapId = [];
+        $openingStateByMapId = [];
 
         foreach ($this->mapDefinitionRepository->findAllWithTimeRules() as $mapDefinition) {
             $mapDefinitionId = $mapDefinition->getId();
@@ -65,9 +66,9 @@ class AdministrationHomeController extends AbstractController
                 continue;
             }
 
-            $isOpenByMapId[$mapDefinitionId] = $this->mapScheduleStateCalculator->isOpenForMapDefinition($mapDefinition, $now);
+            $openingStateByMapId[$mapDefinitionId] = $this->mapScheduleStateCalculator->determineOpeningStateForMapDefinition($mapDefinition, $now);
         }
 
-        return $isOpenByMapId;
+        return $openingStateByMapId;
     }
 }

@@ -15,6 +15,8 @@ use App\Service\MapDefinitionConverter;
 use App\Service\PivotMapConfigurationValidator;
 use App\Service\StoredMapPivotReader;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use DateTimeImmutable;
+use DateTimeZone;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -81,6 +83,22 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
         $this->storeMapConfigurations([['mapName' => 'first_map']]);
 
         $this->assertNull($this->databaseSource->findByMapName('unknown_map'));
+    }
+
+    public function testFindManualClosureByMapNameReturnsTheStoredClosureOfThatMapOnly(): void
+    {
+        $this->storeMapConfigurations([['mapName' => 'closed_map'], ['mapName' => 'open_map']]);
+        $closedAt = new DateTimeImmutable('2025-06-13 09:00:00', new DateTimeZone('Europe/Paris'));
+        $reopensAt = new DateTimeImmutable('2025-06-16 08:00:00', new DateTimeZone('Europe/Paris'));
+        $this->closeStoredMapManually('closed_map', $closedAt, $reopensAt);
+
+        $manualClosure = $this->databaseSource->findManualClosureByMapName('closed_map');
+
+        $this->assertNotNull($manualClosure);
+        $this->assertSame($closedAt->getTimestamp(), $manualClosure->startedAt->getTimestamp());
+        $this->assertSame($reopensAt->getTimestamp(), $manualClosure->reopensAt?->getTimestamp());
+        $this->assertNull($this->databaseSource->findManualClosureByMapName('open_map'));
+        $this->assertNull($this->databaseSource->findManualClosureByMapName('unknown_map'));
     }
 
     public function testFindAllReturnsEveryMapConfigurationInInsertionOrder(): void

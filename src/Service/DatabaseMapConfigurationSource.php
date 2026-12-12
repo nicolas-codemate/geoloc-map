@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Model\ManualClosure;
 use App\Repository\MapDefinitionRepository;
 use Psr\Log\LoggerInterface;
 
@@ -29,6 +30,11 @@ final readonly class DatabaseMapConfigurationSource implements MapConfigurationS
     public function findAll(): array
     {
         return array_map($this->readAndLogUnreadableObjects(...), $this->storedMapPivotReader->readAll());
+    }
+
+    public function findManualClosureByMapName(string $mapName): ?ManualClosure
+    {
+        return $this->mapDefinitionRepository->findManualClosureByMapName($mapName);
     }
 
     /**

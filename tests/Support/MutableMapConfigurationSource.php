@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Support;
 
+use App\Model\ManualClosure;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigurationSourceInterface;
 use App\Service\RawMapConfigurationReaderInterface;
@@ -11,6 +12,11 @@ use App\Service\RawMapConfigurationReaderInterface;
 final class MutableMapConfigurationSource implements MapConfigurationSourceInterface, RawMapConfigurationReaderInterface
 {
     private ?JsonMapConfigurationSource $replacementSource = null;
+
+    /**
+     * @var array<string, ManualClosure>
+     */
+    private array $manualClosuresByMapName = [];
 
     public function __construct(
         private readonly JsonMapConfigurationSource $decoratedSource,
@@ -33,6 +39,16 @@ final class MutableMapConfigurationSource implements MapConfigurationSourceInter
     public function findAll(): array
     {
         return $this->currentSource()->findAll();
+    }
+
+    public function findManualClosureByMapName(string $mapName): ?ManualClosure
+    {
+        return $this->manualClosuresByMapName[$mapName] ?? null;
+    }
+
+    public function closeMapManually(string $mapName, ManualClosure $manualClosure): void
+    {
+        $this->manualClosuresByMapName[$mapName] = $manualClosure;
     }
 
     public function readDecodedConfiguration(): array

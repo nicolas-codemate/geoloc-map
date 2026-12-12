@@ -42,4 +42,8 @@ interface MapConfigInterface
     public string $customMessage {
         get;
     }
+
+    public ?ManualClosure $manualClosure {
+        get;
+    }
 }

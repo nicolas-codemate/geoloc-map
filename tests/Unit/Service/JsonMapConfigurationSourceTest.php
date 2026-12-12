@@ -55,4 +55,11 @@ class JsonMapConfigurationSourceTest extends TestCase
             $source->findAll(),
         );
     }
+
+    public function testJsonModeHasNoManualClosure(): void
+    {
+        $source = new JsonMapConfigurationSource([['mapName' => 'first_map']]);
+
+        $this->assertNull($source->findManualClosureByMapName('first_map'));
+    }
 }

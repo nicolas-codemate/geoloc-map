@@ -11,11 +11,7 @@
     <div>
         <div class="map-sheet-title">
             <h1>{{ mapSheetHeader.name }}</h1>
-            {% if mapSheetHeader.isOpen %}
-                <span class="schedule-state schedule-state-open">Horaires : ouverte</span>
-            {% else %}
-                <span class="schedule-state schedule-state-closed">Horaires : fermée</span>
-            {% endif %}
+            <span class="schedule-state {{ mapSheetHeader.openingState.scheduleStateCssClass }}">{{ mapSheetHeader.openingState.headerLabel }}</span>
             {{ include('admin/map/_sources_state_badge.html.twig', {mapId: mapSheetHeader.id, sourcesSummary: mapSheetHeader.sourcesSummary, isPrefixed: true}, with_context = false) }}
         </div>
         <p class="map-sheet-address">

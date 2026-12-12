@@ -24,10 +24,29 @@ final readonly class MapScheduleStateDescriber
      */
     public function describe(MapScheduleState $mapScheduleState, array $ruleSummariesByPosition, DateTimeImmutable $now): string
     {
-        $currentStateSentence = $this->describeCurrentState($mapScheduleState, $ruleSummariesByPosition);
-        $nextChangeSentence = $this->describeNextChange($mapScheduleState->nextChange, $now);
+        return match ($mapScheduleState->reason) {
+            ScheduleStateReason::ManualClosure => $this->describeManualClosure($mapScheduleState, $now),
+            ScheduleStateReason::NoTimeRule,
+            ScheduleStateReason::NoApplicableTimeRule,
+            ScheduleStateReason::DecidingTimeRule => $this->describeCurrentState($mapScheduleState, $ruleSummariesByPosition)
+                . ' '
+                . $this->describeNextChange($mapScheduleState->nextChange, $now),
+        };
+    }
 
-        return $currentStateSentence . ' ' . $nextChangeSentence;
+    public function describeManualClosureEnd(?DateTimeImmutable $reopensAt, DateTimeImmutable $now): string
+    {
+        if (null === $reopensAt) {
+            return "jusqu'à réouverture";
+        }
+
+        $reopensToday = $reopensAt->setTimezone($now->getTimezone())->format('Y-m-d') === $now->format('Y-m-d');
+
+        if ($reopensToday) {
+            return sprintf("jusqu'à %s aujourd'hui", FrenchHourFormatter::formatInstant($reopensAt));
+        }
+
+        return sprintf("jusqu'au %s", $this->describeDayAndTime($reopensAt, $now));
     }
 
     public function describeClosedMap(?MapScheduleChange $nextChange, DateTimeImmutable $now): string
@@ -42,6 +61,14 @@ final readonly class MapScheduleStateDescriber
         };
     }
 
+    private function describeManualClosure(MapScheduleState $mapScheduleState, DateTimeImmutable $now): string
+    {
+        $manualClosure = $mapScheduleState->manualClosure
+            ?? throw new LogicException('A manual closure state always carries its closure.');
+
+        return sprintf('Actuellement fermée manuellement, %s.', $this->describeManualClosureEnd($manualClosure->reopensAt, $now));
+    }
+
     /**
      * @param list<string> $ruleSummariesByPosition
      */
@@ -53,6 +80,7 @@ final readonly class MapScheduleStateDescriber
             ScheduleStateReason::DecidingTimeRule => $this->describeDecidingRule($mapScheduleState, $ruleSummariesByPosition),
             ScheduleStateReason::NoApplicableTimeRule => "aucune règle ne s'applique à ce jour",
             ScheduleStateReason::NoTimeRule => "la carte n'a aucune règle",
+            ScheduleStateReason::ManualClosure => throw new LogicException('A manual closure is described by describe().'),
         };
 
         return sprintf('%s, %s.', $stateLabel, $reasonLabel);

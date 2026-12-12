@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Model\ManualClosure;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 final readonly class JsonMapConfigurationSource implements MapConfigurationSourceInterface, RawMapConfigurationReaderInterface
@@ -30,6 +31,11 @@ final readonly class JsonMapConfigurationSource implements MapConfigurationSourc
     public function findAll(): array
     {
         return array_values(array_filter($this->mapConfigurations, is_array(...)));
+    }
+
+    public function findManualClosureByMapName(string $mapName): ?ManualClosure
+    {
+        return null;
     }
 
     public function readDecodedConfiguration(): array
