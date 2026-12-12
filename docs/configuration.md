@@ -109,7 +109,7 @@ When the response has a top-level key equal to the whole path (for example `"dat
 
 #### When a source fails
 
-The page is served without waiting for the sources: it shows `Chargement en cours…` and asks for the positions as soon as it is displayed. It asks every source at the same time. A source that has not answered within 5 seconds counts as failing.
+The page is served without waiting for the sources: it shows `Chargement en cours…` and asks for the positions as soon as it is displayed. It asks every source at the same time. A source that has not answered within 5 seconds counts as failing. One case takes longer: when the DNS server does not answer for the host name of a source, the positions wait until the resolver of the system gives up, about 20 seconds.
 
 When the source of an object does not answer, answers with an error or sends coordinates that cannot be read (not numbers, infinite, a latitude outside -90 to 90 or a longitude outside -180 to 180), the map keeps the marker at the last position it fetched. The marker stays for `last_known_position_max_age` seconds, counted from the time of that position. Past that duration the marker is removed. When no object has a position left, the page shows the custom message.
 

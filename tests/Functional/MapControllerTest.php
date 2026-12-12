@@ -124,12 +124,10 @@ class MapControllerTest extends WebTestCase
         $crawler = $client->request('GET', '/test_map_always_open');
 
         self::assertResponseIsSuccessful();
-        // Check that data-poll attribute is present for auto-refresh
-        self::assertSelectorExists('[data-poll]');
-
-        // Verify the polling action is set to refreshMap
-        $liveComponent = $crawler->filter('[data-controller="live"]');
-        $this->assertStringContainsString('refreshMap', $liveComponent->attr('data-poll'));
+        // The map controller schedules each refreshMap after the previous one ends: the poll of the Live component would queue them
+        self::assertSelectorNotExists('[data-poll]');
+        $liveProps = json_decode((string) $crawler->filter('[data-live-props-value]')->attr('data-live-props-value'), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(5000, $liveProps['refreshInterval']);
     }
 
     public function testMapDefaultHeightIsViewportHeight(): void

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Enum\ScheduleChangeDirection;
 use App\Model\MapConfig;
+use App\Model\MapScheduleChange;
 use App\Service\JsonMapConfigurationSource;
 use App\Tests\Support\MapLiveBuildingTrait;
 use App\Twig\Components\MapLive;
@@ -12,6 +14,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -26,15 +29,18 @@ class MapLiveClosingNoticeTest extends KernelTestCase
 
     private const array WEEKDAYS_FROM_EIGHT_TO_SIX = ['days' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'], 'startTime' => '08:00', 'endTime' => '18:00'];
 
+    private const string NEXT_OPENING_CACHE_KEY_PREFIX = 'geoloc_next_opening_';
+
     private ClockInterface $clock;
 
     protected function setUp(): void
     {
         self::bootKernel();
 
-        $this->useClearedGeolocatedObjectsPool();
-
         $this->clock = static::mockTime(new DateTimeImmutable('2025-06-14 10:00:00', new DateTimeZone('Europe/Paris')));
+
+        // The container pool expires entries on real time: this pool follows the mocked clock.
+        $this->geolocatedObjectsPool = new ArrayAdapter(clock: $this->clock);
     }
 
     public function testFirstRenderOnASaturdayAnnouncesTheOpeningOnMonday(): void
@@ -94,6 +100,46 @@ class MapLiveClosingNoticeTest extends KernelTestCase
         $this->assertFalse($mapLive->hasMarkers);
     }
 
+    public function testRefreshReusesTheNextOpeningFoundByAnEarlierRefresh(): void
+    {
+        $mapLive = $this->buildMapLiveOnMap([self::WEEKDAYS_FROM_EIGHT_TO_SIX]);
+        $mapLive->getMap();
+        $this->assertSame('Carte fermée, réouverture lundi à 08:00', $mapLive->closingNotice);
+
+        $mondayAtNine = new DateTimeImmutable('2025-06-16 09:00:00', new DateTimeZone('Europe/Paris'));
+        $this->replaceTheOnlyRememberedNextOpening(new MapScheduleChange($mondayAtNine, ScheduleChangeDirection::Opening));
+        $mapLive->refreshMap();
+
+        $this->assertSame('Carte fermée, réouverture lundi à 09:00', $mapLive->closingNotice);
+    }
+
+    public function testRememberedNextOpeningIsDescribedFromTheCurrentTime(): void
+    {
+        $mapLive = $this->buildMapLiveOnMap([self::WEEKDAYS_FROM_EIGHT_TO_SIX]);
+        $mapLive->getMap();
+        $this->assertSame('Carte fermée, réouverture lundi à 08:00', $mapLive->closingNotice);
+
+        $this->clock->sleep(43 * 3600);
+        $mapLive->refreshMap();
+        $this->assertSame("Carte fermée, réouverture aujourd'hui à 08:00", $mapLive->closingNotice);
+
+        $this->clock->sleep(3 * 3600);
+        $mapLive->refreshMap();
+        $this->assertNull($mapLive->closingNotice);
+    }
+
+    public function testChangedTimeRulesAreSearchedAgain(): void
+    {
+        $mapLiveOnTheFirstRules = $this->buildMapLiveOnMap([self::WEEKDAYS_FROM_EIGHT_TO_SIX]);
+        $mapLiveOnTheFirstRules->getMap();
+        $this->assertSame('Carte fermée, réouverture lundi à 08:00', $mapLiveOnTheFirstRules->closingNotice);
+
+        $mapLiveOnTheChangedRules = $this->buildMapLiveOnMap([['days' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'], 'startTime' => '09:30', 'endTime' => '18:00']]);
+        $mapLiveOnTheChangedRules->getMap();
+
+        $this->assertSame('Carte fermée, réouverture lundi à 09:30', $mapLiveOnTheChangedRules->closingNotice);
+    }
+
     public function testCustomMessageIsConfiguredOnlyWhenItDiffersFromTheDefaultOne(): void
     {
         $mapLive = $this->buildMapLiveOnMap([]);
@@ -106,6 +152,21 @@ class MapLiveClosingNoticeTest extends KernelTestCase
 
         $mapLive->customMessage = 'Service temporairement indisponible';
         $this->assertTrue($mapLive->hasConfiguredCustomMessage());
+    }
+
+    private function replaceTheOnlyRememberedNextOpening(MapScheduleChange $replacingNextOpening): void
+    {
+        $this->assertInstanceOf(ArrayAdapter::class, $this->geolocatedObjectsPool);
+        $nextOpeningCacheKeys = array_values(array_filter(
+            array_keys($this->geolocatedObjectsPool->getValues()),
+            static fn (string $cacheKey): bool => str_starts_with($cacheKey, self::NEXT_OPENING_CACHE_KEY_PREFIX),
+        ));
+        $this->assertCount(1, $nextOpeningCacheKeys);
+
+        $nextOpeningItem = $this->geolocatedObjectsPool->getItem($nextOpeningCacheKeys[0]);
+        $this->geolocatedObjectsPool->save($nextOpeningItem
+            ->set(['searchedAt' => $this->clock->now(), 'validUntil' => $replacingNextOpening->changeAt, 'nextOpening' => $replacingNextOpening])
+            ->expiresAt($replacingNextOpening->changeAt));
     }
 
     /**

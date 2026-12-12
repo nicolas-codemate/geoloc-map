@@ -8,9 +8,13 @@ use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
 use App\Tests\Support\MapLiveBuildingTrait;
 use App\Twig\Components\MapLive;
+use Psr\Log\AbstractLogger;
+use Psr\Log\LoggerInterface;
+use Psr\Log\LogLevel;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Cache\CacheItem;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -129,7 +133,78 @@ class MapLiveConcurrentSourcesTest extends KernelTestCase
         $this->assertTrue($mapLive->hasMarkers);
     }
 
-    private function buildMapLiveOnTwoSources(MockHttpClient $sourceHttpClient): MapLive
+    public function testFailureWhileTheSecondObjectIsLookedUpLeavesWithItsOwnException(): void
+    {
+        $positionLookupFailure = new \RuntimeException('The position cache cannot be read');
+        $this->geolocatedObjectsPool = $this->buildPoolFailingFromTheSecondPositionLookup($positionLookupFailure);
+        $sourceHttpClient = new MockHttpClient(static fn (): MockResponse => new MockResponse('{"error":"down"}', ['http_code' => 500]));
+        $mapLive = $this->buildMapLiveOnTwoSources($sourceHttpClient);
+
+        $escapedException = $this->catchWhatOpeningTheMapPageThrows($mapLive);
+
+        $this->assertSame($positionLookupFailure, $escapedException);
+    }
+
+    public function testFailureWhileTheFirstSourceFailureIsLoggedLeavesWithItsOwnException(): void
+    {
+        $loggingFailure = new \RuntimeException('The log stream cannot be opened');
+        $sourceHttpClient = new MockHttpClient(static fn (): MockResponse => new MockResponse('{"error":"down"}', ['http_code' => 500]));
+        $mapLive = $this->buildMapLiveOnTwoSources($sourceHttpClient, $this->buildLoggerFailingOnCriticalRecords($loggingFailure));
+
+        $escapedException = $this->catchWhatOpeningTheMapPageThrows($mapLive);
+
+        $this->assertSame($loggingFailure, $escapedException);
+    }
+
+    private function catchWhatOpeningTheMapPageThrows(MapLive $mapLive): ?\Throwable
+    {
+        try {
+            $this->openMapPage($mapLive);
+        } catch (\Throwable $escapedException) {
+            return $escapedException;
+        }
+
+        return null;
+    }
+
+    private function buildPoolFailingFromTheSecondPositionLookup(\RuntimeException $positionLookupFailure): ArrayAdapter
+    {
+        return new class($positionLookupFailure) extends ArrayAdapter {
+            private int $positionLookupsCount = 0;
+
+            public function __construct(private readonly \RuntimeException $positionLookupFailure)
+            {
+                parent::__construct();
+            }
+
+            public function getItem(mixed $key): CacheItem
+            {
+                if (str_starts_with($key, 'geoloc_position_') && ++$this->positionLookupsCount >= 2) {
+                    throw $this->positionLookupFailure;
+                }
+
+                return parent::getItem($key);
+            }
+        };
+    }
+
+    private function buildLoggerFailingOnCriticalRecords(\RuntimeException $loggingFailure): LoggerInterface
+    {
+        return new class($loggingFailure) extends AbstractLogger {
+            public function __construct(private readonly \RuntimeException $loggingFailure)
+            {
+            }
+
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                if (LogLevel::CRITICAL === $level) {
+                    throw $this->loggingFailure;
+                }
+            }
+        };
+    }
+
+    private function buildMapLiveOnTwoSources(MockHttpClient $sourceHttpClient, LoggerInterface $logger = new NullLogger()): MapLive
     {
         $mapConfigurationSource = new JsonMapConfigurationSource([
             [
@@ -156,6 +231,6 @@ class MapLiveConcurrentSourcesTest extends KernelTestCase
             ],
         ]);
 
-        return $this->buildMapLive($mapConfigurationSource, $sourceHttpClient, new NullLogger(), self::MAP_NAME);
+        return $this->buildMapLive($mapConfigurationSource, $sourceHttpClient, $logger, self::MAP_NAME);
     }
 }
