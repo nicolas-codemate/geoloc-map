@@ -42,7 +42,12 @@ final readonly class MapScheduleStateCalculator
         $pivotMapConfiguration = $this->mapDefinitionConverter->toPivot($mapDefinition, []);
         $timeRanges = $this->mapConfigBuilder->buildTimeRanges($pivotMapConfiguration['time_ranges'], $mapDefinition->getName());
 
-        return $this->buildTimeRangeContainer($timeRanges)->matches(DatePoint::createFromInterface($this->moveToNamedTimeZone($now)));
+        return $this->isOpen($this->buildTimeRangeContainer($timeRanges), $now);
+    }
+
+    public function isOpen(TimeRangeContainer $timeRangeContainer, DateTimeImmutable $now): bool
+    {
+        return $timeRangeContainer->matches(DatePoint::createFromInterface($this->moveToNamedTimeZone($now)));
     }
 
     /**
@@ -73,6 +78,16 @@ final readonly class MapScheduleStateCalculator
         $decidingRulePosition = array_search($decidingTimeRange, $timeRanges, true);
 
         return new MapScheduleState($isOpen, ScheduleStateReason::DecidingTimeRule, (int) $decidingRulePosition, $nextChange);
+    }
+
+    /**
+     * The next change is searched within one year after $now.
+     */
+    public function calculateNextChange(TimeRangeContainer $timeRangeContainer, DateTimeImmutable $now): ?MapScheduleChange
+    {
+        $now = $this->moveToNamedTimeZone($now);
+
+        return $this->findNextChange($timeRangeContainer->getTimeRanges(), $timeRangeContainer, $this->isOpen($timeRangeContainer, $now), $now);
     }
 
     /**

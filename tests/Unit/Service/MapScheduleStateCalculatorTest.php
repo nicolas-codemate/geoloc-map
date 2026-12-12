@@ -8,6 +8,7 @@ use App\Entity\MapDefinition;
 use App\Enum\ScheduleChangeDirection;
 use App\Enum\ScheduleStateReason;
 use App\Enum\TimeRuleMode;
+use App\Model\TimeRangeContainer;
 use App\Service\FrenchHolidayCalculator;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
@@ -94,6 +95,25 @@ class MapScheduleStateCalculatorTest extends TestCase
         $this->assertSame(ScheduleStateReason::DecidingTimeRule, $stateOnFridayEvening->reason);
         $this->assertSame(ScheduleChangeDirection::Opening, $stateOnFridayEvening->nextChange?->direction);
         $this->assertEquals($this->at('2025-06-16 08:00'), $stateOnFridayEvening->nextChange->changeAt);
+    }
+
+    public function testNextChangeOfAClosedWeekendIsTheOpeningOnMonday(): void
+    {
+        $timeRangeContainer = $this->buildTimeRangeContainer([['days' => self::WEEKDAYS, 'startTime' => '08:00', 'endTime' => '18:00']]);
+
+        $nextChange = $this->calculator->calculateNextChange($timeRangeContainer, $this->at('2025-06-14 10:00'));
+
+        $this->assertSame(ScheduleChangeDirection::Opening, $nextChange?->direction);
+        $this->assertEquals($this->at('2025-06-16 08:00'), $nextChange->changeAt);
+    }
+
+    public function testNextChangeOfAMapClosedEveryDayIsNull(): void
+    {
+        $timeRangeContainer = $this->buildTimeRangeContainer([['days' => [...self::WEEKDAYS, 'Saturday', 'Sunday'], 'startTime' => 'closed']]);
+
+        $nextChange = $this->calculator->calculateNextChange($timeRangeContainer, $this->at('2025-06-14 10:00'));
+
+        $this->assertNull($nextChange);
     }
 
     public function testLunchBreakBetweenTwoSlotsOpensAtTheStartOfTheSecondSlot(): void
@@ -321,6 +341,14 @@ class MapScheduleStateCalculatorTest extends TestCase
             $state->isOpen ? ScheduleChangeDirection::Closing : ScheduleChangeDirection::Opening,
             $state->nextChange->direction,
         );
+    }
+
+    /**
+     * @param list<array<string, mixed>> $pivotTimeRanges
+     */
+    private function buildTimeRangeContainer(array $pivotTimeRanges): TimeRangeContainer
+    {
+        return $this->buildMapConfigBuilder([self::MAP_NAME => $pivotTimeRanges])->buildMapConfig(self::MAP_NAME)->timeRangeContainer;
     }
 
     /**

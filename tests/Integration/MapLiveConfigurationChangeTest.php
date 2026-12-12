@@ -87,6 +87,7 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
                 [...$this->buildObjectConfiguration('ignored', self::FIRST_SOURCE_URL), 'name' => 42],
             ],
             overriddenMapValues: ['refresh_interval' => '5000', 'default_latitude' => '48.8575'],
+            asksForThePositions: false,
         );
 
         $this->assertSame(5000, $this->mapLive->refreshInterval);
@@ -290,12 +291,14 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
      * @param list<array<string, mixed>> $objectConfigurations
      * @param (Closure(string): MockResponse)|null $sourceResponder
      * @param array<string, mixed> $overriddenMapValues
+     * @param bool $asksForThePositions false keeps the first render alone, without the positions request that follows it in a browser
      */
     private function openPageOn(
         array $objectConfigurations,
         string $customMessage = self::INITIAL_CUSTOM_MESSAGE,
         ?Closure $sourceResponder = null,
         array $overriddenMapValues = [],
+        bool $asksForThePositions = true,
     ): void {
         $this->mutableSource->replaceMapConfigurations([
             [...$this->buildMapConfiguration($customMessage, $objectConfigurations), ...$overriddenMapValues],
@@ -309,7 +312,11 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
         });
 
         $this->mapLive = $this->buildMapLive($this->mutableSource, $recordingHttpClient, $this->logger, self::MAP_NAME);
-        $this->mapLive->getMap();
+        if ($asksForThePositions) {
+            $this->openMapPage($this->mapLive);
+        } else {
+            $this->mapLive->getMap();
+        }
     }
 
     /**

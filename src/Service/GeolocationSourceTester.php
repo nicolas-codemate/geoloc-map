@@ -23,8 +23,6 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
 #[WithMonologChannel('admin_source_test')]
 final readonly class GeolocationSourceTester
 {
-    private const int TIMEOUT_IN_SECONDS = 5;
-
     private const int MAXIMUM_REDIRECTS = 3;
 
     private const string NEW_OBJECT_LOG_NAME = '(nouvel objet)';
@@ -61,8 +59,8 @@ final readonly class GeolocationSourceTester
             $mapName,
             $definitionArguments,
             $this->httpClient->withOptions([
-                'timeout' => self::TIMEOUT_IN_SECONDS,
-                'max_duration' => self::TIMEOUT_IN_SECONDS,
+                'timeout' => MapConfigBuilder::SOURCE_TIMEOUT_IN_SECONDS,
+                'max_duration' => MapConfigBuilder::SOURCE_TIMEOUT_IN_SECONDS,
                 'max_redirects' => self::MAXIMUM_REDIRECTS,
             ]),
             $this->clock,

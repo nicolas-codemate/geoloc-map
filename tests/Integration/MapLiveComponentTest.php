@@ -13,6 +13,9 @@ use App\Model\TimeRangeContainer;
 use App\Service\FrenchHolidayCalculator;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
+use App\Service\MapDefinitionConverter;
+use App\Service\MapScheduleStateCalculator;
+use App\Service\MapScheduleStateDescriber;
 use App\Service\PivotMapConfigurationValidator;
 use App\Twig\Components\MapLive;
 use DateTimeImmutable;
@@ -160,9 +163,17 @@ class MapLiveComponentTest extends TestCase
             new PivotMapConfigurationValidator(Validation::createValidator()),
             new Clock(),
         );
-        $mapLive = new MapLive($mapConfigBuilder, new NullLogger(), new ArrayAdapter());
+        $mapLive = new MapLive(
+            $mapConfigBuilder,
+            new MapScheduleStateCalculator($mapConfigBuilder, new MapDefinitionConverter(), $this->holidayCalculator),
+            new MapScheduleStateDescriber(),
+            new NullLogger(),
+            new ArrayAdapter(),
+        );
         $mapLive->mapName = 'fleet';
 
+        $mapLive->getMap();
+        $mapLive->refreshMap();
         $markers = $mapLive->getMap()->toArray()['markers'];
 
         $this->assertCount(1, $markers);

@@ -45,6 +45,7 @@ export default class extends Controller {
   offViewportIndicators = null;
   pendingIndicatorsAnimationFrame = null;
   mapContainerListenersAbortController = null;
+  positionsRefreshAbortController = null;
 
   // Bound event handlers (arrow functions preserve 'this' context)
   _boundOnConnect = (event) => this._onConnect(event);
@@ -83,6 +84,10 @@ export default class extends Controller {
     // this.element.removeEventListener('ux:map:polyline:before-create', this._onPolylineBeforeCreate);
     // this.element.removeEventListener('ux:map:polyline:after-create', this._onPolylineAfterCreate);
 
+    if (this.positionsRefreshAbortController) {
+      this.positionsRefreshAbortController.abort();
+      this.positionsRefreshAbortController = null;
+    }
     if (this.liveComponent) {
       this.liveComponent.off('render:finished', this._boundOnLiveRenderFinished);
       this.liveComponent = null;
@@ -129,6 +134,32 @@ export default class extends Controller {
 
     this.liveComponent = liveComponent;
     this.liveComponent.on('render:finished', this._boundOnLiveRenderFinished);
+
+    this.positionsRefreshAbortController = new AbortController();
+    const { signal } = this.positionsRefreshAbortController;
+    if (this.liveComponent.getData('isLoading')) {
+      this.refreshPositionsThenScheduleNext(signal);
+    } else {
+      this.scheduleNextPositionsRefresh(signal);
+    }
+  }
+
+  // Counted from the end of the previous refresh, so a refresh slower than the interval is never queued behind it
+  async refreshPositionsThenScheduleNext(signal) {
+    await this.liveComponent.action('refreshMap');
+    if (signal.aborted) {
+      return;
+    }
+
+    this.scheduleNextPositionsRefresh(signal);
+  }
+
+  scheduleNextPositionsRefresh(signal) {
+    const timeoutId = setTimeout(
+      () => this.refreshPositionsThenScheduleNext(signal),
+      this.liveComponent.getData('refreshInterval'),
+    );
+    signal.addEventListener('abort', () => clearTimeout(timeoutId), { once: true });
   }
 
   _onLiveRenderFinished() {

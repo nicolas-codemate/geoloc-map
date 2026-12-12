@@ -11,6 +11,7 @@ use App\Model\MapScheduleState;
 use App\Service\MapScheduleStateDescriber;
 use DateTimeImmutable;
 use DateTimeZone;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -85,6 +86,38 @@ class MapScheduleStateDescriberTest extends TestCase
         $description = $describer->describe($mapScheduleState, self::RULE_SUMMARIES, self::parisInstant($now));
 
         $this->assertSame($expectedDescription, $description);
+    }
+
+    /**
+     * @return iterable<string, array{?MapScheduleChange, string, string}>
+     */
+    public static function closedMapDescriptionProvider(): iterable
+    {
+        $saturday = '2025-06-14 10:00';
+
+        yield 'opening later today' => [self::change('2025-06-14 14:00', ScheduleChangeDirection::Opening), $saturday, 'Carte fermée, réouverture aujourd\'hui à 14:00'];
+        yield 'opening on monday, two days later' => [self::change('2025-06-16 08:00', ScheduleChangeDirection::Opening), $saturday, 'Carte fermée, réouverture lundi à 08:00'];
+        yield 'opening ten days later shows the date' => [self::change('2025-06-24 09:30', ScheduleChangeDirection::Opening), $saturday, 'Carte fermée, réouverture mardi 24/06/2025 à 09:30'];
+        yield 'no opening within a year' => [null, $saturday, 'Carte fermée'];
+    }
+
+    #[DataProvider('closedMapDescriptionProvider')]
+    public function testDescribesAClosedMapWithItsNextOpening(?MapScheduleChange $nextChange, string $now, string $expectedDescription): void
+    {
+        $describer = new MapScheduleStateDescriber();
+
+        $description = $describer->describeClosedMap($nextChange, self::parisInstant($now));
+
+        $this->assertSame($expectedDescription, $description);
+    }
+
+    public function testRefusesToDescribeAClosedMapWhoseNextChangeIsAClosing(): void
+    {
+        $describer = new MapScheduleStateDescriber();
+
+        $this->expectException(LogicException::class);
+
+        $describer->describeClosedMap(self::change('2025-06-16 18:01', ScheduleChangeDirection::Closing), self::parisInstant('2025-06-14 10:00'));
     }
 
     private static function change(string $changeAt, ScheduleChangeDirection $direction): MapScheduleChange

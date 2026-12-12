@@ -43,6 +43,14 @@ class TimeRangeContainer implements Stringable
         return null;
     }
 
+    /**
+     * @return list<TimeRange>
+     */
+    public function getTimeRanges(): array
+    {
+        return array_values($this->ranges);
+    }
+
     public function __toString(): string
     {
         return implode(', ', array_map(static fn(TimeRange $range) => (string)$range, $this->ranges));

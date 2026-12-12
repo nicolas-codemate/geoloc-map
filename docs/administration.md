@@ -63,7 +63,7 @@ The create page and the `Réglages` tab change the settings of a map: name, defa
 | Zoom level | A whole number from 0 to 19. |
 | Refresh interval | A whole number of seconds from 1 to 86400. It is stored in milliseconds, as `refresh_interval` of `GEOLOC_OBJECTS`. |
 | Show the last known position for | A whole number of minutes from 0 to 10080 (7 days). It is stored in seconds, as `last_known_position_max_age` of `GEOLOC_OBJECTS`. `0` removes the marker of an object at the first failure of its source. |
-| Custom message | 500 characters at most. Left empty, the map shows `Aucune donnée de géolocalisation`. |
+| Custom message | 500 characters at most. Shown when no position is available. Left empty, the map shows `Aucune donnée de géolocalisation`. Outside the time rules, the map shows `Carte fermée, réouverture lundi à 08:00` first, then this message when one is set. |
 
 A map imported with a refresh interval that is not a whole number of seconds (for example 1500 ms) is shown rounded up (2 s) in the edit form, with the stored value named under the field. Nothing changes until the form is saved, and rounding up never polls the source faster than configured.
 

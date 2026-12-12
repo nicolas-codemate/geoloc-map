@@ -1,7 +1,5 @@
 {% set mapHeight = height ? height ~ 'px' : '100vh' %}
-<div{{ attributes }}
-    data-poll="delay({{ refreshInterval }})|refreshMap"
->
+<div{{ attributes }}>
     <style>
         .map-overlay {
             position: absolute;
@@ -13,6 +11,8 @@
             transition: backdrop-filter 0.5s ease;
             z-index: 1000;
             display: flex;
+            flex-direction: column;
+            gap: 8px;
             justify-content: center;
             align-items: center;
         }
@@ -54,6 +54,8 @@
             font-size: 18px;
             font-weight: bold;
             animation: fadeIn 1s forwards;
+            text-align: center;
+            max-width: 90%;
         }
 
         .text-animation {
@@ -68,16 +70,19 @@
         }
 
     </style>
-    <div style="position: relative;" class="map-loading {{ false == isLoading and hasMarkers ? 'map-loaded' : '' }}">
+    <div style="position: relative;" class="map-loading {{ false == this.isLoading and this.hasMarkers ? 'map-loaded' : '' }}">
         {{ ux_map(map, {'data-controller': 'map', style: 'height: ' ~ mapHeight ~ ';z-index:10'}) }}
 
-        <div class="map-overlay {{ false == isLoading and hasMarkers ? 'deblur' : '' }}">
-            {% if isLoading %}
+        <div class="map-overlay {{ false == this.isLoading and this.hasMarkers ? 'deblur' : '' }}">
+            {% if this.isLoading %}
                 <div class="overlay-text">Chargement en cours…</div>
-            {% endif %}
-
-            {% if false == hasMarkers %}
-                <div class="overlay-text">{{ customMessage }}</div>
+            {% elseif this.closingNotice is not null %}
+                <div class="overlay-text">{{ this.closingNotice }}</div>
+                {% if this.hasConfiguredCustomMessage %}
+                    <div class="overlay-text">{{ this.customMessage }}</div>
+                {% endif %}
+            {% elseif false == this.hasMarkers %}
+                <div class="overlay-text">{{ this.customMessage }}</div>
             {% endif %}
         </div>
     </div>

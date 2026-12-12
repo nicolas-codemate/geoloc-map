@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Model\GeolocatableObject;
+use App\Model\GeolocatableObjectInterface;
 use App\Service\DatabaseMapConfigurationSource;
 use App\Service\FrenchHolidayCalculator;
 use App\Service\JsonMapConfigurationSource;
@@ -59,11 +61,33 @@ class GeolocatedObjectFormEquivalenceTest extends WebTestCase
         $builtFromTheJson = $this->buildMapConfigBuilder(['mapName' => self::MAP_NAME, 'objects' => [self::DOCUMENTED_OBJECT]], $httpClient)->buildMapConfig(self::MAP_NAME)->geolocatableObjects;
 
         $this->assertCount(1, $builtFromTheForm);
-        $this->assertEquals($builtFromTheJson, $builtFromTheForm);
+        $this->assertEquals(
+            array_map($this->describeDefinitionOfObject(...), $builtFromTheJson),
+            array_map($this->describeDefinitionOfObject(...), $builtFromTheForm),
+        );
         $this->assertEquals(
             $builtFromTheJson[0]->fetchGeolocationData()?->latitude,
             $builtFromTheForm[0]->fetchGeolocationData()?->latitude,
         );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function describeDefinitionOfObject(GeolocatableObjectInterface $geolocatableObject): array
+    {
+        $this->assertInstanceOf(GeolocatableObject::class, $geolocatableObject);
+
+        return [
+            'name' => $geolocatableObject->name,
+            'url' => $geolocatableObject->url,
+            'method' => $geolocatableObject->method,
+            'queryParams' => $geolocatableObject->queryParams,
+            'latitudeJsonPath' => $geolocatableObject->latitudeJsonPath,
+            'longitudeJsonPath' => $geolocatableObject->longitudeJsonPath,
+            'sandbox' => $geolocatableObject->sandbox,
+            'definitionFingerprint' => $geolocatableObject->definitionFingerprint,
+        ];
     }
 
     /**

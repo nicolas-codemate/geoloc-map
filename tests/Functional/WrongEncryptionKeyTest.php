@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Service\MapConfigBuilder;
+use App\Service\MapScheduleStateCalculator;
+use App\Service\MapScheduleStateDescriber;
 use App\Tests\Support\LivePropsExtractionTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use App\Twig\Components\MapLive;
@@ -69,7 +71,7 @@ class WrongEncryptionKeyTest extends WebTestCase
     }
 
     #[DataProvider('encryptionKeyOtherThanTheStoringOneProvider')]
-    public function testMapPageKeepsTheReadableObjectsWhenAnObjectCannotBeDecrypted(string $encryptionKey): void
+    public function testMapPageIsServedWithoutWaitingForTheSourcesWhenAnObjectCannotBeDecrypted(string $encryptionKey): void
     {
         $this->replaceEncryptionKeyEnvironmentValue($encryptionKey);
         $client = static::createClient();
@@ -79,8 +81,9 @@ class WrongEncryptionKeyTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         $liveProps = $this->extractLiveProps($crawler);
+        $this->assertTrue($liveProps['isLoading']);
         $this->assertTrue($liveProps['hasMarkers']);
-        $this->assertSame([self::SANDBOX_OBJECT_NAME], array_column($liveProps['map']['markers'], 'id'));
+        $this->assertSame([], $liveProps['map']['markers']);
     }
 
     #[DataProvider('encryptionKeyOtherThanTheStoringOneProvider')]
@@ -142,9 +145,16 @@ class WrongEncryptionKeyTest extends WebTestCase
         $geolocatedObjectsPool = $container->get('geolocated_objects');
         $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
 
-        $mapLive = new MapLive($container->get(MapConfigBuilder::class), $this->mapLiveLogger, $geolocatedObjectsPool);
+        $mapLive = new MapLive(
+            $container->get(MapConfigBuilder::class),
+            $container->get(MapScheduleStateCalculator::class),
+            $container->get(MapScheduleStateDescriber::class),
+            $this->mapLiveLogger,
+            $geolocatedObjectsPool,
+        );
         $mapLive->mapName = $mapName;
         $mapLive->getMap();
+        $mapLive->refreshMap();
 
         return $mapLive;
     }

@@ -7,6 +7,9 @@ namespace App\Tests\Support;
 use App\Service\FrenchHolidayCalculator;
 use App\Service\MapConfigBuilder;
 use App\Service\MapConfigurationSourceInterface;
+use App\Service\MapDefinitionConverter;
+use App\Service\MapScheduleStateCalculator;
+use App\Service\MapScheduleStateDescriber;
 use App\Service\PivotMapConfigurationValidator;
 use App\Twig\Components\MapLive;
 use Psr\Cache\CacheItemPoolInterface;
@@ -64,10 +67,21 @@ trait MapLiveBuildingTrait
             new Clock(),
         );
 
-        $mapLive = new MapLive($mapConfigBuilder, $logger, $this->geolocatedObjectsPool);
+        $mapScheduleStateCalculator = new MapScheduleStateCalculator($mapConfigBuilder, new MapDefinitionConverter(), new FrenchHolidayCalculator());
+
+        $mapLive = new MapLive($mapConfigBuilder, $mapScheduleStateCalculator, new MapScheduleStateDescriber(), $logger, $this->geolocatedObjectsPool);
         $mapLive->mapName = $mapName;
 
         return $mapLive;
+    }
+
+    /**
+     * What the browser does when the page is shown: the first render, then the first positions request.
+     */
+    protected function openMapPage(MapLive $mapLive): void
+    {
+        $mapLive->getMap();
+        $mapLive->refreshMap();
     }
 
     /**

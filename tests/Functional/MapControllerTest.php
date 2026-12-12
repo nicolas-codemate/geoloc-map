@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Tests\Support\MutableMapConfigurationSource;
+use App\Tests\Support\ProgrammableHttpClient;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\HttpClient\Response\MockResponse;
 
 /**
  * Functional tests for MapController HTTP responses.
  *
- * Note: LiveComponent state (isLoading, hasMarkers) is only updated after JavaScript hydration.
+ * Note: the first render of the LiveComponent calls no source: positions come with the first refreshMap request of the browser.
  * For testing time range logic, see TimeRangeIntegrationTest which tests the business logic directly.
  * These tests verify:
  * - Correct HTTP responses (200/404)
@@ -76,6 +78,36 @@ class MapControllerTest extends WebTestCase
         $this->assertSame(5000, $liveProps['refreshInterval']);
     }
 
+    public function testMapPageCallsNoSourceAndWaitsForTheFirstRefresh(): void
+    {
+        $client = static::createClient();
+        $client->disableReboot();
+        $mutableSource = static::getContainer()->get(MutableMapConfigurationSource::class);
+        $this->assertInstanceOf(MutableMapConfigurationSource::class, $mutableSource);
+        $mutableSource->replaceMapConfigurations([[
+            'mapName' => 'real_source',
+            'time_ranges' => [],
+            'objects' => [['name' => 'Delivery van', 'url' => 'https://a.test/position', 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lng']],
+        ]]);
+        $sourceCallsCount = 0;
+        $programmableHttpClient = static::getContainer()->get(ProgrammableHttpClient::class);
+        $this->assertInstanceOf(ProgrammableHttpClient::class, $programmableHttpClient);
+        $programmableHttpClient->respondWith(static function () use (&$sourceCallsCount): MockResponse {
+            ++$sourceCallsCount;
+
+            return new MockResponse('{"lat": 48.1, "lng": 2.1}');
+        });
+
+        $crawler = $client->request('GET', '/real_source');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame(0, $sourceCallsCount);
+        $liveProps = json_decode((string) $crawler->filter('[data-live-props-value]')->attr('data-live-props-value'), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertTrue($liveProps['isLoading']);
+        $this->assertSame([], $liveProps['map']['markers']);
+        self::assertSelectorTextContains('.map-overlay', 'Chargement en cours');
+    }
+
     public function testMapContainsLeafletMap(): void
     {
         $client = static::createClient();
@@ -92,12 +124,10 @@ class MapControllerTest extends WebTestCase
         $crawler = $client->request('GET', '/test_map_always_open');
 
         self::assertResponseIsSuccessful();
-        // Check that data-poll attribute is present for auto-refresh
-        self::assertSelectorExists('[data-poll]');
-
-        // Verify the polling action is set to refreshMap
-        $liveComponent = $crawler->filter('[data-controller="live"]');
-        $this->assertStringContainsString('refreshMap', $liveComponent->attr('data-poll'));
+        // The map controller schedules each refreshMap after the previous one ends: the poll of the Live component would queue them
+        self::assertSelectorNotExists('[data-poll]');
+        $liveProps = json_decode((string) $crawler->filter('[data-live-props-value]')->attr('data-live-props-value'), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(5000, $liveProps['refreshInterval']);
     }
 
     public function testMapDefaultHeightIsViewportHeight(): void

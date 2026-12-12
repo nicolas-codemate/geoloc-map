@@ -21,6 +21,8 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 readonly class MapConfigBuilder
 {
+    public const int SOURCE_TIMEOUT_IN_SECONDS = 5;
+
     public function __construct(
         private MapConfigurationSourceInterface $mapConfigurationSource,
         private HttpClientInterface $httpClient,
@@ -42,6 +44,11 @@ readonly class MapConfigBuilder
         $this->logWarnings($reading->warnings, $mapName);
         $normalizedConfig = $reading->normalizedValue;
 
+        $sourceHttpClient = $this->httpClient->withOptions([
+            'timeout' => self::SOURCE_TIMEOUT_IN_SECONDS,
+            'max_duration' => self::SOURCE_TIMEOUT_IN_SECONDS,
+        ]);
+
         $objects = [];
         foreach ($normalizedConfig['objects'] as $object) {
             $definitionArguments = [
@@ -54,7 +61,7 @@ readonly class MapConfigBuilder
                 'sandbox' => $object['enable_sandbox'] ?? false,
             ];
 
-            $objects[] = GeolocatableObject::fromDefinition($mapName, $definitionArguments, $this->httpClient, $this->clock);
+            $objects[] = GeolocatableObject::fromDefinition($mapName, $definitionArguments, $sourceHttpClient, $this->clock);
         }
 
         $timeRanges = $this->buildTimeRangesFromNormalizedRules($normalizedConfig['time_ranges'] ?? [], $mapName);

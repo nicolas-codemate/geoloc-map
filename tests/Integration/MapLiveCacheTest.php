@@ -33,8 +33,7 @@ class MapLiveCacheTest extends KernelTestCase
 
     public function testTwoRefreshesWithinTheRefreshIntervalCallTheSourceOnce(): void
     {
-        $this->mapLive->getMap();
-        $this->mapLive->refreshMap();
+        $this->openMapPage($this->mapLive);
         $this->mapLive->refreshMap();
 
         $this->assertSame(1, $this->sourceCallsCount);
@@ -43,7 +42,7 @@ class MapLiveCacheTest extends KernelTestCase
 
     public function testRefreshAfterTheCachedEntryIsGoneCallsTheSourceAgain(): void
     {
-        $this->mapLive->getMap();
+        $this->openMapPage($this->mapLive);
         $this->geolocatedObjectsPool->clear();
         $this->mapLive->refreshMap();
 
@@ -121,6 +120,7 @@ class MapLiveCacheTest extends KernelTestCase
      */
     private function getFirstMarkerPosition(MapLive $mapLive): array
     {
+        $this->openMapPage($mapLive);
         $markers = $mapLive->getMap()->toArray()['markers'];
         $this->assertNotEmpty($markers);
 

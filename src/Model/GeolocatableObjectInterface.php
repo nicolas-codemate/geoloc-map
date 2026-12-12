@@ -6,6 +6,7 @@ declare(strict_types=1);
 namespace App\Model;
 
 use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Symfony\Contracts\HttpClient\ResponseInterface;
 
 interface GeolocatableObjectInterface
 {
@@ -41,6 +42,10 @@ interface GeolocatableObjectInterface
     }
 
     public function fetchGeolocationData(): Coordinates;
+
+    public function requestGeolocationSource(): ResponseInterface;
+
+    public function extractCoordinates(ResponseInterface $response): Coordinates;
 
     public function mockCoordinates(Coordinates $baseCoordinates): Coordinates;
 }

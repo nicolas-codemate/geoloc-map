@@ -48,7 +48,7 @@ class GeolocationSourceTesterCacheTest extends KernelTestCase
         $this->assertSame(1, $this->sourceCallsCount);
 
         $mapLive = $this->buildMapLiveOnTheTestedSource();
-        $mapLive->getMap();
+        $this->openMapPage($mapLive);
 
         $this->assertSame(2, $this->sourceCallsCount);
         $this->assertTrue($mapLive->hasMarkers);
@@ -56,7 +56,7 @@ class GeolocationSourceTesterCacheTest extends KernelTestCase
 
     public function testATestIgnoresAPositionAlreadyCachedByThePublicPage(): void
     {
-        $this->buildMapLiveOnTheTestedSource()->getMap();
+        $this->openMapPage($this->buildMapLiveOnTheTestedSource());
         $this->assertSame(1, $this->sourceCallsCount);
 
         $geolocationSourceTester = new GeolocationSourceTester($this->countingHttpClient, new NullLogger(), new Clock());
