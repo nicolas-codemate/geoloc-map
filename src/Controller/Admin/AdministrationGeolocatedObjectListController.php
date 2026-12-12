@@ -5,8 +5,14 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Entity\MapDefinition;
+use App\Enum\GeolocationSourceState;
+use App\Enum\GeolocationSourceType;
 use App\Repository\MapDefinitionRepository;
+use App\Service\GeolocationSourceStatusDescriber;
+use App\Service\GeolocationSourceStatusStore;
+use DateTimeInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
@@ -15,6 +21,9 @@ class AdministrationGeolocatedObjectListController extends AbstractController
     public function __construct(
         private readonly MapDefinitionRepository $mapDefinitionRepository,
         private readonly MapSheetHeaderVariables $mapSheetHeaderVariables,
+        private readonly GeolocationSourceStatusStore $geolocationSourceStatusStore,
+        private readonly GeolocationSourceStatusDescriber $geolocationSourceStatusDescriber,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -28,7 +37,35 @@ class AdministrationGeolocatedObjectListController extends AbstractController
 
         return $this->render('admin/geolocated_object/list.html.twig', [
             'mapSheetHeader' => $this->mapSheetHeaderVariables->build($mapDefinition),
-            'geolocatedObjectSummaries' => $this->mapDefinitionRepository->findGeolocatedObjectSummariesOfMap($mapDefinition),
+            'geolocatedObjectRows' => $this->buildGeolocatedObjectRows($mapDefinition),
         ]);
+    }
+
+    /**
+     * @return list<array{id: int, name: string, sourceTypeLabel: string, sourceState: GeolocationSourceState, sourceStateText: string, lastReceivedAt: string|null}>
+     */
+    private function buildGeolocatedObjectRows(MapDefinition $mapDefinition): array
+    {
+        $geolocatedObjectSummaries = $this->mapDefinitionRepository->findGeolocatedObjectSummariesOfMap($mapDefinition);
+        $objectNames = array_column($geolocatedObjectSummaries, 'name');
+        $statusesByObjectName = $this->geolocationSourceStatusStore->findEach($mapDefinition->getName(), $objectNames);
+        $now = $this->clock->now();
+
+        $geolocatedObjectRows = [];
+        foreach ($geolocatedObjectSummaries as $geolocatedObjectSummary) {
+            $status = $statusesByObjectName[$geolocatedObjectSummary['name']];
+            $lastReceivedAt = $status?->lastReceivedPosition?->dateTime;
+
+            $geolocatedObjectRows[] = [
+                'id' => $geolocatedObjectSummary['id'],
+                'name' => $geolocatedObjectSummary['name'],
+                'sourceTypeLabel' => GeolocationSourceType::fromSandboxEnabled($geolocatedObjectSummary['sandboxEnabled'])->getFrenchLabel(),
+                'sourceState' => $this->geolocationSourceStatusDescriber->determineState($status),
+                'sourceStateText' => $this->geolocationSourceStatusDescriber->describeInFrench($status, $now),
+                'lastReceivedAt' => $lastReceivedAt?->format(DateTimeInterface::ATOM),
+            ];
+        }
+
+        return $geolocatedObjectRows;
     }
 }

@@ -519,6 +519,41 @@ button.quiet:disabled:hover {
     background-color: var(--color-closed-background);
 }
 
+.source-state {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: 0 var(--space-3);
+    font-size: var(--font-size-small);
+    font-weight: 600;
+    line-height: 1.75;
+    border-radius: var(--radius-pill);
+}
+
+.source-state::before {
+    content: "";
+    flex: none;
+    width: 0.5rem;
+    height: 0.5rem;
+    background-color: currentColor;
+    border-radius: 50%;
+}
+
+.source-state-receiving {
+    color: var(--color-success);
+    background-color: var(--color-success-background);
+}
+
+.source-state-failing {
+    color: var(--color-danger);
+    background-color: var(--color-danger-background);
+}
+
+.source-state-waiting {
+    color: var(--color-closed);
+    background-color: var(--color-closed-background);
+}
+
 .tag {
     display: inline-block;
     padding: 0 var(--space-2);
@@ -1087,10 +1122,23 @@ tbody tr:last-child > * {
     border-bottom: 0;
 }
 
-.object-list-name {
+.object-list-identity {
+    display: flex;
     flex: 1;
+    flex-direction: column;
+    gap: var(--space-1);
     min-width: 12rem;
+}
+
+.object-list-name {
     font-weight: 600;
+}
+
+.object-list-source {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
 }
 
 .object-list-position {

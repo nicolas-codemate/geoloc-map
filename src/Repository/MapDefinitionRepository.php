@@ -80,13 +80,13 @@ class MapDefinitionRepository extends ServiceEntityRepository
     /**
      * Never selects the query parameters, so it reads even when they cannot be decrypted.
      *
-     * @return list<array{id: int, position: int, name: string}>
+     * @return list<array{id: int, position: int, name: string, sandboxEnabled: bool}>
      */
     public function findGeolocatedObjectSummariesOfMap(MapDefinition $mapDefinition): array
     {
-        /** @var list<array{id: int, position: int, name: string}> $geolocatedObjectSummaries */
+        /** @var list<array{id: int, position: int, name: string, sandboxEnabled: bool}> $geolocatedObjectSummaries */
         $geolocatedObjectSummaries = $this->getEntityManager()->createQueryBuilder()
-            ->select('geolocatedObject.id', 'geolocatedObject.position', 'geolocatedObject.name')
+            ->select('geolocatedObject.id', 'geolocatedObject.position', 'geolocatedObject.name', 'geolocatedObject.sandboxEnabled')
             ->from(GeolocatedObjectDefinition::class, 'geolocatedObject')
             ->where('geolocatedObject.mapDefinition = :mapDefinition')
             ->setParameter('mapDefinition', $mapDefinition)
