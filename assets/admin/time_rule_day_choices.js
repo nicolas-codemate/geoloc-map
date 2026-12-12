@@ -1,7 +1,7 @@
-const WEEKDAY_CHECKBOX_SELECTOR = 'input[type="checkbox"][name$="[weekdays][]"]';
+export const WEEKDAY_CHECKBOX_SELECTOR = 'input[type="checkbox"][name$="[weekdays][]"]';
+export const FRENCH_HOLIDAY_CHECKBOX_SELECTOR = 'input[type="checkbox"][name$="[holidays][]"]';
 const WEEKDAY_SHORTCUT_SELECTOR = '[data-weekday-shortcut-days]';
 const ALL_FRENCH_HOLIDAYS_CHECKBOX_SELECTOR = 'input[type="checkbox"][name$="[allFrenchHolidays]"]';
-const FRENCH_HOLIDAY_CHECKBOX_SELECTOR = 'input[type="checkbox"][name$="[holidays][]"]';
 
 function listCheckedWeekdays(ruleItem) {
     return Array.from(ruleItem.querySelectorAll(WEEKDAY_CHECKBOX_SELECTOR))
@@ -27,13 +27,15 @@ export function refreshWeekdayShortcutStates(ruleItem) {
     });
 }
 
+export function checkWeekdays(ruleItem, weekdays) {
+    ruleItem.querySelectorAll(WEEKDAY_CHECKBOX_SELECTOR).forEach((weekdayCheckbox) => {
+        weekdayCheckbox.checked = weekdays.includes(weekdayCheckbox.value);
+    });
+}
+
 export function applyWeekdayShortcut(ruleItem, shortcutButton) {
     const isActiveShortcut = isShortcutActive(ruleItem, shortcutButton);
-    const shortcutWeekdays = readShortcutWeekdays(shortcutButton);
-
-    ruleItem.querySelectorAll(WEEKDAY_CHECKBOX_SELECTOR).forEach((weekdayCheckbox) => {
-        weekdayCheckbox.checked = !isActiveShortcut && shortcutWeekdays.includes(weekdayCheckbox.value);
-    });
+    checkWeekdays(ruleItem, isActiveShortcut ? [] : readShortcutWeekdays(shortcutButton));
     refreshWeekdayShortcutStates(ruleItem);
 }
 
@@ -45,7 +47,7 @@ export function areEveryFrenchHolidayChecked(ruleItem) {
     return listFrenchHolidayCheckboxes(ruleItem).every((holidayCheckbox) => holidayCheckbox.checked);
 }
 
-export function refreshAllFrenchHolidaysCheckbox(ruleItem) {
+function refreshAllFrenchHolidaysCheckbox(ruleItem) {
     const allFrenchHolidaysCheckbox = ruleItem.querySelector(ALL_FRENCH_HOLIDAYS_CHECKBOX_SELECTOR);
     const holidayCheckboxes = listFrenchHolidayCheckboxes(ruleItem);
     const checkedHolidaysCount = holidayCheckboxes.filter((holidayCheckbox) => holidayCheckbox.checked).length;
@@ -54,18 +56,20 @@ export function refreshAllFrenchHolidaysCheckbox(ruleItem) {
     allFrenchHolidaysCheckbox.indeterminate = checkedHolidaysCount > 0 && checkedHolidaysCount < holidayCheckboxes.length;
 }
 
-export function checkEveryFrenchHoliday(ruleItem) {
+function setEveryFrenchHoliday(ruleItem, isChecked) {
     listFrenchHolidayCheckboxes(ruleItem).forEach((holidayCheckbox) => {
-        holidayCheckbox.checked = true;
+        holidayCheckbox.checked = isChecked;
     });
+}
+
+export function checkEveryFrenchHoliday(ruleItem) {
+    setEveryFrenchHoliday(ruleItem, true);
     refreshAllFrenchHolidaysCheckbox(ruleItem);
 }
 
 export function synchronizeFrenchHolidayCheckboxes(ruleItem, changedCheckbox) {
     if (changedCheckbox.matches(ALL_FRENCH_HOLIDAYS_CHECKBOX_SELECTOR)) {
-        listFrenchHolidayCheckboxes(ruleItem).forEach((holidayCheckbox) => {
-            holidayCheckbox.checked = changedCheckbox.checked;
-        });
+        setEveryFrenchHoliday(ruleItem, changedCheckbox.checked);
         refreshAllFrenchHolidaysCheckbox(ruleItem);
 
         return;
@@ -78,11 +82,9 @@ export function synchronizeFrenchHolidayCheckboxes(ruleItem, changedCheckbox) {
 
 export function showDayChoicesStates(ruleItem) {
     const allFrenchHolidaysCheckbox = ruleItem.querySelector(ALL_FRENCH_HOLIDAYS_CHECKBOX_SELECTOR);
-
     if (allFrenchHolidaysCheckbox.checked) {
-        checkEveryFrenchHoliday(ruleItem);
-    } else {
-        refreshAllFrenchHolidaysCheckbox(ruleItem);
+        setEveryFrenchHoliday(ruleItem, true);
     }
+    refreshAllFrenchHolidaysCheckbox(ruleItem);
     refreshWeekdayShortcutStates(ruleItem);
 }

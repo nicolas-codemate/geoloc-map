@@ -4,18 +4,12 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Enum\Weekday;
+use Cron\CronExpression;
+use LogicException;
+
 final class ConfigurationBackupScheduleDescriber
 {
-    private const array FRENCH_WEEKDAY_NAMES = [
-        0 => 'dimanche',
-        1 => 'lundi',
-        2 => 'mardi',
-        3 => 'mercredi',
-        4 => 'jeudi',
-        5 => 'vendredi',
-        6 => 'samedi',
-    ];
-
     private const string NUMBER_PATTERN = '/^\d{1,2}$/';
 
     /**
@@ -23,15 +17,8 @@ final class ConfigurationBackupScheduleDescriber
      */
     public static function describeInFrench(string $cronExpression): ?string
     {
-        $normalizedExpression = strtolower(trim($cronExpression));
-
-        if ('@daily' === $normalizedExpression || '@midnight' === $normalizedExpression) {
-            return 'chaque jour à ' . FrenchHourFormatter::formatPivotTime('00:00');
-        }
-
-        if ('@hourly' === $normalizedExpression) {
-            return 'toutes les heures';
-        }
+        $lowercaseExpression = strtolower(trim($cronExpression));
+        $normalizedExpression = CronExpression::MAPPINGS[$lowercaseExpression] ?? $lowercaseExpression;
 
         $fields = preg_split('/\s+/', $normalizedExpression);
         if (false === $fields || 5 !== count($fields)) {
@@ -68,7 +55,21 @@ final class ConfigurationBackupScheduleDescriber
             return null;
         }
 
-        return 'chaque ' . self::FRENCH_WEEKDAY_NAMES[$weekdayNumber % 7] . ' à ' . $frenchTime;
+        return 'chaque ' . mb_strtolower(self::findWeekday($weekdayNumber)->getFrenchLabel()) . ' à ' . $frenchTime;
+    }
+
+    private static function findWeekday(int $cronWeekdayNumber): Weekday
+    {
+        return match ($cronWeekdayNumber) {
+            0, 7 => Weekday::Sunday,
+            1 => Weekday::Monday,
+            2 => Weekday::Tuesday,
+            3 => Weekday::Wednesday,
+            4 => Weekday::Thursday,
+            5 => Weekday::Friday,
+            6 => Weekday::Saturday,
+            default => throw new LogicException(sprintf('%d is not a cron weekday number.', $cronWeekdayNumber)),
+        };
     }
 
     private static function parseNumber(string $field, int $maximum): ?int

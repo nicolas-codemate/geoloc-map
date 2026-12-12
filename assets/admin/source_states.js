@@ -87,15 +87,16 @@ async function refreshSourceStates() {
     }
 }
 
-setInterval(() => {
+function refreshElapsedTimesAndSourceStates() {
     refreshElapsedTimes();
     refreshSourceStates();
-}, REFRESH_INTERVAL_MILLISECONDS);
+}
+
+setInterval(refreshElapsedTimesAndSourceStates, REFRESH_INTERVAL_MILLISECONDS);
 
 document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
-        refreshElapsedTimes();
-        refreshSourceStates();
+        refreshElapsedTimesAndSourceStates();
     }
 });
 

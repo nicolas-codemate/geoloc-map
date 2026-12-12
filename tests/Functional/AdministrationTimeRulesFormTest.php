@@ -386,16 +386,11 @@ class AdministrationTimeRulesFormTest extends WebTestCase
                 ['Du lundi au vendredi', 'Week-end', 'Tous les jours'],
                 $rule->filter('button[data-time-rule-action="apply-weekday-shortcut"]')->each(static fn (Crawler $button): string => $button->text()),
             );
+            $this->assertSame(
+                ['false', 'false', 'false'],
+                $rule->filter('button[data-time-rule-action="apply-weekday-shortcut"]')->each(static fn (Crawler $button): string => $button->attr('aria-pressed') ?? ''),
+            );
         }
-
-        $this->assertSame(
-            ['true', 'false', 'false'],
-            $savedRule->filter('button[data-time-rule-action="apply-weekday-shortcut"]')->each(static fn (Crawler $button): string => $button->attr('aria-pressed') ?? ''),
-        );
-        $this->assertSame(
-            ['false', 'false', 'false'],
-            $newRuleTemplate->filter('button[data-time-rule-action="apply-weekday-shortcut"]')->each(static fn (Crawler $button): string => $button->attr('aria-pressed') ?? ''),
-        );
     }
 
     public function testWeekdayShortcutsCarryTheDaysTheyApply(): void

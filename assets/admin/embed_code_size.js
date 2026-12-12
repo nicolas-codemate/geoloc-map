@@ -1,7 +1,6 @@
 const SETTINGS_SELECTOR = '[data-embed-code-settings]';
 const SIZE_ATTRIBUTES_PATTERN = / width="[^"]*" height="[^"]*"/;
 const DEFAULT_WIDTH = '100%';
-const DEFAULT_HEIGHT_IN_PIXELS = 400;
 
 function readPositiveWholeNumber(inputValue, fallbackValue) {
     const parsedNumber = Number(inputValue);
@@ -19,9 +18,8 @@ function rebuildEmbedCode(settingsSection) {
 
     widthPixelsInput.disabled = !isWidthInPixels;
 
-    const widthInPixels = isWidthInPixels ? readPositiveWholeNumber(widthPixelsInput.value, null) : null;
-    const width = widthInPixels === null ? DEFAULT_WIDTH : String(widthInPixels);
-    const height = readPositiveWholeNumber(heightInput.value, DEFAULT_HEIGHT_IN_PIXELS);
+    const width = isWidthInPixels ? readPositiveWholeNumber(widthPixelsInput.value, DEFAULT_WIDTH) : DEFAULT_WIDTH;
+    const height = readPositiveWholeNumber(heightInput.value, heightInput.defaultValue);
 
     embedCodeOutput.value = embedCodeOutput.defaultValue.replace(SIZE_ATTRIBUTES_PATTERN, ` width="${width}" height="${height}"`);
 }

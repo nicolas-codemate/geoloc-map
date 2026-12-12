@@ -14,9 +14,4 @@ class FrenchHourFilterTest extends TestCase
     {
         $this->assertSame('17h', (new FrenchHourFilter())->formatInFrench(new DateTimeImmutable('2025-06-13 17:00:30')));
     }
-
-    public function testItFormatsAPivotTimeInFrench(): void
-    {
-        $this->assertSame('8h30', (new FrenchHourFilter())->formatInFrench('08:30'));
-    }
 }

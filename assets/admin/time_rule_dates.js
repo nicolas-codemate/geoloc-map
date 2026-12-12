@@ -1,7 +1,7 @@
 import { normalizeTypedDates, parseTypedDate, splitTypedDates } from './time_rule_summary.js';
 import { markFormAsChanged } from './unsaved_changes.js';
 
-const DATES_FIELD_SELECTOR = 'input[name$="[dates]"]';
+export const DATES_FIELD_SELECTOR = 'input[name$="[dates]"]';
 const DATE_LIST_ROW_SELECTOR = '[data-date-list-field]';
 const LEAP_YEAR = 2000;
 const ANNUAL_TAG_SUFFIX = ' · chaque année';
@@ -110,8 +110,7 @@ function setEntryExpanded(tagsArea, isExpanded) {
     tagsArea.querySelector('[data-date-entry-toggle]').focus();
 }
 
-function findRefusalMessage(typedDate, currentDateTexts) {
-    const date = parseTypedDate(typedDate.trim());
+function findRefusalMessage(date, currentDateTexts) {
     if (date === null) {
         return FORMAT_REFUSED_MESSAGE;
     }
@@ -134,14 +133,15 @@ export function addTypedDate(ruleItem) {
     const entryInput = tagsArea.querySelector('[data-date-entry-input]');
     const currentDateTexts = readDatesOfRule(ruleItem).readableDates;
 
-    const refusalMessage = findRefusalMessage(entryInput.value, currentDateTexts);
+    const addedDate = parseTypedDate(entryInput.value.trim());
+
+    const refusalMessage = findRefusalMessage(addedDate, currentDateTexts);
     if (refusalMessage !== null) {
         showEntryError(tagsArea, refusalMessage);
         entryInput.focus();
         return false;
     }
 
-    const addedDate = parseTypedDate(entryInput.value.trim());
     writeDatesToField(ruleItem, normalizeTypedDates([...currentDateTexts, addedDate.text]).readableDates);
     entryInput.value = '';
     showEntryError(tagsArea, '');

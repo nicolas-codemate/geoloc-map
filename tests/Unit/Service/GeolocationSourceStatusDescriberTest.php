@@ -89,8 +89,13 @@ class GeolocationSourceStatusDescriberTest extends TestCase
         $describer = new GeolocationSourceStatusDescriber();
         $now = new DateTimeImmutable(self::NOW);
 
+        $segmentTexts = array_map(
+            static fn (SourceStateTextSegment $segment): string => $segment->text,
+            $describer->describeInFrenchSegments($status, $now),
+        );
+
         $this->assertSame($expectedState, $describer->determineState($status));
-        $this->assertSame($expectedText, $describer->describeInFrench($status, $now));
+        $this->assertSame($expectedText, implode('', $segmentTexts));
     }
 
     /**

@@ -5,7 +5,6 @@
     {label: 'Week-end', days: ['Saturday', 'Sunday']},
     {label: 'Tous les jours', days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']},
 ] %}
-{% set selectedWeekdays = rule.weekdays.vars.value ?: [] %}
 {% set particularDayFields = [rule.allFrenchHolidays, rule.holidays, rule.dates] %}
 {% set hasParticularDays = rule.allFrenchHolidays.vars.checked or rule.holidays.vars.value is not empty or rule.dates.vars.value is not empty %}
 {% set hasParticularDayErrors = particularDayFields|filter(field => field.vars.errors|length > 0) is not empty %}
@@ -42,7 +41,7 @@
                 <legend>Jours</legend>
                 <div class="weekday-shortcuts">
                     {% for shortcut in weekdayShortcuts %}
-                        <button type="button" class="quiet small" data-time-rule-action="apply-weekday-shortcut" data-weekday-shortcut-days="{{ shortcut.days|join(',') }}" aria-pressed="{{ shortcut.days|sort|join(',') == selectedWeekdays|sort|join(',') ? 'true' : 'false' }}">{{ shortcut.label }}</button>
+                        <button type="button" class="quiet small" data-time-rule-action="apply-weekday-shortcut" data-weekday-shortcut-days="{{ shortcut.days|join(',') }}" aria-pressed="false">{{ shortcut.label }}</button>
                     {% endfor %}
                 </div>
                 {{ form_row(rule.weekdays, {label_attr: {class: 'visually-hidden'}, attr: {class: 'choice-pills'}}) }}

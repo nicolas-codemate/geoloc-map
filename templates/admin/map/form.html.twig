@@ -140,11 +140,11 @@
     {% if isEdit %}
         <section class="card-section danger-zone">
             <p>Supprimer la carte, ses objets géolocalisés et ses règles horaires. Son adresse publique ne fonctionnera plus, y compris sur les sites où la carte est intégrée.</p>
-            <a class="button danger-quiet" href="{{ path('admin_map_delete', {mapName: mapSheetHeader.name}) }}" data-confirmation-dialog="delete-map-dialog">Supprimer la carte<span class="visually-hidden"> {{ mapSheetHeader.name }}</span></a>
-            <dialog class="confirmation-dialog" id="delete-map-dialog" aria-labelledby="delete-map-dialog-title">
-                <h2 id="delete-map-dialog-title">Supprimer la carte « {{ mapSheetHeader.name }} » ?</h2>
-                {{ include('admin/map/_delete_confirmation.html.twig', {mapSummary: mapSheetHeader, isInDialog: true}, with_context = false) }}
-            </dialog>
+            {% embed 'admin/_confirmation_dialog.html.twig' with {dialogId: 'delete-map-dialog', confirmationPageUrl: path('admin_map_delete', {mapName: mapSheetHeader.name}), linkClass: 'button danger-quiet'} %}
+                {% block link_label %}Supprimer la carte<span class="visually-hidden"> {{ mapSheetHeader.name }}</span>{% endblock %}
+                {% block dialog_title %}Supprimer la carte « {{ mapSheetHeader.name }} » ?{% endblock %}
+                {% block confirmation %}{{ include('admin/map/_delete_confirmation.html.twig', {mapSummary: mapSheetHeader, isInDialog: true}, with_context = false) }}{% endblock %}
+            {% endembed %}
         </section>
     {% endif %}
 {% endblock %}

@@ -31,6 +31,8 @@ class AdministrationSourceStatesEndpointTest extends WebTestCase
      */
     private const string TURBO_FORM_ACCEPT_HEADER = 'text/vnd.turbo-stream.html, text/html, application/xhtml+xml';
 
+    private const array REFRESH_REQUEST_HEADERS = ['HTTP_ACCEPT' => '*/*', 'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest'];
+
     private const array FLEET = [
         'mapName' => 'fleet',
         'objects' => [
@@ -198,7 +200,7 @@ class AdministrationSourceStatesEndpointTest extends WebTestCase
     {
         $client = $this->createAnonymousAdministrationClientWithMaps([self::FLEET]);
 
-        $client->request('GET', $endpointPath, server: ['HTTP_ACCEPT' => '*/*', 'HTTP_REFERER' => $refreshedPageUrl]);
+        $client->request('GET', $endpointPath, server: [...self::REFRESH_REQUEST_HEADERS, 'HTTP_REFERER' => $refreshedPageUrl]);
         self::assertResponseRedirects('/admin/login');
 
         $this->submitLoginForm($client);
@@ -208,7 +210,7 @@ class AdministrationSourceStatesEndpointTest extends WebTestCase
     public function testASaveWithoutRefererAfterARefreshWithoutSessionStillReturnsToTheHomePage(): void
     {
         $client = $this->createAnonymousAdministrationClientWithMaps([self::FLEET]);
-        $client->request('GET', '/admin/maps/fleet/source-states', server: ['HTTP_ACCEPT' => '*/*', 'HTTP_REFERER' => 'https://localhost/admin/maps/fleet/edit']);
+        $client->request('GET', '/admin/maps/fleet/source-states', server: [...self::REFRESH_REQUEST_HEADERS, 'HTTP_REFERER' => 'https://localhost/admin/maps/fleet/edit']);
         // Without it, the test client would send the address of the refresh as the Referer of the save.
         $client->getHistory()->clear();
 

@@ -6,6 +6,8 @@ namespace App\Form\DataTransformer;
 
 use App\Enum\FrenchDateFormat;
 use App\Model\DayMatcher;
+use App\Model\DayMatcherType;
+use LogicException;
 use Symfony\Component\Form\DataTransformerInterface;
 use Symfony\Component\Form\Exception\TransformationFailedException;
 
@@ -62,11 +64,18 @@ final readonly class DayListTransformer implements DataTransformerInterface
 
     private function formatPivotDateInFrench(string $pivotDate): string
     {
-        $frenchDateFormat = 1 === preg_match(DayMatcher::FIXED_MONTH_DAY_PATTERN, $pivotDate)
-            ? FrenchDateFormat::DayAndMonth
-            : FrenchDateFormat::DayMonthAndYear;
+        return $this->findFrenchDateFormat($pivotDate)->formatPivotDate($pivotDate);
+    }
 
-        return $frenchDateFormat->formatPivotDate($pivotDate);
+    private function findFrenchDateFormat(string $pivotDate): FrenchDateFormat
+    {
+        return match (DayMatcher::fromString($pivotDate)->getType()) {
+            DayMatcherType::FixedMonthDay => FrenchDateFormat::DayAndMonth,
+            DayMatcherType::FullDate => FrenchDateFormat::DayMonthAndYear,
+            DayMatcherType::DayOfWeek,
+            DayMatcherType::Holiday,
+            DayMatcherType::AllFrenchHolidays => throw new LogicException(sprintf('"%s" is not a date.', $pivotDate)),
+        };
     }
 
     /**
@@ -79,11 +88,10 @@ final readonly class DayListTransformer implements DataTransformerInterface
         $annualDates = [];
         $preciseDates = [];
         foreach (array_unique($pivotDates) as $pivotDate) {
-            if (1 === preg_match(DayMatcher::FIXED_MONTH_DAY_PATTERN, $pivotDate)) {
-                $annualDates[] = $pivotDate;
-            } else {
-                $preciseDates[] = $pivotDate;
-            }
+            match ($this->findFrenchDateFormat($pivotDate)) {
+                FrenchDateFormat::DayAndMonth => $annualDates[] = $pivotDate,
+                FrenchDateFormat::DayMonthAndYear => $preciseDates[] = $pivotDate,
+            };
         }
 
         sort($annualDates, SORT_STRING);

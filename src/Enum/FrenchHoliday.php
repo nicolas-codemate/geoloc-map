@@ -108,4 +108,25 @@ enum FrenchHoliday: string
     {
         return self::cases();
     }
+
+    /**
+     * @param list<FrenchHoliday> $holidays
+     *
+     * @return list<FrenchHoliday>
+     */
+    public static function inCalendarOrder(array $holidays): array
+    {
+        return array_values(array_filter(
+            self::cases(),
+            static fn (FrenchHoliday $holiday): bool => in_array($holiday, $holidays, true),
+        ));
+    }
+
+    /**
+     * @param list<FrenchHoliday> $holidays
+     */
+    public static function areAllIncluded(array $holidays): bool
+    {
+        return count(self::inCalendarOrder($holidays)) === count(self::cases());
+    }
 }

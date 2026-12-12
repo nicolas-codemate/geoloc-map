@@ -1,0 +1,5 @@
+<a class="{{ linkClass }}" href="{{ confirmationPageUrl }}" data-confirmation-dialog="{{ dialogId }}">{% block link_label %}{% endblock %}</a>
+<dialog class="confirmation-dialog" id="{{ dialogId }}" aria-labelledby="{{ dialogId }}-title">
+    <h2 id="{{ dialogId }}-title">{% block dialog_title %}{% endblock %}</h2>
+    {% block confirmation %}{% endblock %}
+</dialog>

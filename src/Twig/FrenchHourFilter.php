@@ -11,12 +11,8 @@ use Twig\Attribute\AsTwigFilter;
 final class FrenchHourFilter
 {
     #[AsTwigFilter('french_hour')]
-    public function formatInFrench(DateTimeInterface|string $hour): string
+    public function formatInFrench(DateTimeInterface $instant): string
     {
-        if ($hour instanceof DateTimeInterface) {
-            return FrenchHourFormatter::formatInstant($hour);
-        }
-
-        return FrenchHourFormatter::formatPivotTime($hour);
+        return FrenchHourFormatter::formatInstant($instant);
     }
 }

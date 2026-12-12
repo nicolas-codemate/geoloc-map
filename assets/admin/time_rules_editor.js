@@ -8,11 +8,14 @@ import {
     applyWeekdayShortcut,
     areEveryFrenchHolidayChecked,
     checkEveryFrenchHoliday,
+    checkWeekdays,
+    FRENCH_HOLIDAY_CHECKBOX_SELECTOR,
     refreshWeekdayShortcutStates,
     showDayChoicesStates,
     synchronizeFrenchHolidayCheckboxes,
+    WEEKDAY_CHECKBOX_SELECTOR,
 } from './time_rule_day_choices.js';
-import { addTypedDate, hasDateLeftInEntry, initializeDateTags } from './time_rule_dates.js';
+import { addTypedDate, DATES_FIELD_SELECTOR, hasDateLeftInEntry, initializeDateTags } from './time_rule_dates.js';
 import { formatPivotTimeInFrench, normalizeTimeInput, splitTypedDates, summarizeRule } from './time_rule_summary.js';
 import { markFormAsChanged } from './unsaved_changes.js';
 
@@ -21,7 +24,6 @@ const RULE_INDEX_PATTERN = /(\[timeRules\]\[|_timeRules_)(\d+|__rule__)(?=\]|_|$
 const SLOT_INDEX_PATTERN = /(\[timeSlots\]\[|_timeSlots_)(\d+|__slot__)(?=\]|_|$)/g;
 const EXPANDED_TOGGLE_LABEL = 'Replier';
 const COLLAPSED_TOGGLE_LABEL = 'Modifier';
-const DATES_FIELD_SELECTOR = 'input[name$="[dates]"]';
 const TIME_FIELD_SELECTOR = 'input[name$="[startTime]"], input[name$="[endTime]"]';
 
 const removedRuleByPlaceholder = new WeakMap();
@@ -117,12 +119,12 @@ function describeRuleFromFields(ruleItem) {
     }));
 
     const includesAllFrenchHolidays = areEveryFrenchHolidayChecked(ruleItem);
-    const checkedHolidayNames = readCheckboxLabelsAndStates(ruleItem, 'input[type="checkbox"][name$="[holidays][]"]')
+    const checkedHolidayNames = readCheckboxLabelsAndStates(ruleItem, FRENCH_HOLIDAY_CHECKBOX_SELECTOR)
         .filter((holiday) => holiday.isChecked)
         .map((holiday) => holiday.label);
 
     return {
-        weekdays: readCheckboxLabelsAndStates(ruleItem, 'input[type="checkbox"][name$="[weekdays][]"]'),
+        weekdays: readCheckboxLabelsAndStates(ruleItem, WEEKDAY_CHECKBOX_SELECTOR),
         includesAllFrenchHolidays,
         holidayNames: includesAllFrenchHolidays ? [] : checkedHolidayNames,
         dates: splitTypedDates(ruleItem.querySelector(DATES_FIELD_SELECTOR).value),
@@ -157,11 +159,12 @@ function refreshRulesAfterPageDisplay() {
         return;
     }
 
-    listRules().forEach((ruleItem) => {
+    const rules = listRules();
+    rules.forEach((ruleItem) => {
         showDayChoicesStates(ruleItem);
         initializeDateTags(ruleItem);
     });
-    listRules()
+    rules
         .filter((ruleItem) => ruleItem.querySelector('[data-time-rule-summary]').textContent.trim() === '')
         .forEach(refreshRuleSummary);
 }
@@ -225,9 +228,7 @@ function addRuleFromPreset(presetName) {
 
     const ruleItem = insertRule(preset.isPlacedFirst);
 
-    ruleItem.querySelectorAll('input[type="checkbox"][name$="[weekdays][]"]').forEach((weekdayCheckbox) => {
-        weekdayCheckbox.checked = preset.weekdays.includes(weekdayCheckbox.value);
-    });
+    checkWeekdays(ruleItem, preset.weekdays);
     if (preset.allFrenchHolidays) {
         checkEveryFrenchHoliday(ruleItem);
         ruleItem.querySelector('.time-rule-details').open = true;

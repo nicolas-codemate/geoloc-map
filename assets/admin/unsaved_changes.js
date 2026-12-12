@@ -1,8 +1,19 @@
 import { isPlainLeftClick } from './plain_left_click.js';
 
 const FORM_SELECTOR = 'form[data-unsaved-changes-form]';
-const CONFIRMATION_DIALOG_SELECTOR = 'dialog.confirmation-dialog';
 const LEAVE_CONFIRMATION_QUESTION = 'Quitter sans enregistrer ?';
+
+function setUnsavedChangesShown(form, isShown) {
+    const unsavedChangesMessage = form.querySelector('[data-unsaved-changes]');
+    if (!unsavedChangesMessage) {
+        return;
+    }
+
+    unsavedChangesMessage.hidden = !isShown;
+    form.querySelectorAll('[data-discard-changes]').forEach((discardChangesLink) => {
+        discardChangesLink.hidden = !isShown;
+    });
+}
 
 export function markFormAsChanged(form) {
     const unsavedChangesMessage = form?.querySelector('[data-unsaved-changes]');
@@ -10,10 +21,7 @@ export function markFormAsChanged(form) {
         return;
     }
 
-    unsavedChangesMessage.hidden = false;
-    form.querySelectorAll('[data-discard-changes]').forEach((discardChangesLink) => {
-        discardChangesLink.hidden = false;
-    });
+    setUnsavedChangesShown(form, true);
     document.querySelectorAll('[data-flash-type="success"]').forEach((successFlash) => {
         successFlash.hidden = true;
     });
@@ -21,18 +29,6 @@ export function markFormAsChanged(form) {
 
 function markClosestFormAsChanged(event) {
     markFormAsChanged(event.target.closest(FORM_SELECTOR));
-}
-
-function dropUnsavedChanges(form) {
-    const unsavedChangesMessage = form.querySelector('[data-unsaved-changes]');
-    if (!unsavedChangesMessage) {
-        return;
-    }
-
-    unsavedChangesMessage.hidden = true;
-    form.querySelectorAll('[data-discard-changes]').forEach((discardChangesLink) => {
-        discardChangesLink.hidden = true;
-    });
 }
 
 function hasUnsavedChanges() {
@@ -43,17 +39,16 @@ function hasUnsavedChanges() {
 document.addEventListener('input', markClosestFormAsChanged);
 document.addEventListener('change', markClosestFormAsChanged);
 
-// The page that answers a sent form replaces it, be it the saved page or the login page of a lost session: showing it never asks.
-// A deletion confirmed in its window removes what the page edits, so the changes of the page go with it.
+// The page that answers a sent form replaces the whole page, be it the saved page, the login page of a lost session or the list
+// after a deletion confirmed in its window: showing it never asks.
 document.addEventListener('turbo:submit-end', (event) => {
     if (!event.detail.success) {
         return;
     }
 
-    const submittedForm = event.target;
-    const isConfirmedDeletion = submittedForm.closest(CONFIRMATION_DIALOG_SELECTOR) !== null;
-    const formsReplacedByTheAnswer = isConfirmedDeletion ? Array.from(document.querySelectorAll(FORM_SELECTOR)) : [submittedForm];
-    formsReplacedByTheAnswer.forEach(dropUnsavedChanges);
+    document.querySelectorAll(FORM_SELECTOR).forEach((replacedForm) => {
+        setUnsavedChangesShown(replacedForm, false);
+    });
 });
 
 // The label of the link already says that the changes are dropped, so leaving through it does not ask.
@@ -61,7 +56,7 @@ document.addEventListener('click', (event) => {
     const discardChangesLink = event.target.closest('[data-discard-changes]');
     const formWithChanges = discardChangesLink?.closest(FORM_SELECTOR);
     if (formWithChanges && isPlainLeftClick(event)) {
-        dropUnsavedChanges(formWithChanges);
+        setUnsavedChangesShown(formWithChanges, false);
     }
 });
 

@@ -1,11 +1,9 @@
 <p>{{ backup.reason.frenchLabel }}, {{ backup.mapCount }} {{ backup.mapCount > 1 ? 'cartes' : 'carte' }}.</p>
 
-<form method="post" action="{{ path('admin_backup_delete', {backupId: backup.id}) }}" class="button-row align-end">
-    <input type="hidden" name="_token" value="{{ csrf_token('delete-backup-' ~ backup.id) }}">
-    {% if isInDialog %}
-        <button type="button" data-confirmation-dialog-close autofocus>Annuler</button>
-    {% else %}
-        <a class="button" href="{{ path('admin_backups') }}">Annuler</a>
-    {% endif %}
-    <button type="submit" class="danger">Supprimer définitivement</button>
-</form>
+{{ include('admin/_confirmation_form.html.twig', {
+    action: path('admin_backup_delete', {backupId: backup.id}),
+    csrfTokenId: 'delete-backup-' ~ backup.id,
+    cancelUrl: path('admin_backups'),
+    submitLabel: 'Supprimer définitivement',
+    isInDialog: isInDialog,
+}, with_context = false) }}

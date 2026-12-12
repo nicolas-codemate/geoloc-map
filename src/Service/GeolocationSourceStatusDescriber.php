@@ -35,16 +35,6 @@ final readonly class GeolocationSourceStatusDescriber
         return GeolocationSourceState::Receiving;
     }
 
-    public function describeInFrench(?GeolocationSourceStatus $status, DateTimeImmutable $now): string
-    {
-        $segmentTexts = array_map(
-            static fn (SourceStateTextSegment $segment): string => $segment->text,
-            $this->describeInFrenchSegments($status, $now),
-        );
-
-        return implode('', $segmentTexts);
-    }
-
     /**
      * Each duration is its own segment, with the instant it counts from.
      *
