@@ -15,8 +15,6 @@ use Symfony\Component\Validator\Constraints\NotNull;
 
 final class ConfigurationBackupRestoreType extends AbstractType
 {
-    public const string ALLOW_RESTORE_WITHOUT_PRIOR_BACKUP_LABEL = 'Restaurer même si la configuration actuelle ne peut pas être sauvegardée';
-
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
         $builder
@@ -41,7 +39,7 @@ final class ConfigurationBackupRestoreType extends AbstractType
                 ],
             ])
             ->add('allowRestoreWithoutPriorBackup', CheckboxType::class, [
-                'label' => self::ALLOW_RESTORE_WITHOUT_PRIOR_BACKUP_LABEL,
+                'label' => RestoreWithoutPriorBackupOption::LABEL,
                 'required' => false,
             ]);
     }

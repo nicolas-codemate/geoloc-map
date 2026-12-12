@@ -6,11 +6,12 @@ namespace App\Controller\Admin;
 
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Enum\ConfigurationRestoreStatus;
-use App\Form\ConfigurationBackupRestoreType;
+use App\Form\RestoreWithoutPriorBackupOption;
 use App\Service\ConfigurationBackupRecording;
 use App\Service\ConfigurationRestoreOutcome;
 use Closure;
 use LogicException;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -19,6 +20,16 @@ use Symfony\Component\HttpFoundation\Response;
 trait RestoresConfigurationTrait
 {
     use WarnsWhenConfigurationBackupFailedTrait;
+
+    /**
+     * Set on the page that a refusal for unreadable objects redirects to: only then does it offer to restore without a prior backup.
+     */
+    private const string OFFER_RESTORE_WITHOUT_PRIOR_BACKUP_QUERY_PARAMETER = 'offerRestoreWithoutPriorBackup';
+
+    private function offersRestoreWithoutPriorBackup(Request $request): bool
+    {
+        return $request->query->getBoolean(self::OFFER_RESTORE_WITHOUT_PRIOR_BACKUP_QUERY_PARAMETER);
+    }
 
     /**
      * Every outcome but a refusal by the validation answers with a redirect: after a failed replacement the EntityManager is closed.
@@ -35,10 +46,6 @@ trait RestoresConfigurationTrait
         string $refusedUnreadableRedirectRouteName,
         array $refusedUnreadableRedirectRouteParameters = [],
     ): Response {
-        foreach ($restoreOutcome->analysis->warnings as $analysisWarning) {
-            $this->addFlash('warning', sprintf('Avertissement : %s', $analysisWarning));
-        }
-
         return match ($restoreOutcome->status) {
             ConfigurationRestoreStatus::Restored => $this->redirectAfterSuccessfulRestore($restoreOutcome, $restoredMessage),
             ConfigurationRestoreStatus::RefusedByValidation => $renderRefusedByValidation(),
@@ -46,16 +53,16 @@ trait RestoresConfigurationTrait
                 sprintf(
                     "La restauration a été refusée : la configuration actuelle ne peut pas être sauvegardée d'abord, car des objets ne peuvent pas être déchiffrés (%s). La restaurer les perdrait sans retour possible. Cochez « %s » pour restaurer quand même.",
                     implode(' ; ', $restoreOutcome->beforeRestoreRecording->unreadableObjectLabels ?? []),
-                    ConfigurationBackupRestoreType::ALLOW_RESTORE_WITHOUT_PRIOR_BACKUP_LABEL,
+                    RestoreWithoutPriorBackupOption::LABEL,
                 ),
                 $refusedUnreadableRedirectRouteName,
-                $refusedUnreadableRedirectRouteParameters,
+                [...$refusedUnreadableRedirectRouteParameters, self::OFFER_RESTORE_WITHOUT_PRIOR_BACKUP_QUERY_PARAMETER => '1'],
             ),
             ConfigurationRestoreStatus::BeforeRestoreBackupFailed => $this->redirectWithRestoreError(
                 "La restauration a été refusée : la sauvegarde « Avant restauration » n'a pas pu être écrite. La configuration n'a pas été modifiée.",
             ),
             ConfigurationRestoreStatus::ConfigurationChanged => $this->redirectWithRestoreError(
-                "La configuration a changé pendant la restauration : rien n'a été remplacé. Recommencez.",
+                "La configuration a changé depuis l'aperçu : rien n'a été remplacé. Recommencez pour voir le nouvel aperçu.",
             ),
             ConfigurationRestoreStatus::StorageFailed => $this->redirectWithRestoreError(
                 "La restauration a échoué : la configuration n'a pas été modifiée.",
@@ -65,6 +72,11 @@ trait RestoresConfigurationTrait
 
     private function redirectAfterSuccessfulRestore(ConfigurationRestoreOutcome $restoreOutcome, string $restoredMessage): Response
     {
+        // Flashed only once restored: a refused restore leads back to the preview, which already lists them.
+        foreach ($restoreOutcome->analysis->warnings as $analysisWarning) {
+            $this->addFlash('warning', sprintf('Avertissement : %s', $analysisWarning));
+        }
+
         $beforeRestoreRecording = $restoreOutcome->beforeRestoreRecording
             ?? throw new LogicException('A restored configuration always has its before-restore recording.');
 

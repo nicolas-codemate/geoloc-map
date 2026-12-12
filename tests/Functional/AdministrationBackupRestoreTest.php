@@ -45,6 +45,8 @@ class AdministrationBackupRestoreTest extends WebTestCase
 
     private const string SECRET_API_KEY = 'secret-api-key-7d1e5a';
 
+    private const string CURRENT_API_KEY = 'current-api-key-4b9f02';
+
     private const string ANOTHER_VALID_ENCRYPTION_KEY = 'dTgcnM0BFjqNDkk24tOKjVdqGC3b7PHXqxdsakH_Vbs';
 
     private const string EXISTING_BACKUP_ID_WITHOUT_FILE = '20261206T090000.000000Z-manual-1maps';
@@ -53,9 +55,11 @@ class AdministrationBackupRestoreTest extends WebTestCase
 
     private const string SAVE_TIME_RULES_BUTTON_LABEL = 'Enregistrer les règles horaires';
 
-    private const string UNREADABLE_CURRENT_CONFIGURATION_ERROR = "La restauration a été refusée : la configuration actuelle ne peut pas être sauvegardée d'abord, car des objets ne peuvent pas être déchiffrés (carte « delivery_van », objet « Van »). La restaurer les perdrait sans retour possible. Cochez « Restaurer même si la configuration actuelle ne peut pas être sauvegardée » pour restaurer quand même.";
+    private const string UNREADABLE_CURRENT_CONFIGURATION_ERROR = "La restauration a été refusée : la configuration actuelle ne peut pas être sauvegardée d'abord, car des objets ne peuvent pas être déchiffrés (carte « delivery_van », objet « Van »). La restaurer les perdrait sans retour possible. Cochez « Restaurer sans sauvegarder la configuration actuelle » pour restaurer quand même.";
 
     private const string UNREADABLE_REPLACED_CONFIGURATION_WARNING = 'Aucune sauvegarde « Avant restauration » : la configuration remplacée contenait des objets illisibles (carte « delivery_van », objet « Van »).';
+
+    private const string CONFIGURATION_CHANGED_SINCE_THE_PREVIEW_ERROR = "La configuration a changé depuis l'aperçu : rien n'a été remplacé. Recommencez pour voir le nouvel aperçu.";
 
     private const string UNDECRYPTABLE_FILE_ERROR = "Le fichier ne peut pas être déchiffré : il est altéré, n'est pas une sauvegarde de cette application, ou a été chiffré avec une autre clé que celle de cette instance (GEOLOC_ENCRYPTION_KEY).";
 
@@ -63,6 +67,10 @@ class AdministrationBackupRestoreTest extends WebTestCase
         'mapName' => 'fleet',
         'objects' => [['name' => 'Truck', 'enable_sandbox' => true]],
     ];
+
+    private const array DAYS_REFUSED_BY_THE_VALIDATION = ['mapName' => 'depot', 'time_ranges' => [['days' => ['Mondy'], 'startTime' => 'open']]];
+
+    private const string DAYS_REFUSED_BY_THE_VALIDATION_ERROR = "cartes[0].time_ranges[0].days[0] : « Mondy » n'est pas un jour reconnu.";
 
     private const array DEPOT_WITHOUT_OBJECT = [
         'mapName' => 'depot',
@@ -88,11 +96,12 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->removeTemporarySqliteDatabase();
     }
 
-    public function testListLinksToTheConfirmationPageWhichRestoresNothing(): void
+    public function testListLinksToTheConfirmationPageWhichPreviewsTheChangesAndRestoresNothing(): void
     {
         static::mockTime(new DateTimeImmutable('2026-12-06 10:00:00'));
         $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET_WITH_SANDBOX_TRUCK, $this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $backup = $this->writeBackupOfTheCurrentConfiguration(ConfigurationBackupReason::Manual);
+        $this->replaceTheStoredConfigurationWith([$this->buildDeliveryVanMap(self::CURRENT_API_KEY), self::DEPOT_WITHOUT_OBJECT]);
         $fingerprintBeforeRestore = $this->computeStoredConfigurationFingerprint();
 
         $listCrawler = $client->request('GET', '/admin/backups');
@@ -107,17 +116,23 @@ class AdministrationBackupRestoreTest extends WebTestCase
             'main',
             "Toute la configuration actuelle sera remplacée par celle de la sauvegarde (2 carte(s)). La configuration actuelle est d'abord sauvegardée (« Avant restauration ») quand elle contient des cartes ; si elle ne peut pas l'être, la restauration est refusée.",
         );
-        $allowCheckbox = $crawler->filter('input[type="checkbox"][name="allowRestoreWithoutPriorBackup"]');
-        $this->assertCount(1, $allowCheckbox);
-        $this->assertNull($allowCheckbox->attr('checked'));
+        $this->assertSame(['depot'], $this->readPreviewMapNames($crawler, 'deleted'));
+        $this->assertSame(['fleet'], $this->readPreviewMapNames($crawler, 'added'));
+        $this->assertSame(['delivery_van'], $this->readPreviewMapNames($crawler, 'modified'));
         $this->assertSame(
-            'Restaurer même si la configuration actuelle ne peut pas être sauvegardée',
-            $crawler->filter('label[for="allowRestoreWithoutPriorBackup"]')->text(),
+            ['objet « Van » : paramètre « api_key » modifié'],
+            $crawler->filter('[data-preview-maps="modified"] [data-preview-map-changes] li')->each(static fn (Crawler $changeItem): string => $changeItem->text()),
         );
-        $this->assertSame('Restaurer', $crawler->filter('form button.danger')->text());
-        $this->assertSame('/admin/backups', $crawler->selectLink('Annuler')->attr('href'));
+        $this->assertCount(0, $crawler->filter('input[name="allowRestoreWithoutPriorBackup"]'));
+        $restoreForm = $crawler->filter('main > section > form.form-stack');
+        $this->assertCount(1, $restoreForm);
+        $this->assertSame($fingerprintBeforeRestore, $restoreForm->filter('input[type="hidden"][name="configurationFingerprint"]')->attr('value'));
+        $this->assertSame('Restaurer', $restoreForm->filter('.button-row button.danger')->text());
+        $this->assertSame('/admin/backups', $restoreForm->filter('.button-row')->selectLink('Annuler')->attr('href'));
         self::assertSelectorTextSame('nav[aria-label="Administration"] a[aria-current="page"]', 'Sauvegardes');
-        $this->assertStringNotContainsString(self::SECRET_API_KEY, (string) $client->getResponse()->getContent());
+        $pageContents = (string) $client->getResponse()->getContent();
+        $this->assertStringNotContainsString(self::SECRET_API_KEY, $pageContents);
+        $this->assertStringNotContainsString(self::CURRENT_API_KEY, $pageContents);
         $this->assertSame($fingerprintBeforeRestore, $this->computeStoredConfigurationFingerprint());
         $this->assertSame([$backup->id], $this->listBackupIds($this->getStore()));
     }
@@ -189,6 +204,23 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->assertCount(1, $this->readFlashMessages($listCrawler, 'status'));
     }
 
+    public function testRefusedRestoreShowsTheIgnoredKeyInThePreviewOnly(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
+        $backup = $this->writeBackupOfMaps([[...self::DEPOT_WITHOUT_OBJECT, 'color' => 'red']], ConfigurationBackupReason::Manual);
+        $this->alterStoredQueryParameters('Van');
+
+        $this->confirmRestoreOfBackup($client, $backup);
+
+        self::assertResponseRedirects('/admin/backups/' . $backup->id . '/restore?offerRestoreWithoutPriorBackup=1');
+        $confirmationCrawler = $client->followRedirect();
+        $this->assertSame([self::UNREADABLE_CURRENT_CONFIGURATION_ERROR], $this->readFlashMessages($confirmationCrawler, 'alert'));
+        $this->assertSame(
+            ['cartes[0] : la clé « color » est inconnue et sera ignorée.'],
+            $confirmationCrawler->filter('[data-import-warnings] li')->each(static fn (Crawler $warningItem): string => $warningItem->text()),
+        );
+    }
+
     public function testRestoringIntoAnEmptyConfigurationWritesNoBeforeRestoreBackup(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([]);
@@ -236,23 +268,78 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->assertStringNotContainsString($this->getTemporarySqliteDirectory(), (string) $client->getResponse()->getContent());
     }
 
+    public function testBackupRefusedByTheValidationShowsTheLocatedErrorsWithoutRestoreForm(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
+        $backup = $this->writeBackupOfMaps([self::DAYS_REFUSED_BY_THE_VALIDATION], ConfigurationBackupReason::Manual);
+
+        $crawler = $client->request('GET', '/admin/backups/' . $backup->id . '/restore');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame('La sauvegarde a été refusée', $crawler->filter('[data-refused-file-errors] h2')->text());
+        $this->assertSame(
+            [self::DAYS_REFUSED_BY_THE_VALIDATION_ERROR],
+            $crawler->filter('[data-refused-file-errors] li')->each(static fn (Crawler $errorItem): string => $errorItem->text()),
+        );
+        $this->assertCount(0, $crawler->filter('main form'));
+        $this->assertCount(0, $crawler->filter('[data-preview-maps]'));
+    }
+
+    public function testAlteredBackupShowsItCannotBeDecryptedWithoutRestoreForm(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
+        $backup = $this->writeBackupOfMaps([self::DEPOT_WITHOUT_OBJECT], ConfigurationBackupReason::Manual);
+        file_put_contents($this->getBackupFilePath($backup), 'altered contents');
+
+        $crawler = $client->request('GET', '/admin/backups/' . $backup->id . '/restore');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame(
+            ['La sauvegarde ne peut pas être déchiffrée : elle est altérée ou chiffrée avec une autre clé que celle de cette instance.'],
+            $crawler->filter('[data-refused-file-errors] li')->each(static fn (Crawler $errorItem): string => $errorItem->text()),
+        );
+        $this->assertCount(0, $crawler->filter('main form'));
+        $this->assertStringNotContainsString($this->getTemporarySqliteDirectory(), (string) $client->getResponse()->getContent());
+    }
+
     public function testBackupRefusedByTheValidationAnswers422WithTheLocatedErrors(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
-        $backup = $this->writeBackupOfMaps([['mapName' => 'depot', 'time_ranges' => [['days' => ['Mondy'], 'startTime' => 'open']]]], ConfigurationBackupReason::Manual);
+        $backup = $this->writeBackupOfMaps([self::DEPOT_WITHOUT_OBJECT], ConfigurationBackupReason::Manual);
+        $confirmationCrawler = $client->request('GET', '/admin/backups/' . $backup->id . '/restore');
+        file_put_contents($this->getBackupFilePath($backup), $this->encryptMaps([self::DAYS_REFUSED_BY_THE_VALIDATION]));
         $fingerprintBeforeRestore = $this->computeStoredConfigurationFingerprint();
 
-        $crawler = $this->confirmRestoreOfBackup($client, $backup);
+        $crawler = $client->submit($confirmationCrawler->selectButton('Restaurer')->form());
 
         self::assertResponseStatusCodeSame(422);
         $this->assertSame('La sauvegarde a été refusée', $crawler->filter('[data-refused-file-errors] h2')->text());
         $this->assertSame(
-            ["cartes[0].time_ranges[0].days[0] : « Mondy » n'est pas un jour reconnu."],
+            [self::DAYS_REFUSED_BY_THE_VALIDATION_ERROR],
             $crawler->filter('[data-refused-file-errors] li')->each(static fn (Crawler $errorItem): string => $errorItem->text()),
         );
-        $this->assertCount(1, $crawler->selectButton('Restaurer'));
+        $this->assertCount(0, $crawler->filter('main form'));
         $this->assertSame($fingerprintBeforeRestore, $this->computeStoredConfigurationFingerprint());
         $this->assertSame([$backup->id], $this->listBackupIds($this->getStore()));
+    }
+
+    public function testConfigurationChangedSinceThePreviewIsNotReplacedAndNotBackedUp(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
+        $backup = $this->writeBackupOfMaps([self::DEPOT_WITHOUT_OBJECT], ConfigurationBackupReason::Manual);
+        $confirmationCrawler = $client->request('GET', '/admin/backups/' . $backup->id . '/restore');
+        $this->replaceTheStoredConfigurationWith([self::FLEET_WITH_SANDBOX_TRUCK]);
+        $fingerprintAfterTheChange = $this->computeStoredConfigurationFingerprint();
+
+        $client->submit($confirmationCrawler->selectButton('Restaurer')->form());
+
+        self::assertResponseStatusCodeSame(303);
+        self::assertResponseRedirects('/admin/backups');
+        $this->assertSame(['fleet'], $this->fetchStoredMapNamesOrderedBy('id'));
+        $this->assertSame($fingerprintAfterTheChange, $this->computeStoredConfigurationFingerprint());
+        $this->assertSame([$backup->id], $this->listBackupIds($this->getStore()));
+        $listCrawler = $client->followRedirect();
+        $this->assertSame([self::CONFIGURATION_CHANGED_SINCE_THE_PREVIEW_ERROR], $this->readFlashMessages($listCrawler, 'alert'));
     }
 
     public function testFailureWhileStoringRedirectsWithAnErrorAndKeepsTheConfiguration(): void
@@ -284,16 +371,25 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->alterStoredQueryParameters('Van');
         $rowCountsBeforeRestore = $this->countConfigurationRows();
 
-        $this->confirmRestoreOfBackup($client, $backup);
+        $firstConfirmationCrawler = $client->request('GET', '/admin/backups/' . $backup->id . '/restore');
+        $this->assertCount(0, $firstConfirmationCrawler->filter('input[name="allowRestoreWithoutPriorBackup"]'));
+        $client->submit($firstConfirmationCrawler->selectButton('Restaurer')->form());
 
         self::assertResponseStatusCodeSame(303);
-        self::assertResponseRedirects('/admin/backups/' . $backup->id . '/restore');
+        self::assertResponseRedirects('/admin/backups/' . $backup->id . '/restore?offerRestoreWithoutPriorBackup=1');
         $this->assertSame($rowCountsBeforeRestore, $this->countConfigurationRows());
         $this->assertSame([$backup->id], $this->listBackupIds($this->getStore()));
         $confirmationCrawler = $client->followRedirect();
         $this->assertSame([self::UNREADABLE_CURRENT_CONFIGURATION_ERROR], $this->readFlashMessages($confirmationCrawler, 'alert'));
+        $this->assertSame(
+            'Restaurer sans sauvegarder la configuration actuelle',
+            $confirmationCrawler->filter('label[for="allowRestoreWithoutPriorBackup"]')->text(),
+        );
+        $consequenceId = (string) $confirmationCrawler->filter('#allowRestoreWithoutPriorBackup')->attr('aria-describedby');
+        $this->assertSame('La configuration actuelle sera perdue définitivement.', $confirmationCrawler->filter('#' . $consequenceId)->text());
 
         $restoreForm = $confirmationCrawler->selectButton('Restaurer')->form();
+        $this->assertStringEndsWith('/admin/backups/' . $backup->id . '/restore?offerRestoreWithoutPriorBackup=1', $restoreForm->getUri());
         $allowCheckbox = $restoreForm['allowRestoreWithoutPriorBackup'];
         $this->assertInstanceOf(ChoiceFormField::class, $allowCheckbox);
         $allowCheckbox->tick();
@@ -533,7 +629,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->submitRestoreFromFile($client, $encryptedContents);
 
         self::assertResponseStatusCodeSame(303);
-        self::assertResponseRedirects('/admin/backups');
+        self::assertResponseRedirects('/admin/backups?offerRestoreWithoutPriorBackup=1');
         $this->assertSame($rowCountsBeforeRestore, $this->countConfigurationRows());
         $this->assertSame([], $this->listBackupIds($this->getStore()));
         $listCrawler = $client->followRedirect();
@@ -578,6 +674,19 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->assertCount(2, $this->listBackupIds($this->getStore()));
         $client->followRedirect();
         self::assertSelectorTextSame('p[role="alert"]', ExpiredFormMessage::TEXT);
+    }
+
+    public function testExpiredFormKeepsTheOfferToRestoreWithoutPriorBackup(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
+        $backup = $this->writeBackupOfMaps([self::DEPOT_WITHOUT_OBJECT], ConfigurationBackupReason::Manual);
+
+        $client->request('POST', '/admin/backups/' . $backup->id . '/restore?offerRestoreWithoutPriorBackup=1', ['_token' => 'forged']);
+
+        self::assertResponseRedirects('/admin/backups/' . $backup->id . '/restore?offerRestoreWithoutPriorBackup=1');
+        $confirmationCrawler = $client->followRedirect();
+        $this->assertCount(1, $confirmationCrawler->filter('input[type="checkbox"][name="allowRestoreWithoutPriorBackup"]'));
+        $this->assertSame(['delivery_van'], $this->fetchStoredMapNamesOrderedBy('id'));
     }
 
     /**
@@ -728,6 +837,16 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $confirmationCrawler = $client->request('GET', '/admin/backups/' . $backup->id . '/restore');
 
         return (string) $confirmationCrawler->filter('input[name="_token"]')->attr('value');
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function readPreviewMapNames(Crawler $crawler, string $previewCategory): array
+    {
+        return $crawler->filter(sprintf('[data-preview-maps="%s"] > li > [data-preview-map-name]', $previewCategory))->each(
+            static fn (Crawler $mapName): string => $mapName->text(),
+        );
     }
 
     /**

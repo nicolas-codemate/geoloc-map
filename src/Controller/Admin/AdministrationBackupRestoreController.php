@@ -9,6 +9,8 @@ use App\Form\ExpiredFormMessage;
 use App\Service\ConfigurationBackup;
 use App\Service\ConfigurationBackupRestorer;
 use App\Service\ConfigurationBackupStore;
+use App\Service\MapConfigurationImporter;
+use App\Service\MapConfigurationImportPreview;
 use DateTimeZone;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Clock\ClockInterface;
@@ -20,9 +22,12 @@ class AdministrationBackupRestoreController extends AbstractController
 {
     use RestoresConfigurationTrait;
 
+    private const string UNDECRYPTABLE_BACKUP_MESSAGE = 'La sauvegarde ne peut pas être déchiffrée : elle est altérée ou chiffrée avec une autre clé que celle de cette instance.';
+
     public function __construct(
         private readonly ConfigurationBackupStore $configurationBackupStore,
         private readonly ConfigurationBackupRestorer $configurationBackupRestorer,
+        private readonly MapConfigurationImporter $mapConfigurationImporter,
         private readonly ClockInterface $clock,
     ) {
     }
@@ -44,7 +49,7 @@ class AdministrationBackupRestoreController extends AbstractController
         $timeZone = $this->clock->now()->getTimezone();
 
         if (!$request->isMethod(Request::METHOD_POST)) {
-            return $this->renderRestoreConfirmation($backup, $timeZone);
+            return $this->renderRestorePreview($backup, $timeZone, $request);
         }
 
         $payload = $request->getPayload();
@@ -52,7 +57,7 @@ class AdministrationBackupRestoreController extends AbstractController
             return $this->redirectWithRestoreError(
                 ExpiredFormMessage::TEXT,
                 'admin_backup_restore',
-                ['backupId' => $backup->id],
+                $this->buildRestorePageRouteParameters($backup, $request),
             );
         }
 
@@ -60,14 +65,14 @@ class AdministrationBackupRestoreController extends AbstractController
         try {
             $plainConfigurationJson = $this->configurationBackupStore->readDecryptedContents($backup->id);
         } catch (UnreadableConfigurationBackupException) {
-            return $this->redirectWithRestoreError(
-                "La sauvegarde ne peut pas être déchiffrée : elle est altérée ou chiffrée avec une autre clé que celle de cette instance. La configuration n'a pas été modifiée.",
-            );
+            return $this->redirectWithRestoreError(self::UNDECRYPTABLE_BACKUP_MESSAGE . " La configuration n'a pas été modifiée.");
         }
 
+        $previewConfigurationFingerprint = $payload->getString('configurationFingerprint');
         $restoreOutcome = $this->configurationBackupRestorer->restore(
             $plainConfigurationJson,
             $payload->getBoolean('allowRestoreWithoutPriorBackup'),
+            '' === $previewConfigurationFingerprint ? null : $previewConfigurationFingerprint,
         );
 
         return $this->respondToConfigurationRestoreOutcome(
@@ -77,30 +82,83 @@ class AdministrationBackupRestoreController extends AbstractController
                 $backup->formatCreatedAt($timeZone),
                 count($restoreOutcome->analysis->normalizedMapConfigurations),
             ),
-            fn (): Response => $this->renderRestoreConfirmation(
+            fn (): Response => $this->renderRestorePage(
                 $backup,
                 $timeZone,
-                $restoreOutcome->analysis->errors,
-                new Response(status: Response::HTTP_UNPROCESSABLE_ENTITY),
+                $request,
+                refusedBackupErrors: $restoreOutcome->analysis->errors,
+                response: new Response(status: Response::HTTP_UNPROCESSABLE_ENTITY),
             ),
             'admin_backup_restore',
             ['backupId' => $backup->id],
         );
     }
 
+    private function renderRestorePreview(ConfigurationBackup $backup, DateTimeZone $timeZone, Request $request): Response
+    {
+        try {
+            $plainConfigurationJson = $this->configurationBackupStore->readDecryptedContents($backup->id);
+        } catch (UnreadableConfigurationBackupException) {
+            return $this->renderRestorePage($backup, $timeZone, $request, refusedBackupErrors: [self::UNDECRYPTABLE_BACKUP_MESSAGE]);
+        }
+
+        $importAnalysis = $this->mapConfigurationImporter->analyseFileContents($plainConfigurationJson);
+        if ($importAnalysis->hasErrors()) {
+            return $this->renderRestorePage($backup, $timeZone, $request, refusedBackupErrors: $importAnalysis->errors);
+        }
+
+        return $this->renderRestorePage(
+            $backup,
+            $timeZone,
+            $request,
+            restorePreview: $this->mapConfigurationImporter->buildPreview($importAnalysis),
+            restoreWarnings: $importAnalysis->warnings,
+        );
+    }
+
     /**
+     * Without a preview, the page shows the errors and no restore form.
+     *
+     * @param list<string> $restoreWarnings
      * @param list<string> $refusedBackupErrors
      */
-    private function renderRestoreConfirmation(
+    private function renderRestorePage(
         ConfigurationBackup $backup,
         DateTimeZone $timeZone,
+        Request $request,
+        ?MapConfigurationImportPreview $restorePreview = null,
+        array $restoreWarnings = [],
         array $refusedBackupErrors = [],
         ?Response $response = null,
     ): Response {
+        $restoreHiddenFields = null === $restorePreview ? [] : ['configurationFingerprint' => $restorePreview->configurationFingerprint];
+
         return $this->render('admin/backup/restore.html.twig', [
-            'backup' => $backup,
-            'timeZone' => $timeZone,
+            'restoreHeading' => sprintf('Restaurer la sauvegarde du %s ?', $backup->formatCreatedAt($timeZone)),
+            'restoreIntroduction' => sprintf(
+                "Toute la configuration actuelle sera remplacée par celle de la sauvegarde (%d carte(s)). La configuration actuelle est d'abord sauvegardée (« Avant restauration ») quand elle contient des cartes ; si elle ne peut pas l'être, la restauration est refusée.",
+                $backup->mapCount,
+            ),
+            'restorePreview' => $restorePreview,
+            'restoreWarnings' => $restoreWarnings,
             'refusedBackupErrors' => $refusedBackupErrors,
+            'restoreFormAction' => $this->generateUrl('admin_backup_restore', $this->buildRestorePageRouteParameters($backup, $request)),
+            'restoreTokenId' => 'restore-backup-' . $backup->id,
+            'restoreHiddenFields' => $restoreHiddenFields,
+            'offersRestoreWithoutPriorBackup' => $this->offersRestoreWithoutPriorBackup($request),
         ], $response);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function buildRestorePageRouteParameters(ConfigurationBackup $backup, Request $request): array
+    {
+        $restorePageRouteParameters = ['backupId' => $backup->id];
+        if ($this->offersRestoreWithoutPriorBackup($request)) {
+            $restorePageRouteParameters[self::OFFER_RESTORE_WITHOUT_PRIOR_BACKUP_QUERY_PARAMETER] = '1';
+        }
+
+        return $restorePageRouteParameters;
     }
 }

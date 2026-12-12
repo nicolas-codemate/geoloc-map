@@ -1,13 +1,11 @@
 {% extends 'admin/layout.html.twig' %}
 
-{% set backupCreatedAt = backup.formatCreatedAt(timeZone) %}
-
-{% block title %}Restaurer la sauvegarde du {{ backupCreatedAt }}{% endblock %}
+{% block title %}{{ restoreHeading }}{% endblock %}
 
 {% block body %}
-    <h1>Restaurer la sauvegarde du {{ backupCreatedAt }} ?</h1>
+    <h1>{{ restoreHeading }}</h1>
 
-    <p>Toute la configuration actuelle sera remplacée par celle de la sauvegarde ({{ backup.mapCount }} carte(s)). La configuration actuelle est d'abord sauvegardée (« Avant restauration ») quand elle contient des cartes ; si elle ne peut pas l'être, la restauration est refusée.</p>
+    <p>{{ restoreIntroduction }}</p>
 
     {% if refusedBackupErrors is not empty %}
         <div role="alert" data-refused-file-errors>
@@ -20,15 +18,27 @@
         </div>
     {% endif %}
 
-    <form method="post" action="{{ path('admin_backup_restore', {backupId: backup.id}) }}" class="form-stack">
-        <input type="hidden" name="_token" value="{{ csrf_token('restore-backup-' ~ backup.id) }}">
-        <div class="checkbox-row">
-            <input type="checkbox" id="allowRestoreWithoutPriorBackup" name="allowRestoreWithoutPriorBackup" value="1">
-            <label for="allowRestoreWithoutPriorBackup">{{ constant('App\\Form\\ConfigurationBackupRestoreType::ALLOW_RESTORE_WITHOUT_PRIOR_BACKUP_LABEL') }}</label>
-        </div>
-        <div class="button-row">
-            <button type="submit" class="danger">Restaurer</button>
-            <a class="button" href="{{ path('admin_backups') }}">Annuler</a>
-        </div>
-    </form>
+    {% if restorePreview is not null %}
+        {{ include('admin/configuration/_preview_maps.html.twig', {preview: restorePreview, warnings: restoreWarnings}, with_context = false) }}
+
+        <section>
+            <form method="post" action="{{ restoreFormAction }}" class="form-stack">
+                <input type="hidden" name="_token" value="{{ csrf_token(restoreTokenId) }}">
+                {% for hiddenFieldName, hiddenFieldValue in restoreHiddenFields %}
+                    <input type="hidden" name="{{ hiddenFieldName }}" value="{{ hiddenFieldValue }}">
+                {% endfor %}
+                {% if offersRestoreWithoutPriorBackup %}
+                    <div class="checkbox-row">
+                        <input type="checkbox" id="allowRestoreWithoutPriorBackup" name="allowRestoreWithoutPriorBackup" value="1" aria-describedby="allowRestoreWithoutPriorBackupConsequence">
+                        <label for="allowRestoreWithoutPriorBackup">{{ constant('App\\Form\\RestoreWithoutPriorBackupOption::LABEL') }}</label>
+                        <p class="help-text" id="allowRestoreWithoutPriorBackupConsequence">{{ constant('App\\Form\\RestoreWithoutPriorBackupOption::CONSEQUENCE') }}</p>
+                    </div>
+                {% endif %}
+                <div class="button-row">
+                    <button type="submit" class="danger">Restaurer</button>
+                    <a class="button" href="{{ path('admin_backups') }}">Annuler</a>
+                </div>
+            </form>
+        </section>
+    {% endif %}
 {% endblock %}

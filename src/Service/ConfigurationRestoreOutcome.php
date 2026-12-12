@@ -9,7 +9,7 @@ use App\Enum\ConfigurationRestoreStatus;
 final readonly class ConfigurationRestoreOutcome
 {
     /**
-     * @param ConfigurationBackupRecording|null $beforeRestoreRecording null when the restored contents are refused by the validation
+     * @param ConfigurationBackupRecording|null $beforeRestoreRecording null when the restored contents are refused by the validation, or when the configuration changed since the preview
      * @param ConfigurationBackupRecording|null $afterRestoreRecording  set only when the configuration is restored
      */
     public function __construct(
