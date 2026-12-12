@@ -14,6 +14,7 @@ use App\Service\GeolocationSourceStatusStore;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
 use App\Service\MapConfigurationExporter;
+use App\Service\MapConfigurationChangeDescriber;
 use App\Service\MapConfigurationImporter;
 use App\Service\MapConfigurationImportPreview;
 use App\Service\MapDefinitionConverter;
@@ -247,7 +248,8 @@ class MapConfigurationImporterTest extends KernelTestCase
         ], JSON_THROW_ON_ERROR));
 
         $this->assertSame(['map_d'], $preview->addedMapNames);
-        $this->assertSame(['map_b'], $preview->modifiedMapNames);
+        $this->assertSame(['map_b'], $preview->listModifiedMapNames());
+        $this->assertSame(['niveau de zoom par défaut : 10 → 14'], $preview->modifiedMaps[0]->changeDescriptions);
         $this->assertSame(['map_a'], $preview->deletedMapNames);
         $this->assertSame(['map_c'], $preview->unchangedMapNames);
         $this->assertSame([], $preview->notes);
@@ -262,7 +264,7 @@ class MapConfigurationImporterTest extends KernelTestCase
 
         $preview = $this->previewFileContents($this->createImporter(), $this->createExporter()->exportAsJson());
 
-        $this->assertSame([], $preview->modifiedMapNames);
+        $this->assertSame([], $preview->listModifiedMapNames());
         $this->assertSame(['delivery_van'], $preview->unchangedMapNames);
     }
 
@@ -301,7 +303,7 @@ class MapConfigurationImporterTest extends KernelTestCase
             ['mapName' => 'fleet', 'default_latitude' => 48.123456789, 'default_longitude' => 2.987654321],
         ], JSON_THROW_ON_ERROR));
 
-        $this->assertSame([], $preview->modifiedMapNames);
+        $this->assertSame([], $preview->listModifiedMapNames());
         $this->assertSame(['fleet'], $preview->unchangedMapNames);
 
         $firstExport = $exporter->exportAsJson();
@@ -339,7 +341,8 @@ class MapConfigurationImporterTest extends KernelTestCase
         $importAnalysis = $importer->analyseFileContents(json_encode([$deliveryVanMap], JSON_THROW_ON_ERROR));
 
         $preview = $importer->buildPreview($importAnalysis);
-        $this->assertSame(['delivery_van'], $preview->modifiedMapNames);
+        $this->assertSame(['delivery_van'], $preview->listModifiedMapNames());
+        $this->assertSame([], $preview->modifiedMaps[0]->changeDescriptions);
         $this->assertSame(
             ["carte « delivery_van » : l'objet « Van » ne peut pas être déchiffré, la carte est comptée comme modifiée."],
             $preview->notes,
@@ -489,6 +492,7 @@ class MapConfigurationImporterTest extends KernelTestCase
             $container->get(EntityManagerInterface::class),
             new MockClock('2026-12-07 10:00:00'),
             $container->get(GeolocationSourceStatusStore::class),
+            new MapConfigurationChangeDescriber(),
         );
     }
 

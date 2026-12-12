@@ -52,7 +52,7 @@ class StoredMapReadingConsistencyTest extends KernelTestCase
         $preview = $this->previewExportedFile($exportedMapConfigurations);
 
         $this->assertSame([self::MAP_NAME], $preview->unchangedMapNames);
-        $this->assertSame([], $preview->modifiedMapNames);
+        $this->assertSame([], $preview->listModifiedMapNames());
         $this->assertSame([], $preview->notes);
     }
 
@@ -75,7 +75,7 @@ class StoredMapReadingConsistencyTest extends KernelTestCase
 
         $preview = $this->previewExportedFile($exportedMapConfigurations);
 
-        $this->assertSame([self::MAP_NAME], $preview->modifiedMapNames);
+        $this->assertSame([self::MAP_NAME], $preview->listModifiedMapNames());
         $this->assertSame([], $preview->unchangedMapNames);
         $this->assertCount(1, $preview->notes);
         $this->assertStringContainsString('« Truck »', $preview->notes[0]);

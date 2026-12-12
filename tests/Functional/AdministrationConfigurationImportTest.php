@@ -34,6 +34,8 @@ class AdministrationConfigurationImportTest extends WebTestCase
 
     private const string NO_PENDING_IMPORT_MESSAGE = 'Aucun import en attente : déposez à nouveau le fichier.';
 
+    private const string NEW_SECRET_API_KEY = 'new-secret-api-key-7e1d08';
+
     private const string PREVIEW_PATH = '/admin/configuration/import/preview';
 
     protected function tearDown(): void
@@ -93,6 +95,28 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertCount(1, $pendingImportFilePaths);
         $this->assertStringNotContainsString(self::SECRET_API_KEY, (string) file_get_contents($pendingImportFilePaths[0]));
         $this->assertStringNotContainsString(self::SECRET_API_KEY, $this->readSessionFileContents($client));
+    }
+
+    public function testPreviewDescribesTheChangesOfAModifiedMapWithoutAnySecret(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMapWithSecretObject('changed_map')]);
+        $changedMap = $this->buildMapWithSecretObject('changed_map');
+        $changedMap['default_zoom_level'] = 8;
+        $changedMap['objects'][0]['query_params'] = ['api_key' => self::NEW_SECRET_API_KEY];
+
+        $this->uploadConfigurationFile($client, $this->encodeMaps([$changedMap]));
+        $previewCrawler = $client->followRedirect();
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame(['changed_map'], $this->readPreviewMapNames($previewCrawler, 'modified'));
+        $this->assertSame(
+            ['niveau de zoom par défaut : 12 → 8', 'objet « Van » : paramètre « api_key » modifié'],
+            $previewCrawler->filter('[data-preview-maps="modified"] [data-preview-map-changes] li')->each(static fn(Crawler $changeItem): string => $changeItem->text()),
+        );
+
+        $previewContent = (string) $client->getResponse()->getContent();
+        $this->assertStringNotContainsString(self::SECRET_API_KEY, $previewContent);
+        $this->assertStringNotContainsString(self::NEW_SECRET_API_KEY, $previewContent);
     }
 
     public function testConfirmationReplacesTheStoredConfiguration(): void
@@ -524,7 +548,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
     private function readPreviewMapNames(Crawler $previewCrawler, string $previewCategory): array
     {
         return $previewCrawler
-            ->filter(sprintf('[data-preview-maps="%s"] li', $previewCategory))
+            ->filter(sprintf('[data-preview-maps="%s"] [data-preview-map-name]', $previewCategory))
             ->each(static fn(Crawler $mapNameItem): string => $mapNameItem->text());
     }
 
