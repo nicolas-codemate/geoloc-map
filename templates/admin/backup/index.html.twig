@@ -88,6 +88,8 @@
         {% else %}
             {% if lastScheduledBackupRun is null %}
                 <p data-backup-copies-frequency>Envoi après chaque modification.</p>
+            {% elseif lastScheduledBackupRun.isOverdue(now) %}
+                <p class="warning" data-backup-copies-frequency>Envoi après chaque modification. Exécution planifiée en retard : elle était prévue le {{ lastScheduledBackupRun.formatNextRunAt(timeZone) }}.</p>
             {% elseif scheduledBackupFrequency is not null %}
                 <p data-backup-copies-frequency>Envoi après chaque modification et {{ scheduledBackupFrequency }}.</p>
             {% else %}

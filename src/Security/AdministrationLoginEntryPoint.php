@@ -17,6 +17,8 @@ use Symfony\Component\Security\Http\Util\TargetPathTrait;
  * Symfony remembers the page to return to after the login for safe requests only: a POST without session
  * (a form saved after the session was lost) would land on the home page and the administrator would not
  * learn that nothing was saved. Here the page the form was on, read from the Referer, becomes the target.
+ * A background GET (the refresh of the source states) is remembered by Symfony too: it is forgotten here,
+ * otherwise the next login would land on a bare fragment.
  */
 final readonly class AdministrationLoginEntryPoint implements AuthenticationEntryPointInterface
 {
@@ -35,6 +37,10 @@ final readonly class AdministrationLoginEntryPoint implements AuthenticationEntr
 
     public function start(Request $request, ?AuthenticationException $authException = null): Response
     {
+        if ($request->isMethodSafe() && $request->hasSession() && !$this->asksForAPage($request)) {
+            $this->forgetBackgroundRequestAsPageToReturnTo($request);
+        }
+
         if (!$request->isMethodSafe() && $request->hasSession() && $this->asksForAPage($request)) {
             $session = $request->getSession();
 
@@ -57,6 +63,14 @@ final readonly class AdministrationLoginEntryPoint implements AuthenticationEntr
     private function asksForAPage(Request $request): bool
     {
         return in_array('text/html', $request->getAcceptableContentTypes(), true);
+    }
+
+    private function forgetBackgroundRequestAsPageToReturnTo(Request $request): void
+    {
+        $session = $request->getSession();
+        if ($this->getTargetPath($session, self::FIREWALL_NAME) === $request->getUri()) {
+            $this->removeTargetPath($session, self::FIREWALL_NAME);
+        }
     }
 
     private function addExpiredSessionMessageOnce(FlashBagAwareSessionInterface $session): void

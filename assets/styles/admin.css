@@ -1317,7 +1317,7 @@ tbody tr:last-child > * {
 }
 
 /* Start view of the map settings: the picker on the left, its coordinate fields on the right. */
-.start-view-layout {
+.form-stack > .start-view-layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: var(--space-5);
@@ -1325,7 +1325,7 @@ tbody tr:last-child > * {
 }
 
 @media (max-width: 48rem) {
-    .start-view-layout {
+    .form-stack > .start-view-layout {
         grid-template-columns: minmax(0, 1fr);
     }
 }

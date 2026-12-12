@@ -5,7 +5,6 @@ const SECONDS_PER_HOUR = 3600;
 const SECONDS_PER_DAY = 86400;
 
 let isRequestRunning = false;
-let isSessionLost = false;
 
 function describeElapsedTimeInFrench(elapsedSeconds) {
     if (elapsedSeconds < SECONDS_PER_MINUTE) {
@@ -56,7 +55,7 @@ function replaceSourceStates(fragmentHtml) {
 
 async function refreshSourceStates() {
     const urlHolder = document.querySelector('[data-source-states-url]');
-    if (!urlHolder || isRequestRunning || isSessionLost || document.visibilityState !== 'visible') {
+    if (!urlHolder || isRequestRunning || document.visibilityState !== 'visible') {
         return;
     }
 
@@ -65,14 +64,11 @@ async function refreshSourceStates() {
 
     try {
         // Following the redirect of a lost session would load the login page unseen, and use up the message it holds for the administrator.
-        const response = await fetch(requestedUrl, { redirect: 'manual' });
+        // The header keeps this background request from becoming the page shown after the next login.
+        const response = await fetch(requestedUrl, { redirect: 'manual', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
 
-        if (response.type === 'opaqueredirect') {
-            isSessionLost = true;
-            return;
-        }
-
-        if (!response.ok || !response.headers.has(FRAGMENT_MARKER_HEADER)) {
+        // A lost session answers with a redirect: the next tick asks again, in case the administrator signed in from another tab.
+        if (response.type === 'opaqueredirect' || !response.ok || !response.headers.has(FRAGMENT_MARKER_HEADER)) {
             return;
         }
 

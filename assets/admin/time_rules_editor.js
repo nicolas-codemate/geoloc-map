@@ -12,7 +12,7 @@ import {
     showDayChoicesStates,
     synchronizeFrenchHolidayCheckboxes,
 } from './time_rule_day_choices.js';
-import { initializeDateTags } from './time_rule_dates.js';
+import { addTypedDate, hasDateLeftInEntry, initializeDateTags } from './time_rule_dates.js';
 import { formatPivotTimeInFrench, normalizeTimeInput, splitTypedDates, summarizeRule } from './time_rule_summary.js';
 import { markFormAsChanged } from './unsaved_changes.js';
 
@@ -406,6 +406,27 @@ document.addEventListener('change', (changeEvent) => {
     const isModeRadioButton = changedField.matches('input[type="radio"][name$="[mode]"]');
     if (isModeRadioButton) {
         showTimeSlotsSectionForMode(ruleItem, changedField.value);
+    }
+});
+
+function revealDateEntry(ruleItem) {
+    setEditorExpanded(ruleItem, true);
+    ruleItem.querySelector('.time-rule-details').open = true;
+    ruleItem.querySelector('[data-date-entry-input]').focus();
+}
+
+// A date typed but not added yet is saved as if `Ajouter` had been clicked; a date `Ajouter` refuses stops the save.
+// Turbo listens to submit after this listener, and sends nothing when the event is cancelled.
+document.addEventListener('submit', (submitEvent) => {
+    const rulesWithDateLeftInEntry = Array.from(submitEvent.target.querySelectorAll('[data-time-rule]')).filter(hasDateLeftInEntry);
+
+    for (const ruleItem of rulesWithDateLeftInEntry) {
+        const isDateAdded = addTypedDate(ruleItem);
+        if (!isDateAdded) {
+            submitEvent.preventDefault();
+            revealDateEntry(ruleItem);
+            return;
+        }
     }
 });
 

@@ -1,4 +1,5 @@
 import { normalizeTypedDates, parseTypedDate, splitTypedDates } from './time_rule_summary.js';
+import { markFormAsChanged } from './unsaved_changes.js';
 
 const DATES_FIELD_SELECTOR = 'input[name$="[dates]"]';
 const DATE_LIST_ROW_SELECTOR = '[data-date-list-field]';
@@ -97,13 +98,15 @@ function showEntryError(tagsArea, message) {
 }
 
 function setEntryExpanded(tagsArea, isExpanded) {
+    const entryInput = tagsArea.querySelector('[data-date-entry-input]');
     tagsArea.querySelector('[data-date-entry]').hidden = !isExpanded;
     tagsArea.querySelector('[data-date-entry-toggle]').setAttribute('aria-expanded', String(isExpanded));
     showEntryError(tagsArea, '');
     if (isExpanded) {
-        tagsArea.querySelector('[data-date-entry-input]').focus();
+        entryInput.focus();
         return;
     }
+    entryInput.value = '';
     tagsArea.querySelector('[data-date-entry-toggle]').focus();
 }
 
@@ -122,7 +125,11 @@ function findRefusalMessage(typedDate, currentDateTexts) {
     return null;
 }
 
-function addTypedDate(ruleItem) {
+/**
+ * Adds the date of the entry field to the list, as the `Ajouter` button does.
+ * Returns false when the date is refused, with the message shown under the field.
+ */
+export function addTypedDate(ruleItem) {
     const tagsArea = findTagsArea(ruleItem);
     const entryInput = tagsArea.querySelector('[data-date-entry-input]');
     const currentDateTexts = readDatesOfRule(ruleItem).readableDates;
@@ -131,7 +138,7 @@ function addTypedDate(ruleItem) {
     if (refusalMessage !== null) {
         showEntryError(tagsArea, refusalMessage);
         entryInput.focus();
-        return;
+        return false;
     }
 
     const addedDate = parseTypedDate(entryInput.value.trim());
@@ -139,6 +146,12 @@ function addTypedDate(ruleItem) {
     entryInput.value = '';
     showEntryError(tagsArea, '');
     entryInput.focus();
+
+    return true;
+}
+
+export function hasDateLeftInEntry(ruleItem) {
+    return ruleItem.querySelector('[data-date-entry-input]').value.trim() !== '';
 }
 
 function removeDate(ruleItem, removeButton) {
@@ -166,11 +179,17 @@ export function initializeDateTags(ruleItem) {
     renderTags(ruleItem);
 }
 
-// What is typed in the entry field is not a rule edit: only the dates added to the list are.
+// What is typed in the entry field does not change the rule until it is added, but saving would add it, so it is a change of the form.
 for (const eventName of ['input', 'change']) {
     document.addEventListener(eventName, (event) => {
-        if (event.target.closest('[data-date-entry-input]')) {
-            event.stopPropagation();
+        const entryInput = event.target.closest('[data-date-entry-input]');
+        if (!entryInput) {
+            return;
+        }
+
+        event.stopPropagation();
+        if (entryInput.value.trim() !== '') {
+            markFormAsChanged(entryInput.form);
         }
     }, true);
 }

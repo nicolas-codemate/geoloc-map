@@ -356,6 +356,36 @@ class AdministrationBackupListTest extends WebTestCase
         $this->assertSame(['Envoi après chaque modification et chaque jour à 3h.'], $this->readBackupCopiesFrequencyLines($crawler));
     }
 
+    /**
+     * @return iterable<string, array{string|null, ConfigurationBackupRecordingStatus|null, string}>
+     */
+    public static function overdueScheduledRunProvider(): iterable
+    {
+        yield 'describable schedule, last run eleven days ago' => ['2026-11-27 03:00:00', ConfigurationBackupRecordingStatus::Created, '0 3 * * *'];
+        yield 'describable schedule, scheduler never ran' => [null, null, '0 3 * * *'];
+        yield 'schedule the page cannot word' => ['2026-11-27 03:00:00', ConfigurationBackupRecordingStatus::Created, '*/5 * * * *'];
+    }
+
+    #[DataProvider('overdueScheduledRunProvider')]
+    public function testListWithDestinationsAndAnOverdueScheduledRunPromisesNoScheduledSend(?string $ranAt, ?ConfigurationBackupRecordingStatus $status, string $scheduleExpression): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithBackupSettings(
+            [$this->buildDeliveryVanMap(self::SECRET_API_KEY)],
+            backupDestinations: self::SFTP_PASSWORD_DESTINATION_DSN,
+        );
+        $this->saveScheduledBackupRun($ranAt, $status, '2026-11-28 03:00:00', $scheduleExpression);
+        static::mockTime(new DateTimeImmutable('2026-12-08 05:00:00'));
+
+        $crawler = $client->request('GET', '/admin/backups');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame(
+            ['Envoi après chaque modification. Exécution planifiée en retard : elle était prévue le 28/11/2026 03:00:00.'],
+            $this->readBackupCopiesFrequencyLines($crawler),
+        );
+        $this->assertCount(1, $crawler->filter('p.warning[data-backup-copies-frequency]'));
+    }
+
     public function testListWithoutDestinationShowsNoFrequencyEvenWithAScheduledRun(): void
     {
         $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);

@@ -8,6 +8,7 @@ use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\ProgrammableHttpClient;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -24,6 +25,11 @@ class AdministrationSourceStatesEndpointTest extends WebTestCase
     use TemporarySqliteDatabaseTrait;
 
     private const string QUERY_PARAMETER_VALUE = 'STORED-SECRET-4f9a';
+
+    /**
+     * A form sent by Turbo names text/html; the refresh of the states is a fetch() of the browser, which accepts anything.
+     */
+    private const string TURBO_FORM_ACCEPT_HEADER = 'text/vnd.turbo-stream.html, text/html, application/xhtml+xml';
 
     private const array FLEET = [
         'mapName' => 'fleet',
@@ -176,6 +182,62 @@ class AdministrationSourceStatesEndpointTest extends WebTestCase
 
         $client->request('GET', '/admin/source-states');
         self::assertResponseRedirects('/admin/login');
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function endpointAndPageItRefreshesProvider(): iterable
+    {
+        yield 'map list' => ['/admin/source-states', 'https://localhost/admin'];
+        yield 'map' => ['/admin/maps/fleet/source-states', 'https://localhost/admin/maps/fleet/objects'];
+    }
+
+    #[DataProvider('endpointAndPageItRefreshesProvider')]
+    public function testARefreshWithoutSessionIsNotThePageShownAfterTheLogin(string $endpointPath, string $refreshedPageUrl): void
+    {
+        $client = $this->createAnonymousAdministrationClientWithMaps([self::FLEET]);
+
+        $client->request('GET', $endpointPath, server: ['HTTP_ACCEPT' => '*/*', 'HTTP_REFERER' => $refreshedPageUrl]);
+        self::assertResponseRedirects('/admin/login');
+
+        $this->submitLoginForm($client);
+        self::assertResponseRedirects('/admin');
+    }
+
+    public function testASaveWithoutRefererAfterARefreshWithoutSessionStillReturnsToTheHomePage(): void
+    {
+        $client = $this->createAnonymousAdministrationClientWithMaps([self::FLEET]);
+        $client->request('GET', '/admin/maps/fleet/source-states', server: ['HTTP_ACCEPT' => '*/*', 'HTTP_REFERER' => 'https://localhost/admin/maps/fleet/edit']);
+        // Without it, the test client would send the address of the refresh as the Referer of the save.
+        $client->getHistory()->clear();
+
+        $client->request('POST', '/admin/maps/fleet/edit');
+        self::assertResponseRedirects('/admin/login');
+
+        $this->submitLoginForm($client);
+        self::assertResponseRedirects('/admin');
+    }
+
+    /**
+     * @param list<array<string, mixed>> $pivotMapConfigurations
+     */
+    private function createAnonymousAdministrationClientWithMaps(array $pivotMapConfigurations): KernelBrowser
+    {
+        $this->prepareAdministrationDatabaseWithMaps($pivotMapConfigurations);
+        $client = static::createClient(server: ['HTTP_ACCEPT' => self::TURBO_FORM_ACCEPT_HEADER]);
+
+        $rateLimiterPool = static::getContainer()->get('cache.rate_limiter');
+        $this->assertInstanceOf(CacheItemPoolInterface::class, $rateLimiterPool);
+        $rateLimiterPool->clear();
+
+        return $client;
+    }
+
+    private function submitLoginForm(KernelBrowser $client): void
+    {
+        $client->request('GET', '/admin/login');
+        $client->submitForm('Se connecter', ['_password' => self::ADMIN_PASSWORD]);
     }
 
     private function programSource(KernelBrowser $client, int $httpStatusCode): void

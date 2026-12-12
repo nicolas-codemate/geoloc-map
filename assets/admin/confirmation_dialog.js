@@ -1,11 +1,9 @@
+import { isPlainLeftClick } from './plain_left_click.js';
+
 const OPENING_LINK_SELECTOR = 'a[data-confirmation-dialog]';
 const CLOSE_BUTTON_SELECTOR = '[data-confirmation-dialog-close]';
 
 let linkThatOpenedTheDialog = null;
-
-function isPlainLeftClick(clickEvent) {
-    return clickEvent.button === 0 && !clickEvent.ctrlKey && !clickEvent.metaKey && !clickEvent.shiftKey && !clickEvent.altKey;
-}
 
 document.addEventListener('click', (clickEvent) => {
     const closeButton = clickEvent.target.closest(CLOSE_BUTTON_SELECTOR);
