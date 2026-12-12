@@ -8,6 +8,7 @@ use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\ProgrammableHttpClient;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -22,6 +23,8 @@ class AdministrationMapListTest extends WebTestCase
     use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
+
+    private const string UNLINKABLE_MAP_NAME_EXPLANATION = "Modification impossible\u{202F}: le nom contient «\u{202F}/\u{202F}» ou vaut «\u{202F}.\u{202F}» ou «\u{202F}..\u{202F}». Corrigez-le dans un export, puis importez ce fichier.";
 
     protected function tearDown(): void
     {
@@ -127,9 +130,35 @@ class AdministrationMapListTest extends WebTestCase
         $this->assertCount(0, $crawler->filter('input[readonly]'));
         $this->assertCount(0, $crawler->filter('tbody a'));
         $this->assertSame(
-            "Modification impossible\u{202F}: le nom contient «\u{202F}/\u{202F}». Corrigez-le dans un export, puis importez ce fichier.",
+            self::UNLINKABLE_MAP_NAME_EXPLANATION,
             $crawler->filter('.table-actions')->text(),
         );
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function dotSegmentMapNameProvider(): iterable
+    {
+        yield 'a map named "."' => ['.'];
+        yield 'a map named ".."' => ['..'];
+    }
+
+    #[DataProvider('dotSegmentMapNameProvider')]
+    public function testMapNamedWithDotsIsListedWithoutAdministrationLink(string $dotSegmentMapName): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet'], ['mapName' => $dotSegmentMapName]]);
+
+        $crawler = $client->request('GET', '/admin');
+
+        self::assertResponseIsSuccessful();
+        $dotSegmentMapRow = $this->findMapRow($crawler, $dotSegmentMapName);
+        $this->assertCount(0, $dotSegmentMapRow->filter('th a'));
+        $this->assertCount(0, $dotSegmentMapRow->filter('.table-actions a')->reduce(
+            static fn (Crawler $link): bool => str_starts_with($link->text(), 'Modifier'),
+        ));
+        $this->assertStringContainsString(self::UNLINKABLE_MAP_NAME_EXPLANATION, $dotSegmentMapRow->filter('.table-actions')->text());
+        $this->assertSame('/admin/maps/fleet/edit', $this->findMapRow($crawler, 'fleet')->filter('th a.map-list-name')->attr('href'));
     }
 
     public function testMapNameWithQuotesCannotBreakOutOfTheEmbedCodeTitle(): void

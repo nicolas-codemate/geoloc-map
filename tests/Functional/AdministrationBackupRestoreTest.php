@@ -362,6 +362,40 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->assertSame([self::CONFIGURATION_CHANGED_SINCE_THE_PREVIEW_ERROR], $this->readFlashMessages($listCrawler, 'alert'));
     }
 
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function missingPreviewFingerprintKindProvider(): iterable
+    {
+        yield 'empty fingerprint' => ['empty'];
+        yield 'absent fingerprint' => ['absent'];
+    }
+
+    #[DataProvider('missingPreviewFingerprintKindProvider')]
+    public function testConfirmationWithoutThePreviewFingerprintIsRefusedLikeAChangedConfiguration(string $missingPreviewFingerprintKind): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
+        $backup = $this->writeBackupOfMaps([self::DEPOT_WITHOUT_OBJECT], ConfigurationBackupReason::Manual);
+        $confirmationCrawler = $client->request('GET', '/admin/backups/' . $backup->id . '/restore');
+        $previewPostedValues = $confirmationCrawler->selectButton('Restaurer')->form()->getPhpValues();
+        $postedValuesWithoutPreviewFingerprint = match ($missingPreviewFingerprintKind) {
+            'empty' => [...$previewPostedValues, 'configurationFingerprint' => ''],
+            'absent' => array_diff_key($previewPostedValues, ['configurationFingerprint' => true]),
+        };
+        $this->replaceTheStoredConfigurationWith([self::FLEET_WITH_SANDBOX_TRUCK]);
+        $fingerprintAfterTheChange = $this->computeStoredConfigurationFingerprint();
+
+        $client->request('POST', '/admin/backups/' . $backup->id . '/restore', $postedValuesWithoutPreviewFingerprint);
+
+        self::assertResponseStatusCodeSame(303);
+        self::assertResponseRedirects('/admin/backups');
+        $this->assertSame(['fleet'], $this->fetchStoredMapNamesOrderedBy('id'));
+        $this->assertSame($fingerprintAfterTheChange, $this->computeStoredConfigurationFingerprint());
+        $this->assertSame([$backup->id], $this->listBackupIds($this->getStore()));
+        $listCrawler = $client->followRedirect();
+        $this->assertSame([self::CONFIGURATION_CHANGED_SINCE_THE_PREVIEW_ERROR], $this->readFlashMessages($listCrawler, 'alert'));
+    }
+
     public function testFailureWhileStoringRedirectsWithAnErrorAndKeepsTheConfiguration(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);

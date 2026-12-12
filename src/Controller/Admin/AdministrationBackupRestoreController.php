@@ -68,11 +68,11 @@ class AdministrationBackupRestoreController extends AbstractController
             return $this->redirectWithRestoreError(self::UNDECRYPTABLE_BACKUP_MESSAGE . " La configuration n'a pas été modifiée.");
         }
 
-        $previewConfigurationFingerprint = $payload->getString('configurationFingerprint');
+        // An empty or missing fingerprint matches no configuration, so the restore is refused as changed since the preview.
         $restoreOutcome = $this->configurationBackupRestorer->restore(
             $plainConfigurationJson,
             $payload->getBoolean('allowRestoreWithoutPriorBackup'),
-            '' === $previewConfigurationFingerprint ? null : $previewConfigurationFingerprint,
+            $payload->getString('configurationFingerprint'),
         );
 
         return $this->respondToConfigurationRestoreOutcome(
