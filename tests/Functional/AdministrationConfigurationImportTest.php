@@ -528,6 +528,53 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertSame([], $this->findPendingImportFilePaths());
     }
 
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function warnedMapEqualToTheStoredMapProvider(): iterable
+    {
+        $storedMap = [
+            'mapName' => 'fleet',
+            'default_latitude' => 48.8575,
+            'default_longitude' => 2.3514,
+            'default_zoom_level' => 12,
+            'refresh_interval' => 5000,
+            'last_known_position_max_age' => 600,
+            'objects' => [],
+        ];
+
+        yield 'unknown key' => [
+            $storedMap + ['colour' => 'red'],
+            'Carte « fleet » (1re du fichier) : la clé « colour » est inconnue et sera ignorée.',
+        ];
+
+        $mapWithoutRefreshInterval = $storedMap;
+        unset($mapWithoutRefreshInterval['refresh_interval']);
+        yield 'missing value replaced by its default' => [
+            $mapWithoutRefreshInterval,
+            "Carte « fleet » (1re du fichier), refresh_interval : valeur absente, la valeur par défaut 5000 ms est appliquée.",
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $warnedMap
+     */
+    #[DataProvider('warnedMapEqualToTheStoredMapProvider')]
+    public function testIdenticalFileStillListsItsWarnings(array $warnedMap, string $expectedWarning): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMap('fleet')]);
+        $this->uploadConfigurationFile($client, $this->encodeMaps([$warnedMap]));
+        self::assertResponseRedirects(self::PREVIEW_PATH);
+        $previewCrawler = $client->followRedirect();
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextSame('[data-import-identical]', 'Ce fichier est identique à la configuration actuelle : rien à importer.');
+        $warnings = $previewCrawler->filter('[data-import-warnings] li')->each(static fn(Crawler $warningItem): string => $warningItem->text());
+        $this->assertSame([$expectedWarning], $warnings);
+        $this->assertCount(0, $previewCrawler->filter('[data-preview-maps], [data-unchanged-map-count]'));
+        $this->assertCount(1, $previewCrawler->filter('main form button'));
+        $this->assertCount(1, $previewCrawler->selectButton('Retour'));
+    }
+
     public function testCancellationDeletesThePendingFile(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMap('kept_map')]);

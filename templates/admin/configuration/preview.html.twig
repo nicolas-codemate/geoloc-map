@@ -12,6 +12,8 @@
 
     {% if importChangesNothing %}
         <p data-import-identical>Ce fichier est identique à la configuration actuelle : rien à importer.</p>
+
+        {{ include('admin/configuration/_import_warnings.html.twig', {warnings: importWarnings}, with_context = false) }}
     {% else %}
         <p role="note">
             <strong>La configuration importée remplacera toute la configuration actuelle.</strong>

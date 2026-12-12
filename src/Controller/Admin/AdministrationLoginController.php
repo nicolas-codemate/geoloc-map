@@ -18,11 +18,13 @@ class AdministrationLoginController extends AbstractController
     #[Route('/admin/login', name: 'admin_login', priority: 1)]
     public function __invoke(AuthenticationUtils $authenticationUtils): Response
     {
+        // Read before the redirect of an open session, since reading it is what removes it from the session:
+        // a login form of an older tab, refused once the session is open, must not show its error on a later login page.
+        $authenticationError = $authenticationUtils->getLastAuthenticationError();
+
         if (null !== $this->getUser()) {
             return $this->redirectToRoute('admin_home');
         }
-
-        $authenticationError = $authenticationUtils->getLastAuthenticationError();
 
         return $this->render('admin/login.html.twig', [
             'errorMessage' => null === $authenticationError ? null : $this->describeAuthenticationError($authenticationError),

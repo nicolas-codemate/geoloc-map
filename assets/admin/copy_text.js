@@ -3,6 +3,9 @@ const SELECTED_LABEL = 'Sélectionné : copiez avec Ctrl+C';
 const COPY_ANNOUNCEMENT = "Code d'intégration copié";
 const LABEL_RESET_DELAY_IN_MILLISECONDS = 2000;
 
+const pendingLabelResetTimeoutByCopyButton = new WeakMap();
+let pendingAnnouncementResetTimeout = null;
+
 function findCopyAnnouncementElement() {
     return document.querySelector('[data-copy-announcement]');
 }
@@ -33,27 +36,34 @@ async function copyInputValue(copyButton) {
         sourceInput.select();
     }
 
-    if (!copyButton.style.minWidth) {
+    window.clearTimeout(pendingLabelResetTimeoutByCopyButton.get(copyButton));
+
+    // The shorter success label keeps the width of the button; the longer fallback label lets it grow.
+    if (!hasCopied) {
+        copyButton.style.minWidth = '';
+    } else if (!copyButton.style.minWidth) {
+        labelElement.textContent = originalLabel;
         copyButton.style.minWidth = `${copyButton.offsetWidth}px`;
     }
     labelElement.textContent = resultLabel;
 
     const copyAnnouncementElement = findCopyAnnouncementElement();
     if (copyAnnouncementElement) {
+        window.clearTimeout(pendingAnnouncementResetTimeout);
         copyAnnouncementElement.textContent = '';
         if (hasCopied) {
             copyAnnouncementElement.textContent = COPY_ANNOUNCEMENT;
+            pendingAnnouncementResetTimeout = window.setTimeout(() => {
+                copyAnnouncementElement.textContent = '';
+            }, LABEL_RESET_DELAY_IN_MILLISECONDS);
         }
     }
 
-    window.setTimeout(() => {
+    pendingLabelResetTimeoutByCopyButton.set(copyButton, window.setTimeout(() => {
+        pendingLabelResetTimeoutByCopyButton.delete(copyButton);
         labelElement.textContent = originalLabel;
         copyButton.style.minWidth = '';
-        const announcementElementToEmpty = findCopyAnnouncementElement();
-        if (announcementElementToEmpty) {
-            announcementElementToEmpty.textContent = '';
-        }
-    }, LABEL_RESET_DELAY_IN_MILLISECONDS);
+    }, LABEL_RESET_DELAY_IN_MILLISECONDS));
 }
 
 document.addEventListener('click', (clickEvent) => {

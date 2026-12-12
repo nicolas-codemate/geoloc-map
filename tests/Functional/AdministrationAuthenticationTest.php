@@ -16,6 +16,7 @@ use Symfony\Component\BrowserKit\Cookie as BrowserKitCookie;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Session\Session;
+use Symfony\Component\Security\Http\SecurityRequestAttributes;
 
 class AdministrationAuthenticationTest extends WebTestCase
 {
@@ -128,6 +129,31 @@ class AdministrationAuthenticationTest extends WebTestCase
         $client->request('GET', '/admin/login');
 
         self::assertResponseRedirects('/admin');
+    }
+
+    /**
+     * Logging in from a second tab invalidates the token of a login form opened before, so sending that form is refused.
+     */
+    public function testLoginFormOfAnOlderTabSentWithAnOpenSessionLeavesNoErrorForALaterLoginPage(): void
+    {
+        $client = $this->createAdministrationClient();
+        $olderTabLoginForm = $client->request('GET', '/admin/login')->selectButton('Se connecter')->form(['_password' => 'wrong password']);
+        $this->submitLoginForm($client, self::ADMIN_PASSWORD);
+
+        $client->submit($olderTabLoginForm);
+        self::assertResponseRedirects('/admin/login');
+        $client->followRedirect();
+        self::assertResponseRedirects('/admin');
+        $client->followRedirect();
+        self::assertResponseIsSuccessful();
+        $this->assertFalse($client->getRequest()->getSession()->has(SecurityRequestAttributes::AUTHENTICATION_ERROR));
+
+        $this->replaceAdminPasswordHashEnvironmentValue(password_hash('another password', PASSWORD_BCRYPT, ['cost' => 4]));
+        $client->request('GET', '/admin');
+        self::assertResponseRedirects('/admin/login');
+        $client->followRedirect();
+        self::assertSelectorTextSame('h1', 'Connexion à l\'administration');
+        self::assertSelectorNotExists('[role="alert"]');
     }
 
     public function testLoginPageOffersToShowThePassword(): void
