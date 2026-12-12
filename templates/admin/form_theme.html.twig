@@ -8,3 +8,16 @@
     {%- endif -%}
     {{- parent() -}}
 {% endblock widget_attributes %}
+
+{%- block form_row_render -%}
+    {%- if row_element|default('div') == 'fieldset' -%}
+        <fieldset{% if row_attr %}{% with {attr: row_attr} %}{{ block('attributes') }}{% endwith %}{% endif %}>
+            {{- form_label(form, null, {element: 'legend'}) -}}
+            {{- form_errors(form) -}}
+            {{- form_widget(form, widget_attr) -}}
+            {{- form_help(form) -}}
+        </fieldset>
+    {%- else -%}
+        {{- parent() -}}
+    {%- endif -%}
+{%- endblock form_row_render -%}

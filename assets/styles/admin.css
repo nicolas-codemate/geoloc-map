@@ -760,6 +760,18 @@ fieldset {
     border: 0;
 }
 
+.form-stack > fieldset:has(> .segmented-choice) {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
+}
+
+.form-stack > fieldset:has(> .segmented-choice) > legend {
+    margin-bottom: var(--space-1);
+    padding: 0;
+}
+
 /* Choices shown as pills: the box stays focusable but hidden, its label carries the state. */
 .choice-pills {
     display: flex;

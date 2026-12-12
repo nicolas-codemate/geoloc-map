@@ -94,6 +94,9 @@ class AdministrationMapListTest extends WebTestCase
         $this->assertSame($fleetRow->filter('input[readonly]')->attr('id'), $copyButton->attr('data-copy-target'));
         $this->assertSame('-1', $fleetRow->filter('input[readonly]')->attr('tabindex'));
         $this->assertSame('true', $fleetRow->filter('[data-embed-code-field]')->attr('aria-hidden'));
+        $copyAnnouncement = $crawler->filter('[role="status"][data-copy-announcement]');
+        $this->assertCount(1, $copyAnnouncement);
+        $this->assertSame('', trim($copyAnnouncement->text()));
     }
 
     public function testMapWhoseObjectsCannotBeDecryptedStillListsWithItsObjectCount(): void
