@@ -6,10 +6,6 @@ const LABEL_RESET_DELAY_IN_MILLISECONDS = 2000;
 const pendingLabelResetTimeoutByCopyButton = new WeakMap();
 let pendingAnnouncementResetTimeout = null;
 
-function findCopyAnnouncementElement() {
-    return document.querySelector('[data-copy-announcement]');
-}
-
 async function copyInputValue(copyButton) {
     const sourceInput = document.getElementById(copyButton.dataset.copyTarget);
     if (!sourceInput) {
@@ -20,11 +16,9 @@ async function copyInputValue(copyButton) {
     const originalLabel = copyButton.dataset.originalLabel ?? labelElement.textContent;
     copyButton.dataset.originalLabel = originalLabel;
 
-    let resultLabel = SELECTED_LABEL;
     let hasCopied = false;
     try {
         await navigator.clipboard.writeText(sourceInput.value);
-        resultLabel = COPIED_LABEL;
         hasCopied = true;
     } catch {
         // The Clipboard API is missing or refused: the code is shown and selected for a manual copy.
@@ -45,9 +39,9 @@ async function copyInputValue(copyButton) {
         labelElement.textContent = originalLabel;
         copyButton.style.minWidth = `${copyButton.offsetWidth}px`;
     }
-    labelElement.textContent = resultLabel;
+    labelElement.textContent = hasCopied ? COPIED_LABEL : SELECTED_LABEL;
 
-    const copyAnnouncementElement = findCopyAnnouncementElement();
+    const copyAnnouncementElement = document.querySelector('[data-copy-announcement]');
     if (copyAnnouncementElement) {
         window.clearTimeout(pendingAnnouncementResetTimeout);
         copyAnnouncementElement.textContent = '';
@@ -60,7 +54,6 @@ async function copyInputValue(copyButton) {
     }
 
     pendingLabelResetTimeoutByCopyButton.set(copyButton, window.setTimeout(() => {
-        pendingLabelResetTimeoutByCopyButton.delete(copyButton);
         labelElement.textContent = originalLabel;
         copyButton.style.minWidth = '';
     }, LABEL_RESET_DELAY_IN_MILLISECONDS));

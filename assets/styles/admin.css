@@ -170,7 +170,6 @@ a.app-name {
 }
 
 a.app-name:hover {
-    color: var(--color-text);
     text-decoration: underline;
 }
 
