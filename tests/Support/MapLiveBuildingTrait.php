@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Support;
 
 use App\Service\FrenchHolidayCalculator;
+use App\Service\GeolocationSourceStatusStore;
 use App\Service\MapConfigBuilder;
 use App\Service\MapConfigurationSourceInterface;
 use App\Service\MapDefinitionConverter;
@@ -69,7 +70,7 @@ trait MapLiveBuildingTrait
 
         $mapScheduleStateCalculator = new MapScheduleStateCalculator($mapConfigBuilder, new MapDefinitionConverter(), new FrenchHolidayCalculator());
 
-        $mapLive = new MapLive($mapConfigBuilder, $mapScheduleStateCalculator, new MapScheduleStateDescriber(), $logger, $this->geolocatedObjectsPool);
+        $mapLive = new MapLive($mapConfigBuilder, $mapScheduleStateCalculator, new MapScheduleStateDescriber(), $logger, $this->geolocatedObjectsPool, new GeolocationSourceStatusStore($this->geolocatedObjectsPool, $logger));
         $mapLive->mapName = $mapName;
 
         return $mapLive;

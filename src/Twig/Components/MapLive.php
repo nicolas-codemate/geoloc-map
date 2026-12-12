@@ -5,6 +5,7 @@ declare(strict_types=1);
 
 namespace App\Twig\Components;
 
+use App\Enum\GeolocationSourceFailure;
 use App\Exception\InvalidCoordinateException;
 use App\Exception\InvalidCoordinatePathException;
 use App\Exception\MapConfigNotFoundException;
@@ -15,6 +16,7 @@ use App\Model\MapConfigInterface;
 use App\Model\MapScheduleChange;
 use App\Security\GeolocationSourceUrlRedactor;
 use App\Security\ThrowableLogDescriber;
+use App\Service\GeolocationSourceStatusStore;
 use App\Service\MapConfigBuilder;
 use App\Service\MapScheduleStateCalculator;
 use App\Service\MapScheduleStateDescriber;
@@ -74,6 +76,7 @@ final class MapLive
         private readonly LoggerInterface $logger,
         #[Target('geolocated_objects')]
         private readonly CacheItemPoolInterface $geolocatedObjectsCache,
+        private readonly GeolocationSourceStatusStore $geolocationSourceStatusStore,
     ) {
     }
 
@@ -286,6 +289,7 @@ final class MapLive
                 }
 
                 $this->saveFetchedPosition($fetchedCoordinates, $geolocatableObject, $mapConfig);
+                $this->geolocationSourceStatusStore->recordReceivedPosition($mapConfig->mapName, $geolocatableObject->name, $fetchedCoordinates);
                 $coordinatesByObjectIndex[$objectIndex] = $fetchedCoordinates;
             }
         } finally {
@@ -321,6 +325,7 @@ final class MapLive
             $cachedItem->set($coordinates);
             $cachedItem->expiresAfter(3600); // cache for 1 hour for sandboxed objects
             $this->geolocatedObjectsCache->save($cachedItem);
+            $this->geolocationSourceStatusStore->recordReceivedPosition($mapConfig->mapName, $geolocatableObject->name, $coordinates);
 
             return $coordinates;
         }
@@ -370,6 +375,15 @@ final class MapLive
                 'method' => $geolocatableObject->method,
             ]);
         }
+
+        $httpStatusCode = $exception instanceof HttpExceptionInterface ? $exception->getResponse()->getStatusCode() : null;
+        $this->geolocationSourceStatusStore->recordFailure(
+            $mapConfig->mapName,
+            $geolocatableObject->name,
+            $this->now(),
+            GeolocationSourceFailure::fromThrowable($exception),
+            $httpStatusCode,
+        );
 
         return $this->findLastKnownPosition($geolocatableObject, $mapConfig);
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Service\GeolocationSourceStatusStore;
 use App\Service\MapConfigBuilder;
 use App\Service\MapScheduleStateCalculator;
 use App\Service\MapScheduleStateDescriber;
@@ -151,6 +152,7 @@ class WrongEncryptionKeyTest extends WebTestCase
             $container->get(MapScheduleStateDescriber::class),
             $this->mapLiveLogger,
             $geolocatedObjectsPool,
+            new GeolocationSourceStatusStore($geolocatedObjectsPool, $this->mapLiveLogger),
         );
         $mapLive->mapName = $mapName;
         $mapLive->getMap();
