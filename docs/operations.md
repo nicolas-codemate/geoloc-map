@@ -293,6 +293,8 @@ The section `Copies hors du serveur` is always shown, and tells whether a copy o
 
 A restore replaces the whole configuration with the maps of the backup, like an import: the same checks (see [Values that refuse the import](configuration.md#values-that-refuse-the-import)), one transaction, nothing changed when anything fails, and the same consequences (see [Import](administration.md#import)): every map, time rule and object gets a new identifier, and open map pages follow the restored configuration at their next refresh. The administration addresses of the maps keep their name, and those of the objects change.
 
+A restore keeps the manual closure of every map that has exactly the same name in the backup (see [Close a map](administration.md#close-a-map)): a backup holds no closure, so restoring one neither closes nor reopens a map.
+
 `Restaurer` opens the page `Restaurer la sauvegarde du … ?`. It gives the number of maps of the backup and shows the same preview as an import (see [Import](administration.md#import)): the deleted maps first, then the added maps, then the modified maps with what changes in each, the number of unchanged maps, and the warnings of the check. Its button `Restaurer` restores the backup, and `Annuler` goes back to the list.
 
 A restore runs these steps:

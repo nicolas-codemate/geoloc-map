@@ -20,6 +20,7 @@ One term per concept. The interface speaks French, the code and the documentatio
 | sauvegarde | backup | `snapshot`, `instantané` |
 | destination de sauvegarde | backup destination | |
 | format pivot | pivot format | |
+| fermeture manuelle (`Fermer la carte`, `Fermée manuellement`) | manual closure | `fermeture forcée`, `forced closure` |
 
 The words in the last column are not used in a visible text: template, validation message, flash, administration JavaScript, backup e-mail, console output meant for the operator, documentation.
 

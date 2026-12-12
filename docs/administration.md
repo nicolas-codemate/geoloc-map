@@ -49,9 +49,9 @@ The password is never written in the logs.
 
 ## Manage maps
 
-The home page of the administration, `/admin`, lists the maps in `database` mode, by name. Each row shows the name of the map with its public address, its schedule state in the column `Horaires` (`Ouverte` or `Fermée`, computed from its time rules when the page is displayed: the subtitle gives that time, `Horaires à 17h`, and asks to reload the page to refresh it, and a legend under it explains that `Ouverte` shows the geolocated objects on the public page and that `Fermée` shows `Carte fermée`, with the next reopening when one is known), the state of its sources in the column `Sources` (`1 source en échec`, `Aucune position reçue`, `2 objets sans position`, `Positions reçues`, or `Aucun objet`; see [Source state](#source-state)), the number of geolocated objects and of time rules, a button `Modifier` that opens the `Réglages` tab of the map, a button `Copier le code d'intégration` that copies the iframe code to embed the map in a website (width `100%`, height `400`; the `Réglages` tab can change them, see below), and a link `Voir la carte` to its public page. The copy is also announced to screen readers (`Code d'intégration copié`), and the button keeps its width while it reads `Code copié`. When the browser refuses the copy, the code is shown and selected: copy it with Ctrl+C; the button widens to read `Sélectionné : copiez avec Ctrl+C`. Without any map, the page offers to create the first one.
+The home page of the administration, `/admin`, lists the maps in `database` mode, by name. Each row shows the name of the map with its public address, its schedule state in the column `Horaires` (`Ouverte`, `Fermée` or `Fermée manuellement`, computed when the page is displayed: the subtitle gives that time, `Horaires à 17h`, and asks to reload the page to refresh it, and a legend under it explains that `Ouverte` shows the geolocated objects on the public page, that `Fermée` shows `Carte fermée`, with the next reopening when one is known, and that `Fermée manuellement` is a map closed from the administration, whatever its time rules; see [Close a map](#close-a-map)), the state of its sources in the column `Sources` (`1 source en échec`, `Aucune position reçue`, `2 objets sans position`, `Positions reçues`, or `Aucun objet`; see [Source state](#source-state)), the number of geolocated objects and of time rules, a button `Modifier` that opens the `Réglages` tab of the map, a button `Copier le code d'intégration` that copies the iframe code to embed the map in a website (width `100%`, height `400`; the `Réglages` tab can change them, see below), and a link `Voir la carte` to its public page. The copy is also announced to screen readers (`Code d'intégration copié`), and the button keeps its width while it reads `Code copié`. When the browser refuses the copy, the code is shown and selected: copy it with Ctrl+C; the button widens to read `Sélectionné : copiez avec Ctrl+C`. Without any map, the page offers to create the first one.
 
-The name of a map opens its pages. They share a header with the name, the badges `Horaires : ouverte` or `Horaires : fermée` and `Sources : …`, the public address and the copy button, and three tabs:
+The name of a map opens its pages. They share a header with the name, the badges `Horaires : ouverte`, `Horaires : fermée` or `Fermée manuellement` and `Sources : …`, the public address, the button `Fermer la carte` (`Rouvrir la carte` while the map is closed manually) and the copy button, and three tabs:
 
 - `Réglages` (`/admin/maps/{mapName}/edit`): the settings of the map, described below, and its deletion.
 - `Objets géolocalisés` (`/admin/maps/{mapName}/objects`): see [Manage geolocated objects](#manage-geolocated-objects).
@@ -89,6 +89,44 @@ Just before the deletion, the current configuration is saved in an `Avant suppre
 
 - When an object cannot be decrypted (see [Wrong key](operations.md#wrong-key)), no backup is written, and the page shows `Aucune sauvegarde de l'état précédent : des objets ne peuvent pas être déchiffrés (…).`
 - When the backup cannot be written (full disk, permissions, lock file), the page shows `Aucune sauvegarde de l'état précédent : elle n'a pas pu être écrite.`
+
+### Close a map
+
+`Fermer la carte`, in the header of the three tabs of a map, closes it by hand, for example while a vehicle fleet is stopped for a few days, without touching its time rules. It opens a confirmation window, without leaving the page (the page `/admin/maps/{mapName}/close` shows the same content and still answers). The window says `La page publique affiche « Carte fermée » et ne montre plus les objets géolocalisés, quelles que soient les règles horaires. Les pages déjà ouvertes suivent à leur prochain rafraîchissement.`
+
+The fieldset `Réouverture automatique (facultatif)` has two optional fields, `Date` (for example `15/12/2026`) and `Heure` (for example `8h30`), read like the dates and the times of the time rules in the time zone of the application:
+
+| Entry | Result |
+|-------|--------|
+| Both fields empty | The map stays closed until `Rouvrir la carte`. |
+| A date and a time | The map opens again at that moment. |
+| A time alone | The date is today. |
+| A date alone | Refused: `Saisissez aussi l'heure de réouverture.` |
+
+The reopening must be in the future. A refused entry shows the page `Fermer la carte « fleet » ?` again, with status 422, the typed values and the message under the field concerned:
+
+| Entry | Message |
+|-------|---------|
+| A date that is not `JJ/MM/AAAA` | `Saisissez une date comme 15/12/2026.` |
+| A date that does not exist | `Le 31/02/2027 n'existe pas.` |
+| A time that cannot be read | `Saisissez une heure comme 8h, 8h30 ou 08:30.` |
+| A moment that is not after the current one | `Choisissez une réouverture à venir.` |
+
+A closed map shows `Fermée manuellement` in the column `Horaires` of the list and in its header, instead of the state computed from its time rules, and shows `Rouvrir la carte` in place of `Fermer la carte`. The closure takes priority over every time rule: the rules are not read while it lasts. Its confirmation names the end, for example `La carte « fleet » est fermée jusqu'à réouverture.` or `La carte « fleet » est fermée jusqu'au mardi à 8h.` (`jusqu'à 18h aujourd'hui` when the end is today, and the date is added from 7 days on, as in the sentence of the `Règles horaires` tab). Closing again a map that is already closed replaces the end.
+
+The public page shows `Carte fermée`, then `Carte fermée, réouverture mardi à 8h` when the end is known, with the custom message of the map under it. The reopening shown is the first moment the map is open again: the end of the closure when the time rules are open then, otherwise the next opening of the time rules after that end. Open pages follow the closure at their next refresh.
+
+`Rouvrir la carte` opens a window `Rouvrir la carte « fleet » ?` (the page `/admin/maps/{mapName}/reopen` shows the same content and still answers) that says `La carte suit de nouveau ses règles horaires dès maintenant.` Its confirmation says `La carte « fleet » est rouverte : elle suit de nouveau ses règles horaires.` Both actions come back to the tab they were started from, and need the token of their window: a request without it is refused and changes nothing.
+
+There is no scheduled task: the end is compared with the current time each time the state of the map is needed, so a closure with an end stops by itself when the end is reached. The closure stays stored after its end, ignored, until the map is closed again or reopened.
+
+The closure is an operating state, not a setting of the map:
+
+- It is not part of the export, of the import, of the backups or of the format `GEOLOC_OBJECTS`, and closing or reopening a map writes no backup and does not change its modification date.
+- An import or a restore keeps the closure of every map that has exactly the same name, in the same case, in the file: the import neither closes nor reopens a map. A map missing from the file loses its closure with the map.
+- Renaming a map keeps its closure, and deleting a map deletes it.
+- It exists in `database` mode only: in `json` mode the closures are not read and the maps follow their time rules.
+- Confirming `Fermer la carte` or `Rouvrir la carte` does not ask about the changes not saved yet on the `Réglages` and `Règles horaires` tabs, like `Supprimer la carte`: they are dropped.
 
 ## Manage time rules
 
@@ -130,6 +168,8 @@ Modes of a rule:
 Each rule shows its summary (for example `Du lundi au vendredi : 8h à 12h et 14h à 18h`) when the page is displayed. A rule added or changed on the page shows its summary computed on the page, next to `Non enregistrée`, until the rules are saved. A rule without a day, or in `Créneaux horaires` mode without a complete slot, shows `Règle de priorité 2` since there is nothing to summarize yet. The summaries of the other rules stay. The times are rewritten in the French format when the field is left (`08:30` becomes `8h30`, `0830` becomes `8h30`, `8:00` becomes `8h`); a value that cannot be read stays as typed and is refused when the rules are saved. A rule that no day can reach, because the rules above it already cover all its days, shows `Cette règle ne s'appliquera jamais`. It is a warning: the rules are saved anyway.
 
 Above the rules, a sentence gives the state of the map when the page is displayed: `Actuellement ouverte` or `fermée`, the rule that decides it (`règle n° 2`, the same number as `Priorité 2`) or the reason there is none, then the next change, searched within one year (`Prochaine ouverture : lundi à 8h.`). A closing is shown with the last open minute (`Prochaine fermeture : aujourd'hui après 18h.`), since the end of a slot is included. The sentence is not updated while the page stays open: like the warnings `Cette règle ne s'appliquera jamais`, it disappears as soon as the rules are changed on the page, until they are saved. It is not shown after a refused save.
+
+While the map is closed by hand (see [Close a map](#close-a-map)), the sentence gives that state instead, with the end of the closure: `Actuellement fermée manuellement, jusqu'à réouverture.`, `Actuellement fermée manuellement, jusqu'à 18h aujourd'hui.`, `Actuellement fermée manuellement, jusqu'au mardi à 8h.` or `Actuellement fermée manuellement, jusqu'au mardi 22/12/2026 à 8h.`
 
 Every value is checked when the form is sent. Nothing is saved while one rule is refused, and the message appears in the rule concerned:
 
@@ -275,6 +315,7 @@ After the import:
 - Every map, time rule and object gets a new identifier, and the creation dates start again. The pages of a map keep their address, which carries its name: reload a page left open on a map of the file before you save it, since its form still shows the values from before the import. A page left open on a deleted map shows `Carte introuvable`, and a page left open on an object answers 404, since the address of an object carries its identifier: go back to the list.
 - The message names the backup that holds the configuration before the import: `La configuration importée a remplacé la configuration précédente : 2 cartes. L'état précédent est dans la sauvegarde « Avant import » du …`. When the newest backup already holds it, no file is written and the message names that backup, for example `« Modification »`. To undo the import, restore that backup on the page `Sauvegardes` (see [Restore](operations.md#restore)).
 - The import is never refused because of this backup. When an object of the current configuration cannot be decrypted, no backup is written, and the page shows `Aucune sauvegarde de l'état précédent : des objets ne peuvent pas être déchiffrés (…).` When the backup cannot be written, it shows `Aucune sauvegarde de l'état précédent : elle n'a pas pu être écrite.` An import refused or failed after this backup keeps it.
+- The manual closure of a map (see [Close a map](#close-a-map)) is kept for the map of the file with the same name: an import neither closes nor reopens a map.
 - An `Import` backup of the new configuration is written (see [Backups](operations.md#backups)).
 
 The confirmation is refused, and the file must be uploaded again, when the configuration was changed since the upload (in another tab or from the console), or when the file has waited more than one hour. When another file was uploaded in another tab since this preview, the confirmation is refused too, and the page shows the preview of that other file.
