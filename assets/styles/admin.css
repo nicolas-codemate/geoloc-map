@@ -163,6 +163,16 @@ code {
     white-space: nowrap;
 }
 
+a.app-name {
+    color: var(--color-text);
+    text-decoration: none;
+}
+
+a.app-name:hover {
+    color: var(--color-text);
+    text-decoration: underline;
+}
+
 .app-name span {
     font-weight: 400;
     color: var(--color-text-muted);
@@ -1600,8 +1610,23 @@ tbody tr:last-child > * {
     font-size: var(--font-size-section);
 }
 
-.login-card button {
+.login-card button[type="submit"] {
     width: 100%;
+}
+
+.password-field {
+    position: relative;
+}
+
+.password-field input {
+    padding-right: 7.5rem;
+}
+
+.password-field button {
+    position: absolute;
+    top: 50%;
+    right: var(--space-1);
+    transform: translateY(-50%);
 }
 
 /* Backups */

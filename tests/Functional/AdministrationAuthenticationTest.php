@@ -115,7 +115,47 @@ class AdministrationAuthenticationTest extends WebTestCase
         self::assertSelectorTextContains('nav[aria-label="Administration"] a[aria-current="page"]', 'Cartes');
         self::assertSelectorTextContains('nav[aria-label="Administration"]', 'Sauvegardes');
         self::assertSelectorTextContains('h1', 'Cartes');
+        self::assertSame('/admin', $client->getCrawler()->filter('nav[aria-label="Administration"] a.app-name')->attr('href'));
+        self::assertSelectorNotExists('nav[aria-label="Administration"] a.app-name[aria-current]');
         self::assertResponseHasAdministrationSecurityHeaders($client);
+    }
+
+    public function testLoginPageRedirectsToTheMapsWhenTheSessionIsOpen(): void
+    {
+        $client = $this->createAdministrationClient();
+        $this->submitLoginForm($client, self::ADMIN_PASSWORD);
+
+        $client->request('GET', '/admin/login');
+
+        self::assertResponseRedirects('/admin');
+    }
+
+    public function testLoginPageOffersToShowThePassword(): void
+    {
+        $client = $this->createAdministrationClient();
+
+        $client->request('GET', '/admin/login');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextSame('button[data-password-visibility-toggle]', 'Afficher le mot de passe');
+        $toggleButton = $client->getCrawler()->filter('button[data-password-visibility-toggle]');
+        self::assertSame('false', $toggleButton->attr('aria-pressed'));
+        self::assertSame('password', $toggleButton->attr('aria-controls'));
+    }
+
+    public function testPagesNameTheProductInTheTitleAndDeclareAnIcon(): void
+    {
+        $client = $this->createAdministrationClient();
+
+        $client->request('GET', '/admin/login');
+        self::assertPageTitleSame('Connexion à l\'administration — geoloc-map');
+        self::assertSelectorExists('link[rel="icon"][type="image/svg+xml"]');
+
+        $this->submitLoginForm($client, self::ADMIN_PASSWORD);
+        $client->request('GET', '/admin');
+        self::assertResponseIsSuccessful();
+        self::assertPageTitleSame('Cartes — geoloc-map');
+        self::assertSelectorExists('link[rel="icon"]');
     }
 
     public function testPostWithoutSessionTellsNothingWasSavedAndLoginReturnsToTheFormPage(): void

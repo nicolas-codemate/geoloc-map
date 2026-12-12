@@ -25,7 +25,11 @@ In `database` mode, a value of `ADMIN_PASSWORD_HASH` that is not a complete hash
 
 ## Login
 
-The login page is `/admin/login`. It asks for the password only. Every other path under `/admin` redirects to the login page until the administrator is logged in. The `Déconnexion` button of the administration pages logs the administrator out.
+The login page is `/admin/login`. It asks for the password only. Every other path under `/admin` redirects to the login page until the administrator is logged in. The `Déconnexion` button of the administration pages logs the administrator out. Opening the login page with an open session redirects to `Cartes`.
+
+The `Afficher le mot de passe` button of the form shows the typed password as plain text, and shows it hidden again when pressed once more. The field goes back to hidden when the form is sent.
+
+Every administration page has a title ending with `— geoloc-map` and a site icon. The product name at the left of the header links to `Cartes`.
 
 The page shows the hint `Mot de passe perdu ? La personne qui a installé l'application peut le redéfinir.` There is no reset page: the password is the hash in `ADMIN_PASSWORD_HASH`, and a new one is set with the steps of [Generate the password hash](installation.md#generate-the-password-hash).
 

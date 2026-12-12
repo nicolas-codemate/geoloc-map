@@ -18,6 +18,10 @@ class AdministrationLoginController extends AbstractController
     #[Route('/admin/login', name: 'admin_login', priority: 1)]
     public function __invoke(AuthenticationUtils $authenticationUtils): Response
     {
+        if (null !== $this->getUser()) {
+            return $this->redirectToRoute('admin_home');
+        }
+
         $authenticationError = $authenticationUtils->getLastAuthenticationError();
 
         return $this->render('admin/login.html.twig', [

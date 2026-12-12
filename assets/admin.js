@@ -1,6 +1,7 @@
 import '@hotwired/turbo';
 import './styles/admin.css';
 import './admin/copy_text.js';
+import './admin/password_visibility_toggle.js';
 import './admin/unsaved_changes.js';
 import './admin/form_submission_feedback.js';
 import './admin/map_rename_confirmation.js';
