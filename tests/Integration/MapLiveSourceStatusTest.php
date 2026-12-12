@@ -44,7 +44,7 @@ class MapLiveSourceStatusTest extends KernelTestCase
         $this->useClearedGeolocatedObjectsPool();
 
         $this->clock = static::mockTime(new \DateTimeImmutable('2026-03-10 10:00:00'));
-        $this->statusStore = new GeolocationSourceStatusStore($this->geolocatedObjectsPool, new NullLogger());
+        $this->statusStore = new GeolocationSourceStatusStore($this->geolocatedObjectsPool, new NullLogger(), $this->clock);
         $this->sourceHttpStatusCode = 200;
         $this->sourceCallsCount = 0;
         $this->mutableSource = new MutableMapConfigurationSource(new JsonMapConfigurationSource([]));

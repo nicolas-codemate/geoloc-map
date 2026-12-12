@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Entity\GeolocatedObjectDefinition;
+use App\Entity\MapDefinition;
 use App\Exception\StaleConfigurationImportException;
 use App\Repository\MapDefinitionRepository;
 use Doctrine\DBAL\Exception as DatabaseException;
@@ -31,6 +33,7 @@ final readonly class MapConfigurationImporter
         private MapDefinitionConverter $mapDefinitionConverter,
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
+        private GeolocationSourceStatusStore $geolocationSourceStatusStore,
     ) {
     }
 
@@ -152,6 +155,7 @@ final readonly class MapConfigurationImporter
     /**
      * Deletes the maps through a DQL DELETE, so a base whose objects cannot be decrypted can still be replaced.
      * Any failure rolls the whole replacement back and closes the EntityManager.
+     * Once committed, clears the source state of every replaced and imported object, even of an object the file leaves unchanged.
      *
      * @throws StaleConfigurationImportException when the stored configuration no longer has the expected fingerprint
      * @throws DatabaseException|ORMException|KeyManagementExceptionInterface when the base cannot be written or a query parameter cannot be encrypted
@@ -164,18 +168,61 @@ final readonly class MapConfigurationImporter
 
         $importedAt = $this->clock->now();
 
-        $this->entityManager->wrapInTransaction(function () use ($analysis, $expectedConfigurationFingerprint, $importedAt): void {
+        /** @var list<array{mapName: string, objectNames: list<string>}> $objectNamesOfEveryReplacedOrImportedMap */
+        $objectNamesOfEveryReplacedOrImportedMap = $this->entityManager->wrapInTransaction(function () use ($analysis, $expectedConfigurationFingerprint, $importedAt): array {
             if ($this->mapDefinitionRepository->computeConfigurationFingerprint() !== $expectedConfigurationFingerprint) {
                 throw new StaleConfigurationImportException();
             }
 
+            $objectNamesOfEveryReplacedMap = $this->findObjectNamesOfEveryStoredMap();
             $this->mapDefinitionRepository->deleteAllMapDefinitions();
             $this->entityManager->clear();
 
+            $objectNamesOfEveryImportedMap = [];
             foreach ($analysis->normalizedMapConfigurations as $normalizedMapConfiguration) {
-                $this->entityManager->persist($this->mapDefinitionConverter->toMapDefinition($normalizedMapConfiguration, $importedAt));
+                $importedMapDefinition = $this->mapDefinitionConverter->toMapDefinition($normalizedMapConfiguration, $importedAt);
+                $this->entityManager->persist($importedMapDefinition);
+                $objectNamesOfEveryImportedMap[] = $this->listObjectNamesOfImportedMap($importedMapDefinition);
             }
+
+            return [...$objectNamesOfEveryReplacedMap, ...$objectNamesOfEveryImportedMap];
         });
+
+        foreach ($objectNamesOfEveryReplacedOrImportedMap as $objectNamesOfMap) {
+            $this->geolocationSourceStatusStore->forgetEach($objectNamesOfMap['mapName'], $objectNamesOfMap['objectNames']);
+        }
+    }
+
+    /**
+     * Reads the names only, so no object is decrypted.
+     *
+     * @return list<array{mapName: string, objectNames: list<string>}>
+     */
+    private function findObjectNamesOfEveryStoredMap(): array
+    {
+        $objectNamesByMapDefinitionId = $this->mapDefinitionRepository->findGeolocatedObjectNamesByMapDefinitionId();
+
+        return array_map(
+            static fn(array $mapSummary): array => [
+                'mapName' => $mapSummary['name'],
+                'objectNames' => $objectNamesByMapDefinitionId[$mapSummary['id']] ?? [],
+            ],
+            $this->mapDefinitionRepository->findMapSummaries(),
+        );
+    }
+
+    /**
+     * @return array{mapName: string, objectNames: list<string>}
+     */
+    private function listObjectNamesOfImportedMap(MapDefinition $importedMapDefinition): array
+    {
+        return [
+            'mapName' => $importedMapDefinition->getName(),
+            'objectNames' => array_map(
+                static fn(GeolocatedObjectDefinition $importedObject): string => $importedObject->getName(),
+                $importedMapDefinition->getGeolocatedObjects()->getValues(),
+            ),
+        ];
     }
 
     private function startsWithByteOrderMark(string $fileContents): bool

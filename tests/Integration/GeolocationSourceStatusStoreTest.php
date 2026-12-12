@@ -14,6 +14,7 @@ use Psr\Cache\CacheItemPoolInterface;
 use RuntimeException;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\DatePoint;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\ErrorHandler\BufferingLogger;
 
 class GeolocationSourceStatusStoreTest extends TestCase
@@ -25,13 +26,15 @@ class GeolocationSourceStatusStoreTest extends TestCase
 
     private ArrayAdapter $pool;
     private BufferingLogger $logger;
+    private MockClock $clock;
     private GeolocationSourceStatusStore $store;
 
     protected function setUp(): void
     {
         $this->pool = new ArrayAdapter();
         $this->logger = new BufferingLogger();
-        $this->store = new GeolocationSourceStatusStore($this->pool, $this->logger);
+        $this->clock = new MockClock('2026-12-12 09:00:00');
+        $this->store = new GeolocationSourceStatusStore($this->pool, $this->logger, $this->clock);
     }
 
     public function testObjectNeverReachedHasNoStatus(): void
@@ -43,7 +46,7 @@ class GeolocationSourceStatusStoreTest extends TestCase
     {
         $receivedPosition = new Coordinates(48.1, 2.1, new DatePoint('2026-12-12 10:00:00'));
 
-        $this->store->recordReceivedPosition(self::MAP_NAME, self::OBJECT_NAME, $receivedPosition);
+        $this->store->recordReceivedPosition(self::MAP_NAME, self::OBJECT_NAME, $receivedPosition, $this->clock->now());
 
         $status = $this->store->find(self::MAP_NAME, self::OBJECT_NAME);
         $this->assertInstanceOf(GeolocationSourceStatus::class, $status);
@@ -57,8 +60,8 @@ class GeolocationSourceStatusStoreTest extends TestCase
         $firstFailedAt = $this->createUtcDate('2026-12-12 10:00:00');
         $secondFailedAt = $this->createUtcDate('2026-12-12 10:12:00');
 
-        $this->store->recordFailure(self::MAP_NAME, self::OBJECT_NAME, $firstFailedAt, GeolocationSourceFailure::HttpStatus, 401);
-        $this->store->recordFailure(self::MAP_NAME, self::OBJECT_NAME, $secondFailedAt, GeolocationSourceFailure::HttpStatus, 401);
+        $this->store->recordFailure(self::MAP_NAME, self::OBJECT_NAME, $firstFailedAt, GeolocationSourceFailure::HttpStatus, 401, $this->clock->now());
+        $this->store->recordFailure(self::MAP_NAME, self::OBJECT_NAME, $secondFailedAt, GeolocationSourceFailure::HttpStatus, 401, $this->clock->now());
 
         $status = $this->store->find(self::MAP_NAME, self::OBJECT_NAME);
         $this->assertInstanceOf(GeolocationSourceStatus::class, $status);
@@ -70,10 +73,10 @@ class GeolocationSourceStatusStoreTest extends TestCase
 
     public function testReceivedPositionAfterFailuresClearsThemAndKeepsTheNewPosition(): void
     {
-        $this->store->recordFailure(self::MAP_NAME, self::OBJECT_NAME, $this->createUtcDate('2026-12-12 10:00:00'), GeolocationSourceFailure::Unreachable, null);
+        $this->store->recordFailure(self::MAP_NAME, self::OBJECT_NAME, $this->createUtcDate('2026-12-12 10:00:00'), GeolocationSourceFailure::Unreachable, null, $this->clock->now());
         $newPosition = new Coordinates(48.2, 2.2, new DatePoint('2026-12-12 10:05:00'));
 
-        $this->store->recordReceivedPosition(self::MAP_NAME, self::OBJECT_NAME, $newPosition);
+        $this->store->recordReceivedPosition(self::MAP_NAME, self::OBJECT_NAME, $newPosition, $this->clock->now());
 
         $status = $this->store->find(self::MAP_NAME, self::OBJECT_NAME);
         $this->assertInstanceOf(GeolocationSourceStatus::class, $status);
@@ -84,9 +87,9 @@ class GeolocationSourceStatusStoreTest extends TestCase
     public function testFailureAfterAPositionKeepsThePosition(): void
     {
         $receivedPosition = new Coordinates(48.1, 2.1, new DatePoint('2026-12-12 10:00:00'));
-        $this->store->recordReceivedPosition(self::MAP_NAME, self::OBJECT_NAME, $receivedPosition);
+        $this->store->recordReceivedPosition(self::MAP_NAME, self::OBJECT_NAME, $receivedPosition, $this->clock->now());
 
-        $this->store->recordFailure(self::MAP_NAME, self::OBJECT_NAME, $this->createUtcDate('2026-12-12 10:05:00'), GeolocationSourceFailure::Unreachable, null);
+        $this->store->recordFailure(self::MAP_NAME, self::OBJECT_NAME, $this->createUtcDate('2026-12-12 10:05:00'), GeolocationSourceFailure::Unreachable, null, $this->clock->now());
 
         $status = $this->store->find(self::MAP_NAME, self::OBJECT_NAME);
         $this->assertInstanceOf(GeolocationSourceStatus::class, $status);
@@ -96,7 +99,7 @@ class GeolocationSourceStatusStoreTest extends TestCase
 
     public function testStatusesAreSeparatedByMapAndByObject(): void
     {
-        $this->store->recordFailure(self::MAP_NAME, self::OBJECT_NAME, $this->createUtcDate('2026-12-12 10:00:00'), GeolocationSourceFailure::Unreachable, null);
+        $this->store->recordFailure(self::MAP_NAME, self::OBJECT_NAME, $this->createUtcDate('2026-12-12 10:00:00'), GeolocationSourceFailure::Unreachable, null, $this->clock->now());
 
         $this->assertNull($this->store->find(self::MAP_NAME, 'Van 2'));
         $this->assertNull($this->store->find('Other map', self::OBJECT_NAME));
@@ -104,7 +107,7 @@ class GeolocationSourceStatusStoreTest extends TestCase
 
     public function testFindEachReturnsEveryNameWithItsStatusOrNull(): void
     {
-        $this->store->recordFailure(self::MAP_NAME, 'Van 1', $this->createUtcDate('2026-12-12 10:00:00'), GeolocationSourceFailure::Unreachable, null);
+        $this->store->recordFailure(self::MAP_NAME, 'Van 1', $this->createUtcDate('2026-12-12 10:00:00'), GeolocationSourceFailure::Unreachable, null, $this->clock->now());
 
         $statusesByObjectName = $this->store->findEach(self::MAP_NAME, ['Van 1', 'Van 2']);
 
@@ -120,16 +123,60 @@ class GeolocationSourceStatusStoreTest extends TestCase
 
     public function testForgottenStatusIsNoLongerFound(): void
     {
-        $this->store->recordFailure(self::MAP_NAME, self::OBJECT_NAME, $this->createUtcDate('2026-12-12 10:00:00'), GeolocationSourceFailure::Unreachable, null);
+        $this->store->recordFailure(self::MAP_NAME, self::OBJECT_NAME, $this->createUtcDate('2026-12-12 10:00:00'), GeolocationSourceFailure::Unreachable, null, $this->clock->now());
 
         $this->store->forget(self::MAP_NAME, self::OBJECT_NAME);
 
         $this->assertNull($this->store->find(self::MAP_NAME, self::OBJECT_NAME));
     }
 
+    public function testForgetEachClearsEveryNamedObjectOfTheMapOnly(): void
+    {
+        foreach ([self::OBJECT_NAME, 'Van 2', 'Van 3'] as $objectName) {
+            $this->store->recordFailure(self::MAP_NAME, $objectName, $this->createUtcDate('2026-12-12 10:00:00'), GeolocationSourceFailure::Unreachable, null, $this->clock->now());
+        }
+        $this->store->recordFailure('Other map', self::OBJECT_NAME, $this->createUtcDate('2026-12-12 10:00:00'), GeolocationSourceFailure::Unreachable, null, $this->clock->now());
+
+        $this->store->forgetEach(self::MAP_NAME, [self::OBJECT_NAME, 'Van 2']);
+
+        $this->assertNull($this->store->find(self::MAP_NAME, self::OBJECT_NAME));
+        $this->assertNull($this->store->find(self::MAP_NAME, 'Van 2'));
+        $this->assertInstanceOf(GeolocationSourceStatus::class, $this->store->find(self::MAP_NAME, 'Van 3'));
+        $this->assertInstanceOf(GeolocationSourceStatus::class, $this->store->find('Other map', self::OBJECT_NAME));
+    }
+
+    public function testAnswerOfASourceReadBeforeTheStatusWasForgottenIsNotRecorded(): void
+    {
+        $definitionReadBeforeTheSave = $this->clock->now();
+        $this->clock->sleep(1);
+        $this->store->forget(self::MAP_NAME, self::OBJECT_NAME);
+
+        $this->store->recordFailure(self::MAP_NAME, self::OBJECT_NAME, $this->clock->now(), GeolocationSourceFailure::HttpStatus, 500, $definitionReadBeforeTheSave);
+        $this->store->recordReceivedPosition(self::MAP_NAME, self::OBJECT_NAME, new Coordinates(48.1, 2.1, $this->clock->now()), $definitionReadBeforeTheSave);
+
+        $this->assertNull($this->store->find(self::MAP_NAME, self::OBJECT_NAME));
+    }
+
+    public function testAnswerOfASourceReadOnceTheStatusWasForgottenIsRecordedAndTheLaterAnswerOfAFormerSourceIsNot(): void
+    {
+        $definitionReadBeforeTheSave = $this->clock->now();
+        $this->clock->sleep(1);
+        $this->store->forget(self::MAP_NAME, self::OBJECT_NAME);
+        $this->clock->sleep(1);
+        $receivedPosition = new Coordinates(48.2, 2.2, $this->clock->now());
+
+        $this->store->recordReceivedPosition(self::MAP_NAME, self::OBJECT_NAME, $receivedPosition, $this->clock->now());
+        $this->store->recordFailure(self::MAP_NAME, self::OBJECT_NAME, $this->clock->now(), GeolocationSourceFailure::HttpStatus, 500, $definitionReadBeforeTheSave);
+
+        $status = $this->store->find(self::MAP_NAME, self::OBJECT_NAME);
+        $this->assertInstanceOf(GeolocationSourceStatus::class, $status);
+        $this->assertFalse($status->isFailing());
+        $this->assertEquals($receivedPosition, $status->lastReceivedPosition);
+    }
+
     public function testStoredValueThatIsNotAStatusReadsAsNoStatus(): void
     {
-        $this->store->recordFailure(self::MAP_NAME, self::OBJECT_NAME, $this->createUtcDate('2026-12-12 10:00:00'), GeolocationSourceFailure::Unreachable, null);
+        $this->store->recordFailure(self::MAP_NAME, self::OBJECT_NAME, $this->createUtcDate('2026-12-12 10:00:00'), GeolocationSourceFailure::Unreachable, null, $this->clock->now());
         $storedKey = array_keys($this->pool->getValues())[0];
         $this->pool->save($this->pool->getItem($storedKey)->set('not a status'));
 
@@ -138,7 +185,7 @@ class GeolocationSourceStatusStoreTest extends TestCase
 
     public function testStatusExpiresAfterSevenDays(): void
     {
-        $this->store->recordFailure(self::MAP_NAME, self::OBJECT_NAME, $this->createUtcDate('2026-12-12 10:00:00'), GeolocationSourceFailure::Unreachable, null);
+        $this->store->recordFailure(self::MAP_NAME, self::OBJECT_NAME, $this->createUtcDate('2026-12-12 10:00:00'), GeolocationSourceFailure::Unreachable, null, $this->clock->now());
         $storedKey = array_keys($this->pool->getValues())[0];
 
         $expiry = $this->pool->getItem($storedKey)->getMetadata()['expiry'];
@@ -148,10 +195,10 @@ class GeolocationSourceStatusStoreTest extends TestCase
 
     public function testNothingThrowsAndAWarningWithoutTheObjectDataIsLoggedWhenThePoolFails(): void
     {
-        $store = new GeolocationSourceStatusStore($this->createFailingPool(), $this->logger);
+        $store = new GeolocationSourceStatusStore($this->createFailingPool(), $this->logger, $this->clock);
 
-        $store->recordReceivedPosition(self::MAP_NAME, self::OBJECT_NAME, new Coordinates(48.1, 2.1));
-        $store->recordFailure(self::MAP_NAME, self::OBJECT_NAME, $this->createUtcDate('2026-12-12 10:00:00'), GeolocationSourceFailure::Unreachable, null);
+        $store->recordReceivedPosition(self::MAP_NAME, self::OBJECT_NAME, new Coordinates(48.1, 2.1), $this->clock->now());
+        $store->recordFailure(self::MAP_NAME, self::OBJECT_NAME, $this->createUtcDate('2026-12-12 10:00:00'), GeolocationSourceFailure::Unreachable, null, $this->clock->now());
         $statusesByObjectName = $store->findEach(self::MAP_NAME, [self::OBJECT_NAME]);
         $store->forget(self::MAP_NAME, self::OBJECT_NAME);
 

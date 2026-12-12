@@ -165,7 +165,7 @@ The administration shows, for each object, the last position its source gave to 
 
 On the map list and in the map header, `Sources` reads `1 source en échec` or `N sources en échec` as soon as one source fails, then `Aucune position reçue` when no object received a position, `N objets sans position` when some did not, and `Positions reçues` when all did. It is separate from `Horaires`: a closed map can have working sources.
 
-The states are kept 7 days, in the position cache, so they are not part of the export or of the backups, and they disappear when that cache is emptied. Saving or deleting an object clears its state, which reads `Aucune position reçue` until the next visit of the public page. A state is never shown with the URL or the query parameters of the source: `Tester la source` gives the detail of a failure.
+The states are kept 7 days, in the position cache, so they are not part of the export or of the backups, and they disappear when that cache is emptied. Saving or deleting an object clears its state, which reads `Aucune position reçue` until the next visit of the public page. Renaming or deleting a map clears the states of all its objects, and so does an import or a backup restore for every object of the replaced and of the imported configuration, even an object the file leaves unchanged. A visit of the public page that was already calling a source when the state was cleared does not record its answer. A state is never shown with the URL or the query parameters of the source: `Tester la source` gives the detail of a failure.
 
 ### Test a source
 

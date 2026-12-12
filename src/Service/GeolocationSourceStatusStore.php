@@ -7,11 +7,14 @@ namespace App\Service;
 use App\Enum\GeolocationSourceFailure;
 use App\Model\Coordinates;
 use App\Model\GeolocationSourceStatus;
+use App\Model\StoredGeolocationSourceStatus;
 use App\Security\ThrowableLogDescriber;
 use App\Validator\LastKnownPositionMaxAgeRequirements;
+use Closure;
 use DateTimeImmutable;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Throwable;
 
@@ -28,39 +31,34 @@ final readonly class GeolocationSourceStatusStore
         #[Target('geolocated_objects')]
         private CacheItemPoolInterface $geolocatedObjectsCache,
         private LoggerInterface $logger,
+        private ClockInterface $clock,
     ) {
     }
 
-    public function recordReceivedPosition(string $mapName, string $objectName, Coordinates $receivedPosition): void
+    /**
+     * @param DateTimeImmutable $definitionReadAt when the public page read the object before calling its source: a status cleared after it is kept cleared, since the answer may come from a former source
+     */
+    public function recordReceivedPosition(string $mapName, string $objectName, Coordinates $receivedPosition, DateTimeImmutable $definitionReadAt): void
     {
-        try {
-            $statusItem = $this->geolocatedObjectsCache->getItem($this->buildCacheKey($mapName, $objectName));
-            $status = $this->readStatus($statusItem->isHit() ? $statusItem->get() : null) ?? GeolocationSourceStatus::noPositionReceived();
-
-            $this->geolocatedObjectsCache->save(
-                $statusItem
-                    ->set($status->withReceivedPosition($receivedPosition))
-                    ->expiresAfter(LastKnownPositionMaxAgeRequirements::MAXIMUM_IN_SECONDS)
-            );
-        } catch (Throwable $exception) {
-            $this->logRecordingFailure($exception, $mapName, $objectName);
-        }
+        $this->recordStatus(
+            $mapName,
+            $objectName,
+            $definitionReadAt,
+            static fn(GeolocationSourceStatus $status): GeolocationSourceStatus => $status->withReceivedPosition($receivedPosition),
+        );
     }
 
-    public function recordFailure(string $mapName, string $objectName, DateTimeImmutable $failedAt, GeolocationSourceFailure $failure, ?int $httpStatusCode): void
+    /**
+     * @param DateTimeImmutable $definitionReadAt when the public page read the object before calling its source: a status cleared after it is kept cleared, since the answer may come from a former source
+     */
+    public function recordFailure(string $mapName, string $objectName, DateTimeImmutable $failedAt, GeolocationSourceFailure $failure, ?int $httpStatusCode, DateTimeImmutable $definitionReadAt): void
     {
-        try {
-            $statusItem = $this->geolocatedObjectsCache->getItem($this->buildCacheKey($mapName, $objectName));
-            $status = $this->readStatus($statusItem->isHit() ? $statusItem->get() : null) ?? GeolocationSourceStatus::noPositionReceived();
-
-            $this->geolocatedObjectsCache->save(
-                $statusItem
-                    ->set($status->withFailure($failedAt, $failure, $httpStatusCode))
-                    ->expiresAfter(LastKnownPositionMaxAgeRequirements::MAXIMUM_IN_SECONDS)
-            );
-        } catch (Throwable $exception) {
-            $this->logRecordingFailure($exception, $mapName, $objectName);
-        }
+        $this->recordStatus(
+            $mapName,
+            $objectName,
+            $definitionReadAt,
+            static fn(GeolocationSourceStatus $status): GeolocationSourceStatus => $status->withFailure($failedAt, $failure, $httpStatusCode),
+        );
     }
 
     public function find(string $mapName, string $objectName): ?GeolocationSourceStatus
@@ -85,7 +83,7 @@ final readonly class GeolocationSourceStatusStore
 
             foreach ($this->geolocatedObjectsCache->getItems(array_keys($objectNamesByCacheKey)) as $cacheKey => $statusItem) {
                 if ($statusItem->isHit()) {
-                    $statusesByObjectName[$objectNamesByCacheKey[$cacheKey]] = $this->readStatus($statusItem->get());
+                    $statusesByObjectName[$objectNamesByCacheKey[$cacheKey]] = $this->readStoredStatus($statusItem->get())?->status;
                 }
             }
         } catch (Throwable $exception) {
@@ -101,21 +99,68 @@ final readonly class GeolocationSourceStatusStore
 
     public function forget(string $mapName, string $objectName): void
     {
+        $this->forgetEach($mapName, [$objectName]);
+    }
+
+    /**
+     * Keeps the date of the clearing instead of deleting the entry, so the answer of a refresh already in flight is not recorded.
+     *
+     * @param list<string> $objectNames
+     */
+    public function forgetEach(string $mapName, array $objectNames): void
+    {
+        if ([] === $objectNames) {
+            return;
+        }
+
         try {
-            $this->geolocatedObjectsCache->deleteItem($this->buildCacheKey($mapName, $objectName));
+            $clearedStatus = new StoredGeolocationSourceStatus(null, $this->clock->now());
+            $cacheKeys = array_map(fn(string $objectName): string => $this->buildCacheKey($mapName, $objectName), $objectNames);
+
+            foreach ($this->geolocatedObjectsCache->getItems($cacheKeys) as $statusItem) {
+                $this->geolocatedObjectsCache->saveDeferred(
+                    $statusItem
+                        ->set($clearedStatus)
+                        ->expiresAfter(LastKnownPositionMaxAgeRequirements::MAXIMUM_IN_SECONDS)
+                );
+            }
+            $this->geolocatedObjectsCache->commit();
         } catch (Throwable $exception) {
             $this->logger->warning(sprintf(
-                'Cannot forget the geolocation source status of object "%s" on map "%s": %s',
-                $objectName,
+                'Cannot forget the geolocation source statuses of %d object(s) on map "%s": %s',
+                count($objectNames),
                 $mapName,
                 ThrowableLogDescriber::describe($exception),
             ));
         }
     }
 
-    private function readStatus(mixed $storedValue): ?GeolocationSourceStatus
+    /**
+     * @param Closure(GeolocationSourceStatus): GeolocationSourceStatus $updateStatus
+     */
+    private function recordStatus(string $mapName, string $objectName, DateTimeImmutable $definitionReadAt, Closure $updateStatus): void
     {
-        return $storedValue instanceof GeolocationSourceStatus ? $storedValue : null;
+        try {
+            $statusItem = $this->geolocatedObjectsCache->getItem($this->buildCacheKey($mapName, $objectName));
+            $storedStatus = $this->readStoredStatus($statusItem->isHit() ? $statusItem->get() : null);
+            if (null !== $storedStatus && $storedStatus->isClearedAfter($definitionReadAt)) {
+                return;
+            }
+
+            $currentStatus = $storedStatus->status ?? GeolocationSourceStatus::noPositionReceived();
+            $this->geolocatedObjectsCache->save(
+                $statusItem
+                    ->set(new StoredGeolocationSourceStatus($updateStatus($currentStatus), $storedStatus?->clearedAt))
+                    ->expiresAfter(LastKnownPositionMaxAgeRequirements::MAXIMUM_IN_SECONDS)
+            );
+        } catch (Throwable $exception) {
+            $this->logRecordingFailure($exception, $mapName, $objectName);
+        }
+    }
+
+    private function readStoredStatus(mixed $storedValue): ?StoredGeolocationSourceStatus
+    {
+        return $storedValue instanceof StoredGeolocationSourceStatus ? $storedValue : null;
     }
 
     private function buildCacheKey(string $mapName, string $objectName): string

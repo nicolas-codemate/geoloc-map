@@ -14,6 +14,7 @@ use App\Twig\Components\MapLive;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Clock\Clock;
 use Symfony\Component\ErrorHandler\BufferingLogger;
 
 class WrongEncryptionKeyTest extends WebTestCase
@@ -152,7 +153,7 @@ class WrongEncryptionKeyTest extends WebTestCase
             $container->get(MapScheduleStateDescriber::class),
             $this->mapLiveLogger,
             $geolocatedObjectsPool,
-            new GeolocationSourceStatusStore($geolocatedObjectsPool, $this->mapLiveLogger),
+            new GeolocationSourceStatusStore($geolocatedObjectsPool, $this->mapLiveLogger, new Clock()),
         );
         $mapLive->mapName = $mapName;
         $mapLive->getMap();

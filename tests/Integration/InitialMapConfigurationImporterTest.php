@@ -12,6 +12,7 @@ use App\Service\ConfigurationBackupStore;
 use App\Service\DatabaseMapConfigurationSource;
 use App\Service\InitialMapConfigurationImporter;
 use App\Service\GeolocatedObjectDefinitionLoader;
+use App\Service\GeolocationSourceStatusStore;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigurationImporter;
 use App\Service\MapDefinitionConverter;
@@ -387,6 +388,7 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
                 $container->get(MapDefinitionConverter::class),
                 $container->get(EntityManagerInterface::class),
                 new MockClock('2026-12-06 10:00:00'),
+                $container->get(GeolocationSourceStatusStore::class),
             ),
             $this->logger,
             static function () use ($container, $beforeReadingGeolocObjects): RawMapConfigurationReaderInterface {

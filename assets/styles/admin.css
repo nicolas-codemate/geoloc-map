@@ -997,6 +997,26 @@ tbody tr:last-child > * {
     color: var(--color-text-muted);
 }
 
+/* Too narrow for the actions on one line, too wide for the stacked layout: the actions wrap so they stay inside the card. */
+@media (min-width: 48.0625rem) and (max-width: 72rem) {
+    .map-list th,
+    .map-list td {
+        padding-inline: var(--space-3);
+    }
+
+    .map-list th[scope="row"] {
+        min-width: 0;
+    }
+
+    .map-list td:last-child {
+        width: auto;
+    }
+
+    .map-list .table-actions {
+        flex-wrap: wrap;
+    }
+}
+
 @media (max-width: 48rem) {
     .map-list th[scope="row"] {
         min-width: 0;

@@ -171,7 +171,7 @@ class MapLiveComponentTest extends TestCase
             new MapScheduleStateDescriber(),
             new NullLogger(),
             $geolocatedObjectsPool,
-            new GeolocationSourceStatusStore($geolocatedObjectsPool, new NullLogger()),
+            new GeolocationSourceStatusStore($geolocatedObjectsPool, new NullLogger(), new Clock()),
         );
         $mapLive->mapName = 'fleet';
 

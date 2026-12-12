@@ -70,7 +70,7 @@ trait MapLiveBuildingTrait
 
         $mapScheduleStateCalculator = new MapScheduleStateCalculator($mapConfigBuilder, new MapDefinitionConverter(), new FrenchHolidayCalculator());
 
-        $mapLive = new MapLive($mapConfigBuilder, $mapScheduleStateCalculator, new MapScheduleStateDescriber(), $logger, $this->geolocatedObjectsPool, new GeolocationSourceStatusStore($this->geolocatedObjectsPool, $logger));
+        $mapLive = new MapLive($mapConfigBuilder, $mapScheduleStateCalculator, new MapScheduleStateDescriber(), $logger, $this->geolocatedObjectsPool, new GeolocationSourceStatusStore($this->geolocatedObjectsPool, $logger, new Clock()));
         $mapLive->mapName = $mapName;
 
         return $mapLive;
