@@ -70,6 +70,7 @@ class ManualClosureReopeningReaderTest extends TestCase
         yield 'date in the past' => ['11/12/2026', '8h', 'Choisissez une réouverture à venir.', 'reopensOnDate'];
         yield 'now exactly' => ['12/12/2026', '10h', 'Choisissez une réouverture à venir.', 'reopensOnDate'];
         yield 'time already passed today' => ['', '9h', 'Choisissez une réouverture à venir.', 'reopensAtTime'];
+        yield 'time skipped when the clocks go forward' => ['28/03/2027', '2h30', "L'heure 2h30 n'existe pas le 28/03/2027 (changement d'heure).", 'reopensAtTime'];
     }
 
     #[DataProvider('refusedReopeningProvider')]
@@ -102,6 +103,24 @@ class ManualClosureReopeningReaderTest extends TestCase
 
         $this->assertNotNull($reading->reopensAt);
         $this->assertSame('2026-12-12T11:00:00+01:00', $reading->reopensAt->format('c'));
+    }
+
+    /**
+     * @return iterable<string, array{DateTimeImmutable, string, string}>
+     */
+    public static function clockInAnotherZoneProvider(): iterable
+    {
+        yield 'clock with a bare UTC offset' => [new DateTimeImmutable('2026-12-12T23:30:00+00:00'), '8h', '2026-12-13T08:00:00+01:00'];
+        yield 'clock in the UTC zone' => [new DateTimeImmutable('2026-12-12 23:30:00', new DateTimeZone('UTC')), '23h45', '2026-12-13T23:45:00+01:00'];
+    }
+
+    #[DataProvider('clockInAnotherZoneProvider')]
+    public function testATimeAloneIsOnTheDayOfTheDefaultZoneWhateverTheZoneOfTheClock(DateTimeImmutable $now, string $typedTime, string $expectedReopeningAt): void
+    {
+        $reading = $this->buildReader()->read('', $typedTime, $now);
+
+        $this->assertNotNull($reading->reopensAt);
+        $this->assertSame($expectedReopeningAt, $reading->reopensAt->format('c'));
     }
 
     private function readAtNow(string $typedDate, string $typedTime): ManualClosureReopeningReading

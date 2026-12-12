@@ -110,6 +110,7 @@ The reopening must be in the future. A refused entry shows the page `Fermer la c
 | A date that is not `JJ/MM/AAAA` | `Saisissez une date comme 15/12/2026.` |
 | A date that does not exist | `Le 31/02/2027 n'existe pas.` |
 | A time that cannot be read | `Saisissez une heure comme 8h, 8h30 ou 08:30.` |
+| A time skipped when the clocks go forward | `L'heure 2h30 n'existe pas le 29/03/2026 (changement d'heure).` |
 | A moment that is not after the current one | `Choisissez une réouverture à venir.` |
 
 A closed map shows `Fermée manuellement` in the column `Horaires` of the list and in its header, instead of the state computed from its time rules, and shows `Rouvrir la carte` in place of `Fermer la carte`. The closure takes priority over every time rule: the rules are not read while it lasts. Its confirmation names the end, for example `La carte « fleet » est fermée jusqu'à réouverture.` or `La carte « fleet » est fermée jusqu'au mardi à 8h.` (`jusqu'à 18h aujourd'hui` when the end is today, and the date is added from 7 days on, as in the sentence of the `Règles horaires` tab). Closing again a map that is already closed replaces the end.

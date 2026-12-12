@@ -14,6 +14,8 @@ final readonly class ManualClosureReopeningReader
 {
     private const string NORMALIZED_TIME_PATTERN = '/^\d{2}:\d{2}$/';
 
+    private const string WALL_CLOCK_TIME_FORMAT = 'Y-m-d H:i';
+
     public function __construct(
         private FrenchTimeTransformer $frenchTimeTransformer,
     ) {
@@ -29,6 +31,7 @@ final readonly class ManualClosureReopeningReader
         }
 
         $isDateTyped = '' !== $typedDate;
+        $defaultTimeZone = new DateTimeZone(date_default_timezone_get());
 
         if ($isDateTyped) {
             $pivotDate = FrenchDateFormat::DayMonthAndYear->parseFrenchDate($typedDate);
@@ -40,7 +43,7 @@ final readonly class ManualClosureReopeningReader
                 return ManualClosureReopeningReading::refused(sprintf("Le %s n'existe pas.", $typedDate), ManualClosureReopeningReading::DATE_FIELD_NAME);
             }
         } else {
-            $pivotDate = $now->format('Y-m-d');
+            $pivotDate = $now->setTimezone($defaultTimeZone)->format('Y-m-d');
         }
 
         $normalizedTime = $this->frenchTimeTransformer->reverseTransform($typedTime);
@@ -52,13 +55,21 @@ final readonly class ManualClosureReopeningReader
             return ManualClosureReopeningReading::refused('Saisissez une heure comme 8h, 8h30 ou 08:30.', ManualClosureReopeningReading::TIME_FIELD_NAME);
         }
 
-        $reopensAt = DateTimeImmutable::createFromFormat(
-            '!Y-m-d H:i',
-            $pivotDate . ' ' . $normalizedTime,
-            new DateTimeZone(date_default_timezone_get()),
-        );
+        $typedWallClockTime = $pivotDate . ' ' . $normalizedTime;
+        $reopensAt = DateTimeImmutable::createFromFormat('!' . self::WALL_CLOCK_TIME_FORMAT, $typedWallClockTime, $defaultTimeZone);
         if (false === $reopensAt) {
             return ManualClosureReopeningReading::refused('Saisissez une heure comme 8h, 8h30 ou 08:30.', ManualClosureReopeningReading::TIME_FIELD_NAME);
+        }
+
+        if ($reopensAt->format(self::WALL_CLOCK_TIME_FORMAT) !== $typedWallClockTime) {
+            return ManualClosureReopeningReading::refused(
+                sprintf(
+                    "L'heure %s n'existe pas le %s (changement d'heure).",
+                    FrenchHourFormatter::formatPivotTime($normalizedTime),
+                    FrenchDateFormat::DayMonthAndYear->formatPivotDate($pivotDate),
+                ),
+                ManualClosureReopeningReading::TIME_FIELD_NAME,
+            );
         }
 
         if ($reopensAt <= $now) {
