@@ -814,22 +814,24 @@ class AdministrationBackupRestoreTest extends WebTestCase
     }
 
     /**
+     * The second value is a regular expression: the line and column of a JSON syntax error are shown only when the PHP version gives them.
+     *
      * @return iterable<string, array{string, string}>
      */
     public static function plainFileRefusedByTheImporterProvider(): iterable
     {
         yield 'downloaded file saved again with a byte order mark' => [
             "\u{FEFF}" . json_encode([self::DEPOT_WITHOUT_OBJECT], JSON_THROW_ON_ERROR),
-            "fichier : Le fichier doit être encodé en UTF-8 sans marque d'ordre des octets (BOM) : enregistrez-le de nouveau en UTF-8.",
+            '/^' . preg_quote("fichier : Le fichier doit être encodé en UTF-8 sans marque d'ordre des octets (BOM) : enregistrez-le de nouveau en UTF-8.", '/') . '$/u',
         ];
         yield 'truncated downloaded file' => [
             '[{"mapName":"depot"',
-            "fichier\u{202F}: Le fichier n'est pas un JSON valide\u{202F}: erreur de syntaxe à la ligne 1, colonne 20.",
+            '/^' . preg_quote("fichier\u{202F}: Le fichier n'est pas un JSON valide\u{202F}: erreur de syntaxe", '/') . '( à la ligne \d+, colonne \d+)?\.$/u',
         ];
     }
 
     #[DataProvider('plainFileRefusedByTheImporterProvider')]
-    public function testPlainFileRefusedByTheImporterShowsItsPreciseError(string $uploadedContents, string $expectedError): void
+    public function testPlainFileRefusedByTheImporterShowsItsPreciseError(string $uploadedContents, string $expectedErrorPattern): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $fingerprintBeforeRestore = $this->computeStoredConfigurationFingerprint();
@@ -837,9 +839,11 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $crawler = $this->uploadBackupFile($client, $uploadedContents);
 
         self::assertResponseStatusCodeSame(422);
-        $this->assertSame([$expectedError], $crawler->filter('[data-refused-file-errors] li')->each(
+        $refusedFileErrors = $crawler->filter('[data-refused-file-errors] li')->each(
             static fn (Crawler $errorItem): string => $errorItem->text(),
-        ));
+        );
+        $this->assertCount(1, $refusedFileErrors);
+        $this->assertMatchesRegularExpression($expectedErrorPattern, $refusedFileErrors[0]);
         $this->assertSame($fingerprintBeforeRestore, $this->computeStoredConfigurationFingerprint());
         $this->assertSame([], $this->findPendingFilePaths());
     }

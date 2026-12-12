@@ -177,24 +177,26 @@ class MapConfigurationImporterTest extends KernelTestCase
         $this->assertSame([], $importAnalysis->normalizedMapConfigurations);
     }
 
-    public function testMalformedJsonGivesOneFrenchMessageWithThePositionOfTheSyntaxError(): void
+    public function testMalformedJsonGivesOneFrenchMessageWithThePositionOfTheSyntaxErrorWhenPhpGivesIt(): void
     {
         $importAnalysis = $this->createImporter()->analyseFileContents('[{"mapName": ');
 
-        $this->assertSame(
-            ["fichier\u{202F}: Le fichier n'est pas un JSON valide\u{202F}: erreur de syntaxe à la ligne 1, colonne 14."],
-            $importAnalysis->errors,
+        $this->assertCount(1, $importAnalysis->errors);
+        $this->assertMatchesRegularExpression(
+            '/^' . preg_quote("fichier\u{202F}: Le fichier n'est pas un JSON valide\u{202F}: erreur de syntaxe", '/') . '( à la ligne 1, colonne 14)?\.$/u',
+            $importAnalysis->errors[0],
         );
         $this->assertSame([], $importAnalysis->normalizedMapConfigurations);
     }
 
-    public function testJsonWithInvalidUtf8GivesAFrenchMessageWithThePositionOfTheByte(): void
+    public function testJsonWithInvalidUtf8GivesAFrenchMessageWithThePositionOfTheByteWhenPhpGivesIt(): void
     {
         $importAnalysis = $this->createImporter()->analyseFileContents("[\"\xB1\"]");
 
-        $this->assertSame(
-            ["fichier\u{202F}: Le fichier n'est pas un JSON valide\u{202F}: caractères qui ne sont pas en UTF-8 à la ligne 1, colonne 2."],
-            $importAnalysis->errors,
+        $this->assertCount(1, $importAnalysis->errors);
+        $this->assertMatchesRegularExpression(
+            '/^' . preg_quote("fichier\u{202F}: Le fichier n'est pas un JSON valide\u{202F}: caractères qui ne sont pas en UTF-8", '/') . '( à la ligne 1, colonne 2)?\.$/u',
+            $importAnalysis->errors[0],
         );
     }
 

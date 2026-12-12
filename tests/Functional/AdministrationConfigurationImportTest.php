@@ -242,7 +242,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
      */
     public static function refusedFileProvider(): iterable
     {
-        yield 'malformed JSON' => ['[{"mapName": "car",}]', "fichier\u{202F}: Le fichier n'est pas un JSON valide\u{202F}: erreur de syntaxe à la ligne 1, colonne 20."];
+        yield 'malformed JSON' => ['[{"mapName": "car",}]', "fichier\u{202F}: Le fichier n'est pas un JSON valide\u{202F}: erreur de syntaxe"];
         yield 'empty file' => ['', 'Le fichier est vide. Choisissez un fichier exporté depuis cette page.'];
         yield 'empty list' => ['[]', 'fichier : Le fichier ne contient aucune carte.'];
         yield 'root object' => ['{"mapName": "car"}', 'fichier : La racine du fichier doit être un tableau de cartes.'];
