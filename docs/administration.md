@@ -113,10 +113,11 @@ Days of a rule (at least one, of any kind, in any combination):
 | Weekdays | Checkboxes `Lundi` to `Dimanche`, and three shortcuts | `Lundi`, `Mardi` |
 | All public holidays | Checkbox `Tous les jours fériés`, a shortcut that checks the 11 holidays | `french_holidays` |
 | Specific public holidays | Checkboxes, one per French holiday (including Easter Monday, Ascension and Whit Monday, whose date changes each year) | `easter_monday` |
-| Annual dates | Text, `JJ/MM` separated by commas | `01/05, 24/12` |
-| Precise dates | Text, `JJ/MM/AAAA` separated by commas | `24/12/2025` |
+| Dates | One entry `Dates`, shown as removable tags: `JJ/MM` for a date that comes back every year, `JJ/MM/AAAA` for one date only | `24/12` (each year), `24/12/2025` (once) |
 
 The shortcuts above the weekdays are `Du lundi au vendredi`, `Week-end` and `Tous les jours`. A shortcut replaces the selection of the weekdays (it does not add to it) and leaves the public holidays and the dates alone. The shortcut that matches the selection is shown active; clicking an active shortcut unchecks its days. Like a click on a weekday, a shortcut updates the summary of the rule and the `Modifications non enregistrées` mention.
+
+`Dates` lists the dates as tags: `24/12 · chaque année` for a date without a year, `24/12/2025` for a precise date, and `24/12/2025 · passée` once that day is behind (read from the date of the browser). `Ajouter une date` opens a field: `Ajouter` or the Enter key adds the date, Escape closes the field, and the field is refused with a message under it when the text is not a date (`Saisissez une date comme 24/12 ou 24/12/2025.`), when the date does not exist (`Le 30/02 n'existe pas.`) or when it is already in the list (`Le 24/12 est déjà dans la liste.`). The cross of a tag removes the date and moves the focus to the next tag, or to `Ajouter une date`. Adding or removing a date updates the summary of the rule and the `Modifications non enregistrées` mention. Without JavaScript, `Dates` is one text field with the dates separated by commas.
 
 `Tous les jours fériés` checks the 11 holidays, and unchecking it unchecks them. Unchecking one holiday unchecks `Tous les jours fériés` (shown half checked while some holidays remain checked), and checking the 11th one checks it. A rule stored as `french_holidays` is shown with `Tous les jours fériés` and the 11 holidays checked.
 
@@ -139,12 +140,12 @@ Every value is checked when the form is sent. Nothing is saved while one rule is
 | Times | From `0h` to `23h59`. `8`, `8h`, `8h30`, `8:00`, `08:30` and `0830` are accepted, shown as `8h` or `8h30`, and stored as `HH:MM` (`08:00`, `08:30`). |
 | Slot | The start is before the end. A slot cannot cross midnight: for a night from `22h` to `6h`, enter two slots, `22h` to `23h59` and `0h` to `6h`. A slot that ends at `0h` is refused: enter `23h59` as its end. A slot from `23h59` to `0h` is refused as empty, and a slot that starts at `23h59` and crosses midnight is refused with the advice to start it at `0h`. |
 | Slots of a rule | No overlap. The start and the end are included: `8h` to `12h` and `12h` to `18h` overlap. |
-| Annual dates | The date exists. `29/02` is accepted and applies each 29 February; `30/02` is refused. |
-| Precise dates | The date exists in that year: `29/02/2025` is refused. |
+| Dates without a year | The date exists. `29/02` is accepted and applies each 29 February; `30/02` is refused. |
+| Dates with a year | The date exists in that year: `29/02/2025` is refused. |
 
-The dates are saved in the pivot format of `GEOLOC_OBJECTS`: `MM-JJ` for an annual date (`05-01`) and `AAAA-MM-JJ` for a precise date (`2025-12-24`). A date entered in that order in the form is refused.
+The dates are saved in the pivot format of `GEOLOC_OBJECTS`: `MM-JJ` for an annual date (`05-01`) and `AAAA-MM-JJ` for a precise date (`2025-12-24`). A date entered in that order in the form is refused. The same date twice is saved once, and the dates are saved annual dates first, then precise dates, each in chronological order, whatever the order they were entered in.
 
-Saving replaces all the rules of the map, and the geolocated objects are not touched. The days of a rule are saved in a fixed form and order: weekdays from Monday to Sunday, then `french_holidays` alone when `Tous les jours fériés` is checked or when the 11 holidays are, otherwise the checked holidays, then the annual and the precise dates. A rule imported as `monday` or ` LABOR_DAY` is saved as `Monday` or `labor_day`, with the same meaning.
+Saving replaces all the rules of the map, and the geolocated objects are not touched. The days of a rule are saved in a fixed form and order: weekdays from Monday to Sunday, then `french_holidays` alone when `Tous les jours fériés` is checked or when the 11 holidays are, otherwise the checked holidays, then the dates (annual first, then precise). A rule imported as `monday` or ` LABOR_DAY` is saved as `Monday` or `labor_day`, with the same meaning.
 
 When two people edit the rules of a map at the same time, the first save wins. The second save is refused with the message "La carte a été modifiée entre-temps": reload the page to see the saved rules, then enter the changes again.
 

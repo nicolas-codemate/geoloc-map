@@ -12,7 +12,8 @@ import {
     showDayChoicesStates,
     synchronizeFrenchHolidayCheckboxes,
 } from './time_rule_day_choices.js';
-import { formatPivotTimeInFrench, normalizeTimeInput, SPACE_CHARACTERS, summarizeRule } from './time_rule_summary.js';
+import { initializeDateTags } from './time_rule_dates.js';
+import { formatPivotTimeInFrench, normalizeTimeInput, splitTypedDates, summarizeRule } from './time_rule_summary.js';
 import { markFormAsChanged } from './unsaved_changes.js';
 
 const TIME_SLOTS_MODE_VALUE = 'time_slots';
@@ -20,8 +21,8 @@ const RULE_INDEX_PATTERN = /(\[timeRules\]\[|_timeRules_)(\d+|__rule__)(?=\]|_|$
 const SLOT_INDEX_PATTERN = /(\[timeSlots\]\[|_timeSlots_)(\d+|__slot__)(?=\]|_|$)/g;
 const EXPANDED_TOGGLE_LABEL = 'Replier';
 const COLLAPSED_TOGGLE_LABEL = 'Modifier';
+const DATES_FIELD_SELECTOR = 'input[name$="[dates]"]';
 const TIME_FIELD_SELECTOR = 'input[name$="[startTime]"], input[name$="[endTime]"]';
-const DAY_LIST_SEPARATOR_PATTERN = new RegExp(`[${SPACE_CHARACTERS},]+`);
 
 const removedRuleByPlaceholder = new WeakMap();
 
@@ -108,10 +109,6 @@ function readCheckboxLabelsAndStates(ruleItem, checkboxSelector) {
     }));
 }
 
-function splitTypedDates(dateField) {
-    return dateField.value.split(DAY_LIST_SEPARATOR_PATTERN).filter((typedDate) => typedDate !== '');
-}
-
 function describeRuleFromFields(ruleItem) {
     const checkedModeRadioButton = ruleItem.querySelector('input[type="radio"][name$="[mode]"]:checked');
     const timeSlots = listSlots(ruleItem).map((slotItem) => ({
@@ -128,8 +125,7 @@ function describeRuleFromFields(ruleItem) {
         weekdays: readCheckboxLabelsAndStates(ruleItem, 'input[type="checkbox"][name$="[weekdays][]"]'),
         includesAllFrenchHolidays,
         holidayNames: includesAllFrenchHolidays ? [] : checkedHolidayNames,
-        annualDates: splitTypedDates(ruleItem.querySelector('input[name$="[annualDates]"]')),
-        fullDates: splitTypedDates(ruleItem.querySelector('input[name$="[fullDates]"]')),
+        dates: splitTypedDates(ruleItem.querySelector(DATES_FIELD_SELECTOR).value),
         mode: checkedModeRadioButton?.value ?? null,
         timeSlots,
     };
@@ -161,7 +157,10 @@ function refreshRulesAfterPageDisplay() {
         return;
     }
 
-    listRules().forEach(showDayChoicesStates);
+    listRules().forEach((ruleItem) => {
+        showDayChoicesStates(ruleItem);
+        initializeDateTags(ruleItem);
+    });
     listRules()
         .filter((ruleItem) => ruleItem.querySelector('[data-time-rule-summary]').textContent.trim() === '')
         .forEach(refreshRuleSummary);
@@ -177,7 +176,7 @@ export function setEditorExpanded(ruleItem, isExpanded) {
 function refreshParticularDaysMarker(ruleItem) {
     const particularDaysDetails = ruleItem.querySelector('.time-rule-details');
     const hasCheckedDay = particularDaysDetails.querySelector('input[type="checkbox"]:checked') !== null;
-    const hasTypedDate = Array.from(particularDaysDetails.querySelectorAll('input[type="text"]')).some((dateField) => dateField.value.trim() !== '');
+    const hasTypedDate = particularDaysDetails.querySelector(DATES_FIELD_SELECTOR).value.trim() !== '';
 
     particularDaysDetails.querySelector('[data-no-particular-days]').hidden = hasCheckedDay || hasTypedDate;
 }
@@ -207,6 +206,7 @@ function insertRule(isPlacedFirst) {
         findRuleList().append(ruleItem);
     }
     renumberRulesAndSlots();
+    initializeDateTags(ruleItem);
 
     return ruleItem;
 }

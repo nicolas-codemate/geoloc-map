@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Form;
 
-use App\Enum\FrenchDateFormat;
 use App\Enum\FrenchHoliday;
 use App\Enum\TimeRuleMode;
 use App\Enum\Weekday;
@@ -50,17 +49,11 @@ final class TimeRuleType extends AbstractType
                 'required' => false,
                 'choice_label' => static fn (FrenchHoliday $holiday): string => $holiday->getFrenchName(),
             ])
-            ->add('annualDates', TextType::class, [
-                'label' => 'Dates annuelles',
+            ->add('dates', TextType::class, [
+                'label' => 'Dates',
                 'required' => false,
-                'help' => 'Format JJ/MM, séparées par des virgules, par exemple 01/05, 24/12. Le 29 février (29/02) est accepté.',
-                'invalid_message' => 'Saisissez des dates annuelles au format JJ/MM, séparées par des virgules.',
-            ])
-            ->add('fullDates', TextType::class, [
-                'label' => 'Dates précises',
-                'required' => false,
-                'help' => 'Format JJ/MM/AAAA, séparées par des virgules, par exemple 24/12/2025.',
-                'invalid_message' => 'Saisissez des dates au format JJ/MM/AAAA, séparées par des virgules.',
+                'help' => 'Sans année, la date revient chaque année.',
+                'invalid_message' => 'Saisissez des dates comme 24/12 ou 24/12/2025, séparées par des virgules.',
             ])
             ->add('timeSlots', CollectionType::class, [
                 'label' => 'Créneaux horaires',
@@ -75,8 +68,7 @@ final class TimeRuleType extends AbstractType
                 'prototype_data' => new TimeSlotSettings(),
             ]);
 
-        $builder->get('annualDates')->addViewTransformer(new DayListTransformer(FrenchDateFormat::DayAndMonth));
-        $builder->get('fullDates')->addViewTransformer(new DayListTransformer(FrenchDateFormat::DayMonthAndYear));
+        $builder->get('dates')->addViewTransformer(new DayListTransformer());
     }
 
     public function configureOptions(OptionsResolver $resolver): void

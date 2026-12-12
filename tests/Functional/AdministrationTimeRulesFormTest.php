@@ -287,8 +287,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
                 'weekdays' => ['Wednesday'],
                 'allFrenchHolidays' => '1',
                 'holidays' => ['easter_monday'],
-                'annualDates' => '29/02',
-                'fullDates' => '24/12/2025',
+                'dates' => '24/12/2025, 29/02',
                 'mode' => 'time_slots',
                 'timeSlots' => [['startTime' => '08:00', 'endTime' => '12:00'], ['startTime' => '14:00', 'endTime' => '18:00']],
             ],
@@ -315,8 +314,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
                     'weekdays' => ['Wednesday'],
                     'allFrenchHolidays' => '1',
                     'holidays' => self::EVERY_HOLIDAY_KEYWORD,
-                    'annualDates' => '29/02',
-                    'fullDates' => '24/12/2025',
+                    'dates' => '29/02, 24/12/2025',
                     'timeSlots' => [['startTime' => '8h', 'endTime' => '12h'], ['startTime' => '14h', 'endTime' => '18h']],
                 ],
                 ['mode' => 'open_all_day', 'weekdays' => ['Sunday']],
@@ -437,13 +435,13 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
         $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
 
-        $submittedCrawler = $this->submitRules($client, $crawler, [['weekdays' => ['Monday'], 'annualDates' => 'abc']]);
+        $submittedCrawler = $this->submitRules($client, $crawler, [['weekdays' => ['Monday'], 'dates' => 'abc']]);
 
         self::assertResponseStatusCodeSame(422);
         $messages = $submittedCrawler->filter('[data-form-error-summary] a')->each(static fn (Crawler $link): string => $link->text());
         $this->assertCount(2, $messages);
         $this->assertStringContainsString('Choisissez un mode.', $messages[0]);
-        $this->assertStringContainsString('Saisissez des dates annuelles', $messages[1]);
+        $this->assertStringContainsString('Saisissez des dates comme 24/12', $messages[1]);
     }
 
     public function testFrenchDatesAreStoredInThePivotFormatAndStoredDatesAreShownInFrench(): void
@@ -452,7 +450,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
 
         $this->submitRules($client, $crawler, [
-            ['annualDates' => '1/5, 25/12', 'fullDates' => '24/12/2026', 'mode' => 'open_all_day'],
+            ['dates' => '24/12/2026, 25/12, 1/5', 'mode' => 'open_all_day'],
         ]);
 
         self::assertResponseStatusCodeSame(303);
@@ -463,8 +461,50 @@ class AdministrationTimeRulesFormTest extends WebTestCase
 
         $reopenedCrawler = $client->followRedirect();
         $reopenedRule = $reopenedCrawler->filter('ol[data-time-rule-list] > li[data-time-rule]')->first();
-        $this->assertSame('01/05, 25/12', $reopenedRule->filter('input[name$="[annualDates]"]')->attr('value'));
-        $this->assertSame('24/12/2026', $reopenedRule->filter('input[name$="[fullDates]"]')->attr('value'));
+        $this->assertSame('01/05, 25/12, 24/12/2026', $reopenedRule->filter('input[name$="[dates]"]')->attr('value'));
+    }
+
+    public function testAnnualAndPreciseDatesOfOneFieldAreSavedAnnualFirstThenChronologicalAndShownInThatOrder(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $this->submitRules($client, $crawler, [['dates' => '24/12/2025, 24/12, 01/05', 'mode' => 'open_all_day']]);
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame([['days' => ['05-01', '12-24', '2025-12-24'], 'startTime' => 'open']], $this->fetchStoredTimeRanges('fleet'));
+
+        $reopenedCrawler = $client->followRedirect();
+        $reopenedRule = $reopenedCrawler->filter('ol[data-time-rule-list] > li[data-time-rule]')->first();
+        $this->assertSame('01/05, 24/12, 24/12/2025', $reopenedRule->filter('input[name$="[dates]"]')->attr('value'));
+        $this->assertSame("01/05, 24/12 et 24/12/2025\u{202F}: ouvert toute la journée", $reopenedRule->filter('[data-time-rule-summary]')->text());
+    }
+
+    public function testEachRuleOffersOneDatesFieldAndAHiddenTagsAreaWhoseEntryFieldIsNotSubmitted(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            ['mapName' => 'fleet', 'time_ranges' => [['days' => ['05-01'], 'startTime' => 'open']]],
+        ]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $savedRule = $crawler->filter('ol[data-time-rule-list] > li[data-time-rule]')->eq(0);
+        $newRuleTemplate = (new Crawler($crawler->filter('template[data-time-rule-prototype]')->html()))->filter('[data-time-rule]');
+
+        foreach ([$savedRule, $newRuleTemplate] as $rule) {
+            $this->assertCount(1, $rule->filter('input[name$="[dates]"]'));
+            $this->assertCount(0, $rule->filter('input[name$="[annualDates]"], input[name$="[fullDates]"]'));
+            $this->assertSame('Dates', trim($rule->filter('[data-date-list-field] label')->text()));
+            $this->assertSame('Sans année, la date revient chaque année.', trim($rule->filter('[data-date-list-field] [id$="_dates_help"]')->text()));
+
+            $tagsArea = $rule->filter('fieldset[data-date-tags-area]');
+            $this->assertCount(1, $tagsArea);
+            $this->assertNotNull($tagsArea->getNode(0)->attributes->getNamedItem('hidden'));
+            $entryInput = $tagsArea->filter('input[data-date-entry-input]');
+            $this->assertNull($entryInput->attr('name'));
+            $this->assertSame($entryInput->attr('id'), $tagsArea->filter('label')->last()->attr('for'));
+        }
+
+        $this->assertSame('01/05', $savedRule->filter('input[name$="[dates]"]')->attr('value'));
     }
 
     public function testLenientTimesAreStoredAsHoursAndMinutesAndShownAgainAsHoursAndMinutes(): void
@@ -522,7 +562,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
 
         $submittedCrawler = $this->submitRules($client, $crawler, [
-            ['annualDates' => '30/02, 31/04', 'fullDates' => '29/02/2025, 31/04/2026', 'mode' => 'open_all_day'],
+            ['dates' => '30/02, 31/04, 29/02/2025, 31/04/2026', 'mode' => 'open_all_day'],
         ]);
 
         self::assertResponseStatusCodeSame(422);
@@ -546,7 +586,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
 
         $this->submitRules($client, $crawler, [
-            ['annualDates' => "01/05,\u{00A0}24/12", 'fullDates' => "24/12/2026\u{202F}, 25/12/2026", 'mode' => 'closed_all_day'],
+            ['dates' => "01/05,\u{00A0}24/12,\u{00A0}24/12/2026\u{202F}, 25/12/2026", 'mode' => 'closed_all_day'],
         ]);
 
         self::assertResponseStatusCodeSame(303);
@@ -571,11 +611,11 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         yield 'start equals end' => [['weekdays' => ['Monday'], 'mode' => 'time_slots', 'timeSlots' => [$slot('08:00', '08:00')]], 'Le créneau de 8h à 8h doit finir après son début.'];
         yield 'slot crossing midnight' => [['weekdays' => ['Monday'], 'mode' => 'time_slots', 'timeSlots' => [$slot('22:00', '06:00')]], 'Le créneau de 22h à 6h passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de 22h à 23h59 et de 0h à 6h.'];
         yield 'overlapping slots' => [['weekdays' => ['Monday'], 'mode' => 'time_slots', 'timeSlots' => [$slot('08:00', '12:00'), $slot('12:00', '18:00')]], 'Les créneaux de 8h à 12h et de 12h à 18h se chevauchent'];
-        yield 'annual date that does not exist' => [['annualDates' => '30/02', 'mode' => 'open_all_day'], "La date annuelle «\u{202F}30/02\u{202F}» n'existe pas."];
-        yield 'full date that does not exist' => [['fullDates' => '29/02/2025', 'mode' => 'open_all_day'], "La date «\u{202F}29/02/2025\u{202F}» n'existe pas."];
-        yield 'annual date with a wrong format' => [['weekdays' => ['Monday'], 'annualDates' => 'abc', 'mode' => 'open_all_day'], 'Saisissez des dates annuelles au format JJ/MM, séparées par des virgules.'];
-        yield 'annual date in the old month-first order' => [['weekdays' => ['Monday'], 'annualDates' => '05-01', 'mode' => 'open_all_day'], 'Saisissez des dates annuelles au format JJ/MM, séparées par des virgules.'];
-        yield 'full date with a wrong format' => [['weekdays' => ['Monday'], 'fullDates' => '2025-12-24', 'mode' => 'open_all_day'], 'Saisissez des dates au format JJ/MM/AAAA, séparées par des virgules.'];
+        yield 'annual date that does not exist' => [['dates' => '30/02', 'mode' => 'open_all_day'], "La date annuelle «\u{202F}30/02\u{202F}» n'existe pas."];
+        yield 'precise date that does not exist' => [['dates' => '29/02/2025', 'mode' => 'open_all_day'], "La date «\u{202F}29/02/2025\u{202F}» n'existe pas."];
+        yield 'date with a wrong format' => [['weekdays' => ['Monday'], 'dates' => 'abc', 'mode' => 'open_all_day'], 'Saisissez des dates comme 24/12 ou 24/12/2025, séparées par des virgules.'];
+        yield 'annual date in the old month-first order' => [['weekdays' => ['Monday'], 'dates' => '05-01', 'mode' => 'open_all_day'], 'Saisissez des dates comme 24/12 ou 24/12/2025, séparées par des virgules.'];
+        yield 'precise date in the old year-first order' => [['weekdays' => ['Monday'], 'dates' => '2025-12-24', 'mode' => 'open_all_day'], 'Saisissez des dates comme 24/12 ou 24/12/2025, séparées par des virgules.'];
     }
 
     /**

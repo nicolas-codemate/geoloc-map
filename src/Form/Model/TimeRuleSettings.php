@@ -29,10 +29,7 @@ final class TimeRuleSettings
     public array $holidays = [];
 
     /** @var list<string> */
-    public array $annualDates = [];
-
-    /** @var list<string> */
-    public array $fullDates = [];
+    public array $dates = [];
 
     #[Assert\NotNull(message: 'Choisissez un mode.')]
     public ?TimeRuleMode $mode = TimeRuleMode::TimeSlots;
@@ -59,8 +56,7 @@ final class TimeRuleSettings
                 DayMatcherType::DayOfWeek => $timeRuleSettings->weekdays[] = Weekday::from($normalizedDay),
                 DayMatcherType::AllFrenchHolidays => $timeRuleSettings->allFrenchHolidays = true,
                 DayMatcherType::Holiday => $storedHolidays[] = FrenchHoliday::from($normalizedDay),
-                DayMatcherType::FixedMonthDay => $timeRuleSettings->annualDates[] = $normalizedDay,
-                DayMatcherType::FullDate => $timeRuleSettings->fullDates[] = $normalizedDay,
+                DayMatcherType::FixedMonthDay, DayMatcherType::FullDate => $timeRuleSettings->dates[] = $normalizedDay,
             };
         }
 
@@ -103,7 +99,7 @@ final class TimeRuleSettings
             }
         }
 
-        return [...$pivotDays, ...$this->annualDates, ...$this->fullDates];
+        return [...$pivotDays, ...$this->dates];
     }
 
     /**

@@ -1542,6 +1542,59 @@ tbody tr:last-child > * {
     align-items: center;
 }
 
+.date-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.date-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding-right: 0;
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+}
+
+.date-tag button.icon {
+    width: 1.75rem;
+    min-height: 1.75rem;
+}
+
+.date-entry {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.date-entry-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.date-entry-controls input {
+    flex: 0 1 12rem;
+    min-width: 0;
+}
+
+.date-entry p {
+    margin: 0;
+}
+
+.field-error {
+    font-size: var(--font-size-small);
+    color: var(--color-danger);
+}
+
+.field-error:empty {
+    display: none;
+}
+
 [data-time-slot-list] {
     display: flex;
     flex-direction: column;
