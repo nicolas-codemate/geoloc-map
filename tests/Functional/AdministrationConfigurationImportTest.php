@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Enum\ConfigurationBackupReason;
 use App\Form\ConfigurationImportType;
 use App\Form\ExpiredFormMessage;
+use App\Service\ConfigurationBackupRecorder;
 use App\Service\MapConfigurationExporter;
 use App\Service\PendingConfigurationImportStore;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
 use App\Tests\Support\ErrorSummaryAssertionsTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\LogLevel;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -81,7 +84,11 @@ class AdministrationConfigurationImportTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         self::assertSelectorTextSame('h1', "Aperçu de l'import");
-        self::assertSelectorTextSame('p[role="note"]', 'La configuration importée remplacera toute la configuration actuelle.');
+        self::assertSelectorTextSame(
+            'p[role="note"]',
+            "La configuration importée remplacera toute la configuration actuelle. La configuration actuelle est d'abord sauvegardée, sauf si des objets ne peuvent pas être déchiffrés : pour annuler l'import, restaurez cette sauvegarde depuis Sauvegardes.",
+        );
+        $this->assertSame('/admin/backups', $previewCrawler->filter('p[role="note"] a')->attr('href'));
         $this->assertSame(['new_map'], $this->readPreviewMapNames($previewCrawler, 'added'));
         $this->assertSame(['changed_map'], $this->readPreviewMapNames($previewCrawler, 'modified'));
         $this->assertSame(['removed_map'], $this->readPreviewMapNames($previewCrawler, 'deleted'));
@@ -121,6 +128,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
 
     public function testConfirmationReplacesTheStoredConfiguration(): void
     {
+        static::mockTime(new DateTimeImmutable('2026-12-12 10:00:00'));
         $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMap('removed_map')]);
         $this->uploadConfigurationFile($client, $this->encodeMaps([
             $this->buildMap('first_map'),
@@ -133,7 +141,15 @@ class AdministrationConfigurationImportTest extends WebTestCase
         self::assertResponseStatusCodeSame(303);
         self::assertResponseRedirects('/admin');
         $client->followRedirect();
-        self::assertSelectorTextSame('p[role="status"]', 'La configuration importée a remplacé la configuration précédente : 2 carte(s).');
+        self::assertSelectorTextSame(
+            'p[role="status"]',
+            "La configuration importée a remplacé la configuration précédente : 2 carte(s). L'état précédent est dans la sauvegarde « Avant import » du 12/12/2026 10:00:00.",
+        );
+        self::assertSelectorNotExists('p[role="alert"]');
+        $backupFileNames = $this->findBackupFileNames();
+        $this->assertCount(2, $backupFileNames);
+        $this->assertStringContainsString('-before-import-1maps', $backupFileNames[0]);
+        $this->assertStringContainsString('-import-2maps', $backupFileNames[1]);
 
         $this->assertSame(['first_map', 'second_map'], $this->fetchStoredMapNamesOrderedBy('name'));
         $rawQueryParameters = (string) $this->getDatabaseConnection()->fetchOne('SELECT query_parameters FROM geolocated_object_definition');
@@ -258,6 +274,52 @@ class AdministrationConfigurationImportTest extends WebTestCase
         self::assertResponseRedirects('/admin');
         $this->assertSame(['broken_map'], $this->fetchStoredMapNamesOrderedBy('name'));
         $this->assertSame(0, $this->countRows('geolocated_object_definition'));
+        $client->followRedirect();
+        self::assertSelectorTextSame('p[role="status"]', 'La configuration importée a remplacé la configuration précédente : 1 carte(s).');
+        self::assertSelectorTextSame('p[role="alert"]', "Aucune sauvegarde de l'état précédent : des objets ne peuvent pas être déchiffrés (carte « broken_map », objet « Van »).");
+    }
+
+    public function testConfirmationNamesTheNewestBackupWhenItAlreadyHoldsTheCurrentConfiguration(): void
+    {
+        static::mockTime(new DateTimeImmutable('2026-12-12 09:00:00'));
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMap('kept_map')]);
+        $configurationBackupRecorder = static::getContainer()->get(ConfigurationBackupRecorder::class);
+        $this->assertInstanceOf(ConfigurationBackupRecorder::class, $configurationBackupRecorder);
+        $manualRecording = $configurationBackupRecorder->record(ConfigurationBackupReason::Manual);
+        $this->assertNotNull($manualRecording->backup);
+
+        static::mockTime(new DateTimeImmutable('2026-12-12 10:00:00'));
+        $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('new_map')]));
+        $previewCrawler = $client->followRedirect();
+        $client->submit($previewCrawler->selectButton('Remplacer la configuration')->form());
+
+        self::assertResponseRedirects('/admin');
+        $backupFileNames = $this->findBackupFileNames();
+        $this->assertCount(2, $backupFileNames);
+        $this->assertSame($manualRecording->backup->id . '.json.enc', $backupFileNames[0]);
+        $this->assertStringContainsString('-import-1maps', $backupFileNames[1]);
+        $client->followRedirect();
+        self::assertSelectorTextSame(
+            'p[role="status"]',
+            "La configuration importée a remplacé la configuration précédente : 1 carte(s). L'état précédent est dans la sauvegarde « Manuel » du 12/12/2026 09:00:00.",
+        );
+    }
+
+    public function testConfirmationOverAnEmptyConfigurationNamesNoBackup(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+        $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('new_map')]));
+        $previewCrawler = $client->followRedirect();
+
+        $client->submit($previewCrawler->selectButton('Remplacer la configuration')->form());
+
+        self::assertResponseRedirects('/admin');
+        $backupFileNames = $this->findBackupFileNames();
+        $this->assertCount(1, $backupFileNames);
+        $this->assertStringContainsString('-import-1maps', $backupFileNames[0]);
+        $client->followRedirect();
+        self::assertSelectorTextSame('p[role="status"]', 'La configuration importée a remplacé la configuration précédente : 1 carte(s).');
+        self::assertSelectorNotExists('p[role="alert"]');
     }
 
     /**
@@ -322,6 +384,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertRedirectedToTheConfigurationPageWithError($client, "La configuration a changé depuis l'aperçu : déposez à nouveau le fichier.");
         $this->assertSame(['kept_map', 'map_created_meanwhile'], $this->fetchStoredMapNamesOrderedBy('name'));
         $this->assertSame([], $this->findPendingImportFilePaths());
+        $this->assertSame([], $this->findBackupFileNames());
     }
 
     public function testFailureWhileStoringLogsNoMessageOfTheDriverAndKeepsTheConfiguration(): void

@@ -29,7 +29,9 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
 
     private const string SAVE_TIME_RULES_BUTTON_LABEL = 'Enregistrer les règles horaires';
 
-    private const string DELETE_BUTTON_LABEL = 'Supprimer définitivement';
+    private const string MAP_DELETE_BUTTON_LABEL = 'Supprimer la carte';
+
+    private const string OBJECT_DELETE_BUTTON_LABEL = 'Supprimer définitivement';
 
     private const array FLEET_WITH_TWO_OBJECTS = [
         'mapName' => 'fleet',
@@ -82,11 +84,9 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
     {
         yield 'map creation' => ['createMap', 'modification'];
         yield 'map edit' => ['editMap', 'modification'];
-        yield 'deletion of one map among several' => ['deleteMap', 'modification'];
         yield 'object creation' => ['createObject', 'modification'];
         yield 'object edit' => ['editObject', 'modification'];
         yield 'object deletion' => ['deleteObject', 'modification'];
-        yield 'import confirmation' => ['confirmImport', 'import'];
     }
 
     #[DataProvider('administrationSaveProvider')]
@@ -101,6 +101,33 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
         $backupFileNames = $this->findBackupFileNames();
         $this->assertCount(1, $backupFileNames);
         $this->assertStringContainsString('-' . $expectedReasonSlug . '-', $backupFileNames[0]);
+        $redirectedCrawler = $client->followRedirect();
+        $this->assertCount(1, $redirectedCrawler->filter('p[role="status"]'));
+        $this->assertCount(0, $redirectedCrawler->filter('p[role="alert"]'));
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function administrationChangeBackedUpBeforeProvider(): iterable
+    {
+        yield 'deletion of one map among several' => ['deleteMap', 'before-deletion', 'modification'];
+        yield 'import confirmation' => ['confirmImport', 'before-import', 'import'];
+    }
+
+    #[DataProvider('administrationChangeBackedUpBeforeProvider')]
+    public function testImportAndMapDeletionWriteOneBackupBeforeTheChangeAndOneAfter(string $saveMethodName, string $expectedBeforeReasonSlug, string $expectedAfterReasonSlug): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET_WITH_TWO_OBJECTS, self::DEPOT_WITHOUT_OBJECT]);
+        $this->assertSame([], $this->findBackupFileNames());
+
+        $this->{$saveMethodName}($client);
+
+        self::assertResponseStatusCodeSame(303);
+        $backupFileNames = $this->findBackupFileNames();
+        $this->assertCount(2, $backupFileNames);
+        $this->assertStringContainsString('-' . $expectedBeforeReasonSlug . '-2maps', $backupFileNames[0]);
+        $this->assertStringContainsString('-' . $expectedAfterReasonSlug . '-1maps', $backupFileNames[1]);
         $redirectedCrawler = $client->followRedirect();
         $this->assertCount(1, $redirectedCrawler->filter('p[role="status"]'));
         $this->assertCount(0, $redirectedCrawler->filter('p[role="alert"]'));
@@ -160,16 +187,18 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
         $this->assertSame('La carte « fleet » a été modifiée.', $redirectedCrawler->filter('p[role="status"]')->text());
     }
 
-    public function testDeletingTheLastMapWritesNoBackupAndShowsNoWarning(): void
+    public function testDeletingTheLastMapWritesOnlyTheBackupBeforeTheDeletionAndShowsNoWarning(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([self::DEPOT_WITHOUT_OBJECT]);
 
         $crawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('depot') . '/delete');
-        $client->submit($crawler->selectButton(self::DELETE_BUTTON_LABEL)->form());
+        $client->submit($crawler->selectButton(self::MAP_DELETE_BUTTON_LABEL)->form());
 
         self::assertResponseStatusCodeSame(303);
         $this->assertSame(0, $this->countRows('map_definition'));
-        $this->assertSame([], $this->findBackupFileNames());
+        $backupFileNames = $this->findBackupFileNames();
+        $this->assertCount(1, $backupFileNames);
+        $this->assertStringContainsString('-before-deletion-1maps', $backupFileNames[0]);
         $redirectedCrawler = $client->followRedirect();
         $this->assertCount(0, $redirectedCrawler->filter('p[role="alert"]'));
     }
@@ -226,7 +255,7 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
     private function deleteMap(KernelBrowser $client): void
     {
         $crawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('depot') . '/delete');
-        $client->submit($crawler->selectButton(self::DELETE_BUTTON_LABEL)->form());
+        $client->submit($crawler->selectButton(self::MAP_DELETE_BUTTON_LABEL)->form());
     }
 
     private function createObject(KernelBrowser $client): void
@@ -244,7 +273,7 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
     private function deleteObject(KernelBrowser $client): void
     {
         $crawler = $client->request('GET', $this->geolocatedObjectUrl('fleet', 'Van') . '/delete');
-        $client->submit($crawler->selectButton(self::DELETE_BUTTON_LABEL)->form());
+        $client->submit($crawler->selectButton(self::OBJECT_DELETE_BUTTON_LABEL)->form());
     }
 
     private function confirmImport(KernelBrowser $client): void

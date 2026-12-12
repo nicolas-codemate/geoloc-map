@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Enum\ConfigurationBackupReason;
 use App\Form\ExpiredFormMessage;
+use App\Service\ConfigurationBackupRecorder;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use DateTimeImmutable;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\DomCrawler\Crawler;
 
 class AdministrationMapDeleteTest extends WebTestCase
 {
+    use ClockSensitiveTrait;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
 
@@ -33,25 +39,35 @@ class AdministrationMapDeleteTest extends WebTestCase
         self::assertSelectorTextContains('main p', '1 objet géolocalisé');
         self::assertSelectorTextContains('main p', '2 règles horaires');
         self::assertSelectorTextContains('main p', '/fleet répondra 404');
-        $this->assertSame('Supprimer définitivement', $crawler->filter('form button.danger')->text());
+        $this->assertSame(
+            "La configuration actuelle est d'abord sauvegardée, sauf si des objets ne peuvent pas être déchiffrés : pour récupérer la carte, restaurez cette sauvegarde depuis Sauvegardes.",
+            $crawler->filter('main section p')->eq(1)->text(),
+        );
+        $this->assertSame('/admin/backups', $crawler->filter('main section p')->eq(1)->filter('a')->attr('href'));
+        $this->assertSame('Supprimer la carte', $crawler->filter('form button.danger')->text());
         $this->assertSame('/admin/maps/' . $this->fetchMapId('fleet') . '/edit', $crawler->selectLink('Annuler')->attr('href'));
         $this->assertSame(2, $this->countRows('map_definition'));
     }
 
     public function testDeletionWithTheTokenOfTheConfirmationPageRemovesTheMapItsRulesAndItsObjects(): void
     {
+        static::mockTime(new DateTimeImmutable('2026-12-12 10:00:00'));
         $client = $this->createLoggedInAdministrationClientWithTwoMaps();
         $fleetId = $this->fetchMapId('fleet');
         $client->request('GET', '/fleet');
         self::assertResponseIsSuccessful();
 
         $crawler = $client->request('GET', '/admin/maps/' . $fleetId . '/delete');
-        $client->submit($crawler->selectButton('Supprimer définitivement')->form());
+        $client->submit($crawler->selectButton('Supprimer la carte')->form());
 
         self::assertResponseStatusCodeSame(303);
         self::assertResponseRedirects('/admin');
         $crawler = $client->followRedirect();
-        self::assertSelectorTextContains('p[role="status"]', 'La carte « fleet » a été supprimée.');
+        $this->assertSame(
+            ["La carte « fleet » a été supprimée. L'état précédent est dans la sauvegarde « Avant suppression » du 12/12/2026 10:00:00."],
+            $this->readFlashMessages($crawler, 'status'),
+        );
+        $this->assertSame([], $this->readFlashMessages($crawler, 'alert'));
         $this->assertCount(0, $crawler->filter('tbody th:contains("fleet")'));
 
         $client->request('GET', '/fleet');
@@ -117,11 +133,63 @@ class AdministrationMapDeleteTest extends WebTestCase
 
         $crawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('fleet') . '/delete');
         self::assertResponseIsSuccessful();
-        $client->submit($crawler->selectButton('Supprimer définitivement')->form());
+        $client->submit($crawler->selectButton('Supprimer la carte')->form());
 
         self::assertResponseRedirects('/admin');
         $this->assertSame(0, $this->countRows('map_definition'));
         $this->assertSame(0, $this->countRows('geolocated_object_definition'));
+        $this->assertSame([], $this->findBackupFileNames());
+        $redirectedCrawler = $client->followRedirect();
+        $this->assertSame(['La carte « fleet » a été supprimée.'], $this->readFlashMessages($redirectedCrawler, 'status'));
+        $this->assertSame(
+            ["Aucune sauvegarde de l'état précédent : des objets ne peuvent pas être déchiffrés (carte « fleet », objet « Van »)."],
+            $this->readFlashMessages($redirectedCrawler, 'alert'),
+        );
+    }
+
+    public function testDeletionNamesTheNewestBackupWhenItAlreadyHoldsTheCurrentConfiguration(): void
+    {
+        static::mockTime(new DateTimeImmutable('2026-12-12 09:00:00'));
+        $client = $this->createLoggedInAdministrationClientWithTwoMaps();
+        $configurationBackupRecorder = static::getContainer()->get(ConfigurationBackupRecorder::class);
+        $this->assertInstanceOf(ConfigurationBackupRecorder::class, $configurationBackupRecorder);
+        $manualRecording = $configurationBackupRecorder->record(ConfigurationBackupReason::Manual);
+        $this->assertNotNull($manualRecording->backup);
+
+        static::mockTime(new DateTimeImmutable('2026-12-12 10:00:00'));
+        $crawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('fleet') . '/delete');
+        $client->submit($crawler->selectButton('Supprimer la carte')->form());
+
+        self::assertResponseRedirects('/admin');
+        $backupFileNames = $this->findBackupFileNames();
+        $this->assertCount(2, $backupFileNames);
+        $this->assertSame($manualRecording->backup->id . '.json.enc', $backupFileNames[0]);
+        $this->assertStringContainsString('-modification-1maps', $backupFileNames[1]);
+        $this->assertSame(
+            ["La carte « fleet » a été supprimée. L'état précédent est dans la sauvegarde « Manuel » du 12/12/2026 09:00:00."],
+            $this->readFlashMessages($client->followRedirect(), 'status'),
+        );
+    }
+
+    public function testDeletionGoesOnWhenTheBackupBeforeItCannotBeWritten(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithTwoMaps();
+        touch($this->getTemporarySqliteDirectory() . '/backups');
+
+        $crawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId('fleet') . '/delete');
+        $client->submit($crawler->selectButton('Supprimer la carte')->form());
+
+        self::assertResponseRedirects('/admin');
+        $this->assertSame(1, $this->countRows('map_definition'));
+        $redirectedCrawler = $client->followRedirect();
+        $this->assertSame(['La carte « fleet » a été supprimée.'], $this->readFlashMessages($redirectedCrawler, 'status'));
+        $this->assertSame(
+            [
+                "Aucune sauvegarde de l'état précédent : elle n'a pas pu être écrite.",
+                "Les modifications sont enregistrées, mais la sauvegarde automatique a échoué : l'erreur est journalisée.",
+            ],
+            $this->readFlashMessages($redirectedCrawler, 'alert'),
+        );
     }
 
     public function testDeleteOfAnUnknownMapAnswersNotFound(): void
@@ -168,6 +236,14 @@ class AdministrationMapDeleteTest extends WebTestCase
 
         $this->assertSame('/admin/maps/' . $fleetId . '/delete', $crawler->filter('.danger-zone a')->attr('href'));
         $this->assertSame('Supprimer la carte fleet', $crawler->filter('.danger-zone a')->text());
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function readFlashMessages(Crawler $crawler, string $flashRole): array
+    {
+        return $crawler->filter(sprintf('body > p[role="%s"]', $flashRole))->each(static fn (Crawler $flash): string => $flash->text());
     }
 
     private function assertNothingWasDeleted(): void

@@ -5,7 +5,10 @@
 {% block body %}
     <h1>Aperçu de l'import</h1>
 
-    <p role="note"><strong>La configuration importée remplacera toute la configuration actuelle.</strong></p>
+    <p role="note">
+        <strong>La configuration importée remplacera toute la configuration actuelle.</strong>
+        La configuration actuelle est d'abord sauvegardée, sauf si des objets ne peuvent pas être déchiffrés : pour annuler l'import, restaurez cette sauvegarde depuis <a href="{{ path('admin_backups') }}">Sauvegardes</a>.
+    </p>
     <p>Le fichier contient {{ importedMapCount }} carte(s).</p>
 
     {{ include('admin/configuration/_preview_maps.html.twig', {preview: importPreview, warnings: importWarnings}, with_context = false) }}

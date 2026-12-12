@@ -130,7 +130,7 @@ class AdministrationMapChangeSourceStatusTest extends WebTestCase
     private function deleteMapThroughTheAdministration(KernelBrowser $client, string $mapName): void
     {
         $deleteCrawler = $client->request('GET', '/admin/maps/' . $this->fetchMapId($mapName) . '/delete');
-        $client->submit($deleteCrawler->selectButton('Supprimer définitivement')->form());
+        $client->submit($deleteCrawler->selectButton('Supprimer la carte')->form());
 
         self::assertResponseStatusCodeSame(303);
         $this->assertSame(0, $this->countRows('map_definition'));

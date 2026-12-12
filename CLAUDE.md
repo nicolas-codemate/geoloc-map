@@ -18,7 +18,7 @@ Symfony app that shows geolocated objects on Leaflet maps, served by FrankenPHP 
 - `/admin` over HTTP answers 403 before any session starts, and the session cookie is always `Secure`. Test clients speak HTTPS (`HttpsByDefaultKernelBrowser`): request an absolute `http://` URI to test HTTP.
 - The `GEOLOC_OBJECTS` pivot format is the exchange format of every import and export. `PivotMapConfigurationValidator` checks it strictly and must never throw on bad data.
 - Every import replaces all maps in one transaction. A map is deleted with a DQL `DELETE` relying on `ON DELETE CASCADE`, never `remove()`, which would decrypt its objects.
-- Every successful save calls `ConfigurationBackupRecorder::record()` once, after the commit. It never throws. A path under `backups/` comes only from an id that `ConfigurationBackupStore` parsed, never from a browser value.
+- Every successful save calls `ConfigurationBackupRecorder::record()` once, after the commit; an import, a map deletion and a restore also call it once before the change. It never throws. A path under `backups/` comes only from an id that `ConfigurationBackupStore` parsed, never from a browser value.
 - The e-mail and remote destinations, the synchronizer and the scheduler handler never throw. `GEOLOC_BACKUP_DESTINATIONS` and the mailer transport are reached through service closures only.
 - No query parameter value, URL query string, DSN, credential or third-party exception message in a log, message or view. Object pages decrypt only the edited object.
 - The entrypoint reads the storage mode from the stdout of `app:configuration:prepare-source`: nothing else may print there.

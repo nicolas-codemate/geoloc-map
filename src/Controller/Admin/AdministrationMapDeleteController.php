@@ -10,18 +10,21 @@ use App\Repository\MapDefinitionRepository;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\GeolocationSourceStatusStore;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationMapDeleteController extends AbstractController
 {
+    use NamesThePreviousStateBackupTrait;
     use RecordsConfigurationBackupAfterSaveTrait;
 
     public function __construct(
         private readonly MapDefinitionRepository $mapDefinitionRepository,
         private readonly ConfigurationBackupRecorder $configurationBackupRecorder,
         private readonly GeolocationSourceStatusStore $geolocationSourceStatusStore,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -44,11 +47,15 @@ class AdministrationMapDeleteController extends AbstractController
             return $this->redirectToRoute('admin_map_delete', ['id' => $id], Response::HTTP_SEE_OTHER);
         }
 
+        $beforeDeletionRecording = $this->configurationBackupRecorder->record(ConfigurationBackupReason::BeforeDeletion);
         $objectNamesOfTheMap = $this->mapDefinitionRepository->findGeolocatedObjectNamesOfMap($id);
         $this->mapDefinitionRepository->deleteMapDefinition($id);
         $this->geolocationSourceStatusStore->forgetEach($mapSummary['name'], $objectNamesOfTheMap);
+        $this->addFlashesNamingThePreviousState(
+            sprintf('La carte « %s » a été supprimée.', $mapSummary['name']),
+            $beforeDeletionRecording,
+        );
         $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
-        $this->addFlash('success', sprintf('La carte « %s » a été supprimée.', $mapSummary['name']));
 
         return $this->redirectToRoute('admin_home', [], Response::HTTP_SEE_OTHER);
     }

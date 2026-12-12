@@ -13,7 +13,7 @@ use Psr\Log\LoggerInterface;
 use Throwable;
 
 /**
- * Writes one encrypted snapshot of the current configuration, unless it holds no map or the same configuration as the newest snapshot. Written or skipped as identical, it then deletes the snapshots beyond the retention, except after the "before restore" reason: the restore rotates once it has replaced the configuration.
+ * Writes one encrypted snapshot of the current configuration, unless it holds no map or the same configuration as the newest snapshot. Written or skipped as identical, it then deletes the snapshots beyond the retention, except for the reasons recorded before an import, a deletion or a restore: the recording after the change rotates.
  */
 final readonly class ConfigurationBackupRecorder
 {
@@ -28,7 +28,7 @@ final readonly class ConfigurationBackupRecorder
     }
 
     /**
-     * Never throws: it runs once a save is committed, and a failed snapshot must not turn that save into an error page.
+     * Never throws: it runs once a save is committed, or just before an import, a map deletion or a restore, and a failed snapshot must not turn that change into an error page.
      */
     public function record(ConfigurationBackupReason $reason): ConfigurationBackupRecording
     {

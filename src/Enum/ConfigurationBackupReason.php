@@ -8,6 +8,8 @@ enum ConfigurationBackupReason: string
 {
     case Modification = 'modification';
     case Import = 'import';
+    case BeforeImport = 'before-import';
+    case BeforeDeletion = 'before-deletion';
     case BeforeRestore = 'before-restore';
     case Restore = 'restore';
     case Manual = 'manual';
@@ -19,6 +21,8 @@ enum ConfigurationBackupReason: string
         return match ($this) {
             self::Modification => 'Modification',
             self::Import => 'Import',
+            self::BeforeImport => 'Avant import',
+            self::BeforeDeletion => 'Avant suppression',
             self::BeforeRestore => 'Avant restauration',
             self::Restore => 'Restauration',
             self::Manual => 'Manuel',
@@ -28,12 +32,12 @@ enum ConfigurationBackupReason: string
     }
 
     /**
-     * The restore rotates once the configuration is replaced, so a failed restore never deletes the snapshot it restores.
+     * A snapshot taken before an import, a deletion or a restore leaves the rotation to the recording after the change, so a failed change deletes no backup, not even the one a restore reads.
      */
     public function deletesBackupsBeyondTheRetention(): bool
     {
         return match ($this) {
-            self::BeforeRestore => false,
+            self::BeforeImport, self::BeforeDeletion, self::BeforeRestore => false,
             self::Modification, self::Import, self::Restore, self::Manual, self::Initial, self::Scheduled => true,
         };
     }

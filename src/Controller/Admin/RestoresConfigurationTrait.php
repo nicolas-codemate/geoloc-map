@@ -7,7 +7,6 @@ namespace App\Controller\Admin;
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Enum\ConfigurationRestoreStatus;
 use App\Form\RestoreWithoutPriorBackupOption;
-use App\Service\ConfigurationBackupRecording;
 use App\Service\ConfigurationRestoreOutcome;
 use Closure;
 use LogicException;
@@ -18,6 +17,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 trait RestoresConfigurationTrait
 {
+    use NamesThePreviousStateBackupTrait;
     use OffersRestoreWithoutPriorBackupTrait;
     use WarnsWhenConfigurationBackupFailedTrait;
 
@@ -104,19 +104,6 @@ trait RestoresConfigurationTrait
         $this->warnWhenConfigurationBackupFailed($afterRestoreRecording);
 
         return $this->redirectToRoute('admin_backups', [], Response::HTTP_SEE_OTHER);
-    }
-
-    private function buildPreviousStateMessage(string $restoredMessage, ConfigurationBackupRecording $beforeRestoreRecording): string
-    {
-        $previousStateBackup = $beforeRestoreRecording->backup
-            ?? throw new LogicException('A created or identical backup recording always holds its backup.');
-
-        return sprintf(
-            "%s L'état précédent est dans la sauvegarde « %s » du %s.",
-            $restoredMessage,
-            $previousStateBackup->reason->getFrenchLabel(),
-            $previousStateBackup->formatCreatedAt($this->clock->now()->getTimezone()),
-        );
     }
 
     /**
