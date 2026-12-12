@@ -141,11 +141,13 @@ With `GEOLOC_BACKUP_DESTINATIONS`, the application also copies every backup to S
 
 ### When a backup is written
 
-A backup is written after each successful save, never before it and never after a refused or failed one. Its reason is shown in the `Motif` column of the list and written in the file name:
+A backup is written after each successful save, never after a refused or failed one. A map deletion and an import in the administration, and a restore, also write one just before they replace the configuration, so that they can be undone. Its reason is shown in the `Motif` column of the list and written in the file name:
 
 | Reason | In the file name | Written |
 |--------|------------------|---------|
 | `Modification` | `modification` | After a save in the administration: a map created, edited or deleted, its time rules saved, an object created, edited or deleted. |
+| `Avant suppression` | `before-deletion` | Just before a map is deleted in the administration: it holds the configuration with that map. The deletion of an object writes none. |
+| `Avant import` | `before-import` | Just before an import confirmed in the administration replaces the configuration: it holds the configuration that the import replaces. `app:configuration:import` writes none. |
 | `Import` | `import` | After an import confirmed in the administration, or run with `app:configuration:import` (never with `--dry-run`). |
 | `Avant restauration` | `before-restore` | Just before a restore replaces the configuration: it holds the configuration that the restore replaces. |
 | `Restauration` | `restore` | After a successful restore: it holds the restored configuration. |
@@ -155,10 +157,12 @@ A backup is written after each successful save, never before it and never after 
 
 No file is written when:
 
-- The configuration is the same as in the newest backup. The contents are compared, so saving a form without changing anything writes nothing. Default coordinates are compared rounded to 7 decimal places: a backup written before they were rounded holds the same configuration as the rounded base. This applies to every reason, `Avant restauration` included: when the newest backup already holds the configuration that a restore replaces, that backup is the one the restore points to. `Créer une sauvegarde` then shows `La configuration est identique à la sauvegarde du … : aucun fichier créé.`
-- The configuration holds no map, for example after the deletion of the last map. The import refuses a file without any map, so such a backup could never be restored. The backup written before the deletion holds the map.
+- The configuration is the same as in the newest backup. The contents are compared, so saving a form without changing anything writes nothing. Default coordinates are compared rounded to 7 decimal places: a backup written before they were rounded holds the same configuration as the rounded base. This applies to every reason, `Avant suppression`, `Avant import` and `Avant restauration` included: when the newest backup already holds the configuration that a deletion, an import or a restore replaces, that backup is the one its message names. `Créer une sauvegarde` then shows `La configuration est identique à la sauvegarde du … : aucun fichier créé.`
+- The configuration holds no map, for example after the deletion of the last map. The import refuses a file without any map, so such a backup could never be restored. The `Avant suppression` backup written just before the deletion holds the map.
 
 When a backup fails (full disk, permissions, an object that cannot be decrypted), the save itself is kept and the error is logged (`docker compose logs php`). The administration shows `Les modifications sont enregistrées, mais la sauvegarde automatique a échoué : l'erreur est journalisée.`, and `app:configuration:import` shows `The configuration is imported, but the backup failed: the error is logged.` The next save tries again. An object that cannot be decrypted (see [Wrong key](#wrong-key)) stops every backup until `GEOLOC_ENCRYPTION_KEY` is fixed or the object is deleted.
+
+A map deletion or an import is never refused because its `Avant suppression` or `Avant import` backup is missing. The administration then shows `Aucune sauvegarde de l'état précédent : elle n'a pas pu être écrite.`, or `Aucune sauvegarde de l'état précédent : des objets ne peuvent pas être déchiffrés (…).` A restore is refused instead (see [Restore](#restore)).
 
 ### Where the backups are
 
@@ -178,9 +182,9 @@ When a backup fails (full disk, permissions, an object that cannot be decrypted)
 GEOLOC_BACKUP_RETENTION_COUNT=50
 ```
 
-- After each recording, the oldest backups beyond this number are deleted, whatever their reason, `Manuel` included, except after the `Avant restauration` recording: a restore deletes them once it has replaced the configuration, at the `Restauration` recording (step 4), so a refused or failed restore deletes nothing. A recording is a save, `Créer une sauvegarde` or a scheduled run that writes a backup or finds the configuration identical to the newest backup. After a lower value, the extra backups are deleted at the next recording, written or not, not at startup.
+- After each recording, the oldest backups beyond this number are deleted, whatever their reason, `Manuel` included, except after the recordings written before a change, `Avant suppression`, `Avant import` and `Avant restauration`: the recording after the change deletes them (`Modification`, `Import`, or `Restauration` at step 4 of a restore), so a refused or failed deletion, import or restore deletes nothing. A recording is a save, `Créer une sauvegarde` or a scheduled run that writes a backup or finds the configuration identical to the newest backup. After a lower value, the extra backups are deleted at the next recording, written or not, not at startup.
 - On each destination of `GEOLOC_BACKUP_DESTINATIONS`, the same number applies to the newest backups among those of `backups/` and those already on the destination, so a destination keeps its copies after the loss of the volume (see [Remote rotation](#remote-rotation)).
-- The minimum is 2: a restore writes two backups, `Avant restauration` then `Restauration`, and with 1 the second would delete the first at once. Each restore uses up to two places of the retention: choose a number that keeps enough versions behind.
+- The minimum is 2: a restore writes two backups, `Avant restauration` then `Restauration`, and with 1 the second would delete the first at once. Each restore, import in the administration and map deletion uses up to two places of the retention: choose a number that keeps enough versions behind.
 - In `database` mode, a value that is not a whole number of 2 or more stops the container at startup, with this message:
 
   ```
@@ -273,8 +277,8 @@ Limits:
 The page `/admin/backups`, `Sauvegardes` in the menu, lists the backups from the newest to the oldest, with their date (in the time zone of the application), reason, number of maps and size. The list reads the file names only: it never decrypts a backup.
 
 - `Créer une sauvegarde` writes a `Manuel` backup at once, for example before a series of changes.
-- `Télécharger` downloads `geoloc-map-backup-<identifier>.json`: the backup decrypted, in the format of an export. It holds the query parameters in clear, like an export: keep it readable by you only and delete it once used (see [Export](administration.md#export)). It can be imported on the page `Export et import`, or used as `GEOLOC_OBJECTS`. The download is refused when the backup cannot be decrypted (altered file, another key).
-- `Restaurer` opens a confirmation page, then restores the backup (see [Restore](#restore)).
+- `Télécharger` downloads `geoloc-map-backup-<identifier>.json`: the backup decrypted, in the format of an export. It holds the query parameters in clear, like an export: keep it readable by you only and delete it once used (see [Export](administration.md#export)). It can be restored in the section `Restaurer depuis un fichier` at the bottom of the page, on this instance or on another one whatever its key (see [Restore from a file](#restore-from-a-file)), imported on the page `Export et import`, or used as `GEOLOC_OBJECTS`. The download is refused when the backup cannot be decrypted (altered file, another key).
+- `Restaurer` opens a page that shows what the restore changes, then restores the backup (see [Restore](#restore)).
 - `Supprimer` opens a confirmation page, then deletes the file. The deletion cannot be undone. While another container holds the lock of the directory for more than 5 seconds, the deletion fails with an error and the file stays: try again. It deletes the local file only: a copy already sent to a destination stays there until newer backups replace it (see [Remote rotation](#remote-rotation)).
 
 Each action needs the token of its page: a request without it is refused and changes nothing.
@@ -283,28 +287,35 @@ With `GEOLOC_BACKUP_DESTINATIONS` or `GEOLOC_BACKUP_EMAIL_RECIPIENTS`, the secti
 
 ### Restore
 
-A restore replaces the whole configuration with the maps of the backup, like an import: the same checks (see [Values that refuse the import](configuration.md#values-that-refuse-the-import)), one transaction, nothing changed when anything fails, and the same consequences (see [Import](administration.md#import)): every map, time rule and object gets a new identifier, and open map pages follow the restored configuration at their next refresh. The confirmation page shows the date and the number of maps of the backup; there is no preview of the changes.
+A restore replaces the whole configuration with the maps of the backup, like an import: the same checks (see [Values that refuse the import](configuration.md#values-that-refuse-the-import)), one transaction, nothing changed when anything fails, and the same consequences (see [Import](administration.md#import)): every map, time rule and object gets a new identifier, and open map pages follow the restored configuration at their next refresh. The administration addresses of the maps keep their name, and those of the objects change.
+
+`Restaurer` opens the page `Restaurer la sauvegarde du … ?`. It gives the number of maps of the backup and shows the same preview as an import (see [Import](administration.md#import)): the deleted maps first, then the added maps, then the modified maps with what changes in each, the number of unchanged maps, and the warnings of the check. Its button `Restaurer` restores the backup, and `Annuler` goes back to the list.
 
 A restore runs these steps:
 
-1. The backup is read, decrypted and checked. A backup that the current rules refuse shows every error on the confirmation page, and nothing changes. This can happen to a backup of a base filled by an earlier version, with values that the import now refuses (see [A `GEOLOC_OBJECTS` that the `json` mode accepts can be refused](configuration.md#a-geoloc_objects-that-the-json-mode-accepts-can-be-refused)): download it, correct the file, and import it. The warnings of the check (a key that is ignored, for example) are shown as `Avertissement : …` messages after the restore, as the console prints them.
+1. The backup is read, decrypted and checked. A backup that cannot be decrypted, or that the current rules refuse, shows its errors on the page, without the `Restaurer` button, and nothing changes. This can happen to a backup of a base filled by an earlier version, with values that the import now refuses (see [A `GEOLOC_OBJECTS` that the `json` mode accepts can be refused](configuration.md#a-geoloc_objects-that-the-json-mode-accepts-can-be-refused)): download it, correct the file, and import it. The warnings of the check (a key that is ignored, for example) are listed on the preview, and shown as `Avertissement : …` messages after the restore, as the console prints them.
 2. The current configuration is saved in an `Avant restauration` backup, unless the newest backup already holds it: no file is then written. The success message names the backup that holds the previous state, with its reason (`L'état précédent est dans la sauvegarde « Avant restauration » du …`, or `« Modification »` when the newest backup is used): restore that backup to undo the restore.
    - When the current configuration holds no map, there is nothing to lose: the restore goes on without this backup.
    - When this backup cannot be written (full disk, permissions, lock file), the restore is refused and nothing changes.
-   - When an object of the current configuration cannot be decrypted, the restore is refused too: it would lose that object with no way back. Fix `GEOLOC_ENCRYPTION_KEY` first (see [Wrong key](#wrong-key)). To restore anyway and lose these objects, check `Restaurer même si la configuration actuelle ne peut pas être sauvegardée` on the confirmation page or in the section `Restaurer depuis un fichier`, or add `--without-prior-backup` in the console.
-3. The configuration is replaced. When it was changed since step 1, in another tab or from the console, the restore is refused with `La configuration a changé pendant la restauration : rien n'a été remplacé. Recommencez.`, and nothing is replaced.
+   - When an object of the current configuration cannot be decrypted, the restore is refused too, with a message that names these objects: it would lose them with no way back. Fix `GEOLOC_ENCRYPTION_KEY` first (see [Wrong key](#wrong-key)). To restore anyway and lose these objects, the preview shown again after this refusal offers the box `Restaurer sans sauvegarder la configuration actuelle`, with `La configuration actuelle sera perdue définitivement.` under it: check it, then click `Restaurer` again. The box only shows after such a refusal. In the console, add `--without-prior-backup`.
+3. The configuration is replaced. When it was changed since the preview, in another tab or from the console, the restore is refused with `La configuration a changé depuis l'aperçu : rien n'a été remplacé. Recommencez pour voir le nouvel aperçu.`, and nothing is replaced. A preview that is already out of date is refused before step 2, so it writes no backup. In the console, which shows no preview, the configuration is compared with its state at step 1.
 4. A `Restauration` backup of the restored configuration is written, unless the newest backup already holds it, so the restored configuration is the newest version in the list. When it fails, the restore is kept, with the same warning as after a save.
 
 A restore refused or failed at step 3 keeps the `Avant restauration` backup of step 2 and deletes no backup: it is a backup like the others, and can be restored. The backup being restored is read at step 1, so the retention may delete it during the restore without harm.
 
 ### Restore from a file
 
-The section `Restaurer depuis un fichier` of the page restores a `.json.enc` backup copied from the `backups/` directory of this instance or of another one, for example a copy kept outside the server, a file downloaded from a destination of `GEOLOC_BACKUP_DESTINATIONS` with your own SFTP client or S3 tool, or the attachment of a backup e-mail saved from your mailbox (see [Copies outside the server](#copies-outside-the-server)). The file is the same, byte for byte, as in `backups/`. Choose the file, 1 MB at most, check `Je confirme le remplacement de toute la configuration actuelle.`, then click `Restaurer depuis le fichier`. The restore runs the same steps, with the same `Avant restauration` and `Restauration` backups.
+The section `Restaurer depuis un fichier` of the page restores one file of 1 MB at most:
 
-- The file must be encrypted with the key of this instance. A file encrypted with another key, altered, or that is not a backup of this application is refused, and nothing changes. To use a backup of an instance with another key, download it on that instance and import the JSON file instead.
-- The file is decrypted in memory and never stored on the server.
-- To load a JSON file, an export or a downloaded backup, use the import of the page `Export et import` instead (see [Import](administration.md#import)).
-- For a file larger than 1 MB, copy it into the `backups/` directory without changing its name, then restore it with `app:backup:restore` (see below).
+- A `.json` file downloaded with `Télécharger`, on this instance or on another one, whatever its key. An export of the page `Export et import` is accepted too.
+- A `.json.enc` backup copied from the `backups/` directory of this instance or of another one, for example a copy kept outside the server, a file downloaded from a destination of `GEOLOC_BACKUP_DESTINATIONS` with your own SFTP client or S3 tool, or the attachment of a backup e-mail saved from your mailbox (see [Copies outside the server](#copies-outside-the-server)). The file is the same, byte for byte, as in `backups/`. It must be encrypted with the key of this instance: a file encrypted with another key, altered, or that is not a backup of this application is refused, and nothing changes. To use a backup of an instance with another key, download it with `Télécharger` on that instance and restore the `.json` file.
+
+Choose the file, then click `Voir l'aperçu`. The file is checked like an import (see [Values that refuse the import](configuration.md#values-that-refuse-the-import)): a refused file shows its errors in the section, and nothing is kept. Otherwise the page `Restaurer le fichier de sauvegarde ?` shows the number of maps of the file and the same preview as the restore of a backup of the list. `Restaurer` runs the steps of [Restore](#restore), with the same `Avant restauration` and `Restauration` backups. `Annuler` forgets the file and shows `La restauration a été annulée : la configuration n'a pas changé.`
+
+- While it waits for the confirmation, the file is stored encrypted with `GEOLOC_ENCRYPTION_KEY` in `GEOLOC_DATA_DIR/pending-imports`, like a file waiting for an import: the session holds only its random identifier, and the file is deleted at the confirmation, at `Annuler`, and when it is found older than one hour. A file restore and an import can wait at the same time, each with its own file.
+- The confirmation is refused, and the file must be uploaded again, when the configuration was changed since the upload (`La configuration a changé depuis le dépôt du fichier : rien n'a été remplacé. Déposez à nouveau le fichier.`), or when the file has waited more than one hour (`Aucune restauration en attente : déposez à nouveau le fichier.`). When another file was uploaded in another tab since this preview, the confirmation is refused too, and the page shows the preview of that other file.
+- A `.json` file holds the query parameters in clear: delete it once restored.
+- For a `.json.enc` file larger than 1 MB, copy it into the `backups/` directory without changing its name, then restore it with `app:backup:restore` (see below). For a `.json` file larger than 1 MB, use `app:configuration:import` (see [From the console](administration.md#from-the-console)).
 
 ### Backups from the console
 
@@ -771,14 +782,14 @@ The restored base needs the key it was encrypted with. A base that comes from an
 docker compose exec php bin/console app:encryption:verify
 ```
 
-To restore one backup on another instance, for example after the loss of the server, the instance needs the same `GEOLOC_ENCRYPTION_KEY`. Download the `.json.enc` file from a destination with your own SFTP client or S3 tool, or take it from a copy, then upload it in the section `Restaurer depuis un fichier` of the `Sauvegardes` page (see [Restore from a file](#restore-from-a-file)), or copy it into the `backups/` directory of the instance without changing its name and run `app:backup:restore`:
+To restore one `.json.enc` backup on another instance, for example after the loss of the server, the instance needs the same `GEOLOC_ENCRYPTION_KEY`. Download the `.json.enc` file from a destination with your own SFTP client or S3 tool, or take it from a copy, then upload it in the section `Restaurer depuis un fichier` of the `Sauvegardes` page (see [Restore from a file](#restore-from-a-file)), or copy it into the `backups/` directory of the instance without changing its name and run `app:backup:restore`:
 
 ```bash
 docker compose cp ./geoloc-backups-YYYYMMDD/20261207T090000.123456Z-modification-2maps.json.enc php:/app/var/data/backups/
 docker compose exec php bin/console app:backup:restore 20261207T090000.123456Z-modification-2maps
 ```
 
-With another key, the backup cannot be decrypted: download it as JSON on the instance that wrote it, and import that file instead. To restore from a JSON export, import it from the administration or with `app:configuration:import` while the application runs: it replaces every map (see [Export and import](administration.md#export-and-import)).
+With another key, the backup cannot be decrypted: download it with `Télécharger` on the instance that wrote it, while that instance still runs, and restore the `.json` file in the section `Restaurer depuis un fichier`, or import it. To restore from a JSON export, import it from the administration or with `app:configuration:import` while the application runs: it replaces every map (see [Export and import](administration.md#export-and-import)).
 
 ## Security
 

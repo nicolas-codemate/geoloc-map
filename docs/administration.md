@@ -47,9 +47,13 @@ The home page of the administration, `/admin`, lists the maps in `database` mode
 
 The name of a map opens its pages. They share a header with the name, the badges `Horaires : ouverte` or `Horaires : fermée` and `Sources : …`, the public address and the copy button, and three tabs:
 
-- `Réglages` (`/admin/maps/{id}/edit`): the settings of the map, described below, and its deletion.
-- `Objets géolocalisés` (`/admin/maps/{id}/objects`): see [Manage geolocated objects](#manage-geolocated-objects).
-- `Règles horaires` (`/admin/maps/{id}/time-rules`): see [Manage time rules](#manage-time-rules).
+- `Réglages` (`/admin/maps/{mapName}/edit`): the settings of the map, described below, and its deletion.
+- `Objets géolocalisés` (`/admin/maps/{mapName}/objects`): see [Manage geolocated objects](#manage-geolocated-objects).
+- `Règles horaires` (`/admin/maps/{mapName}/time-rules`): see [Manage time rules](#manage-time-rules).
+
+The addresses of these pages carry the name of the map, like its public address and in the same case: `/admin/maps/fleet/edit`. They stay the same after an import or a restore that keeps the map. An address whose name matches no map, in this case, shows the page `Carte introuvable` (status 404) with a link `Voir la liste des cartes`: an address saved before this version, which carried a number (`/admin/maps/3/edit`), the address of a renamed or deleted map, or `/admin/maps/Fleet/edit` for the map `fleet`. A number opens a map only when a map has that number as its name.
+
+A map whose name contains `/`, which only a base filled outside the administration can hold, has no address in the administration. The list shows it without the `Modifier` button, with `Modification impossible : le nom contient « / ». Corrigez-le dans un export, puis importez ce fichier.`
 
 The tabs show the number of objects and of time rules. Creating a map opens its `Objets géolocalisés` tab, to add its objects; saving its settings stays on `Réglages`. A form that has changes not saved yet shows `Modifications non enregistrées` next to its save button, which stays at the bottom of the screen. Leaving such a form through a link, a tab or `Annuler` asks `Quitter sans enregistrer ?`; closing or reloading the browser tab asks too, with the confirmation of the browser. The Back and Forward buttons of the browser are not covered: they can leave without asking. Saving never asks, and the green confirmation of a previous save disappears at the first change.
 
@@ -69,13 +73,18 @@ A map imported with a refresh interval that is not a whole number of seconds (fo
 
 Open map pages follow a saved change at their next refresh, except the default center, zoom level and refresh interval, which apply when the page is reloaded.
 
-Renaming a map changes its public address: `/old_name` answers 404 and the iframes that use it show an error. As soon as the name differs from the saved one, the form shows `Renommer la carte change son adresse publique : /old_name ne répondra plus et les iframes qui l'utilisent cesseront de fonctionner.` and refuses a new name until the box confirming the rename is checked.
+Renaming a map changes its public address: `/old_name` answers 404 and the iframes that use it show an error. Its addresses in the administration change too: `/admin/maps/old_name/edit` shows `Carte introuvable`, so update a bookmark of it. As soon as the name differs from the saved one, the form shows `Renommer la carte change son adresse publique : /old_name ne répondra plus et les iframes qui l'utilisent cesseront de fonctionner. Son adresse dans l'administration change aussi.` and refuses a new name until the box confirming the rename is checked.
 
-`Supprimer la carte`, at the bottom of the `Réglages` tab, shows a confirmation page with the number of objects and time rules deleted with it. The deletion needs that page: a request without its token is refused and deletes nothing. Its public address answers 404 at once. To get the map back, restore the backup written before the deletion (see [Backups](operations.md#backups)).
+`Supprimer la carte`, at the bottom of the `Réglages` tab, shows a confirmation page with the number of objects and time rules deleted with it. The deletion needs that page and its button `Supprimer la carte`: a request without its token is refused and deletes nothing. Its public address answers 404 at once.
+
+Just before the deletion, the current configuration is saved in an `Avant suppression` backup, and the message names it: `La carte « fleet » a été supprimée. L'état précédent est dans la sauvegarde « Avant suppression » du …`. When the newest backup already holds this configuration, no file is written and the message names that backup, for example `« Modification »`. To get the map back, restore that backup on the page `Sauvegardes` (see [Restore](operations.md#restore)): the restore replaces the whole configuration, so the changes saved since the deletion are lost too. The deletion is never refused because of this backup:
+
+- When an object cannot be decrypted (see [Wrong key](operations.md#wrong-key)), no backup is written, and the page shows `Aucune sauvegarde de l'état précédent : des objets ne peuvent pas être déchiffrés (…).`
+- When the backup cannot be written (full disk, permissions, lock file), the page shows `Aucune sauvegarde de l'état précédent : elle n'a pas pu être écrite.`
 
 ## Manage time rules
 
-The time rules of a map decide when it shows its objects. The `Règles horaires` tab of a map, `/admin/maps/{id}/time-rules`, edits them. It is the same data as `time_ranges` of `GEOLOC_OBJECTS`.
+The time rules of a map decide when it shows its objects. The `Règles horaires` tab of a map, `/admin/maps/{mapName}/time-rules`, edits them. It is the same data as `time_ranges` of `GEOLOC_OBJECTS`.
 
 A map without rule is always open. Rules are evaluated from the first to the last, by priority: the first rule that has the current day among its days decides alone, even when the time is outside its slots. When no rule has the current day, the map is closed. Put the exceptions first. For example, place `Jours fériés : fermé` before `Du lundi au vendredi`: otherwise a public holiday that falls on a Wednesday follows the Wednesday hours. The arrows next to a rule (`Monter` and `Descendre` for a screen reader) change its priority, `Ajouter une règle` and `Supprimer la règle` add and remove one. `Supprimer la règle` leaves a `Règle supprimée` line at the place of the rule, with a `Rétablir` button that puts the rule back with its values; the line stays until the page is left. Nothing is saved before `Enregistrer les règles horaires`.
 
@@ -131,7 +140,9 @@ A rule imported with a slot that crosses midnight (for example `22:00` to `06:00
 
 ## Manage geolocated objects
 
-The `Objets géolocalisés` tab of a map, `/admin/maps/{id}/objects`, lists its geolocated objects, in order. `Ajouter un objet` opens the creation page; `Modifier` and `Supprimer` next to an object open its edit page and its deletion page. Saving or deleting an object comes back to this list. It is the same data as `objects` of `GEOLOC_OBJECTS`. A new object goes last. The order of the list is kept in the export, but it has no effect on the public page, and it cannot be changed in the administration. Under the name of each object, the list shows its source type (`Source HTTP` or `Simulation`) and its source state, described in [Source state](#source-state).
+The `Objets géolocalisés` tab of a map, `/admin/maps/{mapName}/objects`, lists its geolocated objects, in order. `Ajouter un objet` opens the creation page; `Modifier` and `Supprimer` next to an object open its edit page and its deletion page. Saving or deleting an object comes back to this list. It is the same data as `objects` of `GEOLOC_OBJECTS`. A new object goes last. The order of the list is kept in the export, but it has no effect on the public page, and it cannot be changed in the administration. Under the name of each object, the list shows its source type (`Source HTTP` or `Simulation`) and its source state, described in [Source state](#source-state).
+
+The pages of an object carry its identifier after the name of the map, for example `/admin/maps/fleet/objects/12/edit`, since the name of an object can hold any character. This identifier changes at each import and restore: an address of an object page saved before then answers 404. Open the object again from the list.
 
 Each page reads only the object it works on. An object whose parameters cannot be decrypted (see [Wrong key](operations.md#wrong-key)) stays listed: its edit page redirects to the list of objects with an error, and it can still be deleted.
 
@@ -201,6 +212,7 @@ Two operations keep a protection:
 
 - The [time rules](#manage-time-rules) of a map: the first save wins, and the second is refused.
 - The [import](#import): the confirmation is refused when the configuration changed since the upload.
+- The [restore](operations.md#restore) of a backup: it is refused when the configuration changed since its preview.
 
 ## Export and import
 
@@ -226,14 +238,29 @@ The export is indented and writes every setting, default values included, so it 
 The import replaces the whole configuration with the maps of the file. It never merges: a stored map that is not in the file is deleted, with its objects and time rules.
 
 1. Choose a JSON file, 1 MB at most (import a larger file [from the console](#from-the-console)), and click `Voir l'aperçu`. The file is checked with the rules of [Values that refuse the import](configuration.md#values-that-refuse-the-import). A refused file shows every error, with its place in the file (see [Messages of the import](configuration.md#messages-of-the-import)), and nothing is kept.
-2. The preview lists the maps by name: added, modified, deleted, and the number of unchanged maps. A map of the file matches a stored map with exactly the same name, in the same case, since the name is the public address. The warnings of [Values imported with a warning](configuration.md#values-imported-with-a-warning) follow. A stored map with an object that cannot be decrypted cannot be compared: it counts as modified, with a remark.
-3. `Remplacer la configuration` replaces the configuration in one transaction. When anything fails, nothing is changed. `Annuler` forgets the file.
+2. The preview lists the maps by name: the deleted maps first, then the added maps, then the modified maps, and the number of unchanged maps. A map of the file matches a stored map with exactly the same name, in the same case, since the name is the public address: a map renamed in the file reads as one map deleted and one added. The warnings of [Values imported with a warning](configuration.md#values-imported-with-a-warning) follow.
+3. `Remplacer la configuration` saves the current configuration in an `Avant import` backup, then replaces the configuration in one transaction. When anything fails, nothing is changed. `Annuler` forgets the file.
+
+Under each modified map, the preview says what changes:
+
+| Change | Example |
+|--------|---------|
+| A setting, with the stored value and the value of the file | `niveau de zoom par défaut : 12 → 14`, `intervalle de rafraîchissement : 10 secondes → 30 secondes`, `dernière position connue affichée pendant : 60 minutes → 5 minutes`; also `latitude du centre par défaut` and `longitude du centre par défaut` |
+| The custom message, never its text | `message personnalisé ajouté`, `modifié` or `retiré` |
+| The time rules, counted | `1 règle horaire ajoutée`, `2 règles horaires retirées`, `ordre des règles horaires modifié`. A changed rule reads as one rule removed and one added. |
+| An object, by name | `objet « Truck » ajouté`, `objet « Truck » retiré`, `ordre des objets modifié` |
+| A field of an object | `objet « Truck » : URL modifiée, paramètre « api_key » modifié`; also `chemin de la latitude modifié`, `chemin de la longitude modifié`, `type de source modifié`, `paramètre « … » ajouté` or `retiré`, `ordre des paramètres modifié` |
+| Anything else | `autre modification` |
+
+The value of a URL or of a query parameter is never shown, only the key of the parameter: the preview never shows a secret. A stored map with an object that cannot be decrypted cannot be compared: it counts as modified, without these lines, with a remark.
 
 After the import:
 
 - The public address of a map kept in the file does not change. A deleted map answers 404 at once. Open map pages follow the new configuration at their next refresh.
-- Every map, time rule and object gets a new identifier, and the creation dates start again. An administration page left open on a map, its time rules or one of its objects answers 404: go back to the list of maps.
-- An `Import` backup of the new configuration is written (see [Backups](operations.md#backups)). The configuration before the import is in the backup written before it: restore it to undo the import.
+- Every map, time rule and object gets a new identifier, and the creation dates start again. The pages of a map keep their address, which carries its name: reload a page left open on a map of the file before you save it, since its form still shows the values from before the import. A page left open on a deleted map shows `Carte introuvable`, and a page left open on an object answers 404, since the address of an object carries its identifier: go back to the list.
+- The message names the backup that holds the configuration before the import: `La configuration importée a remplacé la configuration précédente : 2 carte(s). L'état précédent est dans la sauvegarde « Avant import » du …`. When the newest backup already holds it, no file is written and the message names that backup, for example `« Modification »`. To undo the import, restore that backup on the page `Sauvegardes` (see [Restore](operations.md#restore)).
+- The import is never refused because of this backup. When an object of the current configuration cannot be decrypted, no backup is written, and the page shows `Aucune sauvegarde de l'état précédent : des objets ne peuvent pas être déchiffrés (…).` When the backup cannot be written, it shows `Aucune sauvegarde de l'état précédent : elle n'a pas pu être écrite.` An import refused or failed after this backup keeps it.
+- An `Import` backup of the new configuration is written (see [Backups](operations.md#backups)).
 
 The confirmation is refused, and the file must be uploaded again, when the configuration was changed since the upload (in another tab or from the console), or when the file has waited more than one hour. When another file was uploaded in another tab since this preview, the confirmation is refused too, and the page shows the preview of that other file.
 
@@ -262,7 +289,9 @@ docker compose exec php bin/console app:configuration:import /tmp/geoloc-import.
 docker compose exec php rm /tmp/geoloc-import.json
 ```
 
-Without `--dry-run`, the command does not ask for a confirmation: it shows the preview and replaces the configuration at once. It exits with code 1 when the file is refused, and nothing is written.
+Without `--dry-run`, the command does not ask for a confirmation: it shows the preview and replaces the configuration at once. It exits with code 1 when the file is refused, and nothing is written. Its preview lists the maps by name only, without the lines of each modified map.
+
+The command writes the `Import` backup after the import, but no `Avant import` backup before it. To keep the configuration it replaces, run `app:backup:create` first (see [Backups from the console](operations.md#backups-from-the-console)): it writes a `Manuel` backup unless the newest backup already holds the configuration.
 
 ## The "Sauvegardes" page
 
