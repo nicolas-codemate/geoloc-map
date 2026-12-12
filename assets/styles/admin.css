@@ -1117,6 +1117,22 @@ tbody tr:last-child > * {
     height: 100%;
 }
 
+.center-picker-status {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    padding: var(--space-4);
+    text-align: center;
+    color: var(--color-text-muted);
+}
+
+.center-picker:not([data-center-picker-loaded="true"]) .center-picker-target {
+    display: none;
+}
+
 /* The frame clips anything drawn outside the map, so its focus ring is drawn inside. */
 .center-picker-map:focus-visible {
     outline: 3px solid var(--color-focus-ring);
