@@ -212,7 +212,7 @@ class AdministrationMapListTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains(
             '.page-heading',
-            "1 carte. Horaires à 17h : rechargez la page pour les actualiser. Sources mises à jour par les visites de la page publique.",
+            "1 carte. Horaires à 17h : rechargez la page pour les actualiser. L'état des sources vient des visites de la page publique : sans visite, il n'évolue pas.",
         );
         $this->assertSame(
             "« Ouverte » : la page publique montre les objets géolocalisés. « Fermée » : elle affiche « Carte fermée », avec la prochaine réouverture quand elle est connue.",

@@ -7,7 +7,7 @@
     <li><a href="{{ path('admin_home') }}">Cartes</a></li>
     <li>{{ mapSheetHeader.name }}</li>
 </ol>
-<div class="map-sheet-heading">
+<div class="map-sheet-heading" data-source-states-url="{{ path('admin_map_source_states', {mapName: mapSheetHeader.name}) }}">
     <div>
         <div class="map-sheet-title">
             <h1>{{ mapSheetHeader.name }}</h1>
@@ -16,7 +16,7 @@
             {% else %}
                 <span class="schedule-state schedule-state-closed">Horaires : fermée</span>
             {% endif %}
-            <span class="source-state source-state-{{ mapSheetHeader.sourcesSummary.determineState.cssModifier }}" data-map-sources-state>Sources : {{ mapSheetHeader.sourcesSummary.describeInFrench|lower }}</span>
+            {{ include('admin/map/_sources_state_badge.html.twig', {mapId: mapSheetHeader.id, sourcesSummary: mapSheetHeader.sourcesSummary, isPrefixed: true}, with_context = false) }}
         </div>
         <p class="map-sheet-address">
             {% if mapSheetHeader.publicUrl is null %}

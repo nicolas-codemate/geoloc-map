@@ -181,6 +181,8 @@ Open map pages follow a saved change at their next refresh. Deleting an object s
 
 The administration shows, for each object, the last position its source gave to the public page, or the failure of its source, and for each map a summary of its objects. The state comes from the visits of the public page: nothing is called when the administration is displayed, and an object nobody has displayed yet reads `Aucune position reçue`.
 
+An open page keeps its states up to date. The durations (`il y a 3 min`) advance in the browser, and every 30 seconds, while the tab is visible, the page reads the states again from the position cache and replaces them: the map list, and the header and the object list of a map. Nothing is reloaded and no source is called. This request also keeps the administration session open as long as such a page stays visible. The page itself says it: `L'état des sources vient des visites de la page publique : sans visite, il n'évolue pas.` A state therefore changes only after a visit of the public page, then within 30 seconds on the open pages.
+
 | State of an object | Meaning |
 |--------------------|---------|
 | `Aucune position reçue` | The public page has not reached this source yet, or its state was cleared. |

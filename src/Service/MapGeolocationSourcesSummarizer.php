@@ -25,6 +25,22 @@ final readonly class MapGeolocationSourcesSummarizer
     }
 
     /**
+     * @param list<array{id: int, name: string}> $mapSummaries
+     * @param array<int, list<string>> $objectNamesByMapId object names keyed by map id
+     *
+     * @return array<int, MapGeolocationSourcesSummary> keyed by map id
+     */
+    public function summarizeEachMap(array $mapSummaries, array $objectNamesByMapId): array
+    {
+        $sourcesSummariesByMapId = [];
+        foreach ($mapSummaries as $mapSummary) {
+            $sourcesSummariesByMapId[$mapSummary['id']] = $this->summarize($mapSummary['name'], $objectNamesByMapId[$mapSummary['id']] ?? []);
+        }
+
+        return $sourcesSummariesByMapId;
+    }
+
+    /**
      * @param array<string, ?GeolocationSourceStatus> $statusesByObjectName as read by GeolocationSourceStatusStore::findEach()
      */
     public function summarizeStatuses(int $objectCount, array $statusesByObjectName): MapGeolocationSourcesSummary

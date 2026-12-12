@@ -6,6 +6,7 @@ namespace App\Service;
 
 use App\Enum\GeolocationSourceState;
 use App\Model\GeolocationSourceStatus;
+use App\Model\SourceStateTextSegment;
 use DateTimeImmutable;
 use LogicException;
 
@@ -36,14 +37,29 @@ final readonly class GeolocationSourceStatusDescriber
 
     public function describeInFrench(?GeolocationSourceStatus $status, DateTimeImmutable $now): string
     {
+        $segmentTexts = array_map(
+            static fn (SourceStateTextSegment $segment): string => $segment->text,
+            $this->describeInFrenchSegments($status, $now),
+        );
+
+        return implode('', $segmentTexts);
+    }
+
+    /**
+     * Each duration is its own segment, with the instant it counts from.
+     *
+     * @return list<SourceStateTextSegment>
+     */
+    public function describeInFrenchSegments(?GeolocationSourceStatus $status, DateTimeImmutable $now): array
+    {
         if (null === $status) {
-            return 'Aucune position reçue';
+            return [new SourceStateTextSegment('Aucune position reçue')];
         }
 
         return match ($this->determineState($status)) {
-            GeolocationSourceState::NoPositionReceived => 'Aucune position reçue',
-            GeolocationSourceState::Receiving => $this->describeReceivedPosition($status, $now),
-            GeolocationSourceState::Failing => $this->describeFailure($status, $now),
+            GeolocationSourceState::NoPositionReceived => [new SourceStateTextSegment('Aucune position reçue')],
+            GeolocationSourceState::Receiving => $this->describeReceivedPositionInSegments($status, $now),
+            GeolocationSourceState::Failing => $this->describeFailureInSegments($status, $now),
         };
     }
 
@@ -66,32 +82,49 @@ final readonly class GeolocationSourceStatusDescriber
         return sprintf('%d j', intdiv($elapsedSeconds, self::SECONDS_PER_DAY));
     }
 
-    private function describeReceivedPosition(GeolocationSourceStatus $status, DateTimeImmutable $now): string
+    /**
+     * @return list<SourceStateTextSegment>
+     */
+    private function describeReceivedPositionInSegments(GeolocationSourceStatus $status, DateTimeImmutable $now): array
     {
         $receivedAt = $status->lastReceivedPosition?->dateTime;
         if (null === $receivedAt) {
-            return 'Position reçue';
+            return [new SourceStateTextSegment('Position reçue')];
         }
 
-        return sprintf('Position reçue il y a %s', $this->describeElapsedTimeInFrench($receivedAt, $now));
+        return [
+            new SourceStateTextSegment('Position reçue il y a '),
+            $this->describeElapsedTimeInSegment($receivedAt, $now),
+        ];
     }
 
-    private function describeFailure(GeolocationSourceStatus $status, DateTimeImmutable $now): string
+    /**
+     * @return list<SourceStateTextSegment>
+     */
+    private function describeFailureInSegments(GeolocationSourceStatus $status, DateTimeImmutable $now): array
     {
         $failingSince = $status->failingSince ?? throw new LogicException('A failing source status always has a start date.');
         $failure = $status->lastFailure ?? throw new LogicException('A failing source status always has a cause.');
 
-        $failureSentence = sprintf(
-            '%s depuis %s',
-            $failure->describeInFrench($status->lastFailureHttpStatusCode),
-            $this->describeElapsedTimeInFrench($failingSince, $now),
-        );
+        $failureSegments = [
+            new SourceStateTextSegment($failure->describeInFrench($status->lastFailureHttpStatusCode) . ' depuis '),
+            $this->describeElapsedTimeInSegment($failingSince, $now),
+        ];
 
         $lastReceivedAt = $status->lastReceivedPosition?->dateTime;
         if (null === $lastReceivedAt) {
-            return $failureSentence;
+            return $failureSegments;
         }
 
-        return sprintf('%s, dernière position il y a %s', $failureSentence, $this->describeElapsedTimeInFrench($lastReceivedAt, $now));
+        return [
+            ...$failureSegments,
+            new SourceStateTextSegment(', dernière position il y a '),
+            $this->describeElapsedTimeInSegment($lastReceivedAt, $now),
+        ];
+    }
+
+    private function describeElapsedTimeInSegment(DateTimeImmutable $since, DateTimeImmutable $now): SourceStateTextSegment
+    {
+        return new SourceStateTextSegment($this->describeElapsedTimeInFrench($since, $now), $since);
     }
 }

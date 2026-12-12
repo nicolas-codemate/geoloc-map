@@ -1,0 +1,7 @@
+<span class="source-state source-state-{{ sourcesSummary.determineState.cssModifier }}" data-map-sources-state data-source-state-key="map-{{ mapId }}">
+    {%- if isPrefixed -%}
+        Sources : {{ sourcesSummary.describeInFrench|lower }}
+    {%- else -%}
+        {{ sourcesSummary.describeInFrench }}
+    {%- endif -%}
+</span>

@@ -6,7 +6,7 @@
     {{ include('admin/map/_sheet_header.html.twig', {mapSheetHeader: mapSheetHeader, currentTab: 'geolocated_objects'}, with_context = false) }}
 
     <div class="page-heading">
-        <p class="muted small">Un nouvel objet s'ajoute à la fin de la liste.</p>
+        <p class="muted small">Un nouvel objet s'ajoute à la fin de la liste. L'état des sources vient des visites de la page publique : sans visite, il n'évolue pas.</p>
         <a class="button primary" href="{{ path('admin_map_geolocated_object_new', {mapName: mapSheetHeader.name}) }}">Ajouter un objet</a>
     </div>
 
@@ -23,13 +23,7 @@
                         <span class="object-list-name" data-geolocated-object-name>{{ geolocatedObjectRow.name }}</span>
                         <span class="object-list-source">
                             <span class="tag" data-geolocated-object-source-type>{{ geolocatedObjectRow.sourceTypeLabel }}</span>
-                            <span class="source-state source-state-{{ geolocatedObjectRow.sourceState.cssModifier }}" data-geolocated-object-source-state>
-                                {%- if geolocatedObjectRow.lastReceivedAt is not null -%}
-                                    <time datetime="{{ geolocatedObjectRow.lastReceivedAt }}">{{ geolocatedObjectRow.sourceStateText }}</time>
-                                {%- else -%}
-                                    {{ geolocatedObjectRow.sourceStateText }}
-                                {%- endif -%}
-                            </span>
+                            {{ include('admin/geolocated_object/_source_state.html.twig', {geolocatedObjectRow: geolocatedObjectRow}, with_context = false) }}
                         </span>
                     </span>
                     <span class="button-row">

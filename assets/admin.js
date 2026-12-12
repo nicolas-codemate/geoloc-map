@@ -13,3 +13,4 @@ import './admin/time_rules_editor.js';
 import './admin/form_error_summary.js';
 import './admin/geolocated_object_editor.js';
 import './admin/geolocation_source_tester.js';
+import './admin/source_states.js';

@@ -1,0 +1,4 @@
+{{ include('admin/map/_sources_state_badge.html.twig', {mapId: mapId, sourcesSummary: sourcesSummary, isPrefixed: true}, with_context = false) }}
+{% for geolocatedObjectRow in geolocatedObjectRows %}
+    {{ include('admin/geolocated_object/_source_state.html.twig', {geolocatedObjectRow: geolocatedObjectRow}, with_context = false) }}
+{% endfor %}
