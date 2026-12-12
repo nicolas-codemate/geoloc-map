@@ -19,7 +19,7 @@
 
 {% block body %}
     {% if isEdit %}
-        {{ include('admin/map/_sheet_header.html.twig', {mapSheetHeader: mapSheetHeader, currentTab: 'settings'}, with_context = false) }}
+        {{ include('admin/map/_sheet_header.html.twig', {mapSheetHeader: mapSheetHeader, currentTab: constant('App\\Enum\\MapSheetTab::Settings')}, with_context = false) }}
     {% else %}
         <ol class="breadcrumb" aria-label="Fil d'Ariane">
             <li><a href="{{ path('admin_home') }}">Cartes</a></li>

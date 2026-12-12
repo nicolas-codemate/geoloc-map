@@ -22,17 +22,30 @@
             {% endif %}
         </p>
     </div>
-    {% if mapSheetHeader.publicUrl is not null %}
-        <div class="button-row">
+    <div class="button-row">
+        {% if mapSheetHeader.openingState.closedManually %}
+            {% embed 'admin/_confirmation_dialog.html.twig' with {dialogId: 'reopen-map-dialog', confirmationPageUrl: path('admin_map_reopen', {mapName: mapSheetHeader.name, returnTab: currentTab.value}), linkClass: 'button small'} %}
+                {% block link_label %}Rouvrir la carte<span class="visually-hidden"> {{ mapSheetHeader.name }}</span>{% endblock %}
+                {% block dialog_title %}Rouvrir la carte « {{ mapSheetHeader.name }} » ?{% endblock %}
+                {% block confirmation %}{{ include('admin/map/_reopen_confirmation.html.twig', {mapId: mapSheetHeader.id, mapName: mapSheetHeader.name, returnTab: currentTab, isInDialog: true}, with_context = false) }}{% endblock %}
+            {% endembed %}
+        {% else %}
+            {% embed 'admin/_confirmation_dialog.html.twig' with {dialogId: 'close-map-dialog', confirmationPageUrl: path('admin_map_close', {mapName: mapSheetHeader.name, returnTab: currentTab.value}), linkClass: 'button small'} %}
+                {% block link_label %}Fermer la carte<span class="visually-hidden"> {{ mapSheetHeader.name }}</span>{% endblock %}
+                {% block dialog_title %}Fermer la carte « {{ mapSheetHeader.name }} » ?{% endblock %}
+                {% block confirmation %}{{ include('admin/map/_close_confirmation.html.twig', {mapId: mapSheetHeader.id, mapName: mapSheetHeader.name, returnTab: currentTab, isInDialog: true, typedDate: '', typedTime: '', refusal: null}, with_context = false) }}{% endblock %}
+            {% endembed %}
+        {% endif %}
+        {% if mapSheetHeader.publicUrl is not null %}
             {{ include('admin/map/_embed_code.html.twig', {mapId: mapSheetHeader.id, mapName: mapSheetHeader.name, publicUrl: mapSheetHeader.publicUrl}, with_context = false) }}
-        </div>
-    {% endif %}
+        {% endif %}
+    </div>
 </div>
 <nav aria-label="Pages de la carte {{ mapSheetHeader.name }}">
     <ul class="map-sheet-tabs">
         {% for mapSheetTab in mapSheetTabs %}
             <li>
-                <a href="{{ path(mapSheetTab.route, {mapName: mapSheetHeader.name}) }}"{% if mapSheetTab.key == currentTab %} aria-current="page"{% endif %}>
+                <a href="{{ path(mapSheetTab.route, {mapName: mapSheetHeader.name}) }}"{% if mapSheetTab.key == currentTab.value %} aria-current="page"{% endif %}>
                     {{ mapSheetTab.label }}
                     {% if mapSheetTab.count is not null %}<span class="tab-count">{{ mapSheetTab.count }}</span>{% endif %}
                 </a>

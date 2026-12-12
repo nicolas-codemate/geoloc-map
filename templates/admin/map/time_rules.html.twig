@@ -3,7 +3,7 @@
 {% block title %}Règles horaires de la carte « {{ mapSheetHeader.name }} »{% endblock %}
 
 {% block body %}
-    {{ include('admin/map/_sheet_header.html.twig', {mapSheetHeader: mapSheetHeader, currentTab: 'time_rules'}, with_context = false) }}
+    {{ include('admin/map/_sheet_header.html.twig', {mapSheetHeader: mapSheetHeader, currentTab: constant('App\\Enum\\MapSheetTab::TimeRules')}, with_context = false) }}
 
     <div class="time-rules-layout">
         <div>

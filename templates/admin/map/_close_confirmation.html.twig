@@ -1,0 +1,37 @@
+{% set dateRefusal = refusal is not null and refusal.refusedFieldName == 'reopensOnDate' ? refusal.refusalMessage : null %}
+{% set timeRefusal = refusal is not null and refusal.refusedFieldName == 'reopensAtTime' ? refusal.refusalMessage : null %}
+<p>
+    La page publique affiche « Carte fermée » et ne montre plus les objets géolocalisés, quelles que soient les règles horaires. Les pages déjà ouvertes suivent à leur prochain rafraîchissement.
+</p>
+
+<form method="post" class="form-stack" action="{{ path('admin_map_close', {mapName: mapName, returnTab: returnTab.value}) }}">
+    <input type="hidden" name="_token" value="{{ csrf_token('close-map-' ~ mapId) }}">
+    <fieldset>
+        <legend>Réouverture automatique (facultatif)</legend>
+        <div class="field-grid">
+            <div>
+                <label for="close-map-reopens-on-date">Date</label>
+                {% if dateRefusal is not null %}
+                    <ul id="close-map-reopens-on-date-error"><li>{{ dateRefusal }}</li></ul>
+                {% endif %}
+                <input type="text" id="close-map-reopens-on-date" name="reopensOnDate" value="{{ typedDate }}" placeholder="15/12/2026" autocomplete="off" aria-describedby="{% if dateRefusal is not null %}close-map-reopens-on-date-error {% endif %}close-map-reopening-help"{% if dateRefusal is not null %} aria-invalid="true"{% endif %}>
+            </div>
+            <div>
+                <label for="close-map-reopens-at-time">Heure</label>
+                {% if timeRefusal is not null %}
+                    <ul id="close-map-reopens-at-time-error"><li>{{ timeRefusal }}</li></ul>
+                {% endif %}
+                <input type="text" id="close-map-reopens-at-time" name="reopensAtTime" value="{{ typedTime }}" placeholder="8h30" autocomplete="off" aria-describedby="{% if timeRefusal is not null %}close-map-reopens-at-time-error {% endif %}close-map-reopening-help"{% if timeRefusal is not null %} aria-invalid="true"{% endif %}>
+            </div>
+        </div>
+        <p class="help-text" id="close-map-reopening-help">Laissez vide pour garder la carte fermée jusqu'à « Rouvrir la carte ». Une heure seule vaut pour aujourd'hui.</p>
+    </fieldset>
+    <div class="button-row align-end">
+        {% if isInDialog %}
+            <button type="button" data-confirmation-dialog-close autofocus>Annuler</button>
+        {% else %}
+            <a class="button" href="{{ path(returnTab.routeName, {mapName: mapName}) }}">Annuler</a>
+        {% endif %}
+        <button type="submit" class="danger">Fermer la carte</button>
+    </div>
+</form>

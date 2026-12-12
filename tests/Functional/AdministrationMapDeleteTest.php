@@ -303,7 +303,7 @@ class AdministrationMapDeleteTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         $this->assertCount(0, $crawler->filter('dialog b'));
-        $this->assertSame('Supprimer la carte « <b>x<b> » ?', $crawler->filter('dialog h2')->text());
+        $this->assertSame('Supprimer la carte « <b>x<b> » ?', $crawler->filter('dialog#delete-map-dialog h2')->text());
     }
 
     /**

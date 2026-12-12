@@ -1,0 +1,12 @@
+<p>
+    La carte suit de nouveau ses règles horaires dès maintenant.
+</p>
+
+{{ include('admin/_confirmation_form.html.twig', {
+    action: path('admin_map_reopen', {mapName: mapName, returnTab: returnTab.value}),
+    csrfTokenId: 'reopen-map-' ~ mapId,
+    cancelUrl: path(returnTab.routeName, {mapName: mapName}),
+    submitLabel: 'Rouvrir la carte',
+    submitClass: 'primary',
+    isInDialog: isInDialog,
+}, with_context = false) }}
