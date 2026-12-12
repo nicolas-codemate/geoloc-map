@@ -123,10 +123,11 @@ final readonly class PivotMapConfigurationValidator
 
         foreach ($decodedMapConfigurations as $mapIndex => $mapConfiguration) {
             $mapRank = $mapIndex + 1;
+            $mapPositionInFile = sprintf('%s carte du fichier', self::formatOrdinal($mapRank));
             $normalizedMapConfiguration = $this->validateMap(
                 $mapConfiguration,
-                $this->describeMapInFile($mapConfiguration, $mapRank),
-                $mapRank,
+                $this->describeMapInFile($mapConfiguration, $mapRank, $mapPositionInFile),
+                $mapPositionInFile,
                 $descriptionsByLowercasedMapName,
                 $errors,
                 $warnings,
@@ -148,7 +149,7 @@ final readonly class PivotMapConfigurationValidator
         return sprintf("Carte «\u{202F}%s\u{202F}»", $mapName);
     }
 
-    private function describeMapInFile(mixed $mapConfiguration, int $mapRank): string
+    private function describeMapInFile(mixed $mapConfiguration, int $mapRank, string $mapPositionInFile): string
     {
         $mapName = self::isJsonObject($mapConfiguration) ? ($mapConfiguration['mapName'] ?? null) : null;
         $mapNameIsUsable = is_string($mapName) && [] === $this->listViolationMessages($mapName, new MapNameRequirements());
@@ -157,7 +158,7 @@ final readonly class PivotMapConfigurationValidator
             return sprintf('%s (%s du fichier)', self::describeMapByName($mapName), self::formatOrdinal($mapRank));
         }
 
-        return sprintf('%s carte du fichier', self::formatOrdinal($mapRank));
+        return $mapPositionInFile;
     }
 
     private static function formatOrdinal(int $rank): string
@@ -564,7 +565,7 @@ final readonly class PivotMapConfigurationValidator
             $normalizedObject = $this->validateObject(
                 $object,
                 $objectPath,
-                sprintf('objects[%d]', $objectIndex),
+                $objectIndex,
                 $ownerDescriptionsByLowercasedObjectName,
                 $objectErrors,
                 $warnings,
@@ -597,7 +598,7 @@ final readonly class PivotMapConfigurationValidator
      *
      * @return array<string, mixed>|null
      */
-    private function validateMap(mixed $mapConfiguration, string $mapLabel, int $mapRank, array &$descriptionsByLowercasedMapName, array &$errors, array &$warnings): ?array
+    private function validateMap(mixed $mapConfiguration, string $mapLabel, string $mapPositionInFile, array &$descriptionsByLowercasedMapName, array &$errors, array &$warnings): ?array
     {
         if (!self::isJsonObject($mapConfiguration)) {
             $errors[] = self::formatMessage($mapLabel, 'la carte doit être un objet JSON.');
@@ -632,7 +633,7 @@ final readonly class PivotMapConfigurationValidator
                 $mapName,
                 self::mapKeyPath($mapLabel, 'mapName'),
                 $descriptionsByLowercasedMapName,
-                sprintf('la %s carte du fichier', self::formatOrdinal($mapRank)),
+                'la ' . $mapPositionInFile,
                 $errors,
             );
         }
@@ -981,7 +982,7 @@ final readonly class PivotMapConfigurationValidator
             $normalizedObjects[] = $this->validateObject(
                 $object,
                 sprintf('%s[%d]', $objectsPath, $objectIndex),
-                sprintf('objects[%d]', $objectIndex),
+                $objectIndex,
                 $ownerDescriptionsByLowercasedObjectName,
                 $errors,
                 $warnings,
@@ -998,7 +999,7 @@ final readonly class PivotMapConfigurationValidator
      *
      * @return array<string, mixed>
      */
-    private function validateObject(mixed $object, string $objectPath, string $objectReference, array &$ownerDescriptionsByLowercasedObjectName, array &$errors, array &$warnings): array
+    private function validateObject(mixed $object, string $objectPath, int $objectIndex, array &$ownerDescriptionsByLowercasedObjectName, array &$errors, array &$warnings): array
     {
         if (!self::isJsonObject($object)) {
             $errors[] = self::formatMessage($objectPath, "l'objet géolocalisé doit être un objet JSON.");
@@ -1012,7 +1013,7 @@ final readonly class PivotMapConfigurationValidator
         $objectName = $normalizedObject['name'] ?? null;
         $objectNameIsValid = $this->reportViolations($objectName, new GeolocatedObjectNameRequirements(), $objectPath . '.name', $errors);
         if ($objectNameIsValid && is_string($objectName)) {
-            $this->reportDuplicateName($objectName, $objectPath . '.name', $ownerDescriptionsByLowercasedObjectName, $objectReference, $errors);
+            $this->reportDuplicateName($objectName, $objectPath . '.name', $ownerDescriptionsByLowercasedObjectName, sprintf('objects[%d]', $objectIndex), $errors);
         }
 
         $this->validateSource($normalizedObject, $objectPath, $errors);
