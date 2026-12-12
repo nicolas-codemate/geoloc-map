@@ -21,7 +21,7 @@
     <p>Une sauvegarde chiffrée est créée après chaque modification de la configuration. Les {{ retentionCount }} plus récentes sont conservées.</p>
 
     {% if lastScheduledBackupRun is null %}
-        <p data-scheduled-backup-run>Exécution planifiée : non configurée.</p>
+        <p data-scheduled-backup-run>Exécution planifiée : non activée. Le service « scheduler » enregistre chaque jour une sauvegarde « Planifiée », même sans modification, et renvoie aux destinations les sauvegardes qui leur manquent. La personne qui a installé l'application peut l'activer.</p>
     {% else %}
         {% if lastScheduledBackupRun.isOverdue(now) %}
             <p class="warning" data-scheduled-backup-run>Exécution planifiée en retard : elle était prévue le {{ lastScheduledBackupRun.formatNextRunAt(timeZone) }}. Vérifiez le service scheduler (<code>docker compose logs scheduler</code>).</p>

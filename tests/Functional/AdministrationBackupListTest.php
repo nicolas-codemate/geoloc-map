@@ -152,14 +152,17 @@ class AdministrationBackupListTest extends WebTestCase
         $this->assertCount(1, $crawler->selectButton('Créer une sauvegarde'));
     }
 
-    public function testListWithoutScheduledRunShowsTheScheduledExecutionAsNotConfigured(): void
+    public function testListWithoutScheduledRunExplainsWhatTheSchedulerBringsAndWhoActivatesIt(): void
     {
         $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
 
         $crawler = $client->request('GET', '/admin/backups');
 
         self::assertResponseIsSuccessful();
-        $this->assertSame(['Exécution planifiée : non configurée.'], $this->readScheduledBackupRunLines($crawler));
+        $this->assertSame(
+            ["Exécution planifiée : non activée. Le service « scheduler » enregistre chaque jour une sauvegarde « Planifiée », même sans modification, et renvoie aux destinations les sauvegardes qui leur manquent. La personne qui a installé l'application peut l'activer."],
+            $this->readScheduledBackupRunLines($crawler),
+        );
     }
 
     /**

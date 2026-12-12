@@ -199,6 +199,24 @@ class AdministrationMapListTest extends WebTestCase
         $this->assertSame('Ouverte', $this->findMapRow($crawler, 'no_rule_map')->filter('.schedule-state-open')->text());
     }
 
+    public function testListDatesTheScheduleStateAndLegendsOpenAndClosed(): void
+    {
+        static::mockTime(new DateTimeImmutable('2025-06-13 17:00:00'));
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'open_map']]);
+
+        $crawler = $client->request('GET', '/admin');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains(
+            '.page-heading',
+            "1 carte. Horaires à 17:00 : rechargez la page pour les actualiser. Sources mises à jour par les visites de la page publique.",
+        );
+        $this->assertSame(
+            "« Ouverte » : la page publique montre les objets géolocalisés. « Fermée » : elle affiche « Carte fermée » et la prochaine réouverture.",
+            $crawler->filter('[data-schedule-state-legend]')->text(),
+        );
+    }
+
     public function testEachMapShowsTheStateOfItsSourcesApartFromItsSchedule(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([

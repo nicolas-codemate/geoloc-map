@@ -9,6 +9,7 @@ use App\Service\MapAdministrationUrlGenerator;
 use App\Service\MapGeolocationSourcesSummarizer;
 use App\Service\MapPublicUrlGenerator;
 use App\Service\MapScheduleStateCalculator;
+use DateTimeImmutable;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Response;
@@ -29,7 +30,8 @@ class AdministrationHomeController extends AbstractController
     #[Route('/admin', name: 'admin_home', priority: 1)]
     public function __invoke(): Response
     {
-        $isOpenByMapId = $this->determineIsOpenByMapId();
+        $now = $this->clock->now();
+        $isOpenByMapId = $this->determineIsOpenByMapId($now);
         $objectNamesByMapId = $this->mapDefinitionRepository->findGeolocatedObjectNamesByMapDefinitionId();
         $mapListEntries = [];
         foreach ($this->mapDefinitionRepository->findMapSummaries() as $mapSummary) {
@@ -45,15 +47,17 @@ class AdministrationHomeController extends AbstractController
             ];
         }
 
-        return $this->render('admin/map/list.html.twig', ['mapListEntries' => $mapListEntries]);
+        return $this->render('admin/map/list.html.twig', [
+            'mapListEntries' => $mapListEntries,
+            'scheduleComputedAt' => $now,
+        ]);
     }
 
     /**
      * @return array<int, bool>
      */
-    private function determineIsOpenByMapId(): array
+    private function determineIsOpenByMapId(DateTimeImmutable $now): array
     {
-        $now = $this->clock->now();
         $isOpenByMapId = [];
 
         foreach ($this->mapDefinitionRepository->findAllWithTimeRules() as $mapDefinition) {

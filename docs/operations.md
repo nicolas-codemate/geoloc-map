@@ -255,7 +255,7 @@ With `GEOLOC_BACKUP_DESTINATIONS` or `GEOLOC_BACKUP_EMAIL_RECIPIENTS`, each run 
 
 The `Sauvegardes` page shows the state of the scheduled backups, read from `GEOLOC_DATA_DIR/scheduled-backup-run.json` (date and result of the last run, date of the next expected run, the cron expression this date was computed from, nothing of the configuration):
 
-- `Exécution planifiée : non configurée.`: no `scheduler` service has started on this volume. A service stopped at startup by a wrong value shows this line too: only its logs say why.
+- `Exécution planifiée : non activée. Le service « scheduler » enregistre chaque jour une sauvegarde « Planifiée »…`: no `scheduler` service has started on this volume. The line goes on to say what the service brings and that the person who installed the application can activate it. A service stopped at startup by a wrong value shows this line too: only its logs say why.
 - `Exécution planifiée : configurée, première exécution prévue le …`: the service started and has not run yet.
 - `Dernière exécution planifiée : …`: the date and the result of the last run.
 - `Exécution planifiée en retard : elle était prévue le …`: the expected run is more than one hour late. The service is stopped, starts again and again, or cannot store its result: read its logs. A restart with the same `GEOLOC_BACKUP_SCHEDULE` does not move the expected date: the warning stays until the next run. A changed value, applied with `docker compose up -d`, moves it to the next run of the new schedule.
