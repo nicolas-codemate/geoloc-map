@@ -484,6 +484,7 @@ export default class extends Controller {
     marker.on('popupopen', () => {
       const closeButton = marker.getPopup()?.getElement()?.querySelector('.leaflet-popup-close-button');
       if (closeButton) {
+        closeButton.setAttribute('aria-label', 'Fermer');
         closeButton.onclick = () => {
           userClosedPopups.add(markerId);
         };

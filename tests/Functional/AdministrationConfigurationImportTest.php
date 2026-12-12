@@ -104,6 +104,43 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertStringNotContainsString(self::SECRET_API_KEY, $this->readSessionFileContents($client));
     }
 
+    /**
+     * @return iterable<string, array{list<string>, string}>
+     */
+    public static function deletedMapConsequenceProvider(): iterable
+    {
+        yield 'one deleted map' => [
+            ['removed_map'],
+            'Ses objets et ses règles horaires seront supprimés, et son adresse publique ne fonctionnera plus, y compris sur les sites où cette carte est intégrée.',
+        ];
+        yield 'two deleted maps' => [
+            ['first_removed_map', 'second_removed_map'],
+            'Leurs objets et leurs règles horaires seront supprimés, et leurs adresses publiques ne fonctionneront plus, y compris sur les sites où ces cartes sont intégrées.',
+        ];
+    }
+
+    /**
+     * @param list<string> $deletedMapNames
+     */
+    #[DataProvider('deletedMapConsequenceProvider')]
+    public function testPreviewAgreesTheConsequenceOfTheDeletionWithTheNumberOfDeletedMaps(array $deletedMapNames, string $expectedConsequence): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            $this->buildMap('kept_map'),
+            ...array_map(fn (string $deletedMapName): array => $this->buildMap($deletedMapName), $deletedMapNames),
+        ]);
+
+        $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('kept_map')]));
+        $previewCrawler = $client->followRedirect();
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame($deletedMapNames, $this->readPreviewMapNames($previewCrawler, 'deleted'));
+        $this->assertSame(
+            $expectedConsequence,
+            $previewCrawler->filterXPath('//section[h2[starts-with(normalize-space(.), "Cartes supprimées")]]/p')->text(),
+        );
+    }
+
     public function testPreviewDescribesTheChangesOfAModifiedMapWithoutAnySecret(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMapWithSecretObject('changed_map')]);

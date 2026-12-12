@@ -160,7 +160,7 @@ class AdministrationBackupListTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         $this->assertSame(
-            ["Exécution planifiée : non activée. Le service « scheduler » enregistre chaque jour une sauvegarde « Planifiée », même sans modification, et renvoie aux destinations les sauvegardes qui leur manquent. La personne qui a installé l'application peut l'activer."],
+            ["Exécution planifiée : non activée. Le service « scheduler » enregistre une sauvegarde « Planifiée » selon le calendrier choisi à l'installation, quand la configuration a changé depuis la dernière sauvegarde, et renvoie aux destinations les sauvegardes qui leur manquent. La personne qui a installé l'application peut l'activer."],
             $this->readScheduledBackupRunLines($crawler),
         );
     }

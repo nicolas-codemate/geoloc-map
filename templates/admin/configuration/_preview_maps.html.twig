@@ -1,7 +1,9 @@
 <section>
     <h2>Cartes supprimées ({{ preview.deletedMapNames|length }})</h2>
-    {% if preview.deletedMapNames is not empty %}
+    {% if preview.deletedMapNames|length > 1 %}
         <p>Leurs objets et leurs règles horaires seront supprimés, et leurs adresses publiques ne fonctionneront plus, y compris sur les sites où ces cartes sont intégrées.</p>
+    {% elseif preview.deletedMapNames is not empty %}
+        <p>Ses objets et ses règles horaires seront supprimés, et son adresse publique ne fonctionnera plus, y compris sur les sites où cette carte est intégrée.</p>
     {% endif %}
     {{ _self.mapNameList(preview.deletedMapNames, 'deleted') }}
 </section>

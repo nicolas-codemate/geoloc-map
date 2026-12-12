@@ -63,6 +63,19 @@ class AdministrationMapDeleteTest extends WebTestCase
         );
     }
 
+    public function testConfirmationPageOfAMapWithoutObjectNorRuleAnnouncesNoContentToErase(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'empty_map']]);
+
+        $crawler = $client->request('GET', '/admin/maps/empty_map/delete');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame(
+            'Son adresse publique /empty_map ne fonctionnera plus, y compris sur les sites où la carte est intégrée.',
+            $crawler->filter('main section p')->eq(0)->text(),
+        );
+    }
+
     public function testDeletionWithTheTokenOfTheConfirmationPageRemovesTheMapItsRulesAndItsObjects(): void
     {
         static::mockTime(new DateTimeImmutable('2026-12-12 10:00:00'));

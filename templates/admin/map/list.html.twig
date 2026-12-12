@@ -8,7 +8,7 @@
             <h1>Cartes</h1>
             {% if mapListEntries is not empty %}
                 <p class="muted small">{{ mapListEntries|length }} {{ mapListEntries|length > 1 ? 'cartes' : 'carte' }}. Horaires à {{ scheduleComputedAt|date('H:i') }} : rechargez la page pour les actualiser. Sources mises à jour par les visites de la page publique.</p>
-                <p class="muted small" data-schedule-state-legend>« Ouverte » : la page publique montre les objets géolocalisés. « Fermée » : elle affiche « Carte fermée » et la prochaine réouverture.</p>
+                <p class="muted small" data-schedule-state-legend>« Ouverte » : la page publique montre les objets géolocalisés. « Fermée » : elle affiche « Carte fermée », avec la prochaine réouverture quand elle est connue.</p>
             {% endif %}
         </div>
         {% if mapListEntries is not empty %}

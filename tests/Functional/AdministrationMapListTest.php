@@ -212,8 +212,27 @@ class AdministrationMapListTest extends WebTestCase
             "1 carte. Horaires à 17:00 : rechargez la page pour les actualiser. Sources mises à jour par les visites de la page publique.",
         );
         $this->assertSame(
-            "« Ouverte » : la page publique montre les objets géolocalisés. « Fermée » : elle affiche « Carte fermée » et la prochaine réouverture.",
+            "« Ouverte » : la page publique montre les objets géolocalisés. « Fermée » : elle affiche « Carte fermée », avec la prochaine réouverture quand elle est connue.",
             $crawler->filter('[data-schedule-state-legend]')->text(),
+        );
+    }
+
+    public function testLegendPromisesTheReopeningOnlyWhenItIsKnownSinceAMapClosedEveryDayShowsNone(): void
+    {
+        static::mockTime(new DateTimeImmutable('2025-06-14 10:00:00'));
+        $client = $this->createLoggedInAdministrationClientWithMaps([[
+            'mapName' => 'closed_every_day',
+            'time_ranges' => [['days' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], 'startTime' => 'closed']],
+        ]], keepKernelBetweenRequests: true);
+
+        $listCrawler = $client->request('GET', '/admin');
+        $publicCrawler = $this->createVisitorClient($client)->request('GET', '/closed_every_day');
+
+        $this->assertSame('Fermée', $this->findMapRow($listCrawler, 'closed_every_day')->filter('.schedule-state-closed')->text());
+        $this->assertStringContainsString('avec la prochaine réouverture quand elle est connue', $listCrawler->filter('[data-schedule-state-legend]')->text());
+        $this->assertSame(
+            ['Carte fermée'],
+            $publicCrawler->filter('.map-overlay .overlay-text')->each(static fn (Crawler $overlayLine): string => $overlayLine->text()),
         );
     }
 
