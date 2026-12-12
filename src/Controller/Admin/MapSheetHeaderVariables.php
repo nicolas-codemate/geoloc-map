@@ -30,9 +30,11 @@ final readonly class MapSheetHeaderVariables
     /**
      * Reads the saved name, so a refused rename keeps showing the current public address.
      *
+     * @param MapGeolocationSourcesSummary|null $sourcesSummary already built by a page that read the source states of the objects; read here otherwise
+     *
      * @return array{id: int, name: string, isOpen: bool, publicUrl: string|null, geolocatedObjectCount: int, timeRuleCount: int, sourcesSummary: MapGeolocationSourcesSummary}
      */
-    public function build(MapDefinition $mapDefinition): array
+    public function build(MapDefinition $mapDefinition, ?MapGeolocationSourcesSummary $sourcesSummary = null): array
     {
         $mapDefinitionId = $mapDefinition->getId();
         $mapSummary = null === $mapDefinitionId ? null : $this->mapDefinitionRepository->findMapSummary($mapDefinitionId);
@@ -40,7 +42,10 @@ final readonly class MapSheetHeaderVariables
             throw new NotFoundHttpException();
         }
 
-        $objectNames = array_column($this->mapDefinitionRepository->findGeolocatedObjectSummariesOfMap($mapDefinition), 'name');
+        $sourcesSummary ??= $this->mapGeolocationSourcesSummarizer->summarize(
+            $mapSummary['name'],
+            $this->mapDefinitionRepository->findGeolocatedObjectNamesOfMap($mapSummary['id']),
+        );
 
         return [
             'id' => $mapSummary['id'],
@@ -49,7 +54,7 @@ final readonly class MapSheetHeaderVariables
             'publicUrl' => $this->mapPublicUrlGenerator->generateOrNull($mapSummary['name']),
             'geolocatedObjectCount' => $mapSummary['geolocatedObjectCount'],
             'timeRuleCount' => $mapSummary['timeRuleCount'],
-            'sourcesSummary' => $this->mapGeolocationSourcesSummarizer->summarize($mapSummary['name'], $objectNames),
+            'sourcesSummary' => $sourcesSummary,
         ];
     }
 }

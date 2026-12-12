@@ -24,7 +24,7 @@
                         <span class="object-list-source">
                             <span class="tag" data-geolocated-object-source-type>{{ geolocatedObjectRow.sourceTypeLabel }}</span>
                             <span class="source-state source-state-{{ geolocatedObjectRow.sourceState.cssModifier }}" data-geolocated-object-source-state>
-                                {%- if geolocatedObjectRow.lastReceivedAt is not null and geolocatedObjectRow.sourceState.value == 'receiving' -%}
+                                {%- if geolocatedObjectRow.lastReceivedAt is not null -%}
                                     <time datetime="{{ geolocatedObjectRow.lastReceivedAt }}">{{ geolocatedObjectRow.sourceStateText }}</time>
                                 {%- else -%}
                                     {{ geolocatedObjectRow.sourceStateText }}

@@ -72,7 +72,7 @@ class AdministrationMapEditController extends AbstractController
             }
 
             if ($nameBeforeEdit !== $mapDefinition->getName()) {
-                $this->forgetSourceStatusesOfTheObjects($mapDefinition, $nameBeforeEdit);
+                $this->forgetSourceStatusesOfTheObjects($id, $nameBeforeEdit, $mapDefinition->getName());
             }
             $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
             $this->addFlash('success', sprintf('La carte « %s » a été modifiée.', $mapDefinition->getName()));
@@ -83,12 +83,12 @@ class AdministrationMapEditController extends AbstractController
         return $this->renderMapForm($form, $mapSettings, $mapSheetHeader);
     }
 
-    private function forgetSourceStatusesOfTheObjects(MapDefinition $renamedMapDefinition, string $nameBeforeEdit): void
+    private function forgetSourceStatusesOfTheObjects(int $mapDefinitionId, string $nameBeforeEdit, string $nameAfterEdit): void
     {
-        $objectNames = array_column($this->mapDefinitionRepository->findGeolocatedObjectSummariesOfMap($renamedMapDefinition), 'name');
+        $objectNames = $this->mapDefinitionRepository->findGeolocatedObjectNamesOfMap($mapDefinitionId);
 
         $this->geolocationSourceStatusStore->forgetEach($nameBeforeEdit, $objectNames);
-        $this->geolocationSourceStatusStore->forgetEach($renamedMapDefinition->getName(), $objectNames);
+        $this->geolocationSourceStatusStore->forgetEach($nameAfterEdit, $objectNames);
     }
 
     /**

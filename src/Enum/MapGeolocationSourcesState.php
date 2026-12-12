@@ -14,10 +14,12 @@ enum MapGeolocationSourcesState: string
 
     public function getCssModifier(): string
     {
-        return match ($this) {
-            self::NoObject, self::NoPositionReceived, self::PartlyReceived => 'waiting',
-            self::Failing => 'failing',
-            self::AllReceived => 'receiving',
+        $matchingObjectSourceState = match ($this) {
+            self::NoObject, self::NoPositionReceived, self::PartlyReceived => GeolocationSourceState::NoPositionReceived,
+            self::Failing => GeolocationSourceState::Failing,
+            self::AllReceived => GeolocationSourceState::Receiving,
         };
+
+        return $matchingObjectSourceState->getCssModifier();
     }
 }

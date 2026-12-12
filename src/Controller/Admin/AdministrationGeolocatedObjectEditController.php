@@ -54,8 +54,10 @@ class AdministrationGeolocatedObjectEditController extends AbstractController
             $nameBeforeEdit = $geolocatedObject->getName();
             $geolocatedObjectSettings->applyTo($geolocatedObject);
             $this->entityManager->flush();
-            $this->geolocationSourceStatusStore->forget($mapDefinition->getName(), $nameBeforeEdit);
-            $this->geolocationSourceStatusStore->forget($mapDefinition->getName(), $geolocatedObject->getName());
+            $this->geolocationSourceStatusStore->forgetEach(
+                $mapDefinition->getName(),
+                array_values(array_unique([$nameBeforeEdit, $geolocatedObject->getName()])),
+            );
             $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
 
             $this->addFlash('success', sprintf('L\'objet « %s » a été modifié.', $geolocatedObject->getName()));

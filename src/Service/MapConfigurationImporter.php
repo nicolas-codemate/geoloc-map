@@ -188,9 +188,31 @@ final readonly class MapConfigurationImporter
             return [...$objectNamesOfEveryReplacedMap, ...$objectNamesOfEveryImportedMap];
         });
 
-        foreach ($objectNamesOfEveryReplacedOrImportedMap as $objectNamesOfMap) {
+        foreach ($this->mergeObjectNamesByMapName($objectNamesOfEveryReplacedOrImportedMap) as $objectNamesOfMap) {
             $this->geolocationSourceStatusStore->forgetEach($objectNamesOfMap['mapName'], $objectNamesOfMap['objectNames']);
         }
+    }
+
+    /**
+     * @param list<array{mapName: string, objectNames: list<string>}> $objectNamesOfEveryMap
+     *
+     * @return list<array{mapName: string, objectNames: list<string>}>
+     */
+    private function mergeObjectNamesByMapName(array $objectNamesOfEveryMap): array
+    {
+        $mergedObjectNamesByMapName = [];
+        foreach ($objectNamesOfEveryMap as $objectNamesOfMap) {
+            $mapName = $objectNamesOfMap['mapName'];
+            $mergedObjectNamesByMapName[$mapName] = [
+                'mapName' => $mapName,
+                'objectNames' => array_values(array_unique([
+                    ...$mergedObjectNamesByMapName[$mapName]['objectNames'] ?? [],
+                    ...$objectNamesOfMap['objectNames'],
+                ])),
+            ];
+        }
+
+        return array_values($mergedObjectNamesByMapName);
     }
 
     /**

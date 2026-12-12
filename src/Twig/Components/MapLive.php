@@ -362,8 +362,10 @@ final class MapLive
 
     private function handleSourceFailure(Throwable $exception, GeolocatableObjectInterface $geolocatableObject, MapConfigInterface $mapConfig, DateTimeImmutable $definitionReadAt): ?Coordinates
     {
+        $httpStatusCode = $exception instanceof HttpExceptionInterface ? $exception->getResponse()->getStatusCode() : null;
+
         if ($exception instanceof HttpClientExceptionInterface) {
-            $this->logFetchFailure($exception, $geolocatableObject, $mapConfig);
+            $this->logFetchFailure($exception, $httpStatusCode, $geolocatableObject, $mapConfig);
         } elseif ($exception instanceof InvalidCoordinatePathException || $exception instanceof InvalidCoordinateException) {
             $this->logger->critical($exception->getMessage());
         } else {
@@ -378,7 +380,6 @@ final class MapLive
             ]);
         }
 
-        $httpStatusCode = $exception instanceof HttpExceptionInterface ? $exception->getResponse()->getStatusCode() : null;
         $this->geolocationSourceStatusStore->recordFailure(
             $mapConfig->mapName,
             $geolocatableObject->name,
@@ -422,6 +423,7 @@ final class MapLive
 
     private function logFetchFailure(
         HttpClientExceptionInterface $exception,
+        ?int $httpStatusCode,
         GeolocatableObjectInterface $geolocatableObject,
         MapConfigInterface $mapConfig,
     ): void {
@@ -431,9 +433,9 @@ final class MapLive
             'exceptionClass' => $exception::class,
         ];
 
-        if ($exception instanceof HttpExceptionInterface) {
+        if (null !== $httpStatusCode) {
             // HttpClient builds the message from the error body, which may echo the API key back.
-            $failure = sprintf('HTTP status %d', $exception->getResponse()->getStatusCode());
+            $failure = sprintf('HTTP status %d', $httpStatusCode);
         } else {
             $failure = new \ReflectionClass($exception)->getShortName();
             $logContext['reason'] = GeolocationSourceUrlRedactor::redactRequestedUrls($exception->getMessage());

@@ -154,7 +154,12 @@ final readonly class GeolocationSourceStatusStore
                     ->expiresAfter(LastKnownPositionMaxAgeRequirements::MAXIMUM_IN_SECONDS)
             );
         } catch (Throwable $exception) {
-            $this->logRecordingFailure($exception, $mapName, $objectName);
+            $this->logger->warning(sprintf(
+                'Cannot record the geolocation source status of object "%s" on map "%s": %s',
+                $objectName,
+                $mapName,
+                ThrowableLogDescriber::describe($exception),
+            ));
         }
     }
 
@@ -166,15 +171,5 @@ final readonly class GeolocationSourceStatusStore
     private function buildCacheKey(string $mapName, string $objectName): string
     {
         return self::CACHE_KEY_PREFIX . hash('xxh128', serialize([$mapName, $objectName]));
-    }
-
-    private function logRecordingFailure(Throwable $exception, string $mapName, string $objectName): void
-    {
-        $this->logger->warning(sprintf(
-            'Cannot record the geolocation source status of object "%s" on map "%s": %s',
-            $objectName,
-            $mapName,
-            ThrowableLogDescriber::describe($exception),
-        ));
     }
 }

@@ -44,7 +44,7 @@ class AdministrationMapDeleteController extends AbstractController
             return $this->redirectToRoute('admin_map_delete', ['id' => $id], Response::HTTP_SEE_OTHER);
         }
 
-        $objectNamesOfTheMap = $this->mapDefinitionRepository->findGeolocatedObjectNamesByMapDefinitionId()[$id] ?? [];
+        $objectNamesOfTheMap = $this->mapDefinitionRepository->findGeolocatedObjectNamesOfMap($id);
         $this->mapDefinitionRepository->deleteMapDefinition($id);
         $this->geolocationSourceStatusStore->forgetEach($mapSummary['name'], $objectNamesOfTheMap);
         $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
