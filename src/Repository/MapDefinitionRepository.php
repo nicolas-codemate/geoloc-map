@@ -97,6 +97,29 @@ class MapDefinitionRepository extends ServiceEntityRepository
         return $geolocatedObjectSummaries;
     }
 
+    /**
+     * Never selects the query parameters, so it reads even when they cannot be decrypted.
+     *
+     * @return array<int, list<string>> object names in display order, keyed by map id
+     */
+    public function findGeolocatedObjectNamesByMapDefinitionId(): array
+    {
+        /** @var list<array{mapDefinitionId: int|string, name: string}> $geolocatedObjectRows */
+        $geolocatedObjectRows = $this->getEntityManager()->createQueryBuilder()
+            ->select('IDENTITY(geolocatedObject.mapDefinition) AS mapDefinitionId', 'geolocatedObject.name')
+            ->from(GeolocatedObjectDefinition::class, 'geolocatedObject')
+            ->orderBy('geolocatedObject.position', SortDirection::Ascending)
+            ->getQuery()
+            ->getArrayResult();
+
+        $objectNamesByMapDefinitionId = [];
+        foreach ($geolocatedObjectRows as $geolocatedObjectRow) {
+            $objectNamesByMapDefinitionId[(int) $geolocatedObjectRow['mapDefinitionId']][] = $geolocatedObjectRow['name'];
+        }
+
+        return $objectNamesByMapDefinitionId;
+    }
+
     public function findNextGeolocatedObjectPosition(MapDefinition $mapDefinition): int
     {
         $highestPosition = $this->getEntityManager()->createQueryBuilder()

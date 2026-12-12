@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Repository\MapDefinitionRepository;
+use App\Service\MapGeolocationSourcesSummarizer;
 use App\Service\MapPublicUrlGenerator;
 use App\Service\MapScheduleStateCalculator;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -19,6 +20,7 @@ class AdministrationHomeController extends AbstractController
         private readonly MapScheduleStateCalculator $mapScheduleStateCalculator,
         private readonly ClockInterface $clock,
         private readonly MapPublicUrlGenerator $mapPublicUrlGenerator,
+        private readonly MapGeolocationSourcesSummarizer $mapGeolocationSourcesSummarizer,
     ) {
     }
 
@@ -26,12 +28,17 @@ class AdministrationHomeController extends AbstractController
     public function __invoke(): Response
     {
         $isOpenByMapId = $this->determineIsOpenByMapId();
+        $objectNamesByMapId = $this->mapDefinitionRepository->findGeolocatedObjectNamesByMapDefinitionId();
         $mapListEntries = [];
         foreach ($this->mapDefinitionRepository->findMapSummaries() as $mapSummary) {
             $mapListEntries[] = [
                 'summary' => $mapSummary,
                 'publicUrl' => $this->mapPublicUrlGenerator->generateOrNull($mapSummary['name']),
                 'isOpen' => $isOpenByMapId[$mapSummary['id']],
+                'sourcesSummary' => $this->mapGeolocationSourcesSummarizer->summarize(
+                    $mapSummary['name'],
+                    $objectNamesByMapId[$mapSummary['id']] ?? [],
+                ),
             ];
         }
 

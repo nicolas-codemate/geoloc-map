@@ -8,6 +8,7 @@ use App\Entity\MapDefinition;
 use App\Enum\ConfigurationBackupReason;
 use App\Form\Model\TimeRulesSettings;
 use App\Form\TimeRulesType;
+use App\Model\MapGeolocationSourcesSummary;
 use App\Repository\MapDefinitionRepository;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\MapScheduleStateCalculator;
@@ -79,7 +80,7 @@ class AdministrationMapTimeRulesController extends AbstractController
     }
 
     /**
-     * @param array{id: int, name: string, isOpen: bool, publicUrl: string|null, geolocatedObjectCount: int, timeRuleCount: int} $mapSheetHeader
+     * @param array{id: int, name: string, isOpen: bool, publicUrl: string|null, geolocatedObjectCount: int, timeRuleCount: int, sourcesSummary: MapGeolocationSourcesSummary} $mapSheetHeader
      */
     private function renderTimeRulesPage(FormInterface $form, MapDefinition $mapDefinition, TimeRulesSettings $timeRulesSettings, array $mapSheetHeader): Response
     {

@@ -978,6 +978,7 @@ tbody tr:last-child > * {
 }
 
 .map-list th[scope="row"] {
+    min-width: 10rem;
     overflow-wrap: anywhere;
 }
 
@@ -997,6 +998,10 @@ tbody tr:last-child > * {
 }
 
 @media (max-width: 48rem) {
+    .map-list th[scope="row"] {
+        min-width: 0;
+    }
+
     .map-list tr {
         grid-template-columns: minmax(0, 1fr);
     }

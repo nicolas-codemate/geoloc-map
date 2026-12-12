@@ -15,6 +15,7 @@ One term per concept. The interface speaks French, the code and the documentatio
 | créneau | time slot | |
 | objet géolocalisé | geolocated object | `geolocatable object` |
 | source (d'un objet) | geolocation source | |
+| état des sources (d'une carte), état d'une source (d'un objet) | sources state, geolocation source state | `santé`, `health` |
 | mode de stockage de la configuration (`json`, `database`) | configuration storage mode | `source` for this meaning |
 | sauvegarde | backup | `snapshot`, `instantané` |
 | destination de sauvegarde | backup destination | |

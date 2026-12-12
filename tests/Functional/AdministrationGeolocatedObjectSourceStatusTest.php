@@ -64,7 +64,7 @@ class AdministrationGeolocatedObjectSourceStatusTest extends WebTestCase
         $this->assertSame('Simulation', $this->findRowOf($crawler, 'Scooter')->filter('[data-geolocated-object-source-type]')->text());
         $this->assertSame('Aucune position reçue', $this->findRowOf($crawler, 'Truck')->filter('[data-geolocated-object-source-state]')->text());
         $this->assertSame('Aucune position reçue', $this->findRowOf($crawler, 'Scooter')->filter('[data-geolocated-object-source-state]')->text());
-        $this->assertCount(2, $crawler->filter('.source-state-waiting'));
+        $this->assertCount(2, $crawler->filter('.source-state-waiting[data-geolocated-object-source-state]'));
     }
 
     public function testOrderOfTheMarkersIsNoLongerPromised(): void

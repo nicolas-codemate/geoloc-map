@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Entity\MapDefinition;
+use App\Model\MapGeolocationSourcesSummary;
 use App\Repository\MapDefinitionRepository;
+use App\Service\MapGeolocationSourcesSummarizer;
 use App\Service\MapPublicUrlGenerator;
 use App\Service\MapScheduleStateCalculator;
 use Symfony\Component\Clock\ClockInterface;
@@ -21,13 +23,14 @@ final readonly class MapSheetHeaderVariables
         private MapScheduleStateCalculator $mapScheduleStateCalculator,
         private MapPublicUrlGenerator $mapPublicUrlGenerator,
         private ClockInterface $clock,
+        private MapGeolocationSourcesSummarizer $mapGeolocationSourcesSummarizer,
     ) {
     }
 
     /**
      * Reads the saved name, so a refused rename keeps showing the current public address.
      *
-     * @return array{id: int, name: string, isOpen: bool, publicUrl: string|null, geolocatedObjectCount: int, timeRuleCount: int}
+     * @return array{id: int, name: string, isOpen: bool, publicUrl: string|null, geolocatedObjectCount: int, timeRuleCount: int, sourcesSummary: MapGeolocationSourcesSummary}
      */
     public function build(MapDefinition $mapDefinition): array
     {
@@ -37,6 +40,8 @@ final readonly class MapSheetHeaderVariables
             throw new NotFoundHttpException();
         }
 
+        $objectNames = array_column($this->mapDefinitionRepository->findGeolocatedObjectSummariesOfMap($mapDefinition), 'name');
+
         return [
             'id' => $mapSummary['id'],
             'name' => $mapSummary['name'],
@@ -44,6 +49,7 @@ final readonly class MapSheetHeaderVariables
             'publicUrl' => $this->mapPublicUrlGenerator->generateOrNull($mapSummary['name']),
             'geolocatedObjectCount' => $mapSummary['geolocatedObjectCount'],
             'timeRuleCount' => $mapSummary['timeRuleCount'],
+            'sourcesSummary' => $this->mapGeolocationSourcesSummarizer->summarize($mapSummary['name'], $objectNames),
         ];
     }
 }
