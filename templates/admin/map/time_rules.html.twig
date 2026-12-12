@@ -71,9 +71,13 @@
 
         <aside class="time-rules-explanation">
             <h2>Comment les règles s'appliquent</h2>
-            <p>Pour un jour donné, la première règle qui contient ce jour décide seule, même en dehors de ses créneaux.</p>
-            <p>Placez les exceptions en premier. Par exemple, placez « Jours fériés : fermé » avant « Du lundi au vendredi » : sinon, un jour férié tombant en semaine suit les horaires de la semaine.</p>
-            <p>Sans aucune règle, la carte est toujours ouverte. Si aucune règle ne contient le jour, elle est fermée.</p>
+            <p>La carte décide en <strong>deux temps</strong> :</p>
+            <ol>
+                <li><strong>Le jour choisit la règle.</strong> Les règles sont lues <strong>une par une, dans l'ordre</strong>, et la lecture <strong>s'arrête à la première règle qui contient le jour actuel</strong>.</li>
+                <li><strong>L'heure décide, dans cette règle seulement.</strong> La carte est ouverte pendant ses créneaux et <strong>fermée en dehors</strong>, même si une règle plus bas l'ouvrirait.</li>
+            </ol>
+            <p><strong>Placez les exceptions en premier.</strong> Par exemple, placez « Jours fériés : fermé » avant « Du lundi au vendredi » : sinon, un jour férié tombant en semaine suit les horaires de la semaine.</p>
+            <p>Sans aucune règle, la carte est <strong>toujours ouverte</strong>. Si aucune règle ne contient le jour actuel, elle est <strong>fermée</strong>.</p>
             <p>Fuseau horaire : <strong>{{ timeZoneName }}</strong>. Les heures saisies sont celles de ce fuseau.</p>
         </aside>
     </div>

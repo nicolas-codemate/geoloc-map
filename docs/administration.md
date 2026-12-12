@@ -94,9 +94,9 @@ Just before the deletion, the current configuration is saved in an `Avant suppre
 
 The time rules of a map decide when it shows its objects. The `Règles horaires` tab of a map, `/admin/maps/{mapName}/time-rules`, edits them. It is the same data as `time_ranges` of `GEOLOC_OBJECTS`.
 
-A map without rule is always open. Rules are evaluated from the first to the last, by priority: the first rule that has the current day among its days decides alone, even when the time is outside its slots. When no rule has the current day, the map is closed. Put the exceptions first. For example, place `Jours fériés : fermé` before `Du lundi au vendredi`: otherwise a public holiday that falls on a Wednesday follows the Wednesday hours. The arrows next to a rule (`Monter` and `Descendre` for a screen reader) change its priority, `Ajouter une règle` and `Supprimer la règle` add and remove one. `Supprimer la règle` leaves a `Règle supprimée` line at the place of the rule, with a `Rétablir` button that puts the rule back with its values; the line stays until the page is left. Nothing is saved before `Enregistrer les règles horaires`.
+A map without rule is always open. A rule is read in two steps, as the panel `Comment les règles s'appliquent` next to the rules says. The day chooses the rule: the rules are read one by one, from the first to the last, by priority, and the reading stops at the first rule that has the current day among its days. The time then decides in that rule only: the map is open during its slots and closed outside them, even when a rule further down would open it. When no rule has the current day, the map is closed. For example, with `Lundi : 8h à 12h` in priority 1 and `Lundi : 14h à 18h` in priority 2, the map is closed on Monday at 15h, since rule 2 is never read. Put the exceptions first. For example, place `Jours fériés : fermé` before `Du lundi au vendredi`: otherwise a public holiday that falls on a Wednesday follows the Wednesday hours. The arrows next to a rule (`Monter` and `Descendre` for a screen reader) change its priority, `Ajouter une règle` and `Supprimer la règle` add and remove one. `Supprimer la règle` leaves a `Règle supprimée` line at the place of the rule, with a `Rétablir` button that puts the rule back with its values; the line stays until the page is left. Nothing is saved before `Enregistrer les règles horaires`.
 
-Each saved rule is shown as one line with its priority and its summary. `Modifier` opens its form below the line, `Replier` or `Terminé` closes it again; a new rule, and every rule after a refused save, opens with its form. Closing a form keeps what was typed in it. The public holidays and the dates of a rule are under `Jours fériés et dates particulières`, open when the rule has some.
+Each saved rule is shown as one line with its priority and its summary. `Modifier` opens its form below the line, `Replier` or `Terminé` closes it again; a new rule, and every rule after a refused save, opens with its form. Closing a form keeps what was typed in it. The form of a rule asks for its mode first (`Mode`), then its days, then its slots when the mode is `Créneaux horaires`. The public holidays and the dates of a rule are under `Jours fériés et dates particulières`, open when the rule has some.
 
 Next to `Ajouter une règle`, three models add a rule already filled, to check before saving:
 
@@ -110,11 +110,15 @@ Days of a rule (at least one, of any kind, in any combination):
 
 | Kind | Entry | Example |
 |------|-------|---------|
-| Weekdays | Checkboxes `Lundi` to `Dimanche` | `Lundi`, `Mardi` |
-| All public holidays | Checkbox `Tous les jours fériés` | `french_holidays` |
+| Weekdays | Checkboxes `Lundi` to `Dimanche`, and three shortcuts | `Lundi`, `Mardi` |
+| All public holidays | Checkbox `Tous les jours fériés`, a shortcut that checks the 11 holidays | `french_holidays` |
 | Specific public holidays | Checkboxes, one per French holiday (including Easter Monday, Ascension and Whit Monday, whose date changes each year) | `easter_monday` |
 | Annual dates | Text, `JJ/MM` separated by commas | `01/05, 24/12` |
 | Precise dates | Text, `JJ/MM/AAAA` separated by commas | `24/12/2025` |
+
+The shortcuts above the weekdays are `Du lundi au vendredi`, `Week-end` and `Tous les jours`. A shortcut replaces the selection of the weekdays (it does not add to it) and leaves the public holidays and the dates alone. The shortcut that matches the selection is shown active; clicking an active shortcut unchecks its days. Like a click on a weekday, a shortcut updates the summary of the rule and the `Modifications non enregistrées` mention.
+
+`Tous les jours fériés` checks the 11 holidays, and unchecking it unchecks them. Unchecking one holiday unchecks `Tous les jours fériés` (shown half checked while some holidays remain checked), and checking the 11th one checks it. A rule stored as `french_holidays` is shown with `Tous les jours fériés` and the 11 holidays checked.
 
 Modes of a rule:
 
@@ -140,7 +144,7 @@ Every value is checked when the form is sent. Nothing is saved while one rule is
 
 The dates are saved in the pivot format of `GEOLOC_OBJECTS`: `MM-JJ` for an annual date (`05-01`) and `AAAA-MM-JJ` for a precise date (`2025-12-24`). A date entered in that order in the form is refused.
 
-Saving replaces all the rules of the map, and the geolocated objects are not touched. The days of a rule are saved in a fixed form and order: weekdays from Monday to Sunday, then `french_holidays`, then the holidays, then the annual and the precise dates. A rule imported as `monday` or ` LABOR_DAY` is saved as `Monday` or `labor_day`, with the same meaning.
+Saving replaces all the rules of the map, and the geolocated objects are not touched. The days of a rule are saved in a fixed form and order: weekdays from Monday to Sunday, then `french_holidays` alone when `Tous les jours fériés` is checked or when the 11 holidays are, otherwise the checked holidays, then the annual and the precise dates. A rule imported as `monday` or ` LABOR_DAY` is saved as `Monday` or `labor_day`, with the same meaning.
 
 When two people edit the rules of a map at the same time, the first save wins. The second save is refused with the message "La carte a été modifiée entre-temps": reload the page to see the saved rules, then enter the changes again.
 

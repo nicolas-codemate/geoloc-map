@@ -28,6 +28,18 @@ class TimeRuleSummaryFormatterTest extends TestCase
             'Du lundi au vendredi : 8h à 12h et 14h à 18h',
         ];
         yield 'ticket example with holidays' => [['french_holidays'], TimeRuleMode::ClosedAllDay, [], 'Jours fériés : fermé'];
+        yield 'the eleven holiday keywords read as all holidays' => [
+            ['new_year', 'easter_monday', 'labor_day', 'victory_day', 'ascension', 'whit_monday', 'bastille_day', 'assumption', 'all_saints', 'armistice', 'christmas'],
+            TimeRuleMode::ClosedAllDay,
+            [],
+            'Jours fériés : fermé',
+        ];
+        yield 'ten holiday keywords keep their names' => [
+            ['new_year', 'easter_monday', 'labor_day', 'victory_day', 'ascension', 'whit_monday', 'bastille_day', 'assumption', 'all_saints', 'armistice'],
+            TimeRuleMode::ClosedAllDay,
+            [],
+            "Jour de l'an, Lundi de Pâques, Fête du Travail, Victoire 1945, Ascension, Lundi de Pentecôte, Fête nationale, Assomption, Toussaint et Armistice 1918 : fermé",
+        ];
         yield 'one slot' => [['Saturday'], TimeRuleMode::TimeSlots, [['startTime' => '09:00', 'endTime' => '12:30']], 'Samedi : 9h à 12h30'];
         yield 'open all day' => [['Sunday'], TimeRuleMode::OpenAllDay, [], 'Dimanche : ouvert toute la journée'];
         yield 'every weekday' => [

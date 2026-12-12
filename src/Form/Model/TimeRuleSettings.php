@@ -45,6 +45,8 @@ final class TimeRuleSettings
         $timeRuleSettings = new self();
         $timeRuleSettings->mode = $timeRuleDefinition->getMode();
 
+        $storedHolidays = [];
+
         foreach ($timeRuleDefinition->getDays() as $storedDay) {
             try {
                 $dayMatcher = DayMatcher::fromString($storedDay);
@@ -56,10 +58,17 @@ final class TimeRuleSettings
             match ($dayMatcher->getType()) {
                 DayMatcherType::DayOfWeek => $timeRuleSettings->weekdays[] = Weekday::from($normalizedDay),
                 DayMatcherType::AllFrenchHolidays => $timeRuleSettings->allFrenchHolidays = true,
-                DayMatcherType::Holiday => $timeRuleSettings->holidays[] = FrenchHoliday::from($normalizedDay),
+                DayMatcherType::Holiday => $storedHolidays[] = FrenchHoliday::from($normalizedDay),
                 DayMatcherType::FixedMonthDay => $timeRuleSettings->annualDates[] = $normalizedDay,
                 DayMatcherType::FullDate => $timeRuleSettings->fullDates[] = $normalizedDay,
             };
+        }
+
+        if ($timeRuleSettings->allFrenchHolidays || self::includesEveryHoliday($storedHolidays)) {
+            $timeRuleSettings->allFrenchHolidays = true;
+            $timeRuleSettings->holidays = FrenchHoliday::cases();
+        } else {
+            $timeRuleSettings->holidays = self::keepHolidaysInCalendarOrder($storedHolidays);
         }
 
         foreach ($timeRuleDefinition->getTimeSlots() as $storedTimeSlot) {
@@ -86,17 +95,36 @@ final class TimeRuleSettings
             }
         }
 
-        if ($this->allFrenchHolidays) {
+        if ($this->allFrenchHolidays || self::includesEveryHoliday($this->holidays)) {
             $pivotDays[] = self::ALL_FRENCH_HOLIDAYS_KEYWORD;
-        }
-
-        foreach (FrenchHoliday::cases() as $holiday) {
-            if (in_array($holiday, $this->holidays, true)) {
+        } else {
+            foreach (self::keepHolidaysInCalendarOrder($this->holidays) as $holiday) {
                 $pivotDays[] = $holiday->getKeyword();
             }
         }
 
         return [...$pivotDays, ...$this->annualDates, ...$this->fullDates];
+    }
+
+    /**
+     * @param list<FrenchHoliday> $holidays
+     */
+    private static function includesEveryHoliday(array $holidays): bool
+    {
+        return count(self::keepHolidaysInCalendarOrder($holidays)) === count(FrenchHoliday::cases());
+    }
+
+    /**
+     * @param list<FrenchHoliday> $holidays
+     *
+     * @return list<FrenchHoliday>
+     */
+    private static function keepHolidaysInCalendarOrder(array $holidays): array
+    {
+        return array_values(array_filter(
+            FrenchHoliday::cases(),
+            static fn (FrenchHoliday $holiday): bool => in_array($holiday, $holidays, true),
+        ));
     }
 
     /**

@@ -60,13 +60,17 @@ final readonly class TimeRuleSummaryFormatter
 
         $parts = $this->describeWeekdays(array_values($weekdays));
 
-        if ($includesAllFrenchHolidays) {
+        $includesEveryHolidayKeyword = count($holidays) === count(FrenchHoliday::cases());
+
+        if ($includesAllFrenchHolidays || $includesEveryHolidayKeyword) {
             $parts[] = 'jours fériés';
         }
 
-        foreach (FrenchHoliday::cases() as $holiday) {
-            if (isset($holidays[$holiday->value])) {
-                $parts[] = $holiday->getFrenchName();
+        if (!$includesEveryHolidayKeyword) {
+            foreach (FrenchHoliday::cases() as $holiday) {
+                if (isset($holidays[$holiday->value])) {
+                    $parts[] = $holiday->getFrenchName();
+                }
             }
         }
 

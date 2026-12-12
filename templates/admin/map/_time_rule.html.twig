@@ -1,5 +1,11 @@
 {% set isEditorExpanded = summary is null %}
 {% set editorId = rule.vars.id ~ '_editor' %}
+{% set weekdayShortcuts = [
+    {label: 'Du lundi au vendredi', days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']},
+    {label: 'Week-end', days: ['Saturday', 'Sunday']},
+    {label: 'Tous les jours', days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']},
+] %}
+{% set selectedWeekdays = rule.weekdays.vars.value ?: [] %}
 {% set particularDayFields = [rule.allFrenchHolidays, rule.holidays, rule.annualDates, rule.fullDates] %}
 {% set hasParticularDays = rule.allFrenchHolidays.vars.checked or rule.holidays.vars.value is not empty or rule.annualDates.vars.value is not empty or rule.fullDates.vars.value is not empty %}
 {% set hasParticularDayErrors = particularDayFields|filter(field => field.vars.errors|length > 0) is not empty %}
@@ -30,8 +36,15 @@
         <div id="{{ editorId }}" data-time-rule-editor{% if not isEditorExpanded %} hidden{% endif %}>
             {{ form_errors(rule) }}
 
+            {{ form_row(rule.mode, {row_element: 'fieldset', attr: {class: 'segmented-choice'}}) }}
+
             <fieldset>
                 <legend>Jours</legend>
+                <div class="weekday-shortcuts">
+                    {% for shortcut in weekdayShortcuts %}
+                        <button type="button" class="quiet small" data-time-rule-action="apply-weekday-shortcut" data-weekday-shortcut-days="{{ shortcut.days|join(',') }}" aria-pressed="{{ shortcut.days|sort|join(',') == selectedWeekdays|sort|join(',') ? 'true' : 'false' }}">{{ shortcut.label }}</button>
+                    {% endfor %}
+                </div>
                 {{ form_row(rule.weekdays, {label_attr: {class: 'visually-hidden'}, attr: {class: 'choice-pills'}}) }}
 
                 <details class="time-rule-details"{% if hasParticularDays or hasParticularDayErrors %} open{% endif %}>
@@ -42,14 +55,12 @@
                             {{ form_label(rule.allFrenchHolidays) }}
                             {{ form_errors(rule.allFrenchHolidays) }}
                         </div>
-                        {{ form_row(rule.holidays, {attr: {class: 'choice-pills compact'}}) }}
+                        {{ form_row(rule.holidays, {row_element: 'fieldset', attr: {class: 'choice-pills compact'}}) }}
                         {{ form_row(rule.annualDates) }}
                         {{ form_row(rule.fullDates) }}
                     </div>
                 </details>
             </fieldset>
-
-            {{ form_row(rule.mode, {attr: {class: 'segmented-choice'}}) }}
 
             <div data-time-slots-section{% if rule.mode.vars.value != 'time_slots' %} hidden{% endif %}>
                 {{ form_label(rule.timeSlots) }}

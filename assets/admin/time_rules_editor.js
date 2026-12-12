@@ -4,6 +4,14 @@ import {
     removeItemAndFocusNeighbour,
     rewriteIndexedAttributes,
 } from './indexed_collection.js';
+import {
+    applyWeekdayShortcut,
+    areEveryFrenchHolidayChecked,
+    checkEveryFrenchHoliday,
+    refreshWeekdayShortcutStates,
+    showDayChoicesStates,
+    synchronizeFrenchHolidayCheckboxes,
+} from './time_rule_day_choices.js';
 import { formatPivotTimeInFrench, normalizeTimeInput, SPACE_CHARACTERS, summarizeRule } from './time_rule_summary.js';
 import { markFormAsChanged } from './unsaved_changes.js';
 
@@ -111,12 +119,15 @@ function describeRuleFromFields(ruleItem) {
         endTime: normalizeTimeInput(slotItem.querySelector('input[name$="[endTime]"]').value),
     }));
 
+    const includesAllFrenchHolidays = areEveryFrenchHolidayChecked(ruleItem);
+    const checkedHolidayNames = readCheckboxLabelsAndStates(ruleItem, 'input[type="checkbox"][name$="[holidays][]"]')
+        .filter((holiday) => holiday.isChecked)
+        .map((holiday) => holiday.label);
+
     return {
         weekdays: readCheckboxLabelsAndStates(ruleItem, 'input[type="checkbox"][name$="[weekdays][]"]'),
-        includesAllFrenchHolidays: ruleItem.querySelector('input[type="checkbox"][name$="[allFrenchHolidays]"]').checked,
-        holidayNames: readCheckboxLabelsAndStates(ruleItem, 'input[type="checkbox"][name$="[holidays][]"]')
-            .filter((holiday) => holiday.isChecked)
-            .map((holiday) => holiday.label),
+        includesAllFrenchHolidays,
+        holidayNames: includesAllFrenchHolidays ? [] : checkedHolidayNames,
         annualDates: splitTypedDates(ruleItem.querySelector('input[name$="[annualDates]"]')),
         fullDates: splitTypedDates(ruleItem.querySelector('input[name$="[fullDates]"]')),
         mode: checkedModeRadioButton?.value ?? null,
@@ -145,11 +156,12 @@ function refreshRuleAfterAnEdit(ruleItem) {
     refreshParticularDaysMarker(ruleItem);
 }
 
-function refreshSummariesOfRulesWithoutOne() {
+function refreshRulesAfterPageDisplay() {
     if (!findRuleList()) {
         return;
     }
 
+    listRules().forEach(showDayChoicesStates);
     listRules()
         .filter((ruleItem) => ruleItem.querySelector('[data-time-rule-summary]').textContent.trim() === '')
         .forEach(refreshRuleSummary);
@@ -216,10 +228,11 @@ function addRuleFromPreset(presetName) {
     ruleItem.querySelectorAll('input[type="checkbox"][name$="[weekdays][]"]').forEach((weekdayCheckbox) => {
         weekdayCheckbox.checked = preset.weekdays.includes(weekdayCheckbox.value);
     });
-    ruleItem.querySelector('input[type="checkbox"][name$="[allFrenchHolidays]"]').checked = preset.allFrenchHolidays;
     if (preset.allFrenchHolidays) {
+        checkEveryFrenchHoliday(ruleItem);
         ruleItem.querySelector('.time-rule-details').open = true;
     }
+    refreshWeekdayShortcutStates(ruleItem);
     refreshParticularDaysMarker(ruleItem);
 
     ruleItem.querySelectorAll('input[type="radio"][name$="[mode]"]').forEach((modeRadioButton) => {
@@ -328,6 +341,10 @@ function runRuleAction(actionButton) {
             moveRule(ruleItem, 'down');
             focusMovedRuleButton(actionButton);
             break;
+        case 'apply-weekday-shortcut':
+            applyWeekdayShortcut(ruleItem, actionButton);
+            refreshRuleAfterAnEdit(ruleItem);
+            break;
         case 'add-slot':
             markRuleAsModified(ruleItem);
             focusFirstField(addSlot(ruleItem));
@@ -382,6 +399,8 @@ document.addEventListener('change', (changeEvent) => {
         changedField.value = formatPivotTimeInFrench(normalizeTimeInput(changedField.value));
     }
 
+    synchronizeFrenchHolidayCheckboxes(ruleItem, changedField);
+    refreshWeekdayShortcutStates(ruleItem);
     refreshRuleAfterAnEdit(ruleItem);
 
     const isModeRadioButton = changedField.matches('input[type="radio"][name$="[mode]"]');
@@ -391,5 +410,5 @@ document.addEventListener('change', (changeEvent) => {
 });
 
 // Turbo fires turbo:load after a visit, but only turbo:render when it shows a form refused by the server (422).
-document.addEventListener('turbo:load', refreshSummariesOfRulesWithoutOne);
-document.addEventListener('turbo:render', refreshSummariesOfRulesWithoutOne);
+document.addEventListener('turbo:load', refreshRulesAfterPageDisplay);
+document.addEventListener('turbo:render', refreshRulesAfterPageDisplay);

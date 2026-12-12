@@ -24,6 +24,12 @@ final class TimeRuleType extends AbstractType
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
         $builder
+            ->add('mode', EnumType::class, [
+                'class' => TimeRuleMode::class,
+                'label' => 'Mode',
+                'expanded' => true,
+                'choice_label' => static fn (TimeRuleMode $mode): string => $mode->getFrenchLabel(),
+            ])
             ->add('weekdays', EnumType::class, [
                 'class' => Weekday::class,
                 'label' => 'Jours de la semaine',
@@ -55,12 +61,6 @@ final class TimeRuleType extends AbstractType
                 'required' => false,
                 'help' => 'Format JJ/MM/AAAA, séparées par des virgules, par exemple 24/12/2025.',
                 'invalid_message' => 'Saisissez des dates au format JJ/MM/AAAA, séparées par des virgules.',
-            ])
-            ->add('mode', EnumType::class, [
-                'class' => TimeRuleMode::class,
-                'label' => 'Mode',
-                'expanded' => true,
-                'choice_label' => static fn (TimeRuleMode $mode): string => $mode->getFrenchLabel(),
             ])
             ->add('timeSlots', CollectionType::class, [
                 'label' => 'Créneaux horaires',
