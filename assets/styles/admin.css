@@ -307,7 +307,7 @@ main > h1 {
     gap: var(--space-3);
 }
 
-.danger-zone p {
+.danger-zone > p {
     margin: 0;
 }
 
@@ -319,6 +319,10 @@ main > h1 {
     border: 1px solid var(--color-border);
     border-radius: var(--radius-card);
     box-shadow: var(--shadow-card);
+}
+
+.confirmation-dialog:modal {
+    margin: auto;
 }
 
 .confirmation-dialog::backdrop {
@@ -997,12 +1001,13 @@ tbody tr:last-child > * {
     gap: var(--space-2);
 }
 
-.table-actions form {
+.table-actions > form {
     display: contents;
 }
 
-.table-actions .button,
-.table-actions button {
+.table-actions > .button,
+.table-actions > button,
+.table-actions > form > button {
     white-space: nowrap;
 }
 

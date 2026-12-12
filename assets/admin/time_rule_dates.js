@@ -188,6 +188,9 @@ for (const eventName of ['input', 'change']) {
         }
 
         event.stopPropagation();
+        if (event.type === 'input') {
+            showEntryError(findTagsArea(entryInput.closest('[data-time-rule]')), '');
+        }
         if (entryInput.value.trim() !== '') {
             markFormAsChanged(entryInput.form);
         }
