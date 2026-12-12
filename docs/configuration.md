@@ -78,7 +78,7 @@ A value set to `null` counts as a missing value. When a value with a default is 
 | `default_zoom_level` | integer | ❌ (default `12`) | Default zoom level, from 0 to 19 |
 | `refresh_interval` | integer | ❌ (default `5000`) | Refresh interval in milliseconds: a whole number of seconds, from `1000` to `86400000`. `1500` is refused. In `json` mode, any integer from `1000` to `86400000` is accepted. |
 | `last_known_position_max_age` | integer | ❌ (default `600`) | Duration in seconds during which the map keeps showing the last known position of an object whose source fails: a whole number of minutes (a multiple of `60`), from `0` to `604800` (7 days). `0` removes the marker at the first failure. In `json` mode, any integer from `0` to `604800` is accepted. See [When a source fails](#when-a-source-fails). |
-| `custom_message` | string | ❌ | Message displayed when no data is available, 500 characters at most (default: "Aucune donnée de géolocalisation") |
+| `custom_message` | string | ❌ | Message displayed when no position is available, 500 characters at most (default: "Aucune donnée de géolocalisation"). Outside the time rules the page shows `Carte fermée, réouverture lundi à 08:00` (or `Carte fermée` when no opening is planned within a year), followed by this message when one is set |
 | `time_ranges` | array | ❌ | Visibility time windows (see below) |
 | `objects` | array | ❌ (default: no object) | Array of geolocated objects |
 
@@ -112,6 +112,8 @@ When the response has a top-level key equal to the whole path (for example `"dat
 The page is served without waiting for the sources: it shows `Chargement en cours…` and asks for the positions as soon as it is displayed. It asks every source at the same time. A source that has not answered within 5 seconds counts as failing.
 
 When the source of an object does not answer, answers with an error or sends coordinates that cannot be read (not numbers, infinite, a latitude outside -90 to 90 or a longitude outside -180 to 180), the map keeps the marker at the last position it fetched. The marker stays for `last_known_position_max_age` seconds, counted from the time of that position. Past that duration the marker is removed. When no object has a position left, the page shows the custom message.
+
+A map outside its time rules shows no marker and the line `Carte fermée, réouverture lundi à 08:00` instead of the custom message alone, so a closed map is not mistaken for an outage. The custom message follows on a second line when one is set.
 
 A visitor who opens the page during an outage sees the last known position too, as long as it is younger than `last_known_position_max_age`. Changing the `url`, the `query_params` or the coordinate paths of an object, or its sandbox mode, never shows the position fetched with the old values.
 

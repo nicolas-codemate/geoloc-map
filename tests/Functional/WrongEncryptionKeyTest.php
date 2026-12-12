@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Service\MapConfigBuilder;
+use App\Service\MapScheduleStateCalculator;
+use App\Service\MapScheduleStateDescriber;
 use App\Tests\Support\LivePropsExtractionTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use App\Twig\Components\MapLive;
@@ -143,7 +145,13 @@ class WrongEncryptionKeyTest extends WebTestCase
         $geolocatedObjectsPool = $container->get('geolocated_objects');
         $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
 
-        $mapLive = new MapLive($container->get(MapConfigBuilder::class), $this->mapLiveLogger, $geolocatedObjectsPool);
+        $mapLive = new MapLive(
+            $container->get(MapConfigBuilder::class),
+            $container->get(MapScheduleStateCalculator::class),
+            $container->get(MapScheduleStateDescriber::class),
+            $this->mapLiveLogger,
+            $geolocatedObjectsPool,
+        );
         $mapLive->mapName = $mapName;
         $mapLive->getMap();
         $mapLive->refreshMap();

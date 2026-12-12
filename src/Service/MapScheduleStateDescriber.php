@@ -30,6 +30,22 @@ final readonly class MapScheduleStateDescriber
         return $currentStateSentence . ' ' . $nextChangeSentence;
     }
 
+    public function describeClosedMap(?MapScheduleChange $nextChange, DateTimeImmutable $now): string
+    {
+        if (null === $nextChange) {
+            return 'Carte fermée';
+        }
+
+        return match ($nextChange->direction) {
+            ScheduleChangeDirection::Opening => sprintf(
+                'Carte fermée, réouverture %s à %s',
+                $this->describeDay($nextChange->changeAt, $now),
+                $nextChange->changeAt->format('H:i'),
+            ),
+            ScheduleChangeDirection::Closing => throw new LogicException('A closed map can only open next.'),
+        };
+    }
+
     /**
      * @param list<string> $ruleSummariesByPosition
      */

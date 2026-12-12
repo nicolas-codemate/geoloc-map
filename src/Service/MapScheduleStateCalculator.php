@@ -76,6 +76,17 @@ final readonly class MapScheduleStateCalculator
     }
 
     /**
+     * The next change is searched within one year after $now.
+     */
+    public function calculateNextChange(TimeRangeContainer $timeRangeContainer, DateTimeImmutable $now): ?MapScheduleChange
+    {
+        $now = $this->moveToNamedTimeZone($now);
+        $isOpen = $timeRangeContainer->matches(DatePoint::createFromInterface($now));
+
+        return $this->findNextChange($timeRangeContainer->getTimeRanges(), $timeRangeContainer, $isOpen, $now);
+    }
+
+    /**
      * @param array<int, TimeRange> $timeRanges
      */
     private function buildTimeRangeContainer(array $timeRanges): TimeRangeContainer

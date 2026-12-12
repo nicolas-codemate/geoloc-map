@@ -15,8 +15,11 @@ use App\Model\MapConfigInterface;
 use App\Security\GeolocationSourceUrlRedactor;
 use App\Security\ThrowableLogDescriber;
 use App\Service\MapConfigBuilder;
+use App\Service\MapScheduleStateCalculator;
+use App\Service\MapScheduleStateDescriber;
 use App\Validator\LastKnownPositionMaxAgeRequirements;
 use App\Validator\RefreshIntervalRequirements;
+use DateTimeImmutable;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\ClockAwareTrait;
@@ -59,9 +62,13 @@ final class MapLive
     public bool $isLoading = true;
     #[LiveProp]
     public string $customMessage = MapConfig::DEFAULT_CUSTOM_MESSAGE;
+    #[LiveProp]
+    public ?string $closingNotice = null;
 
     public function __construct(
         private readonly MapConfigBuilder $mapConfigBuilder,
+        private readonly MapScheduleStateCalculator $mapScheduleStateCalculator,
+        private readonly MapScheduleStateDescriber $mapScheduleStateDescriber,
         private readonly LoggerInterface $logger,
         #[Target('geolocated_objects')]
         private readonly CacheItemPoolInterface $geolocatedObjectsCache,
@@ -96,7 +103,10 @@ final class MapLive
                     )
             );
 
-        $hasNoSourceToWaitFor = $this->isClosedByItsTimeRules($mapConfig) || [] === $mapConfig->geolocatableObjects;
+        $now = $this->now();
+        $this->closingNotice = $this->buildClosingNotice($mapConfig, $now);
+
+        $hasNoSourceToWaitFor = null !== $this->closingNotice || [] === $mapConfig->geolocatableObjects;
         if ($hasNoSourceToWaitFor) {
             $this->hasMarkers = false;
             $this->isLoading = false;
@@ -118,14 +128,17 @@ final class MapLive
             $map->removeAllMarkers();
             $this->hasMarkers = false;
             $this->customMessage = MapConfig::DEFAULT_CUSTOM_MESSAGE;
+            $this->closingNotice = null;
             $this->isLoading = false;
 
             return;
         }
 
         $this->customMessage = $mapConfig->customMessage;
+        $now = $this->now();
+        $this->closingNotice = $this->buildClosingNotice($mapConfig, $now);
         $this->removeMarkersOfUnconfiguredObjects($map, $mapConfig);
-        $this->fetchGeolocationData($map, $mapConfig);
+        $this->fetchGeolocationData($map, $mapConfig, $now);
         $this->isLoading = false;
     }
 
@@ -143,9 +156,9 @@ final class MapLive
         }
     }
 
-    private function fetchGeolocationData(Map $map, MapConfigInterface $mapConfig): void
+    private function fetchGeolocationData(Map $map, MapConfigInterface $mapConfig, DateTimeImmutable $now): void
     {
-        if ($this->isClosedByItsTimeRules($mapConfig)) {
+        if ($this->isClosedByItsTimeRules($mapConfig, $now)) {
             $this->hasMarkers = false;
             $this->logger->info(sprintf('Outside its time rules: %s', $mapConfig->timeRangeContainer));
 
@@ -185,11 +198,27 @@ final class MapLive
         $this->hasMarkers = $locatedObjectsCount > 0;
     }
 
-    private function isClosedByItsTimeRules(MapConfigInterface $mapConfig): bool
+    public function hasConfiguredCustomMessage(): bool
     {
-        $now = new DatePoint($this->now()->format(\DateTimeInterface::ATOM));
+        return '' !== trim($this->customMessage) && MapConfig::DEFAULT_CUSTOM_MESSAGE !== $this->customMessage;
+    }
 
-        return false === $mapConfig->timeRangeContainer->matches($now);
+    private function isClosedByItsTimeRules(MapConfigInterface $mapConfig, DateTimeImmutable $now): bool
+    {
+        $nowPoint = new DatePoint($now->format(\DateTimeInterface::ATOM));
+
+        return false === $mapConfig->timeRangeContainer->matches($nowPoint);
+    }
+
+    private function buildClosingNotice(MapConfigInterface $mapConfig, DateTimeImmutable $now): ?string
+    {
+        if (!$this->isClosedByItsTimeRules($mapConfig, $now)) {
+            return null;
+        }
+
+        $nextChange = $this->mapScheduleStateCalculator->calculateNextChange($mapConfig->timeRangeContainer, $now);
+
+        return $this->mapScheduleStateDescriber->describeClosedMap($nextChange, $now);
     }
 
     /**

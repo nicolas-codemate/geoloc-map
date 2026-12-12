@@ -62,7 +62,10 @@ final class MapSettingsType extends AbstractType
             ->add('customMessage', TextareaType::class, [
                 'label' => 'Message personnalisé (facultatif)',
                 'required' => false,
-                'help' => sprintf('Vide : « %s ».', MapConfig::DEFAULT_CUSTOM_MESSAGE),
+                'help' => sprintf(
+                    'Affiché quand aucune position n\'est disponible, et sous « Carte fermée, réouverture … » en dehors des règles horaires. Vide : « %s ».',
+                    MapConfig::DEFAULT_CUSTOM_MESSAGE,
+                ),
                 'attr' => ['maxlength' => 500, 'rows' => 3],
             ]);
 

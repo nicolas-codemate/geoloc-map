@@ -14,7 +14,7 @@ use Symfony\Component\Clock\Test\ClockSensitiveTrait;
  * Functional tests for custom message display.
  *
  * Tests verify that the correct message is configured when:
- * - Outside of configured time ranges
+ * - Outside of configured time ranges: the closing notice, then the custom message when one is configured
  * - No geolocation data is available
  *
  * Note: the first render of the LiveComponent calls no source. A map closed by its time rules
@@ -38,7 +38,9 @@ class CustomMessageTest extends WebTestCase
 
         $this->assertFalse($props['hasMarkers'], 'hasMarkers should be false when always closed');
         $this->assertSame(MapConfig::DEFAULT_CUSTOM_MESSAGE, $props['customMessage']);
-        self::assertSelectorTextContains('.map-overlay', MapConfig::DEFAULT_CUSTOM_MESSAGE);
+        $this->assertSame('Carte fermée', $props['closingNotice']);
+        self::assertSelectorTextContains('.map-overlay', 'Carte fermée');
+        self::assertSelectorTextNotContains('.map-overlay', MapConfig::DEFAULT_CUSTOM_MESSAGE);
         self::assertSelectorTextNotContains('.map-overlay', 'Chargement en cours');
     }
 
@@ -56,6 +58,8 @@ class CustomMessageTest extends WebTestCase
 
         $this->assertFalse($props['hasMarkers'], 'hasMarkers should be false on weekend');
         $this->assertSame('Service temporairement indisponible', $props['customMessage']);
+        $this->assertSame('Carte fermée, réouverture lundi à 08:00', $props['closingNotice']);
+        self::assertSelectorTextContains('.map-overlay', 'Carte fermée, réouverture lundi à 08:00');
         self::assertSelectorTextContains('.map-overlay', 'Service temporairement indisponible');
         self::assertSelectorTextNotContains('.map-overlay', 'Chargement en cours');
     }
@@ -74,6 +78,7 @@ class CustomMessageTest extends WebTestCase
 
         $this->assertFalse($props['hasMarkers'], 'hasMarkers should be false before business hours');
         $this->assertSame('Service temporairement indisponible', $props['customMessage']);
+        $this->assertSame("Carte fermée, réouverture aujourd'hui à 08:00", $props['closingNotice']);
     }
 
     public function testCustomMessageWhenNoObjects(): void
@@ -87,6 +92,9 @@ class CustomMessageTest extends WebTestCase
 
         $this->assertFalse($props['hasMarkers'], 'hasMarkers should be false when no objects');
         $this->assertSame('Aucun véhicule disponible', $props['customMessage']);
+        $this->assertNull($props['closingNotice']);
+        self::assertSelectorTextContains('.map-overlay', 'Aucun véhicule disponible');
+        self::assertSelectorTextNotContains('.map-overlay', 'Carte fermée');
     }
 
     public function testHasMarkersTrueDuringBusinessHours(): void
@@ -103,6 +111,7 @@ class CustomMessageTest extends WebTestCase
 
         // During business hours with sandbox objects, hasMarkers should be true
         $this->assertTrue($props['hasMarkers'], 'hasMarkers should be true during business hours');
+        $this->assertNull($props['closingNotice']);
         // Custom message is still set but won't be displayed
         $this->assertSame('Service temporairement indisponible', $props['customMessage']);
     }
