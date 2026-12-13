@@ -7,6 +7,7 @@ namespace App\Tests\Integration;
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\InitialImportOutcome;
 use App\Repository\MapDefinitionRepository;
+use App\Repository\MapManualClosureRepository;
 use App\Service\ConfigurationBackup;
 use App\Service\ConfigurationBackupStore;
 use App\Service\DatabaseMapConfigurationSource;
@@ -381,6 +382,7 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
             new MapConfigurationImporter(
                 $container->get(PivotMapConfigurationValidator::class),
                 $container->get(MapDefinitionRepository::class),
+                $container->get(MapManualClosureRepository::class),
                 new StoredMapPivotReader(
                     $container->get(MapDefinitionRepository::class),
                     $container->get(GeolocatedObjectDefinitionLoader::class),

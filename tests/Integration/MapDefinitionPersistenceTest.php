@@ -6,9 +6,11 @@ namespace App\Tests\Integration;
 
 use App\Entity\GeolocatedObjectDefinition;
 use App\Entity\MapDefinition;
+use App\Entity\MapManualClosure;
 use App\Entity\TimeRuleDefinition;
 use App\Enum\TimeRuleMode;
 use App\Repository\MapDefinitionRepository;
+use App\Repository\MapManualClosureRepository;
 use App\Service\MapTimeRulesReplacer;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
@@ -26,6 +28,8 @@ class MapDefinitionPersistenceTest extends KernelTestCase
 
     private MapDefinitionRepository $mapDefinitionRepository;
 
+    private MapManualClosureRepository $mapManualClosureRepository;
+
     protected function setUp(): void
     {
         $this->useTemporarySqliteDatabase();
@@ -34,6 +38,7 @@ class MapDefinitionPersistenceTest extends KernelTestCase
         $container = static::getContainer();
         $this->entityManager = $container->get(EntityManagerInterface::class);
         $this->mapDefinitionRepository = $container->get(MapDefinitionRepository::class);
+        $this->mapManualClosureRepository = $container->get(MapManualClosureRepository::class);
     }
 
     protected function tearDown(): void
@@ -50,13 +55,11 @@ class MapDefinitionPersistenceTest extends KernelTestCase
         $reopensAt = new DateTimeImmutable('2026-12-15 07:00:00', new DateTimeZone('UTC'));
         $this->closeStoredMapManually('delivery_van', $closedAt, $reopensAt);
 
-        $manualClosure = $this->mapDefinitionRepository->findManualClosureByMapName('delivery_van');
+        $manualClosure = $this->mapManualClosureRepository->findManualClosureByMapName('delivery_van');
 
         $this->assertNotNull($manualClosure);
         $this->assertSame($closedAt->getTimestamp(), $manualClosure->startedAt->getTimestamp());
         $this->assertSame($reopensAt->getTimestamp(), $manualClosure->reopensAt?->getTimestamp());
-        $reloadedMapDefinition = $this->mapDefinitionRepository->findOneWithTimeRulesByName('delivery_van');
-        $this->assertEquals($manualClosure, $reloadedMapDefinition?->getManualClosure());
     }
 
     public function testManualClosureIsStoredInUtcAndReadBackInTheDefaultZone(): void
@@ -65,29 +68,36 @@ class MapDefinitionPersistenceTest extends KernelTestCase
         $parisZone = new DateTimeZone('Europe/Paris');
         $this->closeStoredMapManually('delivery_van', new DateTimeImmutable('2026-12-12 10:00:00', $parisZone), null);
 
-        $storedStartedAt = $this->getDatabaseConnection()->fetchOne('SELECT manual_closure_started_at FROM map_definition WHERE name = ?', ['delivery_van']);
+        $storedStartedAt = $this->getDatabaseConnection()->fetchOne('SELECT started_at FROM map_manual_closure WHERE map_name = ?', ['delivery_van']);
 
         $this->assertSame('2026-12-12 09:00:00', $storedStartedAt);
-        $manualClosureFromRepository = $this->mapDefinitionRepository->findManualClosureByMapName('delivery_van');
-        $this->assertSame('Europe/Paris', $manualClosureFromRepository?->startedAt->getTimezone()->getName());
-        $this->assertSame('2026-12-12T10:00:00+01:00', $manualClosureFromRepository->startedAt->format('c'));
-        $manualClosureFromEntity = $this->mapDefinitionRepository->findOneWithTimeRulesByName('delivery_van')?->getManualClosure();
-        $this->assertSame('Europe/Paris', $manualClosureFromEntity?->startedAt->getTimezone()->getName());
+        $manualClosure = $this->mapManualClosureRepository->findManualClosureByMapName('delivery_van');
+        $this->assertSame('Europe/Paris', $manualClosure?->startedAt->getTimezone()->getName());
+        $this->assertSame('2026-12-12T10:00:00+01:00', $manualClosure->startedAt->format('c'));
+    }
+
+    public function testManualClosureIsReadInTheDefaultZoneRightAfterItIsSavedWithoutReloading(): void
+    {
+        $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
+        $this->entityManager->persist(new MapManualClosure('delivery_van', new DateTimeImmutable('2026-12-12 09:00:00', new DateTimeZone('UTC')), null));
+        $this->entityManager->flush();
+
+        $manualClosure = $this->mapManualClosureRepository->findManualClosureByMapName('delivery_van');
+
+        $this->assertSame('Europe/Paris', $manualClosure?->startedAt->getTimezone()->getName());
+        $this->assertSame('2026-12-12T10:00:00+01:00', $manualClosure->startedAt->format('c'));
     }
 
     public function testReopeningClearsTheManualClosure(): void
     {
         $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
         $this->closeStoredMapManually('delivery_van', new DateTimeImmutable('2026-12-12 10:00:00'), null);
-        $closedMapDefinition = $this->mapDefinitionRepository->findOneWithTimeRulesByName('delivery_van');
-        $this->assertNotNull($closedMapDefinition?->getManualClosure());
+        $this->assertNotNull($this->mapManualClosureRepository->findManualClosureByMapName('delivery_van'));
 
-        $closedMapDefinition->reopenManually();
-        $this->entityManager->flush();
-        $this->entityManager->clear();
+        $this->mapManualClosureRepository->deleteManualClosureOfMap('delivery_van');
 
-        $this->assertNull($this->mapDefinitionRepository->findManualClosureByMapName('delivery_van'));
-        $this->assertNull($this->mapDefinitionRepository->findOneWithTimeRulesByName('delivery_van')?->getManualClosure());
+        $this->assertNull($this->mapManualClosureRepository->findManualClosureByMapName('delivery_van'));
+        $this->assertSame(0, $this->countRows('map_manual_closure'));
     }
 
     public function testManualClosureIsFoundByTheExactNameOnly(): void
@@ -95,10 +105,36 @@ class MapDefinitionPersistenceTest extends KernelTestCase
         $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
         $this->closeStoredMapManually('delivery_van', new DateTimeImmutable('2026-12-12 10:00:00'), null);
 
-        $this->assertNotNull($this->mapDefinitionRepository->findManualClosureByMapName('delivery_van'));
-        $this->assertNull($this->mapDefinitionRepository->findManualClosureByMapName('Delivery_Van'));
-        $this->assertNull($this->mapDefinitionRepository->findManualClosureByMapName('unknown_map'));
-        $this->assertSame(['delivery_van'], array_keys($this->mapDefinitionRepository->findManualClosuresKeyedByMapName()));
+        $this->assertNotNull($this->mapManualClosureRepository->findManualClosureByMapName('delivery_van'));
+        $this->assertNull($this->mapManualClosureRepository->findManualClosureByMapName('Delivery_Van'));
+        $this->assertNull($this->mapManualClosureRepository->findManualClosureByMapName('unknown_map'));
+        $this->assertSame(['delivery_van'], array_keys($this->mapManualClosureRepository->findManualClosuresKeyedByMapName()));
+    }
+
+    public function testManualClosureMovesToTheNewNameOfARenamedMapAndLeavesTheOtherClosuresAlone(): void
+    {
+        $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
+        $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_truck');
+        $this->closeStoredMapManually('delivery_van', new DateTimeImmutable('2026-12-12 10:00:00'), null);
+        $this->closeStoredMapManually('delivery_truck', new DateTimeImmutable('2026-12-12 11:00:00'), null);
+
+        $this->mapManualClosureRepository->moveManualClosureToMapName('delivery_van', 'delivery_bike');
+
+        $closedMapNames = array_keys($this->mapManualClosureRepository->findManualClosuresKeyedByMapName());
+        sort($closedMapNames);
+        $this->assertSame(['delivery_bike', 'delivery_truck'], $closedMapNames);
+    }
+
+    public function testClosuresOfMissingMapsAreDeletedAndTheOthersKept(): void
+    {
+        $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
+        $this->closeStoredMapManually('delivery_van', new DateTimeImmutable('2026-12-12 10:00:00'), null);
+        $this->entityManager->persist(new MapManualClosure('deleted_map', new DateTimeImmutable('2026-12-12 10:00:00'), null));
+        $this->entityManager->flush();
+
+        $this->mapManualClosureRepository->deleteManualClosuresOfMissingMaps();
+
+        $this->assertSame(['delivery_van'], array_keys($this->mapManualClosureRepository->findManualClosuresKeyedByMapName()));
     }
 
     public function testMapIsReloadedWithItsTimeRulesAndGeolocatedObjectsInInsertionOrder(): void

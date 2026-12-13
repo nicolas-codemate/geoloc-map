@@ -6,6 +6,7 @@ namespace App\Controller\Admin;
 
 use App\Enum\MapOpeningState;
 use App\Repository\MapDefinitionRepository;
+use App\Repository\MapManualClosureRepository;
 use App\Service\MapAdministrationUrlGenerator;
 use App\Service\MapGeolocationSourcesSummarizer;
 use App\Service\MapPublicUrlGenerator;
@@ -20,6 +21,7 @@ class AdministrationHomeController extends AbstractController
 {
     public function __construct(
         private readonly MapDefinitionRepository $mapDefinitionRepository,
+        private readonly MapManualClosureRepository $mapManualClosureRepository,
         private readonly MapScheduleStateCalculator $mapScheduleStateCalculator,
         private readonly ClockInterface $clock,
         private readonly MapPublicUrlGenerator $mapPublicUrlGenerator,
@@ -59,6 +61,7 @@ class AdministrationHomeController extends AbstractController
     private function determineOpeningStateByMapId(DateTimeImmutable $now): array
     {
         $openingStateByMapId = [];
+        $manualClosuresByMapName = $this->mapManualClosureRepository->findManualClosuresKeyedByMapName();
 
         foreach ($this->mapDefinitionRepository->findAllWithTimeRules() as $mapDefinition) {
             $mapDefinitionId = $mapDefinition->getId();
@@ -66,7 +69,11 @@ class AdministrationHomeController extends AbstractController
                 continue;
             }
 
-            $openingStateByMapId[$mapDefinitionId] = $this->mapScheduleStateCalculator->determineOpeningStateForMapDefinition($mapDefinition, $now);
+            $openingStateByMapId[$mapDefinitionId] = $this->mapScheduleStateCalculator->determineOpeningStateForMapDefinition(
+                $mapDefinition,
+                $manualClosuresByMapName[$mapDefinition->getName()] ?? null,
+                $now,
+            );
         }
 
         return $openingStateByMapId;

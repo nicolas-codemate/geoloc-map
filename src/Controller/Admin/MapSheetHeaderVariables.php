@@ -8,6 +8,7 @@ use App\Entity\MapDefinition;
 use App\Enum\MapOpeningState;
 use App\Model\MapGeolocationSourcesSummary;
 use App\Repository\MapDefinitionRepository;
+use App\Repository\MapManualClosureRepository;
 use App\Service\MapGeolocationSourcesSummarizer;
 use App\Service\MapPublicUrlGenerator;
 use App\Service\MapScheduleStateCalculator;
@@ -21,6 +22,7 @@ final readonly class MapSheetHeaderVariables
 {
     public function __construct(
         private MapDefinitionRepository $mapDefinitionRepository,
+        private MapManualClosureRepository $mapManualClosureRepository,
         private MapScheduleStateCalculator $mapScheduleStateCalculator,
         private MapPublicUrlGenerator $mapPublicUrlGenerator,
         private ClockInterface $clock,
@@ -51,7 +53,11 @@ final readonly class MapSheetHeaderVariables
         return [
             'id' => $mapSummary['id'],
             'name' => $mapSummary['name'],
-            'openingState' => $this->mapScheduleStateCalculator->determineOpeningStateForMapDefinition($mapDefinition, $this->clock->now()),
+            'openingState' => $this->mapScheduleStateCalculator->determineOpeningStateForMapDefinition(
+                $mapDefinition,
+                $this->mapManualClosureRepository->findManualClosureByMapName($mapSummary['name']),
+                $this->clock->now(),
+            ),
             'publicUrl' => $this->mapPublicUrlGenerator->generateOrNull($mapSummary['name']),
             'geolocatedObjectCount' => $mapSummary['geolocatedObjectCount'],
             'timeRuleCount' => $mapSummary['timeRuleCount'],

@@ -8,6 +8,7 @@ use App\Entity\GeolocatedObjectDefinition;
 use App\Entity\MapDefinition;
 use App\Exception\StaleConfigurationImportException;
 use App\Repository\MapDefinitionRepository;
+use App\Repository\MapManualClosureRepository;
 use Doctrine\DBAL\Exception as DatabaseException;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Exception\ORMException;
@@ -18,7 +19,7 @@ use Symfony\Component\KeyManagement\Exception\ExceptionInterface as KeyManagemen
 
 /**
  * Replaces every stored map with the maps of the file, never merges them: a stored map missing from the file is deleted.
- * A map of the file keeps the manual closure of the stored map of the same name.
+ * A map of the file keeps the manual closure of the stored map of the same name; the closures of the maps missing from the file are deleted.
  */
 final readonly class MapConfigurationImporter
 {
@@ -30,6 +31,7 @@ final readonly class MapConfigurationImporter
     public function __construct(
         private PivotMapConfigurationValidator $pivotMapConfigurationValidator,
         private MapDefinitionRepository $mapDefinitionRepository,
+        private MapManualClosureRepository $mapManualClosureRepository,
         private StoredMapPivotReader $storedMapPivotReader,
         private MapDefinitionConverter $mapDefinitionConverter,
         private EntityManagerInterface $entityManager,
@@ -183,20 +185,18 @@ final readonly class MapConfigurationImporter
             }
 
             $objectNamesOfEveryReplacedMap = $this->findObjectNamesOfEveryStoredMap();
-            $manualClosuresByMapName = $this->mapDefinitionRepository->findManualClosuresKeyedByMapName();
             $this->mapDefinitionRepository->deleteAllMapDefinitions();
             $this->entityManager->clear();
 
             $objectNamesOfEveryImportedMap = [];
             foreach ($analysis->normalizedMapConfigurations as $normalizedMapConfiguration) {
                 $importedMapDefinition = $this->mapDefinitionConverter->toMapDefinition($normalizedMapConfiguration, $importedAt);
-                $manualClosureOfSameNameMap = $manualClosuresByMapName[$importedMapDefinition->getName()] ?? null;
-                if (null !== $manualClosureOfSameNameMap) {
-                    $importedMapDefinition->closeManually($manualClosureOfSameNameMap->startedAt, $manualClosureOfSameNameMap->reopensAt);
-                }
                 $this->entityManager->persist($importedMapDefinition);
                 $objectNamesOfEveryImportedMap[] = $this->listObjectNamesOfImportedMap($importedMapDefinition);
             }
+
+            $this->entityManager->flush();
+            $this->mapManualClosureRepository->deleteManualClosuresOfMissingMaps();
 
             return [...$objectNamesOfEveryReplacedMap, ...$objectNamesOfEveryImportedMap];
         });

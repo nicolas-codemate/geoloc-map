@@ -9,6 +9,7 @@ use App\Enum\MapOpeningState;
 use App\Enum\ScheduleChangeDirection;
 use App\Model\DayMatcher;
 use App\Model\DaySchedule;
+use App\Model\ManualClosure;
 use App\Model\MapScheduleChange;
 use App\Model\MapScheduleState;
 use App\Model\OpeningPeriod;
@@ -43,9 +44,8 @@ final readonly class MapScheduleStateCalculator
     ) {
     }
 
-    public function calculateForMapDefinition(MapDefinition $mapDefinition, DateTimeImmutable $now): MapScheduleState
+    public function calculateForMapDefinition(MapDefinition $mapDefinition, ?ManualClosure $manualClosure, DateTimeImmutable $now): MapScheduleState
     {
-        $manualClosure = $mapDefinition->getManualClosure();
         if (null !== $manualClosure && $manualClosure->isActiveAt($now)) {
             return MapScheduleState::closedManually($manualClosure);
         }
@@ -55,9 +55,8 @@ final readonly class MapScheduleStateCalculator
         return $this->calculate($pivotMapConfiguration['time_ranges'], $mapDefinition->getName(), $now);
     }
 
-    public function determineOpeningStateForMapDefinition(MapDefinition $mapDefinition, DateTimeImmutable $now): MapOpeningState
+    public function determineOpeningStateForMapDefinition(MapDefinition $mapDefinition, ?ManualClosure $manualClosure, DateTimeImmutable $now): MapOpeningState
     {
-        $manualClosure = $mapDefinition->getManualClosure();
         if (null !== $manualClosure && $manualClosure->isActiveAt($now)) {
             return MapOpeningState::ClosedManually;
         }

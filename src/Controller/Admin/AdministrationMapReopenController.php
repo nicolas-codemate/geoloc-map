@@ -7,8 +7,8 @@ namespace App\Controller\Admin;
 use App\Enum\MapSheetTab;
 use App\Form\ExpiredFormMessage;
 use App\Repository\MapDefinitionRepository;
+use App\Repository\MapManualClosureRepository;
 use App\Service\MapAdministrationUrlGenerator;
-use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -20,7 +20,7 @@ class AdministrationMapReopenController extends AbstractController
 
     public function __construct(
         private readonly MapDefinitionRepository $mapDefinitionRepository,
-        private readonly EntityManagerInterface $entityManager,
+        private readonly MapManualClosureRepository $mapManualClosureRepository,
     ) {
     }
 
@@ -49,8 +49,7 @@ class AdministrationMapReopenController extends AbstractController
             return $this->redirectToRoute('admin_map_reopen', ['mapName' => $mapName, 'returnTab' => $returnTab->value], Response::HTTP_SEE_OTHER);
         }
 
-        $mapDefinition->reopenManually();
-        $this->entityManager->flush();
+        $this->mapManualClosureRepository->deleteManualClosureOfMap($mapName);
 
         $this->addFlash('success', sprintf('La carte « %s » est rouverte : elle suit de nouveau ses règles horaires.', $mapName));
 

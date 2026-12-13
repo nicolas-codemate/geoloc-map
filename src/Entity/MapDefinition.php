@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
-use App\Doctrine\DateTimeUtcReadInDefaultZoneImmutableType;
 use App\Enum\TimeRuleMode;
 use App\Model\Coordinates;
-use App\Model\ManualClosure;
 use App\Model\MapConfig;
 use App\Repository\MapDefinitionRepository;
 use DateTimeImmutable;
@@ -56,12 +54,6 @@ class MapDefinition
 
     #[ORM\Column(options: ['default' => 1])]
     private int $timeRulesVersion = 1;
-
-    #[ORM\Column(type: DateTimeUtcReadInDefaultZoneImmutableType::NAME, nullable: true)]
-    private ?DateTimeImmutable $manualClosureStartedAt = null;
-
-    #[ORM\Column(type: DateTimeUtcReadInDefaultZoneImmutableType::NAME, nullable: true)]
-    private ?DateTimeImmutable $manualClosureReopensAt = null;
 
     /** @var Collection<int, TimeRuleDefinition> */
     #[ORM\OneToMany(targetEntity: TimeRuleDefinition::class, mappedBy: 'mapDefinition', cascade: ['persist', 'remove'], orphanRemoval: true)]
@@ -114,18 +106,6 @@ class MapDefinition
         $this->lastKnownPositionMaxAge = $lastKnownPositionMaxAge;
         $this->customMessage = $customMessage;
         $this->updatedAt = $updatedAt;
-    }
-
-    public function closeManually(DateTimeImmutable $closedAt, ?DateTimeImmutable $reopensAt): void
-    {
-        $this->manualClosureStartedAt = $closedAt;
-        $this->manualClosureReopensAt = $reopensAt;
-    }
-
-    public function reopenManually(): void
-    {
-        $this->manualClosureStartedAt = null;
-        $this->manualClosureReopensAt = null;
     }
 
     /**
@@ -229,15 +209,6 @@ class MapDefinition
     public function getTimeRulesVersion(): int
     {
         return $this->timeRulesVersion;
-    }
-
-    public function getManualClosure(): ?ManualClosure
-    {
-        if (null === $this->manualClosureStartedAt) {
-            return null;
-        }
-
-        return new ManualClosure($this->manualClosureStartedAt, $this->manualClosureReopensAt);
     }
 
     /**

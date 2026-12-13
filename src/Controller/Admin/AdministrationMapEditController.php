@@ -10,6 +10,7 @@ use App\Form\MapSettingsType;
 use App\Form\Model\MapSettings;
 use App\Model\MapGeolocationSourcesSummary;
 use App\Repository\MapDefinitionRepository;
+use App\Repository\MapManualClosureRepository;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\GeolocationSourceStatusStore;
 use App\Service\MapAdministrationUrlGenerator;
@@ -30,6 +31,7 @@ class AdministrationMapEditController extends AbstractController
 
     public function __construct(
         private readonly MapDefinitionRepository $mapDefinitionRepository,
+        private readonly MapManualClosureRepository $mapManualClosureRepository,
         private readonly EntityManagerInterface $entityManager,
         private readonly ClockInterface $clock,
         private readonly ConfigurationBackupRecorder $configurationBackupRecorder,
@@ -66,7 +68,12 @@ class AdministrationMapEditController extends AbstractController
             );
 
             try {
-                $this->entityManager->flush();
+                $this->entityManager->wrapInTransaction(function () use ($nameBeforeEdit, $mapDefinition): void {
+                    $this->entityManager->flush();
+                    if ($nameBeforeEdit !== $mapDefinition->getName()) {
+                        $this->mapManualClosureRepository->moveManualClosureToMapName($nameBeforeEdit, $mapDefinition->getName());
+                    }
+                });
             } catch (UniqueConstraintViolationException) {
                 $form->get('name')->addError(new FormError('Une carte porte déjà ce nom.'));
 
