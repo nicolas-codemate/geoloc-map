@@ -38,6 +38,8 @@ export default class extends Controller {
   L = null;
   isAutoFollowEnabled = true;
   isProgrammaticMoveInProgress = false;
+  isZoomAnimationInProgress = false;
+  pendingActionAfterZoomAnimation = null;
   followMaxZoom = null;
   recenterButton = null;
   liveComponent = null;
@@ -51,7 +53,9 @@ export default class extends Controller {
   _boundOnConnect = (event) => this._onConnect(event);
   _boundOnMarkerAfterCreate = (event) => this._onMarkerAfterCreate(event);
   _boundOnInfoWindowAfterCreate = (event) => this._onInfoWindowAfterCreate(event);
+  _boundOnMapZoomAnimationStart = () => this._onMapZoomAnimationStart();
   _boundOnMapZoomEnd = () => this._onMapZoomEnd();
+  _boundOnMapMoveEnd = () => this._onMapMoveEnd();
   _boundScheduleIndicatorsUpdate = () => this.scheduleOffViewportIndicatorsUpdate();
   _boundOnLiveRenderFinished = () => this._onLiveRenderFinished();
   _boundOnUserGesture = () => this._onUserGesture();
@@ -106,9 +110,12 @@ export default class extends Controller {
     }
     if (this.map) {
       this.map.off('dragstart dblclick boxzoomend', this._boundOnUserGesture);
+      this.map.off('zoomanim', this._boundOnMapZoomAnimationStart);
       this.map.off('zoomend', this._boundOnMapZoomEnd);
+      this.map.off('moveend', this._boundOnMapMoveEnd);
       this.map.off('move zoomend resize', this._boundScheduleIndicatorsUpdate);
     }
+    this.pendingActionAfterZoomAnimation = null;
     if (this.mapContainerListenersAbortController) {
       this.mapContainerListenersAbortController.abort();
       this.mapContainerListenersAbortController = null;
@@ -205,7 +212,9 @@ export default class extends Controller {
 
   centerMapOnMarker(marker) {
     this.disableAutoFollow();
-    this.moveMapProgrammatically(() => this.map.setView(marker.getLatLng(), this.map.getZoom()));
+    this.runAfterZoomAnimation(() => {
+      this.moveMapProgrammatically(() => this.map.setView(marker.getLatLng(), this.map.getZoom()));
+    });
   }
 
   openPopupsNotClosedByUser(markers) {
@@ -343,13 +352,40 @@ export default class extends Controller {
     }
   }
 
+  _onMapZoomAnimationStart() {
+    this.isZoomAnimationInProgress = true;
+  }
+
   _onMapZoomEnd() {
+    this.isZoomAnimationInProgress = false;
+
     // A programmatic move places the popups on its moveend, which follows this zoomend
     if (this.isProgrammaticMoveInProgress) {
       return;
     }
 
     this.placePopups();
+  }
+
+  // Leaflet drops a move asked during a zoom animation, and map.stop() does not end that animation.
+  // The zoomend of the animation is followed by its moveend, which is when the move can start.
+  _onMapMoveEnd() {
+    if (this.isZoomAnimationInProgress || this.pendingActionAfterZoomAnimation === null) {
+      return;
+    }
+
+    const pendingAction = this.pendingActionAfterZoomAnimation;
+    this.pendingActionAfterZoomAnimation = null;
+    pendingAction();
+  }
+
+  runAfterZoomAnimation(action) {
+    if (!this.isZoomAnimationInProgress) {
+      action();
+      return;
+    }
+
+    this.pendingActionAfterZoomAnimation = action;
   }
 
   disableAutoFollow() {
@@ -368,7 +404,7 @@ export default class extends Controller {
       return;
     }
 
-    this.enableAutoFollow();
+    this.runAfterZoomAnimation(() => this.enableAutoFollow());
   }
 
   updateRecenterButtonState() {
@@ -430,7 +466,9 @@ export default class extends Controller {
     this.followMaxZoom = this.map.getZoom();
 
     this.map.on('dragstart dblclick boxzoomend', this._boundOnUserGesture);
+    this.map.on('zoomanim', this._boundOnMapZoomAnimationStart);
     this.map.on('zoomend', this._boundOnMapZoomEnd);
+    this.map.on('moveend', this._boundOnMapMoveEnd);
     this.map.on('move zoomend resize', this._boundScheduleIndicatorsUpdate);
 
     this.mapContainerListenersAbortController = new AbortController();
