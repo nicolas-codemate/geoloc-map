@@ -15,14 +15,17 @@ final readonly class MapPublicUrlGenerator
     }
 
     /**
-     * A name imported from the configuration can be one the public route refuses (for example one containing "/").
+     * A name imported from the configuration can be one the public route refuses (for example one containing "/",
+     * or "." and ".."). The router throws in debug mode and returns an empty address otherwise.
      */
     public function generateOrNull(string $mapName): ?string
     {
         try {
-            return $this->urlGenerator->generate('map', ['mapName' => $mapName], UrlGeneratorInterface::ABSOLUTE_URL);
+            $publicUrl = $this->urlGenerator->generate('map', ['mapName' => $mapName], UrlGeneratorInterface::ABSOLUTE_URL);
         } catch (InvalidParameterException) {
             return null;
         }
+
+        return '' === $publicUrl ? null : $publicUrl;
     }
 }

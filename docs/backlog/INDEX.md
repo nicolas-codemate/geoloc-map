@@ -37,7 +37,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Lire une seule fois par worker chaque carte du mode json et ses avertissements](lire-une-seule-fois-par-worker-chaque-carte-du-mode-json-et.md) | technical_debt | #59 |
 | [Marquer le champ d'heure refusé dans « Règles horaires »](marquer-le-champ-d-heure-refuse-dans-regles-horaires.md) | product | #94 |
 | [Ne demander que le badge des sources sur les onglets Réglages et Règles horaires](ne-demander-que-le-badge-des-sources-sur-reglages-et-regles.md) | technical_debt | #119 |
-| [Ne pas générer un lien public vide pour une carte nommée « .. »](ne-pas-generer-un-lien-public-vide-pour-une-carte-nommee.md) | bug | #99 |
 | [Ne pas réécrire le fichier de session à chaque relecture de l'état des sources](ne-pas-reecrire-la-session-a-chaque-releve-de-l-etat-des-sou.md) | technical_debt | #119 |
 | [Ne plus journaliser le message des erreurs de transport dans `MapLive::logFetchFailure()`](ne-plus-journaliser-le-message-des-erreurs-de-transport-dans.md) | technical_debt | #81 |
 | [Nommer le paramètre refusé dans « Tester la source »](nommer-le-parametre-refuse-dans-tester-la-source.md) | product | #94 |
