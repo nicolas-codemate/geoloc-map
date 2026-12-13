@@ -96,19 +96,19 @@ final readonly class ManualClosureReopeningReader
 
         $timeZoneTransitions = $timeZone->getTransitions($wallClockTimestamp - self::SECONDS_PER_DAY, $wallClockTimestamp + self::SECONDS_PER_DAY) ?: [];
         $utcOffsets = array_unique(array_column($timeZoneTransitions, 'offset'));
+        // The larger the UTC offset, the earlier the instant of a same wall clock time.
+        rsort($utcOffsets);
 
         $instantsOfTheWallClockTime = [];
         foreach ($utcOffsets as $utcOffset) {
             $candidateInstant = new DateTimeImmutable('@' . ($wallClockTimestamp - $utcOffset))->setTimezone($timeZone);
 
             if ($candidateInstant->format(self::WALL_CLOCK_TIME_FORMAT) === $typedWallClockTime) {
-                $instantsOfTheWallClockTime[$candidateInstant->getTimestamp()] = $candidateInstant;
+                $instantsOfTheWallClockTime[] = $candidateInstant;
             }
         }
 
-        ksort($instantsOfTheWallClockTime);
-
-        return array_values($instantsOfTheWallClockTime);
+        return $instantsOfTheWallClockTime;
     }
 
     /**
