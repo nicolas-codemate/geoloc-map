@@ -192,6 +192,25 @@ class AdministrationMapManualClosureTest extends WebTestCase
         $this->assertSame('2025-06-13 13:00:00', $this->readStoredClosure('fleet')['reopensAt']);
     }
 
+    public function testAnEndInTheRepeatedOctoberHourReopensAtItsFirstPassLikeATimeRule(): void
+    {
+        $fleetMapConfiguration = $this->buildFleetMapConfiguration();
+        $fleetMapConfiguration['time_ranges'] = [['days' => ['Sunday'], 'startTime' => '02:30', 'endTime' => '23:00']];
+        $client = $this->createLoggedInAdministrationClientWithMaps([$fleetMapConfiguration]);
+        static::mockTime(new DateTimeImmutable('2026-10-24 12:00:00', new DateTimeZone('Europe/Paris')));
+
+        $client->request('GET', '/admin/maps/fleet/close');
+        $client->submitForm('Fermer la carte', ['reopensOnDate' => '25/10/2026', 'reopensAtTime' => '2h30']);
+
+        self::assertResponseRedirects('/admin/maps/fleet/edit');
+        $this->assertSame('2026-10-25 00:30:00', $this->readStoredClosure('fleet')['reopensAt']);
+
+        static::mockTime(new DateTimeImmutable('2026-10-25T00:30:00+00:00'));
+        $publicPage = $this->openPublicPage($client);
+        $this->assertNull($publicPage->closingNotice);
+        $this->assertTrue($publicPage->hasMarkers);
+    }
+
     public function testClosingAgainOverwritesTheClosureInPlace(): void
     {
         $client = $this->createClientWithAMapOpenByItsRules();

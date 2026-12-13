@@ -16,6 +16,7 @@ use LogicException;
 final readonly class ManualClosureReopeningReader
 {
     private const string WALL_CLOCK_TIME_FORMAT = 'Y-m-d H:i';
+    private const int SECONDS_PER_DAY = 86400;
 
     public function __construct(
         private FrenchTimeTransformer $frenchTimeTransformer,
@@ -57,10 +58,9 @@ final readonly class ManualClosureReopeningReader
         }
 
         $typedWallClockTime = $pivotDate . ' ' . $normalizedTime;
-        $reopensAt = DateTimeImmutable::createFromFormat('!' . self::WALL_CLOCK_TIME_FORMAT, $typedWallClockTime, $defaultTimeZone)
-            ?: throw new LogicException('A validated date and time always form a wall clock time.');
+        $reopensAt = $this->findFirstInstantOfWallClockTime($typedWallClockTime, $defaultTimeZone);
 
-        if ($reopensAt->format(self::WALL_CLOCK_TIME_FORMAT) !== $typedWallClockTime) {
+        if (null === $reopensAt) {
             return ManualClosureReopeningReading::refused(
                 sprintf(
                     "L'heure %s n'existe pas le %s (changement d'heure).",
@@ -78,5 +78,36 @@ final readonly class ManualClosureReopeningReader
         }
 
         return ManualClosureReopeningReading::reopeningAt($reopensAt);
+    }
+
+    /**
+     * A time repeated when the clocks go back designates its first pass, like a time rule: 2h30 on 25/10/2026 is
+     * 02:30+02:00. A time skipped when the clocks go forward has no instant.
+     */
+    private function findFirstInstantOfWallClockTime(string $typedWallClockTime, DateTimeZone $timeZone): ?DateTimeImmutable
+    {
+        $wallClockTimeInUtc = DateTimeImmutable::createFromFormat('!' . self::WALL_CLOCK_TIME_FORMAT, $typedWallClockTime, new DateTimeZone('UTC'))
+            ?: throw new LogicException('A validated date and time always form a wall clock time.');
+        $wallClockTimestamp = $wallClockTimeInUtc->getTimestamp();
+
+        $timeZoneTransitions = $timeZone->getTransitions($wallClockTimestamp - self::SECONDS_PER_DAY, $wallClockTimestamp + self::SECONDS_PER_DAY) ?: [];
+        $utcOffsets = array_unique(array_column($timeZoneTransitions, 'offset'));
+
+        $instantsOfTheWallClockTime = [];
+        foreach ($utcOffsets as $utcOffset) {
+            $candidateInstant = new DateTimeImmutable('@' . ($wallClockTimestamp - $utcOffset))->setTimezone($timeZone);
+
+            if ($candidateInstant->format(self::WALL_CLOCK_TIME_FORMAT) === $typedWallClockTime) {
+                $instantsOfTheWallClockTime[$candidateInstant->getTimestamp()] = $candidateInstant;
+            }
+        }
+
+        if ([] === $instantsOfTheWallClockTime) {
+            return null;
+        }
+
+        ksort($instantsOfTheWallClockTime);
+
+        return $instantsOfTheWallClockTime[array_key_first($instantsOfTheWallClockTime)];
     }
 }

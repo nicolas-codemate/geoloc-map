@@ -395,6 +395,20 @@ class MapConfigurationImporterTest extends KernelTestCase
         $this->assertSame(['kept_map'], array_keys($mapDefinitionRepository->findManualClosuresKeyedByMapName()));
     }
 
+    public function testReplacementKeepsTheFirstPassOfTheRepeatedOctoberHourOfAClosureEnd(): void
+    {
+        $this->storeMapConfigurations([['mapName' => 'kept_map']]);
+        $reopensAtFirstPass = new DateTimeImmutable('2026-10-25T02:30:00+02:00');
+        $this->closeStoredMapManually('kept_map', new DateTimeImmutable('2026-10-20T10:00:00+02:00'), $reopensAtFirstPass);
+
+        $this->importFileContents($this->createImporter(), '[{"mapName": "kept_map"}]');
+
+        $keptManualClosure = static::getContainer()->get(MapDefinitionRepository::class)->findManualClosureByMapName('kept_map');
+        $this->assertNotNull($keptManualClosure);
+        $this->assertSame($reopensAtFirstPass->getTimestamp(), $keptManualClosure->reopensAt?->getTimestamp());
+        $this->assertSame('2026-10-25T02:30:00+02:00', $keptManualClosure->reopensAt?->format('c'));
+    }
+
     public function testClosingAMapDoesNotChangeTheConfigurationFingerprint(): void
     {
         $this->storeMapConfigurations([['mapName' => 'delivery_fleet', 'custom_message' => 'Retour demain']]);
