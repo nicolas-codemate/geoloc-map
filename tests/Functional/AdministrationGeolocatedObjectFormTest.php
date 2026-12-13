@@ -259,6 +259,58 @@ class AdministrationGeolocatedObjectFormTest extends WebTestCase
         $this->assertStringContainsString('Deux paramètres portent la clé « device_id ».', $submittedCrawler->filter('main')->text());
     }
 
+    /**
+     * @return iterable<string, array{array{key: string, value: string}, string, string, string}>
+     */
+    public static function provideQueryParametersThatAreNotUtf8(): iterable
+    {
+        yield 'value' => [
+            ['key' => 'device_id', 'value' => "trk\xC3\x28-42"],
+            'value',
+            "Paramètre 1 – Valeur\u{202F}: La valeur du paramètre contient des caractères qui ne sont pas en UTF-8\u{202F}: saisissez-la de nouveau.",
+            'trk',
+        ];
+        yield 'key' => [
+            ['key' => "dev\xC3\x28ice", 'value' => '1'],
+            'key',
+            "Paramètre 1 – Clé\u{202F}: La clé du paramètre contient des caractères qui ne sont pas en UTF-8\u{202F}: saisissez-la de nouveau.",
+            'dev',
+        ];
+    }
+
+    /**
+     * @param array{key: string, value: string} $refusedQueryParameter
+     */
+    #[DataProvider('provideQueryParametersThatAreNotUtf8')]
+    public function testQueryParameterThatIsNotUtf8IsRefusedAndNothingIsStored(
+        array $refusedQueryParameter,
+        string $refusedFieldName,
+        string $expectedSummaryText,
+        string $typedTextFragment,
+    ): void {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
+        $crawler = $client->request('GET', $this->newObjectUrl('fleet'));
+
+        $submittedCrawler = $this->submitObjectForm($client, $crawler, self::CREATE_BUTTON_LABEL, [
+            'name' => 'Truck',
+            'url' => 'https://api.example.com/truck',
+            'queryParameters' => [$refusedQueryParameter],
+            'latitudeJsonPath' => 'lat',
+            'longitudeJsonPath' => 'lng',
+        ]);
+
+        $refusedFieldId = 'geolocated_object_queryParameters_0_'.$refusedFieldName;
+        self::assertResponseStatusCodeSame(422);
+        $this->assertSame([], $this->fetchStoredObjects('fleet'));
+        $this->assertSame(
+            [['#'.$refusedFieldId, $expectedSummaryText]],
+            $submittedCrawler->filter('[data-form-error-summary] a')->each(
+                static fn (Crawler $link): array => [$link->attr('href'), $link->text()],
+            ),
+        );
+        $this->assertStringNotContainsString($typedTextFragment, $submittedCrawler->filter('#'.$refusedFieldId.'_error1')->text());
+    }
+
     public function testTwoParametersRefusedForTheSameReasonAreNamedByTheirPositionInTheErrorSummary(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);

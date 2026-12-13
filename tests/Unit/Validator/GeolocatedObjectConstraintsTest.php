@@ -211,6 +211,34 @@ class GeolocatedObjectConstraintsTest extends TestCase
         $this->assertSame([], $this->collectMessagesByPath($geolocatedObjectSettings));
     }
 
+    public function testQueryParameterKeyThatIsNotUtf8GivesOnlyTheKeyMessageEvenWhenRepeated(): void
+    {
+        $geolocatedObjectSettings = $this->createValidHttpSettings();
+        $geolocatedObjectSettings->queryParameters = [
+            $this->createQueryParameter("dev\xC3\x28ice", '1'),
+            $this->createQueryParameter("dev\xC3\x28ice", '2'),
+        ];
+
+        $this->assertSame(
+            [
+                'queryParameters[0].key' => ["La clé du paramètre contient des caractères qui ne sont pas en UTF-8\u{202F}: saisissez-la de nouveau."],
+                'queryParameters[1].key' => ["La clé du paramètre contient des caractères qui ne sont pas en UTF-8\u{202F}: saisissez-la de nouveau."],
+            ],
+            $this->collectMessagesByPath($geolocatedObjectSettings),
+        );
+    }
+
+    public function testQueryParameterValueThatIsNotUtf8GivesOnlyTheValueMessage(): void
+    {
+        $geolocatedObjectSettings = $this->createValidHttpSettings();
+        $geolocatedObjectSettings->queryParameters = [$this->createQueryParameter('device_id', "\xC3\x28")];
+
+        $this->assertSame(
+            ['queryParameters[0].value' => ["La valeur du paramètre contient des caractères qui ne sont pas en UTF-8\u{202F}: saisissez-la de nouveau."]],
+            $this->collectMessagesByPath($geolocatedObjectSettings),
+        );
+    }
+
     public function testRequirementsApplyToRawPivotValues(): void
     {
         $pivotObject = [
