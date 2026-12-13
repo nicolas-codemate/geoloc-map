@@ -12,6 +12,7 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Clé de l'état des sources : un identifiant de source plutôt que les noms](cle-de-l-etat-des-sources-un-identifiant-de-source-plutot-qu.md) | technical_debt | #98 |
 | [Construire les champs du formulaire du test de parité avec TimeRuleSettings](construire-les-champs-du-formulaire-du-test-de-parite-avec-t.md) | technical_debt | #145 |
 | [Construire MapConfigBuilder dans les tests par un seul helper de tests/Support](construire-mapconfigbuilder-dans-les-tests-par-un-seul-helpe.md) | technical_debt | #83 |
+| [Couper le suivi sur tout déplacement non programmatique, sans fenêtre de temps](couper-le-suivi-sur-tout-deplacement-non-programmatique-sans.md) | technical_debt | #147 |
 | [Dates et dernière erreur de la destination e-mail partagées entre conteneurs](dates-et-derniere-erreur-de-la-destination-e-mail-partagees.md) | technical_debt | #82 |
 | [Déclaration en double de `html:has(.save-bar)` dans admin.css](declaration-en-double-de-html-has-save-bar-dans-admin-css.md) | technical_debt | #103 |
 | [Déduire l'option « Restaurer sans sauvegarder » des données plutôt que d'un paramètre d'adresse](deduire-l-option-restaurer-sans-sauvegarder-des-donnees-plut.md) | technical_debt | #99 |
@@ -34,6 +35,7 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Préciser le sens de « depuis » quand la source n'a pas été appelée pendant une période](preciser-le-sens-de-depuis-quand-la-source-n-a-pas-ete-appel.md) | product | #98 |
 | [Proposer de ne pas restaurer une sauvegarde identique à la configuration actuelle](proposer-de-ne-pas-restaurer-une-sauvegarde-identique-a-la-c.md) | product | #103 |
 | [Purger tous les pools de cache prunables plutôt qu'une liste écrite en dur](purger-tous-les-pools-de-cache-prunables-plutot-qu-une-liste.md) | technical_debt | #61 |
+| [Ramener un message personnalisé vide à null dans MapConfigBuilder](ramener-un-message-personnalise-vide-a-null-dans-mapconfigbu.md) | technical_debt | #147 |
 | [Reconnaître une erreur TLS sans lire le texte du message de transport](reconnaitre-une-erreur-tls-sans-lire-le-texte-du-message-de.md) | technical_debt | #28 |
 | [Remplacer l'icône Symfony par défaut de la page publique](remplacer-l-icone-symfony-par-defaut-de-la-page-publique.md) | product | #103 |
 | [Rendre les styles de base des messages surchargeables sans dépendre de l'ordre du fichier](rendre-les-styles-de-base-des-messages-surchargeables-sans-d.md) | technical_debt | #101 |
