@@ -41,6 +41,18 @@ class WallClockTimeResolverTest extends TestCase
         $this->assertSame('2026-03-29T03:00:00+02:00', $clockChanges[0]->format('c'));
     }
 
+    public function testAZoneWithoutTransitionKeepsItsUtcOffset(): void
+    {
+        $timeZone = new DateTimeZone('CET');
+        $this->assertFalse($timeZone->getTransitions());
+        $firstTimestamp = new DateTimeImmutable('2026-12-14 07:00', $timeZone)->getTimestamp();
+
+        [$utcOffsets, $clockChanges] = WallClockTimeResolver::collectUtcOffsetsAndClockChanges($timeZone, $firstTimestamp, $firstTimestamp);
+
+        $this->assertSame([3600], $utcOffsets);
+        $this->assertSame([], $clockChanges);
+    }
+
     /**
      * @return list<string>
      */

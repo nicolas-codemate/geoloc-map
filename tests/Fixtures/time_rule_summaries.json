@@ -210,12 +210,55 @@
                 "timeSlots": []
             },
             "summary": "Lundi et someday\u202f: fermé"
+        },
+        {
+            "name": "unparseable day is listed after the dates",
+            "pivotDays": ["12-24", "someday"],
+            "mode": "closed_all_day",
+            "timeSlots": [],
+            "form": {
+                "checkedWeekdays": [],
+                "includesAllFrenchHolidays": false,
+                "holidayNames": [],
+                "dates": ["24/12", "someday"],
+                "timeSlots": []
+            },
+            "summary": "24/12 et someday\u202f: fermé"
+        },
+        {
+            "name": "dates typed out of chronological order are sorted",
+            "pivotDays": ["05-01", "12-24"],
+            "mode": "closed_all_day",
+            "timeSlots": [],
+            "form": {
+                "checkedWeekdays": [],
+                "includesAllFrenchHolidays": false,
+                "holidayNames": [],
+                "dates": ["24/12", "1/5"],
+                "timeSlots": []
+            },
+            "summary": "01/05 et 24/12\u202f: fermé"
+        },
+        {
+            "name": "minutes keep their leading zero",
+            "pivotDays": ["Monday"],
+            "mode": "time_slots",
+            "timeSlots": [{"startTime": "08:05", "endTime": "12:00"}],
+            "form": {
+                "checkedWeekdays": ["Lundi"],
+                "includesAllFrenchHolidays": false,
+                "holidayNames": [],
+                "dates": [],
+                "timeSlots": [{"startTime": "8h05", "endTime": "12h"}]
+            },
+            "summary": "Lundi\u202f: 8h05 à 12h"
         }
     ],
     "timeInputs": [
         {"typed": "8", "normalized": "08:00"},
         {"typed": "8h", "normalized": "08:00"},
         {"typed": "8h30", "normalized": "08:30"},
+        {"typed": "8H30", "normalized": "08:30"},
         {"typed": "08:30", "normalized": "08:30"},
         {"typed": "830", "normalized": "08:30"},
         {"typed": "0830", "normalized": "08:30"},

@@ -22,6 +22,9 @@ use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Component\Clock\DatePoint;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 
+/**
+ * @phpstan-type RememberedNextChangeSearch array{searchedAtTimestamp: int, validUntilTimestamp: int, nextChangeTimestamp: ?int, nextChangeDirection: ?ScheduleChangeDirection}
+ */
 final readonly class MapScheduleStateCalculator
 {
     private const string START_OF_DAY = '00:00';
@@ -91,7 +94,7 @@ final readonly class MapScheduleStateCalculator
         }
 
         $decidingTimeRange = $timeRangeContainer->findDecidingTimeRange($nowPoint);
-        $nextChange = $this->findRememberedNextChange(array_values($timeRanges), $timeRangeContainer, $isOpen, $now);
+        $nextChange = $this->findRememberedNextChange($mapName, array_values($timeRanges), $timeRangeContainer, $isOpen, $now);
 
         if (null === $decidingTimeRange) {
             return new MapScheduleState($isOpen, ScheduleStateReason::NoApplicableTimeRule, null, $nextChange);
@@ -105,41 +108,99 @@ final readonly class MapScheduleStateCalculator
     /**
      * The next change is searched within one year after $now.
      */
-    public function calculateNextChange(TimeRangeContainer $timeRangeContainer, DateTimeImmutable $now): ?MapScheduleChange
+    public function calculateNextChange(string $mapName, TimeRangeContainer $timeRangeContainer, DateTimeImmutable $now): ?MapScheduleChange
     {
         $now = $this->moveToNamedTimeZone($now);
 
-        return $this->findRememberedNextChange($timeRangeContainer->getTimeRanges(), $timeRangeContainer, $this->isOpen($timeRangeContainer, $now), $now);
+        return $this->findRememberedNextChange($mapName, $timeRangeContainer->getTimeRanges(), $timeRangeContainer, $this->isOpen($timeRangeContainer, $now), $now);
     }
 
     /**
-     * The search walks up to a year of days, so its result is shared by every call until it may change.
+     * The search walks up to a year of days, so its result is shared by every call until it may change. Each map has
+     * its own entry: two maps with the same rules may be asked at different instants, a closed map at its reopening.
      *
      * @param list<TimeRange> $timeRanges
      */
     private function findRememberedNextChange(
+        string $mapName,
         array $timeRanges,
         TimeRangeContainer $timeRangeContainer,
         bool $isOpen,
         DateTimeImmutable $now,
     ): ?MapScheduleChange {
-        $timeRulesFingerprint = hash('xxh128', serialize([$now->getTimezone()->getName(), $timeRanges]));
+        $timeRulesFingerprint = hash('xxh128', serialize([$mapName, $now->getTimezone()->getName(), $timeRanges]));
         $nextChangeItem = $this->geolocatedObjectsCache->getItem(self::NEXT_SCHEDULE_CHANGE_CACHE_KEY_PREFIX . $timeRulesFingerprint);
         $earlierSearch = $nextChangeItem->isHit() ? $nextChangeItem->get() : null;
-        if (is_array($earlierSearch) && $earlierSearch['searchedAt'] <= $now && $now < $earlierSearch['validUntil']) {
-            return $earlierSearch['nextChange'];
+        if ($this->isEarlierSearchValidAt($earlierSearch, $isOpen, $now)) {
+            return $this->rebuildRememberedNextChange($earlierSearch, $now->getTimezone());
         }
 
         $nextChange = $this->findNextChange($timeRanges, $timeRangeContainer, $isOpen, $now);
         // The state stays the same until the change found; without one, the year searched moves on with time.
         $validUntil = $nextChange->changeAt ?? $now->modify(sprintf('+%d seconds', self::NEXT_SCHEDULE_CHANGE_SEARCH_RETRY_IN_SECONDS));
+        // Timestamps, not dates: the pool would read back 02:16+02:00 on 25/10/2026 as 02:16+01:00, one hour later.
         $this->geolocatedObjectsCache->save(
             $nextChangeItem
-                ->set(['searchedAt' => $now, 'validUntil' => $validUntil, 'nextChange' => $nextChange])
+                ->set([
+                    'searchedAtTimestamp' => $now->getTimestamp(),
+                    'validUntilTimestamp' => $validUntil->getTimestamp(),
+                    'nextChangeTimestamp' => $nextChange?->changeAt->getTimestamp(),
+                    'nextChangeDirection' => $nextChange?->direction,
+                ])
                 ->expiresAt($validUntil)
         );
 
         return $nextChange;
+    }
+
+    /**
+     * An entry written by the administration for an open map holds a closing, which never answers a closed map.
+     *
+     * @phpstan-assert-if-true RememberedNextChangeSearch $earlierSearch
+     */
+    private function isEarlierSearchValidAt(mixed $earlierSearch, bool $isOpen, DateTimeImmutable $now): bool
+    {
+        if (!is_array($earlierSearch)
+            || !is_int($earlierSearch['searchedAtTimestamp'] ?? null)
+            || !is_int($earlierSearch['validUntilTimestamp'] ?? null)
+            || !array_key_exists('nextChangeTimestamp', $earlierSearch)
+            || !array_key_exists('nextChangeDirection', $earlierSearch)
+        ) {
+            return false;
+        }
+
+        $nowTimestamp = $now->getTimestamp();
+        if ($nowTimestamp < $earlierSearch['searchedAtTimestamp'] || $nowTimestamp >= $earlierSearch['validUntilTimestamp']) {
+            return false;
+        }
+
+        $nextChangeTimestamp = $earlierSearch['nextChangeTimestamp'];
+        $nextChangeDirection = $earlierSearch['nextChangeDirection'];
+        if (null === $nextChangeTimestamp && null === $nextChangeDirection) {
+            return true;
+        }
+
+        return is_int($nextChangeTimestamp) && $this->findDirectionOfTheNextChange($isOpen) === $nextChangeDirection;
+    }
+
+    /**
+     * @param RememberedNextChangeSearch $earlierSearch
+     */
+    private function rebuildRememberedNextChange(array $earlierSearch, DateTimeZone $timeZone): ?MapScheduleChange
+    {
+        if (null === $earlierSearch['nextChangeTimestamp'] || null === $earlierSearch['nextChangeDirection']) {
+            return null;
+        }
+
+        return new MapScheduleChange(
+            new DateTimeImmutable('@' . $earlierSearch['nextChangeTimestamp'])->setTimezone($timeZone),
+            $earlierSearch['nextChangeDirection'],
+        );
+    }
+
+    private function findDirectionOfTheNextChange(bool $isOpen): ScheduleChangeDirection
+    {
+        return $isOpen ? ScheduleChangeDirection::Closing : ScheduleChangeDirection::Opening;
     }
 
     /**
@@ -312,36 +373,67 @@ final readonly class MapScheduleStateCalculator
      */
     private function calculateWallClockIntervals(DayScheduleCalculationContext $context, string $calendarDate, ?TimeRange $decidingTimeRange): array
     {
-        if ([] === $context->timeRanges) {
-            return [WallClockInterval::wholeDay()];
-        }
-
-        if (null === $decidingTimeRange) {
+        if ([] !== $context->timeRanges && null === $decidingTimeRange) {
             return [];
         }
 
-        $wallClockIntervals = $decidingTimeRange->listOpenWallClockIntervals();
+        $wallClockIntervals = null === $decidingTimeRange ? [WallClockInterval::wholeDay()] : $decidingTimeRange->listOpenWallClockIntervals();
         foreach ($context->clockChanges as $clockChange) {
-            if ($clockChange->format('Y-m-d') !== $calendarDate) {
+            $skippedMinutes = $this->findSkippedMinutesOnCalendarDate($clockChange, $calendarDate);
+            if (null === $skippedMinutes) {
                 continue;
             }
 
-            $utcOffsetBeforeTheChange = $clockChange->setTimestamp($clockChange->getTimestamp() - 1)->getOffset();
-            $skippedMinutes = intdiv($clockChange->getOffset() - $utcOffsetBeforeTheChange, 60);
-            if ($skippedMinutes <= 0) {
-                continue;
-            }
-
-            $firstMinuteAfterTheJump = (int) $clockChange->format('G') * 60 + (int) $clockChange->format('i');
-            $wallClockIntervals = $this->applySkippedMinutes($wallClockIntervals, max(0, $firstMinuteAfterTheJump - $skippedMinutes), $firstMinuteAfterTheJump);
+            [$firstSkippedMinute, $firstMinuteAfterTheJump] = $skippedMinutes;
+            $wallClockIntervals = $this->applySkippedMinutes($wallClockIntervals, $firstSkippedMinute, $firstMinuteAfterTheJump);
         }
 
         return $this->mergeWallClockIntervals($wallClockIntervals);
     }
 
     /**
+     * The skipped minutes belong to the day of the wall clock time just before the jump: in America/Nuuk the clocks
+     * go from Saturday 28/03/2026 23:00 to Sunday 00:00, so the Saturday loses 23:00-23:59 and the Sunday nothing.
+     *
+     * @return array{int, int}|null the first skipped minute of $calendarDate and the minute after the last one, 1440 when they run to the end of the day
+     */
+    private function findSkippedMinutesOnCalendarDate(DateTimeImmutable $clockChange, string $calendarDate): ?array
+    {
+        $clockChangeTimestamp = $clockChange->getTimestamp();
+        $utcOffsetBeforeTheChange = $clockChange->getTimezone()->getOffset(new DateTimeImmutable('@' . ($clockChangeTimestamp - 1)));
+        $utcOffsetAfterTheChange = $clockChange->getOffset();
+        if ($utcOffsetAfterTheChange <= $utcOffsetBeforeTheChange) {
+            return null;
+        }
+
+        $wallClockTimeBeforeTheJump = new DateTimeImmutable('@' . ($clockChangeTimestamp + $utcOffsetBeforeTheChange));
+        $wallClockTimeAfterTheJump = new DateTimeImmutable('@' . ($clockChangeTimestamp + $utcOffsetAfterTheChange));
+        $jumpStartsOnCalendarDate = $wallClockTimeBeforeTheJump->format('Y-m-d') === $calendarDate;
+        $jumpEndsOnCalendarDate = $wallClockTimeAfterTheJump->format('Y-m-d') === $calendarDate;
+
+        if ($jumpStartsOnCalendarDate) {
+            $firstMinuteAfterTheJump = $jumpEndsOnCalendarDate ? $this->findMinuteOfDay($wallClockTimeAfterTheJump) : WallClockInterval::MINUTES_PER_DAY;
+
+            return [$this->findMinuteOfDay($wallClockTimeBeforeTheJump), $firstMinuteAfterTheJump];
+        }
+
+        $firstMinuteAfterTheJump = $this->findMinuteOfDay($wallClockTimeAfterTheJump);
+        if (!$jumpEndsOnCalendarDate || 0 === $firstMinuteAfterTheJump) {
+            return null;
+        }
+
+        return [0, $firstMinuteAfterTheJump];
+    }
+
+    private function findMinuteOfDay(DateTimeImmutable $wallClockTime): int
+    {
+        return (int) $wallClockTime->format('G') * 60 + (int) $wallClockTime->format('i');
+    }
+
+    /**
      * The skipped minutes are never lived, so they are removed. A day open on both sides of the jump stays one
-     * continuous period, so then they are shown open: 01:00-02:10 and 02:40-18:00 on 29/03/2026 read 1h à 18h.
+     * continuous period, so then they are shown open: 01:00-02:10 and 02:40-18:00 on 29/03/2026 read 1h à 18h. A jump
+     * that ends the day leaves no minute after it: a day open just before stays open to its end.
      *
      * @param list<WallClockInterval> $wallClockIntervals
      *
@@ -350,7 +442,7 @@ final readonly class MapScheduleStateCalculator
     private function applySkippedMinutes(array $wallClockIntervals, int $firstSkippedMinute, int $firstMinuteAfterTheJump): array
     {
         $isOpenBeforeTheJump = $this->isMinuteOpen($wallClockIntervals, $firstSkippedMinute - 1);
-        $isOpenAfterTheJump = $this->isMinuteOpen($wallClockIntervals, $firstMinuteAfterTheJump);
+        $isOpenAfterTheJump = WallClockInterval::MINUTES_PER_DAY === $firstMinuteAfterTheJump || $this->isMinuteOpen($wallClockIntervals, $firstMinuteAfterTheJump);
         if ($isOpenBeforeTheJump && $isOpenAfterTheJump) {
             return [...$wallClockIntervals, new WallClockInterval($firstSkippedMinute, $firstMinuteAfterTheJump)];
         }
@@ -463,10 +555,7 @@ final readonly class MapScheduleStateCalculator
                 }
 
                 if ($timeRangeContainer->matches(DatePoint::createFromInterface($candidate)) !== $isOpen) {
-                    return new MapScheduleChange(
-                        $candidate,
-                        $isOpen ? ScheduleChangeDirection::Closing : ScheduleChangeDirection::Opening,
-                    );
+                    return new MapScheduleChange($candidate, $this->findDirectionOfTheNextChange($isOpen));
                 }
             }
         }

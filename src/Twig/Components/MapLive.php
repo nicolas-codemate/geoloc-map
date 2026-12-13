@@ -224,7 +224,7 @@ final class MapLive
             return null;
         }
 
-        return $this->mapScheduleStateDescriber->describeClosedMap($this->mapScheduleStateCalculator->calculateNextChange($mapConfig->timeRangeContainer, $now), $now);
+        return $this->mapScheduleStateDescriber->describeClosedMap($this->mapScheduleStateCalculator->calculateNextChange($mapConfig->mapName, $mapConfig->timeRangeContainer, $now), $now);
     }
 
     /**
@@ -241,7 +241,7 @@ final class MapLive
             return new MapScheduleChange($reopensAt, ScheduleChangeDirection::Opening);
         }
 
-        return $this->mapScheduleStateCalculator->calculateNextChange($mapConfig->timeRangeContainer, $reopensAt);
+        return $this->mapScheduleStateCalculator->calculateNextChange($mapConfig->mapName, $mapConfig->timeRangeContainer, $reopensAt);
     }
 
     /**

@@ -59,7 +59,17 @@ trait MapLiveBuildingTrait
 
     protected function buildMapLive(MapConfigurationSourceInterface $mapConfigurationSource, HttpClientInterface $sourceHttpClient, LoggerInterface $logger, string $mapName): MapLive
     {
-        $mapConfigBuilder = new MapConfigBuilder(
+        $mapConfigBuilder = $this->buildMapConfigBuilder($mapConfigurationSource, $sourceHttpClient, $logger);
+
+        $mapLive = new MapLive($mapConfigBuilder, $this->buildMapScheduleStateCalculator($mapConfigBuilder), new MapScheduleStateDescriber(), $logger, $this->geolocatedObjectsPool, new GeolocationSourceStatusStore($this->geolocatedObjectsPool, $logger, new Clock()));
+        $mapLive->mapName = $mapName;
+
+        return $mapLive;
+    }
+
+    protected function buildMapConfigBuilder(MapConfigurationSourceInterface $mapConfigurationSource, HttpClientInterface $sourceHttpClient, LoggerInterface $logger): MapConfigBuilder
+    {
+        return new MapConfigBuilder(
             $mapConfigurationSource,
             $sourceHttpClient,
             new FrenchHolidayCalculator(),
@@ -67,13 +77,14 @@ trait MapLiveBuildingTrait
             new PivotMapConfigurationValidator(Validation::createValidator()),
             new Clock(),
         );
+    }
 
-        $mapScheduleStateCalculator = new MapScheduleStateCalculator($mapConfigBuilder, new MapDefinitionConverter(), new FrenchHolidayCalculator(), $this->geolocatedObjectsPool);
-
-        $mapLive = new MapLive($mapConfigBuilder, $mapScheduleStateCalculator, new MapScheduleStateDescriber(), $logger, $this->geolocatedObjectsPool, new GeolocationSourceStatusStore($this->geolocatedObjectsPool, $logger, new Clock()));
-        $mapLive->mapName = $mapName;
-
-        return $mapLive;
+    /**
+     * The calculator of the administration pages, on the pool of the built MapLive components.
+     */
+    protected function buildMapScheduleStateCalculator(MapConfigBuilder $mapConfigBuilder): MapScheduleStateCalculator
+    {
+        return new MapScheduleStateCalculator($mapConfigBuilder, new MapDefinitionConverter(), new FrenchHolidayCalculator(), $this->geolocatedObjectsPool);
     }
 
     /**

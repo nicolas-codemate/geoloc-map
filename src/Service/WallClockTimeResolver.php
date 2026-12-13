@@ -20,7 +20,9 @@ final class WallClockTimeResolver
     public static function collectUtcOffsetsAndClockChanges(DateTimeZone $timeZone, int $firstTimestamp, int $lastTimestamp): array
     {
         $timeZoneTransitions = $timeZone->getTransitions($firstTimestamp - self::SECONDS_PER_DAY, $lastTimestamp + self::SECONDS_PER_DAY) ?: [];
-        $utcOffsets = array_values(array_unique(array_column($timeZoneTransitions, 'offset')));
+        // A zone given by an abbreviation, like CET or GMT, has no transition at all.
+        $utcOffsetAtFirstTimestamp = $timeZone->getOffset(new DateTimeImmutable('@' . $firstTimestamp));
+        $utcOffsets = array_values(array_unique([$utcOffsetAtFirstTimestamp, ...array_column($timeZoneTransitions, 'offset')]));
         $clockChanges = array_map(
             fn (array $timeZoneTransition): DateTimeImmutable => new DateTimeImmutable('@' . $timeZoneTransition['ts'])->setTimezone($timeZone),
             array_slice($timeZoneTransitions, 1),

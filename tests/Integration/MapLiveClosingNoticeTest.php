@@ -200,7 +200,12 @@ class MapLiveClosingNoticeTest extends KernelTestCase
 
         $nextOpeningItem = $this->geolocatedObjectsPool->getItem($nextOpeningCacheKeys[0]);
         $this->geolocatedObjectsPool->save($nextOpeningItem
-            ->set(['searchedAt' => $this->clock->now(), 'validUntil' => $replacingNextOpening->changeAt, 'nextChange' => $replacingNextOpening])
+            ->set([
+                'searchedAtTimestamp' => $this->clock->now()->getTimestamp(),
+                'validUntilTimestamp' => $replacingNextOpening->changeAt->getTimestamp(),
+                'nextChangeTimestamp' => $replacingNextOpening->changeAt->getTimestamp(),
+                'nextChangeDirection' => $replacingNextOpening->direction,
+            ])
             ->expiresAt($replacingNextOpening->changeAt));
     }
 

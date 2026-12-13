@@ -9,6 +9,7 @@ use App\Enum\FrenchHoliday;
 use App\Enum\TimeRuleMode;
 use App\Enum\Weekday;
 use App\Exception\InvalidDayMatcherException;
+use App\Form\DataTransformer\DayListTransformer;
 use App\Form\DataTransformer\FrenchTimeTransformer;
 use App\Model\DayMatcher;
 use App\Model\DayMatcherType;
@@ -164,27 +165,30 @@ class TimeRuleSummaryParityTest extends TestCase
     }
 
     /**
+     * The readable dates go through the dates field of the server, which sorts them; the others stay last, as typed.
+     *
      * @param list<string> $typedDates
      *
      * @return list<string>
      */
     private function normalizeTypedDates(array $typedDates): array
     {
-        return array_map(
-            static function (string $typedDate): string {
-                $annualPivotDate = FrenchDateFormat::DayAndMonth->parseFrenchDate($typedDate);
-                if (null !== $annualPivotDate) {
-                    return FrenchDateFormat::DayAndMonth->formatPivotDate($annualPivotDate);
-                }
+        $readableTypedDates = [];
+        $unreadableTypedDates = [];
+        foreach ($typedDates as $typedDate) {
+            $isReadable = null !== FrenchDateFormat::DayAndMonth->parseFrenchDate($typedDate)
+                || null !== FrenchDateFormat::DayMonthAndYear->parseFrenchDate($typedDate);
+            if ($isReadable) {
+                $readableTypedDates[] = $typedDate;
+            } else {
+                $unreadableTypedDates[] = $typedDate;
+            }
+        }
 
-                $fullPivotDate = FrenchDateFormat::DayMonthAndYear->parseFrenchDate($typedDate);
-                if (null !== $fullPivotDate) {
-                    return FrenchDateFormat::DayMonthAndYear->formatPivotDate($fullPivotDate);
-                }
+        $dayListTransformer = new DayListTransformer();
+        $savedDatesAsShownInTheField = $dayListTransformer->transform($dayListTransformer->reverseTransform(implode(', ', $readableTypedDates)));
+        $savedDates = '' === $savedDatesAsShownInTheField ? [] : explode(', ', $savedDatesAsShownInTheField);
 
-                return $typedDate;
-            },
-            $typedDates,
-        );
+        return [...$savedDates, ...$unreadableTypedDates];
     }
 }

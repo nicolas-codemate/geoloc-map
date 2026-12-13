@@ -10,7 +10,6 @@ use App\Enum\ScheduleChangeDirection;
 use App\Enum\ScheduleStateReason;
 use App\Enum\TimeRuleMode;
 use App\Model\DaySchedule;
-use App\Model\MapScheduleChange;
 use App\Model\TimeRangeContainer;
 use App\Model\WallClockInterval;
 use App\Service\FrenchHolidayCalculator;
@@ -94,12 +93,17 @@ class MapScheduleStateCalculatorTest extends TestCase
         $mondayAtNine = $this->at('2025-06-16 09:00');
         $rememberingPool->save(
             $rememberingPool->getItem($rememberedKeys[0])
-                ->set(['searchedAt' => $now, 'validUntil' => $mondayAtNine, 'nextChange' => new MapScheduleChange($mondayAtNine, ScheduleChangeDirection::Opening)])
+                ->set([
+                    'searchedAtTimestamp' => $now->getTimestamp(),
+                    'validUntilTimestamp' => $mondayAtNine->getTimestamp(),
+                    'nextChangeTimestamp' => $mondayAtNine->getTimestamp(),
+                    'nextChangeDirection' => ScheduleChangeDirection::Opening,
+                ])
                 ->expiresAt($mondayAtNine)
         );
 
         $administrationNextChange = $rememberingCalculator->calculate($pivotTimeRanges, self::MAP_NAME, $now)->nextChange;
-        $publicPageNextChange = $rememberingCalculator->calculateNextChange($this->buildTimeRangeContainer($pivotTimeRanges), $now);
+        $publicPageNextChange = $rememberingCalculator->calculateNextChange(self::MAP_NAME, $this->buildTimeRangeContainer($pivotTimeRanges), $now);
 
         $this->assertEquals($mondayAtNine, $administrationNextChange?->changeAt);
         $this->assertEquals($mondayAtNine, $publicPageNextChange?->changeAt);
@@ -140,7 +144,7 @@ class MapScheduleStateCalculatorTest extends TestCase
     {
         $timeRangeContainer = $this->buildTimeRangeContainer([['days' => self::WEEKDAYS, 'startTime' => '08:00', 'endTime' => '18:00']]);
 
-        $nextChange = $this->calculator->calculateNextChange($timeRangeContainer, $this->at('2025-06-14 10:00'));
+        $nextChange = $this->calculator->calculateNextChange(self::MAP_NAME, $timeRangeContainer, $this->at('2025-06-14 10:00'));
 
         $this->assertSame(ScheduleChangeDirection::Opening, $nextChange?->direction);
         $this->assertEquals($this->at('2025-06-16 08:00'), $nextChange->changeAt);
@@ -150,7 +154,7 @@ class MapScheduleStateCalculatorTest extends TestCase
     {
         $timeRangeContainer = $this->buildTimeRangeContainer([['days' => [...self::WEEKDAYS, 'Saturday', 'Sunday'], 'startTime' => 'closed']]);
 
-        $nextChange = $this->calculator->calculateNextChange($timeRangeContainer, $this->at('2025-06-14 10:00'));
+        $nextChange = $this->calculator->calculateNextChange(self::MAP_NAME, $timeRangeContainer, $this->at('2025-06-14 10:00'));
 
         $this->assertNull($nextChange);
     }
@@ -739,6 +743,46 @@ class MapScheduleStateCalculatorTest extends TestCase
 
         $this->assertSame([[0, 1440]], $this->listBoundsOfWallClockIntervals($withoutRule));
         $this->assertSame([[0, 1440]], $this->listBoundsOfWallClockIntervals($openAllDay));
+    }
+
+    /**
+     * America/Nuuk jumps from Saturday 28/03/2026 23:00 to Sunday 00:00, America/Havana from Sunday 08/03/2026 00:00
+     * to 01:00.
+     *
+     * @return iterable<string, array{string, string, list<array{list<string>, TimeRuleMode, list<array{startTime: string, endTime: string}>}>, list<array{int, int}>}>
+     */
+    public static function wallClockIntervalsOfAJumpNextToMidnightProvider(): iterable
+    {
+        $everyDay = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+        yield 'jump ending at midnight, slot wholly inside the skipped hour' => [
+            'America/Nuuk',
+            '2026-03-28',
+            [[$everyDay, TimeRuleMode::TimeSlots, [['startTime' => '23:00', 'endTime' => '23:59']]]],
+            [],
+        ];
+        yield 'jump ending at midnight, slot open when the clocks jump' => [
+            'America/Nuuk',
+            '2026-03-28',
+            [[$everyDay, TimeRuleMode::TimeSlots, [['startTime' => '10:00', 'endTime' => '23:30']]]],
+            [[600, 1440]],
+        ];
+        yield 'jump starting at midnight, no rule' => ['America/Havana', '2026-03-08', [], [[60, 1440]]];
+    }
+
+    /**
+     * @param list<array{list<string>, TimeRuleMode, list<array{startTime: string, endTime: string}>}> $rules
+     * @param list<array{int, int}>                                                                    $expectedBounds
+     */
+    #[DataProvider('wallClockIntervalsOfAJumpNextToMidnightProvider')]
+    public function testWallClockIntervalsOfAJumpNextToMidnight(string $timeZoneName, string $clockChangeDate, array $rules, array $expectedBounds): void
+    {
+        $firstShownDay = new DateTimeImmutable($clockChangeDate . ' 10:00', new DateTimeZone($timeZoneName))->modify('-3 days');
+
+        $clockChangeDaySchedule = $this->calculator->calculateDaySchedules($this->buildMapDefinitionWithRules($rules), $firstShownDay, 7)[3];
+
+        $this->assertSame($clockChangeDate, $clockChangeDaySchedule->startOfDay->format('Y-m-d'));
+        $this->assertSame($expectedBounds, $this->listBoundsOfWallClockIntervals($clockChangeDaySchedule));
     }
 
     public function testWallClockIntervalsOfADayNoRuleAppliesToAreEmpty(): void
