@@ -7,14 +7,11 @@
 
     <div class="upcoming-days-grid" aria-hidden="true">
         <div class="upcoming-days-scale">
-            <span class="upcoming-days-scale-spacer"></span>
-            <span class="upcoming-days-scale-spacer"></span>
             <div class="upcoming-days-track">
                 {% for hour in [0, 6, 12, 18, 24] %}
                     <span class="upcoming-days-scale-hour" style="--period-start: {{ hour / 24 * 100 }}%">{{ hour }}h</span>
                 {% endfor %}
             </div>
-            <span class="upcoming-days-scale-spacer"></span>
         </div>
         {% for day in upcomingDays %}
             <div class="upcoming-day">
@@ -40,7 +37,7 @@
         {% endfor %}
     </div>
 
-    <ul class="upcoming-days-text" data-upcoming-days-text>
+    <ul class="upcoming-days-text visually-hidden-on-wide-screens" data-upcoming-days-text>
         {% for day in upcomingDays %}
             <li>{{ day.fullName }}{% if day.particularDayLabel is not null %} ({{ day.particularDayLabel }}){% endif %} : {{ day.periodsDescription }}</li>
         {% endfor %}

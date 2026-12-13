@@ -30,16 +30,21 @@ final readonly class DayScheduleFormatter
      */
     public function buildGridDays(array $daySchedules): array
     {
-        return array_map(fn (DaySchedule $daySchedule): array => [
-            'heading' => sprintf('%s %s', $this->getWeekday($daySchedule)->getFrenchAbbreviation(), $daySchedule->startOfDay->format('d/m')),
-            'fullName' => sprintf('%s %s', mb_strtolower($this->getWeekday($daySchedule)->getFrenchLabel()), $daySchedule->startOfDay->format('d/m')),
-            'particularDayLabel' => $this->describeParticularDayInGrid($daySchedule),
-            'periodsDescription' => $this->describePeriods($daySchedule),
-            'periods' => array_map(
-                fn (array $wallClockInterval): array => $this->buildGridPeriod(...$wallClockInterval),
-                $this->buildWallClockIntervals($daySchedule),
-            ),
-        ], $daySchedules);
+        return array_map(function (DaySchedule $daySchedule): array {
+            $weekday = $this->getWeekday($daySchedule);
+            $wallClockIntervals = $this->buildWallClockIntervals($daySchedule);
+
+            return [
+                'heading' => sprintf('%s %s', $weekday->getFrenchAbbreviation(), $daySchedule->startOfDay->format('d/m')),
+                'fullName' => sprintf('%s %s', mb_strtolower($weekday->getFrenchLabel()), $daySchedule->startOfDay->format('d/m')),
+                'particularDayLabel' => $this->describeParticularDayInGrid($daySchedule),
+                'periodsDescription' => $this->describePeriods($wallClockIntervals),
+                'periods' => array_map(
+                    fn (array $wallClockInterval): array => $this->buildGridPeriod(...$wallClockInterval),
+                    $wallClockIntervals,
+                ),
+            ];
+        }, $daySchedules);
     }
 
     /**
@@ -54,7 +59,7 @@ final readonly class DayScheduleFormatter
             $this->getWeekday($daySchedule)->getFrenchAbbreviation(),
             $daySchedule->startOfDay->format('d/m'),
             $this->describeParticularDayName($daySchedule),
-            $this->describePeriods($daySchedule),
+            $this->describePeriods($this->buildWallClockIntervals($daySchedule)),
             $this->getDecidingRuleNumber($daySchedule),
         ), $daySchedules);
     }
@@ -108,10 +113,11 @@ final readonly class DayScheduleFormatter
         return $daySchedule->decidingRulePosition + 1;
     }
 
-    private function describePeriods(DaySchedule $daySchedule): string
+    /**
+     * @param list<array{int, int}> $wallClockIntervals
+     */
+    private function describePeriods(array $wallClockIntervals): string
     {
-        $wallClockIntervals = $this->buildWallClockIntervals($daySchedule);
-
         if ([] === $wallClockIntervals) {
             return 'fermé';
         }
@@ -120,7 +126,7 @@ final readonly class DayScheduleFormatter
             return 'ouvert toute la journée';
         }
 
-        return $this->joinWithCommasAndAnd(array_map(
+        return FrenchListJoiner::joinWithCommasAndAnd(array_map(
             fn (array $wallClockInterval): string => $this->describeWallClockInterval(...$wallClockInterval),
             $wallClockIntervals,
         ));
@@ -232,19 +238,5 @@ final readonly class DayScheduleFormatter
     private function formatPercent(int $minutes): string
     {
         return sprintf('%.4F', $minutes / self::MINUTES_PER_DAY * 100);
-    }
-
-    /**
-     * @param list<string> $parts
-     */
-    private function joinWithCommasAndAnd(array $parts): string
-    {
-        if (count($parts) <= 1) {
-            return implode('', $parts);
-        }
-
-        $lastPart = array_pop($parts);
-
-        return sprintf('%s et %s', implode(', ', $parts), $lastPart);
     }
 }
