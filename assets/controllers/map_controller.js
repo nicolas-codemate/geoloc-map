@@ -29,7 +29,7 @@ const MAP_BOUNDS_PADDING = [120, 80];
 // Leaflet reacts to a wheel turn after a debounce of 40 ms, then one animation frame later
 const USER_GESTURE_TO_MOVE_START_MAX_DELAY_MS = 250;
 
-const USER_GESTURE_EVENT_TYPES = ['wheel', 'keydown', 'click', 'dblclick', 'mouseup', 'touchstart', 'touchmove'];
+const USER_GESTURE_EVENT_TYPES = ['wheel', 'keydown', 'click', 'dblclick', 'touchstart', 'touchmove'];
 
 export default class extends Controller {
 
@@ -59,7 +59,7 @@ export default class extends Controller {
   _boundOnMapMoveEnd = () => this._onMapMoveEnd();
   _boundScheduleIndicatorsUpdate = () => this.scheduleOffViewportIndicatorsUpdate();
   _boundOnLiveRenderFinished = () => this._onLiveRenderFinished();
-  _boundOnDragStart = () => this._onDragStart();
+  _boundOnDragOrBoxZoom = () => this._onDragOrBoxZoom();
   _boundOnMapMoveStart = () => this._onMapMoveStart();
 
   connect() {
@@ -111,7 +111,7 @@ export default class extends Controller {
       this.offViewportIndicators = null;
     }
     if (this.map) {
-      this.map.off('dragstart', this._boundOnDragStart);
+      this.map.off('dragstart boxzoomend', this._boundOnDragOrBoxZoom);
       this.map.off('movestart', this._boundOnMapMoveStart);
       this.map.off('zoomanim', this._boundOnMapZoomAnimationStart);
       this.map.off('zoomend', this._boundOnMapZoomEnd);
@@ -280,8 +280,8 @@ export default class extends Controller {
     this.lastUserGestureAt = performance.now();
   }
 
-  // Leaflet fires dragstart only for a real drag, possibly long after the press
-  _onDragStart() {
+  // Leaflet fires these only for a real drag or box zoom, possibly long after the press, and ends a box zoom on a release anywhere on the page
+  _onDragOrBoxZoom() {
     if (!this.isAutoFollowEnabled) {
       return;
     }
@@ -413,7 +413,7 @@ export default class extends Controller {
     this.L = event.detail.L;
     this.followMaxZoom = this.map.getZoom();
 
-    this.map.on('dragstart', this._boundOnDragStart);
+    this.map.on('dragstart boxzoomend', this._boundOnDragOrBoxZoom);
     this.map.on('movestart', this._boundOnMapMoveStart);
     this.map.on('zoomanim', this._boundOnMapZoomAnimationStart);
     this.map.on('zoomend', this._boundOnMapZoomEnd);
