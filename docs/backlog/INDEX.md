@@ -16,6 +16,7 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Construire MapConfigBuilder dans les tests par un seul helper de tests/Support](construire-mapconfigbuilder-dans-les-tests-par-un-seul-helpe.md) | technical_debt | #83 |
 | [Dates et dernière erreur de la destination e-mail partagées entre conteneurs](dates-et-derniere-erreur-de-la-destination-e-mail-partagees.md) | technical_debt | #82 |
 | [Déclaration en double de `html:has(.save-bar)` dans admin.css](declaration-en-double-de-html-has-save-bar-dans-admin-css.md) | technical_debt | #103 |
+| [Déduire `hasMarkers` des marqueurs présents sur la carte de `MapLive`](deduire-hasmarkers-des-marqueurs-presents-sur-la-carte-de-maplive.md) | technical_debt | #127 |
 | [Déduire l'option « Restaurer sans sauvegarder » des données plutôt que d'un paramètre d'adresse](deduire-l-option-restaurer-sans-sauvegarder-des-donnees-plut.md) | technical_debt | #99 |
 | [Définir la vue de départ d'une nouvelle carte en un seul endroit](definir-la-vue-de-depart-d-une-nouvelle-carte-en-un-seul-end.md) | technical_debt | #100 |
 | [Détecter les valeurs de formulaire restaurées par le navigateur sur la page « Règles horaires »](detecter-les-valeurs-de-formulaire-restaurees-par-le-navigat.md) | bug | #121 |
@@ -53,7 +54,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Rendre les styles de base des messages surchargeables sans dépendre de l'ordre du fichier](rendre-les-styles-de-base-des-messages-surchargeables-sans-d.md) | technical_debt | #101 |
 | [Résumé d'erreurs sur la confirmation de restauration d'une sauvegarde stockée](resume-d-erreurs-sur-la-confirmation-de-restauration-d-une-s.md) | product | #94 |
 | [Retirer fetchGeolocationData() de GeolocatableObjectInterface](retirer-fetchgeolocationdata-de-geolocatableobjectinterface.md) | technical_debt | #97 |
-| [Retirer les marqueurs de la carte quand elle sort de ses plages horaires](retirer-les-marqueurs-de-la-carte-quand-elle-sort-de-ses-plag.md) | bug | #56 |
 | [Réunir import et restauration dans un seul service de remplacement protégé](reunir-import-et-restauration-dans-un-seul-service-de-rempla.md) | technical_debt | #99 |
 | [Réutiliser une seule session SMTP pour tous les destinataires d'un envoi](reutiliser-une-seule-session-smtp-pour-tous-les-destinataire.md) | technical_debt | #79 |
 | [Séparer la contrainte « URL absolue » de la contrainte « URL requise pour une source HTTP »](separer-la-contrainte-url-absolue-de-la-contrainte-url-requi.md) | technical_debt | #59 |

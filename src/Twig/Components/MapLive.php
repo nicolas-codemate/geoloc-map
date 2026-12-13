@@ -170,6 +170,7 @@ final class MapLive
     private function fetchGeolocationData(Map $map, MapConfigInterface $mapConfig, DateTimeImmutable $definitionReadAt): void
     {
         if (null !== $this->closingNotice) {
+            $map->removeAllMarkers();
             $this->hasMarkers = false;
             $this->logger->info(sprintf('Outside its time rules: %s', $mapConfig->timeRangeContainer));
 
