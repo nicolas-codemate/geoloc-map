@@ -19,7 +19,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Déduire `hasMarkers` des marqueurs présents sur la carte de `MapLive`](deduire-hasmarkers-des-marqueurs-presents-sur-la-carte-de-maplive.md) | technical_debt | #127 |
 | [Déduire l'option « Restaurer sans sauvegarder » des données plutôt que d'un paramètre d'adresse](deduire-l-option-restaurer-sans-sauvegarder-des-donnees-plut.md) | technical_debt | #99 |
 | [Définir la vue de départ d'une nouvelle carte en un seul endroit](definir-la-vue-de-depart-d-une-nouvelle-carte-en-un-seul-end.md) | technical_debt | #100 |
-| [Détecter les valeurs de formulaire restaurées par le navigateur sur la page « Règles horaires »](detecter-les-valeurs-de-formulaire-restaurees-par-le-navigat.md) | bug | #121 |
 | [Dire l'âge des positions dans le badge « Sources » de la liste des cartes](dire-l-age-des-positions-dans-le-badge-sources-de-la-liste-d.md) | product | #98 |
 | [Distinguer un message personnalisé saisi du message par défaut sans comparer les textes](distinguer-un-message-personnalise-saisi-du-message-par-defa.md) | technical_debt | #97 |
 | [Donner à chaque cause de panne une seule portée (instantané, destinataire, destination)](donner-a-chaque-cause-de-panne-une-seule-portee-instantane-d.md) | technical_debt | #79 |

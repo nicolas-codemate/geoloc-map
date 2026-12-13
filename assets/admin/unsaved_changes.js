@@ -36,6 +36,48 @@ function hasUnsavedChanges() {
     return Boolean(unsavedChangesMessage) && !unsavedChangesMessage.hidden;
 }
 
+function isRestoredWithAnotherValue(field) {
+    switch (field.type) {
+        case 'checkbox':
+            return field.checked !== field.defaultChecked;
+        case 'radio':
+            // A browser never fires change on the radio that gets unchecked: only the newly checked one counts.
+            return field.checked && !field.defaultChecked;
+        case 'text':
+        case 'textarea':
+        case 'search':
+        case 'url':
+        case 'email':
+        case 'number':
+        case 'tel':
+        case 'password':
+            return field.value !== field.defaultValue;
+        case 'hidden':
+        case 'submit':
+        case 'button':
+        case 'reset':
+        case 'image':
+        case 'file':
+        case 'select-one':
+        case 'select-multiple':
+        case 'fieldset':
+        case 'object':
+        case 'output':
+            return false;
+    }
+
+    return false;
+}
+
+function replayRestoredValuesAsEdits(form) {
+    Array.from(form.elements)
+        .filter((field) => field.name !== '' && isRestoredWithAnotherValue(field))
+        .forEach((restoredField) => {
+            restoredField.dispatchEvent(new Event('input', { bubbles: true }));
+            restoredField.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+}
+
 document.addEventListener('input', markClosestFormAsChanged);
 document.addEventListener('change', markClosestFormAsChanged);
 
@@ -71,4 +113,9 @@ window.addEventListener('beforeunload', (event) => {
         event.preventDefault();
         event.returnValue = '';
     }
+});
+
+// The browser puts back the values typed before leaving the page without firing input or change.
+window.addEventListener('pageshow', () => {
+    document.querySelectorAll(FORM_SELECTOR).forEach(replayRestoredValuesAsEdits);
 });
