@@ -43,30 +43,12 @@ function isRestoredWithAnotherValue(field) {
         case 'radio':
             // A browser never fires change on the radio that gets unchecked: only the newly checked one counts.
             return field.checked && !field.defaultChecked;
-        case 'text':
-        case 'textarea':
-        case 'search':
-        case 'url':
-        case 'email':
-        case 'number':
-        case 'tel':
-        case 'password':
-            return field.value !== field.defaultValue;
-        case 'hidden':
-        case 'submit':
-        case 'button':
-        case 'reset':
-        case 'image':
-        case 'file':
         case 'select-one':
         case 'select-multiple':
-        case 'fieldset':
-        case 'object':
-        case 'output':
-            return false;
+            return Array.from(field.options).some((option) => option.selected !== option.defaultSelected);
     }
 
-    return false;
+    return field.value !== field.defaultValue;
 }
 
 function replayRestoredValuesAsEdits(form) {
