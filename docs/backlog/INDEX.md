@@ -14,11 +14,9 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Construire MapConfigBuilder dans les tests par un seul helper de tests/Support](construire-mapconfigbuilder-dans-les-tests-par-un-seul-helpe.md) | technical_debt | #83 |
 | [Dates et dernière erreur de la destination e-mail partagées entre conteneurs](dates-et-derniere-erreur-de-la-destination-e-mail-partagees.md) | technical_debt | #82 |
 | [Déclaration en double de `html:has(.save-bar)` dans admin.css](declaration-en-double-de-html-has-save-bar-dans-admin-css.md) | technical_debt | #103 |
-| [Déduire `hasMarkers` des marqueurs présents sur la carte de `MapLive`](deduire-hasmarkers-des-marqueurs-presents-sur-la-carte-de-maplive.md) | technical_debt | #127 |
 | [Déduire l'option « Restaurer sans sauvegarder » des données plutôt que d'un paramètre d'adresse](deduire-l-option-restaurer-sans-sauvegarder-des-donnees-plut.md) | technical_debt | #99 |
 | [Définir la vue de départ d'une nouvelle carte en un seul endroit](definir-la-vue-de-depart-d-une-nouvelle-carte-en-un-seul-end.md) | technical_debt | #100 |
 | [Dire l'âge des positions dans le badge « Sources » de la liste des cartes](dire-l-age-des-positions-dans-le-badge-sources-de-la-liste-d.md) | product | #98 |
-| [Distinguer un message personnalisé saisi du message par défaut sans comparer les textes](distinguer-un-message-personnalise-saisi-du-message-par-defa.md) | technical_debt | #97 |
 | [Donner à chaque cause de panne une seule portée (instantané, destinataire, destination)](donner-a-chaque-cause-de-panne-une-seule-portee-instantane-d.md) | technical_debt | #79 |
 | [Écrire l'état d'une source seulement quand il change](ecrire-l-etat-d-une-source-seulement-quand-il-change.md) | technical_debt | #98 |
 | [Élargir la fenêtre de temps du test d'envoi lent depuis l'administration](elargir-la-fenetre-de-temps-du-test-d-envoi-lent-depuis-l-ad.md) | test_gap | #83 |
@@ -26,24 +24,20 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Faire du mode tolérant une réaction du parcours strict plutôt qu'un second parcours](faire-du-mode-tolerant-une-reaction-du-parcours-strict-pluto.md) | technical_debt | #59 |
 | [Griser « Enregistrer » pendant un renvoi lancé par « Réessayer »](griser-enregistrer-pendant-un-renvoi-lance-par-reessayer.md) | technical_debt | #129 |
 | [Laisser le widget replié se déplier lui-même](laisser-le-widget-replie-se-deplier-lui-meme.md) | technical_debt | #94 |
-| [Laisser Leaflet décider si un geste déplace la carte avant de couper le suivi](laisser-leaflet-decider-si-un-geste-deplace-la-carte-avant-d.md) | technical_debt | #63 |
 | [Lire GEOLOC_CONFIG_STORAGE en un seul endroit plutôt que dans chaque service](lire-geoloc-config-storage-en-un-seul-endroit-plutot-que-dans.md) | technical_debt | #91 |
 | [Lire une seule fois par worker chaque carte du mode json et ses avertissements](lire-une-seule-fois-par-worker-chaque-carte-du-mode-json-et.md) | technical_debt | #59 |
 | [Marquer le champ d'heure refusé dans « Règles horaires »](marquer-le-champ-d-heure-refuse-dans-regles-horaires.md) | product | #94 |
 | [Ne demander que le badge des sources sur les onglets Réglages et Règles horaires](ne-demander-que-le-badge-des-sources-sur-reglages-et-regles.md) | technical_debt | #119 |
 | [Ne pas réécrire le fichier de session à chaque relecture de l'état des sources](ne-pas-reecrire-la-session-a-chaque-releve-de-l-etat-des-sou.md) | technical_debt | #119 |
-| [Ne plus journaliser le message des erreurs de transport dans `MapLive::logFetchFailure()`](ne-plus-journaliser-le-message-des-erreurs-de-transport-dans.md) | technical_debt | #81 |
 | [Nommer le paramètre refusé dans « Tester la source »](nommer-le-parametre-refuse-dans-tester-la-source.md) | product | #94 |
 | [Partager l'accès au prochain changement mémorisé entre les tests de MapLive](partager-l-acces-au-prochain-changement-memorise-entre-les-t.md) | technical_debt | #145 |
 | [Préciser le sens de « depuis » quand la source n'a pas été appelée pendant une période](preciser-le-sens-de-depuis-quand-la-source-n-a-pas-ete-appel.md) | product | #98 |
 | [Proposer de ne pas restaurer une sauvegarde identique à la configuration actuelle](proposer-de-ne-pas-restaurer-une-sauvegarde-identique-a-la-c.md) | product | #103 |
 | [Purger tous les pools de cache prunables plutôt qu'une liste écrite en dur](purger-tous-les-pools-de-cache-prunables-plutot-qu-une-liste.md) | technical_debt | #61 |
-| [Recalculer une infobulle quand sa taille change plutôt qu'à chaque rafraîchissement](recalculer-une-infobulle-quand-sa-taille-change-plutot-qu-a.md) | technical_debt | #63 |
 | [Reconnaître une erreur TLS sans lire le texte du message de transport](reconnaitre-une-erreur-tls-sans-lire-le-texte-du-message-de.md) | technical_debt | #28 |
 | [Remplacer l'icône Symfony par défaut de la page publique](remplacer-l-icone-symfony-par-defaut-de-la-page-publique.md) | product | #103 |
 | [Rendre les styles de base des messages surchargeables sans dépendre de l'ordre du fichier](rendre-les-styles-de-base-des-messages-surchargeables-sans-d.md) | technical_debt | #101 |
 | [Résumé d'erreurs sur la confirmation de restauration d'une sauvegarde stockée](resume-d-erreurs-sur-la-confirmation-de-restauration-d-une-s.md) | product | #94 |
-| [Retirer fetchGeolocationData() de GeolocatableObjectInterface](retirer-fetchgeolocationdata-de-geolocatableobjectinterface.md) | technical_debt | #97 |
 | [Retirer les périodes d'ouverture calculées pour rien dans DaySchedule](retirer-les-periodes-d-ouverture-calculees-pour-rien-dans-da.md) | technical_debt | #145 |
 | [Réunir import et restauration dans un seul service de remplacement protégé](reunir-import-et-restauration-dans-un-seul-service-de-rempla.md) | technical_debt | #99 |
 | [Réutiliser une seule session SMTP pour tous les destinataires d'un envoi](reutiliser-une-seule-session-smtp-pour-tous-les-destinataire.md) | technical_debt | #79 |
