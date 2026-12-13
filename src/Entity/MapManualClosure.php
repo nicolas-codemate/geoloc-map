@@ -32,10 +32,4 @@ class MapManualClosure
         $this->startedAt = $startedAt;
         $this->reopensAt = $reopensAt;
     }
-
-    public function closeAgain(DateTimeImmutable $closedAt, ?DateTimeImmutable $reopensAt): void
-    {
-        $this->startedAt = $closedAt;
-        $this->reopensAt = $reopensAt;
-    }
 }

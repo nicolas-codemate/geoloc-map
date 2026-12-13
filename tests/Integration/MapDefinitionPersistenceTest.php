@@ -100,6 +100,35 @@ class MapDefinitionPersistenceTest extends KernelTestCase
         $this->assertSame(0, $this->countRows('map_manual_closure'));
     }
 
+    public function testClosureOfAMapDeletedBeforeItIsStoredIsNotStored(): void
+    {
+        $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
+        $this->getDatabaseConnection()->executeStatement("DELETE FROM map_definition WHERE name = 'delivery_van'");
+
+        $this->mapManualClosureRepository->storeManualClosureOfExistingMap('delivery_van', new DateTimeImmutable('2026-12-12 10:00:00'), null);
+
+        $this->assertSame(0, $this->countRows('map_manual_closure'));
+    }
+
+    public function testClosureStoredOverAClosureStoredMeanwhileReplacesIt(): void
+    {
+        $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
+        $this->getDatabaseConnection()->executeStatement(
+            "INSERT INTO map_manual_closure (map_name, started_at, reopens_at) VALUES ('delivery_van', '2026-12-12 08:59:59', NULL)",
+        );
+
+        $this->mapManualClosureRepository->storeManualClosureOfExistingMap(
+            'delivery_van',
+            new DateTimeImmutable('2026-12-12 09:00:00', new DateTimeZone('UTC')),
+            new DateTimeImmutable('2026-12-15 07:00:00', new DateTimeZone('UTC')),
+        );
+
+        $this->assertSame(
+            [['started_at' => '2026-12-12 09:00:00', 'reopens_at' => '2026-12-15 07:00:00']],
+            $this->getDatabaseConnection()->fetchAllAssociative('SELECT started_at, reopens_at FROM map_manual_closure'),
+        );
+    }
+
     public function testManualClosureIsFoundByTheExactNameOnly(): void
     {
         $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');

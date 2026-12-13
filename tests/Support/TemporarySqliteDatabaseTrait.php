@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Support;
 
-use App\Entity\MapManualClosure;
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
 use App\Service\MapDefinitionConverter;
@@ -276,15 +275,8 @@ trait TemporarySqliteDatabaseTrait
         $container = static::getContainer();
         $this->assertNotNull($container->get(MapDefinitionRepository::class)->findMapSummaryByName($mapName));
 
-        $entityManager = $container->get(EntityManagerInterface::class);
-        $storedManualClosure = $container->get(MapManualClosureRepository::class)->find($mapName);
-        if (null === $storedManualClosure) {
-            $entityManager->persist(new MapManualClosure($mapName, $closedAt, $reopensAt));
-        } else {
-            $storedManualClosure->closeAgain($closedAt, $reopensAt);
-        }
-        $entityManager->flush();
-        $entityManager->clear();
+        $container->get(MapManualClosureRepository::class)->storeManualClosureOfExistingMap($mapName, $closedAt, $reopensAt);
+        $container->get(EntityManagerInterface::class)->clear();
     }
 
     protected function reopenStoredMap(string $mapName): void

@@ -185,6 +185,7 @@ final readonly class MapConfigurationImporter
             }
 
             $objectNamesOfEveryReplacedMap = $this->findObjectNamesOfEveryStoredMap();
+            $this->mapManualClosureRepository->deleteManualClosuresOfMissingMaps();
             $this->mapDefinitionRepository->deleteAllMapDefinitions();
             $this->entityManager->clear();
 

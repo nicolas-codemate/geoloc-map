@@ -408,6 +408,18 @@ class MapConfigurationImporterTest extends KernelTestCase
         $this->assertSame(0, $this->countRows('map_manual_closure'));
     }
 
+    public function testMapImportedUnderTheNameOfALeftoverClosureComesInOpen(): void
+    {
+        $this->storeMapConfigurations([['mapName' => 'kept_map']]);
+        $this->getDatabaseConnection()->executeStatement(
+            "INSERT INTO map_manual_closure (map_name, started_at, reopens_at) VALUES ('new_map', '2026-12-12 10:00:00', NULL)",
+        );
+
+        $this->importFileContents($this->createImporter(), '[{"mapName": "kept_map"}, {"mapName": "new_map"}]');
+
+        $this->assertSame(0, $this->countRows('map_manual_closure'));
+    }
+
     public function testReplacementKeepsTheFirstPassOfTheRepeatedOctoberHourOfAClosureEnd(): void
     {
         $this->storeMapConfigurations([['mapName' => 'kept_map']]);

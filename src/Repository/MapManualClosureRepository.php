@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
+use App\Doctrine\DateTimeUtcReadInDefaultZoneImmutableType;
 use App\Entity\MapDefinition;
 use App\Entity\MapManualClosure;
 use App\Model\ManualClosure;
@@ -63,8 +64,27 @@ class MapManualClosureRepository extends ServiceEntityRepository
         return $manualClosuresByMapName;
     }
 
+    /**
+     * One statement, so a map deleted or renamed by another request gets no closure, and a closure stored meanwhile is overwritten.
+     */
+    public function storeManualClosureOfExistingMap(string $mapName, DateTimeImmutable $startedAt, ?DateTimeImmutable $reopensAt): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement(
+            'INSERT INTO map_manual_closure (map_name, started_at, reopens_at)'
+            . ' SELECT name, :startedAt, :reopensAt FROM map_definition WHERE name = :mapName'
+            . ' ON CONFLICT (map_name) DO UPDATE SET started_at = excluded.started_at, reopens_at = excluded.reopens_at',
+            ['mapName' => $mapName, 'startedAt' => $startedAt, 'reopensAt' => $reopensAt],
+            ['startedAt' => DateTimeUtcReadInDefaultZoneImmutableType::NAME, 'reopensAt' => DateTimeUtcReadInDefaultZoneImmutableType::NAME],
+        );
+    }
+
+    /**
+     * Drops first the closure left under the new name by a map that no longer exists, so it neither blocks the move nor closes the renamed map.
+     */
     public function moveManualClosureToMapName(string $previousMapName, string $newMapName): void
     {
+        $this->deleteManualClosureOfMap($newMapName);
+
         $this->getEntityManager()->createQueryBuilder()
             ->update(MapManualClosure::class, 'manualClosure')
             ->set('manualClosure.mapName', ':newMapName')
