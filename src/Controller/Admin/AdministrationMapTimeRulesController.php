@@ -12,12 +12,14 @@ use App\Form\TimeRulesType;
 use App\Model\MapGeolocationSourcesSummary;
 use App\Repository\MapDefinitionRepository;
 use App\Service\ConfigurationBackupRecorder;
+use App\Service\DayScheduleFormatter;
 use App\Service\MapAdministrationUrlGenerator;
 use App\Service\MapScheduleStateCalculator;
 use App\Service\MapScheduleStateDescriber;
 use App\Service\MapTimeRulesReplacer;
 use App\Service\ShadowedTimeRuleDetector;
 use App\Service\TimeRuleSummaryFormatter;
+use DateTimeImmutable;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Form\FormError;
@@ -31,6 +33,10 @@ class AdministrationMapTimeRulesController extends AbstractController
     use RecordsConfigurationBackupAfterSaveTrait;
     use RendersUnknownMapPageTrait;
 
+    private const int DAYS_IN_GRID = 7;
+
+    private const int MAXIMUM_PARTICULAR_DAY_LINES = 10;
+
     private const string STALE_PAGE_MESSAGE = 'La carte a été modifiée entre-temps. Rechargez la page pour voir ses règles horaires actuelles, puis refaites vos changements.';
 
     public function __construct(
@@ -41,6 +47,7 @@ class AdministrationMapTimeRulesController extends AbstractController
         private readonly ShadowedTimeRuleDetector $shadowedTimeRuleDetector,
         private readonly MapScheduleStateCalculator $mapScheduleStateCalculator,
         private readonly MapScheduleStateDescriber $mapScheduleStateDescriber,
+        private readonly DayScheduleFormatter $dayScheduleFormatter,
         private readonly ConfigurationBackupRecorder $configurationBackupRecorder,
         private readonly MapSheetHeaderVariables $mapSheetHeaderVariables,
     ) {
@@ -90,11 +97,22 @@ class AdministrationMapTimeRulesController extends AbstractController
         $ruleSummaries = [];
         $shadowedRuleKeys = [];
         $scheduleStateDescription = null;
+        $upcomingDays = [];
+        $particularDayLines = [];
+        $manualClosureEndDescription = null;
 
         if (!$form->isSubmitted()) {
+            $now = $this->clock->now();
             $ruleSummaries = $this->summarizeRules($mapDefinition);
             $shadowedRuleKeys = $this->findShadowedRuleKeys($timeRulesSettings);
-            $scheduleStateDescription = $this->describeScheduleState($mapDefinition, $ruleSummaries);
+            $scheduleStateDescription = $this->describeScheduleState($mapDefinition, $ruleSummaries, $now);
+            $upcomingDays = $this->dayScheduleFormatter->buildGridDays(
+                $this->mapScheduleStateCalculator->calculateDaySchedules($mapDefinition, $now, self::DAYS_IN_GRID),
+            );
+            $particularDayLines = $this->dayScheduleFormatter->buildParticularDayLines(
+                $this->mapScheduleStateCalculator->calculateParticularDaySchedules($mapDefinition, $now, self::MAXIMUM_PARTICULAR_DAY_LINES),
+            );
+            $manualClosureEndDescription = $this->describeManualClosureEnd($mapDefinition, $now);
         }
 
         return $this->render('admin/map/time_rules.html.twig', [
@@ -104,18 +122,30 @@ class AdministrationMapTimeRulesController extends AbstractController
             'ruleSummaries' => $ruleSummaries,
             'shadowedRuleKeys' => $shadowedRuleKeys,
             'scheduleStateDescription' => $scheduleStateDescription,
+            'upcomingDays' => $upcomingDays,
+            'particularDayLines' => $particularDayLines,
+            'manualClosureEndDescription' => $manualClosureEndDescription,
         ]);
     }
 
     /**
      * @param array<int, string> $ruleSummaries
      */
-    private function describeScheduleState(MapDefinition $mapDefinition, array $ruleSummaries): string
+    private function describeScheduleState(MapDefinition $mapDefinition, array $ruleSummaries, DateTimeImmutable $now): string
     {
-        $now = $this->clock->now();
         $mapScheduleState = $this->mapScheduleStateCalculator->calculateForMapDefinition($mapDefinition, $now);
 
         return $this->mapScheduleStateDescriber->describe($mapScheduleState, array_values($ruleSummaries), $now);
+    }
+
+    private function describeManualClosureEnd(MapDefinition $mapDefinition, DateTimeImmutable $now): ?string
+    {
+        $manualClosure = $mapDefinition->getManualClosure();
+        if (null === $manualClosure || !$manualClosure->isActiveAt($now)) {
+            return null;
+        }
+
+        return $this->mapScheduleStateDescriber->describeManualClosureEnd($manualClosure->reopensAt, $now);
     }
 
     /**

@@ -26,4 +26,17 @@ enum Weekday: string
             self::Sunday => 'Dimanche',
         };
     }
+
+    public function getFrenchAbbreviation(): string
+    {
+        return match ($this) {
+            self::Monday => 'lun.',
+            self::Tuesday => 'mar.',
+            self::Wednesday => 'mer.',
+            self::Thursday => 'jeu.',
+            self::Friday => 'ven.',
+            self::Saturday => 'sam.',
+            self::Sunday => 'dim.',
+        };
+    }
 }

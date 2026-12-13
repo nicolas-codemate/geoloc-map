@@ -11,6 +11,12 @@
             {% if scheduleStateDescription is not null %}
                 <p class="{{ mapSheetHeader.openingState.scheduleStateCssClass }} card-section" data-schedule-state data-saved-rules-feedback>{{ scheduleStateDescription }}</p>
             {% endif %}
+            {% if upcomingDays is not empty %}
+                {{ include('admin/map/_upcoming_days.html.twig', {upcomingDays: upcomingDays, timeZoneName: timeZoneName, manualClosureEndDescription: manualClosureEndDescription}, with_context = false) }}
+                {% if particularDayLines is not empty %}
+                    {{ include('admin/map/_particular_days.html.twig', {particularDayLines: particularDayLines}, with_context = false) }}
+                {% endif %}
+            {% endif %}
 
             {{ form_start(form, {attr: {'data-unsaved-changes-form': ''}}) }}
                 {{ form_errors(form) }}

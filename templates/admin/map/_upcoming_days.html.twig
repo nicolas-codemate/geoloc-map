@@ -1,0 +1,40 @@
+<section class="card-section upcoming-days" data-upcoming-days data-saved-rules-feedback aria-labelledby="upcoming-days-title">
+    <h2 id="upcoming-days-title">Les 7 prochains jours</h2>
+    <p class="muted small">Fuseau horaire : {{ timeZoneName }}.</p>
+    {% if manualClosureEndDescription is not null %}
+        <p class="small" data-upcoming-days-closure>La carte est fermée manuellement {{ manualClosureEndDescription }}. La grille montre ses règles horaires, qui s'appliquent de nouveau à la réouverture.</p>
+    {% endif %}
+
+    <div class="upcoming-days-grid" aria-hidden="true">
+        <div class="upcoming-days-scale">
+            <span class="upcoming-days-scale-spacer"></span>
+            <span class="upcoming-days-scale-spacer"></span>
+            <div class="upcoming-days-track">
+                {% for hour in [0, 6, 12, 18, 24] %}
+                    <span class="upcoming-days-scale-hour" style="--period-start: {{ hour / 24 * 100 }}%">{{ hour }}h</span>
+                {% endfor %}
+            </div>
+        </div>
+        {% for day in upcomingDays %}
+            <div class="upcoming-day">
+                <span class="upcoming-day-heading">{{ day.heading }}</span>
+                <span class="upcoming-day-marker-slot">
+                    {% if day.particularDayLabel is not null %}
+                        <span class="upcoming-day-marker">{{ day.particularDayLabel }}</span>
+                    {% endif %}
+                </span>
+                <div class="upcoming-days-track">
+                    {% for period in day.periods %}
+                        <span class="upcoming-day-period" style="--period-start: {{ period.startPercent }}%; --period-length: {{ period.lengthPercent }}%">{{ period.label }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+
+    <ul class="upcoming-days-text" data-upcoming-days-text>
+        {% for day in upcomingDays %}
+            <li>{{ day.fullName }}{% if day.particularDayLabel is not null %} ({{ day.particularDayLabel }}){% endif %} : {{ day.periodsDescription }}</li>
+        {% endfor %}
+    </ul>
+</section>
