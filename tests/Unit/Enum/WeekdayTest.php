@@ -23,4 +23,11 @@ class WeekdayTest extends TestCase
 
         $this->assertSame(['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'], $labels);
     }
+
+    public function testEveryCaseHasADistinctFrenchAbbreviation(): void
+    {
+        $abbreviations = array_map(static fn (Weekday $weekday): string => $weekday->getFrenchAbbreviation(), Weekday::cases());
+
+        $this->assertSame(['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'], $abbreviations);
+    }
 }

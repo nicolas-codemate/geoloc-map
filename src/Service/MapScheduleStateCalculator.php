@@ -8,8 +8,11 @@ use App\Entity\MapDefinition;
 use App\Enum\MapOpeningState;
 use App\Enum\ScheduleChangeDirection;
 use App\Enum\ScheduleStateReason;
+use App\Model\DayMatcher;
+use App\Model\DaySchedule;
 use App\Model\MapScheduleChange;
 use App\Model\MapScheduleState;
+use App\Model\OpeningPeriod;
 use App\Model\TimeRange;
 use App\Model\TimeRangeContainer;
 use DateTimeImmutable;
@@ -50,8 +53,7 @@ final readonly class MapScheduleStateCalculator
             return MapOpeningState::ClosedManually;
         }
 
-        $pivotMapConfiguration = $this->mapDefinitionConverter->toPivot($mapDefinition, []);
-        $timeRanges = $this->mapConfigBuilder->buildTimeRanges($pivotMapConfiguration['time_ranges'], $mapDefinition->getName());
+        $timeRanges = $this->buildTimeRangesOfMapDefinition($mapDefinition);
 
         return $this->isOpen($this->buildTimeRangeContainer($timeRanges), $now)
             ? MapOpeningState::OpenByTimeRules
@@ -124,6 +126,187 @@ final readonly class MapScheduleStateCalculator
     }
 
     /**
+     * The opening periods of the $numberOfDays calendar days starting with the day of $now, from the time rules only:
+     * an active manual closure is ignored.
+     *
+     * @return list<DaySchedule>
+     */
+    public function calculateDaySchedules(MapDefinition $mapDefinition, DateTimeImmutable $now, int $numberOfDays): array
+    {
+        $context = $this->prepareDayScheduleCalculation($mapDefinition, $now, "+{$numberOfDays} days");
+
+        $daySchedules = [];
+        for ($dayOffset = 0; $dayOffset < $numberOfDays; ++$dayOffset) {
+            $startOfDay = $this->findStartOfDay($context, $context->firstCalendarDay->modify("+{$dayOffset} days"));
+            $daySchedules[] = $this->calculateDaySchedule(
+                $context,
+                $startOfDay,
+                $this->findParticularDayMatcher($context->timeRanges, DatePoint::createFromInterface($startOfDay)),
+            );
+        }
+
+        return $daySchedules;
+    }
+
+    /**
+     * The days of the year starting with the day of $now that a rule cites by a date or a holiday, from the time rules
+     * only: an active manual closure is ignored.
+     *
+     * @return list<DaySchedule>
+     */
+    public function calculateParticularDaySchedules(MapDefinition $mapDefinition, DateTimeImmutable $now, int $maximumCount): array
+    {
+        $context = $this->prepareDayScheduleCalculation($mapDefinition, $now, '+1 year');
+        if (!$this->citesAParticularDay($context->timeRanges)) {
+            return [];
+        }
+
+        $dayAfterLastCalendarDay = $context->firstCalendarDay->modify('+1 year');
+
+        $particularDaySchedules = [];
+        for ($calendarDay = $context->firstCalendarDay; $calendarDay < $dayAfterLastCalendarDay; $calendarDay = $calendarDay->modify('+1 day')) {
+            if (count($particularDaySchedules) >= $maximumCount) {
+                break;
+            }
+
+            $startOfDay = $this->findStartOfDay($context, $calendarDay);
+            $particularDayMatcher = $this->findParticularDayMatcher($context->timeRanges, DatePoint::createFromInterface($startOfDay));
+            if (null === $particularDayMatcher) {
+                continue;
+            }
+
+            $particularDaySchedules[] = $this->calculateDaySchedule($context, $startOfDay, $particularDayMatcher);
+        }
+
+        return $particularDaySchedules;
+    }
+
+    private function prepareDayScheduleCalculation(MapDefinition $mapDefinition, DateTimeImmutable $now, string $calculatedPeriodLength): DayScheduleCalculationContext
+    {
+        $now = $this->moveToNamedTimeZone($now);
+        $timeRanges = $this->buildTimeRangesOfMapDefinition($mapDefinition);
+        $timeZone = $now->getTimezone();
+        [$utcOffsets, $clockChanges] = $this->collectUtcOffsetsAndClockChanges($timeZone, $now, $now->modify($calculatedPeriodLength));
+
+        return new DayScheduleCalculationContext(
+            $timeRanges,
+            $this->buildTimeRangeContainer($timeRanges),
+            $this->collectCandidateTimesOfDay($timeRanges),
+            $utcOffsets,
+            $clockChanges,
+            $timeZone,
+            new DateTimeImmutable($now->format('Y-m-d'), new DateTimeZone('UTC')),
+        );
+    }
+
+    /**
+     * @param array<int, TimeRange> $timeRanges
+     */
+    private function citesAParticularDay(array $timeRanges): bool
+    {
+        foreach ($timeRanges as $timeRange) {
+            foreach ($timeRange->getDayMatchers() as $dayMatcher) {
+                if (null !== $dayMatcher->getType()->getParticularDayNamingRank()) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return array<int, TimeRange>
+     */
+    private function buildTimeRangesOfMapDefinition(MapDefinition $mapDefinition): array
+    {
+        $pivotMapConfiguration = $this->mapDefinitionConverter->toPivot($mapDefinition, []);
+
+        return $this->mapConfigBuilder->buildTimeRanges($pivotMapConfiguration['time_ranges'], $mapDefinition->getName());
+    }
+
+    /**
+     * @param DateTimeImmutable $calendarDay midnight UTC of the calendar date
+     */
+    private function findStartOfDay(DayScheduleCalculationContext $context, DateTimeImmutable $calendarDay): DateTimeImmutable
+    {
+        return $this->buildSortedCandidates($calendarDay->format('Y-m-d'), [self::START_OF_DAY], $context->utcOffsets, $context->clockChanges, $context->timeZone)[0];
+    }
+
+    private function calculateDaySchedule(DayScheduleCalculationContext $context, DateTimeImmutable $startOfDay, ?DayMatcher $particularDayMatcher): DaySchedule
+    {
+        $calendarDay = new DateTimeImmutable($startOfDay->format('Y-m-d'), new DateTimeZone('UTC'));
+        $candidates = $this->buildSortedCandidates($calendarDay->format('Y-m-d'), $context->candidateTimesOfDay, $context->utcOffsets, $context->clockChanges, $context->timeZone);
+        $startOfNextDay = $this->findStartOfDay($context, $calendarDay->modify('+1 day'));
+
+        $openingPeriods = [];
+        $opensAt = null;
+        foreach ($candidates as $candidate) {
+            $isOpenAtCandidate = $context->timeRangeContainer->matches(DatePoint::createFromInterface($candidate));
+
+            if ($isOpenAtCandidate && null === $opensAt) {
+                $opensAt = $candidate;
+            } elseif (!$isOpenAtCandidate && null !== $opensAt) {
+                $openingPeriods[] = new OpeningPeriod($opensAt, $candidate);
+                $opensAt = null;
+            }
+        }
+
+        if (null !== $opensAt) {
+            $openingPeriods[] = new OpeningPeriod($opensAt, $startOfNextDay);
+        }
+
+        $decidingTimeRange = $context->timeRangeContainer->findDecidingTimeRange(DatePoint::createFromInterface($startOfDay));
+        $decidingRulePosition = null === $decidingTimeRange ? null : (int) array_search($decidingTimeRange, $context->timeRanges, true);
+
+        return new DaySchedule($startOfDay, $openingPeriods, $decidingRulePosition, $particularDayMatcher);
+    }
+
+    /**
+     * @param array<int, TimeRange> $timeRanges
+     */
+    private function findParticularDayMatcher(array $timeRanges, DatePoint $startOfDay): ?DayMatcher
+    {
+        $particularDayMatcher = null;
+        $lowestNamingRank = null;
+
+        foreach ($timeRanges as $timeRange) {
+            foreach ($timeRange->getDayMatchers() as $dayMatcher) {
+                $namingRank = $dayMatcher->getType()->getParticularDayNamingRank();
+                if (null === $namingRank || !$dayMatcher->matches($startOfDay, $this->frenchHolidayCalculator)) {
+                    continue;
+                }
+
+                if (null === $lowestNamingRank || $namingRank < $lowestNamingRank) {
+                    $particularDayMatcher = $dayMatcher;
+                    $lowestNamingRank = $namingRank;
+                }
+            }
+        }
+
+        return $particularDayMatcher;
+    }
+
+    /**
+     * The search covers the whole calendar day of $searchStart: on the day the clocks change, its first hours, before
+     * $searchStart, have the UTC offset that preceded the change.
+     *
+     * @return array{list<int>, list<DateTimeImmutable>} every UTC offset of the zone during the search, and its clock changes
+     */
+    private function collectUtcOffsetsAndClockChanges(DateTimeZone $timeZone, DateTimeImmutable $searchStart, DateTimeImmutable $searchEnd): array
+    {
+        $startOfSearch = $searchStart->setTimestamp($searchStart->getTimestamp() - self::SECONDS_PER_DAY);
+        $timeZoneTransitions = $timeZone->getTransitions($startOfSearch->getTimestamp(), $searchEnd->getTimestamp() + self::SECONDS_PER_DAY) ?: [];
+        $utcOffsets = array_values(array_unique([$startOfSearch->getOffset(), ...array_column($timeZoneTransitions, 'offset')]));
+        $clockChanges = array_map(
+            fn (array $timeZoneTransition): DateTimeImmutable => $this->instantAtTimestamp($timeZoneTransition['ts'], $timeZone),
+            array_slice($timeZoneTransitions, 1),
+        );
+
+        return [$utcOffsets, $clockChanges];
+    }
+
+    /**
      * @param array<int|string, TimeRange> $timeRanges
      */
     private function findNextChange(
@@ -135,12 +318,7 @@ final readonly class MapScheduleStateCalculator
         $candidateTimesOfDay = $this->collectCandidateTimesOfDay($timeRanges);
         $searchEnd = $now->modify('+1 year');
         $timeZone = $now->getTimezone();
-        $timeZoneTransitions = $timeZone->getTransitions($now->getTimestamp(), $searchEnd->getTimestamp() + self::SECONDS_PER_DAY) ?: [];
-        $utcOffsets = array_values(array_unique([$now->getOffset(), ...array_column($timeZoneTransitions, 'offset')]));
-        $clockChanges = array_map(
-            fn (array $timeZoneTransition): DateTimeImmutable => $this->instantAtTimestamp($timeZoneTransition['ts'], $timeZone),
-            array_slice($timeZoneTransitions, 1),
-        );
+        [$utcOffsets, $clockChanges] = $this->collectUtcOffsetsAndClockChanges($timeZone, $now, $searchEnd);
         $firstCalendarDay = new DateTimeImmutable($now->format('Y-m-d'), new DateTimeZone('UTC'));
 
         for ($dayOffset = 0; $dayOffset <= self::LAST_DAY_OFFSET_TO_SCAN; ++$dayOffset) {

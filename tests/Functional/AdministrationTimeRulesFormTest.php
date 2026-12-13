@@ -221,6 +221,147 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertCount(0, $submittedCrawler->filter('[data-schedule-state]'));
     }
 
+    private const array HOLIDAYS_CLOSED_AFTER_WEEKDAYS = [
+        'mapName' => 'fleet',
+        'time_ranges' => [
+            ['days' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'], 'startTime' => '08:00', 'endTime' => '18:00'],
+            ['days' => ['french_holidays'], 'startTime' => 'closed'],
+        ],
+    ];
+
+    public function testPageShowsTheSevenNextDaysAndTheNextExceptionsOfTheRules(): void
+    {
+        static::mockTime(new DateTimeImmutable('2025-12-22 10:00:00'));
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::HOLIDAYS_CLOSED_AFTER_WEEKDAYS]);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        self::assertResponseIsSuccessful();
+        $dayLines = $crawler->filter('[data-upcoming-days-text] li')->each(static fn (Crawler $line): string => $line->text());
+        $this->assertCount(7, $dayLines);
+        $this->assertSame("lundi 22/12 : 8h à 18h", $dayLines[0]);
+        $this->assertSame("jeudi 25/12 (Noël, règle 1) : 8h à 18h", $dayLines[3]);
+        $this->assertSame("samedi 27/12 : fermé", $dayLines[5]);
+        $exceptionLines = $crawler->filter('[data-particular-days] li')->each(static fn (Crawler $line): string => $line->text());
+        $this->assertLessThanOrEqual(10, count($exceptionLines));
+        $this->assertSame("jeu. 25/12, Noël : 8h à 18h (règle 1)", $exceptionLines[0]);
+        $this->assertSame("jeu. 01/01, Jour de l'an : 8h à 18h (règle 1)", $exceptionLines[1]);
+        $this->assertCount(7, $crawler->filter('.upcoming-day'));
+        $this->assertSame("Fuseau horaire : Europe/Paris.", $crawler->filter('[data-upcoming-days] > p')->first()->text());
+    }
+
+    public function testExceptionLinesAreCappedAtTenAndTheHolidaysClosedFirstReadClosed(): void
+    {
+        static::mockTime(new DateTimeImmutable('2025-12-22 10:00:00'));
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            [
+                'mapName' => 'fleet',
+                'time_ranges' => [
+                    ['days' => ['french_holidays'], 'startTime' => 'closed'],
+                    ['days' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'], 'startTime' => '08:00', 'endTime' => '18:00'],
+                ],
+            ],
+        ]);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $exceptionLines = $crawler->filter('[data-particular-days] li')->each(static fn (Crawler $line): string => $line->text());
+        $this->assertCount(10, $exceptionLines);
+        $this->assertSame("jeu. 25/12, Noël : fermé (règle 1)", $exceptionLines[0]);
+    }
+
+    public function testMapWithoutRuleShowsEveryDayOpenAndNoExceptions(): void
+    {
+        static::mockTime(new DateTimeImmutable('2025-12-22 10:00:00'));
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $dayLines = $crawler->filter('[data-upcoming-days-text] li')->each(static fn (Crawler $line): string => $line->text());
+        $this->assertCount(7, $dayLines);
+        foreach ($dayLines as $dayLine) {
+            $this->assertStringEndsWith(" : ouvert toute la journée", $dayLine);
+        }
+        $this->assertCount(0, $crawler->filter('[data-particular-days]'));
+    }
+
+    public function testMapWithoutRuleShowsTheSevenNextDaysOnAClockChangeDayOnceTheClocksHaveChanged(): void
+    {
+        static::mockTime(new DateTimeImmutable('2026-10-25 10:00:00'));
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        self::assertResponseIsSuccessful();
+        $dayLines = $crawler->filter('[data-upcoming-days-text] li')->each(static fn (Crawler $line): string => $line->text());
+        $this->assertCount(7, $dayLines);
+        $this->assertSame("dimanche 25/10\u{202F}: ouvert toute la journée", $dayLines[0]);
+    }
+
+    public function testRulesOnWeekdaysOnlyShowNoExceptions(): void
+    {
+        static::mockTime(new DateTimeImmutable('2025-12-22 10:00:00'));
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            ['mapName' => 'fleet', 'time_ranges' => [['days' => ['Monday', 'Tuesday'], 'startTime' => '08:00', 'endTime' => '18:00']]],
+        ]);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $this->assertCount(1, $crawler->filter('[data-upcoming-days]'));
+        $this->assertCount(0, $crawler->filter('[data-particular-days]'));
+    }
+
+    public function testTheGridAndTheExceptionsAreHiddenOnceTheRulesAreEditedAndTheGridIsHiddenFromScreenReaders(): void
+    {
+        static::mockTime(new DateTimeImmutable('2025-12-22 10:00:00'));
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::HOLIDAYS_CLOSED_AFTER_WEEKDAYS]);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $this->assertCount(1, $crawler->filter('[data-upcoming-days][data-saved-rules-feedback]'));
+        $this->assertCount(1, $crawler->filter('[data-particular-days][data-saved-rules-feedback]'));
+        $this->assertSame('true', $crawler->filter('[data-upcoming-days] .upcoming-days-grid')->attr('aria-hidden'));
+    }
+
+    public function testARefusedSubmissionShowsNeitherTheGridNorTheExceptions(): void
+    {
+        static::mockTime(new DateTimeImmutable('2025-12-22 10:00:00'));
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::HOLIDAYS_CLOSED_AFTER_WEEKDAYS]);
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $submittedCrawler = $this->submitRules($client, $crawler, [['mode' => 'open_all_day']]);
+
+        self::assertResponseStatusCodeSame(422);
+        $this->assertCount(0, $submittedCrawler->filter('[data-upcoming-days]'));
+        $this->assertCount(0, $submittedCrawler->filter('[data-particular-days]'));
+    }
+
+    public function testAnActiveManualClosureIsAnnouncedAboveTheGridThatKeepsShowingTheRules(): void
+    {
+        static::mockTime(new DateTimeImmutable('2025-12-22 10:00:00'));
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::HOLIDAYS_CLOSED_AFTER_WEEKDAYS]);
+        $client->request('GET', '/admin/maps/fleet/close');
+        $client->submitForm('Fermer la carte', ['reopensOnDate' => '', 'reopensAtTime' => '15h']);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $this->assertSame(
+            "La carte est fermée manuellement jusqu'à 15h aujourd'hui. La grille montre ses règles horaires, qui s'appliquent de nouveau à la réouverture.",
+            $crawler->filter('[data-upcoming-days-closure]')->text(),
+        );
+        $this->assertSame("lundi 22/12 : 8h à 18h", $crawler->filter('[data-upcoming-days-text] li')->first()->text());
+    }
+
+    public function testNoClosureLineIsShownWhenTheMapIsNotClosedManually(): void
+    {
+        static::mockTime(new DateTimeImmutable('2025-12-22 10:00:00'));
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::HOLIDAYS_CLOSED_AFTER_WEEKDAYS]);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $this->assertCount(0, $crawler->filter('[data-upcoming-days-closure]'));
+    }
+
     public function testPageOffersToDiscardTheChangesOnlyOnceThereAreSome(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);

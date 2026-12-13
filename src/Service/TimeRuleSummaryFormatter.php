@@ -72,7 +72,7 @@ final readonly class TimeRuleSummaryFormatter
             }
         }
 
-        return $this->joinWithCommasAndAnd([...$parts, ...array_values($annualDates), ...array_values($fullDates), ...$unrecognizedDays]);
+        return FrenchListJoiner::joinWithCommasAndAnd([...$parts, ...array_values($annualDates), ...array_values($fullDates), ...$unrecognizedDays]);
     }
 
     /**
@@ -150,26 +150,12 @@ final readonly class TimeRuleSummaryFormatter
     private function describeMode(TimeRuleMode $mode, array $timeSlots): string
     {
         return match ($mode) {
-            TimeRuleMode::TimeSlots => $this->joinWithCommasAndAnd(array_map(
+            TimeRuleMode::TimeSlots => FrenchListJoiner::joinWithCommasAndAnd(array_map(
                 static fn (array $timeSlot): string => sprintf('%s à %s', FrenchHourFormatter::formatPivotTime($timeSlot['startTime']), FrenchHourFormatter::formatPivotTime($timeSlot['endTime'])),
                 $timeSlots,
             )),
             TimeRuleMode::OpenAllDay => 'ouvert toute la journée',
             TimeRuleMode::ClosedAllDay => 'fermé',
         };
-    }
-
-    /**
-     * @param list<string> $parts
-     */
-    private function joinWithCommasAndAnd(array $parts): string
-    {
-        if (count($parts) <= 1) {
-            return implode('', $parts);
-        }
-
-        $lastPart = array_pop($parts);
-
-        return sprintf('%s et %s', implode(', ', $parts), $lastPart);
     }
 }

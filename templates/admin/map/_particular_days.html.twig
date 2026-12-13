@@ -1,0 +1,9 @@
+<section class="card-section" data-particular-days data-saved-rules-feedback aria-labelledby="particular-days-title">
+    <h2 id="particular-days-title">Prochaines exceptions</h2>
+    <p class="muted small">Jours fériés et dates cités par les règles, sur les 12 prochains mois.</p>
+    <ul>
+        {% for line in particularDayLines %}
+            <li>{{ line }}</li>
+        {% endfor %}
+    </ul>
+</section>
