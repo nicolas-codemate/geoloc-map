@@ -17,11 +17,13 @@ use Twig\Error\RuntimeError;
 
 class MapController extends AbstractController
 {
+    public const string MAP_NAME_ROUTE_REQUIREMENT = '(?!admin(?:/|\z))[^/]++';
+
     /**
      * "/admin" and "/admin/" are reserved for the administration, whatever the HTTP method: the compiled route
      * accepts a final "/", so excluding only "admin" would still route "/admin/" here.
      */
-    #[Route('/{mapName}', name: 'map', requirements: ['mapName' => '(?!admin(?:/|\z))[^/]++'], stateless: true)]
+    #[Route('/{mapName}', name: 'map', requirements: ['mapName' => self::MAP_NAME_ROUTE_REQUIREMENT], stateless: true)]
     public function __invoke(
         MapConfigBuilder $configBuilder,
         string $mapName,
