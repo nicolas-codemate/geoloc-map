@@ -54,8 +54,6 @@ final class MapLive
 
     private const string POSITION_CACHE_KEY_PREFIX = 'geoloc_position_';
     private const string LAST_KNOWN_CACHE_KEY_PREFIX = 'geoloc_last_known_';
-    private const string NEXT_OPENING_CACHE_KEY_PREFIX = 'geoloc_next_opening_';
-    private const int NEXT_OPENING_SEARCH_RETRY_IN_SECONDS = 60;
 
     #[LiveProp]
     public ?string $mapName = null;
@@ -226,7 +224,7 @@ final class MapLive
             return null;
         }
 
-        return $this->mapScheduleStateDescriber->describeClosedMap($this->findNextOpening($mapConfig, $now), $now);
+        return $this->mapScheduleStateDescriber->describeClosedMap($this->mapScheduleStateCalculator->calculateNextChange($mapConfig->timeRangeContainer, $now), $now);
     }
 
     /**
@@ -243,41 +241,7 @@ final class MapLive
             return new MapScheduleChange($reopensAt, ScheduleChangeDirection::Opening);
         }
 
-        return $this->findNextOpening($mapConfig, $reopensAt);
-    }
-
-    /**
-     * The search walks up to a year of days, so its result is shared by every refresh until it may change.
-     */
-    private function findNextOpening(MapConfigInterface $mapConfig, DateTimeImmutable $now): ?MapScheduleChange
-    {
-        $nextOpeningItem = $this->geolocatedObjectsCache->getItem($this->buildNextOpeningCacheKey($mapConfig, $now));
-        $earlierSearch = $nextOpeningItem->isHit() ? $nextOpeningItem->get() : null;
-        if (is_array($earlierSearch) && $earlierSearch['searchedAt'] <= $now && $now < $earlierSearch['validUntil']) {
-            return $earlierSearch['nextOpening'];
-        }
-
-        $nextOpening = $this->mapScheduleStateCalculator->calculateNextChange($mapConfig->timeRangeContainer, $now);
-        // The map stays closed until the opening found; without one, the year searched moves on with time.
-        $validUntil = $nextOpening->changeAt ?? $now->modify(sprintf('+%d seconds', self::NEXT_OPENING_SEARCH_RETRY_IN_SECONDS));
-        $this->geolocatedObjectsCache->save(
-            $nextOpeningItem
-                ->set(['searchedAt' => $now, 'validUntil' => $validUntil, 'nextOpening' => $nextOpening])
-                ->expiresAt($validUntil)
-        );
-
-        return $nextOpening;
-    }
-
-    private function buildNextOpeningCacheKey(MapConfigInterface $mapConfig, DateTimeImmutable $now): string
-    {
-        $timeRulesFingerprint = hash('xxh128', serialize([
-            $mapConfig->mapName,
-            $now->getTimezone()->getName(),
-            $mapConfig->timeRangeContainer->getTimeRanges(),
-        ]));
-
-        return self::NEXT_OPENING_CACHE_KEY_PREFIX . $timeRulesFingerprint;
+        return $this->mapScheduleStateCalculator->calculateNextChange($mapConfig->timeRangeContainer, $reopensAt);
     }
 
     /**

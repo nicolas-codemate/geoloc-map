@@ -10,6 +10,7 @@ use App\Enum\ScheduleChangeDirection;
 use App\Enum\ScheduleStateReason;
 use App\Enum\TimeRuleMode;
 use App\Model\DaySchedule;
+use App\Model\MapScheduleChange;
 use App\Model\TimeRangeContainer;
 use App\Model\WallClockInterval;
 use App\Service\FrenchHolidayCalculator;
@@ -25,7 +26,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Clock\Clock;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Cache\Adapter\NullAdapter;
 use Symfony\Component\Clock\DatePoint;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\Validator\Validation;
 
@@ -56,6 +60,7 @@ class MapScheduleStateCalculatorTest extends TestCase
             $this->buildMapConfigBuilder([]),
             new MapDefinitionConverter(),
             new FrenchHolidayCalculator(),
+            new NullAdapter(),
         );
     }
 
@@ -67,6 +72,37 @@ class MapScheduleStateCalculatorTest extends TestCase
         $this->assertSame(ScheduleStateReason::NoTimeRule, $state->reason);
         $this->assertNull($state->decidingRulePosition);
         $this->assertNull($state->nextChange);
+    }
+
+    public function testAdministrationStateReusesTheRememberedNextChange(): void
+    {
+        $pivotTimeRanges = [['days' => self::WEEKDAYS, 'startTime' => '08:00', 'endTime' => '18:00']];
+        $rememberingPool = new ArrayAdapter(clock: new MockClock('2025-06-13 18:30', 'Europe/Paris'));
+        $rememberingCalculator = new MapScheduleStateCalculator(
+            $this->buildMapConfigBuilder([self::MAP_NAME => $pivotTimeRanges]),
+            new MapDefinitionConverter(),
+            new FrenchHolidayCalculator(),
+            $rememberingPool,
+        );
+        $now = $this->at('2025-06-13 18:30');
+
+        $searchedNextChange = $rememberingCalculator->calculate($pivotTimeRanges, self::MAP_NAME, $now)->nextChange;
+        $this->assertEquals($this->at('2025-06-16 08:00'), $searchedNextChange?->changeAt);
+
+        $rememberedKeys = array_keys($rememberingPool->getValues());
+        $this->assertCount(1, $rememberedKeys);
+        $mondayAtNine = $this->at('2025-06-16 09:00');
+        $rememberingPool->save(
+            $rememberingPool->getItem($rememberedKeys[0])
+                ->set(['searchedAt' => $now, 'validUntil' => $mondayAtNine, 'nextChange' => new MapScheduleChange($mondayAtNine, ScheduleChangeDirection::Opening)])
+                ->expiresAt($mondayAtNine)
+        );
+
+        $administrationNextChange = $rememberingCalculator->calculate($pivotTimeRanges, self::MAP_NAME, $now)->nextChange;
+        $publicPageNextChange = $rememberingCalculator->calculateNextChange($this->buildTimeRangeContainer($pivotTimeRanges), $now);
+
+        $this->assertEquals($mondayAtNine, $administrationNextChange?->changeAt);
+        $this->assertEquals($mondayAtNine, $publicPageNextChange?->changeAt);
     }
 
     public function testMapClosedEveryDayHasNoChange(): void

@@ -28,7 +28,7 @@ class MapLiveManualClosureTest extends KernelTestCase
 
     private const array WEEKDAYS_FROM_EIGHT_TO_SIX = ['days' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'], 'startTime' => '08:00', 'endTime' => '18:00'];
 
-    private const string NEXT_OPENING_CACHE_KEY_PREFIX = 'geoloc_next_opening_';
+    private const string NEXT_SCHEDULE_CHANGE_CACHE_KEY_PREFIX = 'geoloc_next_schedule_change_';
 
     private ClockInterface $clock;
 
@@ -137,7 +137,7 @@ class MapLiveManualClosureTest extends KernelTestCase
 
         return array_values(array_filter(
             array_keys($this->geolocatedObjectsPool->getValues()),
-            static fn (string $cacheKey): bool => str_starts_with($cacheKey, self::NEXT_OPENING_CACHE_KEY_PREFIX),
+            static fn (string $cacheKey): bool => str_starts_with($cacheKey, self::NEXT_SCHEDULE_CHANGE_CACHE_KEY_PREFIX),
         ));
     }
 

@@ -18,7 +18,9 @@ use App\Model\TimeRangeContainer;
 use App\Model\WallClockInterval;
 use DateTimeImmutable;
 use DateTimeZone;
+use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Component\Clock\DatePoint;
+use Symfony\Component\DependencyInjection\Attribute\Target;
 
 final readonly class MapScheduleStateCalculator
 {
@@ -26,10 +28,16 @@ final readonly class MapScheduleStateCalculator
 
     private const int LAST_DAY_OFFSET_TO_SCAN = 366;
 
+    private const string NEXT_SCHEDULE_CHANGE_CACHE_KEY_PREFIX = 'geoloc_next_schedule_change_';
+
+    private const int NEXT_SCHEDULE_CHANGE_SEARCH_RETRY_IN_SECONDS = 60;
+
     public function __construct(
         private MapConfigBuilder $mapConfigBuilder,
         private MapDefinitionConverter $mapDefinitionConverter,
         private FrenchHolidayCalculator $frenchHolidayCalculator,
+        #[Target('geolocated_objects')]
+        private CacheItemPoolInterface $geolocatedObjectsCache,
     ) {
     }
 
@@ -83,7 +91,7 @@ final readonly class MapScheduleStateCalculator
         }
 
         $decidingTimeRange = $timeRangeContainer->findDecidingTimeRange($nowPoint);
-        $nextChange = $this->findNextChange($timeRanges, $timeRangeContainer, $isOpen, $now);
+        $nextChange = $this->findRememberedNextChange(array_values($timeRanges), $timeRangeContainer, $isOpen, $now);
 
         if (null === $decidingTimeRange) {
             return new MapScheduleState($isOpen, ScheduleStateReason::NoApplicableTimeRule, null, $nextChange);
@@ -101,7 +109,37 @@ final readonly class MapScheduleStateCalculator
     {
         $now = $this->moveToNamedTimeZone($now);
 
-        return $this->findNextChange($timeRangeContainer->getTimeRanges(), $timeRangeContainer, $this->isOpen($timeRangeContainer, $now), $now);
+        return $this->findRememberedNextChange($timeRangeContainer->getTimeRanges(), $timeRangeContainer, $this->isOpen($timeRangeContainer, $now), $now);
+    }
+
+    /**
+     * The search walks up to a year of days, so its result is shared by every call until it may change.
+     *
+     * @param list<TimeRange> $timeRanges
+     */
+    private function findRememberedNextChange(
+        array $timeRanges,
+        TimeRangeContainer $timeRangeContainer,
+        bool $isOpen,
+        DateTimeImmutable $now,
+    ): ?MapScheduleChange {
+        $timeRulesFingerprint = hash('xxh128', serialize([$now->getTimezone()->getName(), $timeRanges]));
+        $nextChangeItem = $this->geolocatedObjectsCache->getItem(self::NEXT_SCHEDULE_CHANGE_CACHE_KEY_PREFIX . $timeRulesFingerprint);
+        $earlierSearch = $nextChangeItem->isHit() ? $nextChangeItem->get() : null;
+        if (is_array($earlierSearch) && $earlierSearch['searchedAt'] <= $now && $now < $earlierSearch['validUntil']) {
+            return $earlierSearch['nextChange'];
+        }
+
+        $nextChange = $this->findNextChange($timeRanges, $timeRangeContainer, $isOpen, $now);
+        // The state stays the same until the change found; without one, the year searched moves on with time.
+        $validUntil = $nextChange->changeAt ?? $now->modify(sprintf('+%d seconds', self::NEXT_SCHEDULE_CHANGE_SEARCH_RETRY_IN_SECONDS));
+        $this->geolocatedObjectsCache->save(
+            $nextChangeItem
+                ->set(['searchedAt' => $now, 'validUntil' => $validUntil, 'nextChange' => $nextChange])
+                ->expiresAt($validUntil)
+        );
+
+        return $nextChange;
     }
 
     /**

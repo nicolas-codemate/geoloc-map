@@ -35,7 +35,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Ne pas réécrire le fichier de session à chaque relecture de l'état des sources](ne-pas-reecrire-la-session-a-chaque-releve-de-l-etat-des-sou.md) | technical_debt | #119 |
 | [Ne plus journaliser le message des erreurs de transport dans `MapLive::logFetchFailure()`](ne-plus-journaliser-le-message-des-erreurs-de-transport-dans.md) | technical_debt | #81 |
 | [Nommer le paramètre refusé dans « Tester la source »](nommer-le-parametre-refuse-dans-tester-la-source.md) | product | #94 |
-| [Placer la mémorisation de la prochaine ouverture dans MapScheduleStateCalculator](placer-la-memorisation-de-la-prochaine-ouverture-dans-mapsch.md) | technical_debt | #97 |
 | [Préciser le sens de « depuis » quand la source n'a pas été appelée pendant une période](preciser-le-sens-de-depuis-quand-la-source-n-a-pas-ete-appel.md) | product | #98 |
 | [Proposer de ne pas restaurer une sauvegarde identique à la configuration actuelle](proposer-de-ne-pas-restaurer-une-sauvegarde-identique-a-la-c.md) | product | #103 |
 | [Purger tous les pools de cache prunables plutôt qu'une liste écrite en dur](purger-tous-les-pools-de-cache-prunables-plutot-qu-une-liste.md) | technical_debt | #61 |
