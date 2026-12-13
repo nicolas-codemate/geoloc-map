@@ -55,7 +55,7 @@ class MapLiveManualClosureTest extends KernelTestCase
         $this->assertFalse($mapLive->isLoading);
         $this->assertSame([], $this->getMarkerIds($mapLive));
         $this->assertSame('Travaux en cours', $mapLive->customMessage);
-        $this->assertTrue($mapLive->hasConfiguredCustomMessage());
+        $this->assertTrue($mapLive->hasConfiguredCustomMessage);
     }
 
     public function testManualClosureWithAnEndAnnouncesTheEndWhenTheRulesAreOpenThen(): void

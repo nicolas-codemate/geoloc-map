@@ -175,18 +175,43 @@ class MapLiveClosingNoticeTest extends KernelTestCase
         $this->assertSame('Carte fermée, réouverture lundi à 9h30', $mapLiveOnTheChangedRules->closingNotice);
     }
 
-    public function testCustomMessageIsConfiguredOnlyWhenItDiffersFromTheDefaultOne(): void
+    public function testCustomMessageIsNotConfiguredWhenNoneWasEntered(): void
     {
         $mapLive = $this->buildMapLiveOnMap([]);
 
-        $mapLive->customMessage = MapConfig::DEFAULT_CUSTOM_MESSAGE;
-        $this->assertFalse($mapLive->hasConfiguredCustomMessage());
+        $mapLive->getMap();
 
-        $mapLive->customMessage = '  ';
-        $this->assertFalse($mapLive->hasConfiguredCustomMessage());
+        $this->assertFalse($mapLive->hasConfiguredCustomMessage);
+        $this->assertSame(MapConfig::DEFAULT_CUSTOM_MESSAGE, $mapLive->customMessage);
+    }
 
-        $mapLive->customMessage = 'Service temporairement indisponible';
-        $this->assertTrue($mapLive->hasConfiguredCustomMessage());
+    public function testCustomMessageEqualToTheDefaultOneIsConfiguredWhenItWasEntered(): void
+    {
+        $mapLive = $this->buildMapLiveOnMap([], MapConfig::DEFAULT_CUSTOM_MESSAGE);
+
+        $mapLive->getMap();
+
+        $this->assertTrue($mapLive->hasConfiguredCustomMessage);
+        $this->assertSame(MapConfig::DEFAULT_CUSTOM_MESSAGE, $mapLive->customMessage);
+    }
+
+    public function testBlankCustomMessageIsNotConfigured(): void
+    {
+        $mapLive = $this->buildMapLiveOnMap([], '  ');
+
+        $mapLive->getMap();
+
+        $this->assertFalse($mapLive->hasConfiguredCustomMessage);
+    }
+
+    public function testCustomMessageEnteredIsConfigured(): void
+    {
+        $mapLive = $this->buildMapLiveOnMap([], 'Service temporairement indisponible');
+
+        $mapLive->getMap();
+
+        $this->assertTrue($mapLive->hasConfiguredCustomMessage);
+        $this->assertSame('Service temporairement indisponible', $mapLive->customMessage);
     }
 
     private function replaceTheOnlyRememberedNextOpening(MapScheduleChange $replacingNextOpening): void
@@ -212,17 +237,20 @@ class MapLiveClosingNoticeTest extends KernelTestCase
     /**
      * @param list<array<string, mixed>> $timeRanges
      */
-    private function buildMapLiveOnMap(array $timeRanges): MapLive
+    private function buildMapLiveOnMap(array $timeRanges, ?string $customMessage = null): MapLive
     {
-        $mapConfigurationSource = new JsonMapConfigurationSource([
-            [
-                'mapName' => self::MAP_NAME,
-                'time_ranges' => $timeRanges,
-                'objects' => [
-                    ['name' => 'Delivery van', 'url' => self::FIRST_SOURCE_URL, 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lng'],
-                ],
+        $mapConfiguration = [
+            'mapName' => self::MAP_NAME,
+            'time_ranges' => $timeRanges,
+            'objects' => [
+                ['name' => 'Delivery van', 'url' => self::FIRST_SOURCE_URL, 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lng'],
             ],
-        ]);
+        ];
+        if (null !== $customMessage) {
+            $mapConfiguration['custom_message'] = $customMessage;
+        }
+
+        $mapConfigurationSource = new JsonMapConfigurationSource([$mapConfiguration]);
         $sourceHttpClient = new MockHttpClient(fn (string $method, string $url): MockResponse => $this->answerWithThePositionOfTheRequestedSource($url));
 
         return $this->buildMapLive($mapConfigurationSource, $sourceHttpClient, new NullLogger(), self::MAP_NAME);

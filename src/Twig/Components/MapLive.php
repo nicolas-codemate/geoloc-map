@@ -62,11 +62,13 @@ final class MapLive
     #[LiveProp]
     public ?int $refreshInterval = null;
     #[LiveProp]
-    public bool $hasMarkers = true;
+    public bool $hasMarkers = false;
     #[LiveProp]
     public bool $isLoading = true;
     #[LiveProp]
     public string $customMessage = MapConfig::DEFAULT_CUSTOM_MESSAGE;
+    #[LiveProp]
+    public bool $hasConfiguredCustomMessage = false;
     #[LiveProp]
     public ?string $closingNotice = null;
 
@@ -87,7 +89,7 @@ final class MapLive
         $mapConfig = $this->mapConfigBuilder->buildMapConfig($this->mapName);
 
         $this->refreshInterval = $mapConfig->refreshInterval;
-        $this->customMessage = $mapConfig->customMessage;
+        $this->showCustomMessage($mapConfig->customMessage);
 
         $map = new Map('default')
             ->center(
@@ -115,7 +117,6 @@ final class MapLive
 
         $hasNoSourceToWaitFor = null !== $this->closingNotice || [] === $mapConfig->geolocatableObjects;
         if ($hasNoSourceToWaitFor) {
-            $this->hasMarkers = false;
             $this->isLoading = false;
         }
 
@@ -125,8 +126,15 @@ final class MapLive
     #[LiveAction]
     public function refreshMap(): void
     {
-        assert($this->mapName !== null, 'mapName must be set');
         $map = $this->getMap();
+        $this->showConfigurationOnMap($map);
+        $this->hasMarkers = [] !== $map->toArray()['markers'];
+        $this->isLoading = false;
+    }
+
+    private function showConfigurationOnMap(Map $map): void
+    {
+        assert($this->mapName !== null, 'mapName must be set');
 
         // Taken before the definitions are read, so an answer of a source the administration replaced since is not recorded.
         $definitionReadAt = $this->now();
@@ -135,20 +143,17 @@ final class MapLive
         } catch (MapConfigNotFoundException) {
             $this->logger->info(sprintf('Map config "%s" not found on refresh, showing no data.', $this->mapName));
             $map->removeAllMarkers();
-            $this->hasMarkers = false;
-            $this->customMessage = MapConfig::DEFAULT_CUSTOM_MESSAGE;
+            $this->showCustomMessage(null);
             $this->closingNotice = null;
-            $this->isLoading = false;
 
             return;
         }
 
-        $this->customMessage = $mapConfig->customMessage;
+        $this->showCustomMessage($mapConfig->customMessage);
         $now = $this->now();
         $this->closingNotice = $this->buildClosingNotice($mapConfig, $now);
         $this->removeMarkersOfUnconfiguredObjects($map, $mapConfig);
         $this->fetchGeolocationData($map, $mapConfig, $definitionReadAt);
-        $this->isLoading = false;
     }
 
     private function removeMarkersOfUnconfiguredObjects(Map $map, MapConfigInterface $mapConfig): void
@@ -169,7 +174,6 @@ final class MapLive
     {
         if (null !== $this->closingNotice) {
             $map->removeAllMarkers();
-            $this->hasMarkers = false;
             $this->logger->info(sprintf('Outside its time rules: %s', $mapConfig->timeRangeContainer));
 
             return;
@@ -177,7 +181,6 @@ final class MapLive
 
         $coordinatesByObjectIndex = $this->findCoordinatesOfEveryObject($mapConfig, $definitionReadAt);
 
-        $locatedObjectsCount = 0;
         foreach ($mapConfig->geolocatableObjects as $objectIndex => $geolocatableObject) {
             $coordinates = $coordinatesByObjectIndex[$objectIndex];
             if (null === $coordinates) {
@@ -202,15 +205,13 @@ final class MapLive
                         id: $geolocatableObject->name
                     )
                 );
-            ++$locatedObjectsCount;
         }
-
-        $this->hasMarkers = $locatedObjectsCount > 0;
     }
 
-    public function hasConfiguredCustomMessage(): bool
+    private function showCustomMessage(?string $configuredCustomMessage): void
     {
-        return '' !== trim($this->customMessage) && MapConfig::DEFAULT_CUSTOM_MESSAGE !== $this->customMessage;
+        $this->customMessage = $configuredCustomMessage ?? MapConfig::DEFAULT_CUSTOM_MESSAGE;
+        $this->hasConfiguredCustomMessage = null !== $configuredCustomMessage && '' !== trim($configuredCustomMessage);
     }
 
     private function buildClosingNotice(MapConfigInterface $mapConfig, DateTimeImmutable $now): ?string
@@ -428,8 +429,7 @@ final class MapLive
             // HttpClient builds the message from the error body, which may echo the API key back.
             $failure = sprintf('HTTP status %d', $httpStatusCode);
         } else {
-            $failure = new \ReflectionClass($exception)->getShortName();
-            $logContext['reason'] = GeolocationSourceUrlRedactor::redactRequestedUrls($exception->getMessage());
+            $failure = ThrowableLogDescriber::describe($exception);
         }
 
         $this->logger->critical(

@@ -39,7 +39,7 @@ interface MapConfigInterface
         get;
     }
 
-    public string $customMessage {
+    public ?string $customMessage {
         get;
     }
 

@@ -36,7 +36,7 @@ class MapLiveFirstRenderTest extends KernelTestCase
         $this->assertSame([], $this->getMarkerIds($mapLive));
         $this->assertSame(0, $this->sourceCallsCount);
         $this->assertTrue($mapLive->isLoading);
-        $this->assertTrue($mapLive->hasMarkers);
+        $this->assertFalse($mapLive->hasMarkers);
 
         $mapLive->refreshMap();
 

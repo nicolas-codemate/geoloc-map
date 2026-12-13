@@ -79,7 +79,7 @@ readonly class MapConfigBuilder
                 $this->holidayCalculator,
                 ...array_values($timeRanges),
             ),
-            $normalizedConfig['custom_message'] ?? MapConfig::DEFAULT_CUSTOM_MESSAGE,
+            $normalizedConfig['custom_message'] ?? null,
             $this->mapConfigurationSource->findManualClosureByMapName($mapName),
             ...$objects,
         );

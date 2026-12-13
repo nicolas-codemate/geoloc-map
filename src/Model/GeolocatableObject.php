@@ -53,11 +53,6 @@ class GeolocatableObject implements GeolocatableObjectInterface
         );
     }
 
-    public function fetchGeolocationData(): Coordinates
-    {
-        return $this->extractCoordinates($this->requestGeolocationSource());
-    }
-
     public function requestGeolocationSource(): ResponseInterface
     {
         return $this->httpClient->request($this->method, $this->url, [

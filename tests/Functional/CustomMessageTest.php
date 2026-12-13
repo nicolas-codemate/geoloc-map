@@ -19,7 +19,7 @@ use Symfony\Component\Clock\Test\ClockSensitiveTrait;
  *
  * Note: the first render of the LiveComponent calls no source. A map closed by its time rules
  * or without object gets its final props (isLoading=false, hasMarkers=false) at once; any other
- * map keeps (isLoading=true, hasMarkers=true) until the first refreshMap. We test the props
+ * map keeps (isLoading=true, hasMarkers=false) until the first refreshMap. We test the props
  * serialized in data-live-props-value attribute.
  */
 class CustomMessageTest extends WebTestCase
@@ -97,7 +97,7 @@ class CustomMessageTest extends WebTestCase
         self::assertSelectorTextNotContains('.map-overlay', 'Carte fermée');
     }
 
-    public function testHasMarkersTrueDuringBusinessHours(): void
+    public function testHasNoMarkerBeforeTheFirstRefreshDuringBusinessHours(): void
     {
         // Mock time to be during business hours
         static::mockTime(new DateTimeImmutable('2025-06-10 10:00:00'));
@@ -109,8 +109,9 @@ class CustomMessageTest extends WebTestCase
 
         $props = $this->extractLiveProps($crawler);
 
-        // During business hours with sandbox objects, hasMarkers should be true
-        $this->assertTrue($props['hasMarkers'], 'hasMarkers should be true during business hours');
+        // The first render waits for the first refresh: no marker is known yet
+        $this->assertFalse($props['hasMarkers'], 'hasMarkers should be false before the first refresh');
+        $this->assertTrue($props['isLoading']);
         $this->assertNull($props['closingNotice']);
         // Custom message is still set but won't be displayed
         $this->assertSame('Service temporairement indisponible', $props['customMessage']);

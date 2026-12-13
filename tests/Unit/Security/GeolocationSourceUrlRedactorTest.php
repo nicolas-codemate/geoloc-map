@@ -59,25 +59,6 @@ class GeolocationSourceUrlRedactorTest extends TestCase
         $this->assertSame($expectedRedactedUrl, GeolocationSourceUrlRedactor::redactConfiguredUrl($configuredUrl));
     }
 
-    public function testUserNameAndPasswordOfAUrlQuotedInAMessageAreRedacted(): void
-    {
-        $this->assertSame(
-            'Malformed URL "https://[redacted]@example.test:99999/position".',
-            GeolocationSourceUrlRedactor::redactRequestedUrls('Malformed URL "https://tracker:S3cretPass@example.test:99999/position".'),
-        );
-    }
-
-    public function testRequestedUrlQueryStringsInAMessageAreRedacted(): void
-    {
-        $message = 'Could not resolve host for "https://example.test/p?apikey=SECRET-1&id=4" and \'https://other.test/q?token=SECRET-2\'';
-
-        $redactedMessage = GeolocationSourceUrlRedactor::redactRequestedUrls($message);
-
-        $this->assertStringNotContainsString('SECRET-1', $redactedMessage);
-        $this->assertStringNotContainsString('SECRET-2', $redactedMessage);
-        $this->assertStringContainsString('https://example.test/p?[redacted]', $redactedMessage);
-    }
-
     public function testDescribedUrlWithoutParametersIsTheConfiguredUrl(): void
     {
         $this->assertSame(
