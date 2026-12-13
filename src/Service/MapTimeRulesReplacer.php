@@ -10,6 +10,7 @@ use App\Enum\TimeRuleMode;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\PersistentCollection;
 
 final readonly class MapTimeRulesReplacer
 {
@@ -19,7 +20,7 @@ final readonly class MapTimeRulesReplacer
     }
 
     /**
-     * Clears the entity manager because the backup recorder exports through it after the commit and must not read the old rules.
+     * Refreshes the map loaded in the entity manager because the backup recorder exports through it after the commit and must not read the old rules.
      *
      * @param list<array{days: list<string>, mode: TimeRuleMode, timeSlots: list<array{startTime: string, endTime: string}>}> $timeRuleValues
      *
@@ -51,7 +52,7 @@ final readonly class MapTimeRulesReplacer
                 ->getQuery()
                 ->execute();
 
-            $this->entityManager->clear();
+            $this->detachOldTimeRulesAndRefreshLoadedMap($mapDefinitionId);
 
             $mapDefinitionReference = $this->entityManager->getReference(MapDefinition::class, $mapDefinitionId);
             assert($mapDefinitionReference instanceof MapDefinition, 'the map exists: the version update above changed its row');
@@ -67,5 +68,22 @@ final readonly class MapTimeRulesReplacer
 
             return true;
         });
+    }
+
+    private function detachOldTimeRulesAndRefreshLoadedMap(int $mapDefinitionId): void
+    {
+        $loadedMapDefinition = $this->entityManager->getUnitOfWork()->tryGetById($mapDefinitionId, MapDefinition::class);
+        if (!$loadedMapDefinition instanceof MapDefinition) {
+            return;
+        }
+
+        $oldTimeRules = $loadedMapDefinition->getTimeRules();
+        if ($oldTimeRules instanceof PersistentCollection && $oldTimeRules->isInitialized()) {
+            foreach ($oldTimeRules as $oldTimeRule) {
+                $this->entityManager->detach($oldTimeRule);
+            }
+        }
+
+        $this->entityManager->refresh($loadedMapDefinition);
     }
 }
