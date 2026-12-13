@@ -6,6 +6,7 @@ Symfony app that shows geolocated objects on Leaflet maps, served by FrankenPHP 
 
 - PHP is not installed locally: everything runs in Docker. `make up|down|build|logs|sh`, `make sf c="..."` (console), `make composer c="..."`, `make cc`, `make test c="..."`.
 - `make test-backup-destinations` runs the real SFTP and S3 tests (group `backup-destinations`), which `make test` skips.
+- `make test-js` runs the JavaScript tests with the host's node (the php image has none); CI runs them too.
 - Console commands: `app:configuration:prepare-source`, `app:configuration:import-initial|import|export`, `app:backup:create|list|restore|send-to-destinations|check-schedule`, `app:encryption:generate-key`, `app:encryption:verify`.
 - The entrypoint refuses to start without a key or a valid hash, so run `app:encryption:generate-key` and `security:hash-password` with `--entrypoint php` (`docs/installation.md#install`).
 - KeyManagement is experimental: run `app:encryption:verify` before and after any upgrade of `symfony/*`.
