@@ -32,6 +32,17 @@ final class WallClockTimeResolver
     }
 
     /**
+     * @return list<DateTimeImmutable> sorted from the earliest
+     */
+    public static function findInstantsInZone(string $calendarDate, string $timeOfDay, DateTimeZone $timeZone): array
+    {
+        $wallClockTimestamp = self::calculateWallClockTimestamp($calendarDate, $timeOfDay);
+        [$utcOffsets] = self::collectUtcOffsetsAndClockChanges($timeZone, $wallClockTimestamp, $wallClockTimestamp);
+
+        return self::findInstants($calendarDate, $timeOfDay, $utcOffsets, $timeZone);
+    }
+
+    /**
      * A time of day has no instant on the day the clocks skip it and two on the day they repeat it, 2h30 on
      * 25/10/2026 is 02:30+02:00 then 02:30+01:00.
      *
@@ -41,9 +52,7 @@ final class WallClockTimeResolver
      */
     public static function findInstants(string $calendarDate, string $timeOfDay, array $utcOffsets, DateTimeZone $timeZone): array
     {
-        [$hours, $minutes] = explode(':', $timeOfDay);
-        $midnightOfCalendarDateInUtc = new DateTimeImmutable($calendarDate, new DateTimeZone('UTC'))->getTimestamp();
-        $wallClockTimestamp = $midnightOfCalendarDateInUtc + (int) $hours * 3600 + (int) $minutes * 60;
+        $wallClockTimestamp = self::calculateWallClockTimestamp($calendarDate, $timeOfDay);
 
         $instantsByTimestamp = [];
         foreach ($utcOffsets as $utcOffset) {
@@ -57,5 +66,16 @@ final class WallClockTimeResolver
         ksort($instantsByTimestamp);
 
         return array_values($instantsByTimestamp);
+    }
+
+    /**
+     * @return int the timestamp at which a UTC clock shows $timeOfDay on $calendarDate
+     */
+    private static function calculateWallClockTimestamp(string $calendarDate, string $timeOfDay): int
+    {
+        [$hours, $minutes] = explode(':', $timeOfDay);
+        $midnightOfCalendarDateInUtc = new DateTimeImmutable($calendarDate, new DateTimeZone('UTC'))->getTimestamp();
+
+        return $midnightOfCalendarDateInUtc + (int) $hours * 3600 + (int) $minutes * 60;
     }
 }

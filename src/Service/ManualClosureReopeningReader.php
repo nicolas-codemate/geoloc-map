@@ -11,12 +11,9 @@ use App\Model\ManualClosureReopeningReading;
 use App\Model\TimeSlot;
 use DateTimeImmutable;
 use DateTimeZone;
-use LogicException;
 
 final readonly class ManualClosureReopeningReader
 {
-    private const string WALL_CLOCK_TIME_FORMAT = 'Y-m-d H:i';
-
     public function __construct(
         private FrenchTimeTransformer $frenchTimeTransformer,
     ) {
@@ -56,12 +53,7 @@ final readonly class ManualClosureReopeningReader
             return ManualClosureReopeningReading::refused('Saisissez une heure comme 8h, 8h30 ou 08:30.', ManualClosureReopeningReading::TIME_FIELD_NAME);
         }
 
-        $wallClockTimeInUtc = DateTimeImmutable::createFromFormat('!' . self::WALL_CLOCK_TIME_FORMAT, $pivotDate . ' ' . $normalizedTime, new DateTimeZone('UTC'))
-            ?: throw new LogicException('A validated date and time always form a wall clock time.');
-        $wallClockTimestamp = $wallClockTimeInUtc->getTimestamp();
-
-        [$utcOffsets] = WallClockTimeResolver::collectUtcOffsetsAndClockChanges($defaultTimeZone, $wallClockTimestamp, $wallClockTimestamp);
-        $instantsOfTheWallClockTime = WallClockTimeResolver::findInstants($pivotDate, $normalizedTime, $utcOffsets, $defaultTimeZone);
+        $instantsOfTheWallClockTime = WallClockTimeResolver::findInstantsInZone($pivotDate, $normalizedTime, $defaultTimeZone);
 
         if ([] === $instantsOfTheWallClockTime) {
             return ManualClosureReopeningReading::refused(

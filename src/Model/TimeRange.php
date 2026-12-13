@@ -110,15 +110,12 @@ class TimeRange implements Stringable
 
         $stateChangeTimes = [];
 
-        foreach ($this->timeSlots as $timeSlot) {
-            $stateChangeTimes[] = $timeSlot->startTime;
+        foreach ($this->listOpenWallClockIntervals() as $openWallClockInterval) {
+            $stateChangeTimes[] = $this->convertToTimeOfDay($openWallClockInterval->startMinute);
 
-            if (self::DEFAULT_END_TIME === $timeSlot->endTime) {
-                continue;
+            if ($openWallClockInterval->endMinute < WallClockInterval::MINUTES_PER_DAY) {
+                $stateChangeTimes[] = $this->convertToTimeOfDay($openWallClockInterval->endMinute);
             }
-
-            $minuteAfterSlotEnd = $this->convertToMinuteOfDay($timeSlot->endTime) + 1;
-            $stateChangeTimes[] = sprintf('%02d:%02d', intdiv($minuteAfterSlotEnd, 60), $minuteAfterSlotEnd % 60);
         }
 
         return $stateChangeTimes;
@@ -174,6 +171,11 @@ class TimeRange implements Stringable
         [$hours, $minutes] = explode(':', $timeOfDay);
 
         return (int) $hours * 60 + (int) $minutes;
+    }
+
+    private function convertToTimeOfDay(int $minuteOfDay): string
+    {
+        return sprintf('%02d:%02d', intdiv($minuteOfDay, 60), $minuteOfDay % 60);
     }
 
     private function isInsideOneOfTheTimeSlots(DatePoint $date): bool

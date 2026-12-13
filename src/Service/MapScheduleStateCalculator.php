@@ -236,12 +236,7 @@ final readonly class MapScheduleStateCalculator
         $daySchedules = [];
         for ($dayOffset = 0; $dayOffset < $numberOfDays; ++$dayOffset) {
             $startOfDay = $this->findStartOfDay($context, $context->firstCalendarDay->modify("+{$dayOffset} days"));
-            $dayPoint = DatePoint::createFromInterface($startOfDay);
-            $daySchedules[] = $this->calculateDaySchedule(
-                $context,
-                $startOfDay,
-                $this->findParticularDayMatcher($context->timeRanges, $dayPoint)?->nameParticularDay($dayPoint, $this->frenchHolidayCalculator),
-            );
+            $daySchedules[] = $this->calculateDaySchedule($context, $startOfDay, $this->findParticularDayName($context->timeRanges, $startOfDay));
         }
 
         return $daySchedules;
@@ -269,8 +264,7 @@ final readonly class MapScheduleStateCalculator
             }
 
             $startOfDay = $this->findStartOfDay($context, $calendarDay);
-            $dayPoint = DatePoint::createFromInterface($startOfDay);
-            $particularDayName = $this->findParticularDayMatcher($context->timeRanges, $dayPoint)?->nameParticularDay($dayPoint, $this->frenchHolidayCalculator);
+            $particularDayName = $this->findParticularDayName($context->timeRanges, $startOfDay);
             if (null === $particularDayName) {
                 continue;
             }
@@ -380,12 +374,9 @@ final readonly class MapScheduleStateCalculator
         $wallClockIntervals = null === $decidingTimeRange ? [WallClockInterval::wholeDay()] : $decidingTimeRange->listOpenWallClockIntervals();
         foreach ($context->clockChanges as $clockChange) {
             $skippedMinutes = $this->findSkippedMinutesOnCalendarDate($clockChange, $calendarDate);
-            if (null === $skippedMinutes) {
-                continue;
+            if (null !== $skippedMinutes) {
+                $wallClockIntervals = $this->applySkippedMinutes($wallClockIntervals, $skippedMinutes);
             }
-
-            [$firstSkippedMinute, $firstMinuteAfterTheJump] = $skippedMinutes;
-            $wallClockIntervals = $this->applySkippedMinutes($wallClockIntervals, $firstSkippedMinute, $firstMinuteAfterTheJump);
         }
 
         return $this->mergeWallClockIntervals($wallClockIntervals);
@@ -395,9 +386,9 @@ final readonly class MapScheduleStateCalculator
      * The skipped minutes belong to the day of the wall clock time just before the jump: in America/Nuuk the clocks
      * go from Saturday 28/03/2026 23:00 to Sunday 00:00, so the Saturday loses 23:00-23:59 and the Sunday nothing.
      *
-     * @return array{int, int}|null the first skipped minute of $calendarDate and the minute after the last one, 1440 when they run to the end of the day
+     * @return WallClockInterval|null the skipped minutes of $calendarDate, ending at 1440 when they run to the end of the day
      */
-    private function findSkippedMinutesOnCalendarDate(DateTimeImmutable $clockChange, string $calendarDate): ?array
+    private function findSkippedMinutesOnCalendarDate(DateTimeImmutable $clockChange, string $calendarDate): ?WallClockInterval
     {
         $clockChangeTimestamp = $clockChange->getTimestamp();
         $utcOffsetBeforeTheChange = $clockChange->getTimezone()->getOffset(new DateTimeImmutable('@' . ($clockChangeTimestamp - 1)));
@@ -414,7 +405,7 @@ final readonly class MapScheduleStateCalculator
         if ($jumpStartsOnCalendarDate) {
             $firstMinuteAfterTheJump = $jumpEndsOnCalendarDate ? $this->findMinuteOfDay($wallClockTimeAfterTheJump) : WallClockInterval::MINUTES_PER_DAY;
 
-            return [$this->findMinuteOfDay($wallClockTimeBeforeTheJump), $firstMinuteAfterTheJump];
+            return new WallClockInterval($this->findMinuteOfDay($wallClockTimeBeforeTheJump), $firstMinuteAfterTheJump);
         }
 
         $firstMinuteAfterTheJump = $this->findMinuteOfDay($wallClockTimeAfterTheJump);
@@ -422,7 +413,7 @@ final readonly class MapScheduleStateCalculator
             return null;
         }
 
-        return [0, $firstMinuteAfterTheJump];
+        return new WallClockInterval(0, $firstMinuteAfterTheJump);
     }
 
     private function findMinuteOfDay(DateTimeImmutable $wallClockTime): int
@@ -439,12 +430,14 @@ final readonly class MapScheduleStateCalculator
      *
      * @return list<WallClockInterval>
      */
-    private function applySkippedMinutes(array $wallClockIntervals, int $firstSkippedMinute, int $firstMinuteAfterTheJump): array
+    private function applySkippedMinutes(array $wallClockIntervals, WallClockInterval $skippedMinutes): array
     {
+        $firstSkippedMinute = $skippedMinutes->startMinute;
+        $firstMinuteAfterTheJump = $skippedMinutes->endMinute;
         $isOpenBeforeTheJump = $this->isMinuteOpen($wallClockIntervals, $firstSkippedMinute - 1);
         $isOpenAfterTheJump = WallClockInterval::MINUTES_PER_DAY === $firstMinuteAfterTheJump || $this->isMinuteOpen($wallClockIntervals, $firstMinuteAfterTheJump);
         if ($isOpenBeforeTheJump && $isOpenAfterTheJump) {
-            return [...$wallClockIntervals, new WallClockInterval($firstSkippedMinute, $firstMinuteAfterTheJump)];
+            return [...$wallClockIntervals, $skippedMinutes];
         }
 
         $remainingIntervals = [];
@@ -499,6 +492,16 @@ final readonly class MapScheduleStateCalculator
         }
 
         return $mergedIntervals;
+    }
+
+    /**
+     * @param array<int, TimeRange> $timeRanges
+     */
+    private function findParticularDayName(array $timeRanges, DateTimeImmutable $startOfDay): ?string
+    {
+        $dayPoint = DatePoint::createFromInterface($startOfDay);
+
+        return $this->findParticularDayMatcher($timeRanges, $dayPoint)?->nameParticularDay($dayPoint, $this->frenchHolidayCalculator);
     }
 
     /**
