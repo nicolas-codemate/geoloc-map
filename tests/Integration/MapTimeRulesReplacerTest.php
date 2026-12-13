@@ -7,6 +7,7 @@ namespace App\Tests\Integration;
 use App\Entity\MapDefinition;
 use App\Entity\TimeRuleDefinition;
 use App\Enum\TimeRuleMode;
+use App\Repository\MapDefinitionRepository;
 use App\Service\MapTimeRulesReplacer;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
@@ -98,6 +99,34 @@ class MapTimeRulesReplacerTest extends KernelTestCase
         $this->assertSame([['Sunday']], array_map(static fn (TimeRuleDefinition $timeRule): array => $timeRule->getDays(), $reloadedTimeRules->getValues()));
     }
 
+    public function testSaveKeepsTheLoadedMapManagedAndItReadsTheNewRules(): void
+    {
+        $mapId = $this->fetchMapId('delivery_van');
+        $mapDefinition = $this->loadMapWithItsTimeRules($this->firstEntityManager, $mapId);
+
+        $isApplied = (new MapTimeRulesReplacer($this->firstEntityManager))->replaceTimeRulesIfUnchanged(
+            $mapId,
+            1,
+            [
+                ['days' => ['Sunday'], 'mode' => TimeRuleMode::OpenAllDay, 'timeSlots' => []],
+                ['days' => ['labor_day'], 'mode' => TimeRuleMode::ClosedAllDay, 'timeSlots' => []],
+            ],
+            new DateTimeImmutable('2026-12-08 09:00:00'),
+        );
+
+        $this->assertTrue($isApplied);
+        $this->assertTrue($this->firstEntityManager->contains($mapDefinition));
+        $this->assertSame([['Sunday'], ['labor_day']], $this->readTimeRuleDays($mapDefinition));
+        $this->assertSame(2, $mapDefinition->getTimeRulesVersion());
+        $this->assertSame('2026-12-08 09:00:00', $mapDefinition->getUpdatedAt()->format('Y-m-d H:i:s'));
+
+        $mapDefinitionRepository = static::getContainer()->get(MapDefinitionRepository::class);
+        $this->assertInstanceOf(MapDefinitionRepository::class, $mapDefinitionRepository);
+        $exportedMapDefinitions = $mapDefinitionRepository->findAllWithTimeRules();
+        $this->assertSame([$mapDefinition], $exportedMapDefinitions);
+        $this->assertSame([['Sunday'], ['labor_day']], $this->readTimeRuleDays($exportedMapDefinitions[0]));
+    }
+
     public function testUnknownMapIsRefused(): void
     {
         $isApplied = (new MapTimeRulesReplacer($this->firstEntityManager))->replaceTimeRulesIfUnchanged(
@@ -109,6 +138,14 @@ class MapTimeRulesReplacerTest extends KernelTestCase
 
         $this->assertFalse($isApplied);
         $this->assertSame(2, $this->countRows('time_rule_definition'));
+    }
+
+    /**
+     * @return list<list<string>>
+     */
+    private function readTimeRuleDays(MapDefinition $mapDefinition): array
+    {
+        return array_map(static fn (TimeRuleDefinition $timeRule): array => $timeRule->getDays(), $mapDefinition->getTimeRules()->getValues());
     }
 
     private function loadMapWithItsTimeRules(EntityManagerInterface $entityManager, int $mapId): MapDefinition
