@@ -59,6 +59,22 @@ class MapDefinitionPersistenceTest extends KernelTestCase
         $this->assertEquals($manualClosure, $reloadedMapDefinition?->getManualClosure());
     }
 
+    public function testManualClosureIsStoredInUtcAndReadBackInTheDefaultZone(): void
+    {
+        $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
+        $parisZone = new DateTimeZone('Europe/Paris');
+        $this->closeStoredMapManually('delivery_van', new DateTimeImmutable('2026-12-12 10:00:00', $parisZone), null);
+
+        $storedStartedAt = $this->getDatabaseConnection()->fetchOne('SELECT manual_closure_started_at FROM map_definition WHERE name = ?', ['delivery_van']);
+
+        $this->assertSame('2026-12-12 09:00:00', $storedStartedAt);
+        $manualClosureFromRepository = $this->mapDefinitionRepository->findManualClosureByMapName('delivery_van');
+        $this->assertSame('Europe/Paris', $manualClosureFromRepository?->startedAt->getTimezone()->getName());
+        $this->assertSame('2026-12-12T10:00:00+01:00', $manualClosureFromRepository->startedAt->format('c'));
+        $manualClosureFromEntity = $this->mapDefinitionRepository->findOneWithTimeRulesByName('delivery_van')?->getManualClosure();
+        $this->assertSame('Europe/Paris', $manualClosureFromEntity?->startedAt->getTimezone()->getName());
+    }
+
     public function testReopeningClearsTheManualClosure(): void
     {
         $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
