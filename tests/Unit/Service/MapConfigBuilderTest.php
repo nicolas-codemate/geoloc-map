@@ -83,7 +83,7 @@ class MapConfigBuilderTest extends TestCase
 
         $config = $builder->buildMapConfig('test_map');
 
-        $this->assertSame(MapConfig::DEFAULT_CUSTOM_MESSAGE, $config->customMessage);
+        $this->assertNull($config->customMessage);
     }
 
     public function testBuildMapConfigIgnoresInvalidCustomMessageTypes(): void
@@ -111,7 +111,7 @@ class MapConfigBuilderTest extends TestCase
 
         $config = $builder->buildMapConfig('test_map');
 
-        $this->assertSame(MapConfig::DEFAULT_CUSTOM_MESSAGE, $config->customMessage);
+        $this->assertNull($config->customMessage);
     }
 
     public function testBuildMapConfigWithEmptyCustomMessage(): void
@@ -446,7 +446,7 @@ class MapConfigBuilderTest extends TestCase
         $mapConfig = $builder->buildMapConfig('test_map');
 
         $this->assertSame(12, $mapConfig->defaultZoomLevel);
-        $this->assertSame(MapConfig::DEFAULT_CUSTOM_MESSAGE, $mapConfig->customMessage);
+        $this->assertNull($mapConfig->customMessage);
         $this->assertSame([], $mapConfig->geolocatableObjects);
     }
 

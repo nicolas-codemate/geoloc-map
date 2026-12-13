@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Model;
 use App\Exception\CoordinateOutOfRangeException;
 use App\Exception\InvalidCoordinateException;
 use App\Exception\InvalidCoordinatePathException;
+use App\Model\Coordinates;
 use App\Model\GeolocatableObject;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -18,6 +19,11 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 
 class GeolocatableObjectTest extends TestCase
 {
+    private function readCoordinatesFromTheSource(GeolocatableObject $geolocatableObject): Coordinates
+    {
+        return $geolocatableObject->extractCoordinates($geolocatableObject->requestGeolocationSource());
+    }
+
     /**
      * @param array<mixed> $responseBody
      */
@@ -89,7 +95,7 @@ class GeolocatableObjectTest extends TestCase
         );
 
         try {
-            $geolocatableObject->fetchGeolocationData();
+            $this->readCoordinatesFromTheSource($geolocatableObject);
             $this->fail('A CoordinateOutOfRangeException was expected.');
         } catch (CoordinateOutOfRangeException $exception) {
             $this->assertSame($expectedCoordinateLabel, $exception->coordinateLabel);
@@ -101,7 +107,7 @@ class GeolocatableObjectTest extends TestCase
     {
         $geolocatableObject = $this->buildObjectAnswering(['lat' => -90, 'lng' => 180], 'lat', 'lng');
 
-        $coordinates = $geolocatableObject->fetchGeolocationData();
+        $coordinates = $this->readCoordinatesFromTheSource($geolocatableObject);
 
         $this->assertSame(-90.0, $coordinates->latitude);
         $this->assertSame(180.0, $coordinates->longitude);
@@ -120,7 +126,7 @@ class GeolocatableObjectTest extends TestCase
     ): void {
         $geolocatableObject = $this->buildObjectAnswering($responseBody, $latitudeJsonPath, $longitudeJsonPath);
 
-        $coordinates = $geolocatableObject->fetchGeolocationData();
+        $coordinates = $this->readCoordinatesFromTheSource($geolocatableObject);
 
         $this->assertSame($expectedLatitude, $coordinates->latitude);
         $this->assertSame($expectedLongitude, $coordinates->longitude);
@@ -131,7 +137,7 @@ class GeolocatableObjectTest extends TestCase
         $clock = new MockClock('2026-03-10 10:00:00');
         $geolocatableObject = $this->buildObjectAnswering(['lat' => 48.1, 'lng' => 2.2], 'lat', 'lng', $clock);
 
-        $fetchedCoordinates = $geolocatableObject->fetchGeolocationData();
+        $fetchedCoordinates = $this->readCoordinatesFromTheSource($geolocatableObject);
         $mockedCoordinates = $geolocatableObject->mockCoordinates($fetchedCoordinates);
 
         $this->assertEquals($clock->now(), $fetchedCoordinates->dateTime);
@@ -147,7 +153,7 @@ class GeolocatableObjectTest extends TestCase
         );
 
         try {
-            $geolocatableObject->fetchGeolocationData();
+            $this->readCoordinatesFromTheSource($geolocatableObject);
             $this->fail('An InvalidCoordinatePathException was expected.');
         } catch (InvalidCoordinatePathException $exception) {
             $this->assertSame(
@@ -169,7 +175,7 @@ class GeolocatableObjectTest extends TestCase
         );
 
         try {
-            $geolocatableObject->fetchGeolocationData();
+            $this->readCoordinatesFromTheSource($geolocatableObject);
             $this->fail('An InvalidCoordinatePathException was expected.');
         } catch (InvalidCoordinatePathException $exception) {
             $this->assertSame(
@@ -191,7 +197,7 @@ class GeolocatableObjectTest extends TestCase
         );
 
         try {
-            $geolocatableObject->fetchGeolocationData();
+            $this->readCoordinatesFromTheSource($geolocatableObject);
             $this->fail('An InvalidCoordinateException was expected.');
         } catch (InvalidCoordinateException $exception) {
             $this->assertSame(['latitude' => 48.1, 'longitude' => 2.2], $exception->latitudeValue);
@@ -208,7 +214,7 @@ class GeolocatableObjectTest extends TestCase
         $geolocatableObject = $this->buildObjectAnswering(['lat' => null, 'lng' => 2.2], 'lat', 'lng');
 
         try {
-            $geolocatableObject->fetchGeolocationData();
+            $this->readCoordinatesFromTheSource($geolocatableObject);
             $this->fail('An InvalidCoordinateException was expected.');
         } catch (InvalidCoordinateException $exception) {
             $this->assertNull($exception->latitudeValue);

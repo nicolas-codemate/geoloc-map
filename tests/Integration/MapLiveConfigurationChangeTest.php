@@ -194,7 +194,7 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
         $this->assertLogsNeverContainTheSecretApiKey($logs);
     }
 
-    public function testTransportErrorLogsItsReasonWithoutTheQueryString(): void
+    public function testTransportErrorLogsItsClassWithoutTheMessage(): void
     {
         $configuredUrlWithQueryString = self::FIRST_SOURCE_URL . '?format=json';
         $failToResolveHost = static fn(string $requestedUrl): MockResponse => new MockResponse(
@@ -215,7 +215,8 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
         $this->assertStringContainsString(self::FIRST_OBJECT_NAME, $criticalMessage);
         $this->assertStringContainsString('TransportException', $criticalMessage);
         $this->assertSame(self::FIRST_SOURCE_URL . '?[redacted]', $criticalContext['url']);
-        $this->assertSame(sprintf('Could not resolve host for "%s?[redacted]".', self::FIRST_SOURCE_URL), $criticalContext['reason']);
+        $this->assertArrayNotHasKey('reason', $criticalContext);
+        $this->assertStringNotContainsString('Could not resolve host', json_encode($logs, JSON_THROW_ON_ERROR));
         $this->assertLogsNeverContainTheSecretApiKey($logs);
     }
 
@@ -241,7 +242,8 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
         $this->assertCount(1, $criticalLogs);
         [, , $criticalContext] = $criticalLogs[0];
         $this->assertSame(self::FIRST_SOURCE_URL . '?[redacted]', $criticalContext['url']);
-        $this->assertSame(sprintf('Could not resolve host for "%s?[redacted]".', self::FIRST_SOURCE_URL), $criticalContext['reason']);
+        $this->assertArrayNotHasKey('reason', $criticalContext);
+        $this->assertStringNotContainsString('Could not resolve host', json_encode($logs, JSON_THROW_ON_ERROR));
         $this->assertLogsNeverContainTheSecretApiKey($logs);
     }
 
@@ -273,7 +275,7 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
         $this->assertStringNotContainsString(self::SOURCE_PASSWORD, json_encode($logs, JSON_THROW_ON_ERROR));
     }
 
-    public function testUrlRefusedByTheHttpClientLogsItsReasonWithoutTheUserNameAndPassword(): void
+    public function testUrlRefusedByTheHttpClientLogsItsClassWithoutTheMessage(): void
     {
         $urlWithAPortOutOfRange = 'https://tracker:' . self::SOURCE_PASSWORD . '@a.test:99999/position';
 
@@ -283,7 +285,8 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
         $logs = $this->logger->cleanLogs();
         $criticalLogs = $this->findCriticalLogs($logs);
         $this->assertCount(1, $criticalLogs);
-        $this->assertSame('Malformed URL "https://[redacted]@a.test:99999/position".', $criticalLogs[0][2]['reason']);
+        $this->assertArrayNotHasKey('reason', $criticalLogs[0][2]);
+        $this->assertStringNotContainsString('Malformed URL', json_encode($logs, JSON_THROW_ON_ERROR));
         $this->assertStringNotContainsString(self::SOURCE_PASSWORD, json_encode($logs, JSON_THROW_ON_ERROR));
     }
 

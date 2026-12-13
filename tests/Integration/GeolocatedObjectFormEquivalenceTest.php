@@ -66,8 +66,8 @@ class GeolocatedObjectFormEquivalenceTest extends WebTestCase
             array_map($this->describeDefinitionOfObject(...), $builtFromTheForm),
         );
         $this->assertEquals(
-            $builtFromTheJson[0]->fetchGeolocationData()?->latitude,
-            $builtFromTheForm[0]->fetchGeolocationData()?->latitude,
+            $builtFromTheJson[0]->extractCoordinates($builtFromTheJson[0]->requestGeolocationSource())->latitude,
+            $builtFromTheForm[0]->extractCoordinates($builtFromTheForm[0]->requestGeolocationSource())->latitude,
         );
     }
 

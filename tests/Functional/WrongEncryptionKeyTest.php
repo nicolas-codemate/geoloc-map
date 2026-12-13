@@ -84,7 +84,7 @@ class WrongEncryptionKeyTest extends WebTestCase
         self::assertResponseIsSuccessful();
         $liveProps = $this->extractLiveProps($crawler);
         $this->assertTrue($liveProps['isLoading']);
-        $this->assertTrue($liveProps['hasMarkers']);
+        $this->assertFalse($liveProps['hasMarkers']);
         $this->assertSame([], $liveProps['map']['markers']);
     }
 

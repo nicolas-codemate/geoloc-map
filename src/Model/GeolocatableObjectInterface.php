@@ -41,8 +41,6 @@ interface GeolocatableObjectInterface
         get;
     }
 
-    public function fetchGeolocationData(): Coordinates;
-
     public function requestGeolocationSource(): ResponseInterface;
 
     public function extractCoordinates(ResponseInterface $response): Coordinates;

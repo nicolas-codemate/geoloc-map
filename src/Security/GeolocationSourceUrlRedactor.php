@@ -21,14 +21,6 @@ final class GeolocationSourceUrlRedactor
             : substr($urlWithoutUserNameAndPassword, 0, $queryStringPosition) . '?[redacted]';
     }
 
-    public static function redactRequestedUrls(string $httpClientMessage): string
-    {
-        // HttpClient encodes spaces and double quotes of the requested URL, but keeps single quotes as typed.
-        $messageWithoutQueryStrings = preg_replace('/\?[^\s"]+/', '?[redacted]', $httpClientMessage) ?? '';
-
-        return self::redactUserNameAndPassword($messageWithoutQueryStrings);
-    }
-
     /**
      * For reading, not for calling: values are not URL encoded and secret values are masked.
      *
