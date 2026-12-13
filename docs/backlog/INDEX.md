@@ -8,9 +8,10 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 |---|---|---|
 | [Activer strict_requirements du routeur pour les générateurs d'adresses de carte](activer-strict-requirements-du-routeur-pour-les-generateurs.md) | technical_debt | #99 |
 | [Ajouter la balise viewport à la page publique d'une carte](ajouter-la-balise-viewport-a-la-page-publique-d-une-carte.md) | bug | #97 |
-| [Annoncer la réouverture suivante quand une fermeture manuelle se termine à la dernière minute d'une plage](annoncer-la-reouverture-suivante-quand-une-fermeture-manuell.md) | product | #120 |
 | [Annoncer l'échec réseau de la restauration depuis un fichier et de l'aperçu d'import](annoncer-l-echec-reseau-de-la-restauration-depuis-un-fichier.md) | product | #94 |
+| [Annoncer la réouverture suivante quand une fermeture manuelle se termine à la dernière minute d'une plage](annoncer-la-reouverture-suivante-quand-une-fermeture-manuell.md) | product | #120 |
 | [Calculer les changements d'état d'un créneau depuis ses bornes](calculer-les-changements-d-etat-d-un-creneau-depuis-ses-born.md) | technical_debt | #59 |
+| [Calculer les jours de la grille directement en heure murale](calculer-les-jours-de-la-grille-directement-en-heure-murale.md) | technical_debt | #121 |
 | [Clé de l'état des sources : un identifiant de source plutôt que les noms](cle-de-l-etat-des-sources-un-identifiant-de-source-plutot-qu.md) | technical_debt | #98 |
 | [Construire l'état « fermée manuellement » sans fermeture facultative](construire-l-etat-fermee-manuellement-sans-fermeture-faculta.md) | technical_debt | #120 |
 | [Construire MapConfigBuilder dans les tests par un seul helper de tests/Support](construire-mapconfigbuilder-dans-les-tests-par-un-seul-helpe.md) | technical_debt | #83 |
@@ -18,6 +19,7 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Déclaration en double de `html:has(.save-bar)` dans admin.css](declaration-en-double-de-html-has-save-bar-dans-admin-css.md) | technical_debt | #103 |
 | [Déduire l'option « Restaurer sans sauvegarder » des données plutôt que d'un paramètre d'adresse](deduire-l-option-restaurer-sans-sauvegarder-des-donnees-plut.md) | technical_debt | #99 |
 | [Définir la vue de départ d'une nouvelle carte en un seul endroit](definir-la-vue-de-depart-d-une-nouvelle-carte-en-un-seul-end.md) | technical_debt | #100 |
+| [Détecter les valeurs de formulaire restaurées par le navigateur sur la page « Règles horaires »](detecter-les-valeurs-de-formulaire-restaurees-par-le-navigat.md) | bug | #121 |
 | [Dire l'âge des positions dans le badge « Sources » de la liste des cartes](dire-l-age-des-positions-dans-le-badge-sources-de-la-liste-d.md) | product | #98 |
 | [Distinguer un message personnalisé saisi du message par défaut sans comparer les textes](distinguer-un-message-personnalise-saisi-du-message-par-defa.md) | technical_debt | #97 |
 | [Donner à chaque cause de panne une seule portée (instantané, destinataire, destination)](donner-a-chaque-cause-de-panne-une-seule-portee-instantane-d.md) | technical_debt | #79 |
@@ -27,8 +29,8 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Factoriser les assertions de fil d'Ariane et d'ordre des boutons dans les tests](factoriser-les-assertions-de-fil-d-ariane-et-d-ordre-des-bou.md) | technical_debt | #103 |
 | [Faire du mode tolérant une réaction du parcours strict plutôt qu'un second parcours](faire-du-mode-tolerant-une-reaction-du-parcours-strict-pluto.md) | technical_debt | #59 |
 | [Garder l'entité de la carte gérée après l'enregistrement des plages horaires](garder-l-entite-de-la-carte-geree-apres-l-enregistrement-des.md) | bug | #79 |
-| [Laisser Leaflet décider si un geste déplace la carte avant de couper le suivi](laisser-leaflet-decider-si-un-geste-deplace-la-carte-avant-d.md) | technical_debt | #63 |
 | [Laisser le widget replié se déplier lui-même](laisser-le-widget-replie-se-deplier-lui-meme.md) | technical_debt | #94 |
+| [Laisser Leaflet décider si un geste déplace la carte avant de couper le suivi](laisser-leaflet-decider-si-un-geste-deplace-la-carte-avant-d.md) | technical_debt | #63 |
 | [Le résumé des règles horaires existe en double, en PHP et en JavaScript, sans test qui les compare](le-resume-des-regles-horaires-existe-en-double-en-php-et-en.md) | technical_debt | #96 |
 | [Lever l'ambiguïté d'une fin de fermeture saisie dans l'heure répétée d'octobre](lever-l-ambiguite-d-une-fin-de-fermeture-saisie-dans-l-heure.md) | bug | #120 |
 | [Lire GEOLOC_CONFIG_STORAGE en un seul endroit plutôt que dans chaque service](lire-geoloc-config-storage-en-un-seul-endroit-plutot-que-dans.md) | technical_debt | #91 |
@@ -57,5 +59,5 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Réutiliser une seule session SMTP pour tous les destinataires d'un envoi](reutiliser-une-seule-session-smtp-pour-tous-les-destinataire.md) | technical_debt | #79 |
 | [Séparer la contrainte « URL absolue » de la contrainte « URL requise pour une source HTTP »](separer-la-contrainte-url-absolue-de-la-contrainte-url-requi.md) | technical_debt | #59 |
 | [Sortir la fermeture manuelle de la ligne map_definition](sortir-la-fermeture-manuelle-de-la-ligne-map-definition.md) | technical_debt | #120 |
-| [Une seule source d'erreurs pour les fichiers refusés (import et restauration)](une-seule-source-d-erreurs-pour-les-fichiers-refuses-import.md) | technical_debt | #94 |
 | [Un seul style de pastille et une seule règle de repli pour la liste des cartes](un-seul-style-de-pastille-et-une-seule-regle-de-repli-pour-l.md) | technical_debt | #98 |
+| [Une seule source d'erreurs pour les fichiers refusés (import et restauration)](une-seule-source-d-erreurs-pour-les-fichiers-refuses-import.md) | technical_debt | #94 |
