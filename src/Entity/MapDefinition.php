@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use App\Doctrine\DateTimeUtcReadInDefaultZoneImmutableType;
 use App\Enum\TimeRuleMode;
 use App\Model\Coordinates;
 use App\Model\ManualClosure;
@@ -56,10 +57,10 @@ class MapDefinition
     #[ORM\Column(options: ['default' => 1])]
     private int $timeRulesVersion = 1;
 
-    #[ORM\Column(type: Types::DATETIME_UTC_IMMUTABLE, nullable: true)]
+    #[ORM\Column(type: DateTimeUtcReadInDefaultZoneImmutableType::NAME, nullable: true)]
     private ?DateTimeImmutable $manualClosureStartedAt = null;
 
-    #[ORM\Column(type: Types::DATETIME_UTC_IMMUTABLE, nullable: true)]
+    #[ORM\Column(type: DateTimeUtcReadInDefaultZoneImmutableType::NAME, nullable: true)]
     private ?DateTimeImmutable $manualClosureReopensAt = null;
 
     /** @var Collection<int, TimeRuleDefinition> */
