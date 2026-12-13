@@ -127,8 +127,7 @@ const getKeptPlacement = (marker) => popupPlacementByObjectName.get(marker.optio
 
 const applyPopupPlacement = (popup, placement, popupSize, iconGeometry) => {
   const placementClass = `${POPUP_PLACEMENT_CLASS_PREFIX}${placement}`;
-  const popupElement = popup.getElement();
-  const popupClassList = popupElement.classList;
+  const popupClassList = popup.getElement().classList;
   if (!popupClassList.contains(placementClass)) {
     popupClassList.remove(...PLACEMENTS_IN_TRY_ORDER.map((otherPlacement) => `${POPUP_PLACEMENT_CLASS_PREFIX}${otherPlacement}`));
     popupClassList.add(placementClass);
