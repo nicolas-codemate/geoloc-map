@@ -16,7 +16,8 @@ final readonly class MapPublicUrlGenerator
 
     /**
      * A name imported from the configuration can be one the public route refuses (for example one containing "/",
-     * or "." and ".."). The router throws in debug mode and returns an empty address otherwise.
+     * or "." and ".."). In debug mode the router throws for both; otherwise it returns an empty address for "." and ".."
+     * only, since it does not check the route requirement outside debug mode.
      */
     public function generateOrNull(string $mapName): ?string
     {

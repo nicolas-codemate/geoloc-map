@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service;
 
+use App\Controller\MapController;
 use App\Service\MapPublicUrlGenerator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -43,7 +44,7 @@ class MapPublicUrlGeneratorTest extends TestCase
     private function buildUrlGenerator(?bool $strictRequirements): UrlGenerator
     {
         $routeCollection = new RouteCollection();
-        $routeCollection->add('map', new Route('/{mapName}', [], ['mapName' => '(?!admin(?:/|\z))[^/]++']));
+        $routeCollection->add('map', new Route('/{mapName}', [], ['mapName' => MapController::MAP_NAME_ROUTE_REQUIREMENT]));
 
         $urlGenerator = new UrlGenerator($routeCollection, new RequestContext());
         $urlGenerator->setStrictRequirements($strictRequirements);
