@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Model;
 
+use App\Enum\FrenchDateFormat;
 use App\Enum\FrenchHoliday;
 use App\Exception\InvalidDayMatcherException;
 use App\Service\FrenchHolidayCalculator;
@@ -79,6 +80,19 @@ readonly class DayMatcher implements Stringable
             DayMatcherType::FullDate => $date->format('Y-m-d') === $this->fullDate,
             DayMatcherType::Holiday => $this->matchesHoliday($date, $calculator),
             DayMatcherType::AllFrenchHolidays => $this->matchesAnyHoliday($date, $calculator),
+        };
+    }
+
+    /**
+     * @return string|null the name shown for a day this matcher cites by a date or a holiday, null for a weekday
+     */
+    public function nameParticularDay(DatePoint $day, FrenchHolidayCalculator $calculator): ?string
+    {
+        return match ($this->type) {
+            DayMatcherType::DayOfWeek => null,
+            DayMatcherType::Holiday, DayMatcherType::AllFrenchHolidays => $calculator->isHoliday($day)?->getFrenchName(),
+            DayMatcherType::FixedMonthDay => FrenchDateFormat::DayAndMonth->formatPivotDate((string) $this),
+            DayMatcherType::FullDate => FrenchDateFormat::DayMonthAndYear->formatPivotDate((string) $this),
         };
     }
 

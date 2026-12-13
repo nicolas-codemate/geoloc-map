@@ -4,25 +4,13 @@ declare(strict_types=1);
 
 namespace App\Service;
 
-use App\Enum\FrenchDateFormat;
 use App\Enum\Weekday;
-use App\Model\DayMatcherType;
 use App\Model\DaySchedule;
-use App\Model\OpeningPeriod;
-use DateTimeImmutable;
+use App\Model\WallClockInterval;
 use LogicException;
 
 final readonly class DayScheduleFormatter
 {
-    private const int MINUTES_PER_DAY = 1440;
-
-    private const int SECONDS_PER_MINUTE = 60;
-
-    public function __construct(
-        private FrenchHolidayCalculator $frenchHolidayCalculator,
-    ) {
-    }
-
     /**
      * @param list<DaySchedule> $daySchedules
      *
@@ -32,17 +20,14 @@ final readonly class DayScheduleFormatter
     {
         return array_map(function (DaySchedule $daySchedule): array {
             $weekday = $this->getWeekday($daySchedule);
-            $wallClockIntervals = $this->buildWallClockIntervals($daySchedule);
+            $wallClockIntervals = $daySchedule->wallClockIntervals;
 
             return [
                 'heading' => sprintf('%s %s', $weekday->getFrenchAbbreviation(), $daySchedule->startOfDay->format('d/m')),
                 'fullName' => sprintf('%s %s', mb_strtolower($weekday->getFrenchLabel()), $daySchedule->startOfDay->format('d/m')),
                 'particularDayLabel' => $this->describeParticularDayInGrid($daySchedule),
                 'periodsDescription' => $this->describePeriods($wallClockIntervals),
-                'periods' => array_map(
-                    fn (array $wallClockInterval): array => $this->buildGridPeriod(...$wallClockInterval),
-                    $wallClockIntervals,
-                ),
+                'periods' => array_map($this->buildGridPeriod(...), $wallClockIntervals),
             ];
         }, $daySchedules);
     }
@@ -59,7 +44,7 @@ final readonly class DayScheduleFormatter
             $this->getWeekday($daySchedule)->getFrenchAbbreviation(),
             $daySchedule->startOfDay->format('d/m'),
             $this->describeParticularDayName($daySchedule),
-            $this->describePeriods($this->buildWallClockIntervals($daySchedule)),
+            $this->describePeriods($daySchedule->wallClockIntervals),
             $this->getDecidingRuleNumber($daySchedule),
         ), $daySchedules);
     }
@@ -80,28 +65,7 @@ final readonly class DayScheduleFormatter
 
     private function describeParticularDayName(DaySchedule $daySchedule): string
     {
-        $particularDayMatcher = $daySchedule->particularDayMatcher;
-        if (null === $particularDayMatcher) {
-            throw new LogicException('Only a particular day has a name.');
-        }
-
-        return match ($particularDayMatcher->getType()) {
-            DayMatcherType::Holiday,
-            DayMatcherType::AllFrenchHolidays => $this->describeHoliday($daySchedule),
-            DayMatcherType::FixedMonthDay => FrenchDateFormat::DayAndMonth->formatPivotDate((string) $particularDayMatcher),
-            DayMatcherType::FullDate => FrenchDateFormat::DayMonthAndYear->formatPivotDate((string) $particularDayMatcher),
-            DayMatcherType::DayOfWeek => throw new LogicException('A weekday does not make a particular day.'),
-        };
-    }
-
-    private function describeHoliday(DaySchedule $daySchedule): string
-    {
-        $holiday = $this->frenchHolidayCalculator->isHoliday($daySchedule->startOfDay);
-        if (null === $holiday) {
-            throw new LogicException('A holiday matcher matched a day that is not a holiday.');
-        }
-
-        return $holiday->getFrenchName();
+        return $daySchedule->particularDayName ?? throw new LogicException('Only a particular day has a name.');
     }
 
     private function getDecidingRuleNumber(DaySchedule $daySchedule): int
@@ -114,7 +78,7 @@ final readonly class DayScheduleFormatter
     }
 
     /**
-     * @param list<array{int, int}> $wallClockIntervals
+     * @param list<WallClockInterval> $wallClockIntervals
      */
     private function describePeriods(array $wallClockIntervals): string
     {
@@ -122,19 +86,16 @@ final readonly class DayScheduleFormatter
             return 'fermé';
         }
 
-        if ([[0, self::MINUTES_PER_DAY]] === $wallClockIntervals) {
+        if (1 === count($wallClockIntervals) && $wallClockIntervals[0]->isWholeDay()) {
             return 'ouvert toute la journée';
         }
 
-        return FrenchListJoiner::joinWithCommasAndAnd(array_map(
-            fn (array $wallClockInterval): string => $this->describeWallClockInterval(...$wallClockInterval),
-            $wallClockIntervals,
-        ));
+        return FrenchListJoiner::joinWithCommasAndAnd(array_map($this->describeWallClockInterval(...), $wallClockIntervals));
     }
 
-    private function describeWallClockInterval(int $startMinute, int $endMinute): string
+    private function describeWallClockInterval(WallClockInterval $wallClockInterval): string
     {
-        return sprintf('%s à %s', $this->formatMinuteOfDay($startMinute), $this->formatMinuteOfDay($endMinute - 1));
+        return sprintf('%s à %s', $this->formatMinuteOfDay($wallClockInterval->startMinute), $this->formatMinuteOfDay($wallClockInterval->endMinute - 1));
     }
 
     private function formatMinuteOfDay(int $minuteOfDay): string
@@ -143,100 +104,19 @@ final readonly class DayScheduleFormatter
     }
 
     /**
-     * The day is shown on its wall clock: when the clocks are turned back, the hour lived twice is drawn once, so the
-     * periods are cut where the clocks go back and the minutes they cover are merged.
-     *
-     * @return list<array{int, int}> sorted [first open minute of the day, minute after the last open one]
-     */
-    private function buildWallClockIntervals(DaySchedule $daySchedule): array
-    {
-        $wallClockIntervals = [];
-        foreach ($daySchedule->openingPeriods as $openingPeriod) {
-            foreach ($this->cutWhereTheClocksGoBack($openingPeriod) as $wallClockMonotonicPeriod) {
-                $wallClockIntervals[] = [
-                    $this->getMinuteOfDay($wallClockMonotonicPeriod->opensAt),
-                    $this->closesAfterTheDay($daySchedule, $wallClockMonotonicPeriod)
-                        ? self::MINUTES_PER_DAY
-                        : $this->getMinuteOfDay($this->findLastOpenMinute($wallClockMonotonicPeriod)) + 1,
-                ];
-            }
-        }
-
-        sort($wallClockIntervals);
-
-        $mergedWallClockIntervals = [];
-        foreach ($wallClockIntervals as [$startMinute, $endMinute]) {
-            $lastIndex = array_key_last($mergedWallClockIntervals);
-            if (null !== $lastIndex && $startMinute <= $mergedWallClockIntervals[$lastIndex][1]) {
-                $mergedWallClockIntervals[$lastIndex][1] = max($mergedWallClockIntervals[$lastIndex][1], $endMinute);
-                continue;
-            }
-
-            $mergedWallClockIntervals[] = [$startMinute, $endMinute];
-        }
-
-        return $mergedWallClockIntervals;
-    }
-
-    /**
-     * @return list<OpeningPeriod>
-     */
-    private function cutWhereTheClocksGoBack(OpeningPeriod $openingPeriod): array
-    {
-        $timeZone = $openingPeriod->opensAt->getTimezone();
-        $timeZoneTransitions = $timeZone->getTransitions($openingPeriod->opensAt->getTimestamp(), $openingPeriod->closesAt->getTimestamp() - 1) ?: [];
-
-        $wallClockMonotonicPeriods = [];
-        $opensAt = $openingPeriod->opensAt;
-        $utcOffsetBeforeTheChange = $opensAt->getOffset();
-        foreach (array_slice($timeZoneTransitions, 1) as $timeZoneTransition) {
-            $clocksGoBack = $timeZoneTransition['offset'] < $utcOffsetBeforeTheChange;
-            $utcOffsetBeforeTheChange = $timeZoneTransition['offset'];
-            if (!$clocksGoBack) {
-                continue;
-            }
-
-            $clockChange = new DateTimeImmutable('@' . $timeZoneTransition['ts'])->setTimezone($timeZone);
-            $wallClockMonotonicPeriods[] = new OpeningPeriod($opensAt, $clockChange);
-            $opensAt = $clockChange;
-        }
-        $wallClockMonotonicPeriods[] = new OpeningPeriod($opensAt, $openingPeriod->closesAt);
-
-        return $wallClockMonotonicPeriods;
-    }
-
-    private function closesAfterTheDay(DaySchedule $daySchedule, OpeningPeriod $openingPeriod): bool
-    {
-        return $openingPeriod->closesAt->format('Y-m-d') !== $daySchedule->startOfDay->format('Y-m-d');
-    }
-
-    /**
      * @return array{label: string, startPercent: string, lengthPercent: string}
      */
-    private function buildGridPeriod(int $startMinute, int $endMinute): array
+    private function buildGridPeriod(WallClockInterval $wallClockInterval): array
     {
         return [
-            'label' => $this->describeWallClockInterval($startMinute, $endMinute),
-            'startPercent' => $this->formatPercent($startMinute),
-            'lengthPercent' => $this->formatPercent($endMinute - $startMinute),
+            'label' => $this->describeWallClockInterval($wallClockInterval),
+            'startPercent' => $this->formatPercent($wallClockInterval->startMinute),
+            'lengthPercent' => $this->formatPercent($wallClockInterval->endMinute - $wallClockInterval->startMinute),
         ];
-    }
-
-    /**
-     * Subtracts on the timestamp: a calendar subtraction across a clock change does not remove one real minute.
-     */
-    private function findLastOpenMinute(OpeningPeriod $openingPeriod): DateTimeImmutable
-    {
-        return $openingPeriod->closesAt->setTimestamp($openingPeriod->closesAt->getTimestamp() - self::SECONDS_PER_MINUTE);
-    }
-
-    private function getMinuteOfDay(DateTimeImmutable $instant): int
-    {
-        return (int) $instant->format('G') * 60 + (int) $instant->format('i');
     }
 
     private function formatPercent(int $minutes): string
     {
-        return sprintf('%.4F', $minutes / self::MINUTES_PER_DAY * 100);
+        return sprintf('%.4F', $minutes / WallClockInterval::MINUTES_PER_DAY * 100);
     }
 }

@@ -33,7 +33,7 @@ class MapLiveClosingNoticeTest extends KernelTestCase
 
     private const array SATURDAY_MORNING_THEN_AFTERNOON = ['days' => ['Saturday'], 'timeSlots' => [['startTime' => '08:00', 'endTime' => '10:01'], ['startTime' => '10:05', 'endTime' => '18:00']]];
 
-    private const string NEXT_OPENING_CACHE_KEY_PREFIX = 'geoloc_next_opening_';
+    private const string NEXT_SCHEDULE_CHANGE_CACHE_KEY_PREFIX = 'geoloc_next_schedule_change_';
 
     private ClockInterface $clock;
 
@@ -194,13 +194,18 @@ class MapLiveClosingNoticeTest extends KernelTestCase
         $this->assertInstanceOf(ArrayAdapter::class, $this->geolocatedObjectsPool);
         $nextOpeningCacheKeys = array_values(array_filter(
             array_keys($this->geolocatedObjectsPool->getValues()),
-            static fn (string $cacheKey): bool => str_starts_with($cacheKey, self::NEXT_OPENING_CACHE_KEY_PREFIX),
+            static fn (string $cacheKey): bool => str_starts_with($cacheKey, self::NEXT_SCHEDULE_CHANGE_CACHE_KEY_PREFIX),
         ));
         $this->assertCount(1, $nextOpeningCacheKeys);
 
         $nextOpeningItem = $this->geolocatedObjectsPool->getItem($nextOpeningCacheKeys[0]);
         $this->geolocatedObjectsPool->save($nextOpeningItem
-            ->set(['searchedAt' => $this->clock->now(), 'validUntil' => $replacingNextOpening->changeAt, 'nextOpening' => $replacingNextOpening])
+            ->set([
+                'searchedAtTimestamp' => $this->clock->now()->getTimestamp(),
+                'validUntilTimestamp' => $replacingNextOpening->changeAt->getTimestamp(),
+                'nextChangeTimestamp' => $replacingNextOpening->changeAt->getTimestamp(),
+                'nextChangeDirection' => $replacingNextOpening->direction,
+            ])
             ->expiresAt($replacingNextOpening->changeAt));
     }
 

@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+import { normalizeTimeInput, summarizeRule } from '../../assets/admin/time_rule_summary.js';
+
+const fixture = JSON.parse(readFileSync(new URL('../Fixtures/time_rule_summaries.json', import.meta.url), 'utf8'));
+
+for (const rule of fixture.summaries) {
+    test(`summary of: ${rule.name}`, () => {
+        const weekdays = fixture.weekdayLabels.map((label) => ({
+            label,
+            isChecked: rule.form.checkedWeekdays.includes(label),
+        }));
+        const timeSlots = rule.form.timeSlots.map((timeSlot) => ({
+            startTime: normalizeTimeInput(timeSlot.startTime),
+            endTime: normalizeTimeInput(timeSlot.endTime),
+        }));
+
+        const summary = summarizeRule({
+            weekdays,
+            includesAllFrenchHolidays: rule.form.includesAllFrenchHolidays,
+            holidayNames: rule.form.holidayNames,
+            dates: rule.form.dates,
+            mode: rule.mode,
+            timeSlots,
+        });
+
+        assert.equal(summary, rule.summary);
+        assert.deepEqual(timeSlots, rule.timeSlots);
+    });
+}
+
+for (const timeInput of fixture.timeInputs) {
+    test(`time typed as "${timeInput.typed}"`, () => {
+        assert.equal(normalizeTimeInput(timeInput.typed), timeInput.normalized);
+    });
+}

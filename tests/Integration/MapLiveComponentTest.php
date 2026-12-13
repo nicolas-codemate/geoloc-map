@@ -167,7 +167,7 @@ class MapLiveComponentTest extends TestCase
         $geolocatedObjectsPool = new ArrayAdapter();
         $mapLive = new MapLive(
             $mapConfigBuilder,
-            new MapScheduleStateCalculator($mapConfigBuilder, new MapDefinitionConverter(), $this->holidayCalculator),
+            new MapScheduleStateCalculator($mapConfigBuilder, new MapDefinitionConverter(), $this->holidayCalculator, $geolocatedObjectsPool),
             new MapScheduleStateDescriber(),
             new NullLogger(),
             $geolocatedObjectsPool,

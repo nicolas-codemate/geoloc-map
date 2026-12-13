@@ -11,7 +11,7 @@ SYMFONY  = $(PHP) bin/console
 
 # Misc
 .DEFAULT_GOAL = help
-.PHONY        : help build build-prod up start down logs sh composer vendor sf cc test test-backup-destinations
+.PHONY        : help build build-prod up start down logs sh composer vendor sf cc test test-js test-backup-destinations
 
 # CUSTOM
 HTTP_PORT = 8080
@@ -62,6 +62,9 @@ bash: ## Connect to the FrankenPHP container via bash so up and down arrows go t
 test: ## Start tests with phpunit, pass the parameter "c=" to add options to phpunit, example: make test c="--group e2e --stop-on-failure"
 	@$(eval c ?=)
 	@$(DOCKER_COMP) exec -e APP_ENV=test php bin/phpunit $(c)
+
+test-js: ## Run the JavaScript tests with the node of the host: the php image has no node
+	@node --test tests/js/time_rule_summary.test.mjs
 
 test-backup-destinations: ## Start the SFTP and S3 test servers, then run the tests of the group "backup-destinations" against them
 	@$(eval c ?=)

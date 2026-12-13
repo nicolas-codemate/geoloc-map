@@ -110,21 +110,33 @@ class TimeRange implements Stringable
 
         $stateChangeTimes = [];
 
-        foreach ($this->timeSlots as $timeSlot) {
-            $previousMinuteWasInsideSlot = false;
+        foreach ($this->listOpenWallClockIntervals() as $openWallClockInterval) {
+            $stateChangeTimes[] = $this->convertToTimeOfDay($openWallClockInterval->startMinute);
 
-            foreach (self::listMinutesOfDay() as $minuteOfDay) {
-                $minuteIsInsideSlot = $timeSlot->contains($minuteOfDay);
-
-                if ($minuteIsInsideSlot !== $previousMinuteWasInsideSlot) {
-                    $stateChangeTimes[] = $minuteOfDay;
-                }
-
-                $previousMinuteWasInsideSlot = $minuteIsInsideSlot;
+            if ($openWallClockInterval->endMinute < WallClockInterval::MINUTES_PER_DAY) {
+                $stateChangeTimes[] = $this->convertToTimeOfDay($openWallClockInterval->endMinute);
             }
         }
 
         return $stateChangeTimes;
+    }
+
+    /**
+     * @return list<WallClockInterval> the minutes of a day this range keeps open, in the order of its slots
+     */
+    public function listOpenWallClockIntervals(): array
+    {
+        return match ($this->mode) {
+            TimeRuleMode::ClosedAllDay => [],
+            TimeRuleMode::OpenAllDay => [WallClockInterval::wholeDay()],
+            TimeRuleMode::TimeSlots => array_map(
+                fn (TimeSlot $timeSlot): WallClockInterval => new WallClockInterval(
+                    $this->convertToMinuteOfDay($timeSlot->startTime),
+                    $this->convertToMinuteOfDay($timeSlot->endTime) + 1,
+                ),
+                $this->timeSlots,
+            ),
+        };
     }
 
     public function __toString(): string
@@ -152,6 +164,18 @@ class TimeRange implements Stringable
         }
 
         return $minutesOfDay;
+    }
+
+    private function convertToMinuteOfDay(string $timeOfDay): int
+    {
+        [$hours, $minutes] = explode(':', $timeOfDay);
+
+        return (int) $hours * 60 + (int) $minutes;
+    }
+
+    private function convertToTimeOfDay(int $minuteOfDay): string
+    {
+        return sprintf('%02d:%02d', intdiv($minuteOfDay, 60), $minuteOfDay % 60);
     }
 
     private function isInsideOneOfTheTimeSlots(DatePoint $date): bool
