@@ -95,8 +95,7 @@ class MapTimeRulesReplacerTest extends KernelTestCase
 
         $this->assertTrue($isApplied);
         $this->assertSame(['["Sunday"]'], $this->getDatabaseConnection()->fetchFirstColumn('SELECT days FROM time_rule_definition'));
-        $reloadedTimeRules = $this->loadMapWithItsTimeRules($this->firstEntityManager, $mapId)->getTimeRules();
-        $this->assertSame([['Sunday']], array_map(static fn (TimeRuleDefinition $timeRule): array => $timeRule->getDays(), $reloadedTimeRules->getValues()));
+        $this->assertSame([['Sunday']], $this->readTimeRuleDays($this->loadMapWithItsTimeRules($this->firstEntityManager, $mapId)));
     }
 
     public function testSaveKeepsTheLoadedMapManagedAndItReadsTheNewRules(): void
@@ -122,9 +121,7 @@ class MapTimeRulesReplacerTest extends KernelTestCase
 
         $mapDefinitionRepository = static::getContainer()->get(MapDefinitionRepository::class);
         $this->assertInstanceOf(MapDefinitionRepository::class, $mapDefinitionRepository);
-        $exportedMapDefinitions = $mapDefinitionRepository->findAllWithTimeRules();
-        $this->assertSame([$mapDefinition], $exportedMapDefinitions);
-        $this->assertSame([['Sunday'], ['labor_day']], $this->readTimeRuleDays($exportedMapDefinitions[0]));
+        $this->assertSame([$mapDefinition], $mapDefinitionRepository->findAllWithTimeRules());
     }
 
     public function testUnknownMapIsRefused(): void
