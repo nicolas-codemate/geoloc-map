@@ -135,8 +135,8 @@ code {
     border: 0 !important;
 }
 
-@media (width > 64rem) {
-    .visually-hidden-on-wide-screens {
+@media (width <= 64rem) {
+    .visually-hidden-on-narrow-screens {
         position: absolute !important;
         width: 1px !important;
         height: 1px !important;
@@ -628,6 +628,7 @@ input[type="password"],
 input[type="text"],
 input[type="number"],
 input[type="file"],
+input[type="date"],
 textarea {
     width: 100%;
     min-height: var(--control-height);
@@ -1402,6 +1403,28 @@ tbody tr:last-child > * {
     position: relative;
 }
 
+.week-navigation {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-3);
+    margin-top: var(--space-3);
+}
+
+.week-picker {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.week-picker input[type="date"] {
+    width: auto;
+    min-height: 2.25rem;
+    padding-block: var(--space-1);
+}
+
 .upcoming-days-grid {
     display: grid;
     grid-template-columns: 2.5rem repeat(7, minmax(0, 1fr));
@@ -1500,9 +1523,88 @@ tbody tr:last-child > * {
     padding-left: var(--space-5);
 }
 
+/* Under 64rem, seven columns get too narrow: each day becomes a row, with the hours running from left to right. */
 @media (width <= 64rem) {
     .upcoming-days-grid {
+        grid-template-columns: max-content minmax(0, 1fr);
+        column-gap: var(--space-3);
+        grid-template-rows: none;
+        row-gap: var(--space-3);
+    }
+
+    .upcoming-days-scale,
+    .upcoming-day {
+        grid-column: 1 / -1;
+        grid-row: auto;
+        grid-template-columns: subgrid;
+        grid-template-rows: none;
+        align-items: center;
+    }
+
+    .upcoming-day-heading {
+        grid-column: 1;
+        grid-row: 1;
+        text-align: left;
+        white-space: nowrap;
+    }
+
+    .upcoming-days-track {
+        grid-column: 2;
+        grid-row: 1;
+        height: 1.75rem;
+    }
+
+    .upcoming-days-scale .upcoming-days-track {
+        grid-row: 1;
+        height: 1.25rem;
+    }
+
+    .upcoming-days-scale-hour {
+        top: 0;
+        right: auto;
+        left: var(--period-start);
+        transform: translateX(-50%);
+    }
+
+    .upcoming-days-scale-hour:first-child {
+        transform: none;
+    }
+
+    .upcoming-days-scale-hour:last-child {
+        transform: translateX(-100%);
+    }
+
+    .upcoming-day-period {
+        top: 0;
+        bottom: 0;
+        left: var(--period-start);
+        right: auto;
+        width: var(--period-length);
+        height: auto;
+        min-width: 2px;
+    }
+
+    .upcoming-day-hours {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 var(--space-3);
+        grid-column: 2;
+        grid-row: 2;
+        text-align: left;
+    }
+
+    .upcoming-day-marker-slot {
+        grid-column: 2;
+        grid-row: 3;
+        justify-content: flex-start;
+    }
+
+    .upcoming-day-marker-slot:not(:has(.upcoming-day-marker)) {
         display: none;
+    }
+
+    .week-navigation .button-row {
+        flex-wrap: nowrap;
     }
 }
 

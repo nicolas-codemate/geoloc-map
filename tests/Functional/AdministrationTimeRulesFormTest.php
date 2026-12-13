@@ -229,7 +229,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         ],
     ];
 
-    public function testPageShowsTheSevenNextDaysAndTheNextExceptionsOfTheRules(): void
+    public function testPageShowsTheWeekAndTheNextExceptionsOfTheRules(): void
     {
         static::mockTime(new DateTimeImmutable('2025-12-22 10:00:00'));
         $client = $this->createLoggedInAdministrationClientWithMaps([self::HOLIDAYS_CLOSED_AFTER_WEEKDAYS]);
@@ -285,9 +285,9 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertCount(0, $crawler->filter('[data-particular-days]'));
     }
 
-    public function testMapWithoutRuleShowsTheSevenNextDaysOnAClockChangeDayOnceTheClocksHaveChanged(): void
+    public function testMapWithoutRuleShowsAWeekEndingOnAClockChangeDayWholeAndOpen(): void
     {
-        static::mockTime(new DateTimeImmutable('2026-10-25 10:00:00'));
+        static::mockTime(new DateTimeImmutable('2026-10-22 10:00:00'));
         $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
 
         $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
@@ -295,7 +295,118 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         self::assertResponseIsSuccessful();
         $dayLines = $crawler->filter('[data-upcoming-days-text] li')->each(static fn (Crawler $line): string => $line->text());
         $this->assertCount(7, $dayLines);
-        $this->assertSame("dimanche 25/10\u{202F}: ouvert toute la journée", $dayLines[0]);
+        $this->assertSame("dimanche 25/10\u{202F}: ouvert toute la journée", $dayLines[6]);
+    }
+
+    public function testTheGridStartsOnTheMondayOfTheCurrentWeekDuringTheWeek(): void
+    {
+        static::mockTime(new DateTimeImmutable('2025-12-24 10:00:00'));
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::HOLIDAYS_CLOSED_AFTER_WEEKDAYS]);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $dayLines = $crawler->filter('[data-upcoming-days-text] li')->each(static fn (Crawler $line): string => $line->text());
+        $this->assertCount(7, $dayLines);
+        $this->assertSame("lundi 22/12\u{202F}: 8h à 18h", $dayLines[0]);
+        $this->assertSame("dimanche 28/12\u{202F}: fermé", $dayLines[6]);
+        $this->assertSame('Semaine du lundi 22/12', $crawler->filter('#upcoming-days-title')->text());
+    }
+
+    public function testTheGridShowsTheNextWeekOnSunday(): void
+    {
+        static::mockTime(new DateTimeImmutable('2025-12-28 10:00:00'));
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::HOLIDAYS_CLOSED_AFTER_WEEKDAYS]);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $dayLines = $crawler->filter('[data-upcoming-days-text] li')->each(static fn (Crawler $line): string => $line->text());
+        $this->assertCount(7, $dayLines);
+        $this->assertSame("lundi 29/12\u{202F}: 8h à 18h", $dayLines[0]);
+        $this->assertSame("dimanche 04/01\u{202F}: fermé", $dayLines[6]);
+        $this->assertSame('Semaine du lundi 29/12', $crawler->filter('#upcoming-days-title')->text());
+    }
+
+    public function testTheWeekInTheAddressIsShownWithLinksToTheNeighbourWeeksAndBackToTheCurrentWeek(): void
+    {
+        static::mockTime(new DateTimeImmutable('2025-12-22 10:00:00'));
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::HOLIDAYS_CLOSED_AFTER_WEEKDAYS]);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet') . '?week=2025-12-31');
+
+        $dayLines = $crawler->filter('[data-upcoming-days-text] li')->each(static fn (Crawler $line): string => $line->text());
+        $this->assertSame("lundi 29/12\u{202F}: 8h à 18h", $dayLines[0]);
+        $this->assertSame("jeudi 01/01 (Jour de l'an, règle 1)\u{202F}: 8h à 18h", $dayLines[3]);
+        $this->assertSame('Semaine du lundi 29/12', $crawler->filter('#upcoming-days-title')->text());
+        $this->assertSame('/admin/maps/fleet/time-rules?week=2025-12-22', $crawler->selectLink('‹ Semaine précédente')->attr('href'));
+        $this->assertSame('/admin/maps/fleet/time-rules?week=2026-01-05', $crawler->selectLink('Semaine suivante ›')->attr('href'));
+        $this->assertSame('/admin/maps/fleet/time-rules', $crawler->selectLink('Cette semaine')->attr('href'));
+        $this->assertSame('2025-12-29', $crawler->filter('#week-picker-day')->attr('value'));
+        $exceptionLines = $crawler->filter('[data-particular-days] li')->each(static fn (Crawler $line): string => $line->text());
+        $this->assertSame("jeu. 25/12, Noël\u{202F}: 8h à 18h (règle 1)", $exceptionLines[0]);
+    }
+
+    public function testTheCurrentWeekOffersNoLinkBackToItself(): void
+    {
+        static::mockTime(new DateTimeImmutable('2025-12-22 10:00:00'));
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::HOLIDAYS_CLOSED_AFTER_WEEKDAYS]);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        $this->assertCount(0, $crawler->selectLink('Cette semaine'));
+        $this->assertCount(1, $crawler->selectLink('‹ Semaine précédente'));
+        $this->assertSame('2024-12-23', $crawler->filter('#week-picker-day')->attr('min'));
+        $this->assertSame('2026-12-27', $crawler->filter('#week-picker-day')->attr('max'));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function unusableWeekProvider(): iterable
+    {
+        yield 'not a date' => ['abc'];
+        yield 'a day that does not exist' => ['2025-02-30'];
+        yield 'a date with a time' => ['2025-12-31 10:00'];
+        yield 'one week after the last showable week' => ['2026-12-28'];
+        yield 'one week before the first showable week' => ['2024-12-22'];
+    }
+
+    #[DataProvider('unusableWeekProvider')]
+    public function testAnUnusableWeekInTheAddressShowsTheCurrentWeek(string $requestedWeek): void
+    {
+        static::mockTime(new DateTimeImmutable('2025-12-22 10:00:00'));
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::HOLIDAYS_CLOSED_AFTER_WEEKDAYS]);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet') . '?week=' . rawurlencode($requestedWeek));
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame('Semaine du lundi 22/12', $crawler->filter('#upcoming-days-title')->text());
+        $this->assertCount(0, $crawler->selectLink('Cette semaine'));
+    }
+
+    public function testTheLastShowableWeekOffersNoNextWeek(): void
+    {
+        static::mockTime(new DateTimeImmutable('2025-12-22 10:00:00'));
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::HOLIDAYS_CLOSED_AFTER_WEEKDAYS]);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet') . '?week=2026-12-27');
+
+        $this->assertSame('Semaine du lundi 21/12', $crawler->filter('#upcoming-days-title')->text());
+        $this->assertCount(0, $crawler->selectLink('Semaine suivante ›'));
+        $this->assertCount(1, $crawler->selectLink('‹ Semaine précédente'));
+    }
+
+    public function testAChosenWeekContainingTheSpringClockChangeKeepsItsSlots(): void
+    {
+        static::mockTime(new DateTimeImmutable('2026-03-10 10:00:00'));
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            ['mapName' => 'fleet', 'time_ranges' => [['days' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], 'startTime' => '01:00', 'endTime' => '18:00']]],
+        ]);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet') . '?week=2026-03-29');
+
+        $dayLines = $crawler->filter('[data-upcoming-days-text] li')->each(static fn (Crawler $line): string => $line->text());
+        $this->assertSame("lundi 23/03\u{202F}: 1h à 18h", $dayLines[0]);
+        $this->assertSame("dimanche 29/03\u{202F}: 1h à 18h", $dayLines[6]);
     }
 
     public function testRulesOnWeekdaysOnlyShowNoExceptions(): void

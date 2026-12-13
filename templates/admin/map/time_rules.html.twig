@@ -12,7 +12,7 @@
                 <p class="{{ mapSheetHeader.openingState.scheduleStateCssClass }} card-section" data-schedule-state data-saved-rules-feedback>{{ scheduleStateDescription }}</p>
             {% endif %}
             {% if upcomingDays is not empty %}
-                {{ include('admin/map/_upcoming_days.html.twig', {upcomingDays: upcomingDays, timeZoneName: timeZoneName, manualClosureEndDescription: manualClosureEndDescription}, with_context = false) }}
+                {{ include('admin/map/_upcoming_days.html.twig', {upcomingDays: upcomingDays, timeZoneName: timeZoneName, manualClosureEndDescription: manualClosureEndDescription, weekNavigation: weekNavigation, shownWeekQueryParameter: shownWeekQueryParameter, mapName: mapSheetHeader.name}, with_context = false) }}
                 {% if particularDayLines is not empty %}
                     {{ include('admin/map/_particular_days.html.twig', {particularDayLines: particularDayLines}, with_context = false) }}
                 {% endif %}
