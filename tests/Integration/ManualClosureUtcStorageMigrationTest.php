@@ -12,6 +12,8 @@ class ManualClosureUtcStorageMigrationTest extends KernelTestCase
 {
     use TemporarySqliteDatabaseTrait;
 
+    private const string MIGRATION_BEFORE_CLOSURE_COLUMNS = 'App\Migrations\Version20261208120000';
+
     private const string MIGRATION_BEFORE_UTC_STORAGE = 'App\Migrations\Version20261212190000';
 
     protected function setUp(): void
@@ -64,6 +66,17 @@ class ManualClosureUtcStorageMigrationTest extends KernelTestCase
         $storedRow = $this->getDatabaseConnection()->fetchAssociative('SELECT name, manual_closure_started_at, manual_closure_reopens_at FROM map_definition');
         $this->assertSame(['name' => 'summer_map', 'manual_closure_started_at' => '2026-07-01 10:00:00', 'manual_closure_reopens_at' => '2026-12-15 10:30:00'], $storedRow);
         $this->assertSame(1, $this->countRows('time_rule_definition'));
+    }
+
+    public function testDryRunOnABaseThatPredatesTheClosureColumnsSucceedsAndChangesNothing(): void
+    {
+        $kernel = self::bootKernel();
+        $this->migrateDatabaseSuccessfully($kernel, self::MIGRATION_BEFORE_CLOSURE_COLUMNS);
+
+        $this->migrateDatabaseSuccessfully($kernel, dryRun: true);
+
+        $closureColumnNames = $this->getDatabaseConnection()->fetchFirstColumn("SELECT name FROM pragma_table_info('map_definition') WHERE name LIKE 'manual_closure_%'");
+        $this->assertSame([], $closureColumnNames);
     }
 
     private function insertMapWithClosure(int $mapId, string $mapName, string $startedAtSqlLiteral, string $reopensAtSqlLiteral): void

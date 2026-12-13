@@ -101,7 +101,7 @@ The fieldset `Réouverture automatique (facultatif)` has two optional fields, `D
 | Both fields empty | The map stays closed until `Rouvrir la carte`. |
 | A date and a time | The map opens again at that moment. |
 | A time alone | The date is today. |
-| A time repeated when the clocks go back | The first one: 2h30 on 25/10/2026 is the 2h30 before the change, like a time rule. |
+| A time repeated when the clocks go back | The first one still to come: 2h30 on 25/10/2026 is the 2h30 before the change, like a time rule, and the 2h30 after the change once the first one is past. |
 | A date alone | Refused: `Saisissez aussi l'heure de réouverture.` |
 
 The reopening must be in the future. A refused entry shows the page `Fermer la carte « fleet » ?` again, with status 422, the typed values and the message under the field concerned:

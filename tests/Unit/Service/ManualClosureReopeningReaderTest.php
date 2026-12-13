@@ -155,11 +155,41 @@ class ManualClosureReopeningReaderTest extends TestCase
         $this->assertSame('2026-10-25T02:30:00+02:00', $reading->reopensAt->format('c'));
     }
 
-    public function testTheFirstPassOfTheRepeatedHourIsRefusedOnceItIsPast(): void
+    public function testTheSecondPassOfTheRepeatedHourIsReadOnceTheFirstPassIsPast(): void
     {
         $nowAfterTheFirstTwoThirty = new DateTimeImmutable('2026-10-25T00:45:00+00:00');
 
         $reading = $this->buildReader()->read('25/10/2026', '2h30', $nowAfterTheFirstTwoThirty);
+
+        $this->assertNotNull($reading->reopensAt);
+        $this->assertSame('2026-10-25T02:30:00+01:00', $reading->reopensAt->format('c'));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function timeAheadInTheSecondPassProvider(): iterable
+    {
+        yield 'time alone' => ['', '2h30'];
+        yield 'date and time' => ['25/10/2026', '2h30'];
+    }
+
+    #[DataProvider('timeAheadInTheSecondPassProvider')]
+    public function testATimeStillAheadInTheSecondPassOfTheRepeatedHourIsRead(string $typedDate, string $typedTime): void
+    {
+        $nowAtTenPastTwoOnTheSecondPass = new DateTimeImmutable('2026-10-25T01:10:00+00:00');
+
+        $reading = $this->buildReader()->read($typedDate, $typedTime, $nowAtTenPastTwoOnTheSecondPass);
+
+        $this->assertNotNull($reading->reopensAt);
+        $this->assertSame('2026-10-25T02:30:00+01:00', $reading->reopensAt->format('c'));
+    }
+
+    public function testATimePastOnBothPassesOfTheRepeatedHourIsRefused(): void
+    {
+        $nowAfterTheSecondTwoThirty = new DateTimeImmutable('2026-10-25T01:45:00+00:00');
+
+        $reading = $this->buildReader()->read('25/10/2026', '2h30', $nowAfterTheSecondTwoThirty);
 
         $this->assertTrue($reading->isRefused());
         $this->assertSame('Choisissez une réouverture à venir.', $reading->refusalMessage);

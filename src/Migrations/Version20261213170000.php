@@ -35,8 +35,8 @@ final class Version20261213170000 extends AbstractMigration
      */
     private function convertStoredClosures(DateTimeZone $storedZone, DateTimeZone $targetZone): void
     {
-        // The table does not exist yet during a dry run on an empty base.
-        if (!$this->connection->createSchemaManager()->tablesExist(['map_definition'])) {
+        // During a dry run, the closure columns are not added yet when the base predates them, nor the table on an empty base.
+        if (!$this->closureColumnsExist()) {
             return;
         }
 
@@ -59,6 +59,18 @@ final class Version20261213170000 extends AbstractMigration
                 [ParameterType::STRING, ParameterType::INTEGER],
             );
         }
+    }
+
+    private function closureColumnsExist(): bool
+    {
+        $schemaManager = $this->connection->createSchemaManager();
+        if (!$schemaManager->tablesExist(['map_definition'])) {
+            return false;
+        }
+
+        $mapDefinitionTable = $schemaManager->introspectTable('map_definition');
+
+        return $mapDefinitionTable->hasColumn('manual_closure_started_at') && $mapDefinitionTable->hasColumn('manual_closure_reopens_at');
     }
 
     private function convertStoredWallClockTime(string $storedValue, DateTimeZone $storedZone, DateTimeZone $targetZone): string

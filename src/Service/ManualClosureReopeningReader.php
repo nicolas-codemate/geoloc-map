@@ -58,9 +58,9 @@ final readonly class ManualClosureReopeningReader
         }
 
         $typedWallClockTime = $pivotDate . ' ' . $normalizedTime;
-        $reopensAt = $this->findFirstInstantOfWallClockTime($typedWallClockTime, $defaultTimeZone);
+        $instantsOfTheWallClockTime = $this->findInstantsOfWallClockTime($typedWallClockTime, $defaultTimeZone);
 
-        if (null === $reopensAt) {
+        if ([] === $instantsOfTheWallClockTime) {
             return ManualClosureReopeningReading::refused(
                 sprintf(
                     "L'heure %s n'existe pas le %s (changement d'heure).",
@@ -71,7 +71,9 @@ final readonly class ManualClosureReopeningReader
             );
         }
 
-        if ($reopensAt <= $now) {
+        $reopensAt = $this->findFirstInstantAfterNow($instantsOfTheWallClockTime, $now);
+
+        if (null === $reopensAt) {
             $fieldToCorrect = $isDateTyped ? ManualClosureReopeningReading::DATE_FIELD_NAME : ManualClosureReopeningReading::TIME_FIELD_NAME;
 
             return ManualClosureReopeningReading::refused('Choisissez une réouverture à venir.', $fieldToCorrect);
@@ -81,10 +83,12 @@ final readonly class ManualClosureReopeningReader
     }
 
     /**
-     * A time repeated when the clocks go back designates its first pass, like a time rule: 2h30 on 25/10/2026 is
-     * 02:30+02:00. A time skipped when the clocks go forward has no instant.
+     * A time repeated when the clocks go back has two instants, 2h30 on 25/10/2026 is 02:30+02:00 then 02:30+01:00.
+     * A time skipped when the clocks go forward has none.
+     *
+     * @return list<DateTimeImmutable> sorted from the earliest
      */
-    private function findFirstInstantOfWallClockTime(string $typedWallClockTime, DateTimeZone $timeZone): ?DateTimeImmutable
+    private function findInstantsOfWallClockTime(string $typedWallClockTime, DateTimeZone $timeZone): array
     {
         $wallClockTimeInUtc = DateTimeImmutable::createFromFormat('!' . self::WALL_CLOCK_TIME_FORMAT, $typedWallClockTime, new DateTimeZone('UTC'))
             ?: throw new LogicException('A validated date and time always form a wall clock time.');
@@ -102,12 +106,25 @@ final readonly class ManualClosureReopeningReader
             }
         }
 
-        if ([] === $instantsOfTheWallClockTime) {
-            return null;
-        }
-
         ksort($instantsOfTheWallClockTime);
 
-        return $instantsOfTheWallClockTime[array_key_first($instantsOfTheWallClockTime)];
+        return array_values($instantsOfTheWallClockTime);
+    }
+
+    /**
+     * Like a time rule, a repeated time designates its first pass, unless that pass is already over: during the
+     * repeated hour, 2h30 still designates the second pass to come.
+     *
+     * @param list<DateTimeImmutable> $instantsOfTheWallClockTime sorted from the earliest
+     */
+    private function findFirstInstantAfterNow(array $instantsOfTheWallClockTime, DateTimeImmutable $now): ?DateTimeImmutable
+    {
+        foreach ($instantsOfTheWallClockTime as $instantOfTheWallClockTime) {
+            if ($instantOfTheWallClockTime > $now) {
+                return $instantOfTheWallClockTime;
+            }
+        }
+
+        return null;
     }
 }
