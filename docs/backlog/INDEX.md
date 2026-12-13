@@ -47,7 +47,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Purger tous les pools de cache prunables plutôt qu'une liste écrite en dur](purger-tous-les-pools-de-cache-prunables-plutot-qu-une-liste.md) | technical_debt | #61 |
 | [Recalculer une infobulle quand sa taille change plutôt qu'à chaque rafraîchissement](recalculer-une-infobulle-quand-sa-taille-change-plutot-qu-a.md) | technical_debt | #63 |
 | [Reconnaître une erreur TLS sans lire le texte du message de transport](reconnaitre-une-erreur-tls-sans-lire-le-texte-du-message-de.md) | technical_debt | #28 |
-| [« Réessayer » puis « Enregistrer » envoient deux fois le même formulaire](reessayer-puis-enregistrer-envoient-deux-fois-le-meme-formula.md) | bug | #95 |
 | [Refuser proprement un paramètre de requête non UTF-8 à l'enregistrement d'un objet](refuser-proprement-un-parametre-de-requete-non-utf-8-a-l-enreg.md) | bug | #56 |
 | [Remplacer l'icône Symfony par défaut de la page publique](remplacer-l-icone-symfony-par-defaut-de-la-page-publique.md) | product | #103 |
 | [Rendre les styles de base des messages surchargeables sans dépendre de l'ordre du fichier](rendre-les-styles-de-base-des-messages-surchargeables-sans-d.md) | technical_debt | #101 |

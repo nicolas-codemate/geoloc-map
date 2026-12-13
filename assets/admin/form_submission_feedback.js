@@ -49,6 +49,20 @@ document.addEventListener('turbo:submit-end', (event) => {
     }
 });
 
+// Turbo sends a form from its own submit listener, which skips a cancelled event.
+document.addEventListener(
+    'submit',
+    (submitEvent) => {
+        if (submitEvent.target.getAttribute('aria-busy') !== 'true') {
+            return;
+        }
+
+        submitEvent.preventDefault();
+        submitEvent.stopImmediatePropagation();
+    },
+    true,
+);
+
 document.addEventListener('click', (event) => {
     const retryButton = event.target.closest('[data-submission-retry]');
     if (retryButton) {
