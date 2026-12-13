@@ -10,8 +10,10 @@ use App\Enum\MapOpeningState;
 use App\Enum\Weekday;
 use App\Form\Model\TimeRulesSettings;
 use App\Form\TimeRulesType;
+use App\Model\ManualClosure;
 use App\Model\MapGeolocationSourcesSummary;
 use App\Repository\MapDefinitionRepository;
+use App\Repository\MapManualClosureRepository;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\DayScheduleFormatter;
 use App\Service\MapAdministrationUrlGenerator;
@@ -48,6 +50,7 @@ class AdministrationMapTimeRulesController extends AbstractController
 
     public function __construct(
         private readonly MapDefinitionRepository $mapDefinitionRepository,
+        private readonly MapManualClosureRepository $mapManualClosureRepository,
         private readonly MapTimeRulesReplacer $mapTimeRulesReplacer,
         private readonly ClockInterface $clock,
         private readonly TimeRuleSummaryFormatter $timeRuleSummaryFormatter,
@@ -69,7 +72,8 @@ class AdministrationMapTimeRulesController extends AbstractController
         }
 
         $timeRulesSettings = TimeRulesSettings::fromMapDefinition($mapDefinition);
-        $mapSheetHeader = $this->mapSheetHeaderVariables->build($mapDefinition);
+        $manualClosure = $this->mapManualClosureRepository->findManualClosureByMapName($mapDefinition->getName());
+        $mapSheetHeader = $this->mapSheetHeaderVariables->buildWithManualClosure($mapDefinition, $manualClosure);
 
         $form = $this->createForm(TimeRulesType::class, $timeRulesSettings);
         $form->handleRequest($request);
@@ -93,13 +97,13 @@ class AdministrationMapTimeRulesController extends AbstractController
             $form->addError(new FormError(self::STALE_PAGE_MESSAGE));
         }
 
-        return $this->renderTimeRulesPage($form, $mapDefinition, $timeRulesSettings, $mapSheetHeader, $request);
+        return $this->renderTimeRulesPage($form, $mapDefinition, $timeRulesSettings, $mapSheetHeader, $manualClosure, $request);
     }
 
     /**
      * @param array{id: int, name: string, openingState: MapOpeningState, publicUrl: string|null, geolocatedObjectCount: int, timeRuleCount: int, sourcesSummary: MapGeolocationSourcesSummary} $mapSheetHeader
      */
-    private function renderTimeRulesPage(FormInterface $form, MapDefinition $mapDefinition, TimeRulesSettings $timeRulesSettings, array $mapSheetHeader, Request $request): Response
+    private function renderTimeRulesPage(FormInterface $form, MapDefinition $mapDefinition, TimeRulesSettings $timeRulesSettings, array $mapSheetHeader, ?ManualClosure $manualClosure, Request $request): Response
     {
         $ruleSummaries = [];
         $shadowedRuleKeys = [];
@@ -113,7 +117,7 @@ class AdministrationMapTimeRulesController extends AbstractController
             $now = $this->clock->now();
             $ruleSummaries = $this->summarizeRules($mapDefinition);
             $shadowedRuleKeys = $this->findShadowedRuleKeys($timeRulesSettings);
-            $scheduleStateDescription = $this->describeScheduleState($mapDefinition, $ruleSummaries, $now);
+            $scheduleStateDescription = $this->describeScheduleState($mapDefinition, $manualClosure, $ruleSummaries, $now);
             $mondayOfCurrentWeek = $this->findMondayOfCurrentWeek($now);
             $mondayOfShownWeek = $this->findMondayOfRequestedWeek($request, $mondayOfCurrentWeek) ?? $mondayOfCurrentWeek;
             $upcomingDays = $this->dayScheduleFormatter->buildGridDays(
@@ -123,7 +127,7 @@ class AdministrationMapTimeRulesController extends AbstractController
             $particularDayLines = $this->dayScheduleFormatter->buildParticularDayLines(
                 $this->mapScheduleStateCalculator->calculateParticularDaySchedules($mapDefinition, $now, self::MAXIMUM_PARTICULAR_DAY_LINES),
             );
-            $manualClosureEndDescription = $this->describeManualClosureEnd($mapDefinition, $now);
+            $manualClosureEndDescription = $this->describeManualClosureEnd($manualClosure, $now);
         }
 
         return $this->render('admin/map/time_rules.html.twig', [
@@ -144,9 +148,9 @@ class AdministrationMapTimeRulesController extends AbstractController
     /**
      * @param array<int, string> $ruleSummaries
      */
-    private function describeScheduleState(MapDefinition $mapDefinition, array $ruleSummaries, DateTimeImmutable $now): string
+    private function describeScheduleState(MapDefinition $mapDefinition, ?ManualClosure $manualClosure, array $ruleSummaries, DateTimeImmutable $now): string
     {
-        $mapScheduleState = $this->mapScheduleStateCalculator->calculateForMapDefinition($mapDefinition, $now);
+        $mapScheduleState = $this->mapScheduleStateCalculator->calculateForMapDefinition($mapDefinition, $manualClosure, $now);
 
         return $this->mapScheduleStateDescriber->describe($mapScheduleState, array_values($ruleSummaries), $now);
     }
@@ -212,9 +216,8 @@ class AdministrationMapTimeRulesController extends AbstractController
         ];
     }
 
-    private function describeManualClosureEnd(MapDefinition $mapDefinition, DateTimeImmutable $now): ?string
+    private function describeManualClosureEnd(?ManualClosure $manualClosure, DateTimeImmutable $now): ?string
     {
-        $manualClosure = $mapDefinition->getManualClosure();
         if (null === $manualClosure || !$manualClosure->isActiveAt($now)) {
             return null;
         }

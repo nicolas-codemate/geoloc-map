@@ -8,6 +8,7 @@ use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Enum\ConfigurationRestoreStatus;
 use App\Repository\MapDefinitionRepository;
+use App\Repository\MapManualClosureRepository;
 use App\Service\ConfigurationBackup;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\ConfigurationBackupRestorer;
@@ -115,8 +116,8 @@ class ConfigurationBackupRestorerTest extends KernelTestCase
         $restoreOutcome = $this->createRestorer()->restore($this->getStore()->readDecryptedContents($deliveryVanBackup->id));
 
         $this->assertSame(ConfigurationRestoreStatus::Restored, $restoreOutcome->status);
-        $mapDefinitionRepository = static::getContainer()->get(MapDefinitionRepository::class);
-        $this->assertSame(['delivery_van'], array_keys($mapDefinitionRepository->findManualClosuresKeyedByMapName()));
+        $mapManualClosureRepository = static::getContainer()->get(MapManualClosureRepository::class);
+        $this->assertSame(['delivery_van'], array_keys($mapManualClosureRepository->findManualClosuresKeyedByMapName()));
     }
 
     public function testBeforeRestoreBackupIsNotWrittenWhenTheConfigurationEqualsTheNewestBackup(): void

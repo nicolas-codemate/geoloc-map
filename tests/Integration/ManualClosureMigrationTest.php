@@ -32,7 +32,7 @@ class ManualClosureMigrationTest extends KernelTestCase
         $connection = $this->getDatabaseConnection();
         $connection->executeStatement("INSERT INTO map_definition (id, name, default_latitude, default_longitude, default_zoom_level, refresh_interval, custom_message, created_at, updated_at) VALUES (1, 'first_map', 48.85, 2.35, 12, 5000, NULL, '2026-12-06 10:00:00', '2026-12-06 10:00:00')");
 
-        $this->migrateDatabaseSuccessfully($kernel);
+        $this->migrateDatabaseSuccessfully($kernel, self::LAST_MIGRATION_WITH_CLOSURE_COLUMNS);
 
         $storedRow = $connection->fetchAssociative('SELECT name, manual_closure_started_at, manual_closure_reopens_at FROM map_definition');
         $this->assertSame(['name' => 'first_map', 'manual_closure_started_at' => null, 'manual_closure_reopens_at' => null], $storedRow);
@@ -41,7 +41,7 @@ class ManualClosureMigrationTest extends KernelTestCase
     public function testMigratingDownKeepsEveryMapItsChildRowsAndItsTimeRulesVersion(): void
     {
         $kernel = self::bootKernel();
-        $this->migrateDatabaseSuccessfully($kernel);
+        $this->migrateDatabaseSuccessfully($kernel, self::LAST_MIGRATION_WITH_CLOSURE_COLUMNS);
         $connection = $this->getDatabaseConnection();
         $connection->executeStatement("INSERT INTO map_definition (id, name, default_latitude, default_longitude, default_zoom_level, refresh_interval, custom_message, created_at, updated_at, time_rules_version, manual_closure_started_at, manual_closure_reopens_at) VALUES (1, 'first_map', 48.85, 2.35, 12, 5000, NULL, '2026-12-06 10:00:00', '2026-12-06 10:00:00', 3, '2026-12-12 10:00:00', NULL)");
         $connection->executeStatement("INSERT INTO time_rule_definition (id, map_definition_id, position, days, mode, time_slots) VALUES (10, 1, 0, '[\"Monday\"]', 'open_all_day', '[]')");

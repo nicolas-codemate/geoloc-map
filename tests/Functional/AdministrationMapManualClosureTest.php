@@ -384,14 +384,53 @@ class AdministrationMapManualClosureTest extends WebTestCase
         $clock = $this->mockFridayAtNoon();
         $this->closeStoredMapManually('fleet', $clock->now(), null);
 
-        $crawler = $client->request('GET', '/admin/maps/fleet/edit');
-        $settingsForm = $crawler->selectButton('Enregistrer')->form(['map_settings[name]' => 'convoy']);
-        $settingsForm['map_settings[renameConfirmed]']->tick();
-        $client->submit($settingsForm);
+        $this->renameMapThroughItsEditPage($client, 'fleet', 'convoy');
 
         self::assertResponseStatusCodeSame(303);
         $this->assertSame(0, $this->fetchMapId('fleet'));
         $this->assertNotNull($this->readStoredClosure('convoy'));
+    }
+
+    public function testRenamingAClosedMapOntoTheNameOfALeftoverClosureKeepsItsOwnClosure(): void
+    {
+        $client = $this->createClientWithAMapOpenByItsRules();
+        $clock = $this->mockFridayAtNoon();
+        $this->closeStoredMapManually('fleet', $clock->now(), null);
+        $closureOfFleet = $this->readStoredClosure('fleet');
+        $this->storeLeftoverManualClosure('convoy');
+
+        $this->renameMapThroughItsEditPage($client, 'fleet', 'convoy');
+
+        self::assertResponseRedirects('/admin/maps/convoy/edit');
+        $this->assertSame($closureOfFleet, $this->readStoredClosure('convoy'));
+        $this->assertSame(1, $this->countRows('map_manual_closure'));
+    }
+
+    public function testRenamingAnOpenMapOntoTheNameOfALeftoverClosureKeepsItOpen(): void
+    {
+        $client = $this->createClientWithAMapOpenByItsRules();
+        $this->mockFridayAtNoon();
+        $this->storeLeftoverManualClosure('convoy');
+
+        $this->renameMapThroughItsEditPage($client, 'fleet', 'convoy');
+
+        self::assertResponseRedirects('/admin/maps/convoy/edit');
+        $this->assertNull($this->readStoredClosure('convoy'));
+    }
+
+    public function testCreatingAMapUnderTheNameOfALeftoverClosureGivesAnOpenMap(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+        $this->mockFridayAtNoon();
+        $this->storeLeftoverManualClosure('convoy');
+
+        $crawler = $client->request('GET', '/admin/maps/new');
+        $client->submit($crawler->selectButton('Créer la carte')->form(['map_settings[name]' => 'convoy']));
+
+        self::assertResponseRedirects('/admin/maps/convoy/objects');
+        $this->assertNull($this->readStoredClosure('convoy'));
+        $crawler = $client->followRedirect();
+        $this->assertCount(1, $crawler->filter('.map-sheet-heading a[data-confirmation-dialog="close-map-dialog"]'));
     }
 
     public function testDeletingAClosedMapThenCreatingOneOfTheSameNameGivesAnOpenMap(): void
@@ -408,6 +447,47 @@ class AdministrationMapManualClosureTest extends WebTestCase
         $this->assertNull($this->readStoredClosure('fleet'));
         $crawler = $client->request('GET', '/admin/maps/fleet/edit');
         $this->assertCount(1, $crawler->filter('a[data-confirmation-dialog="close-map-dialog"]'));
+    }
+
+    public function testRenamingAClosedMapThenCreatingOneUnderTheOldNameGivesAnOpenMap(): void
+    {
+        $client = $this->createClientWithAMapOpenByItsRules();
+        $clock = $this->mockFridayAtNoon();
+        $this->closeStoredMapManually('fleet', $clock->now(), null);
+
+        $this->renameMapThroughItsEditPage($client, 'fleet', 'convoy');
+        self::assertResponseStatusCodeSame(303);
+        $this->storeMapConfigurations([['mapName' => 'fleet']]);
+
+        $this->assertNull($this->readStoredClosure('fleet'));
+        $this->assertNotNull($this->readStoredClosure('convoy'));
+        $this->assertSame(1, $this->countRows('map_manual_closure'));
+    }
+
+    public function testARenameRefusedBecauseTheNameIsTakenKeepsTheClosureUnderTheOldName(): void
+    {
+        $client = $this->createClientWithTwoMaps();
+        $clock = $this->mockFridayAtNoon();
+        $this->closeStoredMapManually('fleet', $clock->now(), null);
+
+        $this->renameMapThroughItsEditPage($client, 'fleet', 'other_map');
+
+        self::assertResponseStatusCodeSame(422);
+        $this->assertNotNull($this->readStoredClosure('fleet'));
+        $this->assertSame(['fleet'], $this->getDatabaseConnection()->fetchFirstColumn('SELECT map_name FROM map_manual_closure'));
+    }
+
+    public function testDeletingAClosedMapLeavesNoClosureRow(): void
+    {
+        $client = $this->createClientWithAMapOpenByItsRules();
+        $clock = $this->mockFridayAtNoon();
+        $this->closeStoredMapManually('fleet', $clock->now(), null);
+
+        $crawler = $client->request('GET', '/admin/maps/fleet/delete');
+        $client->submit($crawler->selectButton('Supprimer la carte')->form());
+
+        self::assertResponseRedirects('/admin');
+        $this->assertSame(0, $this->countRows('map_manual_closure'));
     }
 
     public function testClosureOfAnUnknownMapShowsTheUnknownMapPage(): void
@@ -487,6 +567,14 @@ class AdministrationMapManualClosureTest extends WebTestCase
         ];
     }
 
+    private function renameMapThroughItsEditPage(KernelBrowser $client, string $currentMapName, string $newMapName): void
+    {
+        $crawler = $client->request('GET', '/admin/maps/' . $currentMapName . '/edit');
+        $settingsForm = $crawler->selectButton('Enregistrer')->form(['map_settings[name]' => $newMapName]);
+        $settingsForm['map_settings[renameConfirmed]']->tick();
+        $client->submit($settingsForm);
+    }
+
     private function mockFridayAtNoon(): MockClock
     {
         return static::mockTime(new DateTimeImmutable(self::FRIDAY_AT_NOON, new DateTimeZone('Europe/Paris')));
@@ -497,16 +585,16 @@ class AdministrationMapManualClosureTest extends WebTestCase
      */
     private function readStoredClosure(string $mapName): ?array
     {
+        $this->assertNotFalse($this->getDatabaseConnection()->fetchOne('SELECT id FROM map_definition WHERE name = ?', [$mapName]), 'map ' . $mapName);
         $storedClosure = $this->getDatabaseConnection()->fetchAssociative(
-            'SELECT manual_closure_started_at, manual_closure_reopens_at FROM map_definition WHERE name = ?',
+            'SELECT started_at, reopens_at FROM map_manual_closure WHERE map_name = ?',
             [$mapName],
         );
-        $this->assertNotFalse($storedClosure, 'map ' . $mapName);
-        if (null === $storedClosure['manual_closure_started_at']) {
+        if (false === $storedClosure) {
             return null;
         }
 
-        return ['startedAt' => $storedClosure['manual_closure_started_at'], 'reopensAt' => $storedClosure['manual_closure_reopens_at']];
+        return ['startedAt' => $storedClosure['started_at'], 'reopensAt' => $storedClosure['reopens_at']];
     }
 
     /**

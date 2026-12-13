@@ -7,8 +7,6 @@ namespace App\Repository;
 use App\Entity\GeolocatedObjectDefinition;
 use App\Entity\MapDefinition;
 use App\Entity\TimeRuleDefinition;
-use App\Model\ManualClosure;
-use DateTimeImmutable;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\AbstractQuery;
 use Doctrine\ORM\QueryBuilder;
@@ -140,48 +138,6 @@ class MapDefinitionRepository extends ServiceEntityRepository
         }
 
         return $objectNamesByMapDefinitionId;
-    }
-
-    /**
-     * Matches the name case-sensitively, like the public address of the map. Selects no encrypted column.
-     */
-    public function findManualClosureByMapName(string $mapName): ?ManualClosure
-    {
-        /** @var array{manualClosureStartedAt: DateTimeImmutable|null, manualClosureReopensAt: DateTimeImmutable|null}|null $closureRow */
-        $closureRow = $this->createQueryBuilder('mapDefinition')
-            ->select('mapDefinition.manualClosureStartedAt', 'mapDefinition.manualClosureReopensAt')
-            ->where('mapDefinition.name = :mapName')
-            ->setParameter('mapName', $mapName)
-            ->getQuery()
-            ->getOneOrNullResult(AbstractQuery::HYDRATE_ARRAY);
-
-        if (null === $closureRow || null === $closureRow['manualClosureStartedAt']) {
-            return null;
-        }
-
-        return new ManualClosure($closureRow['manualClosureStartedAt'], $closureRow['manualClosureReopensAt']);
-    }
-
-    /**
-     * Selects no encrypted column, so no object is decrypted.
-     *
-     * @return array<string, ManualClosure> keyed by map name
-     */
-    public function findManualClosuresKeyedByMapName(): array
-    {
-        /** @var list<array{name: string, manualClosureStartedAt: DateTimeImmutable, manualClosureReopensAt: DateTimeImmutable|null}> $closureRows */
-        $closureRows = $this->createQueryBuilder('mapDefinition')
-            ->select('mapDefinition.name', 'mapDefinition.manualClosureStartedAt', 'mapDefinition.manualClosureReopensAt')
-            ->where('mapDefinition.manualClosureStartedAt IS NOT NULL')
-            ->getQuery()
-            ->getArrayResult();
-
-        $manualClosuresByMapName = [];
-        foreach ($closureRows as $closureRow) {
-            $manualClosuresByMapName[$closureRow['name']] = new ManualClosure($closureRow['manualClosureStartedAt'], $closureRow['manualClosureReopensAt']);
-        }
-
-        return $manualClosuresByMapName;
     }
 
     public function findNextGeolocatedObjectPosition(MapDefinition $mapDefinition): int
@@ -378,7 +334,6 @@ class MapDefinitionRepository extends ServiceEntityRepository
 
     /**
      * Reads the encrypted column as stored and never decrypts it, so a base whose objects cannot be decrypted still has a fingerprint.
-     * Leaves out the manual closure of the maps: it is an operating state, not part of the configuration.
      */
     public function computeConfigurationFingerprint(): string
     {
@@ -390,16 +345,6 @@ class MapDefinitionRepository extends ServiceEntityRepository
             $tableName = $entityManager->getClassMetadata($entityClass)->getTableName();
             $rowsByTableName[$tableName] = $connection->fetchAllAssociative(sprintf('SELECT * FROM %s ORDER BY id', $tableName));
         }
-
-        $mapDefinitionMetadata = $entityManager->getClassMetadata(MapDefinition::class);
-        $manualClosureColumnNames = array_flip([
-            $mapDefinitionMetadata->getColumnName('manualClosureStartedAt'),
-            $mapDefinitionMetadata->getColumnName('manualClosureReopensAt'),
-        ]);
-        $rowsByTableName[$mapDefinitionMetadata->getTableName()] = array_map(
-            static fn(array $mapDefinitionRow): array => array_diff_key($mapDefinitionRow, $manualClosureColumnNames),
-            $rowsByTableName[$mapDefinitionMetadata->getTableName()],
-        );
 
         return hash('sha256', serialize($rowsByTableName));
     }

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
-use App\Repository\MapDefinitionRepository;
+use App\Repository\MapManualClosureRepository;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
@@ -36,7 +36,7 @@ class ManualClosureUtcStorageMigrationTest extends KernelTestCase
         $this->insertMapWithClosure(2, 'open_ended_map', "'2026-12-12 10:00:00'", 'NULL');
         $this->insertMapWithClosure(3, 'open_map', 'NULL', 'NULL');
 
-        $this->migrateDatabaseSuccessfully($kernel);
+        $this->migrateDatabaseSuccessfully($kernel, self::LAST_MIGRATION_WITH_CLOSURE_COLUMNS);
 
         $connection = $this->getDatabaseConnection();
         $storedRows = $connection->fetchAllAssociative('SELECT name, manual_closure_started_at, manual_closure_reopens_at FROM map_definition ORDER BY id');
@@ -45,16 +45,19 @@ class ManualClosureUtcStorageMigrationTest extends KernelTestCase
             ['name' => 'open_ended_map', 'manual_closure_started_at' => '2026-12-12 09:00:00', 'manual_closure_reopens_at' => null],
             ['name' => 'open_map', 'manual_closure_started_at' => null, 'manual_closure_reopens_at' => null],
         ], $storedRows);
-        $mapDefinitionRepository = static::getContainer()->get(MapDefinitionRepository::class);
-        $this->assertSame('2026-07-01T10:00:00+02:00', $mapDefinitionRepository->findManualClosureByMapName('summer_map')?->startedAt->format('c'));
-        $this->assertSame('2026-10-25T02:30:00+01:00', $mapDefinitionRepository->findManualClosureByMapName('summer_map')->reopensAt?->format('c'));
-        $this->assertSame('2026-12-12T10:00:00+01:00', $mapDefinitionRepository->findManualClosureByMapName('open_ended_map')?->startedAt->format('c'));
+
+        $this->migrateDatabaseSuccessfully($kernel);
+
+        $mapManualClosureRepository = static::getContainer()->get(MapManualClosureRepository::class);
+        $this->assertSame('2026-07-01T10:00:00+02:00', $mapManualClosureRepository->findManualClosureByMapName('summer_map')?->startedAt->format('c'));
+        $this->assertSame('2026-10-25T02:30:00+01:00', $mapManualClosureRepository->findManualClosureByMapName('summer_map')->reopensAt?->format('c'));
+        $this->assertSame('2026-12-12T10:00:00+01:00', $mapManualClosureRepository->findManualClosureByMapName('open_ended_map')?->startedAt->format('c'));
     }
 
     public function testMigratingDownRestoresTheParisWallTimesAndKeepsTheChildRows(): void
     {
         $kernel = self::bootKernel();
-        $this->migrateDatabaseSuccessfully($kernel);
+        $this->migrateDatabaseSuccessfully($kernel, self::LAST_MIGRATION_WITH_CLOSURE_COLUMNS);
         $connection = $this->getDatabaseConnection();
         $this->insertMapWithClosure(1, 'summer_map', "'2026-07-01 08:00:00'", "'2026-12-15 09:30:00'");
         $connection->executeStatement("INSERT INTO time_rule_definition (id, map_definition_id, position, days, mode, time_slots) VALUES (10, 1, 0, '[\"Monday\"]', 'open_all_day', '[]')");
@@ -77,16 +80,5 @@ class ManualClosureUtcStorageMigrationTest extends KernelTestCase
 
         $closureColumnNames = $this->getDatabaseConnection()->fetchFirstColumn("SELECT name FROM pragma_table_info('map_definition') WHERE name LIKE 'manual_closure_%'");
         $this->assertSame([], $closureColumnNames);
-    }
-
-    private function insertMapWithClosure(int $mapId, string $mapName, string $startedAtSqlLiteral, string $reopensAtSqlLiteral): void
-    {
-        $this->getDatabaseConnection()->executeStatement(sprintf(
-            "INSERT INTO map_definition (id, name, default_latitude, default_longitude, default_zoom_level, refresh_interval, custom_message, created_at, updated_at, manual_closure_started_at, manual_closure_reopens_at) VALUES (%d, '%s', 48.85, 2.35, 12, 5000, NULL, '2026-12-06 10:00:00', '2026-12-06 10:00:00', %s, %s)",
-            $mapId,
-            $mapName,
-            $startedAtSqlLiteral,
-            $reopensAtSqlLiteral,
-        ));
     }
 }

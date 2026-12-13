@@ -8,10 +8,10 @@ use App\Enum\MapSheetTab;
 use App\Form\ExpiredFormMessage;
 use App\Model\ManualClosureReopeningReading;
 use App\Repository\MapDefinitionRepository;
+use App\Repository\MapManualClosureRepository;
 use App\Service\ManualClosureReopeningReader;
 use App\Service\MapAdministrationUrlGenerator;
 use App\Service\MapScheduleStateDescriber;
-use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -24,7 +24,7 @@ class AdministrationMapCloseController extends AbstractController
 
     public function __construct(
         private readonly MapDefinitionRepository $mapDefinitionRepository,
-        private readonly EntityManagerInterface $entityManager,
+        private readonly MapManualClosureRepository $mapManualClosureRepository,
         private readonly ClockInterface $clock,
         private readonly ManualClosureReopeningReader $manualClosureReopeningReader,
         private readonly MapScheduleStateDescriber $mapScheduleStateDescriber,
@@ -61,8 +61,7 @@ class AdministrationMapCloseController extends AbstractController
             return $this->renderClosePage($mapId, $mapName, $returnTab, $typedDate, $typedTime, $reopeningReading);
         }
 
-        $mapDefinition->closeManually($now, $reopeningReading->reopensAt);
-        $this->entityManager->flush();
+        $this->mapManualClosureRepository->storeManualClosureOfExistingMap($mapName, $now, $reopeningReading->reopensAt);
 
         $this->addFlash('success', sprintf(
             'La carte « %s » est fermée %s.',

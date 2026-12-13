@@ -8,6 +8,7 @@ use App\DependencyInjection\SmartJsonEnvVarProcessor;
 use App\Exception\StaleConfigurationImportException;
 use App\Form\ConfigurationImportType;
 use App\Repository\MapDefinitionRepository;
+use App\Repository\MapManualClosureRepository;
 use App\Service\FrenchHolidayCalculator;
 use App\Service\GeolocatedObjectDefinitionLoader;
 use App\Service\GeolocationSourceStatusStore;
@@ -387,12 +388,34 @@ class MapConfigurationImporterTest extends KernelTestCase
 
         $this->importFileContents($this->createImporter(), '[{"mapName": "kept_map"}, {"mapName": "Renamed_Map"}, {"mapName": "new_map"}]');
 
-        $mapDefinitionRepository = static::getContainer()->get(MapDefinitionRepository::class);
-        $keptManualClosure = $mapDefinitionRepository->findManualClosureByMapName('kept_map');
+        $mapManualClosureRepository = static::getContainer()->get(MapManualClosureRepository::class);
+        $keptManualClosure = $mapManualClosureRepository->findManualClosureByMapName('kept_map');
         $this->assertNotNull($keptManualClosure);
         $this->assertSame($closedAt->getTimestamp(), $keptManualClosure->startedAt->getTimestamp());
         $this->assertSame($reopensAt->getTimestamp(), $keptManualClosure->reopensAt?->getTimestamp());
-        $this->assertSame(['kept_map'], array_keys($mapDefinitionRepository->findManualClosuresKeyedByMapName()));
+        $this->assertSame(['kept_map'], array_keys($mapManualClosureRepository->findManualClosuresKeyedByMapName()));
+    }
+
+    public function testMapDroppedByAnImportAndAddedBackByTheNextOneComesBackOpen(): void
+    {
+        $this->storeMapConfigurations([['mapName' => 'kept_map'], ['mapName' => 'dropped_map']]);
+        $this->closeStoredMapManually('dropped_map', new DateTimeImmutable('2026-12-12 10:00:00'), null);
+
+        $this->importFileContents($this->createImporter(), '[{"mapName": "kept_map"}]');
+        $this->importFileContents($this->createImporter(), '[{"mapName": "kept_map"}, {"mapName": "dropped_map"}]');
+
+        $this->assertNull(static::getContainer()->get(MapManualClosureRepository::class)->findManualClosureByMapName('dropped_map'));
+        $this->assertSame(0, $this->countRows('map_manual_closure'));
+    }
+
+    public function testMapImportedUnderTheNameOfALeftoverClosureComesInOpen(): void
+    {
+        $this->storeMapConfigurations([['mapName' => 'kept_map']]);
+        $this->storeLeftoverManualClosure('new_map', '2026-12-12 10:00:00');
+
+        $this->importFileContents($this->createImporter(), '[{"mapName": "kept_map"}, {"mapName": "new_map"}]');
+
+        $this->assertSame(0, $this->countRows('map_manual_closure'));
     }
 
     public function testReplacementKeepsTheFirstPassOfTheRepeatedOctoberHourOfAClosureEnd(): void
@@ -403,7 +426,7 @@ class MapConfigurationImporterTest extends KernelTestCase
 
         $this->importFileContents($this->createImporter(), '[{"mapName": "kept_map"}]');
 
-        $keptManualClosure = static::getContainer()->get(MapDefinitionRepository::class)->findManualClosureByMapName('kept_map');
+        $keptManualClosure = static::getContainer()->get(MapManualClosureRepository::class)->findManualClosureByMapName('kept_map');
         $this->assertNotNull($keptManualClosure);
         $this->assertSame($reopensAtFirstPass->getTimestamp(), $keptManualClosure->reopensAt?->getTimestamp());
         $this->assertSame('2026-10-25T02:30:00+02:00', $keptManualClosure->reopensAt?->format('c'));
@@ -437,7 +460,7 @@ class MapConfigurationImporterTest extends KernelTestCase
             'Retour demain',
             $this->getDatabaseConnection()->fetchOne("SELECT custom_message FROM map_definition WHERE name = 'delivery_fleet'"),
         );
-        $this->assertNotNull(static::getContainer()->get(MapDefinitionRepository::class)->findManualClosureByMapName('delivery_fleet'));
+        $this->assertNotNull(static::getContainer()->get(MapManualClosureRepository::class)->findManualClosureByMapName('delivery_fleet'));
     }
 
     public function testImportedObjectsAreNumberedWithoutRepeatWhenAStoredObjectWasDeleted(): void
@@ -562,6 +585,7 @@ class MapConfigurationImporterTest extends KernelTestCase
         return new MapConfigurationImporter(
             $container->get(PivotMapConfigurationValidator::class),
             $container->get(MapDefinitionRepository::class),
+            $container->get(MapManualClosureRepository::class),
             $this->createStoredMapPivotReader(),
             $container->get(MapDefinitionConverter::class),
             $container->get(EntityManagerInterface::class),

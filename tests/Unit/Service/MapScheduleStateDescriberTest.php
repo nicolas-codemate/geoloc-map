@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service;
 
 use App\Enum\ScheduleChangeDirection;
-use App\Enum\ScheduleStateReason;
 use App\Model\ManualClosure;
 use App\Model\MapScheduleChange;
 use App\Model\MapScheduleState;
@@ -28,72 +27,72 @@ class MapScheduleStateDescriberTest extends TestCase
         $friday = '2025-06-13 17:00';
 
         yield 'closed by a holiday rule, opens on monday' => [
-            new MapScheduleState(false, ScheduleStateReason::DecidingTimeRule, 0, self::change('2025-06-16 08:00', ScheduleChangeDirection::Opening)),
+            MapScheduleState::decidedByTimeRule(false, 0, self::change('2025-06-16 08:00', ScheduleChangeDirection::Opening)),
             $friday,
             'Actuellement fermée, règle n° 1 (Jours fériés : fermé). Prochaine ouverture : lundi à 8h.',
         ];
         yield 'open, closes today after the last open minute' => [
-            new MapScheduleState(true, ScheduleStateReason::DecidingTimeRule, 1, self::change('2025-06-13 18:01', ScheduleChangeDirection::Closing)),
+            MapScheduleState::decidedByTimeRule(true, 1, self::change('2025-06-13 18:01', ScheduleChangeDirection::Closing)),
             $friday,
             'Actuellement ouverte, règle n° 2 (Du lundi au vendredi : 08:00 à 18h). Prochaine fermeture : aujourd\'hui après 18h.',
         ];
         yield 'closing at midnight is the previous day after 23:59' => [
-            new MapScheduleState(true, ScheduleStateReason::DecidingTimeRule, 1, self::change('2025-06-14 00:00', ScheduleChangeDirection::Closing)),
+            MapScheduleState::decidedByTimeRule(true, 1, self::change('2025-06-14 00:00', ScheduleChangeDirection::Closing)),
             $friday,
             'Actuellement ouverte, règle n° 2 (Du lundi au vendredi : 08:00 à 18h). Prochaine fermeture : aujourd\'hui après 23h59.',
         ];
         yield 'opening tomorrow' => [
-            new MapScheduleState(false, ScheduleStateReason::NoApplicableTimeRule, null, self::change('2025-06-14 09:00', ScheduleChangeDirection::Opening)),
+            MapScheduleState::withoutApplicableTimeRule(false, self::change('2025-06-14 09:00', ScheduleChangeDirection::Opening)),
             $friday,
             'Actuellement fermée, aucune règle ne s\'applique à ce jour. Prochaine ouverture : samedi à 9h.',
         ];
         yield 'six days later shows the weekday only' => [
-            new MapScheduleState(false, ScheduleStateReason::NoApplicableTimeRule, null, self::change('2025-06-19 09:00', ScheduleChangeDirection::Opening)),
+            MapScheduleState::withoutApplicableTimeRule(false, self::change('2025-06-19 09:00', ScheduleChangeDirection::Opening)),
             $friday,
             'Actuellement fermée, aucune règle ne s\'applique à ce jour. Prochaine ouverture : jeudi à 9h.',
         ];
         yield 'seven days later shows the weekday and the date' => [
-            new MapScheduleState(false, ScheduleStateReason::NoApplicableTimeRule, null, self::change('2025-06-20 09:00', ScheduleChangeDirection::Opening)),
+            MapScheduleState::withoutApplicableTimeRule(false, self::change('2025-06-20 09:00', ScheduleChangeDirection::Opening)),
             $friday,
             'Actuellement fermée, aucune règle ne s\'applique à ce jour. Prochaine ouverture : vendredi 20/06/2025 à 9h.',
         ];
         yield 'closing far away shows the date of the last open minute' => [
-            new MapScheduleState(true, ScheduleStateReason::DecidingTimeRule, 1, self::change('2025-07-01 00:00', ScheduleChangeDirection::Closing)),
+            MapScheduleState::decidedByTimeRule(true, 1, self::change('2025-07-01 00:00', ScheduleChangeDirection::Closing)),
             $friday,
             'Actuellement ouverte, règle n° 2 (Du lundi au vendredi : 08:00 à 18h). Prochaine fermeture : lundi 30/06/2025 après 23h59.',
         ];
         yield 'closing when the spring clocks jump is after the last minute before the jump' => [
-            new MapScheduleState(true, ScheduleStateReason::NoApplicableTimeRule, null, self::change('2026-03-29 03:00', ScheduleChangeDirection::Closing)),
+            MapScheduleState::withoutApplicableTimeRule(true, self::change('2026-03-29 03:00', ScheduleChangeDirection::Closing)),
             '2026-03-29 01:00',
             'Actuellement ouverte, aucune règle ne s\'applique à ce jour. Prochaine fermeture : aujourd\'hui après 1h59.',
         ];
         yield 'map without rule' => [
-            new MapScheduleState(true, ScheduleStateReason::NoTimeRule, null, null),
+            MapScheduleState::withoutTimeRule(true),
             $friday,
             'Actuellement ouverte, la carte n\'a aucune règle. Aucun changement prévu.',
         ];
         yield 'manual closure until manual reopening' => [
-            new MapScheduleState(false, ScheduleStateReason::ManualClosure, null, null, self::manualClosure(null)),
+            MapScheduleState::closedManually(self::manualClosure(null)),
             $friday,
             'Actuellement fermée manuellement, jusqu\'à réouverture.',
         ];
         yield 'manual closure until later today' => [
-            new MapScheduleState(false, ScheduleStateReason::ManualClosure, null, null, self::manualClosure('2025-06-13 18:00')),
+            MapScheduleState::closedManually(self::manualClosure('2025-06-13 18:00')),
             $friday,
             'Actuellement fermée manuellement, jusqu\'à 18h aujourd\'hui.',
         ];
         yield 'manual closure until a day of the week' => [
-            new MapScheduleState(false, ScheduleStateReason::ManualClosure, null, null, self::manualClosure('2025-06-17 08:00')),
+            MapScheduleState::closedManually(self::manualClosure('2025-06-17 08:00')),
             $friday,
             'Actuellement fermée manuellement, jusqu\'au mardi à 8h.',
         ];
         yield 'manual closure until a date more than a week away' => [
-            new MapScheduleState(false, ScheduleStateReason::ManualClosure, null, null, self::manualClosure('2025-06-24 08:00')),
+            MapScheduleState::closedManually(self::manualClosure('2025-06-24 08:00')),
             $friday,
             'Actuellement fermée manuellement, jusqu\'au mardi 24/06/2025 à 8h.',
         ];
         yield 'rule that never changes' => [
-            new MapScheduleState(false, ScheduleStateReason::DecidingTimeRule, 0, null),
+            MapScheduleState::decidedByTimeRule(false, 0, null),
             $friday,
             'Actuellement fermée, règle n° 1 (Jours fériés : fermé). Aucun changement prévu.',
         ];
@@ -107,15 +106,6 @@ class MapScheduleStateDescriberTest extends TestCase
         $description = $describer->describe($mapScheduleState, self::RULE_SUMMARIES, self::parisInstant($now));
 
         $this->assertSame($expectedDescription, $description);
-    }
-
-    public function testRefusesToDescribeAManualClosureStateWithoutItsClosure(): void
-    {
-        $describer = new MapScheduleStateDescriber();
-
-        $this->expectException(LogicException::class);
-
-        $describer->describe(new MapScheduleState(false, ScheduleStateReason::ManualClosure, null, null), self::RULE_SUMMARIES, self::parisInstant('2025-06-13 17:00'));
     }
 
     /**

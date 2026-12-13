@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Support;
 
-use App\Entity\MapDefinition;
 use App\Repository\MapDefinitionRepository;
+use App\Repository\MapManualClosureRepository;
 use App\Service\MapDefinitionConverter;
 use Closure;
 use DateTimeImmutable;
@@ -32,6 +32,8 @@ use Symfony\Component\HttpKernel\KernelInterface;
 trait TemporarySqliteDatabaseTrait
 {
     private const array OVERRIDDEN_ENVIRONMENT_VARIABLES = ['GEOLOC_DATA_DIR', 'GEOLOC_CONFIG_STORAGE', 'GEOLOC_OBJECTS', 'GEOLOC_ENCRYPTION_KEY', 'GEOLOC_BACKUP_RETENTION_COUNT', 'GEOLOC_BACKUP_SCHEDULE', 'GEOLOC_BACKUP_DESTINATIONS', 'GEOLOC_BACKUP_EMAIL_RECIPIENTS', 'GEOLOC_BACKUP_EMAIL_SENDER', 'MAILER_DSN', 'SERVER_NAME', 'ADMIN_PASSWORD_HASH', 'TRUSTED_PROXIES', 'SYMFONY_TRUSTED_PROXIES'];
+
+    private const string LAST_MIGRATION_WITH_CLOSURE_COLUMNS = 'App\Migrations\Version20261213170000';
 
     private const string ADMIN_PASSWORD = 'correct horse battery staple';
 
@@ -272,30 +274,39 @@ trait TemporarySqliteDatabaseTrait
 
     protected function closeStoredMapManually(string $mapName, DateTimeImmutable $closedAt, ?DateTimeImmutable $reopensAt): void
     {
-        $this->changeStoredMapAndFlush(
-            $mapName,
-            static fn (MapDefinition $mapDefinition) => $mapDefinition->closeManually($closedAt, $reopensAt),
+        $container = static::getContainer();
+        $this->assertNotNull($container->get(MapDefinitionRepository::class)->findMapSummaryByName($mapName));
+
+        $container->get(MapManualClosureRepository::class)->storeManualClosureOfExistingMap($mapName, $closedAt, $reopensAt);
+        $container->get(EntityManagerInterface::class)->clear();
+    }
+
+    protected function storeLeftoverManualClosure(string $mapName, string $startedAtUtc = '2025-06-01 08:00:00'): void
+    {
+        $this->getDatabaseConnection()->executeStatement(
+            'INSERT INTO map_manual_closure (map_name, started_at, reopens_at) VALUES (?, ?, NULL)',
+            [$mapName, $startedAtUtc],
         );
+    }
+
+    protected function insertMapWithClosure(int $mapId, string $mapName, string $startedAtSqlLiteral, string $reopensAtSqlLiteral): void
+    {
+        $this->getDatabaseConnection()->executeStatement(sprintf(
+            "INSERT INTO map_definition (id, name, default_latitude, default_longitude, default_zoom_level, refresh_interval, custom_message, created_at, updated_at, manual_closure_started_at, manual_closure_reopens_at) VALUES (%d, '%s', 48.85, 2.35, 12, 5000, NULL, '2026-12-06 10:00:00', '2026-12-06 10:00:00', %s, %s)",
+            $mapId,
+            $mapName,
+            $startedAtSqlLiteral,
+            $reopensAtSqlLiteral,
+        ));
     }
 
     protected function reopenStoredMap(string $mapName): void
     {
-        $this->changeStoredMapAndFlush($mapName, static fn (MapDefinition $mapDefinition) => $mapDefinition->reopenManually());
-    }
-
-    /**
-     * @param Closure(MapDefinition): mixed $change
-     */
-    private function changeStoredMapAndFlush(string $mapName, Closure $change): void
-    {
         $container = static::getContainer();
-        $mapDefinition = $container->get(MapDefinitionRepository::class)->findOneWithTimeRulesByName($mapName);
-        $this->assertNotNull($mapDefinition);
+        $this->assertNotNull($container->get(MapDefinitionRepository::class)->findMapSummaryByName($mapName));
 
-        $change($mapDefinition);
-        $entityManager = $container->get(EntityManagerInterface::class);
-        $entityManager->flush();
-        $entityManager->clear();
+        $container->get(MapManualClosureRepository::class)->deleteManualClosureOfMap($mapName);
+        $container->get(EntityManagerInterface::class)->clear();
     }
 
     protected function makeEveryFlushFailWithALostConnection(string $driverMessage = 'Simulated lost connection'): void

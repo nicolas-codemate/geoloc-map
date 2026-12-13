@@ -10,7 +10,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Annoncer l'échec réseau de la restauration depuis un fichier et de l'aperçu d'import](annoncer-l-echec-reseau-de-la-restauration-depuis-un-fichier.md) | product | #94 |
 | [Annoncer la réouverture suivante quand une fermeture manuelle se termine à la dernière minute d'une plage](annoncer-la-reouverture-suivante-quand-une-fermeture-manuell.md) | product | #120 |
 | [Clé de l'état des sources : un identifiant de source plutôt que les noms](cle-de-l-etat-des-sources-un-identifiant-de-source-plutot-qu.md) | technical_debt | #98 |
-| [Construire l'état « fermée manuellement » sans fermeture facultative](construire-l-etat-fermee-manuellement-sans-fermeture-faculta.md) | technical_debt | #120 |
 | [Construire les champs du formulaire du test de parité avec TimeRuleSettings](construire-les-champs-du-formulaire-du-test-de-parite-avec-t.md) | technical_debt | #145 |
 | [Construire MapConfigBuilder dans les tests par un seul helper de tests/Support](construire-mapconfigbuilder-dans-les-tests-par-un-seul-helpe.md) | technical_debt | #83 |
 | [Dates et dernière erreur de la destination e-mail partagées entre conteneurs](dates-et-derniere-erreur-de-la-destination-e-mail-partagees.md) | technical_debt | #82 |
@@ -41,7 +40,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Purger tous les pools de cache prunables plutôt qu'une liste écrite en dur](purger-tous-les-pools-de-cache-prunables-plutot-qu-une-liste.md) | technical_debt | #61 |
 | [Recalculer une infobulle quand sa taille change plutôt qu'à chaque rafraîchissement](recalculer-une-infobulle-quand-sa-taille-change-plutot-qu-a.md) | technical_debt | #63 |
 | [Reconnaître une erreur TLS sans lire le texte du message de transport](reconnaitre-une-erreur-tls-sans-lire-le-texte-du-message-de.md) | technical_debt | #28 |
-| [Relire les instants UTC dans le fuseau par défaut au niveau du type Doctrine](relire-les-instants-utc-dans-le-fuseau-par-defaut.md) | technical_debt | #134 |
 | [Remplacer l'icône Symfony par défaut de la page publique](remplacer-l-icone-symfony-par-defaut-de-la-page-publique.md) | product | #103 |
 | [Rendre les styles de base des messages surchargeables sans dépendre de l'ordre du fichier](rendre-les-styles-de-base-des-messages-surchargeables-sans-d.md) | technical_debt | #101 |
 | [Résumé d'erreurs sur la confirmation de restauration d'une sauvegarde stockée](resume-d-erreurs-sur-la-confirmation-de-restauration-d-une-s.md) | product | #94 |
@@ -50,7 +48,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Réunir import et restauration dans un seul service de remplacement protégé](reunir-import-et-restauration-dans-un-seul-service-de-rempla.md) | technical_debt | #99 |
 | [Réutiliser une seule session SMTP pour tous les destinataires d'un envoi](reutiliser-une-seule-session-smtp-pour-tous-les-destinataire.md) | technical_debt | #79 |
 | [Séparer la contrainte « URL absolue » de la contrainte « URL requise pour une source HTTP »](separer-la-contrainte-url-absolue-de-la-contrainte-url-requi.md) | technical_debt | #59 |
-| [Sortir la fermeture manuelle de la ligne map_definition](sortir-la-fermeture-manuelle-de-la-ligne-map-definition.md) | technical_debt | #120 |
 | [Sortir le calcul des minutes sautées et des intervalles de MapScheduleStateCalculator](sortir-le-calcul-des-minutes-sautees-et-des-intervalles-de-m.md) | technical_debt | #145 |
 | [Un seul style de pastille et une seule règle de repli pour la liste des cartes](un-seul-style-de-pastille-et-une-seule-regle-de-repli-pour-l.md) | technical_debt | #98 |
 | [Une seule source d'erreurs pour les fichiers refusés (import et restauration)](une-seule-source-d-erreurs-pour-les-fichiers-refuses-import.md) | technical_debt | #94 |

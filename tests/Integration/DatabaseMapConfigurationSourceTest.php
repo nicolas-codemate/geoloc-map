@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Repository\MapDefinitionRepository;
+use App\Repository\MapManualClosureRepository;
 use App\Service\DatabaseMapConfigurationSource;
 use App\Service\FrenchHolidayCalculator;
 use App\Service\GeolocatedObjectDefinitionLoader;
@@ -227,6 +228,7 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
 
         return new DatabaseMapConfigurationSource(
             $container->get(MapDefinitionRepository::class),
+            $container->get(MapManualClosureRepository::class),
             new StoredMapPivotReader(
                 $container->get(MapDefinitionRepository::class),
                 $container->get(GeolocatedObjectDefinitionLoader::class),

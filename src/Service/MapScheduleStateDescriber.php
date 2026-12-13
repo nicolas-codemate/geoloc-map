@@ -25,12 +25,10 @@ final readonly class MapScheduleStateDescriber
     public function describe(MapScheduleState $mapScheduleState, array $ruleSummariesByPosition, DateTimeImmutable $now): string
     {
         return match ($mapScheduleState->reason) {
-            ScheduleStateReason::ManualClosure => $this->describeManualClosure($mapScheduleState, $now),
-            ScheduleStateReason::NoTimeRule,
-            ScheduleStateReason::NoApplicableTimeRule,
-            ScheduleStateReason::DecidingTimeRule => $this->describeCurrentState($mapScheduleState, $ruleSummariesByPosition)
-                . ' '
-                . $this->describeNextChange($mapScheduleState->nextChange, $now),
+            ScheduleStateReason::ManualClosure => sprintf('Actuellement fermée manuellement, %s.', $this->describeManualClosureEnd($mapScheduleState->manualClosure?->reopensAt, $now)),
+            ScheduleStateReason::DecidingTimeRule => $this->describeTimeRuleState($mapScheduleState, $this->describeDecidingRule($mapScheduleState, $ruleSummariesByPosition), $now),
+            ScheduleStateReason::NoApplicableTimeRule => $this->describeTimeRuleState($mapScheduleState, "aucune règle ne s'applique à ce jour", $now),
+            ScheduleStateReason::NoTimeRule => $this->describeTimeRuleState($mapScheduleState, "la carte n'a aucune règle", $now),
         };
     }
 
@@ -59,29 +57,11 @@ final readonly class MapScheduleStateDescriber
         };
     }
 
-    private function describeManualClosure(MapScheduleState $mapScheduleState, DateTimeImmutable $now): string
-    {
-        $manualClosure = $mapScheduleState->manualClosure
-            ?? throw new LogicException('A manual closure state always carries its closure.');
-
-        return sprintf('Actuellement fermée manuellement, %s.', $this->describeManualClosureEnd($manualClosure->reopensAt, $now));
-    }
-
-    /**
-     * @param list<string> $ruleSummariesByPosition
-     */
-    private function describeCurrentState(MapScheduleState $mapScheduleState, array $ruleSummariesByPosition): string
+    private function describeTimeRuleState(MapScheduleState $mapScheduleState, string $reasonLabel, DateTimeImmutable $now): string
     {
         $stateLabel = $mapScheduleState->isOpen ? 'Actuellement ouverte' : 'Actuellement fermée';
 
-        $reasonLabel = match ($mapScheduleState->reason) {
-            ScheduleStateReason::DecidingTimeRule => $this->describeDecidingRule($mapScheduleState, $ruleSummariesByPosition),
-            ScheduleStateReason::NoApplicableTimeRule => "aucune règle ne s'applique à ce jour",
-            ScheduleStateReason::NoTimeRule => "la carte n'a aucune règle",
-            ScheduleStateReason::ManualClosure => throw new LogicException('A manual closure is described by describe().'),
-        };
-
-        return sprintf('%s, %s.', $stateLabel, $reasonLabel);
+        return sprintf('%s, %s.', $stateLabel, $reasonLabel) . ' ' . $this->describeNextChange($mapScheduleState->nextChange, $now);
     }
 
     /**

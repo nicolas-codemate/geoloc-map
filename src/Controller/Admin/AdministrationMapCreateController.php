@@ -9,6 +9,7 @@ use App\Enum\ConfigurationBackupReason;
 use App\Form\MapSettingsType;
 use App\Form\Model\MapSettings;
 use App\Model\MapConfig;
+use App\Repository\MapManualClosureRepository;
 use App\Service\ConfigurationBackupRecorder;
 use App\Validator\LastKnownPositionMaxAgeRequirements;
 use App\Validator\RefreshIntervalRequirements;
@@ -30,6 +31,7 @@ class AdministrationMapCreateController extends AbstractController
     private const float NEW_MAP_DEFAULT_LONGITUDE = 2.4;
 
     public function __construct(
+        private readonly MapManualClosureRepository $mapManualClosureRepository,
         private readonly EntityManagerInterface $entityManager,
         private readonly ClockInterface $clock,
         private readonly ConfigurationBackupRecorder $configurationBackupRecorder,
@@ -63,7 +65,10 @@ class AdministrationMapCreateController extends AbstractController
             $this->entityManager->persist($mapDefinition);
 
             try {
-                $this->entityManager->flush();
+                $this->entityManager->wrapInTransaction(function () use ($mapDefinition): void {
+                    $this->entityManager->flush();
+                    $this->mapManualClosureRepository->deleteManualClosureOfMap($mapDefinition->getName());
+                });
             } catch (UniqueConstraintViolationException) {
                 $form->get('name')->addError(new FormError('Une carte porte déjà ce nom.'));
 

@@ -3,6 +3,8 @@ doctrine:
     dbal:
         driver: pdo_sqlite
         path: '%env(project_path:GEOLOC_DATA_DIR)%/geoloc-map.sqlite'
+        types:
+            datetime_utc_read_in_default_zone_immutable: App\Doctrine\DateTimeUtcReadInDefaultZoneImmutableType
 
         profiling_collect_backtrace: '%kernel.debug%'
     orm:

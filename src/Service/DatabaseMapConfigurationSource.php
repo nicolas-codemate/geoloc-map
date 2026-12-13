@@ -6,12 +6,14 @@ namespace App\Service;
 
 use App\Model\ManualClosure;
 use App\Repository\MapDefinitionRepository;
+use App\Repository\MapManualClosureRepository;
 use Psr\Log\LoggerInterface;
 
 final readonly class DatabaseMapConfigurationSource implements MapConfigurationSourceInterface
 {
     public function __construct(
         private MapDefinitionRepository $mapDefinitionRepository,
+        private MapManualClosureRepository $mapManualClosureRepository,
         private StoredMapPivotReader $storedMapPivotReader,
         private LoggerInterface $logger,
     ) {
@@ -34,7 +36,7 @@ final readonly class DatabaseMapConfigurationSource implements MapConfigurationS
 
     public function findManualClosureByMapName(string $mapName): ?ManualClosure
     {
-        return $this->mapDefinitionRepository->findManualClosureByMapName($mapName);
+        return $this->mapManualClosureRepository->findManualClosureByMapName($mapName);
     }
 
     /**
