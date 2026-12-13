@@ -14,6 +14,7 @@
                     <span class="upcoming-days-scale-hour" style="--period-start: {{ hour / 24 * 100 }}%">{{ hour }}h</span>
                 {% endfor %}
             </div>
+            <span class="upcoming-days-scale-spacer"></span>
         </div>
         {% for day in upcomingDays %}
             <div class="upcoming-day">
@@ -25,9 +26,16 @@
                 </span>
                 <div class="upcoming-days-track">
                     {% for period in day.periods %}
-                        <span class="upcoming-day-period" style="--period-start: {{ period.startPercent }}%; --period-length: {{ period.lengthPercent }}%">{{ period.label }}</span>
+                        <span class="upcoming-day-period" style="--period-start: {{ period.startPercent }}%; --period-length: {{ period.lengthPercent }}%"></span>
                     {% endfor %}
                 </div>
+                <ul class="upcoming-day-hours">
+                    {% for period in day.periods %}
+                        <li>{{ period.label }}</li>
+                    {% else %}
+                        <li>fermé</li>
+                    {% endfor %}
+                </ul>
             </div>
         {% endfor %}
     </div>

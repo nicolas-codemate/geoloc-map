@@ -288,12 +288,16 @@ final readonly class MapScheduleStateCalculator
     }
 
     /**
+     * The search covers the whole calendar day of $searchStart: on the day the clocks change, its first hours, before
+     * $searchStart, have the UTC offset that preceded the change.
+     *
      * @return array{list<int>, list<DateTimeImmutable>} every UTC offset of the zone during the search, and its clock changes
      */
     private function collectUtcOffsetsAndClockChanges(DateTimeZone $timeZone, DateTimeImmutable $searchStart, DateTimeImmutable $searchEnd): array
     {
-        $timeZoneTransitions = $timeZone->getTransitions($searchStart->getTimestamp(), $searchEnd->getTimestamp() + self::SECONDS_PER_DAY) ?: [];
-        $utcOffsets = array_values(array_unique([$searchStart->getOffset(), ...array_column($timeZoneTransitions, 'offset')]));
+        $startOfSearch = $searchStart->setTimestamp($searchStart->getTimestamp() - self::SECONDS_PER_DAY);
+        $timeZoneTransitions = $timeZone->getTransitions($startOfSearch->getTimestamp(), $searchEnd->getTimestamp() + self::SECONDS_PER_DAY) ?: [];
+        $utcOffsets = array_values(array_unique([$startOfSearch->getOffset(), ...array_column($timeZoneTransitions, 'offset')]));
         $clockChanges = array_map(
             fn (array $timeZoneTransition): DateTimeImmutable => $this->instantAtTimestamp($timeZoneTransition['ts'], $timeZone),
             array_slice($timeZoneTransitions, 1),

@@ -589,6 +589,64 @@ class MapScheduleStateCalculatorTest extends TestCase
         $this->assertSame('2026-10-25T02:31:00+01:00', $autumnClockChangeDay->openingPeriods[1]->closesAt->format(DateTimeInterface::ATOM));
     }
 
+    /**
+     * @return iterable<string, array{DateTimeImmutable, list<array{list<string>, TimeRuleMode, list<array{startTime: string, endTime: string}>}>}>
+     */
+    public static function clockChangeDayAfterTheChangeProvider(): iterable
+    {
+        $everyDay = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+        $instants = [
+            'spring change day at 03:30' => '2026-03-29T03:30:00+02:00',
+            'spring change day at 23:59' => '2026-03-29T23:59:00+02:00',
+            'autumn change day in the repeated hour' => '2026-10-25T02:30:00+01:00',
+            'autumn change day at 10:00' => '2026-10-25T10:00:00+01:00',
+        ];
+        $ruleSets = [
+            'no rule' => [],
+            'open all day' => [[$everyDay, TimeRuleMode::OpenAllDay, []]],
+            'closed all day' => [[$everyDay, TimeRuleMode::ClosedAllDay, []]],
+        ];
+
+        foreach ($instants as $instantLabel => $instant) {
+            foreach ($ruleSets as $ruleSetLabel => $rules) {
+                yield $instantLabel . ', ' . $ruleSetLabel => [new DateTimeImmutable($instant)->setTimezone(new DateTimeZone('Europe/Paris')), $rules];
+            }
+        }
+    }
+
+    /**
+     * @param list<array{list<string>, TimeRuleMode, list<array{startTime: string, endTime: string}>}> $rules
+     */
+    #[DataProvider('clockChangeDayAfterTheChangeProvider')]
+    public function testTodayStartsAtMidnightOnAClockChangeDayOnceTheClocksHaveChanged(DateTimeImmutable $now, array $rules): void
+    {
+        $daySchedules = $this->calculator->calculateDaySchedules($this->buildMapDefinitionWithRules($rules), $now, 7);
+
+        $this->assertCount(7, $daySchedules);
+        $this->assertSame($now->format('Y-m-d') . ' 00:00', $daySchedules[0]->startOfDay->format('Y-m-d H:i'));
+    }
+
+    public function testMorningSlotOfAClockChangeDayIsKeptOnceTheClocksHaveChanged(): void
+    {
+        $mapDefinition = $this->buildMapDefinitionWithRules([
+            [['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], TimeRuleMode::TimeSlots, [['startTime' => '00:00', 'endTime' => '12:00']]],
+        ]);
+
+        $springToday = $this->calculator->calculateDaySchedules($mapDefinition, $this->at('2026-03-29 10:00'), 7)[0];
+
+        $this->assertSame('2026-03-29T00:00:00+01:00', $springToday->startOfDay->format(DateTimeInterface::ATOM));
+        $this->assertCount(1, $springToday->openingPeriods);
+        $this->assertSame('2026-03-29T00:00:00+01:00', $springToday->openingPeriods[0]->opensAt->format(DateTimeInterface::ATOM));
+        $this->assertSame('2026-03-29T12:01:00+02:00', $springToday->openingPeriods[0]->closesAt->format(DateTimeInterface::ATOM));
+
+        $autumnToday = $this->calculator->calculateDaySchedules($mapDefinition, $this->at('2026-10-25 10:00'), 7)[0];
+
+        $this->assertSame('2026-10-25T00:00:00+02:00', $autumnToday->startOfDay->format(DateTimeInterface::ATOM));
+        $this->assertCount(1, $autumnToday->openingPeriods);
+        $this->assertSame('2026-10-25T00:00:00+02:00', $autumnToday->openingPeriods[0]->opensAt->format(DateTimeInterface::ATOM));
+        $this->assertSame('2026-10-25T12:01:00+01:00', $autumnToday->openingPeriods[0]->closesAt->format(DateTimeInterface::ATOM));
+    }
+
     public function testActiveManualClosureDoesNotChangeTheDaySchedules(): void
     {
         $mapDefinition = $this->buildWeekdaysMapDefinition();

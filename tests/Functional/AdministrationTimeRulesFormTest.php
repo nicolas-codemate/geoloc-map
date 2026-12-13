@@ -285,6 +285,19 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertCount(0, $crawler->filter('[data-particular-days]'));
     }
 
+    public function testMapWithoutRuleShowsTheSevenNextDaysOnAClockChangeDayOnceTheClocksHaveChanged(): void
+    {
+        static::mockTime(new DateTimeImmutable('2026-10-25 10:00:00'));
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        self::assertResponseIsSuccessful();
+        $dayLines = $crawler->filter('[data-upcoming-days-text] li')->each(static fn (Crawler $line): string => $line->text());
+        $this->assertCount(7, $dayLines);
+        $this->assertSame("dimanche 25/10\u{202F}: ouvert toute la journée", $dayLines[0]);
+    }
+
     public function testRulesOnWeekdaysOnlyShowNoExceptions(): void
     {
         static::mockTime(new DateTimeImmutable('2025-12-22 10:00:00'));

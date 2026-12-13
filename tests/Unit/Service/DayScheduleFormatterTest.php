@@ -122,8 +122,65 @@ class DayScheduleFormatterTest extends TestCase
         $this->assertSame([['label' => '8h à 18h', 'startPercent' => '33.3333', 'lengthPercent' => '41.7361']], $gridDay['periods']);
     }
 
+    public function testASlotInsideTheRepeatedAutumnHourIsDescribedAndDrawnOnce(): void
+    {
+        $daySchedule = $this->buildDaySchedule('2026-10-25', [
+            ['2026-10-25T02:00:00+02:00', '2026-10-25T02:31:00+02:00'],
+            ['2026-10-25T02:00:00+01:00', '2026-10-25T02:31:00+01:00'],
+        ], 0, '10-25');
+
+        [$gridDay] = $this->dayScheduleFormatter->buildGridDays([$daySchedule]);
+
+        $this->assertSame('2h à 2h30', $gridDay['periodsDescription']);
+        $this->assertSame([['label' => '2h à 2h30', 'startPercent' => '8.3333', 'lengthPercent' => '2.1528']], $gridDay['periods']);
+        $this->assertSame(["dim. 25/10, 25/10\u{202F}: 2h à 2h30 (règle 1)"], $this->dayScheduleFormatter->buildParticularDayLines([$daySchedule]));
+    }
+
+    public function testAPeriodRunningAcrossTheAutumnClockChangeIsCutWhereTheClocksGoBack(): void
+    {
+        $daySchedule = $this->buildDaySchedule('2026-10-25', [
+            ['2026-10-25T02:00:00+02:00', '2026-10-25T02:10:00+02:00'],
+            ['2026-10-25T02:30:00+02:00', '2026-10-25T02:10:00+01:00'],
+            ['2026-10-25T02:30:00+01:00', '2026-10-25T03:00:00+01:00'],
+        ]);
+
+        [$gridDay] = $this->dayScheduleFormatter->buildGridDays([$daySchedule]);
+
+        $this->assertSame('2h à 2h09 et 2h30 à 2h59', $gridDay['periodsDescription']);
+        $this->assertSame(
+            [
+                ['label' => '2h à 2h09', 'startPercent' => '8.3333', 'lengthPercent' => '0.6944'],
+                ['label' => '2h30 à 2h59', 'startPercent' => '10.4167', 'lengthPercent' => '2.0833'],
+            ],
+            $gridDay['periods'],
+        );
+    }
+
+    public function testAPeriodClosedByTheAutumnClockChangeEndsAtItsLastOpenMinute(): void
+    {
+        $daySchedule = $this->buildDaySchedule('2026-10-25', [
+            ['2026-10-25T02:30:00+02:00', '2026-10-25T02:00:00+01:00'],
+            ['2026-10-25T02:30:00+01:00', '2026-10-25T06:01:00+01:00'],
+        ]);
+
+        [$gridDay] = $this->dayScheduleFormatter->buildGridDays([$daySchedule]);
+
+        $this->assertSame('2h30 à 6h', $gridDay['periodsDescription']);
+        $this->assertSame([['label' => '2h30 à 6h', 'startPercent' => '10.4167', 'lengthPercent' => '14.6528']], $gridDay['periods']);
+    }
+
+    public function testAPeriodClosedByTheSpringClockChangeEndsAtItsLastOpenMinute(): void
+    {
+        $daySchedule = $this->buildDaySchedule('2026-03-29', [['2026-03-29T00:00:00+01:00', '2026-03-29T03:00:00+02:00']]);
+
+        [$gridDay] = $this->dayScheduleFormatter->buildGridDays([$daySchedule]);
+
+        $this->assertSame('0h à 1h59', $gridDay['periodsDescription']);
+        $this->assertSame([['label' => '0h à 1h59', 'startPercent' => '0.0000', 'lengthPercent' => '8.3333']], $gridDay['periods']);
+    }
+
     /**
-     * @param list<array{string, string}> $periodBounds each bound is a time of the day, or a full date and time for a bound on another day
+     * @param list<array{string, string}> $periodBounds each bound is a time of the day, or a full date and time, with its UTC offset on a clock change day
      */
     private function buildDaySchedule(string $date, array $periodBounds, ?int $decidingRulePosition = null, ?string $particularDay = null): DaySchedule
     {
@@ -147,6 +204,6 @@ class DayScheduleFormatterTest extends TestCase
     {
         $isTimeOfDayOnly = 5 === strlen($bound);
 
-        return new DateTimeImmutable($isTimeOfDayOnly ? $date . ' ' . $bound : $bound, $timeZone);
+        return new DateTimeImmutable($isTimeOfDayOnly ? $date . ' ' . $bound : $bound, $timeZone)->setTimezone($timeZone);
     }
 }
