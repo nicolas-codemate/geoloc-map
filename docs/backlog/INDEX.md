@@ -29,6 +29,7 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Factoriser les assertions de fil d'Ariane et d'ordre des boutons dans les tests](factoriser-les-assertions-de-fil-d-ariane-et-d-ordre-des-bou.md) | technical_debt | #103 |
 | [Faire du mode tolérant une réaction du parcours strict plutôt qu'un second parcours](faire-du-mode-tolerant-une-reaction-du-parcours-strict-pluto.md) | technical_debt | #59 |
 | [Garder l'entité de la carte gérée après l'enregistrement des plages horaires](garder-l-entite-de-la-carte-geree-apres-l-enregistrement-des.md) | bug | #79 |
+| [Griser « Enregistrer » pendant un renvoi lancé par « Réessayer »](griser-enregistrer-pendant-un-renvoi-lance-par-reessayer.md) | technical_debt | #129 |
 | [Laisser le widget replié se déplier lui-même](laisser-le-widget-replie-se-deplier-lui-meme.md) | technical_debt | #94 |
 | [Laisser Leaflet décider si un geste déplace la carte avant de couper le suivi](laisser-leaflet-decider-si-un-geste-deplace-la-carte-avant-d.md) | technical_debt | #63 |
 | [Le résumé des règles horaires existe en double, en PHP et en JavaScript, sans test qui les compare](le-resume-des-regles-horaires-existe-en-double-en-php-et-en.md) | technical_debt | #96 |
@@ -47,7 +48,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Purger tous les pools de cache prunables plutôt qu'une liste écrite en dur](purger-tous-les-pools-de-cache-prunables-plutot-qu-une-liste.md) | technical_debt | #61 |
 | [Recalculer une infobulle quand sa taille change plutôt qu'à chaque rafraîchissement](recalculer-une-infobulle-quand-sa-taille-change-plutot-qu-a.md) | technical_debt | #63 |
 | [Reconnaître une erreur TLS sans lire le texte du message de transport](reconnaitre-une-erreur-tls-sans-lire-le-texte-du-message-de.md) | technical_debt | #28 |
-| [« Réessayer » puis « Enregistrer » envoient deux fois le même formulaire](reessayer-puis-enregistrer-envoient-deux-fois-le-meme-formula.md) | bug | #95 |
 | [Refuser proprement un paramètre de requête non UTF-8 à l'enregistrement d'un objet](refuser-proprement-un-parametre-de-requete-non-utf-8-a-l-enreg.md) | bug | #56 |
 | [Remplacer l'icône Symfony par défaut de la page publique](remplacer-l-icone-symfony-par-defaut-de-la-page-publique.md) | product | #103 |
 | [Rendre les styles de base des messages surchargeables sans dépendre de l'ordre du fichier](rendre-les-styles-de-base-des-messages-surchargeables-sans-d.md) | technical_debt | #101 |
