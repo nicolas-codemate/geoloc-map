@@ -7,7 +7,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | Entry | Category | Origin |
 |---|---|---|
 | [Activer strict_requirements du routeur pour les générateurs d'adresses de carte](activer-strict-requirements-du-routeur-pour-les-generateurs.md) | technical_debt | #99 |
-| [Ajouter la balise viewport à la page publique d'une carte](ajouter-la-balise-viewport-a-la-page-publique-d-une-carte.md) | bug | #97 |
 | [Annoncer l'échec réseau de la restauration depuis un fichier et de l'aperçu d'import](annoncer-l-echec-reseau-de-la-restauration-depuis-un-fichier.md) | product | #94 |
 | [Annoncer la réouverture suivante quand une fermeture manuelle se termine à la dernière minute d'une plage](annoncer-la-reouverture-suivante-quand-une-fermeture-manuell.md) | product | #120 |
 | [Calculer les changements d'état d'un créneau depuis ses bornes](calculer-les-changements-d-etat-d-un-creneau-depuis-ses-born.md) | technical_debt | #59 |
