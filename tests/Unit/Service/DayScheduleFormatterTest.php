@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service;
 
-use App\Model\DayMatcher;
 use App\Model\DaySchedule;
-use App\Model\OpeningPeriod;
+use App\Model\WallClockInterval;
 use App\Service\DayScheduleFormatter;
-use App\Service\FrenchHolidayCalculator;
 use DateTimeImmutable;
 use DateTimeZone;
 use LogicException;
@@ -20,7 +18,7 @@ class DayScheduleFormatterTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->dayScheduleFormatter = new DayScheduleFormatter(new FrenchHolidayCalculator());
+        $this->dayScheduleFormatter = new DayScheduleFormatter();
     }
 
     public function testAWeekdayWithTwoPeriodsIsDescribedAndPositionedOnTheGrid(): void
@@ -62,7 +60,7 @@ class DayScheduleFormatterTest extends TestCase
 
     public function testADayOpenUntilTheNextDayIsOpenAllDayAndFillsTheTrack(): void
     {
-        $daySchedule = $this->buildDaySchedule('2026-12-20', [['00:00', '2026-12-21 00:00']]);
+        $daySchedule = $this->buildDaySchedule('2026-12-20', [['00:00', '24:00']]);
 
         [$gridDay] = $this->dayScheduleFormatter->buildGridDays([$daySchedule]);
 
@@ -73,7 +71,7 @@ class DayScheduleFormatterTest extends TestCase
 
     public function testAPeriodStartingAfterMidnightAndOpenUntilTheNextDayIsNotOpenAllDay(): void
     {
-        $daySchedule = $this->buildDaySchedule('2026-12-20', [['06:00', '2026-12-21 00:00']]);
+        $daySchedule = $this->buildDaySchedule('2026-12-20', [['06:00', '24:00']]);
 
         [$gridDay] = $this->dayScheduleFormatter->buildGridDays([$daySchedule]);
 
@@ -82,7 +80,7 @@ class DayScheduleFormatterTest extends TestCase
 
     public function testAHolidayNamesTheParticularDayWithTheDecidingRuleNumber(): void
     {
-        $daySchedule = $this->buildDaySchedule('2026-12-25', [['08:00', '18:01']], 0, 'french_holidays');
+        $daySchedule = $this->buildDaySchedule('2026-12-25', [['08:00', '18:01']], 0, 'Noël');
 
         [$gridDay] = $this->dayScheduleFormatter->buildGridDays([$daySchedule]);
 
@@ -92,21 +90,21 @@ class DayScheduleFormatterTest extends TestCase
 
     public function testAnAnnualDateNamesTheParticularDayWithDayAndMonth(): void
     {
-        $daySchedule = $this->buildDaySchedule('2026-12-24', [['08:00', '12:01']], 1, '12-24');
+        $daySchedule = $this->buildDaySchedule('2026-12-24', [['08:00', '12:01']], 1, '24/12');
 
         $this->assertSame(["jeu. 24/12, 24/12\u{202F}: 8h à 12h (règle 2)"], $this->dayScheduleFormatter->buildParticularDayLines([$daySchedule]));
     }
 
     public function testAFullDateNamesTheParticularDayWithDayMonthAndYear(): void
     {
-        $daySchedule = $this->buildDaySchedule('2026-12-24', [], 0, '2026-12-24');
+        $daySchedule = $this->buildDaySchedule('2026-12-24', [], 0, '24/12/2026');
 
         $this->assertSame(["jeu. 24/12, 24/12/2026\u{202F}: fermé (règle 1)"], $this->dayScheduleFormatter->buildParticularDayLines([$daySchedule]));
     }
 
     public function testAParticularDayWithoutDecidingRuleIsRefused(): void
     {
-        $daySchedule = $this->buildDaySchedule('2026-12-24', [], null, '2026-12-24');
+        $daySchedule = $this->buildDaySchedule('2026-12-24', [], null, '24/12/2026');
 
         $this->expectException(LogicException::class);
 
@@ -124,10 +122,7 @@ class DayScheduleFormatterTest extends TestCase
 
     public function testASlotInsideTheRepeatedAutumnHourIsDescribedAndDrawnOnce(): void
     {
-        $daySchedule = $this->buildDaySchedule('2026-10-25', [
-            ['2026-10-25T02:00:00+02:00', '2026-10-25T02:31:00+02:00'],
-            ['2026-10-25T02:00:00+01:00', '2026-10-25T02:31:00+01:00'],
-        ], 0, '10-25');
+        $daySchedule = $this->buildDaySchedule('2026-10-25', [['02:00', '02:31']], 0, '25/10');
 
         [$gridDay] = $this->dayScheduleFormatter->buildGridDays([$daySchedule]);
 
@@ -138,11 +133,7 @@ class DayScheduleFormatterTest extends TestCase
 
     public function testAPeriodRunningAcrossTheAutumnClockChangeIsCutWhereTheClocksGoBack(): void
     {
-        $daySchedule = $this->buildDaySchedule('2026-10-25', [
-            ['2026-10-25T02:00:00+02:00', '2026-10-25T02:10:00+02:00'],
-            ['2026-10-25T02:30:00+02:00', '2026-10-25T02:10:00+01:00'],
-            ['2026-10-25T02:30:00+01:00', '2026-10-25T03:00:00+01:00'],
-        ]);
+        $daySchedule = $this->buildDaySchedule('2026-10-25', [['02:00', '02:10'], ['02:30', '03:00']]);
 
         [$gridDay] = $this->dayScheduleFormatter->buildGridDays([$daySchedule]);
 
@@ -158,10 +149,7 @@ class DayScheduleFormatterTest extends TestCase
 
     public function testAPeriodClosedByTheAutumnClockChangeEndsAtItsLastOpenMinute(): void
     {
-        $daySchedule = $this->buildDaySchedule('2026-10-25', [
-            ['2026-10-25T02:30:00+02:00', '2026-10-25T02:00:00+01:00'],
-            ['2026-10-25T02:30:00+01:00', '2026-10-25T06:01:00+01:00'],
-        ]);
+        $daySchedule = $this->buildDaySchedule('2026-10-25', [['02:30', '06:01']]);
 
         [$gridDay] = $this->dayScheduleFormatter->buildGridDays([$daySchedule]);
 
@@ -171,7 +159,7 @@ class DayScheduleFormatterTest extends TestCase
 
     public function testAPeriodClosedByTheSpringClockChangeEndsAtItsLastOpenMinute(): void
     {
-        $daySchedule = $this->buildDaySchedule('2026-03-29', [['2026-03-29T00:00:00+01:00', '2026-03-29T03:00:00+02:00']]);
+        $daySchedule = $this->buildDaySchedule('2026-03-29', [['00:00', '02:00']]);
 
         [$gridDay] = $this->dayScheduleFormatter->buildGridDays([$daySchedule]);
 
@@ -180,30 +168,24 @@ class DayScheduleFormatterTest extends TestCase
     }
 
     /**
-     * @param list<array{string, string}> $periodBounds each bound is a time of the day, or a full date and time, with its UTC offset on a clock change day
+     * @param list<array{string, string}> $wallClockBounds each pair is the first open time of the day and the time after the last open one, 24:00 for the end of the day
      */
-    private function buildDaySchedule(string $date, array $periodBounds, ?int $decidingRulePosition = null, ?string $particularDay = null): DaySchedule
+    private function buildDaySchedule(string $date, array $wallClockBounds, ?int $decidingRulePosition = null, ?string $particularDayName = null): DaySchedule
     {
-        $timeZone = new DateTimeZone('Europe/Paris');
-        $startOfDay = new DateTimeImmutable($date . ' 00:00', $timeZone);
+        $startOfDay = new DateTimeImmutable($date . ' 00:00', new DateTimeZone('Europe/Paris'));
 
-        $openingPeriods = array_map(
-            fn (array $bounds): OpeningPeriod => new OpeningPeriod($this->parseBound($date, $bounds[0], $timeZone), $this->parseBound($date, $bounds[1], $timeZone)),
-            $periodBounds,
+        $wallClockIntervals = array_map(
+            fn (array $bounds): WallClockInterval => new WallClockInterval($this->convertToMinuteOfDay($bounds[0]), $this->convertToMinuteOfDay($bounds[1])),
+            $wallClockBounds,
         );
 
-        return new DaySchedule(
-            $startOfDay,
-            $openingPeriods,
-            $decidingRulePosition,
-            null === $particularDay ? null : DayMatcher::fromString($particularDay),
-        );
+        return new DaySchedule($startOfDay, [], $wallClockIntervals, $decidingRulePosition, $particularDayName);
     }
 
-    private function parseBound(string $date, string $bound, DateTimeZone $timeZone): DateTimeImmutable
+    private function convertToMinuteOfDay(string $timeOfDay): int
     {
-        $isTimeOfDayOnly = 5 === strlen($bound);
+        [$hours, $minutes] = explode(':', $timeOfDay);
 
-        return new DateTimeImmutable($isTimeOfDayOnly ? $date . ' ' . $bound : $bound, $timeZone)->setTimezone($timeZone);
+        return (int) $hours * 60 + (int) $minutes;
     }
 }

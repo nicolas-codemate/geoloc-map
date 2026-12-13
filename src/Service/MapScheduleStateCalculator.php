@@ -15,6 +15,7 @@ use App\Model\MapScheduleState;
 use App\Model\OpeningPeriod;
 use App\Model\TimeRange;
 use App\Model\TimeRangeContainer;
+use App\Model\WallClockInterval;
 use DateTimeImmutable;
 use DateTimeZone;
 use Symfony\Component\Clock\DatePoint;
@@ -136,10 +137,11 @@ final readonly class MapScheduleStateCalculator
         $daySchedules = [];
         for ($dayOffset = 0; $dayOffset < $numberOfDays; ++$dayOffset) {
             $startOfDay = $this->findStartOfDay($context, $context->firstCalendarDay->modify("+{$dayOffset} days"));
+            $dayPoint = DatePoint::createFromInterface($startOfDay);
             $daySchedules[] = $this->calculateDaySchedule(
                 $context,
                 $startOfDay,
-                $this->findParticularDayMatcher($context->timeRanges, DatePoint::createFromInterface($startOfDay)),
+                $this->findParticularDayMatcher($context->timeRanges, $dayPoint)?->nameParticularDay($dayPoint, $this->frenchHolidayCalculator),
             );
         }
 
@@ -168,12 +170,13 @@ final readonly class MapScheduleStateCalculator
             }
 
             $startOfDay = $this->findStartOfDay($context, $calendarDay);
-            $particularDayMatcher = $this->findParticularDayMatcher($context->timeRanges, DatePoint::createFromInterface($startOfDay));
-            if (null === $particularDayMatcher) {
+            $dayPoint = DatePoint::createFromInterface($startOfDay);
+            $particularDayName = $this->findParticularDayMatcher($context->timeRanges, $dayPoint)?->nameParticularDay($dayPoint, $this->frenchHolidayCalculator);
+            if (null === $particularDayName) {
                 continue;
             }
 
-            $particularDaySchedules[] = $this->calculateDaySchedule($context, $startOfDay, $particularDayMatcher);
+            $particularDaySchedules[] = $this->calculateDaySchedule($context, $startOfDay, $particularDayName);
         }
 
         return $particularDaySchedules;
@@ -231,7 +234,7 @@ final readonly class MapScheduleStateCalculator
         return $this->buildSortedCandidates($calendarDay->format('Y-m-d'), [self::START_OF_DAY], $context->utcOffsets, $context->clockChanges, $context->timeZone)[0];
     }
 
-    private function calculateDaySchedule(DayScheduleCalculationContext $context, DateTimeImmutable $startOfDay, ?DayMatcher $particularDayMatcher): DaySchedule
+    private function calculateDaySchedule(DayScheduleCalculationContext $context, DateTimeImmutable $startOfDay, ?string $particularDayName): DaySchedule
     {
         $calendarDay = new DateTimeImmutable($startOfDay->format('Y-m-d'), new DateTimeZone('UTC'));
         $candidates = $this->buildSortedCandidates($calendarDay->format('Y-m-d'), $context->candidateTimesOfDay, $context->utcOffsets, $context->clockChanges, $context->timeZone);
@@ -257,7 +260,115 @@ final readonly class MapScheduleStateCalculator
         $decidingTimeRange = $context->timeRangeContainer->findDecidingTimeRange(DatePoint::createFromInterface($startOfDay));
         $decidingRulePosition = null === $decidingTimeRange ? null : (int) array_search($decidingTimeRange, $context->timeRanges, true);
 
-        return new DaySchedule($startOfDay, $openingPeriods, $decidingRulePosition, $particularDayMatcher);
+        return new DaySchedule(
+            $startOfDay,
+            $openingPeriods,
+            $this->calculateWallClockIntervals($context, $calendarDay->format('Y-m-d'), $decidingTimeRange),
+            $decidingRulePosition,
+            $particularDayName,
+        );
+    }
+
+    /**
+     * @return list<WallClockInterval>
+     */
+    private function calculateWallClockIntervals(DayScheduleCalculationContext $context, string $calendarDate, ?TimeRange $decidingTimeRange): array
+    {
+        if ([] === $context->timeRanges) {
+            return [WallClockInterval::wholeDay()];
+        }
+
+        if (null === $decidingTimeRange) {
+            return [];
+        }
+
+        $wallClockIntervals = $decidingTimeRange->listOpenWallClockIntervals();
+        foreach ($context->clockChanges as $clockChange) {
+            if ($clockChange->format('Y-m-d') !== $calendarDate) {
+                continue;
+            }
+
+            $utcOffsetBeforeTheChange = $clockChange->setTimestamp($clockChange->getTimestamp() - 1)->getOffset();
+            $skippedMinutes = intdiv($clockChange->getOffset() - $utcOffsetBeforeTheChange, 60);
+            if ($skippedMinutes <= 0) {
+                continue;
+            }
+
+            $firstMinuteAfterTheJump = (int) $clockChange->format('G') * 60 + (int) $clockChange->format('i');
+            $wallClockIntervals = $this->applySkippedMinutes($wallClockIntervals, max(0, $firstMinuteAfterTheJump - $skippedMinutes), $firstMinuteAfterTheJump);
+        }
+
+        return $this->mergeWallClockIntervals($wallClockIntervals);
+    }
+
+    /**
+     * The skipped minutes are never lived, so they are removed. A day open on both sides of the jump stays one
+     * continuous period, so then they are shown open: 01:00-02:10 and 02:40-18:00 on 29/03/2026 read 1h à 18h.
+     *
+     * @param list<WallClockInterval> $wallClockIntervals
+     *
+     * @return list<WallClockInterval>
+     */
+    private function applySkippedMinutes(array $wallClockIntervals, int $firstSkippedMinute, int $firstMinuteAfterTheJump): array
+    {
+        $isOpenBeforeTheJump = $this->isMinuteOpen($wallClockIntervals, $firstSkippedMinute - 1);
+        $isOpenAfterTheJump = $this->isMinuteOpen($wallClockIntervals, $firstMinuteAfterTheJump);
+        if ($isOpenBeforeTheJump && $isOpenAfterTheJump) {
+            return [...$wallClockIntervals, new WallClockInterval($firstSkippedMinute, $firstMinuteAfterTheJump)];
+        }
+
+        $remainingIntervals = [];
+        foreach ($wallClockIntervals as $wallClockInterval) {
+            if ($wallClockInterval->startMinute < $firstSkippedMinute) {
+                $remainingIntervals[] = new WallClockInterval($wallClockInterval->startMinute, min($wallClockInterval->endMinute, $firstSkippedMinute));
+            }
+
+            if ($wallClockInterval->endMinute > $firstMinuteAfterTheJump) {
+                $remainingIntervals[] = new WallClockInterval(max($wallClockInterval->startMinute, $firstMinuteAfterTheJump), $wallClockInterval->endMinute);
+            }
+        }
+
+        return $remainingIntervals;
+    }
+
+    /**
+     * @param list<WallClockInterval> $wallClockIntervals
+     */
+    private function isMinuteOpen(array $wallClockIntervals, int $minuteOfDay): bool
+    {
+        foreach ($wallClockIntervals as $wallClockInterval) {
+            if ($wallClockInterval->contains($minuteOfDay)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param list<WallClockInterval> $wallClockIntervals
+     *
+     * @return list<WallClockInterval> sorted, the overlapping or touching ones merged
+     */
+    private function mergeWallClockIntervals(array $wallClockIntervals): array
+    {
+        usort($wallClockIntervals, static fn (WallClockInterval $first, WallClockInterval $second): int => $first->startMinute <=> $second->startMinute);
+
+        $mergedIntervals = [];
+        foreach ($wallClockIntervals as $wallClockInterval) {
+            $lastIndex = array_key_last($mergedIntervals);
+            if (null !== $lastIndex && $wallClockInterval->startMinute <= $mergedIntervals[$lastIndex]->endMinute) {
+                $mergedIntervals[$lastIndex] = new WallClockInterval(
+                    $mergedIntervals[$lastIndex]->startMinute,
+                    max($mergedIntervals[$lastIndex]->endMinute, $wallClockInterval->endMinute),
+                );
+                continue;
+            }
+
+            $mergedIntervals[] = $wallClockInterval;
+        }
+
+        return $mergedIntervals;
     }
 
     /**

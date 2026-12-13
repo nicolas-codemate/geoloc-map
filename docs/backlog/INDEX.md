@@ -9,7 +9,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Activer strict_requirements du routeur pour les générateurs d'adresses de carte](activer-strict-requirements-du-routeur-pour-les-generateurs.md) | technical_debt | #99 |
 | [Annoncer l'échec réseau de la restauration depuis un fichier et de l'aperçu d'import](annoncer-l-echec-reseau-de-la-restauration-depuis-un-fichier.md) | product | #94 |
 | [Annoncer la réouverture suivante quand une fermeture manuelle se termine à la dernière minute d'une plage](annoncer-la-reouverture-suivante-quand-une-fermeture-manuell.md) | product | #120 |
-| [Calculer les jours de la grille directement en heure murale](calculer-les-jours-de-la-grille-directement-en-heure-murale.md) | technical_debt | #121 |
 | [Clé de l'état des sources : un identifiant de source plutôt que les noms](cle-de-l-etat-des-sources-un-identifiant-de-source-plutot-qu.md) | technical_debt | #98 |
 | [Construire l'état « fermée manuellement » sans fermeture facultative](construire-l-etat-fermee-manuellement-sans-fermeture-faculta.md) | technical_debt | #120 |
 | [Construire MapConfigBuilder dans les tests par un seul helper de tests/Support](construire-mapconfigbuilder-dans-les-tests-par-un-seul-helpe.md) | technical_debt | #83 |

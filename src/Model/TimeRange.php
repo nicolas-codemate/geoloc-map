@@ -117,12 +117,29 @@ class TimeRange implements Stringable
                 continue;
             }
 
-            [$endHours, $endMinutes] = explode(':', $timeSlot->endTime);
-            $minuteAfterSlotEnd = (int) $endHours * 60 + (int) $endMinutes + 1;
+            $minuteAfterSlotEnd = $this->convertToMinuteOfDay($timeSlot->endTime) + 1;
             $stateChangeTimes[] = sprintf('%02d:%02d', intdiv($minuteAfterSlotEnd, 60), $minuteAfterSlotEnd % 60);
         }
 
         return $stateChangeTimes;
+    }
+
+    /**
+     * @return list<WallClockInterval> the minutes of a day this range keeps open, in the order of its slots
+     */
+    public function listOpenWallClockIntervals(): array
+    {
+        return match ($this->mode) {
+            TimeRuleMode::ClosedAllDay => [],
+            TimeRuleMode::OpenAllDay => [WallClockInterval::wholeDay()],
+            TimeRuleMode::TimeSlots => array_map(
+                fn (TimeSlot $timeSlot): WallClockInterval => new WallClockInterval(
+                    $this->convertToMinuteOfDay($timeSlot->startTime),
+                    $this->convertToMinuteOfDay($timeSlot->endTime) + 1,
+                ),
+                $this->timeSlots,
+            ),
+        };
     }
 
     public function __toString(): string
@@ -150,6 +167,13 @@ class TimeRange implements Stringable
         }
 
         return $minutesOfDay;
+    }
+
+    private function convertToMinuteOfDay(string $timeOfDay): int
+    {
+        [$hours, $minutes] = explode(':', $timeOfDay);
+
+        return (int) $hours * 60 + (int) $minutes;
     }
 
     private function isInsideOneOfTheTimeSlots(DatePoint $date): bool
