@@ -7,7 +7,6 @@ namespace App\Service;
 use App\Entity\MapDefinition;
 use App\Enum\MapOpeningState;
 use App\Enum\ScheduleChangeDirection;
-use App\Enum\ScheduleStateReason;
 use App\Model\DayMatcher;
 use App\Model\DaySchedule;
 use App\Model\MapScheduleChange;
@@ -48,7 +47,7 @@ final readonly class MapScheduleStateCalculator
     {
         $manualClosure = $mapDefinition->getManualClosure();
         if (null !== $manualClosure && $manualClosure->isActiveAt($now)) {
-            return new MapScheduleState(false, ScheduleStateReason::ManualClosure, null, null, $manualClosure);
+            return MapScheduleState::closedManually($manualClosure);
         }
 
         $pivotMapConfiguration = $this->mapDefinitionConverter->toPivot($mapDefinition, []);
@@ -90,19 +89,19 @@ final readonly class MapScheduleStateCalculator
         $isOpen = $timeRangeContainer->matches($nowPoint);
 
         if ([] === $timeRanges) {
-            return new MapScheduleState($isOpen, ScheduleStateReason::NoTimeRule, null, null);
+            return MapScheduleState::withoutTimeRule($isOpen);
         }
 
         $decidingTimeRange = $timeRangeContainer->findDecidingTimeRange($nowPoint);
         $nextChange = $this->findRememberedNextChange($mapName, array_values($timeRanges), $timeRangeContainer, $isOpen, $now);
 
         if (null === $decidingTimeRange) {
-            return new MapScheduleState($isOpen, ScheduleStateReason::NoApplicableTimeRule, null, $nextChange);
+            return MapScheduleState::withoutApplicableTimeRule($isOpen, $nextChange);
         }
 
         $decidingRulePosition = array_search($decidingTimeRange, $timeRanges, true);
 
-        return new MapScheduleState($isOpen, ScheduleStateReason::DecidingTimeRule, (int) $decidingRulePosition, $nextChange);
+        return MapScheduleState::decidedByTimeRule($isOpen, (int) $decidingRulePosition, $nextChange);
     }
 
     /**
