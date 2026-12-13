@@ -172,6 +172,12 @@ Above the rules, a sentence gives the state of the map when the page is displaye
 
 While the map is closed by hand (see [Close a map](#close-a-map)), the sentence gives that state instead, with the end of the closure: `Actuellement fermée manuellement, jusqu'à réouverture.`, `Actuellement fermée manuellement, jusqu'à 18h aujourd'hui.`, `Actuellement fermée manuellement, jusqu'au mardi à 8h.` or `Actuellement fermée manuellement, jusqu'au mardi 22/12/2026 à 8h.`
 
+Under the sentence, `Les 7 prochains jours` is a grid of the 7 days from today, read-only. Each day is a column headed by its date (`lun. 14/12`), on a scale from `0h` to `24h`. A green block is an open period, with its times (`9h à 12h`); a closed day has no block, and a day open all day has one block from top to bottom. A day decided by a public holiday or a date of a rule carries a mark, for example `Noël, règle 1`: the holiday or the date, and the rule that decides the day. The grid recalls the time zone, and comes from the same calculation as the sentence above and the public page. On a narrow screen, and for a screen reader, the grid is replaced by one line per day (`lundi 14/12 : 8h à 12h et 14h à 18h`, `samedi 19/12 : fermé`, `dimanche 20/12 : ouvert toute la journée`). While the map is closed by hand, the grid still shows the time rules and says so above it.
+
+Under the grid, `Prochaines exceptions` lists the next days that a public holiday or a date of a rule concerns, today included, over the next 12 months and at most 10 lines. Each line gives the result of the rules for that day and the rule that decides it, for example `ven. 25/12, Noël : fermé (règle 1)`. When `Jours fériés : fermé` is placed under `Du lundi au vendredi : 8h à 18h`, the weekday rule decides first, and the line reads `ven. 25/12, Noël : 8h à 18h (règle 1)`: the frame shows what the visitor gets, which tells that the holiday rule must go first. An annual date and a holiday on the same day give one line, named by the holiday. The frame is not shown when no rule cites a holiday or a date.
+
+Like the sentence, the grid and the frame disappear as soon as the rules are changed on the page, until they are saved, and they are not shown after a refused save.
+
 Every value is checked when the form is sent. Nothing is saved while one rule is refused, and the message appears in the rule concerned:
 
 | Value | Rule |
