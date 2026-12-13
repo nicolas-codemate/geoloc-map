@@ -25,8 +25,6 @@ final readonly class MapScheduleStateCalculator
 
     private const int LAST_DAY_OFFSET_TO_SCAN = 366;
 
-    private const int SECONDS_PER_DAY = 86400;
-
     public function __construct(
         private MapConfigBuilder $mapConfigBuilder,
         private MapDefinitionConverter $mapDefinitionConverter,
@@ -186,7 +184,7 @@ final readonly class MapScheduleStateCalculator
         $now = $this->moveToNamedTimeZone($now);
         $timeRanges = $this->buildTimeRangesOfMapDefinition($mapDefinition);
         $timeZone = $now->getTimezone();
-        [$utcOffsets, $clockChanges] = $this->collectUtcOffsetsAndClockChanges($timeZone, $now, $now->modify($calculatedPeriodLength));
+        [$utcOffsets, $clockChanges] = WallClockTimeResolver::collectUtcOffsetsAndClockChanges($timeZone, $now->getTimestamp(), $now->modify($calculatedPeriodLength)->getTimestamp());
 
         return new DayScheduleCalculationContext(
             $timeRanges,
@@ -288,25 +286,6 @@ final readonly class MapScheduleStateCalculator
     }
 
     /**
-     * The search covers the whole calendar day of $searchStart: on the day the clocks change, its first hours, before
-     * $searchStart, have the UTC offset that preceded the change.
-     *
-     * @return array{list<int>, list<DateTimeImmutable>} every UTC offset of the zone during the search, and its clock changes
-     */
-    private function collectUtcOffsetsAndClockChanges(DateTimeZone $timeZone, DateTimeImmutable $searchStart, DateTimeImmutable $searchEnd): array
-    {
-        $startOfSearch = $searchStart->setTimestamp($searchStart->getTimestamp() - self::SECONDS_PER_DAY);
-        $timeZoneTransitions = $timeZone->getTransitions($startOfSearch->getTimestamp(), $searchEnd->getTimestamp() + self::SECONDS_PER_DAY) ?: [];
-        $utcOffsets = array_values(array_unique([$startOfSearch->getOffset(), ...array_column($timeZoneTransitions, 'offset')]));
-        $clockChanges = array_map(
-            fn (array $timeZoneTransition): DateTimeImmutable => $this->instantAtTimestamp($timeZoneTransition['ts'], $timeZone),
-            array_slice($timeZoneTransitions, 1),
-        );
-
-        return [$utcOffsets, $clockChanges];
-    }
-
-    /**
      * @param array<int|string, TimeRange> $timeRanges
      */
     private function findNextChange(
@@ -318,7 +297,7 @@ final readonly class MapScheduleStateCalculator
         $candidateTimesOfDay = $this->collectCandidateTimesOfDay($timeRanges);
         $searchEnd = $now->modify('+1 year');
         $timeZone = $now->getTimezone();
-        [$utcOffsets, $clockChanges] = $this->collectUtcOffsetsAndClockChanges($timeZone, $now, $searchEnd);
+        [$utcOffsets, $clockChanges] = WallClockTimeResolver::collectUtcOffsetsAndClockChanges($timeZone, $now->getTimestamp(), $searchEnd->getTimestamp());
         $firstCalendarDay = new DateTimeImmutable($now->format('Y-m-d'), new DateTimeZone('UTC'));
 
         for ($dayOffset = 0; $dayOffset <= self::LAST_DAY_OFFSET_TO_SCAN; ++$dayOffset) {
@@ -364,8 +343,7 @@ final readonly class MapScheduleStateCalculator
     }
 
     /**
-     * A time of day has no instant on the day the clocks skip it and two on the day they repeat it; the state may
-     * also change when the clocks jump, without any time of day of the rules being reached.
+     * The state may also change when the clocks jump, without any time of day of the rules being reached.
      *
      * @param list<string>            $candidateTimesOfDay
      * @param list<int>               $utcOffsets          every UTC offset of the zone during the search
@@ -380,18 +358,10 @@ final readonly class MapScheduleStateCalculator
         DateTimeZone $timeZone,
     ): array {
         $candidatesByTimestamp = [];
-        $midnightOfCalendarDateInUtc = new DateTimeImmutable($calendarDate, new DateTimeZone('UTC'))->getTimestamp();
 
         foreach ($candidateTimesOfDay as $candidateTimeOfDay) {
-            [$hours, $minutes] = explode(':', $candidateTimeOfDay);
-            $wallClockTimestamp = $midnightOfCalendarDateInUtc + (int) $hours * 3600 + (int) $minutes * 60;
-
-            foreach ($utcOffsets as $utcOffset) {
-                $candidate = $this->instantAtTimestamp($wallClockTimestamp - $utcOffset, $timeZone);
-
-                if ($candidate->format('Y-m-d H:i') === $calendarDate . ' ' . $candidateTimeOfDay) {
-                    $candidatesByTimestamp[$candidate->getTimestamp()] = $candidate;
-                }
+            foreach (WallClockTimeResolver::findInstants($calendarDate, $candidateTimeOfDay, $utcOffsets, $timeZone) as $candidate) {
+                $candidatesByTimestamp[$candidate->getTimestamp()] = $candidate;
             }
         }
 
@@ -404,10 +374,5 @@ final readonly class MapScheduleStateCalculator
         ksort($candidatesByTimestamp);
 
         return array_values($candidatesByTimestamp);
-    }
-
-    private function instantAtTimestamp(int $timestamp, DateTimeZone $timeZone): DateTimeImmutable
-    {
-        return new DateTimeImmutable('@' . $timestamp)->setTimezone($timeZone);
     }
 }

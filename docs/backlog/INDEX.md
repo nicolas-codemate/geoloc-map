@@ -9,7 +9,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Activer strict_requirements du routeur pour les générateurs d'adresses de carte](activer-strict-requirements-du-routeur-pour-les-generateurs.md) | technical_debt | #99 |
 | [Annoncer l'échec réseau de la restauration depuis un fichier et de l'aperçu d'import](annoncer-l-echec-reseau-de-la-restauration-depuis-un-fichier.md) | product | #94 |
 | [Annoncer la réouverture suivante quand une fermeture manuelle se termine à la dernière minute d'une plage](annoncer-la-reouverture-suivante-quand-une-fermeture-manuell.md) | product | #120 |
-| [Calculer les changements d'état d'un créneau depuis ses bornes](calculer-les-changements-d-etat-d-un-creneau-depuis-ses-born.md) | technical_debt | #59 |
 | [Calculer les jours de la grille directement en heure murale](calculer-les-jours-de-la-grille-directement-en-heure-murale.md) | technical_debt | #121 |
 | [Clé de l'état des sources : un identifiant de source plutôt que les noms](cle-de-l-etat-des-sources-un-identifiant-de-source-plutot-qu.md) | technical_debt | #98 |
 | [Construire l'état « fermée manuellement » sans fermeture facultative](construire-l-etat-fermee-manuellement-sans-fermeture-faculta.md) | technical_debt | #120 |
@@ -37,7 +36,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Ne pas réécrire le fichier de session à chaque relecture de l'état des sources](ne-pas-reecrire-la-session-a-chaque-releve-de-l-etat-des-sou.md) | technical_debt | #119 |
 | [Ne plus journaliser le message des erreurs de transport dans `MapLive::logFetchFailure()`](ne-plus-journaliser-le-message-des-erreurs-de-transport-dans.md) | technical_debt | #81 |
 | [Nommer le paramètre refusé dans « Tester la source »](nommer-le-parametre-refuse-dans-tester-la-source.md) | product | #94 |
-| [Partager la résolution d'une heure murale en instants entre les règles horaires et la fermeture manuelle](partager-la-resolution-d-une-heure-murale-en-instants.md) | technical_debt | #134 |
 | [Placer la mémorisation de la prochaine ouverture dans MapScheduleStateCalculator](placer-la-memorisation-de-la-prochaine-ouverture-dans-mapsch.md) | technical_debt | #97 |
 | [Préciser le sens de « depuis » quand la source n'a pas été appelée pendant une période](preciser-le-sens-de-depuis-quand-la-source-n-a-pas-ete-appel.md) | product | #98 |
 | [Proposer de ne pas restaurer une sauvegarde identique à la configuration actuelle](proposer-de-ne-pas-restaurer-une-sauvegarde-identique-a-la-c.md) | product | #103 |

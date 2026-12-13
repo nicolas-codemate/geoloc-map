@@ -111,17 +111,15 @@ class TimeRange implements Stringable
         $stateChangeTimes = [];
 
         foreach ($this->timeSlots as $timeSlot) {
-            $previousMinuteWasInsideSlot = false;
+            $stateChangeTimes[] = $timeSlot->startTime;
 
-            foreach (self::listMinutesOfDay() as $minuteOfDay) {
-                $minuteIsInsideSlot = $timeSlot->contains($minuteOfDay);
-
-                if ($minuteIsInsideSlot !== $previousMinuteWasInsideSlot) {
-                    $stateChangeTimes[] = $minuteOfDay;
-                }
-
-                $previousMinuteWasInsideSlot = $minuteIsInsideSlot;
+            if (self::DEFAULT_END_TIME === $timeSlot->endTime) {
+                continue;
             }
+
+            [$endHours, $endMinutes] = explode(':', $timeSlot->endTime);
+            $minuteAfterSlotEnd = (int) $endHours * 60 + (int) $endMinutes + 1;
+            $stateChangeTimes[] = sprintf('%02d:%02d', intdiv($minuteAfterSlotEnd, 60), $minuteAfterSlotEnd % 60);
         }
 
         return $stateChangeTimes;
