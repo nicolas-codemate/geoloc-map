@@ -121,6 +121,18 @@ class MapControllerTest extends WebTestCase
         self::assertSelectorTextContains('.map-overlay', 'Chargement en cours');
     }
 
+    public function testMapPageDeclaresTheMobileViewport(): void
+    {
+        $client = static::createClient();
+        $crawler = $client->request('GET', '/test_map_always_open');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame(
+            'width=device-width, initial-scale=1',
+            $crawler->filter('head meta[name="viewport"]')->attr('content'),
+        );
+    }
+
     public function testMapContainsLeafletMap(): void
     {
         $client = static::createClient();
