@@ -71,6 +71,14 @@ class TimeRange implements Stringable
         return new self($dayMatchers, TimeRuleMode::TimeSlots, $timeSlots);
     }
 
+    /**
+     * @return list<DayMatcher>
+     */
+    public function getDayMatchers(): array
+    {
+        return array_values($this->dayMatchers);
+    }
+
     public function appliesTo(DatePoint $date, FrenchHolidayCalculator $calculator): bool
     {
         foreach ($this->dayMatchers as $dayMatcher) {
