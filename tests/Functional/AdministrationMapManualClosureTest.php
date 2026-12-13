@@ -173,8 +173,8 @@ class AdministrationMapManualClosureTest extends WebTestCase
         $crawler = $client->followRedirect();
         $this->assertSame(["La carte « fleet » est fermée jusqu'au mardi à 8h30."], $this->readFlashMessages($crawler, 'status'));
         $storedClosure = $this->readStoredClosure('fleet');
-        $this->assertSame('2025-06-17 08:30:00', $storedClosure['reopensAt']);
-        $this->assertSame('2025-06-13 12:00:00', $storedClosure['startedAt']);
+        $this->assertSame('2025-06-17 06:30:00', $storedClosure['reopensAt']);
+        $this->assertSame('2025-06-13 10:00:00', $storedClosure['startedAt']);
         $this->assertSame('Carte fermée, réouverture mardi à 8h30', $this->openPublicPage($client)->closingNotice);
     }
 
@@ -189,7 +189,7 @@ class AdministrationMapManualClosureTest extends WebTestCase
         self::assertResponseRedirects('/admin/maps/fleet/edit');
         $crawler = $client->followRedirect();
         $this->assertSame(["La carte « fleet » est fermée jusqu'à 15h aujourd'hui."], $this->readFlashMessages($crawler, 'status'));
-        $this->assertSame('2025-06-13 15:00:00', $this->readStoredClosure('fleet')['reopensAt']);
+        $this->assertSame('2025-06-13 13:00:00', $this->readStoredClosure('fleet')['reopensAt']);
     }
 
     public function testClosingAgainOverwritesTheClosureInPlace(): void

@@ -10,7 +10,6 @@ use App\Model\ManualClosure;
 use App\Model\MapConfig;
 use App\Repository\MapDefinitionRepository;
 use DateTimeImmutable;
-use DateTimeZone;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Types\Types;
@@ -57,10 +56,10 @@ class MapDefinition
     #[ORM\Column(options: ['default' => 1])]
     private int $timeRulesVersion = 1;
 
-    #[ORM\Column(nullable: true)]
+    #[ORM\Column(type: Types::DATETIME_UTC_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $manualClosureStartedAt = null;
 
-    #[ORM\Column(nullable: true)]
+    #[ORM\Column(type: Types::DATETIME_UTC_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $manualClosureReopensAt = null;
 
     /** @var Collection<int, TimeRuleDefinition> */
@@ -118,11 +117,8 @@ class MapDefinition
 
     public function closeManually(DateTimeImmutable $closedAt, ?DateTimeImmutable $reopensAt): void
     {
-        // The column keeps the wall clock time without its zone, and reads it back in the default zone.
-        $storedZone = new DateTimeZone(date_default_timezone_get());
-
-        $this->manualClosureStartedAt = $closedAt->setTimezone($storedZone);
-        $this->manualClosureReopensAt = $reopensAt?->setTimezone($storedZone);
+        $this->manualClosureStartedAt = $closedAt;
+        $this->manualClosureReopensAt = $reopensAt;
     }
 
     public function reopenManually(): void
