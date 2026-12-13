@@ -384,10 +384,7 @@ class AdministrationMapManualClosureTest extends WebTestCase
         $clock = $this->mockFridayAtNoon();
         $this->closeStoredMapManually('fleet', $clock->now(), null);
 
-        $crawler = $client->request('GET', '/admin/maps/fleet/edit');
-        $settingsForm = $crawler->selectButton('Enregistrer')->form(['map_settings[name]' => 'convoy']);
-        $settingsForm['map_settings[renameConfirmed]']->tick();
-        $client->submit($settingsForm);
+        $this->renameMapThroughItsEditPage($client, 'fleet', 'convoy');
 
         self::assertResponseStatusCodeSame(303);
         $this->assertSame(0, $this->fetchMapId('fleet'));
@@ -400,12 +397,9 @@ class AdministrationMapManualClosureTest extends WebTestCase
         $clock = $this->mockFridayAtNoon();
         $this->closeStoredMapManually('fleet', $clock->now(), null);
         $closureOfFleet = $this->readStoredClosure('fleet');
-        $this->storeClosureOfAMissingMap('convoy');
+        $this->storeLeftoverManualClosure('convoy');
 
-        $crawler = $client->request('GET', '/admin/maps/fleet/edit');
-        $settingsForm = $crawler->selectButton('Enregistrer')->form(['map_settings[name]' => 'convoy']);
-        $settingsForm['map_settings[renameConfirmed]']->tick();
-        $client->submit($settingsForm);
+        $this->renameMapThroughItsEditPage($client, 'fleet', 'convoy');
 
         self::assertResponseRedirects('/admin/maps/convoy/edit');
         $this->assertSame($closureOfFleet, $this->readStoredClosure('convoy'));
@@ -416,12 +410,9 @@ class AdministrationMapManualClosureTest extends WebTestCase
     {
         $client = $this->createClientWithAMapOpenByItsRules();
         $this->mockFridayAtNoon();
-        $this->storeClosureOfAMissingMap('convoy');
+        $this->storeLeftoverManualClosure('convoy');
 
-        $crawler = $client->request('GET', '/admin/maps/fleet/edit');
-        $settingsForm = $crawler->selectButton('Enregistrer')->form(['map_settings[name]' => 'convoy']);
-        $settingsForm['map_settings[renameConfirmed]']->tick();
-        $client->submit($settingsForm);
+        $this->renameMapThroughItsEditPage($client, 'fleet', 'convoy');
 
         self::assertResponseRedirects('/admin/maps/convoy/edit');
         $this->assertNull($this->readStoredClosure('convoy'));
@@ -431,7 +422,7 @@ class AdministrationMapManualClosureTest extends WebTestCase
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([]);
         $this->mockFridayAtNoon();
-        $this->storeClosureOfAMissingMap('convoy');
+        $this->storeLeftoverManualClosure('convoy');
 
         $crawler = $client->request('GET', '/admin/maps/new');
         $client->submit($crawler->selectButton('Créer la carte')->form(['map_settings[name]' => 'convoy']));
@@ -464,10 +455,7 @@ class AdministrationMapManualClosureTest extends WebTestCase
         $clock = $this->mockFridayAtNoon();
         $this->closeStoredMapManually('fleet', $clock->now(), null);
 
-        $crawler = $client->request('GET', '/admin/maps/fleet/edit');
-        $settingsForm = $crawler->selectButton('Enregistrer')->form(['map_settings[name]' => 'convoy']);
-        $settingsForm['map_settings[renameConfirmed]']->tick();
-        $client->submit($settingsForm);
+        $this->renameMapThroughItsEditPage($client, 'fleet', 'convoy');
         self::assertResponseStatusCodeSame(303);
         $this->storeMapConfigurations([['mapName' => 'fleet']]);
 
@@ -482,10 +470,7 @@ class AdministrationMapManualClosureTest extends WebTestCase
         $clock = $this->mockFridayAtNoon();
         $this->closeStoredMapManually('fleet', $clock->now(), null);
 
-        $crawler = $client->request('GET', '/admin/maps/fleet/edit');
-        $settingsForm = $crawler->selectButton('Enregistrer')->form(['map_settings[name]' => 'other_map']);
-        $settingsForm['map_settings[renameConfirmed]']->tick();
-        $client->submit($settingsForm);
+        $this->renameMapThroughItsEditPage($client, 'fleet', 'other_map');
 
         self::assertResponseStatusCodeSame(422);
         $this->assertNotNull($this->readStoredClosure('fleet'));
@@ -582,17 +567,17 @@ class AdministrationMapManualClosureTest extends WebTestCase
         ];
     }
 
+    private function renameMapThroughItsEditPage(KernelBrowser $client, string $currentMapName, string $newMapName): void
+    {
+        $crawler = $client->request('GET', '/admin/maps/' . $currentMapName . '/edit');
+        $settingsForm = $crawler->selectButton('Enregistrer')->form(['map_settings[name]' => $newMapName]);
+        $settingsForm['map_settings[renameConfirmed]']->tick();
+        $client->submit($settingsForm);
+    }
+
     private function mockFridayAtNoon(): MockClock
     {
         return static::mockTime(new DateTimeImmutable(self::FRIDAY_AT_NOON, new DateTimeZone('Europe/Paris')));
-    }
-
-    private function storeClosureOfAMissingMap(string $mapName): void
-    {
-        $this->getDatabaseConnection()->executeStatement(
-            "INSERT INTO map_manual_closure (map_name, started_at, reopens_at) VALUES (?, '2025-06-01 08:00:00', NULL)",
-            [$mapName],
-        );
     }
 
     /**

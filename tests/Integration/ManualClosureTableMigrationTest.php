@@ -11,8 +11,6 @@ class ManualClosureTableMigrationTest extends KernelTestCase
 {
     use TemporarySqliteDatabaseTrait;
 
-    private const string MIGRATION_BEFORE_CLOSURE_TABLE = 'App\Migrations\Version20261213170000';
-
     private const string MIGRATION_BEFORE_CLOSURE_COLUMNS = 'App\Migrations\Version20261208120000';
 
     protected function setUp(): void
@@ -30,7 +28,7 @@ class ManualClosureTableMigrationTest extends KernelTestCase
     public function testMigrationMovesEveryClosureToItsTableAndKeepsTheMapsAndTheirChildRows(): void
     {
         $kernel = self::bootKernel();
-        $this->migrateDatabaseSuccessfully($kernel, self::MIGRATION_BEFORE_CLOSURE_TABLE);
+        $this->migrateDatabaseSuccessfully($kernel, self::LAST_MIGRATION_WITH_CLOSURE_COLUMNS);
         $this->insertMapWithClosure(1, 'ongoing_map', "'2026-12-12 09:00:00'", "'2026-12-20 09:00:00'");
         $this->insertMapWithClosure(2, 'open_ended_map', "'2026-12-12 09:00:00'", 'NULL');
         $this->insertMapWithClosure(3, 'past_map', "'2026-11-01 09:00:00'", "'2026-11-02 09:00:00'");
@@ -65,7 +63,7 @@ class ManualClosureTableMigrationTest extends KernelTestCase
 
         // A migration that already ran is frozen: a fresh kernel is needed to run it backwards.
         self::ensureKernelShutdown();
-        $this->migrateDatabaseSuccessfully(self::bootKernel(), self::MIGRATION_BEFORE_CLOSURE_TABLE);
+        $this->migrateDatabaseSuccessfully(self::bootKernel(), self::LAST_MIGRATION_WITH_CLOSURE_COLUMNS);
         $connection = $this->getDatabaseConnection();
 
         $this->assertSame([
@@ -93,17 +91,6 @@ class ManualClosureTableMigrationTest extends KernelTestCase
         $this->migrateDatabaseSuccessfully($kernel, dryRun: true);
 
         $this->assertFalse($this->getDatabaseConnection()->createSchemaManager()->tablesExist(['map_manual_closure']));
-    }
-
-    private function insertMapWithClosure(int $mapId, string $mapName, string $startedAtSqlLiteral, string $reopensAtSqlLiteral): void
-    {
-        $this->getDatabaseConnection()->executeStatement(sprintf(
-            "INSERT INTO map_definition (id, name, default_latitude, default_longitude, default_zoom_level, refresh_interval, custom_message, created_at, updated_at, manual_closure_started_at, manual_closure_reopens_at) VALUES (%d, '%s', 48.85, 2.35, 12, 5000, NULL, '2026-12-06 10:00:00', '2026-12-06 10:00:00', %s, %s)",
-            $mapId,
-            $mapName,
-            $startedAtSqlLiteral,
-            $reopensAtSqlLiteral,
-        ));
     }
 
     private function insertMapWithoutClosureColumns(int $mapId, string $mapName): void

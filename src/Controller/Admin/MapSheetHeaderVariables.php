@@ -6,6 +6,7 @@ namespace App\Controller\Admin;
 
 use App\Entity\MapDefinition;
 use App\Enum\MapOpeningState;
+use App\Model\ManualClosure;
 use App\Model\MapGeolocationSourcesSummary;
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
@@ -39,6 +40,20 @@ final readonly class MapSheetHeaderVariables
      */
     public function build(MapDefinition $mapDefinition, ?MapGeolocationSourcesSummary $sourcesSummary = null): array
     {
+        return $this->buildWithManualClosure(
+            $mapDefinition,
+            $this->mapManualClosureRepository->findManualClosureByMapName($mapDefinition->getName()),
+            $sourcesSummary,
+        );
+    }
+
+    /**
+     * For a page that already read the manual closure of the map.
+     *
+     * @return array{id: int, name: string, openingState: MapOpeningState, publicUrl: string|null, geolocatedObjectCount: int, timeRuleCount: int, sourcesSummary: MapGeolocationSourcesSummary}
+     */
+    public function buildWithManualClosure(MapDefinition $mapDefinition, ?ManualClosure $manualClosure, ?MapGeolocationSourcesSummary $sourcesSummary = null): array
+    {
         $mapDefinitionId = $mapDefinition->getId();
         $mapSummary = null === $mapDefinitionId ? null : $this->mapDefinitionRepository->findMapSummary($mapDefinitionId);
         if (null === $mapSummary) {
@@ -55,7 +70,7 @@ final readonly class MapSheetHeaderVariables
             'name' => $mapSummary['name'],
             'openingState' => $this->mapScheduleStateCalculator->determineOpeningStateForMapDefinition(
                 $mapDefinition,
-                $this->mapManualClosureRepository->findManualClosureByMapName($mapSummary['name']),
+                $manualClosure,
                 $this->clock->now(),
             ),
             'publicUrl' => $this->mapPublicUrlGenerator->generateOrNull($mapSummary['name']),

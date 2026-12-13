@@ -72,7 +72,8 @@ class AdministrationMapTimeRulesController extends AbstractController
         }
 
         $timeRulesSettings = TimeRulesSettings::fromMapDefinition($mapDefinition);
-        $mapSheetHeader = $this->mapSheetHeaderVariables->build($mapDefinition);
+        $manualClosure = $this->mapManualClosureRepository->findManualClosureByMapName($mapDefinition->getName());
+        $mapSheetHeader = $this->mapSheetHeaderVariables->buildWithManualClosure($mapDefinition, $manualClosure);
 
         $form = $this->createForm(TimeRulesType::class, $timeRulesSettings);
         $form->handleRequest($request);
@@ -96,13 +97,13 @@ class AdministrationMapTimeRulesController extends AbstractController
             $form->addError(new FormError(self::STALE_PAGE_MESSAGE));
         }
 
-        return $this->renderTimeRulesPage($form, $mapDefinition, $timeRulesSettings, $mapSheetHeader, $request);
+        return $this->renderTimeRulesPage($form, $mapDefinition, $timeRulesSettings, $mapSheetHeader, $manualClosure, $request);
     }
 
     /**
      * @param array{id: int, name: string, openingState: MapOpeningState, publicUrl: string|null, geolocatedObjectCount: int, timeRuleCount: int, sourcesSummary: MapGeolocationSourcesSummary} $mapSheetHeader
      */
-    private function renderTimeRulesPage(FormInterface $form, MapDefinition $mapDefinition, TimeRulesSettings $timeRulesSettings, array $mapSheetHeader, Request $request): Response
+    private function renderTimeRulesPage(FormInterface $form, MapDefinition $mapDefinition, TimeRulesSettings $timeRulesSettings, array $mapSheetHeader, ?ManualClosure $manualClosure, Request $request): Response
     {
         $ruleSummaries = [];
         $shadowedRuleKeys = [];
@@ -114,7 +115,6 @@ class AdministrationMapTimeRulesController extends AbstractController
 
         if (!$form->isSubmitted()) {
             $now = $this->clock->now();
-            $manualClosure = $this->mapManualClosureRepository->findManualClosureByMapName($mapDefinition->getName());
             $ruleSummaries = $this->summarizeRules($mapDefinition);
             $shadowedRuleKeys = $this->findShadowedRuleKeys($timeRulesSettings);
             $scheduleStateDescription = $this->describeScheduleState($mapDefinition, $manualClosure, $ruleSummaries, $now);

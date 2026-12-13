@@ -16,8 +16,6 @@ class ManualClosureUtcStorageMigrationTest extends KernelTestCase
 
     private const string MIGRATION_BEFORE_UTC_STORAGE = 'App\Migrations\Version20261212190000';
 
-    private const string LAST_MIGRATION_WITH_CLOSURE_COLUMNS = 'App\Migrations\Version20261213170000';
-
     protected function setUp(): void
     {
         $this->useTemporarySqliteDatabase();
@@ -82,16 +80,5 @@ class ManualClosureUtcStorageMigrationTest extends KernelTestCase
 
         $closureColumnNames = $this->getDatabaseConnection()->fetchFirstColumn("SELECT name FROM pragma_table_info('map_definition') WHERE name LIKE 'manual_closure_%'");
         $this->assertSame([], $closureColumnNames);
-    }
-
-    private function insertMapWithClosure(int $mapId, string $mapName, string $startedAtSqlLiteral, string $reopensAtSqlLiteral): void
-    {
-        $this->getDatabaseConnection()->executeStatement(sprintf(
-            "INSERT INTO map_definition (id, name, default_latitude, default_longitude, default_zoom_level, refresh_interval, custom_message, created_at, updated_at, manual_closure_started_at, manual_closure_reopens_at) VALUES (%d, '%s', 48.85, 2.35, 12, 5000, NULL, '2026-12-06 10:00:00', '2026-12-06 10:00:00', %s, %s)",
-            $mapId,
-            $mapName,
-            $startedAtSqlLiteral,
-            $reopensAtSqlLiteral,
-        ));
     }
 }

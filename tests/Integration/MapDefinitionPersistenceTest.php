@@ -113,9 +113,7 @@ class MapDefinitionPersistenceTest extends KernelTestCase
     public function testClosureStoredOverAClosureStoredMeanwhileReplacesIt(): void
     {
         $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
-        $this->getDatabaseConnection()->executeStatement(
-            "INSERT INTO map_manual_closure (map_name, started_at, reopens_at) VALUES ('delivery_van', '2026-12-12 08:59:59', NULL)",
-        );
+        $this->storeLeftoverManualClosure('delivery_van', '2026-12-12 08:59:59');
 
         $this->mapManualClosureRepository->storeManualClosureOfExistingMap(
             'delivery_van',
@@ -158,8 +156,7 @@ class MapDefinitionPersistenceTest extends KernelTestCase
     {
         $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
         $this->closeStoredMapManually('delivery_van', new DateTimeImmutable('2026-12-12 10:00:00'), null);
-        $this->entityManager->persist(new MapManualClosure('deleted_map', new DateTimeImmutable('2026-12-12 10:00:00'), null));
-        $this->entityManager->flush();
+        $this->storeLeftoverManualClosure('deleted_map', '2026-12-12 10:00:00');
 
         $this->mapManualClosureRepository->deleteManualClosuresOfMissingMaps();
 

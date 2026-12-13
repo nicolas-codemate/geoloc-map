@@ -13,8 +13,6 @@ class ManualClosureMigrationTest extends KernelTestCase
 
     private const string MIGRATION_BEFORE_MANUAL_CLOSURE = 'App\Migrations\Version20261208120000';
 
-    private const string LAST_MIGRATION_WITH_CLOSURE_COLUMNS = 'App\Migrations\Version20261213170000';
-
     protected function setUp(): void
     {
         $this->useTemporarySqliteDatabase();
