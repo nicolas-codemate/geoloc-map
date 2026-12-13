@@ -29,6 +29,10 @@ class MapLiveClosingNoticeTest extends KernelTestCase
 
     private const array WEEKDAYS_FROM_EIGHT_TO_SIX = ['days' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'], 'startTime' => '08:00', 'endTime' => '18:00'];
 
+    private const array SATURDAY_FROM_EIGHT_TO_ONE_MINUTE_PAST_TEN = ['days' => ['Saturday'], 'startTime' => '08:00', 'endTime' => '10:01'];
+
+    private const array SATURDAY_MORNING_THEN_AFTERNOON = ['days' => ['Saturday'], 'timeSlots' => [['startTime' => '08:00', 'endTime' => '10:01'], ['startTime' => '10:05', 'endTime' => '18:00']]];
+
     private const string NEXT_OPENING_CACHE_KEY_PREFIX = 'geoloc_next_opening_';
 
     private ClockInterface $clock;
@@ -98,6 +102,37 @@ class MapLiveClosingNoticeTest extends KernelTestCase
 
         $this->assertSame('Carte fermée, réouverture mardi à 8h', $mapLive->closingNotice);
         $this->assertFalse($mapLive->hasMarkers);
+    }
+
+    public function testRefreshRemovesTheMarkersWhenTheMapLeavesItsTimeRules(): void
+    {
+        $mapLive = $this->buildMapLiveOnMap([self::SATURDAY_FROM_EIGHT_TO_ONE_MINUTE_PAST_TEN]);
+        $this->openMapPage($mapLive);
+        $this->assertSame(['Delivery van'], $this->getMarkerIds($mapLive));
+
+        $this->clock->sleep(120);
+        $mapLive->refreshMap();
+
+        $this->assertSame([], $this->getMarkerIds($mapLive));
+        $this->assertFalse($mapLive->hasMarkers);
+        $this->assertNotNull($mapLive->closingNotice);
+    }
+
+    public function testRefreshPutsTheMarkersBackWhenTheMapReopens(): void
+    {
+        $mapLive = $this->buildMapLiveOnMap([self::SATURDAY_MORNING_THEN_AFTERNOON]);
+        $this->openMapPage($mapLive);
+
+        $this->clock->sleep(120);
+        $mapLive->refreshMap();
+        $this->assertSame([], $this->getMarkerIds($mapLive));
+
+        $this->clock->sleep(300);
+        $mapLive->refreshMap();
+
+        $this->assertSame(['Delivery van'], $this->getMarkerIds($mapLive));
+        $this->assertTrue($mapLive->hasMarkers);
+        $this->assertNull($mapLive->closingNotice);
     }
 
     public function testRefreshReusesTheNextOpeningFoundByAnEarlierRefresh(): void
