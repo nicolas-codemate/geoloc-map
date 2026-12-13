@@ -109,7 +109,11 @@ final class GeolocatedObjectSettings
         foreach ($this->queryParameters as $rowIndex => $queryParameter) {
             $key = $queryParameter->key;
             $validator->inContext($context)->atPath(sprintf('queryParameters[%s].key', $rowIndex))->validate($key, new QueryParameterKeyRequirements());
-            if (null === $key || '' === $key) {
+            $validator->inContext($context)->atPath(sprintf('queryParameters[%s].value', $rowIndex))->validate(
+                $queryParameter->value,
+                new Assert\Charset(encodings: 'UTF-8', message: "La valeur du paramètre contient des caractères qui ne sont pas en UTF-8\u{202F}: saisissez-la de nouveau."),
+            );
+            if (null === $key || '' === $key || !mb_check_encoding($key, 'UTF-8')) {
                 continue;
             }
 
