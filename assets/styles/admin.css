@@ -109,7 +109,7 @@ h3 {
     font-size: var(--font-size-body);
 }
 
-p {
+p:where(:not([role="alert"], [role="status"], [role="note"], .warning)) {
     margin: 0 0 var(--space-3);
 }
 
@@ -468,10 +468,7 @@ button.quiet:disabled:hover {
 
 /* Messages */
 
-[role="alert"],
-[role="status"],
-[role="note"],
-.warning {
+:where([role="alert"], [role="status"], [role="note"], .warning) {
     margin: 0 0 var(--space-4);
     padding: var(--space-3) var(--space-4);
     border: 1px solid;
@@ -536,36 +533,7 @@ button.quiet:disabled:hover {
 
 /* State badges */
 
-.schedule-state {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    padding: 0 var(--space-3);
-    font-size: var(--font-size-small);
-    font-weight: 600;
-    line-height: 1.75;
-    white-space: nowrap;
-    border-radius: var(--radius-pill);
-}
-
-.schedule-state::before {
-    content: "";
-    width: 0.5rem;
-    height: 0.5rem;
-    background-color: currentColor;
-    border-radius: 50%;
-}
-
-.schedule-state-open {
-    color: var(--color-success);
-    background-color: var(--color-success-background);
-}
-
-.schedule-state-closed {
-    color: var(--color-closed);
-    background-color: var(--color-closed-background);
-}
-
+.schedule-state,
 .source-state {
     display: inline-flex;
     align-items: center;
@@ -577,6 +545,11 @@ button.quiet:disabled:hover {
     border-radius: var(--radius-pill);
 }
 
+.schedule-state {
+    white-space: nowrap;
+}
+
+.schedule-state::before,
 .source-state::before {
     content: "";
     flex: none;
@@ -586,19 +559,21 @@ button.quiet:disabled:hover {
     border-radius: 50%;
 }
 
+.schedule-state-open,
 .source-state-receiving {
     color: var(--color-success);
     background-color: var(--color-success-background);
 }
 
-.source-state-failing {
-    color: var(--color-danger);
-    background-color: var(--color-danger-background);
-}
-
+.schedule-state-closed,
 .source-state-waiting {
     color: var(--color-closed);
     background-color: var(--color-closed-background);
+}
+
+.source-state-failing {
+    color: var(--color-danger);
+    background-color: var(--color-danger-background);
 }
 
 .tag {
@@ -923,10 +898,6 @@ fieldset {
     outline-offset: 1px;
 }
 
-html:has(.save-bar) {
-    scroll-padding-bottom: 6rem;
-}
-
 /* Sticky save bar at the bottom of a long form */
 /* A focused or invalid field scrolls into view above the save bar instead of under it. */
 html:has(.save-bar) {
@@ -1075,16 +1046,21 @@ tbody tr:last-child > * {
 }
 
 .map-list th[scope="row"] {
-    min-width: 10rem;
     overflow-wrap: anywhere;
 }
 
-.map-list td:last-child {
-    width: 1%;
-}
+@media (width > 72rem) {
+    .map-list th[scope="row"] {
+        min-width: 10rem;
+    }
 
-.map-list .table-actions {
-    flex-wrap: nowrap;
+    .map-list td:last-child {
+        width: 1%;
+    }
+
+    .map-list .table-actions {
+        flex-wrap: nowrap;
+    }
 }
 
 .map-list-address {
@@ -1100,35 +1076,11 @@ tbody tr:last-child > * {
     .map-list td {
         padding-inline: var(--space-3);
     }
-
-    .map-list th[scope="row"] {
-        min-width: 0;
-    }
-
-    .map-list td:last-child {
-        width: auto;
-    }
-
-    .map-list .table-actions {
-        flex-wrap: wrap;
-    }
 }
 
 @media (max-width: 48rem) {
-    .map-list th[scope="row"] {
-        min-width: 0;
-    }
-
     .map-list tr {
         grid-template-columns: minmax(0, 1fr);
-    }
-
-    .map-list td:last-child {
-        width: auto;
-    }
-
-    .map-list .table-actions {
-        flex-wrap: wrap;
     }
 
     .backup-list tr {
