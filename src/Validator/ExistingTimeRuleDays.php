@@ -13,7 +13,7 @@ final class ExistingTimeRuleDays extends Constraint
 
     public string $unknownDayMessage = "« {{ value }} » n'est pas un jour reconnu.";
 
-    public string $missingAnnualDateMessage = "La date annuelle « {{ value }} » n'existe pas.";
+    public string $missingFixedMonthDayMessage = "La date annuelle « {{ value }} » n'existe pas.";
 
     public string $missingFullDateMessage = "La date « {{ value }} » n'existe pas.";
 

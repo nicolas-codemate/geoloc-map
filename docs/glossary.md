@@ -13,6 +13,8 @@ One term per concept. The interface speaks French, the code and the documentatio
 | carte | map | |
 | règle horaire | time rule | `plage horaire` for a rule, `time range` (except the historical key `time_ranges`) |
 | créneau | time slot | |
+| date annuelle (`MM-JJ`) | fixed month day (`FixedMonthDay`) | `annual date`, `month day` |
+| date précise (`AAAA-MM-JJ`) | full date (`FullDate`) | `precise date` |
 | objet géolocalisé | geolocated object | `geolocatable object` |
 | source (d'un objet) | geolocation source | |
 | état des sources (d'une carte), état d'une source (d'un objet) | sources state, geolocation source state | `santé`, `health` |

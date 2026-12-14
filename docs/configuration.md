@@ -121,7 +121,7 @@ A visitor who opens the page during an outage sees the last known position too, 
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `days` | array | ✅ | Days when the rule applies, at least one: a weekday (`Monday` to `Sunday`), an annual date (`MM-DD`), a precise date (`YYYY-MM-DD`), a French holiday keyword (`labor_day`, `easter_monday`...) or `french_holidays`. A rule without day is skipped in `json` mode and refused by the import. |
+| `days` | array | ✅ | Days when the rule applies, at least one: a weekday (`Monday` to `Sunday`), a fixed month day (`MM-DD`), a full date (`YYYY-MM-DD`), a French holiday keyword (`labor_day`, `easter_monday`...) or `french_holidays`. A rule without day is skipped in `json` mode and refused by the import. |
 | `startTime` | string | ❌ (default `00:00`) | Start time (`HH:MM`, from `00:00` to `23:59`), or `open` / `closed`. Use it with `endTime` for a single time slot. |
 | `endTime` | string | ❌ (default `23:59`) | End time (`HH:MM`, from `00:00` to `23:59`), after the start. Ignored with `open` or `closed`. |
 | `timeSlots` | array | ❌ | Several time slots for the same days. Each item has a `startTime` and an `endTime`. |
@@ -133,8 +133,8 @@ Without `time_ranges`, the objects are visible at all times. Outside the time ru
 A day of `days` is one of:
 
 - A day of the week: `"Monday"`, `"Tuesday"`... `"Sunday"`.
-- An annual date, `MM-DD`: `"05-01"` for May 1st of every year.
-- A precise date, `YYYY-MM-DD`: `"2025-12-24"`.
+- A fixed month day, `MM-DD`: `"05-01"` for May 1st of every year.
+- A full date, `YYYY-MM-DD`: `"2025-12-24"`.
 - `"french_holidays"`: the 11 French public holidays at once.
 - One French public holiday, computed for each year:
 
@@ -154,7 +154,7 @@ A day of `days` is one of:
 
 #### Order of the rules
 
-The rules are read in order, and the first rule whose days match the current date decides: its times say whether the objects are visible, and the next rules are not read. On a date that no rule matches, the objects are hidden. `"startTime": "closed"` hides the objects for the whole day, and `"startTime": "open"` shows them for the whole day. Put the specific rules (holidays, precise dates) before the general rules (days of the week):
+The rules are read in order, and the first rule whose days match the current date decides: its times say whether the objects are visible, and the next rules are not read. On a date that no rule matches, the objects are hidden. `"startTime": "closed"` hides the objects for the whole day, and `"startTime": "open"` shows them for the whole day. Put the specific rules (holidays, full dates) before the general rules (days of the week):
 
 ```json
 "time_ranges": [
@@ -223,7 +223,7 @@ The skipped slots and rules above describe the `json` mode. The import into the 
 
 ### Warnings of the `json` mode
 
-In `json` mode, the map is read with the rules of the import, and a map is always served. Each deviation is one warning in the logs, in French, that starts with the place of the value: `Carte « <mapName> », refresh_interval`, `Carte « <mapName> », time_ranges[0].days[1]`, `Carte « <mapName> », objects[0].name`. The warning ends with what is done:
+In `json` mode, the map is read with the rules of the import, and a map is always served. Each deviation is one warning line in the logs. The line starts with `Map "<mapName>": configuration warning: `, then gives the French message of the import, which starts with the place of the value: `Carte « <mapName> », refresh_interval`, `Carte « <mapName> », time_ranges[0].days[1]`, `Carte « <mapName> », objects[0].name`. The warning ends with what is done:
 
 | Deviation | What the `json` mode does |
 |-----------|---------------------------|
@@ -257,6 +257,8 @@ fichier : Le fichier ne contient aucune carte.
 
 The messages name maps, objects, keys, days and times. They never show a URL or the value of a query parameter.
 
+In the container logs, the initial import writes each message on its own line, after an English prefix: `Initial import: configuration error: ` or `Initial import: configuration warning: `.
+
 ### Values that refuse the import
 
 The import refuses the whole file when one value breaks the rules of the [Configuration Parameters](#configuration-parameters). It lists every refused value, one message each, and writes no map. Among them:
@@ -289,7 +291,7 @@ Without a warning: an empty `query_params` (`{}`) is stored as no parameter, and
 
 ### A `GEOLOC_OBJECTS` that the `json` mode accepts can be refused
 
-The `json` mode skips or tolerates some of the values above, with a warning in the logs: it accepts a `refresh_interval` that is not a whole number of seconds (`1500`), a `last_known_position_max_age` that is not a whole number of minutes (`90`) and a URL that is not an absolute address, it skips a time rule without day, a slot that breaks the rules, an object that breaks a rule, and it opens a slot that ends at `24:00` until midnight. It also serves a map without name, or a second map with the same name, that the import refuses. The import refuses them. A `GEOLOC_OBJECTS` that works in `json` mode, or that an earlier version imported, can then leave the base empty at the first start in `database` mode: every map answers 404 until a corrected file is imported. Read the `Initial import: ` lines of the container logs, correct the values they name (for example `23:59` instead of `24:00`, two slots instead of one that crosses midnight), then start the import again as described in [Initial import](installation.md#initial-import), or import the corrected file. A base that already holds maps is not affected.
+The `json` mode skips or tolerates some of the values above, with a warning in the logs: it accepts a `refresh_interval` that is not a whole number of seconds (`1500`), a `last_known_position_max_age` that is not a whole number of minutes (`90`) and a URL that is not an absolute address, it skips a time rule without day, a slot that breaks the rules, an object that breaks a rule, and it opens a slot that ends at `24:00` until midnight. It also serves a map without name, or a second map with the same name, that the import refuses. The import refuses them. A `GEOLOC_OBJECTS` that works in `json` mode, or that an earlier version imported, can then leave the base empty at the first start in `database` mode: every map answers 404 until a corrected file is imported. Read the `Initial import: configuration error: ` lines of the container logs, correct the values they name (for example `23:59` instead of `24:00`, two slots instead of one that crosses midnight), then start the import again as described in [Initial import](installation.md#initial-import), or import the corrected file. A base that already holds maps is not affected.
 
 ## Modifying Configuration at Runtime
 

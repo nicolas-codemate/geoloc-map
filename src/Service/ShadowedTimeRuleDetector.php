@@ -6,6 +6,7 @@ namespace App\Service;
 
 use App\Enum\DayMatcherType;
 use App\Enum\FrenchHoliday;
+use App\Enum\Weekday;
 use App\Exception\InvalidDayMatcherException;
 use App\Model\CoveredDays;
 use App\Model\DayMatcher;
@@ -85,13 +86,11 @@ final readonly class ShadowedTimeRuleDetector
             return true;
         }
 
-        $day = (string) $dayMatcher;
-
         return match ($dayMatcher->getType()) {
-            DayMatcherType::DayOfWeek => $coverage->coversWeekday($day),
+            DayMatcherType::DayOfWeek => $coverage->coversWeekday($dayMatcher->getWeekday()),
             DayMatcherType::AllFrenchHolidays => $this->areAllFrenchHolidaysCovered($coverage),
-            DayMatcherType::Holiday => $this->isHolidayCovered(FrenchHoliday::from($day), $coverage),
-            DayMatcherType::FixedMonthDay => $this->isMonthDayCovered($day, $coverage),
+            DayMatcherType::Holiday => $this->isHolidayCovered($dayMatcher->getHoliday(), $coverage),
+            DayMatcherType::FixedMonthDay => $this->isFixedMonthDayCovered($dayMatcher->getFixedMonthDay(), $coverage),
             DayMatcherType::FullDate => $this->isFullDateCovered($dayMatcher, $coverage),
         };
     }
@@ -104,13 +103,13 @@ final readonly class ShadowedTimeRuleDetector
 
         $fixedWeekday = $holiday->getFixedWeekday();
 
-        if (null !== $fixedWeekday && $coverage->coversWeekday($fixedWeekday->value)) {
+        if (null !== $fixedWeekday && $coverage->coversWeekday($fixedWeekday)) {
             return true;
         }
 
         $fixedMonthDay = $holiday->getFixedMonthDay();
 
-        return null !== $fixedMonthDay && $coverage->coversMonthDay($fixedMonthDay);
+        return null !== $fixedMonthDay && $coverage->coversFixedMonthDay($fixedMonthDay);
     }
 
     private function areAllFrenchHolidaysCovered(CoveredDays $coverage): bool
@@ -118,14 +117,14 @@ final readonly class ShadowedTimeRuleDetector
         return array_all(FrenchHoliday::cases(), fn (FrenchHoliday $holiday): bool => $this->isHolidayCovered($holiday, $coverage));
     }
 
-    private function isMonthDayCovered(string $monthDay, CoveredDays $coverage): bool
+    private function isFixedMonthDayCovered(string $fixedMonthDay, CoveredDays $coverage): bool
     {
-        if ($coverage->coversMonthDay($monthDay)) {
+        if ($coverage->coversFixedMonthDay($fixedMonthDay)) {
             return true;
         }
 
         foreach (FrenchHoliday::cases() as $holiday) {
-            if ($holiday->getFixedMonthDay() !== $monthDay) {
+            if ($holiday->getFixedMonthDay() !== $fixedMonthDay) {
                 continue;
             }
 
@@ -137,7 +136,7 @@ final readonly class ShadowedTimeRuleDetector
 
     private function isFullDateCovered(DayMatcher $dayMatcher, CoveredDays $coverage): bool
     {
-        $fullDate = (string) $dayMatcher;
+        $fullDate = $dayMatcher->getFullDate();
 
         if ($coverage->coversFullDate($fullDate)) {
             return true;
@@ -149,7 +148,7 @@ final readonly class ShadowedTimeRuleDetector
 
         $date = new DateTimeImmutable($fullDate);
 
-        if ($coverage->coversWeekday($date->format('l')) || $coverage->coversMonthDay($date->format('m-d'))) {
+        if ($coverage->coversWeekday(Weekday::from($date->format('l'))) || $coverage->coversFixedMonthDay($date->format('m-d'))) {
             return true;
         }
 

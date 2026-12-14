@@ -4,17 +4,20 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Enum\TimeRuleMode;
 use App\Exception\InvalidDayMatcherException;
 use App\Exception\InvalidTimeRuleException;
 use App\Exception\MapConfigNotFoundException;
 use App\Model\Coordinates;
 use App\Model\DayMatcher;
 use App\Model\GeolocatedObject;
+use App\Model\GeolocatedObjectDefinitionArguments;
 use App\Model\MapConfig;
 use App\Model\MapConfigInterface;
 use App\Model\TimeRule;
 use App\Model\TimeRuleContainer;
 use App\Model\TimeSlot;
+use LogicException;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -64,15 +67,7 @@ class MapConfigBuilder
 
         $objects = [];
         foreach ($normalizedConfig['objects'] as $object) {
-            $definitionArguments = [
-                'name' => $object['name'],
-                'url' => $object['url'] ?? '',
-                'method' => 'GET',
-                'queryParams' => $object['query_params'] ?? [],
-                'latitudeJsonPath' => $object['latitude_json_path'] ?? '',
-                'longitudeJsonPath' => $object['longitude_json_path'] ?? '',
-                'sandbox' => $object['enable_sandbox'] ?? false,
-            ];
+            $definitionArguments = GeolocatedObjectDefinitionArguments::fromNormalizedPivotObject($object);
 
             $objects[] = GeolocatedObject::fromDefinition($mapName, $definitionArguments, $sourceHttpClient, $this->clock, $sourceRevisionsByObjectName[$object['name']] ?? null);
         }
@@ -145,7 +140,7 @@ class MapConfigBuilder
     private function logWarnings(array $warnings, string $mapName): void
     {
         foreach ($warnings as $warning) {
-            $this->logger->warning($warning, ['map_name' => $mapName]);
+            $this->logger->warning(sprintf('Map "%s": configuration warning: %s', $mapName, $warning), ['map_name' => $mapName]);
         }
     }
 
@@ -161,12 +156,7 @@ class MapConfigBuilder
                 $timeRules[(int) $index] = $this->buildTimeRule($normalizedRule);
             } catch (InvalidTimeRuleException|InvalidDayMatcherException $exception) {
                 $this->logger->warning(
-                    sprintf(
-                        '%s, time_ranges[%s] : %s La règle est ignorée.',
-                        PivotMapConfigurationValidator::describeMapByName($mapName),
-                        $index,
-                        $exception->getMessage(),
-                    ),
+                    sprintf('Map "%s": time rule time_ranges[%s] is ignored: %s', $mapName, $index, $exception->getMessage()),
                     ['map_name' => $mapName],
                 );
             }
@@ -191,10 +181,15 @@ class MapConfigBuilder
             return TimeRule::fromTimeSlots($dayMatchers, $timeSlots);
         }
 
-        return TimeRule::fromStartTimeAndEndTime(
-            dayMatchers: $dayMatchers,
-            startTime: $normalizedRule['startTime'] ?? TimeRule::DEFAULT_START_TIME,
-            endTime: $normalizedRule['endTime'] ?? TimeRule::DEFAULT_END_TIME,
-        );
+        $startTime = $normalizedRule['startTime'] ?? throw new LogicException('A time rule read by PivotMapConfigurationValidator holds "startTime".');
+
+        return match (TimeRuleMode::fromPivotStartTime($startTime)) {
+            TimeRuleMode::TimeSlots => TimeRule::fromStartTimeAndEndTime(
+                dayMatchers: $dayMatchers,
+                startTime: $startTime,
+                endTime: $normalizedRule['endTime'] ?? throw new LogicException('A time rule read by PivotMapConfigurationValidator holds "endTime".'),
+            ),
+            TimeRuleMode::OpenAllDay, TimeRuleMode::ClosedAllDay => TimeRule::fromStartTimeAndEndTime($dayMatchers, $startTime),
+        };
     }
 }

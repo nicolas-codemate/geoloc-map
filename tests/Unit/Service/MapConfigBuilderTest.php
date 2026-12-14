@@ -379,7 +379,7 @@ class MapConfigBuilderTest extends TestCase
 
         $this->assertCount(1, $logs);
         $this->assertSame('warning', $logs[0][0]);
-        $this->assertStringContainsString('Carte « test_map », time_ranges[0]', $logs[0][1]);
+        $this->assertStringContainsString('Map "test_map": configuration warning: Carte « test_map », time_ranges[0]', $logs[0][1]);
         $this->assertStringContainsString('start_time', $logs[0][1]);
         $this->assertTrue($mapConfig->timeRuleContainer->matches(new DatePoint('2025-05-05 12:00')));
     }
@@ -407,9 +407,9 @@ class MapConfigBuilderTest extends TestCase
         $this->assertSame([], $mapConfig->geolocatedObjects);
         $logs = array_values($logger->cleanLogs());
         $this->assertCount(3, $logs);
-        $this->assertStringStartsWith('Carte « test_map », default_latitude : ', $logs[0][1]);
-        $this->assertStringStartsWith('Carte « test_map », refresh_interval : ', $logs[1][1]);
-        $this->assertStringStartsWith('Carte « test_map », objects[0].name : ', $logs[2][1]);
+        $this->assertStringStartsWith('Map "test_map": configuration warning: Carte « test_map », default_latitude : ', $logs[0][1]);
+        $this->assertStringStartsWith('Map "test_map": configuration warning: Carte « test_map », refresh_interval : ', $logs[1][1]);
+        $this->assertStringStartsWith('Map "test_map": configuration warning: Carte « test_map », objects[0].name : ', $logs[2][1]);
         foreach ($logs as $log) {
             $this->assertSame('warning', $log[0]);
             $this->assertSame(['map_name' => 'test_map'], $log[2]);
@@ -478,7 +478,7 @@ class MapConfigBuilderTest extends TestCase
 
         $logs = array_values($logger->cleanLogs());
         $this->assertCount(1, $logs);
-        $this->assertStringContainsString('Carte « test_map », time_ranges[0]', $logs[0][1]);
+        $this->assertStringContainsString('Map "test_map": configuration warning: Carte « test_map », time_ranges[0]', $logs[0][1]);
         $this->assertStringContainsString('de 08:00 à 23:59', $logs[0][1]);
     }
 

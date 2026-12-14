@@ -59,12 +59,12 @@ final readonly class InitialMapConfigurationImporter
         $importAnalysisResult = $this->mapConfigurationImporter->analyseDecodedConfiguration($decodedConfiguration);
 
         foreach ($importAnalysisResult->warnings as $warning) {
-            $this->logger->warning(sprintf('Initial import: %s', $warning));
+            $this->logger->warning(sprintf('Initial import: configuration warning: %s', $warning));
         }
 
         if ($importAnalysisResult->hasErrors()) {
             foreach ($importAnalysisResult->errors as $error) {
-                $this->logger->error(sprintf('Initial import: %s', $error));
+                $this->logger->error(sprintf('Initial import: configuration error: %s', $error));
             }
             $this->logger->error('Initial import aborted: no map was imported');
 

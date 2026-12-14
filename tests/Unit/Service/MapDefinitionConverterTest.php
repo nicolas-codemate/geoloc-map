@@ -7,10 +7,14 @@ namespace App\Tests\Unit\Service;
 use App\Model\MapConfigInterface;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapDefinitionConverter;
+use App\Service\PivotMapConfigurationValidator;
 use App\Tests\Support\MapConfigBuilderFactory;
+use App\Tests\Support\PivotMapConfigurationCompleter;
 use DateTimeImmutable;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Validator\Validation;
 
 class MapDefinitionConverterTest extends TestCase
 {
@@ -33,14 +37,6 @@ class MapDefinitionConverterTest extends TestCase
         yield 'overnight legacy rule' => [
             ['days' => ['Friday'], 'startTime' => '22:00', 'endTime' => '06:00'],
             ['days' => ['Friday'], 'startTime' => '22:00', 'endTime' => '06:00'],
-        ];
-        yield 'rule without time keys' => [
-            ['days' => ['Sunday']],
-            ['days' => ['Sunday'], 'startTime' => '00:00', 'endTime' => '23:59'],
-        ];
-        yield 'rule with only a start time' => [
-            ['days' => ['Sunday'], 'startTime' => '10:00'],
-            ['days' => ['Sunday'], 'startTime' => '10:00', 'endTime' => '23:59'],
         ];
         yield 'open all day' => [
             ['days' => ['bastille_day'], 'startTime' => 'open'],
@@ -144,35 +140,108 @@ class MapDefinitionConverterTest extends TestCase
         $this->assertMapIsServedTheSameAndExportIsStable($pivotMapConfiguration, $exportedMapConfiguration);
     }
 
-    public function testValuesTheJsonModeSkipsOrDefaultsAreStoredAsTheyAreServed(): void
+    public function testRuleWithoutBoundsAcceptedByTheValidatorIsStoredWithTheDefaultSlotAndServedTheSame(): void
     {
         $pivotMapConfiguration = [
-            'mapName' => 'bare_map',
-            'default_latitude' => 48,
-            'custom_message' => ['not', 'a', 'string'],
+            'mapName' => 'my_car',
             'time_ranges' => [
-                'not a rule',
-                ['startTime' => '08:00'],
-                ['days' => [], 'startTime' => '08:00'],
-                ['days' => ['Monday'], 'start' => '08:00', 'end' => '18:00'],
-            ],
-        ];
-
-        $exportedMapConfiguration = $this->exportThroughMapDefinition($pivotMapConfiguration);
-
-        $this->assertSame([
-            'mapName' => 'bare_map',
-            'default_latitude' => 48.0,
-            'default_longitude' => 0.0,
-            'default_zoom_level' => 12,
-            'refresh_interval' => 5000,
-            'last_known_position_max_age' => 600,
-            'time_ranges' => [
-                ['days' => ['Monday'], 'startTime' => '00:00', 'endTime' => '23:59'],
+                ['days' => ['Sunday']],
+                ['days' => ['Saturday'], 'startTime' => '10:00'],
             ],
             'objects' => [],
-        ], $exportedMapConfiguration);
+        ];
+        $validationResult = new PivotMapConfigurationValidator(Validation::createValidator())->validate([$pivotMapConfiguration]);
+        $this->assertSame([], $validationResult->errors);
+
+        $mapDefinition = $this->converter->toMapDefinition($validationResult->normalizedMapConfigurations[0], new DateTimeImmutable('2026-12-06 10:00:00'));
+        $exportedMapConfiguration = $this->converter->toPivot($mapDefinition, $mapDefinition->getGeolocatedObjects()->getValues());
+
+        $this->assertSame([
+            ['days' => ['Sunday'], 'startTime' => '00:00', 'endTime' => '23:59'],
+            ['days' => ['Saturday'], 'startTime' => '10:00', 'endTime' => '23:59'],
+        ], $exportedMapConfiguration['time_ranges']);
         $this->assertMapIsServedTheSameAndExportIsStable($pivotMapConfiguration, $exportedMapConfiguration);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function mapKeyAddedByTheValidatorProvider(): iterable
+    {
+        yield 'mapName' => ['mapName'];
+        yield 'default_latitude' => ['default_latitude'];
+        yield 'default_longitude' => ['default_longitude'];
+        yield 'default_zoom_level' => ['default_zoom_level'];
+        yield 'refresh_interval' => ['refresh_interval'];
+        yield 'last_known_position_max_age' => ['last_known_position_max_age'];
+        yield 'objects' => ['objects'];
+    }
+
+    #[DataProvider('mapKeyAddedByTheValidatorProvider')]
+    public function testMapWithoutAKeyTheValidatorAlwaysGivesIsRefused(string $missingMapKey): void
+    {
+        $pivotMapConfiguration = PivotMapConfigurationCompleter::completeMapForStorage(['mapName' => 'my_car']);
+        unset($pivotMapConfiguration[$missingMapKey]);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage(sprintf('holds "%s"', $missingMapKey));
+
+        $this->exportThroughMapDefinitionAsGiven($pivotMapConfiguration);
+    }
+
+    public function testCustomMessageThatIsNotAStringIsRefused(): void
+    {
+        $this->expectException(LogicException::class);
+
+        $this->exportThroughMapDefinition(['mapName' => 'bare_map', 'custom_message' => ['not', 'a', 'string']]);
+    }
+
+    public function testTimeRulesThatIsNotAListIsRefused(): void
+    {
+        $this->expectException(LogicException::class);
+
+        $this->exportThroughMapDefinition(['mapName' => 'my_car', 'time_ranges' => 'always']);
+    }
+
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function timeRuleTheValidatorRefusesProvider(): iterable
+    {
+        yield 'rule that is not an object' => ['not a rule'];
+        yield 'rule without days' => [['startTime' => '08:00']];
+        yield 'rule with an empty day list' => [['days' => [], 'startTime' => '08:00']];
+        yield 'rule without time keys' => [['days' => ['Sunday']]];
+        yield 'rule with the legacy start and end keys only' => [['days' => ['Monday'], 'start' => '08:00', 'end' => '18:00']];
+        yield 'rule with only a start time' => [['days' => ['Sunday'], 'startTime' => '10:00']];
+        yield 'rule with an empty time slot list' => [['days' => ['Monday'], 'timeSlots' => []]];
+        yield 'time slot without an end time' => [['days' => ['Monday'], 'timeSlots' => [['startTime' => '08:00']]]];
+    }
+
+    #[DataProvider('timeRuleTheValidatorRefusesProvider')]
+    public function testTimeRuleTheValidatorNeverGivesIsRefused(mixed $pivotTimeRule): void
+    {
+        $this->expectException(LogicException::class);
+
+        $this->exportThroughMapDefinition(['mapName' => 'my_car', 'time_ranges' => [$pivotTimeRule]]);
+    }
+
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function geolocatedObjectTheValidatorRefusesProvider(): iterable
+    {
+        yield 'object that is not an object' => ['Van'];
+        yield 'object without a name' => [['enable_sandbox' => true]];
+        yield 'object whose name is not a string' => [['name' => 42, 'enable_sandbox' => true]];
+    }
+
+    #[DataProvider('geolocatedObjectTheValidatorRefusesProvider')]
+    public function testGeolocatedObjectTheValidatorNeverGivesIsRefused(mixed $pivotObject): void
+    {
+        $this->expectException(LogicException::class);
+
+        $this->exportThroughMapDefinition(['mapName' => 'my_car', 'objects' => [$pivotObject]]);
     }
 
     /**
@@ -211,13 +280,6 @@ class MapDefinitionConverterTest extends TestCase
         $this->assertSame(600, $exportedMapConfiguration['last_known_position_max_age']);
     }
 
-    public function testTimeRulesThatIsNotAListGivesNoRule(): void
-    {
-        $exportedMapConfiguration = $this->exportThroughMapDefinition(['mapName' => 'my_car', 'time_ranges' => 'always']);
-
-        $this->assertSame([], $exportedMapConfiguration['time_ranges']);
-    }
-
     public function testCustomMessageIsKeptWhenItIsAString(): void
     {
         $exportedMapConfiguration = $this->exportThroughMapDefinition(['mapName' => 'my_car', 'custom_message' => 'Véhicule non disponible']);
@@ -229,7 +291,7 @@ class MapDefinitionConverterTest extends TestCase
     {
         $createdAt = new DateTimeImmutable('2026-12-06 10:00:00');
 
-        $mapDefinition = $this->converter->toMapDefinition(['mapName' => 'my_car'], $createdAt);
+        $mapDefinition = $this->converter->toMapDefinition(PivotMapConfigurationCompleter::completeMapForStorage(['mapName' => 'my_car']), $createdAt);
 
         $this->assertSame($createdAt, $mapDefinition->getCreatedAt());
         $this->assertSame($createdAt, $mapDefinition->getUpdatedAt());
@@ -281,6 +343,15 @@ class MapDefinitionConverterTest extends TestCase
      * @return array<string, mixed>
      */
     private function exportThroughMapDefinition(array $pivotMapConfiguration): array
+    {
+        return $this->exportThroughMapDefinitionAsGiven(PivotMapConfigurationCompleter::completeMapForStorage($pivotMapConfiguration));
+    }
+
+    /**
+     * @param array<string, mixed> $pivotMapConfiguration
+     * @return array<string, mixed>
+     */
+    private function exportThroughMapDefinitionAsGiven(array $pivotMapConfiguration): array
     {
         $mapDefinition = $this->converter->toMapDefinition($pivotMapConfiguration, new DateTimeImmutable('2026-12-06 10:00:00'));
 

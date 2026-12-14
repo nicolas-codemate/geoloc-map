@@ -24,7 +24,7 @@ final readonly class DayListTransformer implements DataTransformerInterface
             return '';
         }
 
-        $frenchDates = array_map($this->formatPivotDateInFrench(...), $this->sortAnnualDatesThenPreciseDates($value));
+        $frenchDates = array_map($this->formatPivotDateInFrench(...), $this->sortFixedMonthDaysThenFullDates($value));
 
         return implode(', ', $frenchDates);
     }
@@ -48,7 +48,7 @@ final readonly class DayListTransformer implements DataTransformerInterface
             $pivotDates[] = $this->convertFrenchDateToPivotDate($token);
         }
 
-        return $this->sortAnnualDatesThenPreciseDates($pivotDates);
+        return $this->sortFixedMonthDaysThenFullDates($pivotDates);
     }
 
     private function convertFrenchDateToPivotDate(string $frenchDate): string
@@ -83,20 +83,20 @@ final readonly class DayListTransformer implements DataTransformerInterface
      *
      * @return list<string>
      */
-    private function sortAnnualDatesThenPreciseDates(array $pivotDates): array
+    private function sortFixedMonthDaysThenFullDates(array $pivotDates): array
     {
-        $annualDates = [];
-        $preciseDates = [];
+        $fixedMonthDays = [];
+        $fullDates = [];
         foreach (array_unique($pivotDates) as $pivotDate) {
             match ($this->findFrenchDateFormat($pivotDate)) {
-                FrenchDateFormat::DayAndMonth => $annualDates[] = $pivotDate,
-                FrenchDateFormat::DayMonthAndYear => $preciseDates[] = $pivotDate,
+                FrenchDateFormat::DayAndMonth => $fixedMonthDays[] = $pivotDate,
+                FrenchDateFormat::DayMonthAndYear => $fullDates[] = $pivotDate,
             };
         }
 
-        sort($annualDates, SORT_STRING);
-        sort($preciseDates, SORT_STRING);
+        sort($fixedMonthDays, SORT_STRING);
+        sort($fullDates, SORT_STRING);
 
-        return [...$annualDates, ...$preciseDates];
+        return [...$fixedMonthDays, ...$fullDates];
     }
 }
