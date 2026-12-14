@@ -9,6 +9,7 @@ use App\Exception\CoordinateOutOfRangeException;
 use App\Exception\InvalidCoordinateException;
 use App\Exception\InvalidCoordinatePathException;
 use App\Model\GeolocatedObject;
+use App\Model\GeolocatedObjectDefinitionArguments;
 use App\Model\GeolocationSourceTestResult;
 use App\Security\GeolocationSourceUrlRedactor;
 use Monolog\Attribute\WithMonologChannel;
@@ -50,15 +51,13 @@ final readonly class GeolocationSourceTester
         string $latitudeJsonPath,
         string $longitudeJsonPath,
     ): GeolocationSourceTestResult {
-        $definitionArguments = [
-            'name' => $objectName ?? '',
-            'url' => $url,
-            'method' => 'GET',
-            'queryParams' => $queryParameters,
-            'latitudeJsonPath' => $latitudeJsonPath,
-            'longitudeJsonPath' => $longitudeJsonPath,
-            'sandbox' => false,
-        ];
+        $definitionArguments = GeolocatedObjectDefinitionArguments::forSourceTest(
+            $objectName,
+            $url,
+            $queryParameters,
+            $latitudeJsonPath,
+            $longitudeJsonPath,
+        );
 
         $geolocatedObject = GeolocatedObject::fromDefinition(
             $mapName,

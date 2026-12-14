@@ -33,23 +33,13 @@ final readonly class GeolocatedObject implements GeolocatedObjectInterface
     ) {
     }
 
-    /**
-     * @param array{
-     *     name: string,
-     *     url: string,
-     *     method: string,
-     *     queryParams: array<string, mixed>,
-     *     latitudeJsonPath: string,
-     *     longitudeJsonPath: string,
-     *     sandbox: bool,
-     * } $definitionArguments
-     */
-    public static function fromDefinition(string $mapName, array $definitionArguments, HttpClientInterface $httpClient, ClockInterface $clock, ?string $sourceRevision = null): self
+    public static function fromDefinition(string $mapName, GeolocatedObjectDefinitionArguments $definitionArguments, HttpClientInterface $httpClient, ClockInterface $clock, ?string $sourceRevision = null): self
     {
-        $definitionFingerprint = GeolocatedObjectDefinitionFingerprint::compute($mapName, $definitionArguments);
+        $definitionArgumentsAsArray = $definitionArguments->toArray();
+        $definitionFingerprint = GeolocatedObjectDefinitionFingerprint::compute($mapName, $definitionArgumentsAsArray);
 
         return new self(
-            ...$definitionArguments,
+            ...$definitionArgumentsAsArray,
             httpClient: $httpClient,
             definitionFingerprint: $definitionFingerprint,
             sourceStatusKey: $sourceRevision ?? $definitionFingerprint,

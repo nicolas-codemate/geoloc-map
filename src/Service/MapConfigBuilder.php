@@ -10,6 +10,7 @@ use App\Exception\MapConfigNotFoundException;
 use App\Model\Coordinates;
 use App\Model\DayMatcher;
 use App\Model\GeolocatedObject;
+use App\Model\GeolocatedObjectDefinitionArguments;
 use App\Model\MapConfig;
 use App\Model\MapConfigInterface;
 use App\Model\TimeRule;
@@ -64,15 +65,7 @@ class MapConfigBuilder
 
         $objects = [];
         foreach ($normalizedConfig['objects'] as $object) {
-            $definitionArguments = [
-                'name' => $object['name'],
-                'url' => $object['url'] ?? '',
-                'method' => 'GET',
-                'queryParams' => $object['query_params'] ?? [],
-                'latitudeJsonPath' => $object['latitude_json_path'] ?? '',
-                'longitudeJsonPath' => $object['longitude_json_path'] ?? '',
-                'sandbox' => $object['enable_sandbox'] ?? false,
-            ];
+            $definitionArguments = GeolocatedObjectDefinitionArguments::fromNormalizedPivotObject($object);
 
             $objects[] = GeolocatedObject::fromDefinition($mapName, $definitionArguments, $sourceHttpClient, $this->clock, $sourceRevisionsByObjectName[$object['name']] ?? null);
         }
