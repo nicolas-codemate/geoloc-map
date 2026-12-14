@@ -26,6 +26,8 @@ The words in the last column are not used in a visible text: template, validatio
 
 A `source` is the place where an object reads its position (`Source HTTP`, `Tester la source`). It never names where the application reads the maps from: that is the storage mode, chosen by `GEOLOC_CONFIG_STORAGE`.
 
+The `source revision` of a stored object is a random value that changes each time its source changes (URL, query parameters, coordinate paths, type `Simulation` or `Source HTTP`): the state of the source is kept under it, so renaming the object keeps the state and changing its source starts a new one.
+
 A `time rule` holds days and, for each of them, one or more `time slots`. A coordinate range (`Coordonnée hors plage`) is not a time rule: `plage` stays for values that go from a minimum to a maximum.
 
 ## Historical names that stay

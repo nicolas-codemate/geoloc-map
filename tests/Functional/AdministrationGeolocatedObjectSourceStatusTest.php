@@ -125,7 +125,7 @@ class AdministrationGeolocatedObjectSourceStatusTest extends WebTestCase
         $this->assertSame('Aucune position reçue', $truckRow->filter('[data-geolocated-object-source-state]')->text());
     }
 
-    public function testEditingAnObjectForgetsItsStatusUnderItsOldAndItsNewName(): void
+    public function testRenamingAnObjectKeepsItsStatus(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET], keepKernelBetweenRequests: true);
         $this->programSource($client, 401);
@@ -138,13 +138,30 @@ class AdministrationGeolocatedObjectSourceStatusTest extends WebTestCase
         $client->submit($form);
 
         self::assertResponseStatusCodeSame(303);
-        $this->assertNull($this->findStatus('Truck'));
-        $this->assertNull($this->findStatus('Heavy truck'));
+        $this->assertTrue($this->findStatus('Heavy truck')?->isFailing());
         $crawler = $client->request('GET', $this->objectsUrl());
-        $this->assertSame('Aucune position reçue', $this->findRowOf($crawler, 'Heavy truck')->filter('[data-geolocated-object-source-state]')->text());
+        $this->assertStringStartsWith('Statut HTTP 401', $this->findRowOf($crawler, 'Heavy truck')->filter('[data-geolocated-object-source-state]')->text());
     }
 
-    public function testDeletingAnObjectForgetsItsStatus(): void
+    public function testChangingTheUrlOfAnObjectShowsNoPositionReceived(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET], keepKernelBetweenRequests: true);
+        $this->programSource($client, 401);
+        $this->refreshPublicPage($client);
+        $this->assertTrue($this->findStatus('Truck')?->isFailing());
+
+        $editCrawler = $client->request('GET', '/admin/maps/fleet/objects/' . $this->fetchObjectId('Truck') . '/edit');
+        $form = $editCrawler->selectButton("Enregistrer l'objet")->form();
+        $form['geolocated_object[url]'] = 'https://api.example.com/other-truck';
+        $client->submit($form);
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertNull($this->findStatus('Truck'));
+        $crawler = $client->request('GET', $this->objectsUrl());
+        $this->assertSame('Aucune position reçue', $this->findRowOf($crawler, 'Truck')->filter('[data-geolocated-object-source-state]')->text());
+    }
+
+    public function testObjectDeletedThenCreatedAgainUnderTheSameNameShowsNoPositionReceived(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET], keepKernelBetweenRequests: true);
         $this->programSource($client, 401);
@@ -153,9 +170,23 @@ class AdministrationGeolocatedObjectSourceStatusTest extends WebTestCase
 
         $deleteCrawler = $client->request('GET', '/admin/maps/fleet/objects/' . $this->fetchObjectId('Truck') . '/delete');
         $client->submit($deleteCrawler->selectButton('Supprimer définitivement')->form());
+        $newObjectCrawler = $client->request('GET', '/admin/maps/fleet/objects/new');
+        $newObjectForm = $newObjectCrawler->selectButton("Créer l'objet")->form();
+        $submittedValues = $newObjectForm->getPhpValues();
+        $submittedValues['geolocated_object'] = [
+            ...$submittedValues['geolocated_object'],
+            'name' => 'Truck',
+            'sourceType' => 'http',
+            'url' => 'https://api.example.com/truck',
+            'latitudeJsonPath' => 'lat',
+            'longitudeJsonPath' => 'lng',
+        ];
+        $client->request('POST', $newObjectForm->getUri(), $submittedValues);
 
         self::assertResponseStatusCodeSame(303);
         $this->assertNull($this->findStatus('Truck'));
+        $crawler = $client->request('GET', $this->objectsUrl());
+        $this->assertSame('Aucune position reçue', $this->findRowOf($crawler, 'Truck')->filter('[data-geolocated-object-source-state]')->text());
     }
 
     private function objectsUrl(): string
@@ -200,7 +231,7 @@ class AdministrationGeolocatedObjectSourceStatusTest extends WebTestCase
         $statusStore = static::getContainer()->get(GeolocationSourceStatusStore::class);
         $this->assertInstanceOf(GeolocationSourceStatusStore::class, $statusStore);
 
-        return $statusStore->find('fleet', $objectName);
+        return $statusStore->find($this->fetchSourceRevision('fleet', $objectName));
     }
 
     private function fetchObjectId(string $objectName): int

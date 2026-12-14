@@ -40,6 +40,11 @@ final readonly class ConfiguredMapConfigurationSource implements MapConfiguratio
         return $this->activeSource()->findManualClosureByMapName($mapName);
     }
 
+    public function findSourceRevisionsByMapName(string $mapName): array
+    {
+        return $this->activeSource()->findSourceRevisionsByMapName($mapName);
+    }
+
     private function activeSource(): MapConfigurationSourceInterface
     {
         $activeSourceServiceId = match (ConfigurationSource::fromEnvironmentValue($this->configuredSourceValue)) {

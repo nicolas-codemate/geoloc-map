@@ -46,6 +46,9 @@ class GeolocatedObjectDefinition
     #[ORM\Column]
     private bool $sandboxEnabled;
 
+    #[ORM\Column(length: 32)]
+    private string $sourceRevision;
+
     /**
      * @param array<mixed>|null $queryParameters
      */
@@ -67,6 +70,7 @@ class GeolocatedObjectDefinition
         $this->latitudeJsonPath = $latitudeJsonPath;
         $this->longitudeJsonPath = $longitudeJsonPath;
         $this->sandboxEnabled = $sandboxEnabled;
+        $this->sourceRevision = self::generateSourceRevision();
     }
 
     public static function positionAfter(?int $highestPosition): int
@@ -89,6 +93,16 @@ class GeolocatedObjectDefinition
         ?string $longitudeJsonPath,
         bool $sandboxEnabled,
     ): void {
+        $sourceChanged = $this->url !== $url
+            || $this->queryParameters !== $queryParameters
+            || $this->latitudeJsonPath !== $latitudeJsonPath
+            || $this->longitudeJsonPath !== $longitudeJsonPath
+            || $this->sandboxEnabled !== $sandboxEnabled;
+
+        if ($sourceChanged) {
+            $this->sourceRevision = self::generateSourceRevision();
+        }
+
         $this->name = $name;
         $this->url = $url;
         $this->queryParameters = $queryParameters;
@@ -143,5 +157,15 @@ class GeolocatedObjectDefinition
     public function isSandboxEnabled(): bool
     {
         return $this->sandboxEnabled;
+    }
+
+    public function getSourceRevision(): string
+    {
+        return $this->sourceRevision;
+    }
+
+    private static function generateSourceRevision(): string
+    {
+        return bin2hex(random_bytes(16));
     }
 }

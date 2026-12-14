@@ -61,8 +61,7 @@ final readonly class MapSheetHeaderVariables
         }
 
         $sourcesSummary ??= $this->mapGeolocationSourcesSummarizer->summarize(
-            $mapSummary['name'],
-            $this->mapDefinitionRepository->findGeolocatedObjectNamesOfMap($mapSummary['id']),
+            $this->mapDefinitionRepository->findGeolocatedObjectSourceRevisionsOfMap($mapSummary['id']),
         );
 
         return [

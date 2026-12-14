@@ -39,6 +39,11 @@ final readonly class DatabaseMapConfigurationSource implements MapConfigurationS
         return $this->mapManualClosureRepository->findManualClosureByMapName($mapName);
     }
 
+    public function findSourceRevisionsByMapName(string $mapName): array
+    {
+        return $this->mapDefinitionRepository->findGeolocatedObjectSourceRevisionsByNameOfMap($mapName);
+    }
+
     /**
      * @return array<string, mixed>
      */

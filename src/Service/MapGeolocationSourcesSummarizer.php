@@ -17,38 +17,38 @@ final readonly class MapGeolocationSourcesSummarizer
     }
 
     /**
-     * @param list<string> $objectNames
+     * @param list<string> $sourceRevisions
      */
-    public function summarize(string $mapName, array $objectNames): MapGeolocationSourcesSummary
+    public function summarize(array $sourceRevisions): MapGeolocationSourcesSummary
     {
-        return $this->summarizeStatuses(count($objectNames), $this->geolocationSourceStatusStore->findEach($mapName, $objectNames));
+        return $this->summarizeStatuses(count($sourceRevisions), $this->geolocationSourceStatusStore->findEach($sourceRevisions));
     }
 
     /**
-     * @param list<array{id: int, name: string}> $mapSummaries
-     * @param array<int, list<string>> $objectNamesByMapId object names keyed by map id
+     * @param list<array{id: int}> $mapSummaries
+     * @param array<int, list<string>> $sourceRevisionsByMapId source revisions keyed by map id
      *
      * @return array<int, MapGeolocationSourcesSummary> keyed by map id
      */
-    public function summarizeEachMap(array $mapSummaries, array $objectNamesByMapId): array
+    public function summarizeEachMap(array $mapSummaries, array $sourceRevisionsByMapId): array
     {
         $sourcesSummariesByMapId = [];
         foreach ($mapSummaries as $mapSummary) {
-            $sourcesSummariesByMapId[$mapSummary['id']] = $this->summarize($mapSummary['name'], $objectNamesByMapId[$mapSummary['id']] ?? []);
+            $sourcesSummariesByMapId[$mapSummary['id']] = $this->summarize($sourceRevisionsByMapId[$mapSummary['id']] ?? []);
         }
 
         return $sourcesSummariesByMapId;
     }
 
     /**
-     * @param array<string, ?GeolocationSourceStatus> $statusesByObjectName as read by GeolocationSourceStatusStore::findEach()
+     * @param array<string, ?GeolocationSourceStatus> $statusesBySourceRevision as read by GeolocationSourceStatusStore::findEach()
      */
-    public function summarizeStatuses(int $objectCount, array $statusesByObjectName): MapGeolocationSourcesSummary
+    public function summarizeStatuses(int $objectCount, array $statusesBySourceRevision): MapGeolocationSourcesSummary
     {
         $failingCount = 0;
         $withoutPositionCount = 0;
 
-        foreach ($statusesByObjectName as $status) {
+        foreach ($statusesBySourceRevision as $status) {
             match ($this->geolocationSourceStatusDescriber->determineState($status)) {
                 GeolocationSourceState::Failing => ++$failingCount,
                 GeolocationSourceState::NoPositionReceived => ++$withoutPositionCount,

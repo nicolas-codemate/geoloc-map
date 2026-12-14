@@ -123,13 +123,13 @@ class MapLiveSourceStatusTest extends KernelTestCase
     public function testFreshCachedPositionDoesNotRewriteTheStatus(): void
     {
         $mapLive = $this->openPage($this->buildMapConfiguration());
-        $this->statusStore->forget(self::MAP_NAME, self::OBJECT_NAME);
+        $firstStatus = $this->findStatus();
 
         $this->clock->sleep(2);
         $mapLive->refreshMap();
 
         $this->assertSame(1, $this->sourceCallsCount);
-        $this->assertNull($this->statusStore->find(self::MAP_NAME, self::OBJECT_NAME));
+        $this->assertEquals($firstStatus, $this->findStatus());
     }
 
     public function testSimulationObjectRecordsAReceivedPosition(): void
@@ -165,7 +165,11 @@ class MapLiveSourceStatusTest extends KernelTestCase
 
     private function findStatus(): GeolocationSourceStatus
     {
-        $status = $this->statusStore->find(self::MAP_NAME, self::OBJECT_NAME);
+        $sourceStatusKey = $this->buildMapConfigBuilder($this->mutableSource, new MockHttpClient(), new NullLogger())
+            ->buildMapConfig(self::MAP_NAME)
+            ->geolocatableObjects[0]
+            ->sourceStatusKey;
+        $status = $this->statusStore->find($sourceStatusKey);
         $this->assertInstanceOf(GeolocationSourceStatus::class, $status);
 
         return $status;

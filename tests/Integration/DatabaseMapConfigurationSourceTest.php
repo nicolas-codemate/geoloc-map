@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Model\GeolocatableObjectInterface;
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
 use App\Service\DatabaseMapConfigurationSource;
@@ -157,6 +158,57 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
         $this->assertOneDecryptionErrorNamesTheTruckWithoutAnySecret($bufferingLogger->cleanLogs());
     }
 
+    public function testFindSourceRevisionsByMapNameReturnsTheRevisionOfEachObjectEvenWhenItCannotBeDecrypted(): void
+    {
+        $this->storeFleetMaps();
+        $this->alterStoredQueryParameters('Truck');
+
+        $sourceRevisionsByObjectName = $this->databaseSource->findSourceRevisionsByMapName(self::FLEET_MAP_NAME);
+
+        $this->assertSame(['Van', 'Truck', 'Bike'], array_keys($sourceRevisionsByObjectName));
+        $this->assertSame($this->fetchStoredSourceRevisionsByObjectName(self::FLEET_MAP_NAME), $sourceRevisionsByObjectName);
+        foreach ($sourceRevisionsByObjectName as $sourceRevision) {
+            $this->assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $sourceRevision);
+        }
+    }
+
+    public function testFindSourceRevisionsByMapNameReturnsNothingForAnUnknownMapOrOneWithoutObject(): void
+    {
+        $this->storeMapConfigurations([['mapName' => 'empty_map']]);
+
+        $this->assertSame([], $this->databaseSource->findSourceRevisionsByMapName('unknown_map'));
+        $this->assertSame([], $this->databaseSource->findSourceRevisionsByMapName('empty_map'));
+    }
+
+    public function testJsonSourceHasNoSourceRevision(): void
+    {
+        $this->assertSame([], (new JsonMapConfigurationSource([['mapName' => 'first_map']]))->findSourceRevisionsByMapName('first_map'));
+    }
+
+    public function testObjectsBuiltFromTheDatabaseAreKeyedByTheirSourceRevisionAndThoseBuiltFromJsonByTheirFingerprint(): void
+    {
+        $pivotMapConfiguration = [
+            'mapName' => 'tracked_map',
+            'objects' => [
+                ['name' => 'Van', 'url' => 'https://api.example.com/van', 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lng'],
+                ['name' => 'Bike', 'url' => 'https://api.example.com/bike', 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lng'],
+            ],
+        ];
+        $this->storeMapConfigurations([$pivotMapConfiguration]);
+
+        $databaseObjects = $this->createMapConfigBuilder($this->databaseSource)->buildMapConfig('tracked_map')->geolocatableObjects;
+        $jsonObjects = $this->createMapConfigBuilder(new JsonMapConfigurationSource([$pivotMapConfiguration]))->buildMapConfig('tracked_map')->geolocatableObjects;
+
+        $this->assertSame(
+            array_values($this->fetchStoredSourceRevisionsByObjectName('tracked_map')),
+            array_map(static fn(GeolocatableObjectInterface $object): string => $object->sourceStatusKey, $databaseObjects),
+        );
+        $this->assertCount(2, $jsonObjects);
+        foreach ($jsonObjects as $jsonObject) {
+            $this->assertSame($jsonObject->definitionFingerprint, $jsonObject->sourceStatusKey);
+        }
+    }
+
     /**
      * @return iterable<string, array{string}>
      */
@@ -182,9 +234,15 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
         $jsonMapConfigBuilder = $this->createMapConfigBuilder(new JsonMapConfigurationSource($pivotMapConfigurations));
         $databaseMapConfigBuilder = $this->createMapConfigBuilder($this->databaseSource);
         foreach ($this->extractMapNames($pivotMapConfigurations) as $mapName) {
+            $databaseMapConfig = $databaseMapConfigBuilder->buildMapConfig($mapName);
+            foreach ($databaseMapConfig->geolocatableObjects as $databaseObject) {
+                $this->assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $databaseObject->sourceStatusKey);
+                $databaseObject->sourceStatusKey = $databaseObject->definitionFingerprint;
+            }
+
             $this->assertEquals(
                 $jsonMapConfigBuilder->buildMapConfig($mapName),
-                $databaseMapConfigBuilder->buildMapConfig($mapName),
+                $databaseMapConfig,
                 sprintf('Map "%s" is not served the same from the database', $mapName),
             );
         }
@@ -259,6 +317,20 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
             $this->assertStringNotContainsString(self::SECRET_API_KEY, $loggedText);
             $this->assertStringNotContainsString($encryptionKey, $loggedText);
         }
+    }
+
+    /**
+     * @return array<string, string> keyed by object name, in display order
+     */
+    private function fetchStoredSourceRevisionsByObjectName(string $mapName): array
+    {
+        /** @var array<string, string> $sourceRevisionsByObjectName */
+        $sourceRevisionsByObjectName = $this->getDatabaseConnection()->fetchAllKeyValue(
+            'SELECT object.name, object.source_revision FROM geolocated_object_definition object INNER JOIN map_definition map ON map.id = object.map_definition_id WHERE map.name = ? ORDER BY object.position',
+            [$mapName],
+        );
+
+        return $sourceRevisionsByObjectName;
     }
 
     private function deleteEveryMap(): void

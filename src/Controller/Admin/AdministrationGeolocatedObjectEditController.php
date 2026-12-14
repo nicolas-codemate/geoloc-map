@@ -10,7 +10,6 @@ use App\Form\GeolocatedObjectType;
 use App\Form\Model\GeolocatedObjectSettings;
 use App\Repository\MapDefinitionRepository;
 use App\Service\ConfigurationBackupRecorder;
-use App\Service\GeolocationSourceStatusStore;
 use App\Service\MapAdministrationUrlGenerator;
 use Doctrine\DBAL\Types\Exception\ValueNotConvertible;
 use Doctrine\ORM\EntityManagerInterface;
@@ -29,7 +28,6 @@ class AdministrationGeolocatedObjectEditController extends AbstractController
         private readonly MapDefinitionRepository $mapDefinitionRepository,
         private readonly EntityManagerInterface $entityManager,
         private readonly ConfigurationBackupRecorder $configurationBackupRecorder,
-        private readonly GeolocationSourceStatusStore $geolocationSourceStatusStore,
     ) {
     }
 
@@ -58,13 +56,8 @@ class AdministrationGeolocatedObjectEditController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            $nameBeforeEdit = $geolocatedObject->getName();
             $geolocatedObjectSettings->applyTo($geolocatedObject);
             $this->entityManager->flush();
-            $this->geolocationSourceStatusStore->forgetEach(
-                $mapDefinition->getName(),
-                array_values(array_unique([$nameBeforeEdit, $geolocatedObject->getName()])),
-            );
             $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
 
             $this->addFlash('success', sprintf('L\'objet « %s » a été modifié.', $geolocatedObject->getName()));

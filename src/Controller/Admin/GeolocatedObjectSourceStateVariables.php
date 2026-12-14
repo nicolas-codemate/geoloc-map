@@ -35,12 +35,12 @@ final readonly class GeolocatedObjectSourceStateVariables
     public function build(MapDefinition $mapDefinition): array
     {
         $geolocatedObjectSummaries = $this->mapDefinitionRepository->findGeolocatedObjectSummariesOfMap($mapDefinition);
-        $statusesByObjectName = $this->geolocationSourceStatusStore->findEach($mapDefinition->getName(), array_column($geolocatedObjectSummaries, 'name'));
+        $statusesBySourceRevision = $this->geolocationSourceStatusStore->findEach(array_column($geolocatedObjectSummaries, 'sourceRevision'));
         $now = $this->clock->now();
 
         $geolocatedObjectRows = [];
         foreach ($geolocatedObjectSummaries as $geolocatedObjectSummary) {
-            $status = $statusesByObjectName[$geolocatedObjectSummary['name']];
+            $status = $statusesBySourceRevision[$geolocatedObjectSummary['sourceRevision']];
 
             $geolocatedObjectRows[] = [
                 'id' => $geolocatedObjectSummary['id'],
@@ -52,7 +52,7 @@ final readonly class GeolocatedObjectSourceStateVariables
         }
 
         return [
-            'sourcesSummary' => $this->mapGeolocationSourcesSummarizer->summarizeStatuses(count($geolocatedObjectSummaries), $statusesByObjectName),
+            'sourcesSummary' => $this->mapGeolocationSourcesSummarizer->summarizeStatuses(count($geolocatedObjectSummaries), $statusesBySourceRevision),
             'geolocatedObjectRows' => $geolocatedObjectRows,
         ];
     }

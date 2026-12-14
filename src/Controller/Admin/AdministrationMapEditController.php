@@ -12,7 +12,6 @@ use App\Model\MapGeolocationSourcesSummary;
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
 use App\Service\ConfigurationBackupRecorder;
-use App\Service\GeolocationSourceStatusStore;
 use App\Service\MapAdministrationUrlGenerator;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -36,7 +35,6 @@ class AdministrationMapEditController extends AbstractController
         private readonly ClockInterface $clock,
         private readonly ConfigurationBackupRecorder $configurationBackupRecorder,
         private readonly MapSheetHeaderVariables $mapSheetHeaderVariables,
-        private readonly GeolocationSourceStatusStore $geolocationSourceStatusStore,
     ) {
     }
 
@@ -80,9 +78,6 @@ class AdministrationMapEditController extends AbstractController
                 return $this->renderMapForm($form, $mapSettings, $mapSheetHeader);
             }
 
-            if ($nameBeforeEdit !== $mapDefinition->getName()) {
-                $this->forgetSourceStatusesOfTheObjects($mapSheetHeader['id'], $nameBeforeEdit, $mapDefinition->getName());
-            }
             $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
             $this->addFlash('success', sprintf('La carte « %s » a été modifiée.', $mapDefinition->getName()));
 
@@ -90,14 +85,6 @@ class AdministrationMapEditController extends AbstractController
         }
 
         return $this->renderMapForm($form, $mapSettings, $mapSheetHeader);
-    }
-
-    private function forgetSourceStatusesOfTheObjects(int $mapDefinitionId, string $nameBeforeEdit, string $nameAfterEdit): void
-    {
-        $objectNames = $this->mapDefinitionRepository->findGeolocatedObjectNamesOfMap($mapDefinitionId);
-
-        $this->geolocationSourceStatusStore->forgetEach($nameBeforeEdit, $objectNames);
-        $this->geolocationSourceStatusStore->forgetEach($nameAfterEdit, $objectNames);
     }
 
     /**

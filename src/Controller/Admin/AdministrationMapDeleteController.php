@@ -9,7 +9,6 @@ use App\Form\ExpiredFormMessage;
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
 use App\Service\ConfigurationBackupRecorder;
-use App\Service\GeolocationSourceStatusStore;
 use App\Service\MapAdministrationUrlGenerator;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -29,7 +28,6 @@ class AdministrationMapDeleteController extends AbstractController
         private readonly MapManualClosureRepository $mapManualClosureRepository,
         private readonly EntityManagerInterface $entityManager,
         private readonly ConfigurationBackupRecorder $configurationBackupRecorder,
-        private readonly GeolocationSourceStatusStore $geolocationSourceStatusStore,
         private readonly ClockInterface $clock,
     ) {
     }
@@ -54,12 +52,10 @@ class AdministrationMapDeleteController extends AbstractController
         }
 
         $beforeDeletionRecording = $this->configurationBackupRecorder->record(ConfigurationBackupReason::BeforeDeletion);
-        $objectNamesOfTheMap = $this->mapDefinitionRepository->findGeolocatedObjectNamesOfMap($mapSummary['id']);
         $this->entityManager->wrapInTransaction(function () use ($mapSummary): void {
             $this->mapDefinitionRepository->deleteMapDefinition($mapSummary['id']);
             $this->mapManualClosureRepository->deleteManualClosureOfMap($mapSummary['name']);
         });
-        $this->geolocationSourceStatusStore->forgetEach($mapSummary['name'], $objectNamesOfTheMap);
         $this->addFlashesNamingThePreviousState(
             sprintf('La carte « %s » a été supprimée.', $mapSummary['name']),
             $beforeDeletionRecording,

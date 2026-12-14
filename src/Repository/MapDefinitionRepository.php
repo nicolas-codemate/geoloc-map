@@ -80,13 +80,13 @@ class MapDefinitionRepository extends ServiceEntityRepository
     /**
      * Never selects the query parameters, so it reads even when they cannot be decrypted.
      *
-     * @return list<array{id: int, position: int, name: string, sandboxEnabled: bool}>
+     * @return list<array{id: int, position: int, name: string, sandboxEnabled: bool, sourceRevision: string}>
      */
     public function findGeolocatedObjectSummariesOfMap(MapDefinition $mapDefinition): array
     {
-        /** @var list<array{id: int, position: int, name: string, sandboxEnabled: bool}> $geolocatedObjectSummaries */
+        /** @var list<array{id: int, position: int, name: string, sandboxEnabled: bool, sourceRevision: string}> $geolocatedObjectSummaries */
         $geolocatedObjectSummaries = $this->getEntityManager()->createQueryBuilder()
-            ->select('geolocatedObject.id', 'geolocatedObject.position', 'geolocatedObject.name', 'geolocatedObject.sandboxEnabled')
+            ->select('geolocatedObject.id', 'geolocatedObject.position', 'geolocatedObject.name', 'geolocatedObject.sandboxEnabled', 'geolocatedObject.sourceRevision')
             ->from(GeolocatedObjectDefinition::class, 'geolocatedObject')
             ->where('geolocatedObject.mapDefinition = :mapDefinition')
             ->setParameter('mapDefinition', $mapDefinition)
@@ -100,13 +100,13 @@ class MapDefinitionRepository extends ServiceEntityRepository
     /**
      * Never selects the query parameters, so it reads even when they cannot be decrypted.
      *
-     * @return list<string> object names in display order
+     * @return list<string> source revisions in display order
      */
-    public function findGeolocatedObjectNamesOfMap(int $mapDefinitionId): array
+    public function findGeolocatedObjectSourceRevisionsOfMap(int $mapDefinitionId): array
     {
-        /** @var list<string> $geolocatedObjectNames */
-        $geolocatedObjectNames = $this->getEntityManager()->createQueryBuilder()
-            ->select('geolocatedObject.name')
+        /** @var list<string> $sourceRevisions */
+        $sourceRevisions = $this->getEntityManager()->createQueryBuilder()
+            ->select('geolocatedObject.sourceRevision')
             ->from(GeolocatedObjectDefinition::class, 'geolocatedObject')
             ->where('IDENTITY(geolocatedObject.mapDefinition) = :mapDefinitionId')
             ->setParameter('mapDefinitionId', $mapDefinitionId)
@@ -114,30 +114,50 @@ class MapDefinitionRepository extends ServiceEntityRepository
             ->getQuery()
             ->getSingleColumnResult();
 
-        return $geolocatedObjectNames;
+        return $sourceRevisions;
     }
 
     /**
      * Never selects the query parameters, so it reads even when they cannot be decrypted.
      *
-     * @return array<int, list<string>> object names in display order, keyed by map id
+     * @return array<int, list<string>> source revisions in display order, keyed by map id
      */
-    public function findGeolocatedObjectNamesByMapDefinitionId(): array
+    public function findGeolocatedObjectSourceRevisionsByMapDefinitionId(): array
     {
-        /** @var list<array{mapDefinitionId: int|string, name: string}> $geolocatedObjectRows */
+        /** @var list<array{mapDefinitionId: int|string, sourceRevision: string}> $geolocatedObjectRows */
         $geolocatedObjectRows = $this->getEntityManager()->createQueryBuilder()
-            ->select('IDENTITY(geolocatedObject.mapDefinition) AS mapDefinitionId', 'geolocatedObject.name')
+            ->select('IDENTITY(geolocatedObject.mapDefinition) AS mapDefinitionId', 'geolocatedObject.sourceRevision')
             ->from(GeolocatedObjectDefinition::class, 'geolocatedObject')
             ->orderBy('geolocatedObject.position', SortDirection::Ascending)
             ->getQuery()
             ->getArrayResult();
 
-        $objectNamesByMapDefinitionId = [];
+        $sourceRevisionsByMapDefinitionId = [];
         foreach ($geolocatedObjectRows as $geolocatedObjectRow) {
-            $objectNamesByMapDefinitionId[(int) $geolocatedObjectRow['mapDefinitionId']][] = $geolocatedObjectRow['name'];
+            $sourceRevisionsByMapDefinitionId[(int) $geolocatedObjectRow['mapDefinitionId']][] = $geolocatedObjectRow['sourceRevision'];
         }
 
-        return $objectNamesByMapDefinitionId;
+        return $sourceRevisionsByMapDefinitionId;
+    }
+
+    /**
+     * Never selects the query parameters, so it reads even when they cannot be decrypted. Matches the map name case-sensitively, like the public address of the map.
+     *
+     * @return array<string, string> source revisions keyed by object name
+     */
+    public function findGeolocatedObjectSourceRevisionsByNameOfMap(string $mapName): array
+    {
+        /** @var list<array{name: string, sourceRevision: string}> $geolocatedObjectRows */
+        $geolocatedObjectRows = $this->getEntityManager()->createQueryBuilder()
+            ->select('geolocatedObject.name', 'geolocatedObject.sourceRevision')
+            ->from(GeolocatedObjectDefinition::class, 'geolocatedObject')
+            ->innerJoin('geolocatedObject.mapDefinition', 'mapDefinition')
+            ->where('mapDefinition.name = :mapName')
+            ->setParameter('mapName', $mapName)
+            ->getQuery()
+            ->getArrayResult();
+
+        return array_column($geolocatedObjectRows, 'sourceRevision', 'name');
     }
 
     public function findNextGeolocatedObjectPosition(MapDefinition $mapDefinition): int
