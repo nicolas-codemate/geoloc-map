@@ -93,10 +93,10 @@ class GeolocatedObjectDefinition
         ?string $longitudeJsonPath,
         bool $sandboxEnabled,
     ): void {
-        $sourceChanged = $this->url !== $url
-            || $this->queryParameters !== $queryParameters
-            || $this->latitudeJsonPath !== $latitudeJsonPath
-            || $this->longitudeJsonPath !== $longitudeJsonPath
+        $sourceChanged = self::emptyTextAsNoValue($this->url) !== self::emptyTextAsNoValue($url)
+            || self::emptyListAsNoValue($this->queryParameters) !== self::emptyListAsNoValue($queryParameters)
+            || self::emptyTextAsNoValue($this->latitudeJsonPath) !== self::emptyTextAsNoValue($latitudeJsonPath)
+            || self::emptyTextAsNoValue($this->longitudeJsonPath) !== self::emptyTextAsNoValue($longitudeJsonPath)
             || $this->sandboxEnabled !== $sandboxEnabled;
 
         if ($sourceChanged) {
@@ -167,5 +167,28 @@ class GeolocatedObjectDefinition
     private static function generateSourceRevision(): string
     {
         return bin2hex(random_bytes(16));
+    }
+
+    private static function emptyTextAsNoValue(?string $text): ?string
+    {
+        if ('' === $text) {
+            return null;
+        }
+
+        return $text;
+    }
+
+    /**
+     * @param array<mixed>|null $list
+     *
+     * @return array<mixed>|null
+     */
+    private static function emptyListAsNoValue(?array $list): ?array
+    {
+        if ([] === $list) {
+            return null;
+        }
+
+        return $list;
     }
 }

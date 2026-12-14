@@ -27,6 +27,11 @@ final readonly class GeolocationSourceTester
 
     private const string NEW_OBJECT_LOG_NAME = '(nouvel objet)';
 
+    /**
+     * curl holds this value from the start of the TLS handshake until a certificate is verified: a handshake cut by a timeout and a refused host name both read it.
+     */
+    private const int CERTIFICATE_VERIFICATION_NOT_FINISHED = 1;
+
     public function __construct(
         private HttpClientInterface $httpClient,
         private LoggerInterface $logger,
@@ -62,6 +67,7 @@ final readonly class GeolocationSourceTester
                 'timeout' => MapConfigBuilder::SOURCE_TIMEOUT_IN_SECONDS,
                 'max_duration' => MapConfigBuilder::SOURCE_TIMEOUT_IN_SECONDS,
                 'max_redirects' => self::MAXIMUM_REDIRECTS,
+                'capture_peer_cert_chain' => true,
             ]),
             $this->clock,
         );
@@ -225,8 +231,24 @@ final readonly class GeolocationSourceTester
 
     private function isTlsFailure(?ResponseInterface $response): bool
     {
-        // curl reports here the result of the certificate and handshake checks: 0 when TLS never started or succeeded.
-        return null !== $response && 0 !== (int) ($response->getInfo('ssl_verify_result') ?? 0);
+        if (null === $response) {
+            return false;
+        }
+
+        $certificateVerificationResult = (int) ($response->getInfo('ssl_verify_result') ?? 0);
+
+        if (self::CERTIFICATE_VERIFICATION_NOT_FINISHED === $certificateVerificationResult) {
+            return $this->hasReceivedACertificate($response);
+        }
+
+        return 0 !== $certificateVerificationResult;
+    }
+
+    private function hasReceivedACertificate(ResponseInterface $response): bool
+    {
+        $receivedCertificates = $response->getInfo('certinfo');
+
+        return is_array($receivedCertificates) && [] !== $receivedCertificates;
     }
 
     private function readDurationInMilliseconds(ResponseInterface $response): int

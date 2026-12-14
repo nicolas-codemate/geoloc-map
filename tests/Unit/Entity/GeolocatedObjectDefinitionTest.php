@@ -72,10 +72,38 @@ class GeolocatedObjectDefinitionTest extends TestCase
         $this->assertNotSame($sourceRevisionBeforeChange, $object->getSourceRevision());
     }
 
+    /**
+     * @return iterable<string, array{string|null, array<mixed>|null, string|null, string|null}>
+     */
+    public static function sourceStoredWithAnEmptyValueProvider(): iterable
+    {
+        yield 'empty url' => ['', null, null, null];
+        yield 'empty query parameter list' => [null, [], null, null];
+        yield 'empty latitude path' => [null, null, '', null];
+        yield 'empty longitude path' => [null, null, null, ''];
+    }
+
+    /**
+     * @param array<mixed>|null $storedQueryParameters
+     */
+    #[DataProvider('sourceStoredWithAnEmptyValueProvider')]
+    public function testSavingNoValueWhereAnEmptyValueWasStoredKeepsTheSourceRevision(?string $storedUrl, ?array $storedQueryParameters, ?string $storedLatitudeJsonPath, ?string $storedLongitudeJsonPath): void
+    {
+        $object = new GeolocatedObjectDefinition($this->buildMapDefinition(), 0, 'Truck', $storedUrl, $storedQueryParameters, $storedLatitudeJsonPath, $storedLongitudeJsonPath, true);
+        $sourceRevisionBeforeSave = $object->getSourceRevision();
+
+        $object->updateSource('Truck', null, null, null, null, true);
+
+        $this->assertSame($sourceRevisionBeforeSave, $object->getSourceRevision());
+    }
+
     private function buildObject(): GeolocatedObjectDefinition
     {
-        $mapDefinition = new MapDefinition('fleet', 48.8575, 2.3514, 12, 5000, 600, null, new DateTimeImmutable('2026-12-14 10:00:00'));
+        return new GeolocatedObjectDefinition($this->buildMapDefinition(), 0, 'Truck', 'https://api.example.com/truck', ['apikey' => 'secret'], 'lat', 'lng', false);
+    }
 
-        return new GeolocatedObjectDefinition($mapDefinition, 0, 'Truck', 'https://api.example.com/truck', ['apikey' => 'secret'], 'lat', 'lng', false);
+    private function buildMapDefinition(): MapDefinition
+    {
+        return new MapDefinition('fleet', 48.8575, 2.3514, 12, 5000, 600, null, new DateTimeImmutable('2026-12-14 10:00:00'));
     }
 }

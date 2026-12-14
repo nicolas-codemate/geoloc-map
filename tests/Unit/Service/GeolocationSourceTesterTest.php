@@ -81,6 +81,7 @@ class GeolocationSourceTesterTest extends TestCase
         $this->assertSame(5.0, $receivedOptions['timeout']);
         $this->assertSame(5.0, $receivedOptions['max_duration']);
         $this->assertSame(3, $receivedOptions['max_redirects']);
+        $this->assertTrue($receivedOptions['capture_peer_cert_chain']);
     }
 
     public function testUnreachableSource(): void
@@ -140,23 +141,35 @@ class GeolocationSourceTesterTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{int}>
+     * @return iterable<string, array{int, list<array<string, string>>}>
      */
     public static function failedTlsVerificationResultProvider(): iterable
     {
-        yield 'self-signed certificate' => [18];
-        yield 'host name not matching the certificate' => [1];
+        yield 'self-signed certificate' => [18, []];
+        yield 'host name not matching the certificate' => [1, [['Subject' => 'CN = other.example.test']]];
     }
 
+    /**
+     * @param list<array<string, string>> $receivedCertificates
+     */
     #[DataProvider('failedTlsVerificationResultProvider')]
-    public function testFailedTlsVerificationIsReportedAsTlsCertificateWhateverTheTransportMessage(int $sslVerifyResult): void
+    public function testFailedTlsVerificationIsReportedAsTlsCertificateWhateverTheTransportMessage(int $sslVerifyResult, array $receivedCertificates): void
     {
         $result = $this->testSourceAnswering(
-            new MockResponse('', ['error' => 'Unable to reach the server', 'ssl_verify_result' => $sslVerifyResult]),
+            new MockResponse('', ['error' => 'Unable to reach the server', 'ssl_verify_result' => $sslVerifyResult, 'certinfo' => $receivedCertificates]),
         );
 
         $this->assertSame(GeolocationSourceTestFailure::TlsCertificate, $result->failure);
         $this->assertStringContainsString('frankenphp/trusted-ca-certificates/README.md', $result->describeInFrench());
+    }
+
+    public function testTlsHandshakeTimingOutBeforeAnyCertificateIsReportedAsUnreachable(): void
+    {
+        $result = $this->testSourceAnswering(
+            new MockResponse('', ['error' => 'Connection timed out after 5000 milliseconds', 'ssl_verify_result' => 1, 'certinfo' => []]),
+        );
+
+        $this->assertSame(GeolocationSourceTestFailure::Unreachable, $result->failure);
     }
 
     public function testTransportMessageMentioningACertificateIsNotEnoughForATlsDiagnosis(): void
