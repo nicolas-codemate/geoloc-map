@@ -2,6 +2,7 @@
 
 namespace App;
 
+use App\DependencyInjection\Compiler\PruneableCachePoolsPass;
 use App\Tests\Support\HttpsByDefaultKernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Kernel\MicroKernelTrait;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
@@ -14,6 +15,8 @@ class Kernel extends BaseKernel
 
     protected function build(ContainerBuilder $container): void
     {
+        $container->addCompilerPass(new PruneableCachePoolsPass());
+
         if ('test' !== $this->environment) {
             return;
         }

@@ -16,4 +16,12 @@ final readonly class StoredMapPivot
         public array $unreadableGeolocatedObjects,
     ) {
     }
+
+    /**
+     * e.g. carte « my_car », objet « Van »
+     */
+    public static function formatUnreadableObjectLabel(string $mapName, string $unreadableObjectName): string
+    {
+        return sprintf("carte «\u{202F}%s\u{202F}», objet «\u{202F}%s\u{202F}»", $mapName, $unreadableObjectName);
+    }
 }

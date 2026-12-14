@@ -24,11 +24,9 @@ final readonly class BackupListPageVariables
     }
 
     /**
-     * @param list<string> $refusedFileErrors
-     *
      * @return array<string, mixed>
      */
-    public function build(FormInterface $restoreForm, array $refusedFileErrors): array
+    public function build(FormInterface $restoreForm): array
     {
         $now = $this->clock->now();
         $lastScheduledBackupRun = $this->scheduledConfigurationBackupRunStore->findLast();
@@ -45,7 +43,6 @@ final readonly class BackupListPageVariables
             'scheduledBackupFrequency' => $scheduledBackupFrequency,
             'backupDestinationOverviews' => $this->backupDestinationOverviewProvider->listOverviews(),
             'restoreForm' => $restoreForm,
-            'refusedFileErrors' => $refusedFileErrors,
         ];
     }
 }

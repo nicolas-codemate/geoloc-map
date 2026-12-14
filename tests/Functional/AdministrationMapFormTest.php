@@ -8,6 +8,7 @@ use App\Enum\ConfigurationBackupReason;
 use App\Form\ExpiredFormMessage;
 use App\Form\Model\MapSettings;
 use App\Model\MapConfig;
+use App\Model\NewMapStartView;
 use App\Service\ConfigurationBackupRecorder;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
 use App\Tests\Support\ErrorSummaryAssertionsTrait;
@@ -92,8 +93,12 @@ class AdministrationMapFormTest extends WebTestCase
         $crawler = $client->request('GET', '/admin/maps/new');
 
         self::assertResponseIsSuccessful();
-        $this->assertSame(46.6, (float) $crawler->filter('#map_settings_defaultLatitude')->attr('value'));
-        $this->assertSame(2.4, (float) $crawler->filter('#map_settings_defaultLongitude')->attr('value'));
+        $this->assertSame(NewMapStartView::LATITUDE, (float) $crawler->filter('#map_settings_defaultLatitude')->attr('value'));
+        $this->assertSame(NewMapStartView::LONGITUDE, (float) $crawler->filter('#map_settings_defaultLongitude')->attr('value'));
+        $centerPicker = $crawler->filter('[data-map-center-picker]');
+        $this->assertSame(NewMapStartView::LATITUDE, (float) $centerPicker->attr('data-fallback-latitude'));
+        $this->assertSame(NewMapStartView::LONGITUDE, (float) $centerPicker->attr('data-fallback-longitude'));
+        $this->assertSame(NewMapStartView::PICKER_FALLBACK_ZOOM_LEVEL, (int) $centerPicker->attr('data-fallback-zoom-level'));
         $this->assertFalse($crawler->filter('[data-map-center-picker]')->getNode(0)->hasAttribute('hidden'));
         $this->assertSame('Chargement de la carte…', trim($crawler->filter('[data-map-center-picker-status]')->text()));
     }
@@ -106,7 +111,7 @@ class AdministrationMapFormTest extends WebTestCase
         $client->submit($crawler->selectButton('Créer la carte')->form(['map_settings[name]' => 'only_a_name']));
 
         self::assertResponseStatusCodeSame(303);
-        $this->assertSame([46.6, 2.4, 12, 5000, null], $this->fetchStoredSettings('only_a_name'));
+        $this->assertSame([NewMapStartView::LATITUDE, NewMapStartView::LONGITUDE, 12, 5000, null], $this->fetchStoredSettings('only_a_name'));
     }
 
     public function testOptionalCustomMessageIsLabelledAsOptionalAndLatitudeExplainsThePaste(): void

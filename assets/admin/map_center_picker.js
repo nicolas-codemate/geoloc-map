@@ -3,8 +3,6 @@ const TILE_ATTRIBUTION = '© <a href="https://www.openstreetmap.org/copyright">O
 const COORDINATE_DECIMALS = 7;
 const MINIMUM_ZOOM_LEVEL = 0;
 const MAXIMUM_ZOOM_LEVEL = 19;
-const FALLBACK_CENTER = [46.6, 2.4];
-const FALLBACK_ZOOM_LEVEL = 5;
 const MAXIMUM_LATITUDE = 90;
 const MAXIMUM_LONGITUDE = 180;
 const COORDINATE_PAIR_PATTERN = /^\s*(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)\s*$/;
@@ -93,6 +91,12 @@ async function startCenterPicker(pickerElement) {
         return;
     }
 
+    const fallbackCenter = [
+        Number.parseFloat(pickerElement.dataset.fallbackLatitude),
+        Number.parseFloat(pickerElement.dataset.fallbackLongitude),
+    ];
+    const fallbackZoomLevel = Number.parseInt(pickerElement.dataset.fallbackZoomLevel, 10);
+
     listenToCoordinatePairPaste(latitudeField, longitudeField);
 
     const statusElement = pickerElement.querySelector('[data-map-center-picker-status]');
@@ -108,8 +112,8 @@ async function startCenterPicker(pickerElement) {
     }
 
     const map = leaflet.map(pickerElement.querySelector('.center-picker-map'), {
-        center: readCenter(latitudeField, longitudeField) ?? FALLBACK_CENTER,
-        zoom: readZoomLevel(zoomLevelField) ?? FALLBACK_ZOOM_LEVEL,
+        center: readCenter(latitudeField, longitudeField) ?? fallbackCenter,
+        zoom: readZoomLevel(zoomLevelField) ?? fallbackZoomLevel,
         minZoom: MINIMUM_ZOOM_LEVEL,
         maxZoom: MAXIMUM_ZOOM_LEVEL,
         zoomControl: false,

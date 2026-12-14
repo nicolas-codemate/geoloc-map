@@ -142,10 +142,17 @@ final readonly class MapConfigurationImporter
         }
 
         $deletedMapNames = [];
-        foreach (array_keys($storedMapsByName) as $storedMapName) {
+        $unreadableStoredObjectLabels = [];
+        foreach ($storedMapsByName as $storedMapName => $storedMap) {
+            // An array key turns a numeric map name such as "2024" into an integer.
+            $storedMapName = (string) $storedMapName;
+
             if (!isset($importedMapNameSet[$storedMapName])) {
-                // An array key turns a numeric map name such as "2024" into an integer.
-                $deletedMapNames[] = (string) $storedMapName;
+                $deletedMapNames[] = $storedMapName;
+            }
+
+            foreach ($storedMap['unreadableObjectNames'] as $unreadableObjectName) {
+                $unreadableStoredObjectLabels[] = StoredMapPivot::formatUnreadableObjectLabel($storedMapName, $unreadableObjectName);
             }
         }
 
@@ -155,6 +162,7 @@ final readonly class MapConfigurationImporter
             deletedMapNames: $deletedMapNames,
             unchangedMapNames: $unchangedMapNames,
             notes: $notes,
+            unreadableStoredObjectLabels: $unreadableStoredObjectLabels,
             configurationFingerprint: $configurationFingerprint,
         );
     }

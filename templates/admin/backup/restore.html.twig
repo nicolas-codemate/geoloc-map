@@ -31,9 +31,10 @@
                 {% for hiddenFieldName, hiddenFieldValue in restoreHiddenFields %}
                     <input type="hidden" name="{{ hiddenFieldName }}" value="{{ hiddenFieldValue }}">
                 {% endfor %}
-                {% if offersRestoreWithoutPriorBackup %}
+                {% if restorePreview.holdsUnreadableStoredObjects() %}
+                    <p id="allowRestoreWithoutPriorBackupUnreadableObjects" data-unreadable-stored-objects>{{ constant('App\\Form\\RestoreWithoutPriorBackupOption::UNREADABLE_CURRENT_CONFIGURATION_FORMAT')|format(restorePreview.unreadableStoredObjectLabels|join(constant('App\\Form\\RestoreWithoutPriorBackupOption::UNREADABLE_OBJECT_LABEL_SEPARATOR'))) }} Restaurer sans la sauvegarder les perdrait sans retour possible.</p>
                     <div class="checkbox-row">
-                        <input type="checkbox" id="allowRestoreWithoutPriorBackup" name="allowRestoreWithoutPriorBackup" value="1" aria-describedby="allowRestoreWithoutPriorBackupConsequence">
+                        <input type="checkbox" id="allowRestoreWithoutPriorBackup" name="allowRestoreWithoutPriorBackup" value="1" aria-describedby="allowRestoreWithoutPriorBackupUnreadableObjects allowRestoreWithoutPriorBackupConsequence">
                         <label for="allowRestoreWithoutPriorBackup">{{ constant('App\\Form\\RestoreWithoutPriorBackupOption::LABEL') }}</label>
                         <p class="help-text" id="allowRestoreWithoutPriorBackupConsequence">{{ constant('App\\Form\\RestoreWithoutPriorBackupOption::CONSEQUENCE') }}</p>
                     </div>

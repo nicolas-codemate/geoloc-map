@@ -8,8 +8,6 @@
     {{ include('admin/_form_error_summary.html.twig', {
         form: importForm,
         refusalTitle: 'Aperçu impossible',
-        refusedFileErrors: refusedFileErrors,
-        refusedFileFieldId: importForm.configurationFile.vars.id,
     }, with_context = false) }}
 
     <section>
@@ -25,17 +23,6 @@
     <section>
         <h2>Importer une configuration</h2>
         <p>L'import remplace toute la configuration actuelle : les cartes absentes du fichier sont supprimées. Un aperçu des changements s'affiche avant la confirmation.</p>
-
-        {% if refusedFileErrors is not empty %}
-            <div role="alert" data-refused-file-errors>
-                <h3>Le fichier a été refusé</h3>
-                <ul>
-                    {% for refusedFileError in refusedFileErrors %}
-                        <li>{{ refusedFileError }}</li>
-                    {% endfor %}
-                </ul>
-            </div>
-        {% endif %}
 
         {{ form_start(importForm, {attr: {class: 'form-stack'}}) }}
             {{ form_errors(importForm) }}

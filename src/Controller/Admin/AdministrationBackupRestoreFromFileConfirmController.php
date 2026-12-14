@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Controller\Admin;
 
-use App\Enum\ConfigurationRestoreStatus;
+use App\Enum\ConfigurationReplacementStatus;
 use App\Enum\PendingConfigurationPurpose;
 use App\Form\ExpiredFormMessage;
-use App\Service\ConfigurationBackupRestorer;
+use App\Service\ConfigurationReplacer;
 use App\Service\PendingConfigurationImportSession;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Clock\ClockInterface;
@@ -20,10 +20,8 @@ class AdministrationBackupRestoreFromFileConfirmController extends AbstractContr
     use DiscardsPendingConfigurationTrait;
     use RestoresConfigurationTrait;
 
-    private const string PREVIEW_ROUTE_NAME = 'admin_backup_restore_from_file_preview';
-
     public function __construct(
-        private readonly ConfigurationBackupRestorer $configurationBackupRestorer,
+        private readonly ConfigurationReplacer $configurationReplacer,
         private readonly PendingConfigurationImportSession $pendingConfigurationImportSession,
         private readonly ClockInterface $clock,
     ) {
@@ -32,13 +30,11 @@ class AdministrationBackupRestoreFromFileConfirmController extends AbstractContr
     #[Route('/admin/backups/restore-from-file/confirm', name: 'admin_backup_restore_from_file_confirm', methods: ['POST'], priority: 1)]
     public function __invoke(Request $request): Response
     {
+        $previewUrl = $this->generateUrl('admin_backup_restore_from_file_preview');
+
         $payload = $request->getPayload();
         if (!$this->isCsrfTokenValid('confirm-file-restore', $payload->getString('_token'))) {
-            return $this->redirectWithRestoreError(
-                ExpiredFormMessage::TEXT,
-                self::PREVIEW_ROUTE_NAME,
-                $this->keepOfferToRestoreWithoutPriorBackup($request),
-            );
+            return $this->redirectWithRestoreError(ExpiredFormMessage::TEXT, $previewUrl);
         }
 
         $pendingRestore = $this->pendingConfigurationImportSession->findReadable(PendingConfigurationPurpose::Restore);
@@ -47,10 +43,10 @@ class AdministrationBackupRestoreFromFileConfirmController extends AbstractContr
         }
 
         if ($payload->getString('pendingRestoreId') !== $pendingRestore->id) {
-            return $this->redirectWithRestoreError('Un autre fichier a été déposé depuis cet aperçu : vérifiez le nouvel aperçu.', self::PREVIEW_ROUTE_NAME);
+            return $this->redirectWithRestoreError('Un autre fichier a été déposé depuis cet aperçu : vérifiez le nouvel aperçu.', $previewUrl);
         }
 
-        $restoreOutcome = $this->configurationBackupRestorer->restore(
+        $restoreOutcome = $this->configurationReplacer->restore(
             $pendingRestore->fileContents,
             $payload->getBoolean('allowRestoreWithoutPriorBackup'),
             $pendingRestore->configurationFingerprint,
@@ -68,22 +64,22 @@ class AdministrationBackupRestoreFromFileConfirmController extends AbstractContr
                 count($restoreOutcome->analysis->normalizedMapConfigurations) > 1 ? 'cartes' : 'carte',
             ),
             fn (): Response => $this->redirectWithRestoreError(self::REFUSED_PENDING_FILE_MESSAGE),
-            self::PREVIEW_ROUTE_NAME,
-            retryRouteName: self::PREVIEW_ROUTE_NAME,
+            $previewUrl,
+            $previewUrl,
             configurationChangedMessage: "La configuration a changé depuis le dépôt du fichier : rien n'a été remplacé. Déposez à nouveau le fichier.",
         );
     }
 
-    private function endsThePendingRestore(ConfigurationRestoreStatus $restoreStatus): bool
+    private function endsThePendingRestore(ConfigurationReplacementStatus $restoreStatus): bool
     {
         return match ($restoreStatus) {
-            ConfigurationRestoreStatus::Restored,
-            ConfigurationRestoreStatus::RefusedByValidation,
-            ConfigurationRestoreStatus::ConfigurationChanged,
-            ConfigurationRestoreStatus::StorageFailed => true,
+            ConfigurationReplacementStatus::Replaced,
+            ConfigurationReplacementStatus::RefusedByValidation,
+            ConfigurationReplacementStatus::ConfigurationChanged,
+            ConfigurationReplacementStatus::StorageFailed => true,
             // The administrator tries again from the preview with the same file.
-            ConfigurationRestoreStatus::RefusedUnreadableCurrentConfiguration,
-            ConfigurationRestoreStatus::BeforeRestoreBackupFailed => false,
+            ConfigurationReplacementStatus::RefusedUnreadableCurrentConfiguration,
+            ConfigurationReplacementStatus::BeforeReplacementBackupFailed => false,
         };
     }
 }

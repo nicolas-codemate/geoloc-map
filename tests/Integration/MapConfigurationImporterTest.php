@@ -358,10 +358,46 @@ class MapConfigurationImporterTest extends KernelTestCase
             ["carte « delivery_van » : l'objet « Van » ne peut pas être déchiffré, la carte est comptée comme modifiée."],
             $preview->notes,
         );
+        $this->assertSame(['carte « delivery_van », objet « Van »'], $preview->unreadableStoredObjectLabels);
+        $this->assertTrue($preview->holdsUnreadableStoredObjects());
 
         $importer->replaceConfiguration($importAnalysis, $preview->configurationFingerprint);
 
         $this->assertStringContainsString(self::SECRET_API_KEY, $this->createExporter()->exportAsJson());
+    }
+
+    public function testPreviewListsTheUnreadableObjectsOfAMapTheFileDeletes(): void
+    {
+        $this->storeMapConfigurations([
+            ['mapName' => 'map_a'],
+            [
+                'mapName' => 'delivery_van',
+                'objects' => [[
+                    'name' => 'Van',
+                    'url' => 'https://api.example.com/van',
+                    'query_params' => ['api_key' => self::SECRET_API_KEY],
+                    'latitude_json_path' => 'lat',
+                    'longitude_json_path' => 'lng',
+                ]],
+            ],
+        ]);
+        $this->alterStoredQueryParameters('Van');
+
+        $preview = $this->previewFileContents($this->createImporter(), '[{"mapName": "map_a"}]');
+
+        $this->assertSame(['delivery_van'], $preview->deletedMapNames);
+        $this->assertSame(['carte « delivery_van », objet « Van »'], $preview->unreadableStoredObjectLabels);
+        $this->assertTrue($preview->holdsUnreadableStoredObjects());
+    }
+
+    public function testPreviewListsNoUnreadableObjectWhenEveryStoredObjectIsReadable(): void
+    {
+        $this->storeMapConfigurations([['mapName' => 'map_a', 'objects' => [$this->buildHttpObject('Van')]]]);
+
+        $preview = $this->previewFileContents($this->createImporter(), '[{"mapName": "map_a"}]');
+
+        $this->assertSame([], $preview->unreadableStoredObjectLabels);
+        $this->assertFalse($preview->holdsUnreadableStoredObjects());
     }
 
     public function testReplacementDeletesEveryMapAndStoresTheFileInItsOrder(): void

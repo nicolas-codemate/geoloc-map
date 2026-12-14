@@ -9,6 +9,7 @@ use App\Enum\ConfigurationBackupReason;
 use App\Form\MapSettingsType;
 use App\Form\Model\MapSettings;
 use App\Model\MapConfig;
+use App\Model\NewMapStartView;
 use App\Repository\MapManualClosureRepository;
 use App\Service\ConfigurationBackupRecorder;
 use App\Validator\LastKnownPositionMaxAgeRequirements;
@@ -26,10 +27,6 @@ class AdministrationMapCreateController extends AbstractController
 {
     use RecordsConfigurationBackupAfterSaveTrait;
 
-    // Center of metropolitan France, the view the preview shows
-    private const float NEW_MAP_DEFAULT_LATITUDE = 46.6;
-    private const float NEW_MAP_DEFAULT_LONGITUDE = 2.4;
-
     public function __construct(
         private readonly MapManualClosureRepository $mapManualClosureRepository,
         private readonly EntityManagerInterface $entityManager,
@@ -42,8 +39,8 @@ class AdministrationMapCreateController extends AbstractController
     public function __invoke(Request $request): Response
     {
         $mapSettings = new MapSettings();
-        $mapSettings->defaultLatitude = self::NEW_MAP_DEFAULT_LATITUDE;
-        $mapSettings->defaultLongitude = self::NEW_MAP_DEFAULT_LONGITUDE;
+        $mapSettings->defaultLatitude = NewMapStartView::LATITUDE;
+        $mapSettings->defaultLongitude = NewMapStartView::LONGITUDE;
         $mapSettings->defaultZoomLevel = MapConfig::DEFAULT_ZOOM_LEVEL;
         $mapSettings->refreshIntervalInSeconds = intdiv(MapConfig::DEFAULT_REFRESH_INTERVAL, RefreshIntervalRequirements::MILLISECONDS_PER_SECOND);
         $mapSettings->lastKnownPositionMaxAgeInMinutes = intdiv(MapConfig::DEFAULT_LAST_KNOWN_POSITION_MAX_AGE, LastKnownPositionMaxAgeRequirements::SECONDS_PER_MINUTE);

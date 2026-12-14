@@ -45,6 +45,11 @@ final readonly class ConfiguredMapConfigurationSource implements MapConfiguratio
         return $this->activeSource()->findSourceRevisionsByMapName($mapName);
     }
 
+    public function isFrozenUntilRestart(): bool
+    {
+        return $this->activeSource()->isFrozenUntilRestart();
+    }
+
     private function activeSource(): MapConfigurationSourceInterface
     {
         $activeSourceServiceId = match (ConfigurationSource::fromEnvironmentValue($this->configuredSourceValue)) {

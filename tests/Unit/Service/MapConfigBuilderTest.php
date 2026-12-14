@@ -10,6 +10,7 @@ use App\Service\FrenchHolidayCalculator;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
 use App\Service\PivotMapConfigurationValidator;
+use App\Tests\Support\MutableMapConfigurationSource;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -245,6 +246,50 @@ class MapConfigBuilderTest extends TestCase
         [$level, $message] = $logs[0];
         $this->assertSame('warning', $level);
         $this->assertStringContainsString('start', $message);
+    }
+
+    public function testTwoBuildsOfTheSameMapLogItsWarningsOnce(): void
+    {
+        $geolocObjects = [['mapName' => 'test_map', 'refresh_interval' => '5000', 'objects' => []]];
+        $logger = new BufferingLogger();
+        $builder = new MapConfigBuilder(new JsonMapConfigurationSource($geolocObjects), $this->httpClient, $this->holidayCalculator, $logger, new PivotMapConfigurationValidator(Validation::createValidator()), new Clock());
+
+        $firstMapConfig = $builder->buildMapConfig('test_map');
+        $secondMapConfig = $builder->buildMapConfig('test_map');
+
+        $this->assertCount(1, $logger->cleanLogs());
+        $this->assertSame($firstMapConfig->refreshInterval, $secondMapConfig->refreshInterval);
+    }
+
+    public function testTwoBuildsOfAMapWithAnInvalidTimeRuleLogItOnce(): void
+    {
+        $geolocObjects = [['mapName' => 'test_map', 'time_ranges' => [['days' => ['Monday'], 'startTime' => '22:00', 'endTime' => '06:00']], 'objects' => []]];
+        $logger = new BufferingLogger();
+        $builder = new MapConfigBuilder(new JsonMapConfigurationSource($geolocObjects), $this->httpClient, $this->holidayCalculator, $logger, new PivotMapConfigurationValidator(Validation::createValidator()), new Clock());
+
+        $builder->buildMapConfig('test_map');
+        $builder->buildMapConfig('test_map');
+
+        $this->assertCount(1, $logger->cleanLogs());
+    }
+
+    public function testAMapOfASourceThatCanChangeIsReadAndLoggedAtEachBuild(): void
+    {
+        $mutableSource = new MutableMapConfigurationSource(new JsonMapConfigurationSource([]));
+        $mutableSource->replaceMapConfigurations([['mapName' => 'test_map', 'refresh_interval' => '5000', 'objects' => []]]);
+        $logger = new BufferingLogger();
+        $builder = new MapConfigBuilder($mutableSource, $this->httpClient, $this->holidayCalculator, $logger, new PivotMapConfigurationValidator(Validation::createValidator()), new Clock());
+        $builder->buildMapConfig('test_map');
+        $this->assertCount(1, $logger->cleanLogs());
+
+        $builder->buildMapConfig('test_map');
+        $this->assertCount(1, $logger->cleanLogs());
+
+        $mutableSource->replaceMapConfigurations([['mapName' => 'test_map', 'refresh_interval' => 6000, 'objects' => []]]);
+        $changedMapConfig = $builder->buildMapConfig('test_map');
+
+        $this->assertSame(6000, $changedMapConfig->refreshInterval);
+        $this->assertCount(0, $logger->cleanLogs());
     }
 
     /**

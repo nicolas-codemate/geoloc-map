@@ -11,6 +11,7 @@ use App\Service\MapConfigurationImporter;
 use App\Service\PendingConfigurationImportSession;
 use LogicException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\Form\FormError;
 use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -38,10 +39,7 @@ class AdministrationConfigurationImportController extends AbstractController
         }
 
         if (!$importForm->isValid()) {
-            return $this->render('admin/configuration/index.html.twig', [
-                'importForm' => $importForm,
-                'refusedFileErrors' => [],
-            ]);
+            return $this->render('admin/configuration/index.html.twig', ['importForm' => $importForm]);
         }
 
         $uploadedFile = $importForm->get('configurationFile')->getData();
@@ -53,10 +51,11 @@ class AdministrationConfigurationImportController extends AbstractController
         $importAnalysis = $this->mapConfigurationImporter->analyseFileContents($fileContents);
 
         if ($importAnalysis->hasErrors()) {
-            return $this->render('admin/configuration/index.html.twig', [
-                'importForm' => $importForm,
-                'refusedFileErrors' => $importAnalysis->errors,
-            ], new Response(status: Response::HTTP_UNPROCESSABLE_ENTITY));
+            foreach ($importAnalysis->errors as $refusedFileError) {
+                $importForm->get('configurationFile')->addError(new FormError($refusedFileError));
+            }
+
+            return $this->render('admin/configuration/index.html.twig', ['importForm' => $importForm], new Response(status: Response::HTTP_UNPROCESSABLE_ENTITY));
         }
 
         $this->pendingConfigurationImportSession->start(PendingConfigurationPurpose::Import, $fileContents, $this->mapDefinitionRepository->computeConfigurationFingerprint());

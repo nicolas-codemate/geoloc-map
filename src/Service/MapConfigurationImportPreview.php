@@ -12,6 +12,7 @@ final readonly class MapConfigurationImportPreview
      * @param list<string>             $deletedMapNames
      * @param list<string>             $unchangedMapNames
      * @param list<string>             $notes                    e.g. a stored object that cannot be decrypted
+     * @param list<string>             $unreadableStoredObjectLabels of every stored map, a deleted one included, e.g. carte « my_car », objet « Van »
      * @param string                   $configurationFingerprint of the stored configuration the file was compared with
      */
     public function __construct(
@@ -20,6 +21,7 @@ final readonly class MapConfigurationImportPreview
         public array $deletedMapNames,
         public array $unchangedMapNames,
         public array $notes,
+        public array $unreadableStoredObjectLabels,
         public string $configurationFingerprint,
     ) {
     }
@@ -27,6 +29,11 @@ final readonly class MapConfigurationImportPreview
     public function changesNothing(): bool
     {
         return [] === $this->addedMapNames && [] === $this->modifiedMaps && [] === $this->deletedMapNames;
+    }
+
+    public function holdsUnreadableStoredObjects(): bool
+    {
+        return [] !== $this->unreadableStoredObjectLabels;
     }
 
     /**

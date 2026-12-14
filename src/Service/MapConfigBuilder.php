@@ -19,17 +19,28 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
-readonly class MapConfigBuilder
+/**
+ * @phpstan-type MapReading array{normalizedMapConfiguration: array<int|string, mixed>, timeRanges: array<int, TimeRange>}
+ */
+class MapConfigBuilder
 {
     public const int SOURCE_TIMEOUT_IN_SECONDS = 5;
 
+    /**
+     * Kept only for a source frozen until restart (json mode): reading such a map again for each visitor and each refresh
+     * would write the same warnings again. A database map is read at each request, so a renamed or deleted map leaves nothing in memory.
+     *
+     * @var array<string, MapReading>
+     */
+    private array $mapReadingsOfTheFrozenSourceByMapName = [];
+
     public function __construct(
-        private MapConfigurationSourceInterface $mapConfigurationSource,
-        private HttpClientInterface $httpClient,
-        private FrenchHolidayCalculator $holidayCalculator,
-        private LoggerInterface $logger,
-        private PivotMapConfigurationValidator $pivotMapConfigurationValidator,
-        private ClockInterface $clock,
+        private readonly MapConfigurationSourceInterface $mapConfigurationSource,
+        private readonly HttpClientInterface $httpClient,
+        private readonly FrenchHolidayCalculator $holidayCalculator,
+        private readonly LoggerInterface $logger,
+        private readonly PivotMapConfigurationValidator $pivotMapConfigurationValidator,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -43,9 +54,8 @@ readonly class MapConfigBuilder
             throw new MapConfigNotFoundException($mapName);
         }
 
-        $reading = $this->pivotMapConfigurationValidator->readMapTolerantly($config, $mapName);
-        $this->logWarnings($reading->warnings, $mapName);
-        $normalizedConfig = $reading->normalizedValue;
+        $mapReading = $this->readMap($mapName, $config);
+        $normalizedConfig = $mapReading['normalizedMapConfiguration'];
 
         $sourceHttpClient = $this->httpClient->withOptions([
             'timeout' => self::SOURCE_TIMEOUT_IN_SECONDS,
@@ -67,8 +77,6 @@ readonly class MapConfigBuilder
             $objects[] = GeolocatableObject::fromDefinition($mapName, $definitionArguments, $sourceHttpClient, $this->clock, $sourceRevisionsByObjectName[$object['name']] ?? null);
         }
 
-        $timeRanges = $this->buildTimeRangesFromNormalizedRules($normalizedConfig['time_ranges'] ?? [], $mapName);
-
         return new MapConfig(
             $mapName,
             new Coordinates(
@@ -80,7 +88,7 @@ readonly class MapConfigBuilder
             $normalizedConfig['last_known_position_max_age'],
             new TimeRangeContainer(
                 $this->holidayCalculator,
-                ...array_values($timeRanges),
+                ...array_values($mapReading['timeRanges']),
             ),
             $normalizedConfig['custom_message'] ?? null,
             $this->mapConfigurationSource->findManualClosureByMapName($mapName),
@@ -98,6 +106,37 @@ readonly class MapConfigBuilder
         $this->logWarnings($reading->warnings, $mapName);
 
         return $this->buildTimeRangesFromNormalizedRules($reading->normalizedValue, $mapName);
+    }
+
+    /**
+     * @param array<string, mixed> $rawMapConfiguration
+     *
+     * @return MapReading
+     */
+    private function readMap(string $mapName, array $rawMapConfiguration): array
+    {
+        if (!$this->mapConfigurationSource->isFrozenUntilRestart()) {
+            return $this->readMapConfiguration($mapName, $rawMapConfiguration);
+        }
+
+        return $this->mapReadingsOfTheFrozenSourceByMapName[$mapName] ??= $this->readMapConfiguration($mapName, $rawMapConfiguration);
+    }
+
+    /**
+     * @param array<string, mixed> $rawMapConfiguration
+     *
+     * @return MapReading
+     */
+    private function readMapConfiguration(string $mapName, array $rawMapConfiguration): array
+    {
+        $reading = $this->pivotMapConfigurationValidator->readMapTolerantly($rawMapConfiguration, $mapName);
+        $this->logWarnings($reading->warnings, $mapName);
+        $normalizedMapConfiguration = $reading->normalizedValue;
+
+        return [
+            'normalizedMapConfiguration' => $normalizedMapConfiguration,
+            'timeRanges' => $this->buildTimeRangesFromNormalizedRules($normalizedMapConfiguration['time_ranges'] ?? [], $mapName),
+        ];
     }
 
     /**

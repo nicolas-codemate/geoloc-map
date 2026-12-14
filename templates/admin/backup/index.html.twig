@@ -14,8 +14,6 @@
     {{ include('admin/_form_error_summary.html.twig', {
         form: restoreForm,
         refusalTitle: 'Non restauré',
-        refusedFileErrors: refusedFileErrors,
-        refusedFileFieldId: restoreForm.backupFile.vars.id,
     }, with_context = false) }}
 
     <p>Une sauvegarde chiffrée est créée après chaque modification de la configuration. Les {{ retentionCount }} plus récentes sont conservées.</p>
@@ -127,17 +125,6 @@
     <section>
         <h2>Restaurer depuis un fichier</h2>
         <p>Toute la configuration actuelle sera remplacée par celle du fichier. Un aperçu montre d'abord ce qui change : rien n'est remplacé avant votre confirmation.</p>
-
-        {% if refusedFileErrors is not empty %}
-            <div role="alert" data-refused-file-errors>
-                <h3>Le fichier a été refusé</h3>
-                <ul>
-                    {% for refusedFileError in refusedFileErrors %}
-                        <li>{{ refusedFileError }}</li>
-                    {% endfor %}
-                </ul>
-            </div>
-        {% endif %}
 
         {{ form_start(restoreForm, {attr: {class: 'form-stack'}}) }}
             {{ form_errors(restoreForm) }}

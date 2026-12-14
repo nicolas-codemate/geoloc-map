@@ -12,6 +12,7 @@ use App\Service\MapConfigurationImporter;
 use App\Service\PendingConfigurationImportSession;
 use LogicException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\Request;
@@ -57,9 +58,11 @@ class AdministrationBackupRestoreFromFileController extends AbstractController
             $plainConfigurationJson = $this->fileEncrypter->decryptContents($uploadedContents);
         } catch (KeyManagementExceptionInterface) {
             if ($this->fileEncrypter->looksEncrypted($uploadedContents)) {
-                return $this->renderBackupList($restoreForm, [
+                $restoreForm->get('backupFile')->addError(new FormError(
                     "Le fichier ne peut pas être déchiffré : il est altéré, n'est pas une sauvegarde de cette application, ou a été chiffré avec une autre clé que celle de cette instance (GEOLOC_ENCRYPTION_KEY).",
-                ]);
+                ));
+
+                return $this->renderBackupList($restoreForm);
             }
 
             // A downloaded backup holds the configuration in plain JSON.
@@ -68,7 +71,11 @@ class AdministrationBackupRestoreFromFileController extends AbstractController
 
         $importAnalysis = $this->mapConfigurationImporter->analyseFileContents($plainConfigurationJson);
         if ($importAnalysis->hasErrors()) {
-            return $this->renderBackupList($restoreForm, $importAnalysis->errors);
+            foreach ($importAnalysis->errors as $refusedFileError) {
+                $restoreForm->get('backupFile')->addError(new FormError($refusedFileError));
+            }
+
+            return $this->renderBackupList($restoreForm);
         }
 
         // Until the confirmation, the decrypted configuration waits encrypted in the pending store, never in the session.
@@ -81,14 +88,11 @@ class AdministrationBackupRestoreFromFileController extends AbstractController
         return $this->redirectToRoute('admin_backup_restore_from_file_preview', [], Response::HTTP_SEE_OTHER);
     }
 
-    /**
-     * @param list<string> $refusedFileErrors
-     */
-    private function renderBackupList(FormInterface $restoreForm, array $refusedFileErrors = []): Response
+    private function renderBackupList(FormInterface $restoreForm): Response
     {
         return $this->render(
             'admin/backup/index.html.twig',
-            $this->backupListPageVariables->build($restoreForm, $refusedFileErrors),
+            $this->backupListPageVariables->build($restoreForm),
             new Response(status: Response::HTTP_UNPROCESSABLE_ENTITY),
         );
     }
