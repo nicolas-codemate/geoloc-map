@@ -23,6 +23,6 @@ class AdministrationBackupListController extends AbstractController
             'action' => $this->generateUrl('admin_backup_restore_from_file'),
         ]);
 
-        return $this->render('admin/backup/index.html.twig', $this->backupListPageVariables->build($restoreForm, []));
+        return $this->render('admin/backup/index.html.twig', $this->backupListPageVariables->build($restoreForm));
     }
 }

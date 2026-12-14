@@ -42,4 +42,3 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Séparer la contrainte « URL absolue » de la contrainte « URL requise pour une source HTTP »](separer-la-contrainte-url-absolue-de-la-contrainte-url-requi.md) | technical_debt | #59 |
 | [Sortir le calcul des minutes sautées et des intervalles de MapScheduleStateCalculator](sortir-le-calcul-des-minutes-sautees-et-des-intervalles-de-m.md) | technical_debt | #145 |
 | [Un seul style de pastille et une seule règle de repli pour la liste des cartes](un-seul-style-de-pastille-et-une-seule-regle-de-repli-pour-l.md) | technical_debt | #98 |
-| [Une seule source d'erreurs pour les fichiers refusés (import et restauration)](une-seule-source-d-erreurs-pour-les-fichiers-refuses-import.md) | technical_debt | #94 |

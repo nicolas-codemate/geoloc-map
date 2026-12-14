@@ -232,11 +232,12 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $crawler = $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('kept_map'), $mapWithUnknownDay]));
 
         self::assertResponseStatusCodeSame(422);
-        $this->assertSame('Le fichier a été refusé', $crawler->filter('[data-refused-file-errors] h3')->text());
         $this->assertSame(
             ["Carte « new_map » (2e du fichier), time_ranges[0].days[0] : « Mondy » n'est pas un jour reconnu."],
-            $crawler->filter('[data-refused-file-errors] li')->each(static fn(Crawler $errorItem): string => $errorItem->text()),
+            $crawler->filter('#configuration_import_configurationFile_error1')->each(static fn(Crawler $errorItem): string => $errorItem->text()),
         );
+        $this->assertSame('true', $crawler->filter('#configuration_import_configurationFile')->attr('aria-invalid'));
+        $this->assertCount(1, $crawler->filter('main [role="alert"]'));
         $this->assertErrorSummaryIsFocusedAndLinksToExistingElements($crawler, 'Aperçu impossible', 1);
         $this->assertSame('#configuration_import_configurationFile', $crawler->filter('[data-form-error-summary] a')->attr('href'));
         $this->assertNothingIsWaitingForConfirmation($client);
@@ -298,7 +299,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(422);
         $this->assertStringNotContainsString('<script>alert(1)</script>', (string) $client->getResponse()->getContent());
-        $this->assertStringContainsString('« <script>alert(1)</script> »', $crawler->filter('[data-refused-file-errors] li')->text());
+        $this->assertStringContainsString('« <script>alert(1)</script> »', $crawler->filter('#configuration_import_configurationFile_error1')->text());
     }
 
     public function testWarningsAreShownInThePreviewAndEscaped(): void

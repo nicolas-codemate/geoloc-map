@@ -18,9 +18,6 @@ class AdministrationConfigurationController extends AbstractController
             'action' => $this->generateUrl('admin_configuration_import'),
         ]);
 
-        return $this->render('admin/configuration/index.html.twig', [
-            'importForm' => $importForm,
-            'refusedFileErrors' => [],
-        ]);
+        return $this->render('admin/configuration/index.html.twig', ['importForm' => $importForm]);
     }
 }

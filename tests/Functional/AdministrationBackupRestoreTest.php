@@ -810,9 +810,11 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $crawler = $this->uploadBackupFile($client, $uploadedContents);
 
         self::assertResponseStatusCodeSame(422);
-        $this->assertSame([self::UNDECRYPTABLE_FILE_ERROR], $crawler->filter('[data-refused-file-errors] li')->each(
+        $this->assertSame([self::UNDECRYPTABLE_FILE_ERROR], $crawler->filter('#configuration_backup_restore_backupFile_error1')->each(
             static fn (Crawler $errorItem): string => $errorItem->text(),
         ));
+        $this->assertSame('true', $crawler->filter('#configuration_backup_restore_backupFile')->attr('aria-invalid'));
+        $this->assertCount(1, $crawler->filter('main [role="alert"]'));
         $this->assertErrorSummaryIsFocusedAndLinksToExistingElements($crawler, 'Non restauré', 1);
         $this->assertSame('#configuration_backup_restore_backupFile', $crawler->filter('[data-form-error-summary] a')->attr('href'));
         $this->assertSame($rowCountsBeforeRestore, $this->countConfigurationRows());
@@ -846,7 +848,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $crawler = $this->uploadBackupFile($client, $uploadedContents);
 
         self::assertResponseStatusCodeSame(422);
-        $refusedFileErrors = $crawler->filter('[data-refused-file-errors] li')->each(
+        $refusedFileErrors = $crawler->filter('#configuration_backup_restore_backupFile_error1')->each(
             static fn (Crawler $errorItem): string => $errorItem->text(),
         );
         $this->assertCount(1, $refusedFileErrors);
@@ -875,8 +877,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $crawler = $this->uploadBackupFile($client, $this->getFileEncrypter()->encryptContents('[]'));
 
         self::assertResponseStatusCodeSame(422);
-        $this->assertSame('Le fichier a été refusé', $crawler->filter('[data-refused-file-errors] h3')->text());
-        $this->assertSame(['fichier : Le fichier ne contient aucune carte.'], $crawler->filter('[data-refused-file-errors] li')->each(
+        $this->assertSame(['fichier : Le fichier ne contient aucune carte.'], $crawler->filter('#configuration_backup_restore_backupFile_error1')->each(
             static fn (Crawler $errorItem): string => $errorItem->text(),
         ));
         $this->assertSame($fingerprintBeforeRestore, $this->computeStoredConfigurationFingerprint());
