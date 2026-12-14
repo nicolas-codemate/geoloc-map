@@ -27,6 +27,11 @@ final readonly class GeolocationSourceTester
 
     private const string NEW_OBJECT_LOG_NAME = '(nouvel objet)';
 
+    /**
+     * curl holds this value from the start of the TLS handshake until a certificate is verified: a handshake cut by a timeout and a refused host name both read it.
+     */
+    private const int CERTIFICATE_VERIFICATION_NOT_FINISHED = 1;
+
     public function __construct(
         private HttpClientInterface $httpClient,
         private LoggerInterface $logger,
@@ -62,6 +67,7 @@ final readonly class GeolocationSourceTester
                 'timeout' => MapConfigBuilder::SOURCE_TIMEOUT_IN_SECONDS,
                 'max_duration' => MapConfigBuilder::SOURCE_TIMEOUT_IN_SECONDS,
                 'max_redirects' => self::MAXIMUM_REDIRECTS,
+                'capture_peer_cert_chain' => true,
             ]),
             $this->clock,
         );
@@ -91,8 +97,8 @@ final readonly class GeolocationSourceTester
     ): GeolocationSourceTestResult {
         try {
             $response = $geolocatableObject->requestGeolocationSource();
-        } catch (TransportExceptionInterface $exception) {
-            return $this->classifyTransportFailure($exception, $geolocatableObject, null, $testStartedAt, $requestedUrlDescription, $secretValuesToMask);
+        } catch (TransportExceptionInterface) {
+            return $this->classifyTransportFailure(null, $testStartedAt, $requestedUrlDescription, $secretValuesToMask);
         }
 
         try {
@@ -107,8 +113,8 @@ final readonly class GeolocationSourceTester
                 $secretValuesToMask,
                 receivedContentType: $response->getHeaders(false)['content-type'][0] ?? null,
             );
-        } catch (TransportExceptionInterface $exception) {
-            return $this->classifyTransportFailure($exception, $geolocatableObject, $response, $testStartedAt, $requestedUrlDescription, $secretValuesToMask);
+        } catch (TransportExceptionInterface) {
+            return $this->classifyTransportFailure($response, $testStartedAt, $requestedUrlDescription, $secretValuesToMask);
         } catch (InvalidCoordinatePathException $exception) {
             return $this->failedWithResponse(
                 GeolocationSourceTestFailure::CoordinatePathNotFound,
@@ -155,15 +161,12 @@ final readonly class GeolocationSourceTester
      * @param list<string> $secretValuesToMask
      */
     private function classifyTransportFailure(
-        TransportExceptionInterface $exception,
-        GeolocatableObject $geolocatableObject,
         ?ResponseInterface $response,
         \DateTimeImmutable $testStartedAt,
         string $requestedUrlDescription,
         array $secretValuesToMask,
     ): GeolocationSourceTestResult {
-        $requestedUrls = [$geolocatableObject->url, $response?->getInfo('url')];
-        $failure = $this->isTlsFailure($exception->getMessage(), $requestedUrls)
+        $failure = $this->isTlsFailure($response)
             ? GeolocationSourceTestFailure::TlsCertificate
             : GeolocationSourceTestFailure::Unreachable;
 
@@ -226,23 +229,26 @@ final readonly class GeolocationSourceTester
             : GeolocationSourceTestFailure::NotJson;
     }
 
-    /**
-     * @param list<mixed> $requestedUrls
-     */
-    private function isTlsFailure(string $transportMessage, array $requestedUrls): bool
+    private function isTlsFailure(?ResponseInterface $response): bool
     {
-        // HttpClient quotes the requested URL in its message, and curl names the host in its own error:
-        // an address containing "ssl" or "certificate" must not decide the diagnosis.
-        $transportError = preg_replace('/"[^"]*"/', '', $transportMessage) ?? '';
-
-        foreach ($requestedUrls as $requestedUrl) {
-            $requestedHost = is_string($requestedUrl) ? parse_url($requestedUrl, PHP_URL_HOST) : null;
-            if (is_string($requestedHost) && '' !== $requestedHost) {
-                $transportError = str_ireplace($requestedHost, '', $transportError);
-            }
+        if (null === $response) {
+            return false;
         }
 
-        return 1 === preg_match('/SSL|certificate/i', $transportError);
+        $certificateVerificationResult = (int) ($response->getInfo('ssl_verify_result') ?? 0);
+
+        if (self::CERTIFICATE_VERIFICATION_NOT_FINISHED === $certificateVerificationResult) {
+            return $this->hasReceivedACertificate($response);
+        }
+
+        return 0 !== $certificateVerificationResult;
+    }
+
+    private function hasReceivedACertificate(ResponseInterface $response): bool
+    {
+        $receivedCertificates = $response->getInfo('certinfo');
+
+        return is_array($receivedCertificates) && [] !== $receivedCertificates;
     }
 
     private function readDurationInMilliseconds(ResponseInterface $response): int

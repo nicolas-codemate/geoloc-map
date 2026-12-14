@@ -4,27 +4,19 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
-use App\Enum\GeolocationSourceFailure;
 use App\Model\GeolocationSourceStatus;
 use App\Model\SourceStateTextSegment;
 use App\Service\GeolocationSourceStatusDescriber;
 use App\Service\GeolocationSourceStatusStore;
-use App\Service\JsonMapConfigurationSource;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\MapLiveBuildingTrait;
-use App\Tests\Support\MutableMapConfigurationSource;
 use App\Tests\Support\ProgrammableHttpClient;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use App\Twig\Components\MapLive;
 use DateTimeImmutable;
 use Generator;
-use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Cache\CacheItemPoolInterface;
-use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
-use Symfony\Component\Cache\Adapter\ArrayAdapter;
-use Symfony\Component\Clock\Clock;
-use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
 /**
@@ -64,7 +56,7 @@ class GeolocatedObjectSavedDuringAPublicRefreshSourceStatusTest extends WebTestC
     private const array STATE_OF_AN_OBJECT_SAVED_WITH_A_NEW_SOURCE = [
         'answer of the save' => 303,
         'URL stored after the save' => self::NEW_SOURCE_URL,
-        'state right after the forget of the save' => self::NO_STATUS,
+        'state right after the save' => self::NO_STATUS,
         'calls to the previous source' => 1,
         'calls to the new source before the list is read' => 0,
         'flash message' => "L'objet « Delivery truck » a été modifié.",
@@ -113,61 +105,6 @@ class GeolocatedObjectSavedDuringAPublicRefreshSourceStatusTest extends WebTestC
         $this->assertSame(
             self::STATE_OF_AN_OBJECT_SAVED_WITH_A_NEW_SOURCE,
             $this->saveTheObjectAndReadItsState(adminSavesWhileTheRefreshIsInFlight: false),
-        );
-    }
-
-    /**
-     * @return array<string, array{int}>
-     */
-    public static function providePreviousSourceHttpStatusCodes(): array
-    {
-        return [
-            'the previous source fails' => [500],
-            'the previous source answers' => [200],
-        ];
-    }
-
-    #[DataProvider('providePreviousSourceHttpStatusCodes')]
-    public function testAnswerOfARefreshInFlightIsNotRecordedAfterTheForgetOfTheSave(int $previousSourceHttpStatusCode): void
-    {
-        $this->geolocatedObjectsPool = new ArrayAdapter();
-        $statusStore = new GeolocationSourceStatusStore($this->geolocatedObjectsPool, new NullLogger(), new Clock());
-        $statusStore->recordFailure(self::MAP_NAME, self::OBJECT_NAME, new DateTimeImmutable('-2 days'), GeolocationSourceFailure::Unreachable, null, new DateTimeImmutable('-2 days'));
-        $statusBeforeTheRefresh = $this->describeStatus($statusStore->find(self::MAP_NAME, self::OBJECT_NAME));
-
-        $mapConfigurationSource = new MutableMapConfigurationSource(new JsonMapConfigurationSource([]));
-        $mapConfigurationSource->replaceMapConfigurations([self::MAP]);
-
-        $sourceHttpClient = new MockHttpClient(function () use ($statusStore, $previousSourceHttpStatusCode): MockResponse {
-            ++$this->previousSourceCallsCount;
-
-            $answerReadWhileTheRequestIsInFlight = (function () use ($statusStore): Generator {
-                $statusStore->forget(self::MAP_NAME, self::OBJECT_NAME);
-                $statusStore->forget(self::MAP_NAME, self::OBJECT_NAME);
-                $this->statusRightAfterTheSave = $this->describeStatus($statusStore->find(self::MAP_NAME, self::OBJECT_NAME));
-
-                yield json_encode(['lat' => 48.1, 'lng' => 2.1], JSON_THROW_ON_ERROR);
-            })();
-
-            return new MockResponse($answerReadWhileTheRequestIsInFlight, ['http_code' => $previousSourceHttpStatusCode]);
-        });
-
-        $mapLive = $this->buildMapLive($mapConfigurationSource, $sourceHttpClient, new NullLogger(), self::MAP_NAME);
-        $this->openMapPage($mapLive);
-
-        $this->assertSame(
-            [
-                'state before the refresh' => 'Injoignable depuis 2 j',
-                'calls to the previous source' => 1,
-                'state right after the forget of the save' => self::NO_STATUS,
-                'state once the refresh in flight ended' => self::NO_STATUS,
-            ],
-            [
-                'state before the refresh' => $statusBeforeTheRefresh,
-                'calls to the previous source' => $this->previousSourceCallsCount,
-                'state right after the forget of the save' => $this->statusRightAfterTheSave,
-                'state once the refresh in flight ended' => $this->describeStatus($statusStore->find(self::MAP_NAME, self::OBJECT_NAME)),
-            ],
         );
     }
 
@@ -243,7 +180,7 @@ class GeolocatedObjectSavedDuringAPublicRefreshSourceStatusTest extends WebTestC
         return [
             'answer of the save' => $this->saveResponseStatusCode,
             'URL stored after the save' => (string) $this->getDatabaseConnection()->fetchOne('SELECT url FROM geolocated_object_definition WHERE name = ?', [self::OBJECT_NAME]),
-            'state right after the forget of the save' => $this->statusRightAfterTheSave,
+            'state right after the save' => $this->statusRightAfterTheSave,
             'calls to the previous source' => $previousSourceCallsCount,
             'calls to the new source before the list is read' => $newSourceCallsCountBeforeTheListIsRead,
             'flash message' => $flashMessage,
@@ -282,7 +219,7 @@ class GeolocatedObjectSavedDuringAPublicRefreshSourceStatusTest extends WebTestC
         $statusStore = static::getContainer()->get(GeolocationSourceStatusStore::class);
         $this->assertInstanceOf(GeolocationSourceStatusStore::class, $statusStore);
 
-        return $statusStore->find(self::MAP_NAME, self::OBJECT_NAME);
+        return $statusStore->find($this->fetchSourceRevision(self::MAP_NAME, self::OBJECT_NAME));
     }
 
     private function fetchObjectId(): int

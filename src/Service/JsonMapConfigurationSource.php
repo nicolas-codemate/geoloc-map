@@ -38,6 +38,11 @@ final readonly class JsonMapConfigurationSource implements MapConfigurationSourc
         return null;
     }
 
+    public function findSourceRevisionsByMapName(string $mapName): array
+    {
+        return [];
+    }
+
     public function readDecodedConfiguration(): array
     {
         return $this->mapConfigurations;

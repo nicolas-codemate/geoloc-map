@@ -43,6 +43,7 @@ class GeolocatableObjectTest extends TestCase
             httpClient: $httpClient,
             sandbox: false,
             definitionFingerprint: 'test-fingerprint',
+            sourceStatusKey: 'test-source-status-key',
             clock: $clock ?? new Clock(),
         );
     }
@@ -91,6 +92,7 @@ class GeolocatableObjectTest extends TestCase
             httpClient: new MockHttpClient(new MockResponse($responseBody)),
             sandbox: false,
             definitionFingerprint: 'test-fingerprint',
+            sourceStatusKey: 'test-source-status-key',
             clock: new Clock(),
         );
 

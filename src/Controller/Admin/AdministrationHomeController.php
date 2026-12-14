@@ -35,9 +35,9 @@ class AdministrationHomeController extends AbstractController
     {
         $now = $this->clock->now();
         $openingStateByMapId = $this->determineOpeningStateByMapId($now);
-        $objectNamesByMapId = $this->mapDefinitionRepository->findGeolocatedObjectNamesByMapDefinitionId();
+        $sourceRevisionsByMapId = $this->mapDefinitionRepository->findGeolocatedObjectSourceRevisionsByMapDefinitionId();
         $mapSummaries = $this->mapDefinitionRepository->findMapSummaries();
-        $sourcesSummariesByMapId = $this->mapGeolocationSourcesSummarizer->summarizeEachMap($mapSummaries, $objectNamesByMapId);
+        $sourcesSummariesByMapId = $this->mapGeolocationSourcesSummarizer->summarizeEachMap($mapSummaries, $sourceRevisionsByMapId);
         $mapListEntries = [];
         foreach ($mapSummaries as $mapSummary) {
             $mapListEntries[] = [

@@ -80,6 +80,51 @@ class GeolocationSourceStatusTest extends TestCase
         $this->assertSame($newPosition, $status->lastReceivedPosition);
     }
 
+    public function testTwoStatusesWithAPositionShowTheSameStateWhateverTheirPositions(): void
+    {
+        $firstStatus = GeolocationSourceStatus::noPositionReceived()->withReceivedPosition(new Coordinates(48.1, 2.1, new DatePoint('2026-12-12 09:00:00')));
+        $secondStatus = GeolocationSourceStatus::noPositionReceived()->withReceivedPosition(new Coordinates(49.0, 3.0, new DatePoint('2026-12-12 09:00:30')));
+
+        $this->assertTrue($firstStatus->showsTheSameStateAs($secondStatus));
+    }
+
+    public function testStatusWithAPositionAndStatusWithoutPositionShowAnotherState(): void
+    {
+        $statusWithPosition = GeolocationSourceStatus::noPositionReceived()->withReceivedPosition(new Coordinates(48.1, 2.1));
+
+        $this->assertFalse($statusWithPosition->showsTheSameStateAs(GeolocationSourceStatus::noPositionReceived()));
+        $this->assertFalse(GeolocationSourceStatus::noPositionReceived()->showsTheSameStateAs($statusWithPosition));
+    }
+
+    public function testTwoFailuresWithTheSameCauseAndHttpStatusShowTheSameStateWhateverTheirDates(): void
+    {
+        $firstStatus = GeolocationSourceStatus::noPositionReceived()
+            ->withFailure($this->createUtcDate('2026-12-12 10:00:00'), GeolocationSourceFailure::HttpStatus, 401);
+        $secondStatus = $firstStatus
+            ->withFailure($this->createUtcDate('2026-12-12 10:30:00'), GeolocationSourceFailure::HttpStatus, 401);
+
+        $this->assertTrue($firstStatus->showsTheSameStateAs($secondStatus));
+    }
+
+    public function testTwoFailuresWithAnotherCauseOrHttpStatusShowAnotherState(): void
+    {
+        $failedAt = $this->createUtcDate('2026-12-12 10:00:00');
+        $unauthorizedStatus = GeolocationSourceStatus::noPositionReceived()->withFailure($failedAt, GeolocationSourceFailure::HttpStatus, 401);
+
+        $this->assertFalse($unauthorizedStatus->showsTheSameStateAs($unauthorizedStatus->withFailure($failedAt, GeolocationSourceFailure::HttpStatus, 500)));
+        $this->assertFalse($unauthorizedStatus->showsTheSameStateAs($unauthorizedStatus->withFailure($failedAt, GeolocationSourceFailure::Unreachable, null)));
+    }
+
+    public function testFailureAndPositionShowAnotherState(): void
+    {
+        $failingStatus = GeolocationSourceStatus::noPositionReceived()
+            ->withFailure($this->createUtcDate('2026-12-12 10:00:00'), GeolocationSourceFailure::Unreachable, null);
+        $statusWithPosition = GeolocationSourceStatus::noPositionReceived()->withReceivedPosition(new Coordinates(48.1, 2.1));
+
+        $this->assertFalse($failingStatus->showsTheSameStateAs($statusWithPosition));
+        $this->assertFalse($statusWithPosition->showsTheSameStateAs($failingStatus));
+    }
+
     public function testFailingSinceWithoutCauseIsRefused(): void
     {
         $this->expectException(InvalidArgumentException::class);

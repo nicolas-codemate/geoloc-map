@@ -144,6 +144,79 @@ class AdministrationSourceStatesEndpointTest extends WebTestCase
         $this->assertFalse($client->getResponse()->headers->has('X-Source-States-Fragment'));
     }
 
+    public function testSourcesStateEndpointGivesOnlyTheHeaderBadgeWithTheMarkerHeader(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET, ['mapName' => 'other_map']], keepKernelBetweenRequests: true);
+        $this->programSource($client, 401);
+        $this->refreshPublicPage($client);
+
+        $crawler = $client->request('GET', '/admin/maps/fleet/sources-state');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame('1', $client->getResponse()->headers->get('X-Source-States-Fragment'));
+        $this->assertCount(1, $crawler->filter('[data-source-state-key]'));
+        $badge = $crawler->filter('[data-source-state-key^="map-"]');
+        $this->assertCount(1, $badge);
+        $this->assertSame("Sources\u{202F}: 1 source en échec", $badge->text());
+        $this->assertStringContainsString('source-state-failing', (string) $badge->attr('class'));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function mapTabsAskingOnlyForTheBadgeProvider(): iterable
+    {
+        yield 'settings' => ['/admin/maps/fleet/edit'];
+        yield 'time rules' => ['/admin/maps/fleet/time-rules'];
+    }
+
+    #[DataProvider('mapTabsAskingOnlyForTheBadgeProvider')]
+    public function testSourcesStateEndpointKeysMatchThePageThatItRefreshes(string $pagePath): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET]);
+
+        $pageCrawler = $client->request('GET', $pagePath);
+        self::assertResponseIsSuccessful();
+        $fragmentCrawler = $client->request('GET', '/admin/maps/fleet/sources-state');
+
+        $keysOfThePage = $pageCrawler->filter('[data-source-state-key]')->each(static fn ($element): ?string => $element->attr('data-source-state-key'));
+        $keysOfTheFragment = $fragmentCrawler->filter('[data-source-state-key]')->each(static fn ($element): ?string => $element->attr('data-source-state-key'));
+        $this->assertSame($keysOfThePage, $keysOfTheFragment);
+        $this->assertSame('/admin/maps/fleet/sources-state', $pageCrawler->filter('[data-source-states-url]')->attr('data-source-states-url'));
+    }
+
+    public function testSourcesStateEndpointNeverCallsASourceNorShowsAQueryValueOrHost(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET], keepKernelBetweenRequests: true);
+        $sourceRequestCount = 0;
+        $programmableHttpClient = $client->getContainer()->get(ProgrammableHttpClient::class);
+        $this->assertInstanceOf(ProgrammableHttpClient::class, $programmableHttpClient);
+        $programmableHttpClient->respondWith(static function () use (&$sourceRequestCount): MockResponse {
+            ++$sourceRequestCount;
+
+            return new MockResponse('', ['http_code' => 401]);
+        });
+        $this->refreshPublicPage($client);
+        $sourceRequestCountBeforeTheEndpoint = $sourceRequestCount;
+
+        $client->request('GET', '/admin/maps/fleet/sources-state');
+
+        $this->assertSame(1, $sourceRequestCountBeforeTheEndpoint);
+        $this->assertSame($sourceRequestCountBeforeTheEndpoint, $sourceRequestCount);
+        $this->assertStringNotContainsString(self::QUERY_PARAMETER_VALUE, (string) $client->getResponse()->getContent());
+        $this->assertStringNotContainsString('api.example.com', (string) $client->getResponse()->getContent());
+    }
+
+    public function testSourcesStateEndpointOfAnUnknownMapIsA404WithoutTheMarkerHeader(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET]);
+
+        $client->request('GET', '/admin/maps/unknown/sources-state');
+
+        self::assertResponseStatusCodeSame(404);
+        $this->assertFalse($client->getResponse()->headers->has('X-Source-States-Fragment'));
+    }
+
     public function testMapListEndpointGivesOneBadgeWithoutPrefixPerMap(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET, ['mapName' => 'empty_map']], keepKernelBetweenRequests: true);
@@ -174,12 +247,15 @@ class AdministrationSourceStatesEndpointTest extends WebTestCase
         $this->assertSame('/admin/source-states', $pageCrawler->filter('[data-source-states-url]')->attr('data-source-states-url'));
     }
 
-    public function testBothEndpointsRequireTheAdministratorToBeLoggedIn(): void
+    public function testEveryEndpointRequiresTheAdministratorToBeLoggedIn(): void
     {
         $this->prepareAdministrationDatabaseWithMaps([self::FLEET]);
         $client = static::createClient();
 
         $client->request('GET', '/admin/maps/fleet/source-states');
+        self::assertResponseRedirects('/admin/login');
+
+        $client->request('GET', '/admin/maps/fleet/sources-state');
         self::assertResponseRedirects('/admin/login');
 
         $client->request('GET', '/admin/source-states');
@@ -193,6 +269,7 @@ class AdministrationSourceStatesEndpointTest extends WebTestCase
     {
         yield 'map list' => ['/admin/source-states', 'https://localhost/admin'];
         yield 'map' => ['/admin/maps/fleet/source-states', 'https://localhost/admin/maps/fleet/objects'];
+        yield 'map badge' => ['/admin/maps/fleet/sources-state', 'https://localhost/admin/maps/fleet/edit'];
     }
 
     #[DataProvider('endpointAndPageItRefreshesProvider')]

@@ -35,6 +35,9 @@ readonly class MapConfigBuilder
 
     public function buildMapConfig(string $mapName): MapConfigInterface
     {
+        // Read before the pivot: an answer is then never recorded under a revision newer than the source it came from.
+        $sourceRevisionsByObjectName = $this->mapConfigurationSource->findSourceRevisionsByMapName($mapName);
+
         $config = $this->mapConfigurationSource->findByMapName($mapName);
         if (null === $config) {
             throw new MapConfigNotFoundException($mapName);
@@ -61,7 +64,7 @@ readonly class MapConfigBuilder
                 'sandbox' => $object['enable_sandbox'] ?? false,
             ];
 
-            $objects[] = GeolocatableObject::fromDefinition($mapName, $definitionArguments, $sourceHttpClient, $this->clock);
+            $objects[] = GeolocatableObject::fromDefinition($mapName, $definitionArguments, $sourceHttpClient, $this->clock, $sourceRevisionsByObjectName[$object['name']] ?? null);
         }
 
         $timeRanges = $this->buildTimeRangesFromNormalizedRules($normalizedConfig['time_ranges'] ?? [], $mapName);

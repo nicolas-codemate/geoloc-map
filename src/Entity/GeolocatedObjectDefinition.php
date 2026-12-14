@@ -46,6 +46,9 @@ class GeolocatedObjectDefinition
     #[ORM\Column]
     private bool $sandboxEnabled;
 
+    #[ORM\Column(length: 32)]
+    private string $sourceRevision;
+
     /**
      * @param array<mixed>|null $queryParameters
      */
@@ -67,6 +70,7 @@ class GeolocatedObjectDefinition
         $this->latitudeJsonPath = $latitudeJsonPath;
         $this->longitudeJsonPath = $longitudeJsonPath;
         $this->sandboxEnabled = $sandboxEnabled;
+        $this->sourceRevision = self::generateSourceRevision();
     }
 
     public static function positionAfter(?int $highestPosition): int
@@ -89,6 +93,13 @@ class GeolocatedObjectDefinition
         ?string $longitudeJsonPath,
         bool $sandboxEnabled,
     ): void {
+        $sourceChanged = self::describeSource($this->url, $this->queryParameters, $this->latitudeJsonPath, $this->longitudeJsonPath, $this->sandboxEnabled)
+            !== self::describeSource($url, $queryParameters, $latitudeJsonPath, $longitudeJsonPath, $sandboxEnabled);
+
+        if ($sourceChanged) {
+            $this->sourceRevision = self::generateSourceRevision();
+        }
+
         $this->name = $name;
         $this->url = $url;
         $this->queryParameters = $queryParameters;
@@ -143,5 +154,38 @@ class GeolocatedObjectDefinition
     public function isSandboxEnabled(): bool
     {
         return $this->sandboxEnabled;
+    }
+
+    public function getSourceRevision(): string
+    {
+        return $this->sourceRevision;
+    }
+
+    private static function generateSourceRevision(): string
+    {
+        return bin2hex(random_bytes(16));
+    }
+
+    /**
+     * An import may store an empty text or list where the form stores no value: both describe the same source.
+     *
+     * @param array<mixed>|null $queryParameters
+     *
+     * @return list<mixed>
+     */
+    private static function describeSource(
+        ?string $url,
+        ?array $queryParameters,
+        ?string $latitudeJsonPath,
+        ?string $longitudeJsonPath,
+        bool $sandboxEnabled,
+    ): array {
+        return [
+            '' === $url ? null : $url,
+            [] === $queryParameters ? null : $queryParameters,
+            '' === $latitudeJsonPath ? null : $latitudeJsonPath,
+            '' === $longitudeJsonPath ? null : $longitudeJsonPath,
+            $sandboxEnabled,
+        ];
     }
 }

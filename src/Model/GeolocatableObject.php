@@ -28,6 +28,7 @@ class GeolocatableObject implements GeolocatableObjectInterface
         public HttpClientInterface $httpClient,
         public bool $sandbox,
         public string $definitionFingerprint,
+        public string $sourceStatusKey,
         private ClockInterface $clock,
     ) {
     }
@@ -43,12 +44,15 @@ class GeolocatableObject implements GeolocatableObjectInterface
      *     sandbox: bool,
      * } $definitionArguments
      */
-    public static function fromDefinition(string $mapName, array $definitionArguments, HttpClientInterface $httpClient, ClockInterface $clock): self
+    public static function fromDefinition(string $mapName, array $definitionArguments, HttpClientInterface $httpClient, ClockInterface $clock, ?string $sourceRevision = null): self
     {
+        $definitionFingerprint = GeolocatableObjectDefinitionFingerprint::compute($mapName, $definitionArguments);
+
         return new self(
             ...$definitionArguments,
             httpClient: $httpClient,
-            definitionFingerprint: GeolocatableObjectDefinitionFingerprint::compute($mapName, $definitionArguments),
+            definitionFingerprint: $definitionFingerprint,
+            sourceStatusKey: $sourceRevision ?? $definitionFingerprint,
             clock: $clock,
         );
     }

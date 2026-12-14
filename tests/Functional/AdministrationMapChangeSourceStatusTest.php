@@ -77,17 +77,17 @@ class AdministrationMapChangeSourceStatusTest extends WebTestCase
         );
     }
 
-    public function testRenamedMapReadsNoPositionReceivedUntilTheNextVisit(): void
+    public function testRenamedMapKeepsTheSourceStatesOfItsObjects(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMapWithOneHttpObject(self::RENAMED_MAP_NAME)]);
         $this->recordAFailureThenLetThreeDaysPass($client, self::RENAMED_MAP_NAME);
+        $statesBeforeRename = $this->readSourceStatesShownByTheAdministration($client, self::RENAMED_MAP_NAME);
 
         $this->renameMapThroughTheAdministration($client, self::RENAMED_MAP_NAME, self::NAME_AFTER_RENAME);
 
-        $this->assertSame(
-            self::STATES_OF_AN_OBJECT_NOBODY_DISPLAYED_YET,
-            $this->readSourceStatesShownByTheAdministration($client, self::NAME_AFTER_RENAME),
-        );
+        $statesAfterRename = $this->readSourceStatesShownByTheAdministration($client, self::NAME_AFTER_RENAME);
+        $this->assertNotSame(self::STATES_OF_AN_OBJECT_NOBODY_DISPLAYED_YET, $statesAfterRename);
+        $this->assertSame($statesBeforeRename, $statesAfterRename);
     }
 
     /**
@@ -122,7 +122,7 @@ class AdministrationMapChangeSourceStatusTest extends WebTestCase
 
         $statusStore = static::getContainer()->get(GeolocationSourceStatusStore::class);
         $this->assertInstanceOf(GeolocationSourceStatusStore::class, $statusStore);
-        $this->assertTrue($statusStore->find($mapName, self::OBJECT_NAME)?->isFailing(), 'The public visit must have recorded the failure of the source.');
+        $this->assertTrue($statusStore->find($this->fetchSourceRevision($mapName, self::OBJECT_NAME))?->isFailing(), 'The public visit must have recorded the failure of the source.');
 
         static::mockTime(new DateTimeImmutable('2026-03-13 10:00:00'));
     }

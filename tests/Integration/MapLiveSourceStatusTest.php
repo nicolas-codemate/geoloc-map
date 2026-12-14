@@ -123,13 +123,13 @@ class MapLiveSourceStatusTest extends KernelTestCase
     public function testFreshCachedPositionDoesNotRewriteTheStatus(): void
     {
         $mapLive = $this->openPage($this->buildMapConfiguration());
-        $this->statusStore->forget(self::MAP_NAME, self::OBJECT_NAME);
+        $firstStatus = $this->findStatus();
 
         $this->clock->sleep(2);
         $mapLive->refreshMap();
 
         $this->assertSame(1, $this->sourceCallsCount);
-        $this->assertNull($this->statusStore->find(self::MAP_NAME, self::OBJECT_NAME));
+        $this->assertEquals($firstStatus, $this->findStatus());
     }
 
     public function testSimulationObjectRecordsAReceivedPosition(): void
@@ -141,6 +141,23 @@ class MapLiveSourceStatusTest extends KernelTestCase
         $this->assertNotNull($status->lastReceivedPosition);
         $this->assertSame($this->clock->now()->getTimestamp(), $status->lastReceivedPosition->dateTime?->getTimestamp());
         $this->assertSame(0, $this->sourceCallsCount);
+    }
+
+    public function testSimulationObjectKeepsItsReceivedPositionDateForAMinute(): void
+    {
+        $mapLive = $this->openPage($this->buildMapConfiguration(isSimulation: true));
+        $firstReceivedTimestamp = $this->clock->now()->getTimestamp();
+
+        $this->clock->sleep(30);
+        $mapLive->refreshMap();
+        $timestampAfterThirtySeconds = $this->findReceivedPositionTimestamp();
+
+        $this->clock->sleep(30);
+        $mapLive->refreshMap();
+        $timestampAfterAMinute = $this->findReceivedPositionTimestamp();
+
+        $this->assertSame($firstReceivedTimestamp, $timestampAfterThirtySeconds);
+        $this->assertSame($this->clock->now()->getTimestamp(), $timestampAfterAMinute);
     }
 
     public function testNothingStoredByThePoolContainsTheUrlNorTheQueryParameterValue(): void
@@ -163,9 +180,18 @@ class MapLiveSourceStatusTest extends KernelTestCase
         $this->assertStringNotContainsString('source-status.test', $storedContent);
     }
 
+    private function findReceivedPositionTimestamp(): ?int
+    {
+        return $this->findStatus()->lastReceivedPosition?->dateTime?->getTimestamp();
+    }
+
     private function findStatus(): GeolocationSourceStatus
     {
-        $status = $this->statusStore->find(self::MAP_NAME, self::OBJECT_NAME);
+        $sourceStatusKey = $this->buildMapConfigBuilder($this->mutableSource, new MockHttpClient(), new NullLogger())
+            ->buildMapConfig(self::MAP_NAME)
+            ->geolocatableObjects[0]
+            ->sourceStatusKey;
+        $status = $this->statusStore->find($sourceStatusKey);
         $this->assertInstanceOf(GeolocationSourceStatus::class, $status);
 
         return $status;

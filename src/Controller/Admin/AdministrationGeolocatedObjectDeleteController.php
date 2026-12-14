@@ -8,7 +8,6 @@ use App\Enum\ConfigurationBackupReason;
 use App\Form\ExpiredFormMessage;
 use App\Repository\MapDefinitionRepository;
 use App\Service\ConfigurationBackupRecorder;
-use App\Service\GeolocationSourceStatusStore;
 use App\Service\MapAdministrationUrlGenerator;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -23,7 +22,6 @@ class AdministrationGeolocatedObjectDeleteController extends AbstractController
     public function __construct(
         private readonly MapDefinitionRepository $mapDefinitionRepository,
         private readonly ConfigurationBackupRecorder $configurationBackupRecorder,
-        private readonly GeolocationSourceStatusStore $geolocationSourceStatusStore,
     ) {
     }
 
@@ -55,7 +53,6 @@ class AdministrationGeolocatedObjectDeleteController extends AbstractController
         }
 
         $this->mapDefinitionRepository->deleteGeolocatedObjectOfMap($mapSummary['id'], $objectId);
-        $this->geolocationSourceStatusStore->forget($mapSummary['name'], $geolocatedObjectSummary['name']);
         $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
         $this->addFlash('success', sprintf('L\'objet « %s » a été supprimé de la carte « %s ».', $geolocatedObjectSummary['name'], $mapSummary['name']));
 

@@ -41,6 +41,13 @@ interface GeolocatableObjectInterface
         get;
     }
 
+    /**
+     * The source revision in database mode, the definition fingerprint in json mode.
+     */
+    public string $sourceStatusKey {
+        get;
+    }
+
     public function requestGeolocationSource(): ResponseInterface;
 
     public function extractCoordinates(ResponseInterface $response): Coordinates;

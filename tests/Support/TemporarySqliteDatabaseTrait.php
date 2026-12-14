@@ -348,6 +348,17 @@ trait TemporarySqliteDatabaseTrait
         return (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM map_definition WHERE name = ?', [$mapName]);
     }
 
+    protected function fetchSourceRevision(string $mapName, string $geolocatedObjectName): string
+    {
+        $sourceRevision = $this->getDatabaseConnection()->fetchOne(
+            'SELECT geolocated_object.source_revision FROM geolocated_object_definition geolocated_object INNER JOIN map_definition ON map_definition.id = geolocated_object.map_definition_id WHERE map_definition.name = ? AND geolocated_object.name = ?',
+            [$mapName, $geolocatedObjectName],
+        );
+        $this->assertIsString($sourceRevision);
+
+        return $sourceRevision;
+    }
+
     protected function alterStoredQueryParameters(string $geolocatedObjectName): void
     {
         $connection = $this->getDatabaseConnection();

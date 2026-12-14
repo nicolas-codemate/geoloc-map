@@ -23,7 +23,7 @@ class AdministrationMapListSourceStatesController extends AbstractController
     {
         $sourcesSummariesByMapId = $this->mapGeolocationSourcesSummarizer->summarizeEachMap(
             $this->mapDefinitionRepository->findMapSummaries(),
-            $this->mapDefinitionRepository->findGeolocatedObjectNamesByMapDefinitionId(),
+            $this->mapDefinitionRepository->findGeolocatedObjectSourceRevisionsByMapDefinitionId(),
         );
 
         $response = $this->render('admin/map/_map_list_source_states_fragment.html.twig', [

@@ -81,6 +81,7 @@ class GeolocationSourceTesterTest extends TestCase
         $this->assertSame(5.0, $receivedOptions['timeout']);
         $this->assertSame(5.0, $receivedOptions['max_duration']);
         $this->assertSame(3, $receivedOptions['max_redirects']);
+        $this->assertTrue($receivedOptions['capture_peer_cert_chain']);
     }
 
     public function testUnreachableSource(): void
@@ -139,36 +140,54 @@ class GeolocationSourceTesterTest extends TestCase
         $this->assertStringNotContainsString('0,0 s', $result->describeInFrench());
     }
 
-    public function testTlsCertificateFailure(): void
+    /**
+     * @return iterable<string, array{int, list<array<string, string>>}>
+     */
+    public static function failedTlsVerificationResultProvider(): iterable
+    {
+        yield 'self-signed certificate' => [18, []];
+        yield 'host name not matching the certificate' => [1, [['Subject' => 'CN = other.example.test']]];
+    }
+
+    /**
+     * @param list<array<string, string>> $receivedCertificates
+     */
+    #[DataProvider('failedTlsVerificationResultProvider')]
+    public function testFailedTlsVerificationIsReportedAsTlsCertificateWhateverTheTransportMessage(int $sslVerifyResult, array $receivedCertificates): void
     {
         $result = $this->testSourceAnswering(
-            new MockResponse('', ['error' => 'SSL certificate problem: unable to get local issuer certificate']),
+            new MockResponse('', ['error' => 'Unable to reach the server', 'ssl_verify_result' => $sslVerifyResult, 'certinfo' => $receivedCertificates]),
         );
 
         $this->assertSame(GeolocationSourceTestFailure::TlsCertificate, $result->failure);
         $this->assertStringContainsString('frankenphp/trusted-ca-certificates/README.md', $result->describeInFrench());
     }
 
-    public function testTlsCertificateFailureQuotingTheRequestedUrlIsRecognized(): void
-    {
-        $result = $this->testSourceAnswering(new MockResponse('', [
-            'error' => 'SSL certificate problem: unable to get local issuer certificate for "https://tracker.example.test/position?device=abc".',
-        ]));
-
-        $this->assertSame(GeolocationSourceTestFailure::TlsCertificate, $result->failure);
-    }
-
-    public function testTlsCertificateFailureOnAHostContainingSslIsRecognized(): void
+    public function testTlsHandshakeTimingOutBeforeAnyCertificateIsReportedAsUnreachable(): void
     {
         $result = $this->testSourceAnswering(
-            new MockResponse('', [
-                'error' => 'SSL: no alternative certificate subject name matches target host name \'ssl-tracker.example.test\' for "https://ssl-tracker.example.test/position".',
-            ]),
-            url: 'https://ssl-tracker.example.test/position',
-            queryParameters: [],
+            new MockResponse('', ['error' => 'Connection timed out after 5000 milliseconds', 'ssl_verify_result' => 1, 'certinfo' => []]),
         );
 
-        $this->assertSame(GeolocationSourceTestFailure::TlsCertificate, $result->failure);
+        $this->assertSame(GeolocationSourceTestFailure::Unreachable, $result->failure);
+    }
+
+    public function testTransportMessageMentioningACertificateIsNotEnoughForATlsDiagnosis(): void
+    {
+        $result = $this->testSourceAnswering(
+            new MockResponse('', ['error' => 'SSL certificate problem: self-signed certificate', 'ssl_verify_result' => 0]),
+        );
+
+        $this->assertSame(GeolocationSourceTestFailure::Unreachable, $result->failure);
+    }
+
+    public function testTransportFailureWithoutVerifyResultIsReportedAsUnreachable(): void
+    {
+        $result = $this->testSourceAnswering(
+            new MockResponse('', ['error' => 'SSL certificate problem: unable to get local issuer certificate']),
+        );
+
+        $this->assertSame(GeolocationSourceTestFailure::Unreachable, $result->failure);
     }
 
     /**
@@ -213,7 +232,7 @@ class GeolocationSourceTesterTest extends TestCase
         string $transportMessage,
     ): void {
         $result = $this->testSourceAnswering(
-            new MockResponse('', ['error' => $transportMessage]),
+            new MockResponse('', ['error' => $transportMessage, 'ssl_verify_result' => 0]),
             url: $url,
             queryParameters: $queryParameters,
         );
@@ -493,7 +512,7 @@ class GeolocationSourceTesterTest extends TestCase
      */
     public static function responsesCarryingTheSecretInTheirMessages(): iterable
     {
-        yield 'transport failure with the requested url' => [new MockResponse('', ['error' => 'SSL certificate problem for ' . self::SOURCE_URL . '?apikey=' . self::SECRET_VALUE])];
+        yield 'transport failure with the requested url' => [new MockResponse('', ['error' => 'SSL certificate problem for ' . self::SOURCE_URL . '?apikey=' . self::SECRET_VALUE, 'ssl_verify_result' => 18])];
         yield 'unreachable with the requested url' => [new MockResponse('', ['error' => 'Could not resolve ' . self::SOURCE_URL . '?apikey=' . self::SECRET_VALUE])];
         yield 'unauthorized' => [new MockResponse('{}', ['http_code' => 401])];
         yield 'not json' => [new MockResponse('nope')];
