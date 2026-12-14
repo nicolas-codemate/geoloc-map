@@ -36,7 +36,7 @@ final readonly class MapDefinitionConverter
 
         $timeRules = $pivotMapConfiguration['time_ranges'] ?? [];
         if (!is_array($timeRules)) {
-            throw new LogicException('A map accepted by PivotMapConfigurationValidator holds its time rules in a list.');
+            self::rejectUnvalidatedInput('map', 'holds its time rules in a list.');
         }
         foreach ($timeRules as $timeRule) {
             $this->appendTimeRule($mapDefinition, $timeRule);
@@ -85,7 +85,7 @@ final readonly class MapDefinitionConverter
      */
     private static function readValidatedMapKey(array $pivotMapConfiguration, string $mapKey): mixed
     {
-        return $pivotMapConfiguration[$mapKey] ?? throw new LogicException(sprintf('A map accepted by PivotMapConfigurationValidator holds "%s".', $mapKey));
+        return $pivotMapConfiguration[$mapKey] ?? self::rejectUnvalidatedInput('map', sprintf('holds "%s".', $mapKey));
     }
 
     /**
@@ -95,7 +95,7 @@ final readonly class MapDefinitionConverter
     {
         $customMessage = $pivotMapConfiguration['custom_message'] ?? null;
         if (null !== $customMessage && !is_string($customMessage)) {
-            throw new LogicException('A map accepted by PivotMapConfigurationValidator holds a custom message that is a string.');
+            self::rejectUnvalidatedInput('map', 'holds a custom message that is a string.');
         }
 
         return $customMessage;
@@ -104,12 +104,12 @@ final readonly class MapDefinitionConverter
     private function appendTimeRule(MapDefinition $mapDefinition, mixed $timeRule): void
     {
         if (!is_array($timeRule)) {
-            throw new LogicException('A time rule accepted by PivotMapConfigurationValidator is an object.');
+            self::rejectUnvalidatedInput('time rule', 'is an object.');
         }
 
         $days = $timeRule['days'] ?? [];
         if (!is_array($days) || !array_is_list($days) || [] === $days) {
-            throw new LogicException('A time rule accepted by PivotMapConfigurationValidator holds a list of at least one day.');
+            self::rejectUnvalidatedInput('time rule', 'holds a list of at least one day.');
         }
 
         if (array_key_exists('timeSlots', $timeRule)) {
@@ -118,7 +118,7 @@ final readonly class MapDefinitionConverter
             return;
         }
 
-        $startTime = $timeRule['startTime'] ?? throw new LogicException('A time rule accepted by PivotMapConfigurationValidator holds "startTime".');
+        $startTime = $timeRule['startTime'] ?? self::rejectUnvalidatedInput('time rule', 'holds "startTime".');
         $mode = TimeRuleMode::fromPivotStartTime($startTime);
 
         $timeSlots = match ($mode) {
@@ -134,14 +134,14 @@ final readonly class MapDefinitionConverter
     private static function readValidatedTimeSlots(mixed $rawTimeSlots): array
     {
         if (!is_array($rawTimeSlots) || [] === $rawTimeSlots) {
-            throw new LogicException('A time rule accepted by PivotMapConfigurationValidator holds at least one time slot.');
+            self::rejectUnvalidatedInput('time rule', 'holds at least one time slot.');
         }
 
         $timeSlots = [];
         foreach ($rawTimeSlots as $rawTimeSlot) {
             $timeSlots[] = [
-                'startTime' => $rawTimeSlot['startTime'] ?? throw new LogicException('A time slot accepted by PivotMapConfigurationValidator holds "startTime".'),
-                'endTime' => $rawTimeSlot['endTime'] ?? throw new LogicException('A time slot accepted by PivotMapConfigurationValidator holds "endTime".'),
+                'startTime' => $rawTimeSlot['startTime'] ?? self::rejectUnvalidatedInput('time slot', 'holds "startTime".'),
+                'endTime' => $rawTimeSlot['endTime'] ?? self::rejectUnvalidatedInput('time slot', 'holds "endTime".'),
             ];
         }
 
@@ -151,12 +151,12 @@ final readonly class MapDefinitionConverter
     private function appendGeolocatedObject(MapDefinition $mapDefinition, mixed $object): void
     {
         if (!is_array($object)) {
-            throw new LogicException('A geolocated object accepted by PivotMapConfigurationValidator is an object.');
+            self::rejectUnvalidatedInput('geolocated object', 'is an object.');
         }
 
         $name = $object['name'] ?? null;
         if (!is_string($name)) {
-            throw new LogicException('A geolocated object accepted by PivotMapConfigurationValidator holds a name.');
+            self::rejectUnvalidatedInput('geolocated object', 'holds a name.');
         }
 
         $mapDefinition->appendGeolocatedObject(
@@ -221,5 +221,10 @@ final readonly class MapDefinitionConverter
         $pivotObject['enable_sandbox'] = $geolocatedObject->isSandboxEnabled();
 
         return $pivotObject;
+    }
+
+    private static function rejectUnvalidatedInput(string $subject, string $expectation): never
+    {
+        throw new LogicException(sprintf('A %s accepted by PivotMapConfigurationValidator %s', $subject, $expectation));
     }
 }

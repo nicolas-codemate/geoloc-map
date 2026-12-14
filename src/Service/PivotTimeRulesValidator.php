@@ -283,7 +283,7 @@ final readonly class PivotTimeRulesValidator
 
             $violationMessages = $this->valueChecker->listViolationMessages([...$keptTimeSlots, $normalizedTimeSlot], new TimeSlotsRequirements());
             if ([] !== $violationMessages) {
-                $messages->addWarning($timeSlotPath, implode(' ', $violationMessages) . ' ' . self::TIME_SLOT_IGNORED_MESSAGE);
+                $messages->addViolations(PivotReadingMode::Tolerant, $timeSlotPath, $violationMessages, self::TIME_SLOT_IGNORED_MESSAGE);
 
                 continue;
             }
@@ -292,7 +292,7 @@ final readonly class PivotTimeRulesValidator
         }
 
         if ([] === $keptTimeSlots) {
-            $messages->addWarning($timeSlotsPath, new TimeSlotsRequirements()->noTimeSlotMessage . ' ' . self::TIME_RULE_IGNORED_MESSAGE);
+            $messages->addViolations(PivotReadingMode::Tolerant, $timeSlotsPath, [new TimeSlotsRequirements()->noTimeSlotMessage], self::TIME_RULE_IGNORED_MESSAGE);
 
             return null;
         }

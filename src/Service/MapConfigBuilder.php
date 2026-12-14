@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Enum\TimeRuleMode;
 use App\Exception\InvalidDayMatcherException;
 use App\Exception\InvalidTimeRuleException;
 use App\Exception\MapConfigNotFoundException;
@@ -16,6 +17,7 @@ use App\Model\MapConfigInterface;
 use App\Model\TimeRule;
 use App\Model\TimeRuleContainer;
 use App\Model\TimeSlot;
+use LogicException;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -179,10 +181,15 @@ class MapConfigBuilder
             return TimeRule::fromTimeSlots($dayMatchers, $timeSlots);
         }
 
-        return TimeRule::fromStartTimeAndEndTime(
-            dayMatchers: $dayMatchers,
-            startTime: $normalizedRule['startTime'] ?? TimeRule::DEFAULT_START_TIME,
-            endTime: $normalizedRule['endTime'] ?? TimeRule::DEFAULT_END_TIME,
-        );
+        $startTime = $normalizedRule['startTime'] ?? throw new LogicException('A time rule read by PivotMapConfigurationValidator holds "startTime".');
+
+        return match (TimeRuleMode::fromPivotStartTime($startTime)) {
+            TimeRuleMode::TimeSlots => TimeRule::fromStartTimeAndEndTime(
+                dayMatchers: $dayMatchers,
+                startTime: $startTime,
+                endTime: $normalizedRule['endTime'] ?? throw new LogicException('A time rule read by PivotMapConfigurationValidator holds "endTime".'),
+            ),
+            TimeRuleMode::OpenAllDay, TimeRuleMode::ClosedAllDay => TimeRule::fromStartTimeAndEndTime($dayMatchers, $startTime),
+        };
     }
 }

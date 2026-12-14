@@ -93,7 +93,7 @@ final readonly class PivotObjectsValidator
 
             $messages->appendWarningsFrom($objectMessages);
             foreach ($urlFormatMessages as $urlFormatMessage) {
-                $messages->addWarning($urlPath, $urlFormatMessage . ' ' . PivotMessages::VALUE_KEPT_IN_JSON_MODE_MESSAGE);
+                $messages->addViolations(PivotReadingMode::Tolerant, $urlPath, [$urlFormatMessage], PivotMessages::VALUE_KEPT_IN_JSON_MODE_MESSAGE);
             }
 
             if (!$objectMessages->hasErrors()) {

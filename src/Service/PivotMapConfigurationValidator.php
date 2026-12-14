@@ -9,7 +9,6 @@ use App\Model\PivotMessages;
 use App\Model\PivotNameRegistry;
 use App\Model\PivotTolerantReadingResult;
 use App\Model\PivotValidationResult;
-use App\Validator\MapNameRequirements;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
@@ -24,20 +23,18 @@ final readonly class PivotMapConfigurationValidator
 {
     private const string ROOT_PATH = 'fichier';
 
-    private PivotValueChecker $valueChecker;
-
     private PivotTimeRulesValidator $timeRulesValidator;
 
     private PivotMapSectionValidator $mapSectionValidator;
 
     public function __construct(ValidatorInterface $validator)
     {
-        $this->valueChecker = new PivotValueChecker($validator);
-        $this->timeRulesValidator = new PivotTimeRulesValidator($this->valueChecker);
+        $valueChecker = new PivotValueChecker($validator);
+        $this->timeRulesValidator = new PivotTimeRulesValidator($valueChecker);
         $this->mapSectionValidator = new PivotMapSectionValidator(
-            $this->valueChecker,
+            $valueChecker,
             $this->timeRulesValidator,
-            new PivotObjectsValidator($this->valueChecker),
+            new PivotObjectsValidator($valueChecker),
         );
     }
 
@@ -56,15 +53,7 @@ final readonly class PivotMapConfigurationValidator
         $mapNameRegistry = new PivotNameRegistry();
 
         foreach ($decodedMapConfigurations as $mapIndex => $mapConfiguration) {
-            $mapRank = $mapIndex + 1;
-            $mapPositionInFile = sprintf('%s carte du fichier', self::formatOrdinal($mapRank));
-            $normalizedMapConfiguration = $this->mapSectionValidator->validateMapInFile(
-                $mapConfiguration,
-                $this->describeMapInFile($mapConfiguration, $mapRank, $mapPositionInFile),
-                $mapPositionInFile,
-                $mapNameRegistry,
-                $messages,
-            );
+            $normalizedMapConfiguration = $this->mapSectionValidator->validateMapInFile($mapConfiguration, $mapIndex + 1, $mapNameRegistry, $messages);
             if (null !== $normalizedMapConfiguration) {
                 $normalizedMapConfigurations[] = $normalizedMapConfiguration;
             }
@@ -79,24 +68,7 @@ final readonly class PivotMapConfigurationValidator
 
     public static function describeMapByName(string $mapName): string
     {
-        return sprintf("Carte «\u{202F}%s\u{202F}»", $mapName);
-    }
-
-    private function describeMapInFile(mixed $mapConfiguration, int $mapRank, string $mapPositionInFile): string
-    {
-        $mapName = PivotValueChecker::isJsonObject($mapConfiguration) ? ($mapConfiguration['mapName'] ?? null) : null;
-        $mapNameIsUsable = is_string($mapName) && [] === $this->valueChecker->listViolationMessages($mapName, new MapNameRequirements());
-
-        if ($mapNameIsUsable) {
-            return sprintf('%s (%s du fichier)', self::describeMapByName($mapName), self::formatOrdinal($mapRank));
-        }
-
-        return $mapPositionInFile;
-    }
-
-    private static function formatOrdinal(int $rank): string
-    {
-        return 1 === $rank ? '1re' : $rank . 'e';
+        return PivotMapSectionValidator::describeMapByName($mapName);
     }
 
     /**

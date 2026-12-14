@@ -6,18 +6,18 @@ namespace App\Model;
 
 final readonly class GeolocatedObjectDefinitionArguments
 {
-    public const string HTTP_METHOD = 'GET';
+    private const string HTTP_METHOD = 'GET';
 
     /**
      * @param array<string, mixed> $queryParams
      */
     private function __construct(
-        public string $name,
-        public string $url,
-        public array $queryParams,
-        public string $latitudeJsonPath,
-        public string $longitudeJsonPath,
-        public bool $sandbox,
+        private string $name,
+        private string $url,
+        private array $queryParams,
+        private string $latitudeJsonPath,
+        private string $longitudeJsonPath,
+        private bool $sandbox,
     ) {
     }
 

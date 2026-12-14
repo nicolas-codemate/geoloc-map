@@ -35,9 +35,31 @@ final class PivotMessages
 
     public function addErrorOrWarning(PivotReadingMode $readingMode, string $path, string $message, string $consequenceWhenTolerant): void
     {
+        $this->addViolations($readingMode, $path, [$message], $consequenceWhenTolerant);
+    }
+
+    /**
+     * The strict reading reports one error per violation, the tolerant reading one warning that joins the violations
+     * and states the consequence.
+     *
+     * @param list<string> $violationMessages
+     * @param list<?string> $violationCodes the code of each violation, in the order of the messages
+     */
+    public function addViolations(
+        PivotReadingMode $readingMode,
+        string $path,
+        array $violationMessages,
+        string $consequenceWhenTolerant,
+        array $violationCodes = [],
+        string $messageSuffix = '',
+    ): void {
+        if ([] === $violationMessages) {
+            return;
+        }
+
         match ($readingMode) {
-            PivotReadingMode::Strict => $this->addError($path, $message),
-            PivotReadingMode::Tolerant => $this->addWarning($path, $message . ' ' . $consequenceWhenTolerant),
+            PivotReadingMode::Strict => $this->addErrorsWithCodes($path, $violationMessages, $violationCodes, $messageSuffix),
+            PivotReadingMode::Tolerant => $this->addWarning($path, implode(' ', $violationMessages) . $messageSuffix . ' ' . $consequenceWhenTolerant),
         };
     }
 
@@ -100,6 +122,17 @@ final class PivotMessages
     public function getWarnings(): array
     {
         return $this->warnings;
+    }
+
+    /**
+     * @param list<string> $violationMessages
+     * @param list<?string> $violationCodes
+     */
+    private function addErrorsWithCodes(string $path, array $violationMessages, array $violationCodes, string $messageSuffix): void
+    {
+        foreach ($violationMessages as $violationIndex => $violationMessage) {
+            $this->addError($path, $violationMessage . $messageSuffix, $violationCodes[$violationIndex] ?? null);
+        }
     }
 
     public static function formatMessage(string $path, string $message): string

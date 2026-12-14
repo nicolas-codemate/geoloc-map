@@ -45,6 +45,8 @@ final readonly class PivotMapSectionValidator
 
     private const string DEFAULT_VALUE_APPLIED_MESSAGE = 'La valeur par défaut %s%s est appliquée.';
 
+    private const string ABSENT_VALUE_DEFAULT_APPLIED_MESSAGE = 'valeur absente, la valeur par défaut %s%s est appliquée.';
+
     private const string DEFAULT_CUSTOM_MESSAGE_APPLIED_MESSAGE = 'Le message par défaut est appliqué.';
 
     public function __construct(
@@ -57,17 +59,23 @@ final readonly class PivotMapSectionValidator
     /**
      * @return array<string, mixed>|null null when the map is not a JSON object
      */
-    public function validateMapInFile(mixed $mapConfiguration, string $mapLabel, string $mapPositionInFile, PivotNameRegistry $mapNameRegistry, PivotMessages $messages): ?array
+    public function validateMapInFile(mixed $mapConfiguration, int $mapRank, PivotNameRegistry $mapNameRegistry, PivotMessages $messages): ?array
     {
+        $mapPositionInFile = sprintf('%s carte du fichier', self::formatOrdinal($mapRank));
         if (!PivotValueChecker::isJsonObject($mapConfiguration)) {
-            $messages->addError($mapLabel, 'la carte doit être un objet JSON.');
+            $messages->addError($mapPositionInFile, 'la carte doit être un objet JSON.');
 
             return null;
         }
 
         $mapName = $mapConfiguration['mapName'] ?? null;
+        $mapNameViolations = $this->valueChecker->findViolations($mapName, new MapNameRequirements());
+        $mapNameIsValid = 0 === count($mapNameViolations);
+        $mapLabel = $mapNameIsValid && is_string($mapName)
+            ? sprintf('%s (%s du fichier)', self::describeMapByName($mapName), self::formatOrdinal($mapRank))
+            : $mapPositionInFile;
         $mapNamePath = self::mapKeyPath($mapLabel, 'mapName');
-        $mapNameIsValid = $this->valueChecker->reportViolations($mapName, new MapNameRequirements(), $mapNamePath, $messages);
+        $this->valueChecker->reportFoundViolations($mapNameViolations, PivotReadingMode::Strict, $mapNamePath, $messages, '');
         if ($mapNameIsValid && is_string($mapName)) {
             $mapNameRegistry->reportDuplicate($mapName, $mapNamePath, 'la ' . $mapPositionInFile, $messages);
         }
@@ -82,9 +90,14 @@ final readonly class PivotMapSectionValidator
      */
     public function readMapByName(array $mapConfiguration, string $mapName, PivotMessages $messages): array
     {
-        $mapLabel = PivotMapConfigurationValidator::describeMapByName($mapName);
+        $mapLabel = self::describeMapByName($mapName);
 
         return ['mapName' => $mapName, ...$this->readMap($mapConfiguration, $mapLabel, $messages, PivotReadingMode::Tolerant)];
+    }
+
+    public static function describeMapByName(string $mapName): string
+    {
+        return sprintf("Carte «\u{202F}%s\u{202F}»", $mapName);
     }
 
     public static function mapKeyPath(string $mapLabel, string $mapKey): string
@@ -179,7 +192,7 @@ final readonly class PivotMapSectionValidator
         [$defaultValue, $defaultValueUnit] = self::MAP_DEFAULT_VALUES[$mapKey];
         $mapKeyPath = self::mapKeyPath($mapLabel, $mapKey);
         if (!array_key_exists($mapKey, $knownValues)) {
-            self::warnAboutAbsentValue($readingMode, $mapKeyPath, sprintf('valeur absente, la valeur par défaut %s%s est appliquée.', $defaultValue, $defaultValueUnit), $messages);
+            self::warnAboutAbsentValueWithDefault($readingMode, $mapKeyPath, $defaultValue, $defaultValueUnit, $messages);
 
             return $defaultValue;
         }
@@ -216,7 +229,7 @@ final readonly class PivotMapSectionValidator
         $defaultWholeNumber = (int) $defaultValue;
         $mapKeyPath = self::mapKeyPath($mapLabel, $mapKey);
         if (!array_key_exists($mapKey, $knownValues)) {
-            self::warnAboutAbsentValue($readingMode, $mapKeyPath, sprintf('valeur absente, la valeur par défaut %s%s est appliquée.', $defaultValue, $defaultValueUnit), $messages);
+            self::warnAboutAbsentValueWithDefault($readingMode, $mapKeyPath, $defaultValue, $defaultValueUnit, $messages);
 
             return $defaultWholeNumber;
         }
@@ -231,37 +244,27 @@ final readonly class PivotMapSectionValidator
         $consequenceWhenTolerant = $valueIsKeptInJsonMode
             ? PivotMessages::VALUE_KEPT_IN_JSON_MODE_MESSAGE
             : sprintf(self::DEFAULT_VALUE_APPLIED_MESSAGE, $defaultValue, $defaultValueUnit);
-        self::reportViolationsWithValueRead($readingMode, $violationMessages, self::describeValueRead($value, $defaultValueUnit), $mapKeyPath, $messages, $consequenceWhenTolerant);
+        $messages->addViolations($readingMode, $mapKeyPath, $violationMessages, $consequenceWhenTolerant, [], self::describeValueRead($value, $defaultValueUnit));
 
         return $valueIsKeptInJsonMode ? $value : $defaultWholeNumber;
     }
 
     /**
      * The constraint speaks in the unit of the form, while the file holds a smaller unit: the message adds the value read.
-     *
-     * @param list<string> $violationMessages
      */
-    private static function reportViolationsWithValueRead(
-        PivotReadingMode $readingMode,
-        array $violationMessages,
-        string $valueReadSuffix,
-        string $path,
-        PivotMessages $messages,
-        string $consequenceWhenTolerant,
-    ): void {
-        $messagesWithValueRead = match ($readingMode) {
-            PivotReadingMode::Strict => array_map(static fn(string $violationMessage): string => $violationMessage . $valueReadSuffix, $violationMessages),
-            PivotReadingMode::Tolerant => [implode(' ', $violationMessages) . $valueReadSuffix],
-        };
-
-        foreach ($messagesWithValueRead as $messageWithValueRead) {
-            $messages->addErrorOrWarning($readingMode, $path, $messageWithValueRead, $consequenceWhenTolerant);
-        }
+    private static function formatOrdinal(int $rank): string
+    {
+        return 1 === $rank ? '1re' : $rank . 'e';
     }
 
     private static function describeValueRead(mixed $value, string $unit): string
     {
         return is_int($value) ? sprintf(' (valeur lue : %d%s)', $value, $unit) : '';
+    }
+
+    private static function warnAboutAbsentValueWithDefault(PivotReadingMode $readingMode, string $path, int|float $defaultValue, string $defaultValueUnit, PivotMessages $messages): void
+    {
+        self::warnAboutAbsentValue($readingMode, $path, sprintf(self::ABSENT_VALUE_DEFAULT_APPLIED_MESSAGE, $defaultValue, $defaultValueUnit), $messages);
     }
 
     /**
