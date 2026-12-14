@@ -358,7 +358,7 @@ class MapConfigurationImporterTest extends KernelTestCase
             ["carte « delivery_van » : l'objet « Van » ne peut pas être déchiffré, la carte est comptée comme modifiée."],
             $preview->notes,
         );
-        $this->assertSame(['carte « delivery_van », objet « Van »'], $preview->unreadableStoredObjectLabels);
+        $this->assertSame(['carte « delivery_van », objet « Van »'], $preview->unreadableStoredObjectLabels);
         $this->assertTrue($preview->holdsUnreadableStoredObjects());
 
         $importer->replaceConfiguration($importAnalysis, $preview->configurationFingerprint);
@@ -386,7 +386,7 @@ class MapConfigurationImporterTest extends KernelTestCase
         $preview = $this->previewFileContents($this->createImporter(), '[{"mapName": "map_a"}]');
 
         $this->assertSame(['delivery_van'], $preview->deletedMapNames);
-        $this->assertSame(['carte « delivery_van », objet « Van »'], $preview->unreadableStoredObjectLabels);
+        $this->assertSame(['carte « delivery_van », objet « Van »'], $preview->unreadableStoredObjectLabels);
         $this->assertTrue($preview->holdsUnreadableStoredObjects());
     }
 
