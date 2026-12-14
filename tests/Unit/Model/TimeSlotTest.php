@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Model;
 
-use App\Exception\InvalidTimeRangeException;
+use App\Exception\InvalidTimeRuleException;
 use App\Model\TimeSlot;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -36,7 +36,7 @@ class TimeSlotTest extends TestCase
     #[DataProvider('invalidTimeSlotProvider')]
     public function testInvalidSlotIsRefused(string $startTime, string $endTime): void
     {
-        $this->expectException(InvalidTimeRangeException::class);
+        $this->expectException(InvalidTimeRuleException::class);
 
         new TimeSlot($startTime, $endTime);
     }

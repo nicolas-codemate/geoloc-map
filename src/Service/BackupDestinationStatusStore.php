@@ -216,7 +216,7 @@ final readonly class BackupDestinationStatusStore
     }
 
     /**
-     * @return string|false|null false when the stored value is neither null nor a snapshot id
+     * @return string|false|null false when the stored value is neither null nor a backup id
      */
     private function parseOptionalStoredBackupId(mixed $storedBackupId): string|false|null
     {

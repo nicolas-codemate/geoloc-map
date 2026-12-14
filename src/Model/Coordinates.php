@@ -7,7 +7,7 @@ namespace App\Model;
 
 use Symfony\Component\Clock\DatePoint;
 
-class Coordinates
+final readonly class Coordinates
 {
     public const int MINIMUM_LATITUDE = -90;
 

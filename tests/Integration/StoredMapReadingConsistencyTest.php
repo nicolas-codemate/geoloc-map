@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Exception\UnreadableConfigurationExportException;
+use App\Model\MapConfigurationImportPreview;
 use App\Service\DatabaseMapConfigurationSource;
 use App\Service\MapConfigurationExporter;
 use App\Service\MapConfigurationImporter;
-use App\Service\MapConfigurationImportPreview;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -104,10 +104,10 @@ class StoredMapReadingConsistencyTest extends KernelTestCase
         $importer = static::getContainer()->get(MapConfigurationImporter::class);
         $this->assertInstanceOf(MapConfigurationImporter::class, $importer);
 
-        $importAnalysis = $importer->analyseDecodedConfiguration($mapConfigurations);
-        $this->assertSame([], $importAnalysis->errors);
+        $importAnalysisResult = $importer->analyseDecodedConfiguration($mapConfigurations);
+        $this->assertSame([], $importAnalysisResult->errors);
 
-        return $importer->buildPreview($importAnalysis);
+        return $importer->buildPreview($importAnalysisResult);
     }
 
     private function getDatabaseMapConfigurationSource(): DatabaseMapConfigurationSource

@@ -6,7 +6,7 @@ namespace App\Tests\Integration;
 
 use App\Enum\ConfigurationBackupReason;
 use App\Exception\UnreadableConfigurationBackupException;
-use App\Service\ConfigurationBackup;
+use App\Model\ConfigurationBackup;
 use App\Service\ConfigurationBackupStore;
 use App\Service\FileEncrypter;
 use App\Service\GeolocDataDirectory;

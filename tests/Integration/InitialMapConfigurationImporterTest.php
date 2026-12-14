@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Enum\ConfigurationBackupReason;
-use App\Enum\InitialImportOutcome;
+use App\Enum\InitialImportStatus;
+use App\Model\ConfigurationBackup;
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
-use App\Service\ConfigurationBackup;
 use App\Service\ConfigurationBackupStore;
 use App\Service\DatabaseMapConfigurationSource;
-use App\Service\InitialMapConfigurationImporter;
 use App\Service\GeolocatedObjectDefinitionLoader;
+use App\Service\InitialMapConfigurationImporter;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigurationChangeDescriber;
 use App\Service\MapConfigurationImporter;
@@ -63,9 +63,9 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
         $fixtureMapConfigurations = $this->readTestFixture();
         $this->replaceGeolocObjectsInput($fixtureMapConfigurations);
 
-        $importOutcome = $this->createImporter()->importWhenDatabaseIsEmpty();
+        $importStatus = $this->createImporter()->importWhenDatabaseIsEmpty();
 
-        $this->assertSame(InitialImportOutcome::Imported, $importOutcome);
+        $this->assertSame(InitialImportStatus::Imported, $importStatus);
         $this->assertSame($this->extractMapNames($fixtureMapConfigurations), $this->extractMapNames($this->findAllStoredMaps()));
         $this->assertContains('Initial import done: 6 maps imported from GEOLOC_OBJECTS', $this->cleanLogMessages(LogLevel::INFO));
     }
@@ -75,7 +75,7 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
         $this->bootKernelWithEmptyDatabase();
         $this->replaceGeolocObjectsInput($this->readTestFixture());
         $importer = $this->createImporter();
-        $this->assertSame(InitialImportOutcome::Imported, $importer->importWhenDatabaseIsEmpty());
+        $this->assertSame(InitialImportStatus::Imported, $importer->importWhenDatabaseIsEmpty());
 
         $this->getDatabaseConnection()->executeStatement(
             'UPDATE map_definition SET custom_message = ? WHERE name = ?',
@@ -83,7 +83,7 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
         );
         $this->replaceGeolocObjectsInput([['mapName' => 'map_added_to_geoloc_objects_later']]);
 
-        $this->assertSame(InitialImportOutcome::DatabaseAlreadyHoldsMaps, $importer->importWhenDatabaseIsEmpty());
+        $this->assertSame(InitialImportStatus::DatabaseAlreadyHoldsMaps, $importer->importWhenDatabaseIsEmpty());
 
         $storedMaps = $this->findAllStoredMaps();
         $this->assertCount(6, $storedMaps);
@@ -103,9 +103,9 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
             ['mapName' => 'map_with_invalid_slot', 'time_ranges' => [['days' => ['Monday'], 'timeSlots' => [['startTime' => '18:00', 'endTime' => '08:00']]]]],
         ]);
 
-        $importOutcome = $this->createImporter()->importWhenDatabaseIsEmpty();
+        $importStatus = $this->createImporter()->importWhenDatabaseIsEmpty();
 
-        $this->assertSame(InitialImportOutcome::InvalidConfiguration, $importOutcome);
+        $this->assertSame(InitialImportStatus::InvalidConfiguration, $importStatus);
         $this->assertSame([], $this->findAllStoredMaps());
         $this->assertSame([
             'Initial import: Carte « map_with_invalid_day » (2e du fichier), time_ranges[0].days[0] : « Mondy » n\'est pas un jour reconnu.',
@@ -124,9 +124,9 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
             flags: JSON_THROW_ON_ERROR,
         ));
 
-        $importOutcome = $this->createImporter()->importWhenDatabaseIsEmpty();
+        $importStatus = $this->createImporter()->importWhenDatabaseIsEmpty();
 
-        $this->assertSame(InitialImportOutcome::InvalidConfiguration, $importOutcome);
+        $this->assertSame(InitialImportStatus::InvalidConfiguration, $importStatus);
         $this->assertSame([
             'Initial import: Carte « map_with_huge_query_parameter » (1re du fichier), objects[0].query_params.radius : la valeur contient un nombre trop grand pour être enregistré.',
             'Initial import: Carte « map_with_huge_latitude » (2e du fichier), default_latitude : La latitude doit être comprise entre -90 et 90.',
@@ -148,9 +148,9 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
             ['mapName' => 'Duplicated_Map', 'default_zoom_level' => 15],
         ]);
 
-        $importOutcome = $this->createImporter()->importWhenDatabaseIsEmpty();
+        $importStatus = $this->createImporter()->importWhenDatabaseIsEmpty();
 
-        $this->assertSame(InitialImportOutcome::InvalidConfiguration, $importOutcome);
+        $this->assertSame(InitialImportStatus::InvalidConfiguration, $importStatus);
         $this->assertSame([], $this->findAllStoredMaps());
         $this->assertSame([
             'Initial import: Carte « Duplicated_Map » (2e du fichier), mapName : le nom « Duplicated_Map » est déjà utilisé par la 1re carte du fichier.',
@@ -165,9 +165,9 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
             ['mapName' => 'map_with_defaults', 'time_ranges' => [['days' => ['Monday'], 'start' => '08:00', 'end' => '18:00']]],
         ]);
 
-        $importOutcome = $this->createImporter()->importWhenDatabaseIsEmpty();
+        $importStatus = $this->createImporter()->importWhenDatabaseIsEmpty();
 
-        $this->assertSame(InitialImportOutcome::Imported, $importOutcome);
+        $this->assertSame(InitialImportStatus::Imported, $importStatus);
         $storedMaps = $this->findAllStoredMaps();
         $this->assertCount(1, $storedMaps);
         $this->assertSame(12, $storedMaps[0]['default_zoom_level']);
@@ -183,9 +183,9 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
         $this->bootKernelWithEmptyDatabase();
         $this->replaceGeolocObjectsInput([null, ['mapName' => 'valid_map']]);
 
-        $importOutcome = $this->createImporter()->importWhenDatabaseIsEmpty();
+        $importStatus = $this->createImporter()->importWhenDatabaseIsEmpty();
 
-        $this->assertSame(InitialImportOutcome::InvalidConfiguration, $importOutcome);
+        $this->assertSame(InitialImportStatus::InvalidConfiguration, $importStatus);
         $this->assertSame([], $this->findAllStoredMaps());
         $this->assertSame([
             'Initial import: 1re carte du fichier : la carte doit être un objet JSON.',
@@ -198,9 +198,9 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
         $this->replaceGeolocObjectsEnvironmentValue('{"mapName": "single_map_without_list"}');
         $this->bootKernelWithEmptyDatabase();
 
-        $importOutcome = $this->createImporter()->importWhenDatabaseIsEmpty();
+        $importStatus = $this->createImporter()->importWhenDatabaseIsEmpty();
 
-        $this->assertSame(InitialImportOutcome::InvalidConfiguration, $importOutcome);
+        $this->assertSame(InitialImportStatus::InvalidConfiguration, $importStatus);
         $this->assertSame([
             'Initial import: fichier : La racine du fichier doit être un tableau de cartes.',
             'Initial import aborted: no map was imported',
@@ -222,9 +222,9 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
             $this->storeMapConfigurations([['mapName' => 'map_stored_from_the_administration']]);
         };
 
-        $importOutcome = $this->createImporter($storeMapFromTheAdministration)->importWhenDatabaseIsEmpty();
+        $importStatus = $this->createImporter($storeMapFromTheAdministration)->importWhenDatabaseIsEmpty();
 
-        $this->assertSame(InitialImportOutcome::DatabaseAlreadyHoldsMaps, $importOutcome);
+        $this->assertSame(InitialImportStatus::DatabaseAlreadyHoldsMaps, $importStatus);
         $this->assertSame(
             ['map_stored_from_the_administration'],
             $this->getDatabaseConnection()->fetchFirstColumn('SELECT name FROM map_definition'),
@@ -240,9 +240,9 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
         $this->bootKernelWithEmptyDatabase();
         $this->replaceGeolocObjectsInput([]);
 
-        $importOutcome = $this->createImporter()->importWhenDatabaseIsEmpty();
+        $importStatus = $this->createImporter()->importWhenDatabaseIsEmpty();
 
-        $this->assertSame(InitialImportOutcome::NothingToImport, $importOutcome);
+        $this->assertSame(InitialImportStatus::NothingToImport, $importStatus);
         $this->assertSame([], $this->findAllStoredMaps());
         $this->assertContains('Initial import skipped: GEOLOC_OBJECTS holds no map to import', $this->cleanLogMessages(LogLevel::INFO));
     }
@@ -263,9 +263,9 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
         $this->makeGeolocObjectsUnreadable($geolocObjectsValueOrNullWhenUndefined);
         $this->bootKernelWithEmptyDatabase();
 
-        $importOutcome = $this->createImporter()->importWhenDatabaseIsEmpty();
+        $importStatus = $this->createImporter()->importWhenDatabaseIsEmpty();
 
-        $this->assertSame(InitialImportOutcome::UnreadableConfiguration, $importOutcome);
+        $this->assertSame(InitialImportStatus::UnreadableConfiguration, $importStatus);
         $errorMessages = $this->cleanLogMessages(LogLevel::ERROR);
         $this->assertSame(['Initial import aborted: GEOLOC_OBJECTS cannot be read: ' . $expectedDescription], $errorMessages);
 
@@ -282,7 +282,7 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
         $this->bootKernelWithEmptyDatabase();
         $this->storeMapConfigurations([['mapName' => 'map_already_stored']]);
 
-        $this->assertSame(InitialImportOutcome::DatabaseAlreadyHoldsMaps, $this->createImporter()->importWhenDatabaseIsEmpty());
+        $this->assertSame(InitialImportStatus::DatabaseAlreadyHoldsMaps, $this->createImporter()->importWhenDatabaseIsEmpty());
 
         $commandTester = $this->runImportCommand();
 

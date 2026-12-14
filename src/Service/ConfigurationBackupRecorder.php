@@ -8,12 +8,14 @@ use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Exception\UnreadableConfigurationBackupException;
 use App\Exception\UnreadableConfigurationExportException;
+use App\Model\ConfigurationBackup;
+use App\Model\ConfigurationBackupRecordingResult;
 use App\Security\ThrowableLogDescriber;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
 /**
- * Writes one encrypted snapshot of the current configuration, unless it holds no map or the same configuration as the newest snapshot. Written or skipped as identical, it then deletes the snapshots beyond the retention, except for the reasons recorded before an import, a deletion or a restore: the recording after the change rotates.
+ * Writes one encrypted backup of the current configuration, unless it holds no map or the same configuration as the newest backup. Written or skipped as identical, it then deletes the backups beyond the retention, except for the reasons recorded before an import, a deletion or a restore: the recording after the change rotates.
  */
 final readonly class ConfigurationBackupRecorder
 {
@@ -28,20 +30,20 @@ final readonly class ConfigurationBackupRecorder
     }
 
     /**
-     * Never throws: it runs once a save is committed, or just before an import, a map deletion or a restore, and a failed snapshot must not turn that change into an error page.
+     * Never throws: it runs once a save is committed, or just before an import, a map deletion or a restore, and a failed backup must not turn that change into an error page.
      */
-    public function record(ConfigurationBackupReason $reason): ConfigurationBackupRecording
+    public function record(ConfigurationBackupReason $reason): ConfigurationBackupRecordingResult
     {
         try {
             $retentionCount = $this->configurationBackupRetentionCount->resolve();
 
-            // The export runs under the lock too, so the newest snapshot is the configuration seen by the last recording.
-            $recording = $this->configurationBackupStore->runExclusively(
-                fn (): ConfigurationBackupRecording => $this->recordWhileHoldingTheLock($reason, $retentionCount),
+            // The export runs under the lock too, so the newest backup is the configuration seen by the last recording.
+            $recordingResult = $this->configurationBackupStore->runExclusively(
+                fn (): ConfigurationBackupRecordingResult => $this->recordWhileHoldingTheLock($reason, $retentionCount),
             );
 
-            // An identical snapshot is sent too: the destinations may have missed it at the save that wrote it.
-            match ($recording->status) {
+            // An identical backup is sent too: the destinations may have missed it at the save that wrote it.
+            match ($recordingResult->status) {
                 ConfigurationBackupRecordingStatus::Created,
                 ConfigurationBackupRecordingStatus::IdenticalToNewest => $this->backupDestinationSynchronizationRequest->markAsRequested(),
                 ConfigurationBackupRecordingStatus::EmptyConfiguration,
@@ -49,7 +51,7 @@ final readonly class ConfigurationBackupRecorder
                 ConfigurationBackupRecordingStatus::Failed => null,
             };
 
-            return $recording;
+            return $recordingResult;
         } catch (Throwable $exception) {
             $this->logger->error(sprintf(
                 'Configuration backup "%s" failed, the configuration itself is saved: %s',
@@ -57,11 +59,11 @@ final readonly class ConfigurationBackupRecorder
                 ThrowableLogDescriber::describe($exception),
             ));
 
-            return new ConfigurationBackupRecording(ConfigurationBackupRecordingStatus::Failed);
+            return new ConfigurationBackupRecordingResult(ConfigurationBackupRecordingStatus::Failed);
         }
     }
 
-    private function recordWhileHoldingTheLock(ConfigurationBackupReason $reason, int $retentionCount): ConfigurationBackupRecording
+    private function recordWhileHoldingTheLock(ConfigurationBackupReason $reason, int $retentionCount): ConfigurationBackupRecordingResult
     {
         try {
             $plainConfigurationJson = $this->mapConfigurationExporter->exportAsJson();
@@ -73,7 +75,7 @@ final readonly class ConfigurationBackupRecorder
                 implode(', ', $exception->unreadableObjectLabels),
             ));
 
-            return new ConfigurationBackupRecording(
+            return new ConfigurationBackupRecordingResult(
                 ConfigurationBackupRecordingStatus::UnreadableConfiguration,
                 unreadableObjectLabels: $exception->unreadableObjectLabels,
             );
@@ -83,11 +85,11 @@ final readonly class ConfigurationBackupRecorder
         $exportedMapConfigurations = json_decode($plainConfigurationJson, true, flags: JSON_THROW_ON_ERROR);
         $mapCount = count($exportedMapConfigurations);
 
-        // The import refuses a file without any map, so such a snapshot could never be restored.
+        // The import refuses a file without any map, so such a backup could never be restored.
         if (0 === $mapCount) {
             $this->logger->info(sprintf('Configuration backup "%s" not written: the configuration holds no map', $reason->value));
 
-            return new ConfigurationBackupRecording(ConfigurationBackupRecordingStatus::EmptyConfiguration);
+            return new ConfigurationBackupRecordingResult(ConfigurationBackupRecordingStatus::EmptyConfiguration);
         }
 
         $identicalNewestBackup = $this->findNewestBackupHoldingTheSameConfiguration($plainConfigurationJson, $exportedMapConfigurations);
@@ -101,7 +103,7 @@ final readonly class ConfigurationBackupRecorder
                 $deletedBackupIdList,
             ));
 
-            return new ConfigurationBackupRecording(ConfigurationBackupRecordingStatus::IdenticalToNewest, $identicalNewestBackup);
+            return new ConfigurationBackupRecordingResult(ConfigurationBackupRecordingStatus::IdenticalToNewest, $identicalNewestBackup);
         }
 
         $createdBackup = $this->configurationBackupStore->write($plainConfigurationJson, $reason, $mapCount);
@@ -112,7 +114,7 @@ final readonly class ConfigurationBackupRecorder
             $deletedBackupIdList,
         ));
 
-        return new ConfigurationBackupRecording(ConfigurationBackupRecordingStatus::Created, $createdBackup);
+        return new ConfigurationBackupRecordingResult(ConfigurationBackupRecordingStatus::Created, $createdBackup);
     }
 
     /**
@@ -155,15 +157,15 @@ final readonly class ConfigurationBackupRecorder
     }
 
     /**
-     * A snapshot written by an older version restores the same maps as the base: it is not a change.
+     * A backup written by an older version restores the same maps as the base: it is not a change.
      *
      * @param list<array<string, mixed>> $exportedMapConfigurations
      */
     private function holdsTheSameMapsAfterImportNormalisation(string $backupContents, array $exportedMapConfigurations): bool
     {
-        $analysis = $this->mapConfigurationImporter->analyseDecodedConfiguration(json_decode($backupContents, true));
+        $analysisResult = $this->mapConfigurationImporter->analyseDecodedConfiguration(json_decode($backupContents, true));
 
-        return !$analysis->hasErrors()
-            && $this->mapConfigurationImporter->convertToStoredPivots($analysis) === $exportedMapConfigurations;
+        return !$analysisResult->hasErrors()
+            && $this->mapConfigurationImporter->convertToStoredPivots($analysisResult) === $exportedMapConfigurations;
     }
 }

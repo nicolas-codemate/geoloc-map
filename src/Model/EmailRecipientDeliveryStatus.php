@@ -8,14 +8,14 @@ use DateTimeImmutable;
 use InvalidArgumentException;
 
 /**
- * What one recipient of an e-mail destination received: the next run sends it the snapshots after $lastSentBackupId, or from $firstMissedBackupId.
+ * What one recipient of an e-mail destination received: the next run sends it the backups after $lastSentBackupId, or from $firstMissedBackupId.
  */
 final readonly class EmailRecipientDeliveryStatus
 {
     /**
-     * @param string|null $lastSentBackupId the newest snapshot this recipient received, null before the first delivery
-     * @param string|null $firstMissedBackupId the first snapshot refused to a recipient that never received one, null otherwise
-     * @param DateTimeImmutable|null $lastRefusedAt the last refusal by the sending server, null once a snapshot was delivered since
+     * @param string|null $lastSentBackupId the newest backup this recipient received, null before the first delivery
+     * @param string|null $firstMissedBackupId the first backup refused to a recipient that never received one, null otherwise
+     * @param DateTimeImmutable|null $lastRefusedAt the last refusal by the sending server, null once a backup was delivered since
      */
     public function __construct(
         public ?string $lastSentBackupId,
@@ -23,7 +23,7 @@ final readonly class EmailRecipientDeliveryStatus
         public ?DateTimeImmutable $lastRefusedAt,
     ) {
         if (null !== $lastSentBackupId && null !== $firstMissedBackupId) {
-            throw new InvalidArgumentException('A recipient that received a snapshot has no first missed snapshot.');
+            throw new InvalidArgumentException('A recipient that received a backup has no first missed backup.');
         }
     }
 
@@ -51,7 +51,7 @@ final readonly class EmailRecipientDeliveryStatus
     }
 
     /**
-     * A recipient with no send bound receives the newest snapshot only.
+     * A recipient with no send bound receives the newest backup only.
      */
     public function isDueBackup(string $backupId, string $newestBackupId): bool
     {
@@ -65,7 +65,7 @@ final readonly class EmailRecipientDeliveryStatus
     }
 
     /**
-     * Negative when the snapshots this recipient is due start earlier than the other recipient's, positive when later, zero when at the same snapshot.
+     * Negative when the backups this recipient is due start earlier than the other recipient's, positive when later, zero when at the same backup.
      * A recipient with no send bound starts last.
      */
     public function compareStart(self $other): int

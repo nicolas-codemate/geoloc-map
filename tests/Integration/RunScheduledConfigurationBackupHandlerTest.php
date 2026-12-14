@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Enum\ConfigurationBackupRecordingStatus;
+use App\Model\ScheduledConfigurationBackupRun;
 use App\Scheduler\ConfigurationBackupScheduleProvider;
 use App\Scheduler\Handler\RunScheduledConfigurationBackupHandler;
 use App\Scheduler\Message\RunScheduledConfigurationBackup;
@@ -13,7 +14,6 @@ use App\Service\BackupDestinationSynchronizationRequest;
 use App\Service\BackupDestinationSynchronizer;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\ConfigurationBackupStore;
-use App\Service\ScheduledConfigurationBackupRun;
 use App\Service\ScheduledConfigurationBackupRunStore;
 use App\Tests\Support\BufferedLogMessagesTrait;
 use App\Tests\Support\DeliveryVanMapTrait;
@@ -103,7 +103,7 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
         $this->assertStoredRun('2026-12-08 03:00:00', ConfigurationBackupRecordingStatus::IdenticalToNewest, '2026-12-09 03:00:00');
     }
 
-    public function testRunAfterAMissingSnapshotWritesItAgain(): void
+    public function testRunAfterAMissingBackupWritesItAgain(): void
     {
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $clock = $this->mockParisTime('2026-12-07 03:00:00');
@@ -168,7 +168,7 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
         $this->assertStringContainsString('"custom_message": "Van au garage"', $newestBackupContents);
     }
 
-    public function testDestinationFailingAtAFirstRunReceivesTheSnapshotAtTheSecondRunEvenWhenTheConfigurationIsIdentical(): void
+    public function testDestinationFailingAtAFirstRunReceivesTheBackupAtTheSecondRunEvenWhenTheConfigurationIsIdentical(): void
     {
         self::ensureKernelShutdown();
         $this->replaceBackupDestinationsEnvironmentValue(self::SFTP_DESTINATION_DSN);

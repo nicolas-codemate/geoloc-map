@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Enum\ConfigurationBackupRecordingStatus;
-use App\Service\ConfigurationBackupRecording;
+use App\Model\ConfigurationBackupRecordingResult;
 use LogicException;
 
 /**
@@ -22,16 +22,16 @@ trait NamesThePreviousStateBackupTrait
      */
     private function addFlashesNamingThePreviousState(
         string $doneMessage,
-        ConfigurationBackupRecording $beforeChangeRecording,
+        ConfigurationBackupRecordingResult $beforeChangeRecordingResult,
         ?string $emptyConfigurationInformation = null,
         string $unreadableConfigurationWarningFormat = self::UNREADABLE_PREVIOUS_STATE_WARNING_FORMAT,
     ): void
     {
         /** @var list<array{string, string}> $flashes */
-        $flashes = match ($beforeChangeRecording->status) {
+        $flashes = match ($beforeChangeRecordingResult->status) {
             ConfigurationBackupRecordingStatus::Created,
             ConfigurationBackupRecordingStatus::IdenticalToNewest => [
-                ['success', $this->buildPreviousStateMessage($doneMessage, $beforeChangeRecording)],
+                ['success', $this->buildPreviousStateMessage($doneMessage, $beforeChangeRecordingResult)],
             ],
             ConfigurationBackupRecordingStatus::EmptyConfiguration => null === $emptyConfigurationInformation
                 ? [['success', $doneMessage]]
@@ -40,7 +40,7 @@ trait NamesThePreviousStateBackupTrait
                 ['success', $doneMessage],
                 ['warning', sprintf(
                     $unreadableConfigurationWarningFormat,
-                    implode(' ; ', $beforeChangeRecording->unreadableObjectLabels),
+                    implode(' ; ', $beforeChangeRecordingResult->unreadableObjectLabels),
                 )],
             ],
             ConfigurationBackupRecordingStatus::Failed => [
@@ -54,9 +54,9 @@ trait NamesThePreviousStateBackupTrait
         }
     }
 
-    private function buildPreviousStateMessage(string $doneMessage, ConfigurationBackupRecording $beforeChangeRecording): string
+    private function buildPreviousStateMessage(string $doneMessage, ConfigurationBackupRecordingResult $beforeChangeRecordingResult): string
     {
-        $previousStateBackup = $beforeChangeRecording->backup
+        $previousStateBackup = $beforeChangeRecordingResult->backup
             ?? throw new LogicException('A created or identical backup recording always holds its backup.');
 
         return sprintf(

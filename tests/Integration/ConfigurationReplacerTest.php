@@ -7,9 +7,9 @@ namespace App\Tests\Integration;
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Enum\ConfigurationReplacementStatus;
+use App\Model\ConfigurationBackup;
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
-use App\Service\ConfigurationBackup;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\ConfigurationBackupStore;
 use App\Service\ConfigurationReplacer;
@@ -66,19 +66,19 @@ class ConfigurationReplacerTest extends KernelTestCase
         $bikeFleetBackup = $this->recordBackup(ConfigurationBackupReason::Modification);
         $deliveryVanContents = $this->getStore()->readDecryptedContents($deliveryVanBackup->id);
 
-        $restoreOutcome = $this->createReplacer()->restore($deliveryVanContents);
+        $restoreResult = $this->createReplacer()->restore($deliveryVanContents);
 
-        $this->assertSame(ConfigurationReplacementStatus::Replaced, $restoreOutcome->status);
+        $this->assertSame(ConfigurationReplacementStatus::Replaced, $restoreResult->status);
         $this->assertSame($deliveryVanContents, $this->getExporter()->exportAsJson());
         $this->assertSame(['delivery_van'], $this->fetchStoredMapNamesOrderedBy('id'));
 
-        $this->assertNotNull($restoreOutcome->beforeReplacementRecording);
-        $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $restoreOutcome->beforeReplacementRecording->status);
-        $this->assertEquals($bikeFleetBackup, $restoreOutcome->beforeReplacementRecording->backup);
+        $this->assertNotNull($restoreResult->beforeReplacementRecordingResult);
+        $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $restoreResult->beforeReplacementRecordingResult->status);
+        $this->assertEquals($bikeFleetBackup, $restoreResult->beforeReplacementRecordingResult->backup);
 
-        $this->assertNotNull($restoreOutcome->afterReplacementRecording);
-        $this->assertSame(ConfigurationBackupRecordingStatus::Created, $restoreOutcome->afterReplacementRecording->status);
-        $afterRestoreBackup = $restoreOutcome->afterReplacementRecording->backup;
+        $this->assertNotNull($restoreResult->afterReplacementRecordingResult);
+        $this->assertSame(ConfigurationBackupRecordingStatus::Created, $restoreResult->afterReplacementRecordingResult->status);
+        $afterRestoreBackup = $restoreResult->afterReplacementRecordingResult->backup;
         $this->assertNotNull($afterRestoreBackup);
         $this->assertSame(ConfigurationBackupReason::Restore, $afterRestoreBackup->reason);
         $this->assertSame(
@@ -93,13 +93,13 @@ class ConfigurationReplacerTest extends KernelTestCase
         $deliveryVanBackup = $this->recordBackup(ConfigurationBackupReason::Modification);
         $this->storeMapConfigurations([['mapName' => 'bike_fleet']]);
         $configurationBeforeRestore = $this->getExporter()->exportAsJson();
-        $firstRestoreOutcome = $this->createReplacer()->restore($this->getStore()->readDecryptedContents($deliveryVanBackup->id));
-        $beforeRestoreBackup = $firstRestoreOutcome->beforeReplacementRecording?->backup;
+        $firstRestoreResult = $this->createReplacer()->restore($this->getStore()->readDecryptedContents($deliveryVanBackup->id));
+        $beforeRestoreBackup = $firstRestoreResult->beforeReplacementRecordingResult?->backup;
         $this->assertNotNull($beforeRestoreBackup);
 
-        $secondRestoreOutcome = $this->createReplacer()->restore($this->getStore()->readDecryptedContents($beforeRestoreBackup->id));
+        $secondRestoreResult = $this->createReplacer()->restore($this->getStore()->readDecryptedContents($beforeRestoreBackup->id));
 
-        $this->assertSame(ConfigurationReplacementStatus::Replaced, $secondRestoreOutcome->status);
+        $this->assertSame(ConfigurationReplacementStatus::Replaced, $secondRestoreResult->status);
         $this->assertSame($configurationBeforeRestore, $this->getExporter()->exportAsJson());
         $this->assertSame(['delivery_van', 'bike_fleet'], $this->fetchStoredMapNamesOrderedBy('id'));
         $this->assertStringContainsString(self::SECRET_API_KEY, $this->getExporter()->exportAsJson());
@@ -113,9 +113,9 @@ class ConfigurationReplacerTest extends KernelTestCase
         $this->closeStoredMapManually('delivery_van', new DateTimeImmutable('2026-12-12 10:00:00'), null);
         $this->closeStoredMapManually('bike_fleet', new DateTimeImmutable('2026-12-12 10:00:00'), null);
 
-        $restoreOutcome = $this->createReplacer()->restore($this->getStore()->readDecryptedContents($deliveryVanBackup->id));
+        $restoreResult = $this->createReplacer()->restore($this->getStore()->readDecryptedContents($deliveryVanBackup->id));
 
-        $this->assertSame(ConfigurationReplacementStatus::Replaced, $restoreOutcome->status);
+        $this->assertSame(ConfigurationReplacementStatus::Replaced, $restoreResult->status);
         $mapManualClosureRepository = static::getContainer()->get(MapManualClosureRepository::class);
         $this->assertSame(['delivery_van'], array_keys($mapManualClosureRepository->findManualClosuresKeyedByMapName()));
     }
@@ -125,15 +125,15 @@ class ConfigurationReplacerTest extends KernelTestCase
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $deliveryVanBackup = $this->recordBackup(ConfigurationBackupReason::Modification);
 
-        $restoreOutcome = $this->createReplacer()->restore($this->getStore()->readDecryptedContents($deliveryVanBackup->id));
+        $restoreResult = $this->createReplacer()->restore($this->getStore()->readDecryptedContents($deliveryVanBackup->id));
 
-        $this->assertSame(ConfigurationReplacementStatus::Replaced, $restoreOutcome->status);
-        $this->assertNotNull($restoreOutcome->beforeReplacementRecording);
-        $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $restoreOutcome->beforeReplacementRecording->status);
-        $this->assertEquals($deliveryVanBackup, $restoreOutcome->beforeReplacementRecording->backup);
-        $this->assertNotNull($restoreOutcome->afterReplacementRecording);
-        $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $restoreOutcome->afterReplacementRecording->status);
-        $this->assertEquals($deliveryVanBackup, $restoreOutcome->afterReplacementRecording->backup);
+        $this->assertSame(ConfigurationReplacementStatus::Replaced, $restoreResult->status);
+        $this->assertNotNull($restoreResult->beforeReplacementRecordingResult);
+        $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $restoreResult->beforeReplacementRecordingResult->status);
+        $this->assertEquals($deliveryVanBackup, $restoreResult->beforeReplacementRecordingResult->backup);
+        $this->assertNotNull($restoreResult->afterReplacementRecordingResult);
+        $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $restoreResult->afterReplacementRecordingResult->status);
+        $this->assertEquals($deliveryVanBackup, $restoreResult->afterReplacementRecordingResult->backup);
         $this->assertSame([$deliveryVanBackup->id], $this->listBackupIds($this->getStore()));
     }
 
@@ -148,13 +148,13 @@ class ConfigurationReplacerTest extends KernelTestCase
         $newestBackup = $this->recordBackup(ConfigurationBackupReason::Modification);
         $newestBackupContents = $this->getStore()->readDecryptedContents($newestBackup->id);
 
-        $firstRestoreOutcome = $this->createReplacer()->restore($newestBackupContents);
-        $secondRestoreOutcome = $this->createReplacer()->restore($newestBackupContents);
+        $firstRestoreResult = $this->createReplacer()->restore($newestBackupContents);
+        $secondRestoreResult = $this->createReplacer()->restore($newestBackupContents);
 
-        foreach ([$firstRestoreOutcome, $secondRestoreOutcome] as $restoreOutcome) {
-            $this->assertSame(ConfigurationReplacementStatus::Replaced, $restoreOutcome->status);
-            $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $restoreOutcome->beforeReplacementRecording?->status);
-            $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $restoreOutcome->afterReplacementRecording?->status);
+        foreach ([$firstRestoreResult, $secondRestoreResult] as $restoreResult) {
+            $this->assertSame(ConfigurationReplacementStatus::Replaced, $restoreResult->status);
+            $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $restoreResult->beforeReplacementRecordingResult?->status);
+            $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $restoreResult->afterReplacementRecordingResult?->status);
         }
         $this->assertSame([$newestBackup->id, $middleBackup->id, $oldestBackup->id], $this->listBackupIds($this->getStore()));
     }
@@ -168,12 +168,12 @@ class ConfigurationReplacerTest extends KernelTestCase
         $this->recordBackup(ConfigurationBackupReason::Modification);
         $oldestBackupContents = $this->getStore()->readDecryptedContents($oldestBackup->id);
 
-        $restoreOutcome = $this->createReplacer()->restore($oldestBackupContents);
+        $restoreResult = $this->createReplacer()->restore($oldestBackupContents);
 
-        $this->assertSame(ConfigurationReplacementStatus::Replaced, $restoreOutcome->status);
+        $this->assertSame(ConfigurationReplacementStatus::Replaced, $restoreResult->status);
         $this->assertSame($oldestBackupContents, $this->getExporter()->exportAsJson());
         $this->assertSame(
-            [$restoreOutcome->afterReplacementRecording?->backup?->id, $restoreOutcome->beforeReplacementRecording?->backup?->id],
+            [$restoreResult->afterReplacementRecordingResult?->backup?->id, $restoreResult->beforeReplacementRecordingResult?->backup?->id],
             $this->listBackupIds($this->getStore()),
         );
         $this->assertNull($this->getStore()->find($oldestBackup->id));
@@ -186,17 +186,17 @@ class ConfigurationReplacerTest extends KernelTestCase
         $fingerprintBeforeRestore = $this->computeStoredConfigurationFingerprint();
         $this->makeEveryFlushFailWithALostConnection();
 
-        $restoreOutcome = $this->createReplacer()->restore(self::RESTORED_MAP_CONTENTS);
+        $restoreResult = $this->createReplacer()->restore(self::RESTORED_MAP_CONTENTS);
 
-        $this->assertSame(ConfigurationReplacementStatus::StorageFailed, $restoreOutcome->status);
-        $this->assertNull($restoreOutcome->afterReplacementRecording);
+        $this->assertSame(ConfigurationReplacementStatus::StorageFailed, $restoreResult->status);
+        $this->assertNull($restoreResult->afterReplacementRecordingResult);
         $this->assertSame($rowCountsBeforeRestore, $this->countConfigurationRows());
         $this->assertSame($fingerprintBeforeRestore, $this->computeStoredConfigurationFingerprint());
         $this->assertSame(
             ['Configuration restore failed, nothing was replaced: Doctrine\DBAL\Exception\ConnectionException < Doctrine\DBAL\Driver\PDO\Exception < PDOException'],
             $this->cleanLogMessages(LogLevel::ERROR),
         );
-        $beforeRestoreBackup = $restoreOutcome->beforeReplacementRecording?->backup;
+        $beforeRestoreBackup = $restoreResult->beforeReplacementRecordingResult?->backup;
         $this->assertNotNull($beforeRestoreBackup);
         $this->assertSame([$beforeRestoreBackup->id], $this->listBackupIds($this->getStore()));
     }
@@ -209,9 +209,9 @@ class ConfigurationReplacerTest extends KernelTestCase
             self::SECRET_API_KEY,
         ));
 
-        $restoreOutcome = $this->createReplacer()->restore(self::RESTORED_MAP_CONTENTS);
+        $restoreResult = $this->createReplacer()->restore(self::RESTORED_MAP_CONTENTS);
 
-        $this->assertSame(ConfigurationReplacementStatus::StorageFailed, $restoreOutcome->status);
+        $this->assertSame(ConfigurationReplacementStatus::StorageFailed, $restoreResult->status);
         $errorMessages = $this->cleanLogMessages(LogLevel::ERROR);
         $this->assertCount(1, $errorMessages);
         $this->assertStringNotContainsString(self::SECRET_API_KEY, $errorMessages[0]);
@@ -229,11 +229,11 @@ class ConfigurationReplacerTest extends KernelTestCase
         $fingerprintBeforeRestore = $this->computeStoredConfigurationFingerprint();
         $this->makeEveryFlushFailWithALostConnection();
 
-        $restoreOutcome = $this->createReplacer()->restore($oldestBackupContents);
+        $restoreResult = $this->createReplacer()->restore($oldestBackupContents);
 
-        $this->assertSame(ConfigurationReplacementStatus::StorageFailed, $restoreOutcome->status);
+        $this->assertSame(ConfigurationReplacementStatus::StorageFailed, $restoreResult->status);
         $this->assertSame($fingerprintBeforeRestore, $this->computeStoredConfigurationFingerprint());
-        $beforeRestoreBackup = $restoreOutcome->beforeReplacementRecording?->backup;
+        $beforeRestoreBackup = $restoreResult->beforeReplacementRecordingResult?->backup;
         $this->assertNotNull($beforeRestoreBackup);
         $this->assertSame([$beforeRestoreBackup->id, $middleBackup->id, $oldestBackup->id], $this->listBackupIds($this->getStore()));
     }
@@ -249,9 +249,9 @@ class ConfigurationReplacerTest extends KernelTestCase
             }
         };
 
-        $restoreOutcome = $this->createReplacer($outdatedFingerprintRepository)->restore(self::RESTORED_MAP_CONTENTS);
+        $restoreResult = $this->createReplacer($outdatedFingerprintRepository)->restore(self::RESTORED_MAP_CONTENTS);
 
-        $this->assertSame(ConfigurationReplacementStatus::ConfigurationChanged, $restoreOutcome->status);
+        $this->assertSame(ConfigurationReplacementStatus::ConfigurationChanged, $restoreResult->status);
         $this->assertSame($rowCountsBeforeRestore, $this->countConfigurationRows());
         $this->assertSame(['delivery_van'], $this->fetchStoredMapNamesOrderedBy('id'));
     }
@@ -261,13 +261,13 @@ class ConfigurationReplacerTest extends KernelTestCase
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $rowCountsBeforeRestore = $this->countConfigurationRows();
 
-        $restoreOutcome = $this->createReplacer()->restore(
+        $restoreResult = $this->createReplacer()->restore(
             self::RESTORED_MAP_CONTENTS,
             expectedConfigurationFingerprint: 'fingerprint of the configuration shown in the preview',
         );
 
-        $this->assertSame(ConfigurationReplacementStatus::ConfigurationChanged, $restoreOutcome->status);
-        $this->assertNull($restoreOutcome->beforeReplacementRecording);
+        $this->assertSame(ConfigurationReplacementStatus::ConfigurationChanged, $restoreResult->status);
+        $this->assertNull($restoreResult->beforeReplacementRecordingResult);
         $this->assertSame($rowCountsBeforeRestore, $this->countConfigurationRows());
         $this->assertSame(['delivery_van'], $this->fetchStoredMapNamesOrderedBy('id'));
         $this->assertSame([], $this->listBackupIds($this->getStore()));
@@ -277,12 +277,12 @@ class ConfigurationReplacerTest extends KernelTestCase
     {
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
 
-        $restoreOutcome = $this->createReplacer()->restore(
+        $restoreResult = $this->createReplacer()->restore(
             self::RESTORED_MAP_CONTENTS,
             expectedConfigurationFingerprint: $this->computeStoredConfigurationFingerprint(),
         );
 
-        $this->assertSame(ConfigurationReplacementStatus::Replaced, $restoreOutcome->status);
+        $this->assertSame(ConfigurationReplacementStatus::Replaced, $restoreResult->status);
         $this->assertSame(['restored_map'], $this->fetchStoredMapNamesOrderedBy('id'));
     }
 
@@ -291,12 +291,12 @@ class ConfigurationReplacerTest extends KernelTestCase
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $rowCountsBeforeRestore = $this->countConfigurationRows();
 
-        $restoreOutcome = $this->createReplacer()->restore('[{"mapName": "first_map"}, {"mapName": "second_map", "default_zoom_level": "far"}]');
+        $restoreResult = $this->createReplacer()->restore('[{"mapName": "first_map"}, {"mapName": "second_map", "default_zoom_level": "far"}]');
 
-        $this->assertSame(ConfigurationReplacementStatus::RefusedByValidation, $restoreOutcome->status);
-        $this->assertNotSame([], $restoreOutcome->analysis->errors);
-        $this->assertStringStartsWith('Carte « second_map » (2e du fichier), default_zoom_level', $restoreOutcome->analysis->errors[0]);
-        $this->assertNull($restoreOutcome->beforeReplacementRecording);
+        $this->assertSame(ConfigurationReplacementStatus::RefusedByValidation, $restoreResult->status);
+        $this->assertNotSame([], $restoreResult->analysisResult->errors);
+        $this->assertStringStartsWith('Carte « second_map » (2e du fichier), default_zoom_level', $restoreResult->analysisResult->errors[0]);
+        $this->assertNull($restoreResult->beforeReplacementRecordingResult);
         $this->assertSame($rowCountsBeforeRestore, $this->countConfigurationRows());
         $this->assertSame([], $this->listBackupIds($this->getStore()));
     }
@@ -307,11 +307,11 @@ class ConfigurationReplacerTest extends KernelTestCase
         $rowCountsBeforeRestore = $this->countConfigurationRows();
         (new Filesystem())->dumpFile($this->backupsDirectory, 'not a directory');
 
-        $restoreOutcome = $this->createReplacer()->restore(self::RESTORED_MAP_CONTENTS);
+        $restoreResult = $this->createReplacer()->restore(self::RESTORED_MAP_CONTENTS);
 
-        $this->assertSame(ConfigurationReplacementStatus::BeforeReplacementBackupFailed, $restoreOutcome->status);
-        $this->assertSame(ConfigurationBackupRecordingStatus::Failed, $restoreOutcome->beforeReplacementRecording?->status);
-        $this->assertNull($restoreOutcome->afterReplacementRecording);
+        $this->assertSame(ConfigurationReplacementStatus::BeforeReplacementBackupFailed, $restoreResult->status);
+        $this->assertSame(ConfigurationBackupRecordingStatus::Failed, $restoreResult->beforeReplacementRecordingResult?->status);
+        $this->assertNull($restoreResult->afterReplacementRecordingResult);
         $this->assertSame($rowCountsBeforeRestore, $this->countConfigurationRows());
         $this->assertSame(['delivery_van'], $this->fetchStoredMapNamesOrderedBy('id'));
     }
@@ -322,11 +322,11 @@ class ConfigurationReplacerTest extends KernelTestCase
         $this->alterStoredQueryParameters('Van');
         $fingerprintBeforeRestore = $this->computeStoredConfigurationFingerprint();
 
-        $restoreOutcome = $this->createReplacer()->restore(self::RESTORED_MAP_CONTENTS);
+        $restoreResult = $this->createReplacer()->restore(self::RESTORED_MAP_CONTENTS);
 
-        $this->assertSame(ConfigurationReplacementStatus::RefusedUnreadableCurrentConfiguration, $restoreOutcome->status);
-        $this->assertSame(ConfigurationBackupRecordingStatus::UnreadableConfiguration, $restoreOutcome->beforeReplacementRecording?->status);
-        $this->assertSame(['carte « delivery_van », objet « Van »'], $restoreOutcome->beforeReplacementRecording->unreadableObjectLabels);
+        $this->assertSame(ConfigurationReplacementStatus::RefusedUnreadableCurrentConfiguration, $restoreResult->status);
+        $this->assertSame(ConfigurationBackupRecordingStatus::UnreadableConfiguration, $restoreResult->beforeReplacementRecordingResult?->status);
+        $this->assertSame(['carte « delivery_van », objet « Van »'], $restoreResult->beforeReplacementRecordingResult->unreadableObjectLabels);
         $this->assertSame($fingerprintBeforeRestore, $this->computeStoredConfigurationFingerprint());
         $this->assertSame([], $this->listBackupIds($this->getStore()));
     }
@@ -336,24 +336,24 @@ class ConfigurationReplacerTest extends KernelTestCase
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $this->alterStoredQueryParameters('Van');
 
-        $restoreOutcome = $this->createReplacer()->restore(self::RESTORED_MAP_CONTENTS, allowRestoreWithoutBackupOfUnreadableConfiguration: true);
+        $restoreResult = $this->createReplacer()->restore(self::RESTORED_MAP_CONTENTS, allowRestoreWithoutBackupOfUnreadableConfiguration: true);
 
-        $this->assertSame(ConfigurationReplacementStatus::Replaced, $restoreOutcome->status);
-        $this->assertSame(ConfigurationBackupRecordingStatus::UnreadableConfiguration, $restoreOutcome->beforeReplacementRecording?->status);
+        $this->assertSame(ConfigurationReplacementStatus::Replaced, $restoreResult->status);
+        $this->assertSame(ConfigurationBackupRecordingStatus::UnreadableConfiguration, $restoreResult->beforeReplacementRecordingResult?->status);
         $this->assertSame(['restored_map'], $this->fetchStoredMapNamesOrderedBy('id'));
-        $afterRestoreBackup = $restoreOutcome->afterReplacementRecording?->backup;
+        $afterRestoreBackup = $restoreResult->afterReplacementRecordingResult?->backup;
         $this->assertNotNull($afterRestoreBackup);
         $this->assertSame([$afterRestoreBackup->id], $this->listBackupIds($this->getStore()));
     }
 
     public function testEmptyConfigurationIsReplacedWithoutABackupOfIt(): void
     {
-        $restoreOutcome = $this->createReplacer()->restore(self::RESTORED_MAP_CONTENTS);
+        $restoreResult = $this->createReplacer()->restore(self::RESTORED_MAP_CONTENTS);
 
-        $this->assertSame(ConfigurationReplacementStatus::Replaced, $restoreOutcome->status);
-        $this->assertSame(ConfigurationBackupRecordingStatus::EmptyConfiguration, $restoreOutcome->beforeReplacementRecording?->status);
+        $this->assertSame(ConfigurationReplacementStatus::Replaced, $restoreResult->status);
+        $this->assertSame(ConfigurationBackupRecordingStatus::EmptyConfiguration, $restoreResult->beforeReplacementRecordingResult?->status);
         $this->assertSame(['restored_map'], $this->fetchStoredMapNamesOrderedBy('id'));
-        $afterRestoreBackup = $restoreOutcome->afterReplacementRecording?->backup;
+        $afterRestoreBackup = $restoreResult->afterReplacementRecordingResult?->backup;
         $this->assertNotNull($afterRestoreBackup);
         $this->assertSame(ConfigurationBackupReason::Restore, $afterRestoreBackup->reason);
         $this->assertSame([$afterRestoreBackup->id], $this->listBackupIds($this->getStore()));
@@ -363,12 +363,12 @@ class ConfigurationReplacerTest extends KernelTestCase
     {
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
 
-        $importOutcome = $this->createReplacer()->import(self::RESTORED_MAP_CONTENTS, $this->computeStoredConfigurationFingerprint());
+        $importResult = $this->createReplacer()->import(self::RESTORED_MAP_CONTENTS, $this->computeStoredConfigurationFingerprint());
 
-        $this->assertSame(ConfigurationReplacementStatus::Replaced, $importOutcome->status);
+        $this->assertSame(ConfigurationReplacementStatus::Replaced, $importResult->status);
         $this->assertSame(['restored_map'], $this->fetchStoredMapNamesOrderedBy('id'));
-        $beforeImportBackup = $importOutcome->beforeReplacementRecording?->backup;
-        $afterImportBackup = $importOutcome->afterReplacementRecording?->backup;
+        $beforeImportBackup = $importResult->beforeReplacementRecordingResult?->backup;
+        $afterImportBackup = $importResult->afterReplacementRecordingResult?->backup;
         $this->assertNotNull($beforeImportBackup);
         $this->assertNotNull($afterImportBackup);
         $this->assertSame(ConfigurationBackupReason::BeforeImport, $beforeImportBackup->reason);
@@ -381,10 +381,10 @@ class ConfigurationReplacerTest extends KernelTestCase
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $this->alterStoredQueryParameters('Van');
 
-        $importOutcome = $this->createReplacer()->import(self::RESTORED_MAP_CONTENTS, $this->computeStoredConfigurationFingerprint());
+        $importResult = $this->createReplacer()->import(self::RESTORED_MAP_CONTENTS, $this->computeStoredConfigurationFingerprint());
 
-        $this->assertSame(ConfigurationReplacementStatus::Replaced, $importOutcome->status);
-        $this->assertSame(ConfigurationBackupRecordingStatus::UnreadableConfiguration, $importOutcome->beforeReplacementRecording?->status);
+        $this->assertSame(ConfigurationReplacementStatus::Replaced, $importResult->status);
+        $this->assertSame(ConfigurationBackupRecordingStatus::UnreadableConfiguration, $importResult->beforeReplacementRecordingResult?->status);
         $this->assertSame(['restored_map'], $this->fetchStoredMapNamesOrderedBy('id'));
     }
 
@@ -393,10 +393,10 @@ class ConfigurationReplacerTest extends KernelTestCase
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         (new Filesystem())->dumpFile($this->backupsDirectory, 'not a directory');
 
-        $importOutcome = $this->createReplacer()->import(self::RESTORED_MAP_CONTENTS, $this->computeStoredConfigurationFingerprint());
+        $importResult = $this->createReplacer()->import(self::RESTORED_MAP_CONTENTS, $this->computeStoredConfigurationFingerprint());
 
-        $this->assertSame(ConfigurationReplacementStatus::Replaced, $importOutcome->status);
-        $this->assertSame(ConfigurationBackupRecordingStatus::Failed, $importOutcome->beforeReplacementRecording?->status);
+        $this->assertSame(ConfigurationReplacementStatus::Replaced, $importResult->status);
+        $this->assertSame(ConfigurationBackupRecordingStatus::Failed, $importResult->beforeReplacementRecordingResult?->status);
         $this->assertSame(['restored_map'], $this->fetchStoredMapNamesOrderedBy('id'));
     }
 
@@ -404,10 +404,10 @@ class ConfigurationReplacerTest extends KernelTestCase
     {
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
 
-        $importOutcome = $this->createReplacer()->import(self::RESTORED_MAP_CONTENTS, 'fingerprint of the configuration shown in the preview');
+        $importResult = $this->createReplacer()->import(self::RESTORED_MAP_CONTENTS, 'fingerprint of the configuration shown in the preview');
 
-        $this->assertSame(ConfigurationReplacementStatus::ConfigurationChanged, $importOutcome->status);
-        $this->assertNull($importOutcome->beforeReplacementRecording);
+        $this->assertSame(ConfigurationReplacementStatus::ConfigurationChanged, $importResult->status);
+        $this->assertNull($importResult->beforeReplacementRecordingResult);
         $this->assertSame(['delivery_van'], $this->fetchStoredMapNamesOrderedBy('id'));
         $this->assertSame([], $this->listBackupIds($this->getStore()));
     }
@@ -420,9 +420,9 @@ class ConfigurationReplacerTest extends KernelTestCase
             self::SECRET_API_KEY,
         ));
 
-        $importOutcome = $this->createReplacer()->import(self::RESTORED_MAP_CONTENTS, $this->computeStoredConfigurationFingerprint());
+        $importResult = $this->createReplacer()->import(self::RESTORED_MAP_CONTENTS, $this->computeStoredConfigurationFingerprint());
 
-        $this->assertSame(ConfigurationReplacementStatus::StorageFailed, $importOutcome->status);
+        $this->assertSame(ConfigurationReplacementStatus::StorageFailed, $importResult->status);
         $this->assertSame(
             ['Configuration import failed, nothing was replaced: Doctrine\DBAL\Exception\ConnectionException < Doctrine\DBAL\Driver\PDO\Exception < PDOException'],
             $this->cleanLogMessages(LogLevel::ERROR),
@@ -449,11 +449,11 @@ class ConfigurationReplacerTest extends KernelTestCase
 
     private function recordBackup(ConfigurationBackupReason $reason): ConfigurationBackup
     {
-        $recording = $this->getRecorder()->record($reason);
-        $this->assertSame(ConfigurationBackupRecordingStatus::Created, $recording->status);
-        $this->assertNotNull($recording->backup);
+        $recordingResult = $this->getRecorder()->record($reason);
+        $this->assertSame(ConfigurationBackupRecordingStatus::Created, $recordingResult->status);
+        $this->assertNotNull($recordingResult->backup);
 
-        return $recording->backup;
+        return $recordingResult->backup;
     }
 
     private function getRecorder(): ConfigurationBackupRecorder

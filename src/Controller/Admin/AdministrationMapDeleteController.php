@@ -51,14 +51,14 @@ class AdministrationMapDeleteController extends AbstractController
             return $this->redirectToRoute('admin_map_delete', ['mapName' => $mapName], Response::HTTP_SEE_OTHER);
         }
 
-        $beforeDeletionRecording = $this->configurationBackupRecorder->record(ConfigurationBackupReason::BeforeDeletion);
+        $beforeDeletionRecordingResult = $this->configurationBackupRecorder->record(ConfigurationBackupReason::BeforeDeletion);
         $this->entityManager->wrapInTransaction(function () use ($mapSummary): void {
             $this->mapDefinitionRepository->deleteMapDefinition($mapSummary['id']);
             $this->mapManualClosureRepository->deleteManualClosureOfMap($mapSummary['name']);
         });
         $this->addFlashesNamingThePreviousState(
             sprintf('La carte « %s » a été supprimée.', $mapSummary['name']),
-            $beforeDeletionRecording,
+            $beforeDeletionRecordingResult,
         );
         $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
 

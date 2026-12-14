@@ -6,7 +6,7 @@ namespace App\Command;
 
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
-use App\Enum\InitialImportOutcome;
+use App\Enum\InitialImportStatus;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\ConfigurationBackupStore;
 use App\Service\InitialMapConfigurationImporter;
@@ -37,33 +37,33 @@ final readonly class ImportInitialMapConfigurationCommand
 
     public function __invoke(SymfonyStyle $io): int
     {
-        $importOutcome = $this->initialMapConfigurationImporter->importWhenDatabaseIsEmpty();
+        $importStatus = $this->initialMapConfigurationImporter->importWhenDatabaseIsEmpty();
 
-        $outcomeLine = match ($importOutcome) {
-            InitialImportOutcome::Imported => 'Initial import done: the maps of GEOLOC_OBJECTS are now stored in the database.',
-            InitialImportOutcome::DatabaseAlreadyHoldsMaps => 'Initial import skipped: the database already holds maps, GEOLOC_OBJECTS is ignored.',
-            InitialImportOutcome::NothingToImport => 'Initial import skipped: GEOLOC_OBJECTS holds no map to import.',
-            InitialImportOutcome::InvalidConfiguration => 'Initial import aborted: GEOLOC_OBJECTS holds invalid values, no map was imported. The errors are logged above.',
-            InitialImportOutcome::UnreadableConfiguration => 'Initial import aborted: GEOLOC_OBJECTS cannot be read, no map was imported. The error is logged above.',
+        $importStatusLine = match ($importStatus) {
+            InitialImportStatus::Imported => 'Initial import done: the maps of GEOLOC_OBJECTS are now stored in the database.',
+            InitialImportStatus::DatabaseAlreadyHoldsMaps => 'Initial import skipped: the database already holds maps, GEOLOC_OBJECTS is ignored.',
+            InitialImportStatus::NothingToImport => 'Initial import skipped: GEOLOC_OBJECTS holds no map to import.',
+            InitialImportStatus::InvalidConfiguration => 'Initial import aborted: GEOLOC_OBJECTS holds invalid values, no map was imported. The errors are logged above.',
+            InitialImportStatus::UnreadableConfiguration => 'Initial import aborted: GEOLOC_OBJECTS cannot be read, no map was imported. The error is logged above.',
         };
-        $io->writeln($outcomeLine);
+        $io->writeln($importStatusLine);
 
-        // An installation upgraded to a version with backups holds maps but no snapshot yet.
-        $recordsInitialBackup = match ($importOutcome) {
-            InitialImportOutcome::Imported => true,
-            InitialImportOutcome::DatabaseAlreadyHoldsMaps => [] === ($this->configurationBackupStoreProvider)()->list(),
-            InitialImportOutcome::NothingToImport,
-            InitialImportOutcome::InvalidConfiguration,
-            InitialImportOutcome::UnreadableConfiguration => false,
+        // An installation upgraded to a version with backups holds maps but no backup yet.
+        $recordsInitialBackup = match ($importStatus) {
+            InitialImportStatus::Imported => true,
+            InitialImportStatus::DatabaseAlreadyHoldsMaps => [] === ($this->configurationBackupStoreProvider)()->list(),
+            InitialImportStatus::NothingToImport,
+            InitialImportStatus::InvalidConfiguration,
+            InitialImportStatus::UnreadableConfiguration => false,
         };
         if (!$recordsInitialBackup) {
             return Command::SUCCESS;
         }
 
-        $backupRecording = ($this->configurationBackupRecorderProvider)()->record(ConfigurationBackupReason::Initial);
-        $backupId = $backupRecording->backup->id ?? '';
+        $backupRecordingResult = ($this->configurationBackupRecorderProvider)()->record(ConfigurationBackupReason::Initial);
+        $backupId = $backupRecordingResult->backup->id ?? '';
 
-        $backupLine = match ($backupRecording->status) {
+        $backupLine = match ($backupRecordingResult->status) {
             ConfigurationBackupRecordingStatus::Created => sprintf('Initial backup written: %s.', $backupId),
             ConfigurationBackupRecordingStatus::IdenticalToNewest => sprintf('Initial backup skipped: the configuration is identical to backup %s.', $backupId),
             ConfigurationBackupRecordingStatus::EmptyConfiguration => 'Initial backup skipped: the configuration holds no map.',

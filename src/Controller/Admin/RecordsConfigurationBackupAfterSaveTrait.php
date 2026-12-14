@@ -16,8 +16,8 @@ trait RecordsConfigurationBackupAfterSaveTrait
 
     private function recordConfigurationBackupAfterSave(ConfigurationBackupReason $reason): void
     {
-        $configurationBackupRecording = $this->configurationBackupRecorder->record($reason);
+        $configurationBackupRecordingResult = $this->configurationBackupRecorder->record($reason);
 
-        $this->warnWhenConfigurationBackupFailed($configurationBackupRecording);
+        $this->warnWhenConfigurationBackupFailed($configurationBackupRecordingResult);
     }
 }

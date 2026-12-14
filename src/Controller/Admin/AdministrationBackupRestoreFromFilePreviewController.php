@@ -29,12 +29,12 @@ class AdministrationBackupRestoreFromFilePreviewController extends AbstractContr
             return $this->discardMissingPendingConfigurationAndRedirect(PendingConfigurationPurpose::Restore);
         }
 
-        $importAnalysis = $this->mapConfigurationImporter->analyseFileContents($pendingRestore->fileContents);
-        if ($importAnalysis->hasErrors()) {
+        $importAnalysisResult = $this->mapConfigurationImporter->analyseFileContents($pendingRestore->fileContents);
+        if ($importAnalysisResult->hasErrors()) {
             return $this->discardPendingConfigurationAndRedirect(PendingConfigurationPurpose::Restore, self::REFUSED_PENDING_FILE_MESSAGE);
         }
 
-        $restorePreview = $this->mapConfigurationImporter->buildPreview($importAnalysis);
+        $restorePreview = $this->mapConfigurationImporter->buildPreview($importAnalysisResult);
 
         // The confirmation is checked against the stored configuration of the upload, so the preview must show that one.
         if ($restorePreview->configurationFingerprint !== $pendingRestore->configurationFingerprint) {
@@ -44,9 +44,9 @@ class AdministrationBackupRestoreFromFilePreviewController extends AbstractContr
         return $this->render('admin/backup/restore.html.twig', [
             'restoreHeading' => 'Restaurer le fichier de sauvegarde ?',
             'restoreSource' => 'du fichier',
-            'restoredMapCount' => count($importAnalysis->normalizedMapConfigurations),
+            'restoredMapCount' => count($importAnalysisResult->normalizedMapConfigurations),
             'restorePreview' => $restorePreview,
-            'restoreWarnings' => $importAnalysis->warnings,
+            'restoreWarnings' => $importAnalysisResult->warnings,
             'refusedBackupErrors' => [],
             'restoreFormAction' => $this->generateUrl('admin_backup_restore_from_file_confirm'),
             'restoreTokenId' => 'confirm-file-restore',

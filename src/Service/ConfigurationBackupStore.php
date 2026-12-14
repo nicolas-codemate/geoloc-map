@@ -6,6 +6,7 @@ namespace App\Service;
 
 use App\Enum\ConfigurationBackupReason;
 use App\Exception\UnreadableConfigurationBackupException;
+use App\Model\ConfigurationBackup;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -21,7 +22,7 @@ use Symfony\Component\Lock\SharedLockInterface;
 use Symfony\Component\Lock\Store\FlockStore;
 
 /**
- * Keeps the encrypted snapshots of the configuration in GEOLOC_DATA_DIR/backups, one file per snapshot.
+ * Keeps the encrypted backups of the configuration in GEOLOC_DATA_DIR/backups, one file per backup.
  * Only the file names this store writes are listed, read or deleted: any other file in the directory is left alone.
  */
 final readonly class ConfigurationBackupStore
@@ -89,7 +90,7 @@ final readonly class ConfigurationBackupStore
     }
 
     /**
-     * Holds another lock than runExclusively(), so sending snapshots to the destinations never delays a save.
+     * Holds another lock than runExclusively(), so sending backups to the destinations never delays a save.
      * Returns false without running the operation when another process holds the lock and $waitsForTheLock is false.
      *
      * @param Closure(): void $operation
@@ -230,7 +231,7 @@ final readonly class ConfigurationBackupStore
     }
 
     /**
-     * Call it inside runExclusively(): the new snapshot must stay the newest one.
+     * Call it inside runExclusively(): the new backup must stay the newest one.
      *
      * @throws IOException
      */
@@ -288,7 +289,7 @@ final readonly class ConfigurationBackupStore
     }
 
     /**
-     * A new snapshot is always strictly after the newest one, so the name order stays the creation order when the clock goes back.
+     * A new backup is always strictly after the newest one, so the name order stays the creation order when the clock goes back.
      */
     private function computeCreatedAtOfNextBackup(): DateTimeImmutable
     {

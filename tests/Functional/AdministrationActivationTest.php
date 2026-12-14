@@ -43,17 +43,17 @@ class AdministrationActivationTest extends WebTestCase
             'database mode with a malformed hash' => ['database', '$2y$13'],
         ];
 
-        foreach ($disabledAdministrationSettings as $settingsLabel => [$configurationSource, $adminPasswordHash]) {
+        foreach ($disabledAdministrationSettings as $settingsLabel => [$configurationStorageMode, $adminPasswordHash]) {
             foreach (self::ADMINISTRATION_PATHS as $administrationPath) {
-                yield $settingsLabel . ', ' . $administrationPath => [$configurationSource, $adminPasswordHash, $administrationPath];
+                yield $settingsLabel . ', ' . $administrationPath => [$configurationStorageMode, $adminPasswordHash, $administrationPath];
             }
         }
     }
 
     #[DataProvider('disabledAdministrationPathProvider')]
-    public function testDisabledAdministrationAnswersNotFound(string $configurationSource, string $adminPasswordHash, string $administrationPath): void
+    public function testDisabledAdministrationAnswersNotFound(string $configurationStorageMode, string $adminPasswordHash, string $administrationPath): void
     {
-        $this->useTemporarySqliteDatabase($configurationSource);
+        $this->useTemporarySqliteDatabase($configurationStorageMode);
         $this->replaceAdminPasswordHashEnvironmentValue($adminPasswordHash);
         $client = static::createClient();
 

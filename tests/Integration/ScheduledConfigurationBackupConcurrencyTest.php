@@ -32,7 +32,7 @@ class ScheduledConfigurationBackupConcurrencyTest extends KernelTestCase
 
     private const int MAP_COUNT_PER_CONFIGURATION = 12;
 
-    // High enough that the rotation deletes no snapshot written during the test.
+    // High enough that the rotation deletes no backup written during the test.
     private const string BACKUP_RETENTION_COUNT = '1000';
 
     private string $dataDirectory;
@@ -157,9 +157,9 @@ class ScheduledConfigurationBackupConcurrencyTest extends KernelTestCase
         $importer = static::getContainer()->get(MapConfigurationImporter::class);
         $this->assertInstanceOf(MapConfigurationImporter::class, $importer);
 
-        $importAnalysis = $importer->analyseFileContents((string) file_get_contents($importFilePath));
-        $this->assertFalse($importAnalysis->hasErrors(), implode("\n", $importAnalysis->errors));
-        $importer->replaceConfiguration($importAnalysis, $importer->buildPreview($importAnalysis)->configurationFingerprint);
+        $importAnalysisResult = $importer->analyseFileContents((string) file_get_contents($importFilePath));
+        $this->assertFalse($importAnalysisResult->hasErrors(), implode("\n", $importAnalysisResult->errors));
+        $importer->replaceConfiguration($importAnalysisResult, $importer->buildPreview($importAnalysisResult)->configurationFingerprint);
 
         return $this->exportCurrentConfiguration();
     }

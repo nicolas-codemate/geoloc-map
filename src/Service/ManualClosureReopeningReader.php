@@ -7,7 +7,7 @@ namespace App\Service;
 use App\Enum\FrenchDateFormat;
 use App\Form\DataTransformer\FrenchTimeTransformer;
 use App\Model\DayMatcher;
-use App\Model\ManualClosureReopeningReading;
+use App\Model\ManualClosureReopeningResult;
 use App\Model\TimeSlot;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -19,13 +19,13 @@ final readonly class ManualClosureReopeningReader
     ) {
     }
 
-    public function read(string $typedDate, string $typedTime, DateTimeImmutable $now): ManualClosureReopeningReading
+    public function read(string $typedDate, string $typedTime, DateTimeImmutable $now): ManualClosureReopeningResult
     {
         $typedDate = trim($typedDate);
         $typedTime = trim($typedTime);
 
         if ('' === $typedDate && '' === $typedTime) {
-            return ManualClosureReopeningReading::untilManualReopening();
+            return ManualClosureReopeningResult::untilManualReopening();
         }
 
         $isDateTyped = '' !== $typedDate;
@@ -34,11 +34,11 @@ final readonly class ManualClosureReopeningReader
         if ($isDateTyped) {
             $pivotDate = FrenchDateFormat::DayMonthAndYear->parseFrenchDate($typedDate);
             if (null === $pivotDate) {
-                return ManualClosureReopeningReading::refused('Saisissez une date comme 15/12/2026.', ManualClosureReopeningReading::DATE_FIELD_NAME);
+                return ManualClosureReopeningResult::refused('Saisissez une date comme 15/12/2026.', ManualClosureReopeningResult::DATE_FIELD_NAME);
             }
 
             if (!DayMatcher::fromString($pivotDate)->designatesAnExistingDate()) {
-                return ManualClosureReopeningReading::refused(sprintf("Le %s n'existe pas.", $typedDate), ManualClosureReopeningReading::DATE_FIELD_NAME);
+                return ManualClosureReopeningResult::refused(sprintf("Le %s n'existe pas.", $typedDate), ManualClosureReopeningResult::DATE_FIELD_NAME);
             }
         } else {
             $pivotDate = $now->setTimezone($defaultTimeZone)->format('Y-m-d');
@@ -46,35 +46,35 @@ final readonly class ManualClosureReopeningReader
 
         $normalizedTime = $this->frenchTimeTransformer->reverseTransform($typedTime);
         if (null === $normalizedTime) {
-            return ManualClosureReopeningReading::refused("Saisissez aussi l'heure de réouverture.", ManualClosureReopeningReading::TIME_FIELD_NAME);
+            return ManualClosureReopeningResult::refused("Saisissez aussi l'heure de réouverture.", ManualClosureReopeningResult::TIME_FIELD_NAME);
         }
 
         if (!TimeSlot::isValidTime($normalizedTime)) {
-            return ManualClosureReopeningReading::refused('Saisissez une heure comme 8h, 8h30 ou 08:30.', ManualClosureReopeningReading::TIME_FIELD_NAME);
+            return ManualClosureReopeningResult::refused('Saisissez une heure comme 8h, 8h30 ou 08:30.', ManualClosureReopeningResult::TIME_FIELD_NAME);
         }
 
         $instantsOfTheWallClockTime = WallClockTimeResolver::findInstantsInZone($pivotDate, $normalizedTime, $defaultTimeZone);
 
         if ([] === $instantsOfTheWallClockTime) {
-            return ManualClosureReopeningReading::refused(
+            return ManualClosureReopeningResult::refused(
                 sprintf(
                     "L'heure %s n'existe pas le %s (changement d'heure).",
                     FrenchHourFormatter::formatPivotTime($normalizedTime),
                     FrenchDateFormat::DayMonthAndYear->formatPivotDate($pivotDate),
                 ),
-                ManualClosureReopeningReading::TIME_FIELD_NAME,
+                ManualClosureReopeningResult::TIME_FIELD_NAME,
             );
         }
 
         $reopensAt = $this->findFirstInstantAfterNow($instantsOfTheWallClockTime, $now);
 
         if (null === $reopensAt) {
-            $fieldToCorrect = $isDateTyped ? ManualClosureReopeningReading::DATE_FIELD_NAME : ManualClosureReopeningReading::TIME_FIELD_NAME;
+            $fieldToCorrect = $isDateTyped ? ManualClosureReopeningResult::DATE_FIELD_NAME : ManualClosureReopeningResult::TIME_FIELD_NAME;
 
-            return ManualClosureReopeningReading::refused('Choisissez une réouverture à venir.', $fieldToCorrect);
+            return ManualClosureReopeningResult::refused('Choisissez une réouverture à venir.', $fieldToCorrect);
         }
 
-        return ManualClosureReopeningReading::reopeningAt($reopensAt);
+        return ManualClosureReopeningResult::reopeningAt($reopensAt);
     }
 
     /**

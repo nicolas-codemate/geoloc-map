@@ -134,7 +134,7 @@ final readonly class BackupDestinationStatus
 
     public function formatLastSucceededAt(DateTimeZone $timeZone): string
     {
-        $lastSucceededAt = $this->lastSucceededAt ?? throw new LogicException('A backup destination that never received a snapshot has no success date.');
+        $lastSucceededAt = $this->lastSucceededAt ?? throw new LogicException('A backup destination that never received a backup has no success date.');
 
         return $lastSucceededAt->setTimezone($timeZone)->format(self::DISPLAYED_DATE_FORMAT);
     }

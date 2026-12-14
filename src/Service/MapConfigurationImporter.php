@@ -5,6 +5,11 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Exception\StaleConfigurationImportException;
+use App\Model\MapConfigurationImportAnalysisResult;
+use App\Model\MapConfigurationImportPreview;
+use App\Model\ModifiedMapPreview;
+use App\Model\StoredMapPivot;
+use App\Model\UnreadableGeolocatedObject;
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
 use Doctrine\DBAL\Exception as DatabaseException;
@@ -41,7 +46,7 @@ final readonly class MapConfigurationImporter
     /**
      * Applies no size limit: ConfigurationImportType limits the administration upload, while the console imports a file of any size.
      */
-    public function analyseFileContents(string $fileContents): MapConfigurationImportAnalysis
+    public function analyseFileContents(string $fileContents): MapConfigurationImportAnalysisResult
     {
         if ($this->startsWithByteOrderMark($fileContents)) {
             return $this->refuseFile(self::BYTE_ORDER_MARK_MESSAGE);
@@ -56,40 +61,40 @@ final readonly class MapConfigurationImporter
         return $this->analyseDecodedConfiguration($decodedConfiguration);
     }
 
-    public function analyseDecodedConfiguration(mixed $decodedConfiguration): MapConfigurationImportAnalysis
+    public function analyseDecodedConfiguration(mixed $decodedConfiguration): MapConfigurationImportAnalysisResult
     {
         $validationResult = $this->pivotMapConfigurationValidator->validate($decodedConfiguration);
 
-        return new MapConfigurationImportAnalysis(
+        return new MapConfigurationImportAnalysisResult(
             errors: $validationResult->errors,
             warnings: $validationResult->warnings,
-            normalizedMapConfigurations: $validationResult->acceptedMapConfigurations,
+            normalizedMapConfigurations: $validationResult->normalizedMapConfigurations,
         );
     }
 
     /**
-     * The maps of the file in the shape a stored map is read back with, so they can be compared with a stored map or a snapshot.
+     * The maps of the file in the shape a stored map is read back with, so they can be compared with a stored map or a backup.
      *
      * @return list<array<string, mixed>>
      */
-    public function convertToStoredPivots(MapConfigurationImportAnalysis $analysis): array
+    public function convertToStoredPivots(MapConfigurationImportAnalysisResult $analysisResult): array
     {
-        if ($analysis->hasErrors()) {
+        if ($analysisResult->hasErrors()) {
             throw new LogicException('An import analysis with errors cannot be converted.');
         }
 
         return array_map(
             fn(array $normalizedMapConfiguration): array => $this->convertToStoredPivot($normalizedMapConfiguration),
-            $analysis->normalizedMapConfigurations,
+            $analysisResult->normalizedMapConfigurations,
         );
     }
 
     /**
      * Decrypts the stored objects to compare them with the file. Matches maps by exact name, since the public URL of a map is case-sensitive.
      */
-    public function buildPreview(MapConfigurationImportAnalysis $analysis): MapConfigurationImportPreview
+    public function buildPreview(MapConfigurationImportAnalysisResult $analysisResult): MapConfigurationImportPreview
     {
-        if ($analysis->hasErrors()) {
+        if ($analysisResult->hasErrors()) {
             throw new LogicException('An import analysis with errors has no preview.');
         }
 
@@ -103,7 +108,7 @@ final readonly class MapConfigurationImporter
         $notes = [];
         $importedMapNameSet = [];
 
-        foreach ($analysis->normalizedMapConfigurations as $normalizedMapConfiguration) {
+        foreach ($analysisResult->normalizedMapConfigurations as $normalizedMapConfiguration) {
             $mapName = $normalizedMapConfiguration['mapName'];
             $importedMapNameSet[$mapName] = true;
             $storedMap = $storedMapsByName[$mapName] ?? null;
@@ -174,15 +179,15 @@ final readonly class MapConfigurationImporter
      * @throws StaleConfigurationImportException when the stored configuration no longer has the expected fingerprint
      * @throws DatabaseException|ORMException|KeyManagementExceptionInterface when the base cannot be written or a query parameter cannot be encrypted
      */
-    public function replaceConfiguration(MapConfigurationImportAnalysis $analysis, string $expectedConfigurationFingerprint): void
+    public function replaceConfiguration(MapConfigurationImportAnalysisResult $analysisResult, string $expectedConfigurationFingerprint): void
     {
-        if ($analysis->hasErrors()) {
+        if ($analysisResult->hasErrors()) {
             throw new LogicException('An import analysis with errors cannot replace the stored configuration.');
         }
 
         $importedAt = $this->clock->now();
 
-        $this->entityManager->wrapInTransaction(function () use ($analysis, $expectedConfigurationFingerprint, $importedAt): void {
+        $this->entityManager->wrapInTransaction(function () use ($analysisResult, $expectedConfigurationFingerprint, $importedAt): void {
             if ($this->mapDefinitionRepository->computeConfigurationFingerprint() !== $expectedConfigurationFingerprint) {
                 throw new StaleConfigurationImportException();
             }
@@ -191,7 +196,7 @@ final readonly class MapConfigurationImporter
             $this->mapDefinitionRepository->deleteAllMapDefinitions();
             $this->entityManager->clear();
 
-            foreach ($analysis->normalizedMapConfigurations as $normalizedMapConfiguration) {
+            foreach ($analysisResult->normalizedMapConfigurations as $normalizedMapConfiguration) {
                 $importedMapDefinition = $this->mapDefinitionConverter->toMapDefinition($normalizedMapConfiguration, $importedAt);
                 $this->entityManager->persist($importedMapDefinition);
             }
@@ -230,9 +235,9 @@ final readonly class MapConfigurationImporter
         return sprintf("Le fichier n'est pas un JSON valide\u{202F}: %s%s.", $cause, $position);
     }
 
-    private function refuseFile(string $message): MapConfigurationImportAnalysis
+    private function refuseFile(string $message): MapConfigurationImportAnalysisResult
     {
-        return new MapConfigurationImportAnalysis(
+        return new MapConfigurationImportAnalysisResult(
             errors: [PivotMapConfigurationValidator::formatFileMessage($message)],
             warnings: [],
             normalizedMapConfigurations: [],

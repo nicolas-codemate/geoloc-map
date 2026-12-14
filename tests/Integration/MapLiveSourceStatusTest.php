@@ -190,7 +190,7 @@ class MapLiveSourceStatusTest extends KernelTestCase
     {
         $sourceStatusKey = MapConfigBuilderFactory::build($this->mutableSource)
             ->buildMapConfig(self::MAP_NAME)
-            ->geolocatableObjects[0]
+            ->geolocatedObjects[0]
             ->sourceStatusKey;
         $status = $this->statusStore->find($sourceStatusKey);
         $this->assertInstanceOf(GeolocationSourceStatus::class, $status);

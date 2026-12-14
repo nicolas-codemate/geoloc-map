@@ -181,8 +181,8 @@ class AdministrationMapDeleteTest extends WebTestCase
         $client = $this->createLoggedInAdministrationClientWithTwoMaps();
         $configurationBackupRecorder = static::getContainer()->get(ConfigurationBackupRecorder::class);
         $this->assertInstanceOf(ConfigurationBackupRecorder::class, $configurationBackupRecorder);
-        $manualRecording = $configurationBackupRecorder->record(ConfigurationBackupReason::Manual);
-        $this->assertNotNull($manualRecording->backup);
+        $manualRecordingResult = $configurationBackupRecorder->record(ConfigurationBackupReason::Manual);
+        $this->assertNotNull($manualRecordingResult->backup);
 
         static::mockTime(new DateTimeImmutable('2026-12-12 10:00:00'));
         $crawler = $client->request('GET', '/admin/maps/fleet/delete');
@@ -191,7 +191,7 @@ class AdministrationMapDeleteTest extends WebTestCase
         self::assertResponseRedirects('/admin');
         $backupFileNames = $this->findBackupFileNames();
         $this->assertCount(2, $backupFileNames);
-        $this->assertSame($manualRecording->backup->id . '.json.enc', $backupFileNames[0]);
+        $this->assertSame($manualRecordingResult->backup->id . '.json.enc', $backupFileNames[0]);
         $this->assertStringContainsString('-modification-1maps', $backupFileNames[1]);
         $this->assertSame(
             ["La carte « fleet » a été supprimée. L'état précédent est dans la sauvegarde « Manuel » du 12/12/2026 09:00:00."],

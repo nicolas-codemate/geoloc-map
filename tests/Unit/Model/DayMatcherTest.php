@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Model;
 
+use App\Enum\DayMatcherType;
 use App\Enum\FrenchHoliday;
 use App\Exception\InvalidDayMatcherException;
 use App\Model\DayMatcher;
-use App\Model\DayMatcherType;
-use PHPUnit\Framework\Attributes\DataProvider;
 use App\Service\FrenchHolidayCalculator;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\DatePoint;
 

@@ -6,7 +6,7 @@ namespace App\Controller\Admin;
 
 use App\Enum\MapSheetTab;
 use App\Form\ExpiredFormMessage;
-use App\Model\ManualClosureReopeningReading;
+use App\Model\ManualClosureReopeningResult;
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
 use App\Service\ManualClosureReopeningReader;
@@ -53,28 +53,28 @@ class AdministrationMapCloseController extends AbstractController
             return $this->redirectToRoute('admin_map_close', ['mapName' => $mapName, 'returnTab' => $returnTab->value], Response::HTTP_SEE_OTHER);
         }
 
-        $typedDate = $payload->getString(ManualClosureReopeningReading::DATE_FIELD_NAME);
-        $typedTime = $payload->getString(ManualClosureReopeningReading::TIME_FIELD_NAME);
+        $typedDate = $payload->getString(ManualClosureReopeningResult::DATE_FIELD_NAME);
+        $typedTime = $payload->getString(ManualClosureReopeningResult::TIME_FIELD_NAME);
         $now = $this->clock->now();
-        $reopeningReading = $this->manualClosureReopeningReader->read($typedDate, $typedTime, $now);
-        if ($reopeningReading->isRefused()) {
-            return $this->renderClosePage($mapId, $mapName, $returnTab, $typedDate, $typedTime, $reopeningReading);
+        $reopeningResult = $this->manualClosureReopeningReader->read($typedDate, $typedTime, $now);
+        if ($reopeningResult->isRefused()) {
+            return $this->renderClosePage($mapId, $mapName, $returnTab, $typedDate, $typedTime, $reopeningResult);
         }
 
-        $this->mapManualClosureRepository->storeManualClosureOfExistingMap($mapName, $now, $reopeningReading->reopensAt);
+        $this->mapManualClosureRepository->storeManualClosureOfExistingMap($mapName, $now, $reopeningResult->reopensAt);
 
         $this->addFlash('success', sprintf(
             'La carte « %s » est fermée %s.',
             $mapName,
-            $this->mapScheduleStateDescriber->describeManualClosureEnd($reopeningReading->reopensAt, $now),
+            $this->mapScheduleStateDescriber->describeManualClosureEnd($reopeningResult->reopensAt, $now),
         ));
 
         return $this->redirectToRoute($returnTab->getRouteName(), ['mapName' => $mapName], Response::HTTP_SEE_OTHER);
     }
 
-    private function renderClosePage(int $mapId, string $mapName, MapSheetTab $returnTab, string $typedDate, string $typedTime, ?ManualClosureReopeningReading $refusedReading): Response
+    private function renderClosePage(int $mapId, string $mapName, MapSheetTab $returnTab, string $typedDate, string $typedTime, ?ManualClosureReopeningResult $refusedResult): Response
     {
-        $response = new Response(status: null === $refusedReading ? Response::HTTP_OK : Response::HTTP_UNPROCESSABLE_ENTITY);
+        $response = new Response(status: null === $refusedResult ? Response::HTTP_OK : Response::HTTP_UNPROCESSABLE_ENTITY);
 
         return $this->render('admin/map/close.html.twig', [
             'mapId' => $mapId,
@@ -82,7 +82,7 @@ class AdministrationMapCloseController extends AbstractController
             'returnTab' => $returnTab,
             'typedDate' => $typedDate,
             'typedTime' => $typedTime,
-            'refusal' => $refusedReading,
+            'refusal' => $refusedResult,
         ], $response);
     }
 }

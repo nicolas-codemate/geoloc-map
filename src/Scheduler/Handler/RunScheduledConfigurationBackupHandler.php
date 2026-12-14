@@ -7,14 +7,14 @@ namespace App\Scheduler\Handler;
 use App\Enum\BackupDestinationSynchronizationTrigger;
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
+use App\Model\ConfigurationBackupRecordingResult;
+use App\Model\ScheduledConfigurationBackupRun;
 use App\Scheduler\ConfigurationBackupScheduleProvider;
 use App\Scheduler\Message\RunScheduledConfigurationBackup;
 use App\Security\ThrowableLogDescriber;
 use App\Service\BackupDestinationSynchronizationRequest;
 use App\Service\BackupDestinationSynchronizer;
 use App\Service\ConfigurationBackupRecorder;
-use App\Service\ConfigurationBackupRecording;
-use App\Service\ScheduledConfigurationBackupRun;
 use App\Service\ScheduledConfigurationBackupRunStore;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
@@ -49,15 +49,15 @@ final readonly class RunScheduledConfigurationBackupHandler
         $this->entityManager->clear();
 
         $ranAt = $this->clock->now();
-        $recording = $this->configurationBackupRecorder->record(ConfigurationBackupReason::Scheduled);
+        $recordingResult = $this->configurationBackupRecorder->record(ConfigurationBackupReason::Scheduled);
 
-        $this->storeRun($ranAt, $recording->status);
-        $this->logger->info($this->describeRecording($recording));
+        $this->storeRun($ranAt, $recordingResult->status);
+        $this->logger->info($this->describeRecordingResult($recordingResult));
 
         // The send below replaces the one the recording asked for: left in place, the request would start a second send when the worker stops.
         $this->backupDestinationSynchronizationRequest->takeRequest();
 
-        // Runs whatever the recording gave, so a destination that failed at an earlier run gets the snapshots it missed.
+        // Runs whatever the recording gave, so a destination that failed at an earlier run gets the backups it missed.
         $this->backupDestinationSynchronizer->synchronize(BackupDestinationSynchronizationTrigger::Scheduled);
     }
 
@@ -75,12 +75,12 @@ final readonly class RunScheduledConfigurationBackupHandler
         }
     }
 
-    private function describeRecording(ConfigurationBackupRecording $recording): string
+    private function describeRecordingResult(ConfigurationBackupRecordingResult $recordingResult): string
     {
-        if (null === $recording->backup) {
-            return sprintf('Scheduled configuration backup ran: %s', $recording->status->value);
+        if (null === $recordingResult->backup) {
+            return sprintf('Scheduled configuration backup ran: %s', $recordingResult->status->value);
         }
 
-        return sprintf('Scheduled configuration backup ran: %s, backup "%s"', $recording->status->value, $recording->backup->id);
+        return sprintf('Scheduled configuration backup ran: %s, backup "%s"', $recordingResult->status->value, $recordingResult->backup->id);
     }
 }

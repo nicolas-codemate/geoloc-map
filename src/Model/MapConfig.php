@@ -5,14 +5,12 @@ declare(strict_types=1);
 
 namespace App\Model;
 
-class MapConfig implements MapConfigInterface
+final readonly class MapConfig implements MapConfigInterface
 {
-
-    public array $geolocatableObjects = [] {
-        get {
-            return $this->geolocatableObjects;
-        }
-    }
+    /**
+     * @var GeolocatedObjectInterface[]
+     */
+    public array $geolocatedObjects;
 
     public const string DEFAULT_CUSTOM_MESSAGE = 'Aucune donnée de géolocalisation';
     // Coordinate of a pivot map that gives none, not the starting view of a new map
@@ -27,11 +25,11 @@ class MapConfig implements MapConfigInterface
         public int $defaultZoomLevel,
         public int $refreshInterval,
         public int $lastKnownPositionMaxAge,
-        public TimeRangeContainer $timeRangeContainer,
+        public TimeRuleContainer $timeRuleContainer,
         public ?string $customMessage = null,
         public ?ManualClosure $manualClosure = null,
-        GeolocatableObjectInterface ...$geolocatableObjects,
+        GeolocatedObjectInterface ...$geolocatedObjects,
     ) {
-        $this->geolocatableObjects = $geolocatableObjects;
+        $this->geolocatedObjects = $geolocatedObjects;
     }
 }

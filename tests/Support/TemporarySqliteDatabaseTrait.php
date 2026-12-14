@@ -50,7 +50,7 @@ trait TemporarySqliteDatabaseTrait
     /** @var array<string, array{env: mixed, server: mixed, process: string|false}> */
     private array $environmentValuesBeforeTemporaryDatabase = [];
 
-    protected function useTemporarySqliteDatabase(string $configurationSource = 'json'): string
+    protected function useTemporarySqliteDatabase(string $configurationStorageMode = 'json'): string
     {
         $temporarySqliteDirectory = sys_get_temp_dir() . '/geoloc_map_test_' . uniqid();
         mkdir($temporarySqliteDirectory);
@@ -70,7 +70,7 @@ trait TemporarySqliteDatabaseTrait
         }
 
         $this->setTestEnvironmentVariable('GEOLOC_DATA_DIR', $temporarySqliteDirectory);
-        $this->setTestEnvironmentVariable('GEOLOC_CONFIG_STORAGE', $configurationSource);
+        $this->setTestEnvironmentVariable('GEOLOC_CONFIG_STORAGE', $configurationStorageMode);
 
         return $temporarySqliteDirectory;
     }

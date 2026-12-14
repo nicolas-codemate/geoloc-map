@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Form\DataTransformer;
 
+use App\Enum\DayMatcherType;
 use App\Enum\FrenchDateFormat;
 use App\Model\DayMatcher;
-use App\Model\DayMatcherType;
 use LogicException;
 use Symfony\Component\Form\DataTransformerInterface;
 use Symfony\Component\Form\Exception\TransformationFailedException;

@@ -46,22 +46,22 @@ class AdministrationBackupRestoreFromFileConfirmController extends AbstractContr
             return $this->redirectWithRestoreError('Un autre fichier a été déposé depuis cet aperçu : vérifiez le nouvel aperçu.', $previewUrl);
         }
 
-        $restoreOutcome = $this->configurationReplacer->restore(
+        $restoreResult = $this->configurationReplacer->restore(
             $pendingRestore->fileContents,
             $payload->getBoolean('allowRestoreWithoutPriorBackup'),
             $pendingRestore->configurationFingerprint,
         );
 
-        if ($this->endsThePendingRestore($restoreOutcome->status)) {
+        if ($this->endsThePendingRestore($restoreResult->status)) {
             $this->pendingConfigurationImportSession->discard(PendingConfigurationPurpose::Restore);
         }
 
-        return $this->respondToConfigurationRestoreOutcome(
-            $restoreOutcome,
+        return $this->respondToConfigurationRestoreResult(
+            $restoreResult,
             sprintf(
                 'Le fichier de sauvegarde a été restauré : %d %s.',
-                count($restoreOutcome->analysis->normalizedMapConfigurations),
-                count($restoreOutcome->analysis->normalizedMapConfigurations) > 1 ? 'cartes' : 'carte',
+                count($restoreResult->analysisResult->normalizedMapConfigurations),
+                count($restoreResult->analysisResult->normalizedMapConfigurations) > 1 ? 'cartes' : 'carte',
             ),
             fn (): Response => $this->redirectWithRestoreError(self::REFUSED_PENDING_FILE_MESSAGE),
             $previewUrl,

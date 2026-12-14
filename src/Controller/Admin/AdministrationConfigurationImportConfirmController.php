@@ -7,7 +7,7 @@ namespace App\Controller\Admin;
 use App\Enum\ConfigurationReplacementStatus;
 use App\Enum\PendingConfigurationPurpose;
 use App\Form\ExpiredFormMessage;
-use App\Service\ConfigurationReplacementOutcome;
+use App\Model\ConfigurationReplacementResult;
 use App\Service\ConfigurationReplacer;
 use App\Service\PendingConfigurationImportSession;
 use LogicException;
@@ -53,10 +53,10 @@ class AdministrationConfigurationImportConfirmController extends AbstractControl
             return $this->redirectToRoute('admin_configuration_import_preview', [], Response::HTTP_SEE_OTHER);
         }
 
-        $replacementOutcome = $this->configurationReplacer->import($pendingImport->fileContents, $pendingImport->configurationFingerprint);
+        $replacementResult = $this->configurationReplacer->import($pendingImport->fileContents, $pendingImport->configurationFingerprint);
 
-        return match ($replacementOutcome->status) {
-            ConfigurationReplacementStatus::Replaced => $this->redirectAfterSuccessfulImport($replacementOutcome),
+        return match ($replacementResult->status) {
+            ConfigurationReplacementStatus::Replaced => $this->redirectAfterSuccessfulImport($replacementResult),
             ConfigurationReplacementStatus::RefusedByValidation => $this->discardPendingConfigurationAndRedirect(PendingConfigurationPurpose::Import, self::REFUSED_PENDING_FILE_MESSAGE),
             ConfigurationReplacementStatus::ConfigurationChanged => $this->discardPendingConfigurationAndRedirect(PendingConfigurationPurpose::Import, self::CONFIGURATION_CHANGED_SINCE_PREVIEW_MESSAGE),
             ConfigurationReplacementStatus::StorageFailed => $this->redirectToPreviewAfterFailedImport(),
@@ -65,9 +65,9 @@ class AdministrationConfigurationImportConfirmController extends AbstractControl
         };
     }
 
-    private function redirectAfterSuccessfulImport(ConfigurationReplacementOutcome $replacementOutcome): Response
+    private function redirectAfterSuccessfulImport(ConfigurationReplacementResult $replacementResult): Response
     {
-        $importedMapCount = count($replacementOutcome->analysis->normalizedMapConfigurations);
+        $importedMapCount = count($replacementResult->analysisResult->normalizedMapConfigurations);
 
         $this->pendingConfigurationImportSession->discard(PendingConfigurationPurpose::Import);
         $this->addFlashesNamingThePreviousState(
@@ -76,9 +76,9 @@ class AdministrationConfigurationImportConfirmController extends AbstractControl
                 $importedMapCount,
                 $importedMapCount > 1 ? 'cartes' : 'carte',
             ),
-            $replacementOutcome->getBeforeReplacementRecording(),
+            $replacementResult->getBeforeReplacementRecordingResult(),
         );
-        $this->warnWhenConfigurationBackupFailed($replacementOutcome->getAfterReplacementRecording());
+        $this->warnWhenConfigurationBackupFailed($replacementResult->getAfterReplacementRecordingResult());
 
         return $this->redirectToRoute('admin_home', [], Response::HTTP_SEE_OTHER);
     }

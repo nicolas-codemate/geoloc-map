@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Scheduler;
 
-use App\Enum\ConfigurationSource;
+use App\Enum\ConfigurationStorageMode;
 use App\Exception\InvalidBackupScheduleException;
 use App\Exception\ScheduledConfigurationBackupUnavailableException;
 use App\Scheduler\Message\RunScheduledConfigurationBackup;
@@ -29,7 +29,7 @@ final readonly class ConfigurationBackupScheduleProvider implements ScheduleProv
      */
     public function __construct(
         #[Autowire(env: 'GEOLOC_CONFIG_STORAGE')]
-        private string $configuredSourceValue,
+        private string $configuredStorageModeValue,
         #[AutowireServiceClosure(ConfigurationBackupScheduleExpression::class)]
         private Closure $configurationBackupScheduleExpressionProvider,
         private ClockInterface $clock,
@@ -92,6 +92,6 @@ final readonly class ConfigurationBackupScheduleProvider implements ScheduleProv
 
     private function storesConfigurationInDatabase(): bool
     {
-        return ConfigurationSource::fromEnvironmentValue($this->configuredSourceValue)->storesConfigurationInDatabase();
+        return ConfigurationStorageMode::fromEnvironmentValue($this->configuredStorageModeValue)->storesConfigurationInDatabase();
     }
 }

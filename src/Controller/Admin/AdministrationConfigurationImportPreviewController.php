@@ -29,12 +29,12 @@ class AdministrationConfigurationImportPreviewController extends AbstractControl
             return $this->discardMissingPendingConfigurationAndRedirect(PendingConfigurationPurpose::Import);
         }
 
-        $importAnalysis = $this->mapConfigurationImporter->analyseFileContents($pendingImport->fileContents);
-        if ($importAnalysis->hasErrors()) {
+        $importAnalysisResult = $this->mapConfigurationImporter->analyseFileContents($pendingImport->fileContents);
+        if ($importAnalysisResult->hasErrors()) {
             return $this->discardPendingConfigurationAndRedirect(PendingConfigurationPurpose::Import, self::REFUSED_PENDING_FILE_MESSAGE);
         }
 
-        $importPreview = $this->mapConfigurationImporter->buildPreview($importAnalysis);
+        $importPreview = $this->mapConfigurationImporter->buildPreview($importAnalysisResult);
 
         // The confirmation is checked against the stored configuration of the upload, so the preview must show that one.
         if ($importPreview->configurationFingerprint !== $pendingImport->configurationFingerprint) {
@@ -42,8 +42,8 @@ class AdministrationConfigurationImportPreviewController extends AbstractControl
         }
 
         return $this->render('admin/configuration/preview.html.twig', [
-            'importedMapCount' => count($importAnalysis->normalizedMapConfigurations),
-            'importWarnings' => $importAnalysis->warnings,
+            'importedMapCount' => count($importAnalysisResult->normalizedMapConfigurations),
+            'importWarnings' => $importAnalysisResult->warnings,
             'importPreview' => $importPreview,
             'pendingImportId' => $pendingImport->id,
         ]);

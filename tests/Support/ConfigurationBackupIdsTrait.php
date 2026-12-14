@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Support;
 
-use App\Service\ConfigurationBackup;
+use App\Model\ConfigurationBackup;
 use App\Service\ConfigurationBackupStore;
 
 trait ConfigurationBackupIdsTrait

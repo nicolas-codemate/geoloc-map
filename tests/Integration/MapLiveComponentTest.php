@@ -6,10 +6,10 @@ namespace App\Tests\Integration;
 
 use App\Model\Coordinates;
 use App\Model\DayMatcher;
-use App\Model\GeolocatableObject;
+use App\Model\GeolocatedObject;
 use App\Model\MapConfig;
-use App\Model\TimeRange;
-use App\Model\TimeRangeContainer;
+use App\Model\TimeRule;
+use App\Model\TimeRuleContainer;
 use App\Service\FrenchHolidayCalculator;
 use App\Service\GeolocationSourceStatusStore;
 use App\Service\JsonMapConfigurationSource;
@@ -45,99 +45,99 @@ class MapLiveComponentTest extends TestCase
         $this->holidayCalculator = new FrenchHolidayCalculator();
     }
 
-    public function testTimeRangeContainerMatchesWeekdayWithinHours(): void
+    public function testTimeRuleContainerMatchesWeekdayWithinHours(): void
     {
         // Tuesday 10:00 - within weekday hours 08:00-18:00
         static::mockTime(new DateTimeImmutable('2025-06-10 10:00:00'));
 
-        $container = $this->createWeekdayTimeRangeContainer();
+        $container = $this->createWeekdayTimeRuleContainer();
 
         $this->assertTrue($container->matches(new DatePoint()));
     }
 
-    public function testTimeRangeContainerDoesNotMatchWeekend(): void
+    public function testTimeRuleContainerDoesNotMatchWeekend(): void
     {
         // Saturday 10:00 - weekend, should be closed
         static::mockTime(new DateTimeImmutable('2025-06-14 10:00:00'));
 
-        $container = $this->createWeekdayTimeRangeContainer();
+        $container = $this->createWeekdayTimeRuleContainer();
 
         $this->assertFalse($container->matches(new DatePoint()));
     }
 
-    public function testTimeRangeContainerMatchesBastilleDaySpecialHours(): void
+    public function testTimeRuleContainerMatchesBastilleDaySpecialHours(): void
     {
         // Bastille Day 11:00 - within special hours 10:00-14:00
         static::mockTime(new DateTimeImmutable('2025-07-14 11:00:00'));
 
-        $container = $this->createHolidayTimeRangeContainer();
+        $container = $this->createHolidayTimeRuleContainer();
 
         $this->assertTrue($container->matches(new DatePoint()));
     }
 
-    public function testTimeRangeContainerDoesNotMatchBastilleDayOutsideSpecialHours(): void
+    public function testTimeRuleContainerDoesNotMatchBastilleDayOutsideSpecialHours(): void
     {
         // Bastille Day 15:00 - outside special hours
         static::mockTime(new DateTimeImmutable('2025-07-14 15:00:00'));
 
-        $container = $this->createHolidayTimeRangeContainer();
+        $container = $this->createHolidayTimeRuleContainer();
 
         $this->assertFalse($container->matches(new DatePoint()));
     }
 
-    public function testTimeRangeContainerClosesOnLaborDay(): void
+    public function testTimeRuleContainerClosesOnLaborDay(): void
     {
         // Labor Day 2025 is Thursday, but french_holidays rule should close it
         static::mockTime(new DateTimeImmutable('2025-05-01 10:00:00'));
 
-        $container = $this->createHolidayTimeRangeContainer();
+        $container = $this->createHolidayTimeRuleContainer();
 
         $this->assertFalse($container->matches(new DatePoint()));
     }
 
-    public function testTimeRangeContainerMatchesRegularWeekday(): void
+    public function testTimeRuleContainerMatchesRegularWeekday(): void
     {
         // Regular Tuesday (not a holiday) - should be open
         static::mockTime(new DateTimeImmutable('2025-06-10 10:00:00'));
 
-        $container = $this->createHolidayTimeRangeContainer();
+        $container = $this->createHolidayTimeRuleContainer();
 
         $this->assertTrue($container->matches(new DatePoint()));
     }
 
-    public function testTimeRangeContainerClosesOnEasterMonday(): void
+    public function testTimeRuleContainerClosesOnEasterMonday(): void
     {
         // Easter Monday 2025 is April 21
         static::mockTime(new DateTimeImmutable('2025-04-21 10:00:00'));
 
-        $container = $this->createHolidayTimeRangeContainer();
+        $container = $this->createHolidayTimeRuleContainer();
 
         $this->assertFalse($container->matches(new DatePoint()));
     }
 
-    public function testTimeRangeContainerClosesOnChristmas(): void
+    public function testTimeRuleContainerClosesOnChristmas(): void
     {
         // Christmas is always December 25
         static::mockTime(new DateTimeImmutable('2025-12-25 10:00:00'));
 
-        $container = $this->createHolidayTimeRangeContainer();
+        $container = $this->createHolidayTimeRuleContainer();
 
         $this->assertFalse($container->matches(new DatePoint()));
     }
 
-    public function testTimeRangeContainerClosesOnAscension(): void
+    public function testTimeRuleContainerClosesOnAscension(): void
     {
         // Ascension 2025 is May 29
         static::mockTime(new DateTimeImmutable('2025-05-29 10:00:00'));
 
-        $container = $this->createHolidayTimeRangeContainer();
+        $container = $this->createHolidayTimeRuleContainer();
 
         $this->assertFalse($container->matches(new DatePoint()));
     }
 
-    public function testEmptyTimeRangeContainerAlwaysMatches(): void
+    public function testEmptyTimeRuleContainerAlwaysMatches(): void
     {
-        $container = new TimeRangeContainer($this->holidayCalculator);
+        $container = new TimeRuleContainer($this->holidayCalculator);
 
         static::mockTime(new DateTimeImmutable('2025-12-25 03:00:00'));
         $this->assertTrue($container->matches(new DatePoint()));
@@ -173,11 +173,11 @@ class MapLiveComponentTest extends TestCase
         $this->assertSame('<h4>&lt;img src=x onerror=alert(1)&gt;</h4>', $markers[0]['infoWindow']['content']);
     }
 
-    private function createWeekdayTimeRangeContainer(): TimeRangeContainer
+    private function createWeekdayTimeRuleContainer(): TimeRuleContainer
     {
-        return new TimeRangeContainer(
+        return new TimeRuleContainer(
             $this->holidayCalculator,
-            TimeRange::fromStartTimeAndEndTime(
+            TimeRule::fromStartTimeAndEndTime(
                 [
                     DayMatcher::fromString('Monday'),
                     DayMatcher::fromString('Tuesday'),
@@ -188,7 +188,7 @@ class MapLiveComponentTest extends TestCase
                 '08:00',
                 '18:00'
             ),
-            TimeRange::fromStartTimeAndEndTime(
+            TimeRule::fromStartTimeAndEndTime(
                 [
                     DayMatcher::fromString('Saturday'),
                     DayMatcher::fromString('Sunday'),
@@ -198,23 +198,23 @@ class MapLiveComponentTest extends TestCase
         );
     }
 
-    private function createHolidayTimeRangeContainer(): TimeRangeContainer
+    private function createHolidayTimeRuleContainer(): TimeRuleContainer
     {
-        return new TimeRangeContainer(
+        return new TimeRuleContainer(
             $this->holidayCalculator,
             // Rule 1: Bastille Day open 10:00-14:00
-            TimeRange::fromStartTimeAndEndTime(
+            TimeRule::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('bastille_day')],
                 '10:00',
                 '14:00'
             ),
             // Rule 2: All holidays closed
-            TimeRange::fromStartTimeAndEndTime(
+            TimeRule::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('french_holidays')],
                 'closed'
             ),
             // Rule 3: Weekdays 08:00-18:00
-            TimeRange::fromStartTimeAndEndTime(
+            TimeRule::fromStartTimeAndEndTime(
                 [
                     DayMatcher::fromString('Monday'),
                     DayMatcher::fromString('Tuesday'),

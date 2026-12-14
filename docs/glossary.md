@@ -41,11 +41,8 @@ These names belong to a format or to a configuration name, so they keep their ol
 
 ## Internal names that keep an old word
 
-No operator sees these names, in the interface, in the logs or in the console. A later change renames them.
+No operator sees these names, in the interface, in the logs or in the console.
 
 | Name | Concept |
 |------|---------|
-| `TimeRange`, `TimeRangeContainer`, `InvalidTimeRangeException` and the `TIME_RANGE_*` constants | time rule |
-| `GeolocatableObject`, `GeolocatableObjectInterface`, `GeolocatableObjectDefinitionFingerprint` | geolocated object |
-| `BackupEmailSender::sendSnapshot()`, `BackupDestinationSynchronizer::sendNewSnapshotsByEmail()` and the `Snapshot` in test method names | backup |
-| `ConfigurationSource`, `PrepareConfigurationSourceCommand` and the classes `*MapConfigurationSource` | configuration storage mode |
+| the classes `*MapConfigurationSource` | the object that reads the maps of the active storage mode (`JsonMapConfigurationSource`, `DatabaseMapConfigurationSource`, `ConfiguredMapConfigurationSource`), not the storage mode itself |

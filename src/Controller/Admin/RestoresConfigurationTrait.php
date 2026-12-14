@@ -7,7 +7,7 @@ namespace App\Controller\Admin;
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Enum\ConfigurationReplacementStatus;
 use App\Form\RestoreWithoutPriorBackupOption;
-use App\Service\ConfigurationReplacementOutcome;
+use App\Model\ConfigurationReplacementResult;
 use Closure;
 use LogicException;
 use Symfony\Component\HttpFoundation\Response;
@@ -21,7 +21,7 @@ trait RestoresConfigurationTrait
     use WarnsWhenConfigurationBackupFailedTrait;
 
     /**
-     * Every outcome but a refusal by the validation answers with a redirect: after a failed replacement the EntityManager is closed.
+     * Every result but a refusal by the validation answers with a redirect: after a failed replacement the EntityManager is closed.
      *
      * @param string              $restoredMessage                      e.g. La sauvegarde du 06/12/2026 10:00:00 a été restaurée : 2 cartes.
      * @param Closure(): Response $renderRefusedByValidation
@@ -29,19 +29,19 @@ trait RestoresConfigurationTrait
      * @param string|null         $beforeRestoreBackupFailedRedirectUrl where to try again after the before-restore backup could not be written, null for the backups page
      * @param string|null         $configurationChangedMessage          null for the message of a stored backup restore
      */
-    private function respondToConfigurationRestoreOutcome(
-        ConfigurationReplacementOutcome $restoreOutcome,
+    private function respondToConfigurationRestoreResult(
+        ConfigurationReplacementResult $restoreResult,
         string $restoredMessage,
         Closure $renderRefusedByValidation,
         string $confirmationPageUrl,
         ?string $beforeRestoreBackupFailedRedirectUrl = null,
         ?string $configurationChangedMessage = null,
     ): Response {
-        return match ($restoreOutcome->status) {
-            ConfigurationReplacementStatus::Replaced => $this->redirectAfterSuccessfulRestore($restoreOutcome, $restoredMessage),
+        return match ($restoreResult->status) {
+            ConfigurationReplacementStatus::Replaced => $this->redirectAfterSuccessfulRestore($restoreResult, $restoredMessage),
             ConfigurationReplacementStatus::RefusedByValidation => $renderRefusedByValidation(),
             ConfigurationReplacementStatus::RefusedUnreadableCurrentConfiguration => $this->redirectWithRestoreError(
-                $this->describeRefusedRestoreOfUnreadableCurrentConfiguration($restoreOutcome),
+                $this->describeRefusedRestoreOfUnreadableCurrentConfiguration($restoreResult),
                 $confirmationPageUrl,
             ),
             ConfigurationReplacementStatus::BeforeReplacementBackupFailed => $this->redirectWithRestoreError(
@@ -57,36 +57,36 @@ trait RestoresConfigurationTrait
         };
     }
 
-    private function redirectAfterSuccessfulRestore(ConfigurationReplacementOutcome $restoreOutcome, string $restoredMessage): Response
+    private function redirectAfterSuccessfulRestore(ConfigurationReplacementResult $restoreResult, string $restoredMessage): Response
     {
         // Flashed only once restored: a refused restore leads back to the preview, which already lists them.
-        foreach ($restoreOutcome->analysis->warnings as $analysisWarning) {
+        foreach ($restoreResult->analysisResult->warnings as $analysisWarning) {
             $this->addFlash('warning', sprintf('Avertissement : %s', $analysisWarning));
         }
 
-        $beforeReplacementRecording = $restoreOutcome->getBeforeReplacementRecording();
+        $beforeReplacementRecordingResult = $restoreResult->getBeforeReplacementRecordingResult();
 
-        if (ConfigurationBackupRecordingStatus::Failed === $beforeReplacementRecording->status) {
+        if (ConfigurationBackupRecordingStatus::Failed === $beforeReplacementRecordingResult->status) {
             throw new LogicException('A restore never goes on after a failed backup of the current configuration.');
         }
 
         $this->addFlashesNamingThePreviousState(
             $restoredMessage,
-            $beforeReplacementRecording,
+            $beforeReplacementRecordingResult,
             emptyConfigurationInformation: 'Aucune sauvegarde « Avant restauration » : la configuration remplacée ne contenait aucune carte.',
             unreadableConfigurationWarningFormat: 'Aucune sauvegarde « Avant restauration » : la configuration remplacée contenait des objets illisibles (%s).',
         );
 
-        $this->warnWhenConfigurationBackupFailed($restoreOutcome->getAfterReplacementRecording());
+        $this->warnWhenConfigurationBackupFailed($restoreResult->getAfterReplacementRecordingResult());
 
         return $this->redirectToRoute('admin_backups', [], Response::HTTP_SEE_OTHER);
     }
 
-    private function describeRefusedRestoreOfUnreadableCurrentConfiguration(ConfigurationReplacementOutcome $restoreOutcome): string
+    private function describeRefusedRestoreOfUnreadableCurrentConfiguration(ConfigurationReplacementResult $restoreResult): string
     {
         $unreadableCurrentConfigurationDescription = sprintf(
             RestoreWithoutPriorBackupOption::UNREADABLE_CURRENT_CONFIGURATION_FORMAT,
-            implode(RestoreWithoutPriorBackupOption::UNREADABLE_OBJECT_LABEL_SEPARATOR, $restoreOutcome->getBeforeReplacementRecording()->unreadableObjectLabels),
+            implode(RestoreWithoutPriorBackupOption::UNREADABLE_OBJECT_LABEL_SEPARATOR, $restoreResult->getBeforeReplacementRecordingResult()->unreadableObjectLabels),
         );
 
         return sprintf(

@@ -48,10 +48,10 @@ class AdministrationConfigurationImportController extends AbstractController
         }
 
         $fileContents = $uploadedFile->getContent();
-        $importAnalysis = $this->mapConfigurationImporter->analyseFileContents($fileContents);
+        $importAnalysisResult = $this->mapConfigurationImporter->analyseFileContents($fileContents);
 
-        if ($importAnalysis->hasErrors()) {
-            foreach ($importAnalysis->errors as $refusedFileError) {
+        if ($importAnalysisResult->hasErrors()) {
+            foreach ($importAnalysisResult->errors as $refusedFileError) {
                 $importForm->get('configurationFile')->addError(new FormError($refusedFileError));
             }
 

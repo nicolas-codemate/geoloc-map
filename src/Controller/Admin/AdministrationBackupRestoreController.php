@@ -6,11 +6,11 @@ namespace App\Controller\Admin;
 
 use App\Exception\UnreadableConfigurationBackupException;
 use App\Form\ExpiredFormMessage;
-use App\Service\ConfigurationBackup;
+use App\Model\ConfigurationBackup;
+use App\Model\MapConfigurationImportPreview;
 use App\Service\ConfigurationBackupStore;
 use App\Service\ConfigurationReplacer;
 use App\Service\MapConfigurationImporter;
-use App\Service\MapConfigurationImportPreview;
 use DateTimeZone;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Clock\ClockInterface;
@@ -67,24 +67,24 @@ class AdministrationBackupRestoreController extends AbstractController
         }
 
         // An empty or missing fingerprint matches no configuration, so the restore is refused as changed since the preview.
-        $restoreOutcome = $this->configurationReplacer->restore(
+        $restoreResult = $this->configurationReplacer->restore(
             $plainConfigurationJson,
             $payload->getBoolean('allowRestoreWithoutPriorBackup'),
             $payload->getString('configurationFingerprint'),
         );
 
-        return $this->respondToConfigurationRestoreOutcome(
-            $restoreOutcome,
+        return $this->respondToConfigurationRestoreResult(
+            $restoreResult,
             sprintf(
                 'La sauvegarde du %s a été restaurée : %d %s.',
                 $backup->formatCreatedAt($timeZone),
-                count($restoreOutcome->analysis->normalizedMapConfigurations),
-                count($restoreOutcome->analysis->normalizedMapConfigurations) > 1 ? 'cartes' : 'carte',
+                count($restoreResult->analysisResult->normalizedMapConfigurations),
+                count($restoreResult->analysisResult->normalizedMapConfigurations) > 1 ? 'cartes' : 'carte',
             ),
             fn (): Response => $this->renderRestorePage(
                 $backup,
                 $timeZone,
-                refusedBackupErrors: $restoreOutcome->analysis->errors,
+                refusedBackupErrors: $restoreResult->analysisResult->errors,
                 response: new Response(status: Response::HTTP_UNPROCESSABLE_ENTITY),
             ),
             $restorePageUrl,
@@ -99,16 +99,16 @@ class AdministrationBackupRestoreController extends AbstractController
             return $this->renderRestorePage($backup, $timeZone, refusedBackupErrors: [self::UNDECRYPTABLE_BACKUP_MESSAGE]);
         }
 
-        $importAnalysis = $this->mapConfigurationImporter->analyseFileContents($plainConfigurationJson);
-        if ($importAnalysis->hasErrors()) {
-            return $this->renderRestorePage($backup, $timeZone, refusedBackupErrors: $importAnalysis->errors);
+        $importAnalysisResult = $this->mapConfigurationImporter->analyseFileContents($plainConfigurationJson);
+        if ($importAnalysisResult->hasErrors()) {
+            return $this->renderRestorePage($backup, $timeZone, refusedBackupErrors: $importAnalysisResult->errors);
         }
 
         return $this->renderRestorePage(
             $backup,
             $timeZone,
-            restorePreview: $this->mapConfigurationImporter->buildPreview($importAnalysis),
-            restoreWarnings: $importAnalysis->warnings,
+            restorePreview: $this->mapConfigurationImporter->buildPreview($importAnalysisResult),
+            restoreWarnings: $importAnalysisResult->warnings,
         );
     }
 

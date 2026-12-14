@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Model;
 
+use App\Enum\DayMatcherType;
 use App\Enum\FrenchHoliday;
 use App\Enum\Weekday;
 

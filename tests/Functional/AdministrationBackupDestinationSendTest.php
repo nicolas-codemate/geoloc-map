@@ -51,7 +51,7 @@ class AdministrationBackupDestinationSendTest extends WebTestCase
         $this->removeTemporarySqliteDatabase();
     }
 
-    public function testAdministrationSavePutsTheSnapshotOnEachDestinationAfterTheResponse(): void
+    public function testAdministrationSavePutsTheBackupOnEachDestinationAfterTheResponse(): void
     {
         $client = $this->createLoggedInAdministrationClientWithTwoDestinations();
 
@@ -65,7 +65,7 @@ class AdministrationBackupDestinationSendTest extends WebTestCase
         $this->assertSame($this->maximumExecutionTimeBeforeTest, ini_get('max_execution_time'), 'The time limit of the send does not outlive the send.');
     }
 
-    public function testFailingDestinationKeepsTheSuccessMessageAndTheOtherDestinationReceivesTheSnapshot(): void
+    public function testFailingDestinationKeepsTheSuccessMessageAndTheOtherDestinationReceivesTheBackup(): void
     {
         $client = $this->createLoggedInAdministrationClientWithTwoDestinations();
         $this->getAdapterFactory($client)->failConnectionsTo(self::SFTP_DESTINATION, UnableToConnectToSftpHost::atHostname('backup.example.com'));
@@ -82,7 +82,7 @@ class AdministrationBackupDestinationSendTest extends WebTestCase
 
     public function testPublicMapPageSendsNothing(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithTwoDestinations(withSnapshotWrittenBeforehand: true);
+        $client = $this->createLoggedInAdministrationClientWithTwoDestinations(withBackupWrittenBeforehand: true);
         $this->assertCount(1, $this->findBackupFileNames());
 
         $client->request('GET', '/fleet');
@@ -110,7 +110,7 @@ class AdministrationBackupDestinationSendTest extends WebTestCase
     /**
      * The client keeps its kernel between requests, so the destinations kept in memory survive the redirect.
      */
-    private function createLoggedInAdministrationClientWithTwoDestinations(bool $withSnapshotWrittenBeforehand = false): KernelBrowser
+    private function createLoggedInAdministrationClientWithTwoDestinations(bool $withBackupWrittenBeforehand = false): KernelBrowser
     {
         $this->geolocDataDirectory = $this->useTemporarySqliteDatabase('database');
         $adminPasswordHash = self::hashAdminPassword();
@@ -118,11 +118,11 @@ class AdministrationBackupDestinationSendTest extends WebTestCase
         $this->replaceBackupDestinationsEnvironmentValue(self::SFTP_DESTINATION_DSN . ' ' . self::S3_DESTINATION_DSN);
         $this->createDatabaseSchema(self::bootKernel());
         $this->storeMapConfigurations([self::FLEET_WITH_A_SANDBOX_OBJECT]);
-        if ($withSnapshotWrittenBeforehand) {
+        if ($withBackupWrittenBeforehand) {
             $recorder = static::getContainer()->get(ConfigurationBackupRecorder::class);
             $this->assertInstanceOf(ConfigurationBackupRecorder::class, $recorder);
-            $recording = $recorder->record(ConfigurationBackupReason::Manual);
-            $this->assertSame(ConfigurationBackupRecordingStatus::Created, $recording->status);
+            $recordingResult = $recorder->record(ConfigurationBackupReason::Manual);
+            $this->assertSame(ConfigurationBackupRecordingStatus::Created, $recordingResult->status);
         }
         self::ensureKernelShutdown();
 

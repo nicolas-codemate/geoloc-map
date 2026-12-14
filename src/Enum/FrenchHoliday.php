@@ -26,8 +26,17 @@ enum FrenchHoliday: string
     public function isFixedDate(): bool
     {
         return match ($this) {
-            self::EasterMonday, self::Ascension, self::WhitMonday => false,
-            default => true,
+            self::NewYear,
+            self::LaborDay,
+            self::VictoryDay,
+            self::BastilleDay,
+            self::Assumption,
+            self::AllSaints,
+            self::Armistice,
+            self::Christmas => true,
+            self::EasterMonday,
+            self::Ascension,
+            self::WhitMonday => false,
         };
     }
 
@@ -42,7 +51,9 @@ enum FrenchHoliday: string
             self::AllSaints => '11-01',
             self::Armistice => '11-11',
             self::Christmas => '12-25',
-            default => null,
+            self::EasterMonday,
+            self::Ascension,
+            self::WhitMonday => null,
         };
     }
 
@@ -62,24 +73,7 @@ enum FrenchHoliday: string
         };
     }
 
-    public function getName(): string
-    {
-        return match ($this) {
-            self::NewYear => 'New Year\'s Day',
-            self::EasterMonday => 'Easter Monday',
-            self::LaborDay => 'Labor Day',
-            self::VictoryDay => 'Victory in Europe Day',
-            self::Ascension => 'Ascension Day',
-            self::WhitMonday => 'Whit Monday',
-            self::BastilleDay => 'Bastille Day',
-            self::Assumption => 'Assumption of Mary',
-            self::AllSaints => 'All Saints\' Day',
-            self::Armistice => 'Armistice Day',
-            self::Christmas => 'Christmas',
-        };
-    }
-
-    public function getFrenchName(): string
+    public function getFrenchLabel(): string
     {
         return match ($this) {
             self::NewYear => 'Jour de l\'an',
@@ -99,14 +93,6 @@ enum FrenchHoliday: string
     public static function fromKeyword(string $keyword): ?self
     {
         return self::tryFrom(strtolower($keyword));
-    }
-
-    /**
-     * @return array<FrenchHoliday>
-     */
-    public static function all(): array
-    {
-        return self::cases();
     }
 
     /**

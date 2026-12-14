@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace App\Security;
 
-use App\Enum\ConfigurationSource;
+use App\Enum\ConfigurationStorageMode;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 final readonly class AdministrationAvailability
 {
     public function __construct(
         #[Autowire(env: 'GEOLOC_CONFIG_STORAGE')]
-        private string $configuredSourceValue,
+        private string $configuredStorageModeValue,
         private AdministratorPasswordHash $administratorPasswordHash,
     ) {
     }
@@ -21,9 +21,9 @@ final readonly class AdministrationAvailability
      */
     public function isEnabled(): bool
     {
-        return match (ConfigurationSource::fromEnvironmentValue($this->configuredSourceValue)) {
-            ConfigurationSource::Json => false,
-            ConfigurationSource::Database => $this->administratorPasswordHash->isRecognized(),
+        return match (ConfigurationStorageMode::fromEnvironmentValue($this->configuredStorageModeValue)) {
+            ConfigurationStorageMode::Json => false,
+            ConfigurationStorageMode::Database => $this->administratorPasswordHash->isRecognized(),
         };
     }
 }

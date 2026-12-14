@@ -20,7 +20,7 @@ enum BackupDestinationFailure: string
     case Unexpected = 'unexpected';
 
     /**
-     * False when the failure may come from one snapshot only, such as a file that cannot be read or a refused write.
+     * False when the failure may come from one backup only, such as a file that cannot be read or a refused write.
      */
     public function concernsTheWholeDestination(): bool
     {

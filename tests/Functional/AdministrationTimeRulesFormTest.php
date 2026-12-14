@@ -518,7 +518,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertSame($this->timeRulesUrl('fleet'), $client->getResponse()->headers->get('Location'));
         $this->assertSame(
             [['days' => ['christmas'], 'startTime' => 'closed'], ['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '12:00']],
-            $this->fetchStoredTimeRanges('fleet'),
+            $this->fetchStoredTimeRules('fleet'),
         );
         $this->assertSame([0, 1], $this->fetchStoredPositions());
 
@@ -548,7 +548,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         ]);
 
         self::assertResponseStatusCodeSame(303);
-        $expectedTimeRanges = [
+        $expectedTimeRules = [
             [
                 'days' => ['Wednesday', 'french_holidays', '02-29', '2025-12-24'],
                 'timeSlots' => [['startTime' => '08:00', 'endTime' => '12:00'], ['startTime' => '14:00', 'endTime' => '18:00']],
@@ -556,7 +556,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
             ['days' => ['Sunday'], 'startTime' => 'open'],
             ['days' => ['Saturday'], 'startTime' => 'closed'],
         ];
-        $this->assertSame($expectedTimeRanges, $this->fetchStoredTimeRanges('fleet'));
+        $this->assertSame($expectedTimeRules, $this->fetchStoredTimeRules('fleet'));
 
         $reopenedCrawler = $client->followRedirect();
         $this->assertSame(
@@ -593,7 +593,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
                 ['days' => ['french_holidays'], 'startTime' => 'closed'],
                 ['days' => $everyHolidayButChristmas, 'startTime' => 'open'],
             ],
-            $this->fetchStoredTimeRanges('fleet'),
+            $this->fetchStoredTimeRules('fleet'),
         );
     }
 
@@ -703,7 +703,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         self::assertResponseStatusCodeSame(303);
         $this->assertSame(
             [['days' => ['05-01', '12-25', '2026-12-24'], 'startTime' => 'open']],
-            $this->fetchStoredTimeRanges('fleet'),
+            $this->fetchStoredTimeRules('fleet'),
         );
 
         $reopenedCrawler = $client->followRedirect();
@@ -719,7 +719,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->submitRules($client, $crawler, [['dates' => '24/12/2025, 24/12, 01/05', 'mode' => 'open_all_day']]);
 
         self::assertResponseStatusCodeSame(303);
-        $this->assertSame([['days' => ['05-01', '12-24', '2025-12-24'], 'startTime' => 'open']], $this->fetchStoredTimeRanges('fleet'));
+        $this->assertSame([['days' => ['05-01', '12-24', '2025-12-24'], 'startTime' => 'open']], $this->fetchStoredTimeRules('fleet'));
 
         $reopenedCrawler = $client->followRedirect();
         $reopenedRule = $reopenedCrawler->filter('ol[data-time-rule-list] > li[data-time-rule]')->first();
@@ -770,7 +770,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         self::assertResponseStatusCodeSame(303);
         $this->assertSame(
             [['days' => ['Monday'], 'timeSlots' => [['startTime' => '08:00', 'endTime' => '12:00'], ['startTime' => '13:30', 'endTime' => '18:00']]]],
-            $this->fetchStoredTimeRanges('fleet'),
+            $this->fetchStoredTimeRules('fleet'),
         );
 
         $reopenedCrawler = $client->followRedirect();
@@ -797,7 +797,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         self::assertResponseStatusCodeSame(303);
         $this->assertSame(
             [['days' => ['Monday'], 'startTime' => '08:30', 'endTime' => '18:30']],
-            $this->fetchStoredTimeRanges('fleet'),
+            $this->fetchStoredTimeRules('fleet'),
         );
     }
 
@@ -824,7 +824,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
             $ruleOnPage->filter('[id*="_error"]')->each(static fn (Crawler $error): string => $error->text()),
         );
         $this->assertCount(4, $submittedCrawler->filter('[data-form-error-summary] a'));
-        $this->assertSame([['days' => ['Monday'], 'startTime' => 'closed']], $this->fetchStoredTimeRanges('fleet'));
+        $this->assertSame([['days' => ['Monday'], 'startTime' => 'closed']], $this->fetchStoredTimeRules('fleet'));
     }
 
     public function testDatesSeparatedByUnicodeSpacesAreSavedLikeTheSummaryOfThePageReadsThem(): void
@@ -839,7 +839,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         self::assertResponseStatusCodeSame(303);
         $this->assertSame(
             [['days' => ['05-01', '12-24', '2026-12-24', '2026-12-25'], 'startTime' => 'closed']],
-            $this->fetchStoredTimeRanges('fleet'),
+            $this->fetchStoredTimeRules('fleet'),
         );
     }
 
@@ -886,7 +886,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertTrue($submittedCrawler->filter('.save-bar [data-submission-failure]')->getNode(0)->hasAttribute('hidden'));
         $this->assertStringContainsString($expectedMessage, $submittedCrawler->filter('[data-form-error-summary]')->text());
         $this->assertErrorSummaryIsFocusedAndLinksToExistingElements($submittedCrawler, 'Non enregistré', $submittedCrawler->filter('[data-form-error-summary] a')->count());
-        $this->assertSame([['days' => ['Monday'], 'startTime' => 'closed']], $this->fetchStoredTimeRanges('fleet'));
+        $this->assertSame([['days' => ['Monday'], 'startTime' => 'closed']], $this->fetchStoredTimeRules('fleet'));
     }
 
     public function testPageCarriesTheTimeRulesVersionAndASaveRaisesIt(): void
@@ -919,7 +919,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertStringContainsString('La carte a été modifiée entre-temps.', $refusedCrawler->filter('form > ul')->text());
         $this->assertErrorSummaryIsFocusedAndLinksToExistingElements($refusedCrawler, 'Non enregistré', 1);
         $this->assertStringContainsString('La carte a été modifiée entre-temps.', $refusedCrawler->filter('[data-form-error-summary]')->text());
-        $this->assertSame([['days' => ['Sunday'], 'startTime' => 'open']], $this->fetchStoredTimeRanges('fleet'));
+        $this->assertSame([['days' => ['Sunday'], 'startTime' => 'open']], $this->fetchStoredTimeRules('fleet'));
         $this->assertSame([0], $this->fetchStoredPositions());
     }
 
@@ -954,7 +954,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(422);
         $this->assertStringContainsString('La carte a été modifiée entre-temps.', $refusedCrawler->filter('form > ul')->text());
-        $this->assertSame([['days' => ['Monday'], 'startTime' => 'closed']], $this->fetchStoredTimeRanges('fleet'));
+        $this->assertSame([['days' => ['Monday'], 'startTime' => 'closed']], $this->fetchStoredTimeRules('fleet'));
     }
 
     public function testAnInvalidSubmissionShowsTheRulesInTheSubmittedOrder(): void
@@ -1015,7 +1015,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $rules = $reopenedCrawler->filter('ol[data-time-rule-list] > li[data-time-rule]');
         $this->assertCount(0, $rules->eq(0)->filter('.warning'));
         $this->assertStringContainsString("Cette règle ne s'appliquera jamais", $rules->eq(1)->filter('.warning')->text());
-        $this->assertCount(2, $this->fetchStoredTimeRanges('fleet'));
+        $this->assertCount(2, $this->fetchStoredTimeRules('fleet'));
     }
 
     public function testAnOpenPageSeesTheMapClosedByARuleAtItsNextRefresh(): void
@@ -1086,7 +1086,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->submitRules($client, $crawler, $this->readSubmittedRules($crawler));
 
         self::assertResponseStatusCodeSame(303);
-        $this->assertSame($fixtureMapConfiguration['time_ranges'] ?? [], $this->fetchStoredTimeRanges($mapName));
+        $this->assertSame($fixtureMapConfiguration['time_ranges'] ?? [], $this->fetchStoredTimeRules($mapName));
     }
 
     public function testSavingNoRuleEmptiesTheMap(): void
@@ -1153,7 +1153,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $client->request('POST', $this->timeRulesUrl('fleet'), $phpValues);
 
         self::assertResponseStatusCodeSame(422);
-        $this->assertSame([['days' => ['Monday'], 'startTime' => 'closed']], $this->fetchStoredTimeRanges('fleet'));
+        $this->assertSame([['days' => ['Monday'], 'startTime' => 'closed']], $this->fetchStoredTimeRules('fleet'));
     }
 
     public function testListLinksToTheMapAndEachPageOfTheMapLinksToTheOthersThroughItsTabs(): void
@@ -1254,7 +1254,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
     /**
      * @return list<array<string, mixed>>
      */
-    private function fetchStoredTimeRanges(string $mapName): array
+    private function fetchStoredTimeRules(string $mapName): array
     {
         $mapConfiguration = static::getContainer()->get(DatabaseMapConfigurationSource::class)->findByMapName($mapName);
         $this->assertIsArray($mapConfiguration);

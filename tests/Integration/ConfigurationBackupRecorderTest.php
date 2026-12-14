@@ -6,15 +6,15 @@ namespace App\Tests\Integration;
 
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
+use App\Model\ConfigurationBackupRecordingResult;
 use App\Repository\MapDefinitionRepository;
 use App\Service\BackupDestinationSynchronizationRequest;
 use App\Service\ConfigurationBackupRecorder;
-use App\Service\ConfigurationBackupRecording;
 use App\Service\ConfigurationBackupRetentionCount;
 use App\Service\ConfigurationBackupStore;
 use App\Service\FileEncrypter;
-use App\Service\GeolocDataDirectory;
 use App\Service\GeolocatedObjectDefinitionLoader;
+use App\Service\GeolocDataDirectory;
 use App\Service\MapConfigurationExporter;
 use App\Service\MapConfigurationImporter;
 use App\Service\MapDefinitionConverter;
@@ -77,18 +77,18 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
     {
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
 
-        $recording = $this->createRecorder()->record(ConfigurationBackupReason::Modification);
+        $recordingResult = $this->createRecorder()->record(ConfigurationBackupReason::Modification);
 
-        $this->assertSame(ConfigurationBackupRecordingStatus::Created, $recording->status);
+        $this->assertSame(ConfigurationBackupRecordingStatus::Created, $recordingResult->status);
         $this->assertTrue($this->backupDestinationSynchronizationRequest->takeRequest());
-        $this->assertNotNull($recording->backup);
-        $this->assertSame(ConfigurationBackupReason::Modification, $recording->backup->reason);
-        $this->assertSame(1, $recording->backup->mapCount);
-        $this->assertSame([$recording->backup->id], $this->listBackupIds($this->createStore()));
-        $this->assertSame($this->createExporter()->exportAsJson(), $this->createStore()->readDecryptedContents($recording->backup->id));
-        $this->assertStringNotContainsString(self::SECRET_API_KEY, $this->readBackupFile($recording->backup->id));
+        $this->assertNotNull($recordingResult->backup);
+        $this->assertSame(ConfigurationBackupReason::Modification, $recordingResult->backup->reason);
+        $this->assertSame(1, $recordingResult->backup->mapCount);
+        $this->assertSame([$recordingResult->backup->id], $this->listBackupIds($this->createStore()));
+        $this->assertSame($this->createExporter()->exportAsJson(), $this->createStore()->readDecryptedContents($recordingResult->backup->id));
+        $this->assertStringNotContainsString(self::SECRET_API_KEY, $this->readBackupFile($recordingResult->backup->id));
         $this->assertContains(
-            sprintf('Configuration backup "%s" created, deleted by rotation: none', $recording->backup->id),
+            sprintf('Configuration backup "%s" created, deleted by rotation: none', $recordingResult->backup->id),
             $this->cleanLogMessages(LogLevel::INFO),
         );
     }
@@ -97,17 +97,17 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
     {
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $recorder = $this->createRecorder();
-        $firstRecording = $recorder->record(ConfigurationBackupReason::Modification);
+        $firstRecordingResult = $recorder->record(ConfigurationBackupReason::Modification);
         $this->backupDestinationSynchronizationRequest->takeRequest();
 
-        $secondRecording = $recorder->record(ConfigurationBackupReason::Modification);
-        $manualRecording = $recorder->record(ConfigurationBackupReason::Manual);
+        $secondRecordingResult = $recorder->record(ConfigurationBackupReason::Modification);
+        $manualRecordingResult = $recorder->record(ConfigurationBackupReason::Manual);
 
-        $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $secondRecording->status);
+        $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $secondRecordingResult->status);
         $this->assertTrue($this->backupDestinationSynchronizationRequest->takeRequest());
-        $this->assertEquals($firstRecording->backup, $secondRecording->backup);
-        $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $manualRecording->status);
-        $this->assertEquals($firstRecording->backup, $manualRecording->backup);
+        $this->assertEquals($firstRecordingResult->backup, $secondRecordingResult->backup);
+        $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $manualRecordingResult->status);
+        $this->assertEquals($firstRecordingResult->backup, $manualRecordingResult->backup);
         $this->assertCount(1, $this->listBackupIds($this->createStore()));
     }
 
@@ -115,14 +115,14 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
     {
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $recorder = $this->createRecorder();
-        $firstRecording = $recorder->record(ConfigurationBackupReason::Modification);
+        $firstRecordingResult = $recorder->record(ConfigurationBackupReason::Modification);
 
-        $beforeRestoreRecording = $recorder->record(ConfigurationBackupReason::BeforeRestore);
+        $beforeRestoreRecordingResult = $recorder->record(ConfigurationBackupReason::BeforeRestore);
 
-        $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $beforeRestoreRecording->status);
-        $this->assertNotNull($firstRecording->backup);
-        $this->assertEquals($firstRecording->backup, $beforeRestoreRecording->backup);
-        $this->assertSame([$firstRecording->backup->id], $this->listBackupIds($this->createStore()));
+        $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $beforeRestoreRecordingResult->status);
+        $this->assertNotNull($firstRecordingResult->backup);
+        $this->assertEquals($firstRecordingResult->backup, $beforeRestoreRecordingResult->backup);
+        $this->assertSame([$firstRecordingResult->backup->id], $this->listBackupIds($this->createStore()));
     }
 
     public function testBeforeRestoreBeyondTheRetentionDeletesNothing(): void
@@ -135,20 +135,20 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
         }
         $this->storeDeliveryVanMap(self::SECRET_API_KEY, 'third_van');
 
-        $beforeRestoreRecording = $recorder->record(ConfigurationBackupReason::BeforeRestore);
+        $beforeRestoreRecordingResult = $recorder->record(ConfigurationBackupReason::BeforeRestore);
 
-        $this->assertSame(ConfigurationBackupRecordingStatus::Created, $beforeRestoreRecording->status);
-        $this->assertNotNull($beforeRestoreRecording->backup);
-        $this->assertSame([$beforeRestoreRecording->backup->id, ...array_reverse($writtenBackupIds)], $this->listBackupIds($this->createStore()));
+        $this->assertSame(ConfigurationBackupRecordingStatus::Created, $beforeRestoreRecordingResult->status);
+        $this->assertNotNull($beforeRestoreRecordingResult->backup);
+        $this->assertSame([$beforeRestoreRecordingResult->backup->id, ...array_reverse($writtenBackupIds)], $this->listBackupIds($this->createStore()));
         $this->assertContains(
-            sprintf('Configuration backup "%s" created, deleted by rotation: none', $beforeRestoreRecording->backup->id),
+            sprintf('Configuration backup "%s" created, deleted by rotation: none', $beforeRestoreRecordingResult->backup->id),
             $this->cleanLogMessages(LogLevel::INFO),
         );
 
-        $restoreRecording = $recorder->record(ConfigurationBackupReason::Restore);
+        $restoreRecordingResult = $recorder->record(ConfigurationBackupReason::Restore);
 
-        $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $restoreRecording->status);
-        $this->assertSame([$beforeRestoreRecording->backup->id, $writtenBackupIds[1]], $this->listBackupIds($this->createStore()));
+        $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $restoreRecordingResult->status);
+        $this->assertSame([$beforeRestoreRecordingResult->backup->id, $writtenBackupIds[1]], $this->listBackupIds($this->createStore()));
     }
 
     public function testStoredChangeWritesANewBackup(): void
@@ -158,13 +158,13 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
         $recorder->record(ConfigurationBackupReason::Modification);
         $this->storeMapConfigurations([['mapName' => 'bike_fleet', 'custom_message' => 'Vélos au dépôt']]);
 
-        $recording = $recorder->record(ConfigurationBackupReason::Modification);
+        $recordingResult = $recorder->record(ConfigurationBackupReason::Modification);
 
-        $this->assertSame(ConfigurationBackupRecordingStatus::Created, $recording->status);
-        $this->assertNotNull($recording->backup);
-        $this->assertSame(2, $recording->backup->mapCount);
+        $this->assertSame(ConfigurationBackupRecordingStatus::Created, $recordingResult->status);
+        $this->assertNotNull($recordingResult->backup);
+        $this->assertSame(2, $recordingResult->backup->mapCount);
         $this->assertCount(2, $this->listBackupIds($this->createStore()));
-        $this->assertStringContainsString('Vélos au dépôt', $this->createStore()->readDecryptedContents($recording->backup->id));
+        $this->assertStringContainsString('Vélos au dépôt', $this->createStore()->readDecryptedContents($recordingResult->backup->id));
     }
 
     public function testNewestBackupWithUnroundedDefaultCoordinatesCountsAsIdenticalToTheRoundedBase(): void
@@ -176,10 +176,10 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
         (new Filesystem())->mkdir($this->backupsDirectory);
         $unroundedBackup = $this->createStore()->write($unroundedConfigurationJson, ConfigurationBackupReason::Modification, 1);
 
-        $recording = $this->createRecorder()->record(ConfigurationBackupReason::Modification);
+        $recordingResult = $this->createRecorder()->record(ConfigurationBackupReason::Modification);
 
-        $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $recording->status);
-        $this->assertEquals($unroundedBackup, $recording->backup);
+        $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $recordingResult->status);
+        $this->assertEquals($unroundedBackup, $recordingResult->backup);
         $this->assertSame([$unroundedBackup->id], $this->listBackupIds($this->createStore()));
     }
 
@@ -191,9 +191,9 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
         (new Filesystem())->mkdir($this->backupsDirectory);
         $this->createStore()->write($movedConfigurationJson, ConfigurationBackupReason::Modification, 1);
 
-        $recording = $this->createRecorder()->record(ConfigurationBackupReason::Modification);
+        $recordingResult = $this->createRecorder()->record(ConfigurationBackupReason::Modification);
 
-        $this->assertSame(ConfigurationBackupRecordingStatus::Created, $recording->status);
+        $this->assertSame(ConfigurationBackupRecordingStatus::Created, $recordingResult->status);
         $this->assertCount(2, $this->listBackupIds($this->createStore()));
     }
 
@@ -208,10 +208,10 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
         (new Filesystem())->mkdir($this->backupsDirectory);
         $backupWithoutEndTime = $this->createStore()->write($configurationJsonWithoutEndTime, ConfigurationBackupReason::Modification, 1);
 
-        $recording = $this->createRecorder()->record(ConfigurationBackupReason::Modification);
+        $recordingResult = $this->createRecorder()->record(ConfigurationBackupReason::Modification);
 
-        $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $recording->status);
-        $this->assertEquals($backupWithoutEndTime, $recording->backup);
+        $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $recordingResult->status);
+        $this->assertEquals($backupWithoutEndTime, $recordingResult->backup);
         $this->assertSame([$backupWithoutEndTime->id], $this->listBackupIds($this->createStore()));
     }
 
@@ -239,9 +239,9 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
         (new Filesystem())->mkdir($this->backupsDirectory);
         $this->createStore()->write($alterUnroundedConfigurationJson($unroundedConfigurationJson), ConfigurationBackupReason::Modification, 1);
 
-        $recording = $this->createRecorder()->record(ConfigurationBackupReason::Modification);
+        $recordingResult = $this->createRecorder()->record(ConfigurationBackupReason::Modification);
 
-        $this->assertSame(ConfigurationBackupRecordingStatus::Created, $recording->status);
+        $this->assertSame(ConfigurationBackupRecordingStatus::Created, $recordingResult->status);
         $this->assertCount(2, $this->listBackupIds($this->createStore()));
     }
 
@@ -249,19 +249,19 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
     {
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $recorder = $this->createRecorder();
-        $firstRecording = $recorder->record(ConfigurationBackupReason::Modification);
-        $this->assertNotNull($firstRecording->backup);
-        $firstBackupFilePath = $this->backupFilePath($firstRecording->backup->id);
-        $encryptedContents = $this->readBackupFile($firstRecording->backup->id);
+        $firstRecordingResult = $recorder->record(ConfigurationBackupReason::Modification);
+        $this->assertNotNull($firstRecordingResult->backup);
+        $firstBackupFilePath = $this->backupFilePath($firstRecordingResult->backup->id);
+        $encryptedContents = $this->readBackupFile($firstRecordingResult->backup->id);
         $encryptedContents[-1] = chr(ord($encryptedContents[-1]) ^ 0x01);
         file_put_contents($firstBackupFilePath, $encryptedContents);
 
-        $recording = $recorder->record(ConfigurationBackupReason::Modification);
+        $recordingResult = $recorder->record(ConfigurationBackupReason::Modification);
 
-        $this->assertSame(ConfigurationBackupRecordingStatus::Created, $recording->status);
+        $this->assertSame(ConfigurationBackupRecordingStatus::Created, $recordingResult->status);
         $this->assertCount(2, $this->listBackupIds($this->createStore()));
         $this->assertContains(
-            sprintf('Configuration backup "%s" cannot be decrypted: it is altered, truncated, or encrypted with another key than GEOLOC_ENCRYPTION_KEY. A new backup is written.', $firstRecording->backup->id),
+            sprintf('Configuration backup "%s" cannot be decrypted: it is altered, truncated, or encrypted with another key than GEOLOC_ENCRYPTION_KEY. A new backup is written.', $firstRecordingResult->backup->id),
             $this->cleanLogMessages(LogLevel::WARNING),
         );
     }
@@ -272,15 +272,15 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
         (new Filesystem())->dumpFile($foreignFilePath, 'foreign');
         $recorder = $this->createRecorder('3');
 
-        $recordings = [];
+        $recordingResults = [];
         for ($recordingNumber = 1; $recordingNumber <= 4; ++$recordingNumber) {
             $this->storeDeliveryVanMap(self::SECRET_API_KEY, sprintf('delivery_van_%d', $recordingNumber));
-            $recordings[] = $recorder->record(ConfigurationBackupReason::Modification);
+            $recordingResults[] = $recorder->record(ConfigurationBackupReason::Modification);
         }
 
         $writtenBackupIds = array_map(
-            static fn (ConfigurationBackupRecording $recording): string => $recording->backup?->id ?? '',
-            $recordings,
+            static fn (ConfigurationBackupRecordingResult $recordingResult): string => $recordingResult->backup?->id ?? '',
+            $recordingResults,
         );
         $this->assertSame(array_reverse(array_slice($writtenBackupIds, 1)), $this->listBackupIds($this->createStore()));
         $this->assertFileDoesNotExist($this->backupFilePath($writtenBackupIds[0]));
@@ -294,20 +294,20 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
     public function testIdenticalRecordingStillDeletesBackupsBeyondTheRetention(): void
     {
         $recorder = $this->createRecorder();
-        $recordings = [];
+        $recordingResults = [];
         for ($recordingNumber = 1; $recordingNumber <= 4; ++$recordingNumber) {
             $this->storeDeliveryVanMap(self::SECRET_API_KEY, sprintf('delivery_van_%d', $recordingNumber));
-            $recordings[] = $recorder->record(ConfigurationBackupReason::Modification);
+            $recordingResults[] = $recorder->record(ConfigurationBackupReason::Modification);
         }
         $writtenBackupIds = array_map(
-            static fn (ConfigurationBackupRecording $recording): string => $recording->backup->id ?? '',
-            $recordings,
+            static fn (ConfigurationBackupRecordingResult $recordingResult): string => $recordingResult->backup->id ?? '',
+            $recordingResults,
         );
 
-        $scheduledRecording = $this->createRecorder('2')->record(ConfigurationBackupReason::Scheduled);
+        $scheduledRecordingResult = $this->createRecorder('2')->record(ConfigurationBackupReason::Scheduled);
 
-        $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $scheduledRecording->status);
-        $this->assertSame($writtenBackupIds[3], $scheduledRecording->backup?->id);
+        $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $scheduledRecordingResult->status);
+        $this->assertSame($writtenBackupIds[3], $scheduledRecordingResult->backup?->id);
         $this->assertSame([$writtenBackupIds[3], $writtenBackupIds[2]], $this->listBackupIds($this->createStore()));
         $this->assertContains(
             sprintf(
@@ -324,15 +324,15 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
     {
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $recorder = $this->createRecorder();
-        $firstRecording = $recorder->record(ConfigurationBackupReason::Modification);
-        $this->assertNotNull($firstRecording->backup);
+        $firstRecordingResult = $recorder->record(ConfigurationBackupReason::Modification);
+        $this->assertNotNull($firstRecordingResult->backup);
 
-        $scheduledRecording = $recorder->record(ConfigurationBackupReason::Scheduled);
+        $scheduledRecordingResult = $recorder->record(ConfigurationBackupReason::Scheduled);
 
-        $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $scheduledRecording->status);
-        $this->assertSame([$firstRecording->backup->id], $this->listBackupIds($this->createStore()));
+        $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $scheduledRecordingResult->status);
+        $this->assertSame([$firstRecordingResult->backup->id], $this->listBackupIds($this->createStore()));
         $this->assertContains(
-            sprintf('Configuration backup "scheduled" not written: the configuration is identical to the newest backup "%s", deleted by rotation: none', $firstRecording->backup->id),
+            sprintf('Configuration backup "scheduled" not written: the configuration is identical to the newest backup "%s", deleted by rotation: none', $firstRecordingResult->backup->id),
             $this->cleanLogMessages(LogLevel::INFO),
         );
     }
@@ -341,9 +341,9 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
     {
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
 
-        $recording = $this->createRecorder('1')->record(ConfigurationBackupReason::Modification);
+        $recordingResult = $this->createRecorder('1')->record(ConfigurationBackupReason::Modification);
 
-        $this->assertSame(ConfigurationBackupRecordingStatus::Failed, $recording->status);
+        $this->assertSame(ConfigurationBackupRecordingStatus::Failed, $recordingResult->status);
         $this->assertSame([], $this->listBackupIds($this->createStore()));
         $errorMessages = $this->cleanLogMessages(LogLevel::ERROR);
         $this->assertSame(
@@ -362,10 +362,10 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
             }
         };
 
-        $recording = $this->createRecorder(mapDefinitionRepository: $failingRepository)->record(ConfigurationBackupReason::Modification);
+        $recordingResult = $this->createRecorder(mapDefinitionRepository: $failingRepository)->record(ConfigurationBackupReason::Modification);
 
-        $this->assertSame(ConfigurationBackupRecordingStatus::Failed, $recording->status);
-        $this->assertNull($recording->backup);
+        $this->assertSame(ConfigurationBackupRecordingStatus::Failed, $recordingResult->status);
+        $this->assertNull($recordingResult->backup);
         $this->assertSame([], $this->listBackupIds($this->createStore()));
         $this->assertSame(
             ['Configuration backup "modification" failed, the configuration itself is saved: RuntimeException'],
@@ -396,9 +396,9 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
             }
         };
 
-        $recording = $this->createRecorder(mapDefinitionRepository: $lockProbingRepository)->record(ConfigurationBackupReason::Modification);
+        $recordingResult = $this->createRecorder(mapDefinitionRepository: $lockProbingRepository)->record(ConfigurationBackupReason::Modification);
 
-        $this->assertSame(ConfigurationBackupRecordingStatus::Created, $recording->status);
+        $this->assertSame(ConfigurationBackupRecordingStatus::Created, $recordingResult->status);
         $this->assertFalse($lockProbingRepository->lockWasFreeDuringExport, 'The export ran without the backup lock.');
     }
 
@@ -416,10 +416,10 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
 
     public function testConfigurationWithoutAnyMapWritesNothing(): void
     {
-        $recording = $this->createRecorder()->record(ConfigurationBackupReason::Modification);
+        $recordingResult = $this->createRecorder()->record(ConfigurationBackupReason::Modification);
 
-        $this->assertSame(ConfigurationBackupRecordingStatus::EmptyConfiguration, $recording->status);
-        $this->assertNull($recording->backup);
+        $this->assertSame(ConfigurationBackupRecordingStatus::EmptyConfiguration, $recordingResult->status);
+        $this->assertNull($recordingResult->backup);
         $this->assertSame([], $this->listBackupIds($this->createStore()));
         $this->assertFalse($this->backupDestinationSynchronizationRequest->takeRequest());
     }
@@ -429,10 +429,10 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $this->alterStoredQueryParameters('Van');
 
-        $recording = $this->createRecorder()->record(ConfigurationBackupReason::Modification);
+        $recordingResult = $this->createRecorder()->record(ConfigurationBackupReason::Modification);
 
-        $this->assertSame(ConfigurationBackupRecordingStatus::UnreadableConfiguration, $recording->status);
-        $this->assertSame(['carte « delivery_van », objet « Van »'], $recording->unreadableObjectLabels);
+        $this->assertSame(ConfigurationBackupRecordingStatus::UnreadableConfiguration, $recordingResult->status);
+        $this->assertSame(['carte « delivery_van », objet « Van »'], $recordingResult->unreadableObjectLabels);
         $this->assertSame([], $this->listBackupIds($this->createStore()));
         $this->assertFalse($this->backupDestinationSynchronizationRequest->takeRequest());
         $this->assertSame(
@@ -446,9 +446,9 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         (new Filesystem())->dumpFile($this->backupsDirectory, 'not a directory');
 
-        $recording = $this->createRecorder()->record(ConfigurationBackupReason::Modification);
+        $recordingResult = $this->createRecorder()->record(ConfigurationBackupReason::Modification);
 
-        $this->assertSame(ConfigurationBackupRecordingStatus::Failed, $recording->status);
+        $this->assertSame(ConfigurationBackupRecordingStatus::Failed, $recordingResult->status);
         $this->assertFalse($this->backupDestinationSynchronizationRequest->takeRequest());
         $this->assertSame(
             ['Configuration backup "modification" failed, the configuration itself is saved: Symfony\Component\Filesystem\Exception\IOException'],

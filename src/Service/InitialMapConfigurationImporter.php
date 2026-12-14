@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
-use App\Enum\InitialImportOutcome;
+use App\Enum\InitialImportStatus;
 use App\Exception\StaleConfigurationImportException;
 use App\Repository\MapDefinitionRepository;
 use App\Security\ThrowableLogDescriber;
@@ -31,7 +31,7 @@ final readonly class InitialMapConfigurationImporter
     ) {
     }
 
-    public function importWhenDatabaseIsEmpty(): InitialImportOutcome
+    public function importWhenDatabaseIsEmpty(): InitialImportStatus
     {
         // Taken before the emptiness check, so maps stored from then on make the replacement fail instead of being deleted.
         $emptyBaseFingerprint = $this->mapDefinitionRepository->computeConfigurationFingerprint();
@@ -39,7 +39,7 @@ final readonly class InitialMapConfigurationImporter
         if ($this->mapDefinitionRepository->hasAnyMapDefinition()) {
             $this->logger->info('Initial import skipped: the database already holds maps, GEOLOC_OBJECTS is ignored');
 
-            return InitialImportOutcome::DatabaseAlreadyHoldsMaps;
+            return InitialImportStatus::DatabaseAlreadyHoldsMaps;
         }
 
         try {
@@ -47,43 +47,43 @@ final readonly class InitialMapConfigurationImporter
         } catch (EnvNotFoundException|RuntimeException $exception) {
             $this->logger->error(sprintf('Initial import aborted: GEOLOC_OBJECTS cannot be read: %s', ThrowableLogDescriber::describe($exception)));
 
-            return InitialImportOutcome::UnreadableConfiguration;
+            return InitialImportStatus::UnreadableConfiguration;
         }
 
         if ([] === $decodedConfiguration) {
             $this->logger->info('Initial import skipped: GEOLOC_OBJECTS holds no map to import');
 
-            return InitialImportOutcome::NothingToImport;
+            return InitialImportStatus::NothingToImport;
         }
 
-        $importAnalysis = $this->mapConfigurationImporter->analyseDecodedConfiguration($decodedConfiguration);
+        $importAnalysisResult = $this->mapConfigurationImporter->analyseDecodedConfiguration($decodedConfiguration);
 
-        foreach ($importAnalysis->warnings as $warning) {
+        foreach ($importAnalysisResult->warnings as $warning) {
             $this->logger->warning(sprintf('Initial import: %s', $warning));
         }
 
-        if ($importAnalysis->hasErrors()) {
-            foreach ($importAnalysis->errors as $error) {
+        if ($importAnalysisResult->hasErrors()) {
+            foreach ($importAnalysisResult->errors as $error) {
                 $this->logger->error(sprintf('Initial import: %s', $error));
             }
             $this->logger->error('Initial import aborted: no map was imported');
 
-            return InitialImportOutcome::InvalidConfiguration;
+            return InitialImportStatus::InvalidConfiguration;
         }
 
         try {
-            $this->mapConfigurationImporter->replaceConfiguration($importAnalysis, $emptyBaseFingerprint);
+            $this->mapConfigurationImporter->replaceConfiguration($importAnalysisResult, $emptyBaseFingerprint);
         } catch (StaleConfigurationImportException) {
             $this->logger->info('Initial import skipped: maps were stored during the import, GEOLOC_OBJECTS is ignored');
 
-            return InitialImportOutcome::DatabaseAlreadyHoldsMaps;
+            return InitialImportStatus::DatabaseAlreadyHoldsMaps;
         }
 
         $this->logger->info(sprintf(
             'Initial import done: %d maps imported from GEOLOC_OBJECTS',
-            count($importAnalysis->normalizedMapConfigurations),
+            count($importAnalysisResult->normalizedMapConfigurations),
         ));
 
-        return InitialImportOutcome::Imported;
+        return InitialImportStatus::Imported;
     }
 }

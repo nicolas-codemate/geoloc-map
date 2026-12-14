@@ -24,7 +24,7 @@ class MapDefinitionConverterTest extends TestCase
     /**
      * @return iterable<string, array{array<string, mixed>, array<string, mixed>}>
      */
-    public static function timeRangeShapeProvider(): iterable
+    public static function timeRuleShapeProvider(): iterable
     {
         yield 'legacy rule with one slot' => [
             ['days' => ['Monday', 'Tuesday'], 'startTime' => '08:00', 'endTime' => '18:00'],
@@ -77,11 +77,11 @@ class MapDefinitionConverterTest extends TestCase
     }
 
     /**
-     * @param array<string, mixed> $pivotTimeRange
-     * @param array<string, mixed> $expectedExportedTimeRange
+     * @param array<string, mixed> $pivotTimeRule
+     * @param array<string, mixed> $expectedExportedTimeRule
      */
-    #[DataProvider('timeRangeShapeProvider')]
-    public function testTimeRangeIsExportedInItsCanonicalShapeAndServedTheSame(array $pivotTimeRange, array $expectedExportedTimeRange): void
+    #[DataProvider('timeRuleShapeProvider')]
+    public function testTimeRuleIsExportedInItsCanonicalShapeAndServedTheSame(array $pivotTimeRule, array $expectedExportedTimeRule): void
     {
         $pivotMapConfiguration = [
             'mapName' => 'my_car',
@@ -89,13 +89,13 @@ class MapDefinitionConverterTest extends TestCase
             'default_longitude' => 2.3514,
             'default_zoom_level' => 12,
             'refresh_interval' => 5000,
-            'time_ranges' => [$pivotTimeRange],
+            'time_ranges' => [$pivotTimeRule],
             'objects' => [],
         ];
 
         $exportedMapConfiguration = $this->exportThroughMapDefinition($pivotMapConfiguration);
 
-        $this->assertSame([$expectedExportedTimeRange], $exportedMapConfiguration['time_ranges']);
+        $this->assertSame([$expectedExportedTimeRule], $exportedMapConfiguration['time_ranges']);
         $this->assertMapIsServedTheSameAndExportIsStable($pivotMapConfiguration, $exportedMapConfiguration);
     }
 
@@ -211,7 +211,7 @@ class MapDefinitionConverterTest extends TestCase
         $this->assertSame(600, $exportedMapConfiguration['last_known_position_max_age']);
     }
 
-    public function testTimeRangesThatIsNotAListGivesNoRule(): void
+    public function testTimeRulesThatIsNotAListGivesNoRule(): void
     {
         $exportedMapConfiguration = $this->exportThroughMapDefinition(['mapName' => 'my_car', 'time_ranges' => 'always']);
 

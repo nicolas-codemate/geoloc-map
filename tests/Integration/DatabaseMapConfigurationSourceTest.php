@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
-use App\Model\GeolocatableObjectInterface;
+use App\Model\GeolocatedObjectInterface;
+use App\Model\MapConfigInterface;
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
 use App\Service\DatabaseMapConfigurationSource;
@@ -185,12 +186,12 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
         ];
         $this->storeMapConfigurations([$pivotMapConfiguration]);
 
-        $databaseObjects = $this->createMapConfigBuilder($this->databaseSource)->buildMapConfig('tracked_map')->geolocatableObjects;
-        $jsonObjects = $this->createMapConfigBuilder(new JsonMapConfigurationSource([$pivotMapConfiguration]))->buildMapConfig('tracked_map')->geolocatableObjects;
+        $databaseObjects = $this->createMapConfigBuilder($this->databaseSource)->buildMapConfig('tracked_map')->geolocatedObjects;
+        $jsonObjects = $this->createMapConfigBuilder(new JsonMapConfigurationSource([$pivotMapConfiguration]))->buildMapConfig('tracked_map')->geolocatedObjects;
 
         $this->assertSame(
             array_values($this->fetchStoredSourceRevisionsByObjectName('tracked_map')),
-            array_map(static fn(GeolocatableObjectInterface $object): string => $object->sourceStatusKey, $databaseObjects),
+            array_map(static fn(GeolocatedObjectInterface $object): string => $object->sourceStatusKey, $databaseObjects),
         );
         $this->assertCount(2, $jsonObjects);
         foreach ($jsonObjects as $jsonObject) {
@@ -214,7 +215,7 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
         $pivotMapConfigurations = $this->readExampleFile($exampleFileRelativePath);
         $validationResult = static::getContainer()->get(PivotMapConfigurationValidator::class)->validate($pivotMapConfigurations);
         $this->assertSame([], $validationResult->errors);
-        $this->storeMapConfigurations($validationResult->acceptedMapConfigurations);
+        $this->storeMapConfigurations($validationResult->normalizedMapConfigurations);
 
         $exportedMapConfigurations = $this->databaseSource->findAll();
 
@@ -224,14 +225,13 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
         $databaseMapConfigBuilder = $this->createMapConfigBuilder($this->databaseSource);
         foreach ($this->extractMapNames($pivotMapConfigurations) as $mapName) {
             $databaseMapConfig = $databaseMapConfigBuilder->buildMapConfig($mapName);
-            foreach ($databaseMapConfig->geolocatableObjects as $databaseObject) {
+            foreach ($databaseMapConfig->geolocatedObjects as $databaseObject) {
                 $this->assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $databaseObject->sourceStatusKey);
-                $databaseObject->sourceStatusKey = $databaseObject->definitionFingerprint;
             }
 
             $this->assertEquals(
-                $jsonMapConfigBuilder->buildMapConfig($mapName),
-                $databaseMapConfig,
+                $this->describeMapConfigWithoutSourceStatusKeys($jsonMapConfigBuilder->buildMapConfig($mapName)),
+                $this->describeMapConfigWithoutSourceStatusKeys($databaseMapConfig),
                 sprintf('Map "%s" is not served the same from the database', $mapName),
             );
         }
@@ -326,6 +326,25 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
     {
         $this->getDatabaseConnection()->executeStatement('DELETE FROM map_definition');
         $this->assertSame([], $this->databaseSource->findAll());
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function describeMapConfigWithoutSourceStatusKeys(MapConfigInterface $mapConfig): array
+    {
+        $mapConfigProperties = (array) $mapConfig;
+        $mapConfigProperties['geolocatedObjects'] = array_map(
+            static function (GeolocatedObjectInterface $geolocatedObject): array {
+                $geolocatedObjectProperties = (array) $geolocatedObject;
+                unset($geolocatedObjectProperties['sourceStatusKey']);
+
+                return $geolocatedObjectProperties;
+            },
+            $mapConfig->geolocatedObjects,
+        );
+
+        return $mapConfigProperties;
     }
 
     private function createMapConfigBuilder(MapConfigurationSourceInterface $mapConfigurationSource): MapConfigBuilder

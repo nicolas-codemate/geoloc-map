@@ -79,7 +79,7 @@ class AdministrationBackupEmailTest extends WebTestCase
         $this->assertCount(0, $crawler->filter('[data-backup-destination]'));
     }
 
-    public function testSavingAMapSendsOneEmailWhoseAttachmentIsTheNewestSnapshot(): void
+    public function testSavingAMapSendsOneEmailWhoseAttachmentIsTheNewestBackup(): void
     {
         $client = $this->createLoggedInAdministrationClientWithEmailRecipients();
 
@@ -121,7 +121,7 @@ class AdministrationBackupEmailTest extends WebTestCase
         $this->assertStringNotContainsString(self::SECRET_API_KEY, $sentEmails[0]->toString());
     }
 
-    public function testAMailServerThatIsDownKeepsTheSaveAndTheLocalSnapshotAndShowsTheCauseWithoutTheServerAddress(): void
+    public function testAMailServerThatIsDownKeepsTheSaveAndTheLocalBackupAndShowsTheCauseWithoutTheServerAddress(): void
     {
         $client = $this->createLoggedInAdministrationClientWithEmailRecipients();
         $this->getMailerTransport($client)->failSendsWith(new TransportException(sprintf('Connection could not be established with host "%s:587"', self::MAILER_HOST)));
@@ -163,7 +163,7 @@ class AdministrationBackupEmailTest extends WebTestCase
     }
 
     #[Group('slow')]
-    public function testTwoUnsentSnapshotsOnASlowMailServerKeepTheSaveWithinTheTimeBudgetAndShowTheFailure(): void
+    public function testTwoUnsentBackupsOnASlowMailServerKeepTheSaveWithinTheTimeBudgetAndShowTheFailure(): void
     {
         $mockClock = static::mockTime();
         $slowServerPort = $this->startSlowSmtpServer(secondsBeforeEachReply: 0.2);
@@ -195,7 +195,7 @@ class AdministrationBackupEmailTest extends WebTestCase
         $this->assertTheOnlyDestinationWarningIsAnUnreachableMailServer($client);
     }
 
-    public function testARecipientTheMailServerRefusesDoesNotKeepTheOtherRecipientFromTheSnapshotAndTheBackupsPageNamesIt(): void
+    public function testARecipientTheMailServerRefusesDoesNotKeepTheOtherRecipientFromTheBackupAndTheBackupsPageNamesIt(): void
     {
         $client = $this->createLoggedInAdministrationClientWithEmailRecipients('ops@example.com, zz-typo@example.org');
         $this->getMailerTransport($client)->refuseRecipient('zz-typo@example.org', new UnexpectedResponseException(sprintf('Expected response code "250/251/252" but got code "550" from "%s"', self::MAILER_HOST), 550));

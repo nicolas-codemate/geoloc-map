@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Enum\DayMatcherType;
 use App\Enum\FrenchDateFormat;
 use App\Enum\FrenchHoliday;
 use App\Enum\TimeRuleMode;
 use App\Enum\Weekday;
 use App\Exception\InvalidDayMatcherException;
 use App\Model\DayMatcher;
-use App\Model\DayMatcherType;
 
 final readonly class TimeRuleSummaryFormatter
 {
@@ -68,7 +68,7 @@ final readonly class TimeRuleSummaryFormatter
 
         if (!$includesEveryHolidayKeyword) {
             foreach (FrenchHoliday::inCalendarOrder(array_values($holidays)) as $holiday) {
-                $parts[] = $holiday->getFrenchName();
+                $parts[] = $holiday->getFrenchLabel();
             }
         }
 

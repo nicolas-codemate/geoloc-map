@@ -5,22 +5,22 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Exception\InvalidDayMatcherException;
-use App\Exception\InvalidTimeRangeException;
+use App\Exception\InvalidTimeRuleException;
 use App\Exception\MapConfigNotFoundException;
 use App\Model\Coordinates;
 use App\Model\DayMatcher;
-use App\Model\GeolocatableObject;
+use App\Model\GeolocatedObject;
 use App\Model\MapConfig;
 use App\Model\MapConfigInterface;
-use App\Model\TimeRange;
-use App\Model\TimeRangeContainer;
+use App\Model\TimeRule;
+use App\Model\TimeRuleContainer;
 use App\Model\TimeSlot;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
- * @phpstan-type MapReading array{normalizedMapConfiguration: array<int|string, mixed>, timeRanges: array<int, TimeRange>}
+ * @phpstan-type MapReading array{normalizedMapConfiguration: array<int|string, mixed>, timeRules: array<int, TimeRule>}
  */
 class MapConfigBuilder
 {
@@ -74,7 +74,7 @@ class MapConfigBuilder
                 'sandbox' => $object['enable_sandbox'] ?? false,
             ];
 
-            $objects[] = GeolocatableObject::fromDefinition($mapName, $definitionArguments, $sourceHttpClient, $this->clock, $sourceRevisionsByObjectName[$object['name']] ?? null);
+            $objects[] = GeolocatedObject::fromDefinition($mapName, $definitionArguments, $sourceHttpClient, $this->clock, $sourceRevisionsByObjectName[$object['name']] ?? null);
         }
 
         return new MapConfig(
@@ -86,9 +86,9 @@ class MapConfigBuilder
             $normalizedConfig['default_zoom_level'],
             $normalizedConfig['refresh_interval'],
             $normalizedConfig['last_known_position_max_age'],
-            new TimeRangeContainer(
+            new TimeRuleContainer(
                 $this->holidayCalculator,
-                ...array_values($mapReading['timeRanges']),
+                ...array_values($mapReading['timeRules']),
             ),
             $normalizedConfig['custom_message'] ?? null,
             $this->mapConfigurationSource->findManualClosureByMapName($mapName),
@@ -97,15 +97,15 @@ class MapConfigBuilder
     }
 
     /**
-     * @param mixed $pivotTimeRanges the "time_ranges" value of one map in pivot format
-     * @return array<int, TimeRange> keyed by the index of the rule in the pivot format, skipped rules leave a hole
+     * @param mixed $pivotTimeRules the "time_ranges" value of one map in pivot format
+     * @return array<int, TimeRule> keyed by the index of the rule in the pivot format, skipped rules leave a hole
      */
-    public function buildTimeRanges(mixed $pivotTimeRanges, string $mapName): array
+    public function buildTimeRules(mixed $pivotTimeRules, string $mapName): array
     {
-        $reading = $this->pivotMapConfigurationValidator->readTimeRangesTolerantly($pivotTimeRanges, $mapName);
-        $this->logWarnings($reading->warnings, $mapName);
+        $readingResult = $this->pivotMapConfigurationValidator->readTimeRulesTolerantly($pivotTimeRules, $mapName);
+        $this->logWarnings($readingResult->warnings, $mapName);
 
-        return $this->buildTimeRangesFromNormalizedRules($reading->normalizedValue, $mapName);
+        return $this->buildTimeRulesFromNormalizedRules($readingResult->normalizedValue, $mapName);
     }
 
     /**
@@ -129,13 +129,13 @@ class MapConfigBuilder
      */
     private function readMapConfiguration(string $mapName, array $rawMapConfiguration): array
     {
-        $reading = $this->pivotMapConfigurationValidator->readMapTolerantly($rawMapConfiguration, $mapName);
-        $this->logWarnings($reading->warnings, $mapName);
-        $normalizedMapConfiguration = $reading->normalizedValue;
+        $readingResult = $this->pivotMapConfigurationValidator->readMapTolerantly($rawMapConfiguration, $mapName);
+        $this->logWarnings($readingResult->warnings, $mapName);
+        $normalizedMapConfiguration = $readingResult->normalizedValue;
 
         return [
             'normalizedMapConfiguration' => $normalizedMapConfiguration,
-            'timeRanges' => $this->buildTimeRangesFromNormalizedRules($normalizedMapConfiguration['time_ranges'] ?? [], $mapName),
+            'timeRules' => $this->buildTimeRulesFromNormalizedRules($normalizedMapConfiguration['time_ranges'] ?? [], $mapName),
         ];
     }
 
@@ -151,15 +151,15 @@ class MapConfigBuilder
 
     /**
      * @param array<int|string, mixed> $normalizedRules
-     * @return array<int, TimeRange>
+     * @return array<int, TimeRule>
      */
-    private function buildTimeRangesFromNormalizedRules(array $normalizedRules, string $mapName): array
+    private function buildTimeRulesFromNormalizedRules(array $normalizedRules, string $mapName): array
     {
-        $timeRanges = [];
+        $timeRules = [];
         foreach ($normalizedRules as $index => $normalizedRule) {
             try {
-                $timeRanges[(int) $index] = $this->buildTimeRange($normalizedRule);
-            } catch (InvalidTimeRangeException|InvalidDayMatcherException $exception) {
+                $timeRules[(int) $index] = $this->buildTimeRule($normalizedRule);
+            } catch (InvalidTimeRuleException|InvalidDayMatcherException $exception) {
                 $this->logger->warning(
                     sprintf(
                         '%s, time_ranges[%s] : %s La règle est ignorée.',
@@ -172,13 +172,13 @@ class MapConfigBuilder
             }
         }
 
-        return $timeRanges;
+        return $timeRules;
     }
 
     /**
      * @param array<string, mixed> $normalizedRule
      */
-    private function buildTimeRange(array $normalizedRule): TimeRange
+    private function buildTimeRule(array $normalizedRule): TimeRule
     {
         $dayMatchers = array_map(DayMatcher::fromString(...), $normalizedRule['days']);
 
@@ -188,13 +188,13 @@ class MapConfigBuilder
                 $normalizedRule['timeSlots'],
             ));
 
-            return TimeRange::fromTimeSlots($dayMatchers, $timeSlots);
+            return TimeRule::fromTimeSlots($dayMatchers, $timeSlots);
         }
 
-        return TimeRange::fromStartTimeAndEndTime(
+        return TimeRule::fromStartTimeAndEndTime(
             dayMatchers: $dayMatchers,
-            startTime: $normalizedRule['startTime'] ?? TimeRange::DEFAULT_START_TIME,
-            endTime: $normalizedRule['endTime'] ?? TimeRange::DEFAULT_END_TIME,
+            startTime: $normalizedRule['startTime'] ?? TimeRule::DEFAULT_START_TIME,
+            endTime: $normalizedRule['endTime'] ?? TimeRule::DEFAULT_END_TIME,
         );
     }
 }

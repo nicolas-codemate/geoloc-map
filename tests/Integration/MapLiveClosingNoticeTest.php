@@ -235,13 +235,13 @@ class MapLiveClosingNoticeTest extends KernelTestCase
     }
 
     /**
-     * @param list<array<string, mixed>> $timeRanges
+     * @param list<array<string, mixed>> $timeRules
      */
-    private function buildMapLiveOnMap(array $timeRanges, ?string $customMessage = null): MapLive
+    private function buildMapLiveOnMap(array $timeRules, ?string $customMessage = null): MapLive
     {
         $mapConfiguration = [
             'mapName' => self::MAP_NAME,
-            'time_ranges' => $timeRanges,
+            'time_ranges' => $timeRules,
             'objects' => [
                 ['name' => 'Delivery van', 'url' => self::FIRST_SOURCE_URL, 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lng'],
             ],
