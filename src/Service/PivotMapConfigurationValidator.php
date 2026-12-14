@@ -4,23 +4,21 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Enum\PivotReadingMode;
 use App\Enum\TimeRuleMode;
 use App\Model\MapConfig;
+use App\Model\PivotMessages;
+use App\Model\PivotNameRegistry;
 use App\Model\PivotTolerantReadingResult;
 use App\Model\PivotValidationResult;
 use App\Model\TimeRule;
-use App\Validator\CoordinateJsonPathRequirements;
 use App\Validator\CustomMessageRequirements;
 use App\Validator\DefaultLatitudeRequirements;
 use App\Validator\DefaultLongitudeRequirements;
 use App\Validator\DefaultZoomLevelRequirements;
 use App\Validator\ExistingTimeRuleDays;
-use App\Validator\GeolocatedObjectNameRequirements;
-use App\Validator\GeolocatedObjectUrlRequirements;
-use App\Validator\HttpSourceRequirements;
 use App\Validator\LastKnownPositionMaxAgeRequirements;
 use App\Validator\MapNameRequirements;
-use App\Validator\QueryParameterKeyRequirements;
 use App\Validator\RefreshIntervalRequirements;
 use App\Validator\TimeRuleDaysRequirements;
 use App\Validator\TimeSlotsRequirements;
@@ -56,8 +54,6 @@ final readonly class PivotMapConfigurationValidator
 
     private const array TIME_SLOT_KEYS = ['startTime', 'endTime'];
 
-    private const array OBJECT_KEYS = ['name', 'url', 'query_params', 'latitude_json_path', 'longitude_json_path', 'enable_sandbox'];
-
     private const array MAP_DEFAULT_VALUES = [
         'default_latitude' => [MapConfig::DEFAULT_COORDINATE, ''],
         'default_longitude' => [MapConfig::DEFAULT_COORDINATE, ''],
@@ -66,25 +62,15 @@ final readonly class PivotMapConfigurationValidator
         'last_known_position_max_age' => [MapConfig::DEFAULT_LAST_KNOWN_POSITION_MAX_AGE, ' s'],
     ];
 
-    private const array HTTP_SOURCE_STRING_KEYS = [
-        'url' => GeolocatedObjectUrlRequirements::NOT_A_STRING_MESSAGE,
-        'latitude_json_path' => CoordinateJsonPathRequirements::NOT_A_STRING_MESSAGE,
-        'longitude_json_path' => CoordinateJsonPathRequirements::NOT_A_STRING_MESSAGE,
-    ];
-
     private const string TIME_RULES_NOT_A_LIST_MESSAGE = 'les règles horaires doivent être une liste.';
 
     private const string TIME_RULE_NOT_AN_OBJECT_MESSAGE = 'la règle horaire doit être un objet JSON.';
 
     private const string TIME_SLOTS_NOT_A_LIST_MESSAGE = 'les créneaux doivent être une liste.';
 
-    private const string OBJECTS_NOT_A_LIST_MESSAGE = 'les objets doivent être une liste.';
-
     private const string DEFAULT_VALUE_APPLIED_MESSAGE = 'La valeur par défaut %s%s est appliquée.';
 
     private const string DEFAULT_CUSTOM_MESSAGE_APPLIED_MESSAGE = 'Le message par défaut est appliqué.';
-
-    private const string VALUE_KEPT_IN_JSON_MODE_MESSAGE = "La valeur est conservée en mode json, mais l'import la refuse.";
 
     private const string DAY_IGNORED_MESSAGE = 'Le jour est ignoré.';
 
@@ -98,15 +84,16 @@ final readonly class PivotMapConfigurationValidator
 
     private const string TIME_SLOT_APPLIED_MESSAGE = 'Le créneau appliqué est de %s à %s.';
 
-    private const string OBJECT_IGNORED_MESSAGE = "L'objet est ignoré.";
-
     private const string TIME_RULES_IGNORED_MESSAGE = 'Les règles horaires sont ignorées.';
 
-    private const string OBJECTS_IGNORED_MESSAGE = 'Les objets sont ignorés.';
+    private PivotValueChecker $valueChecker;
 
-    public function __construct(
-        private ValidatorInterface $validator,
-    ) {
+    private PivotObjectsValidator $objectsValidator;
+
+    public function __construct(ValidatorInterface $validator)
+    {
+        $this->valueChecker = new PivotValueChecker($validator);
+        $this->objectsValidator = new PivotObjectsValidator($this->valueChecker);
     }
 
     public function validate(mixed $decodedMapConfigurations): PivotValidationResult
@@ -120,9 +107,8 @@ final readonly class PivotMapConfigurationValidator
         }
 
         $normalizedMapConfigurations = [];
-        $errors = [];
-        $warnings = [];
-        $descriptionsByLowercasedMapName = [];
+        $messages = new PivotMessages();
+        $mapNameRegistry = new PivotNameRegistry();
 
         foreach ($decodedMapConfigurations as $mapIndex => $mapConfiguration) {
             $mapRank = $mapIndex + 1;
@@ -131,20 +117,19 @@ final readonly class PivotMapConfigurationValidator
                 $mapConfiguration,
                 $this->describeMapInFile($mapConfiguration, $mapRank, $mapPositionInFile),
                 $mapPositionInFile,
-                $descriptionsByLowercasedMapName,
-                $errors,
-                $warnings,
+                $mapNameRegistry,
+                $messages,
             );
             if (null !== $normalizedMapConfiguration) {
                 $normalizedMapConfigurations[] = $normalizedMapConfiguration;
             }
         }
 
-        if ([] !== $errors) {
-            return new PivotValidationResult([], $errors, $warnings);
+        if ($messages->hasErrors()) {
+            return new PivotValidationResult([], $messages->getErrors(), $messages->getWarnings());
         }
 
-        return new PivotValidationResult($normalizedMapConfigurations, $errors, $warnings);
+        return new PivotValidationResult($normalizedMapConfigurations, [], $messages->getWarnings());
     }
 
     public static function describeMapByName(string $mapName): string
@@ -154,8 +139,8 @@ final readonly class PivotMapConfigurationValidator
 
     private function describeMapInFile(mixed $mapConfiguration, int $mapRank, string $mapPositionInFile): string
     {
-        $mapName = self::isJsonObject($mapConfiguration) ? ($mapConfiguration['mapName'] ?? null) : null;
-        $mapNameIsUsable = is_string($mapName) && [] === $this->listViolationMessages($mapName, new MapNameRequirements());
+        $mapName = PivotValueChecker::isJsonObject($mapConfiguration) ? ($mapConfiguration['mapName'] ?? null) : null;
+        $mapNameIsUsable = is_string($mapName) && [] === $this->valueChecker->listViolationMessages($mapName, new MapNameRequirements());
 
         if ($mapNameIsUsable) {
             return sprintf('%s (%s du fichier)', self::describeMapByName($mapName), self::formatOrdinal($mapRank));
@@ -182,16 +167,16 @@ final readonly class PivotMapConfigurationValidator
     public function readMapTolerantly(array $mapConfiguration, string $mapName): PivotTolerantReadingResult
     {
         $mapLabel = self::describeMapByName($mapName);
-        $warnings = [];
+        $messages = new PivotMessages();
 
-        $this->warnAboutUnknownKeys($mapConfiguration, self::MAP_KEYS, $mapLabel, $warnings);
-        $knownValues = self::keepKnownKeysWithAValue($mapConfiguration, self::MAP_KEYS);
+        $this->valueChecker->warnAboutUnknownKeys($mapConfiguration, self::MAP_KEYS, $mapLabel, $messages);
+        $knownValues = PivotValueChecker::keepKnownKeysWithAValue($mapConfiguration, self::MAP_KEYS);
 
         $normalizedValue = [
             'mapName' => $mapName,
-            'default_latitude' => $this->readNumberOrDefault($knownValues, 'default_latitude', new DefaultLatitudeRequirements(), $mapLabel, $warnings),
-            'default_longitude' => $this->readNumberOrDefault($knownValues, 'default_longitude', new DefaultLongitudeRequirements(), $mapLabel, $warnings),
-            'default_zoom_level' => $this->readNumberOrDefault($knownValues, 'default_zoom_level', new DefaultZoomLevelRequirements(), $mapLabel, $warnings),
+            'default_latitude' => $this->readNumberOrDefault($knownValues, 'default_latitude', new DefaultLatitudeRequirements(), $mapLabel, $messages),
+            'default_longitude' => $this->readNumberOrDefault($knownValues, 'default_longitude', new DefaultLongitudeRequirements(), $mapLabel, $messages),
+            'default_zoom_level' => $this->readNumberOrDefault($knownValues, 'default_zoom_level', new DefaultZoomLevelRequirements(), $mapLabel, $messages),
             'refresh_interval' => $this->readWholeNumberOrDefault(
                 $knownValues,
                 'refresh_interval',
@@ -199,7 +184,7 @@ final readonly class PivotMapConfigurationValidator
                 RefreshIntervalRequirements::MINIMUM_IN_MILLISECONDS,
                 RefreshIntervalRequirements::MAXIMUM_IN_MILLISECONDS,
                 $mapLabel,
-                $warnings,
+                $messages,
             ),
             'last_known_position_max_age' => $this->readWholeNumberOrDefault(
                 $knownValues,
@@ -208,16 +193,16 @@ final readonly class PivotMapConfigurationValidator
                 LastKnownPositionMaxAgeRequirements::MINIMUM_IN_SECONDS,
                 LastKnownPositionMaxAgeRequirements::MAXIMUM_IN_SECONDS,
                 $mapLabel,
-                $warnings,
+                $messages,
             ),
         ];
 
         if (array_key_exists('custom_message', $knownValues)) {
-            $customMessageViolations = $this->listViolationMessages($knownValues['custom_message'], new CustomMessageRequirements());
+            $customMessageViolations = $this->valueChecker->listViolationMessages($knownValues['custom_message'], new CustomMessageRequirements());
             if ([] === $customMessageViolations) {
                 $normalizedValue['custom_message'] = $knownValues['custom_message'];
             } else {
-                $warnings[] = self::formatMessage(
+                $messages->addWarning(
                     self::mapKeyPath($mapLabel, 'custom_message'),
                     implode(' ', $customMessageViolations) . ' ' . self::DEFAULT_CUSTOM_MESSAGE_APPLIED_MESSAGE,
                 );
@@ -225,12 +210,17 @@ final readonly class PivotMapConfigurationValidator
         }
 
         if (array_key_exists('time_ranges', $knownValues)) {
-            $normalizedValue['time_ranges'] = $this->readTimeRulesAtPath($knownValues['time_ranges'], self::mapKeyPath($mapLabel, 'time_ranges'), $warnings);
+            $normalizedValue['time_ranges'] = $this->readTimeRulesAtPath($knownValues['time_ranges'], self::mapKeyPath($mapLabel, 'time_ranges'), $messages);
         }
 
-        $normalizedValue['objects'] = $this->readObjectsTolerantly($knownValues['objects'] ?? [], self::mapKeyPath($mapLabel, 'objects'), $warnings);
+        $normalizedValue['objects'] = $this->objectsValidator->readObjects(
+            $knownValues['objects'] ?? [],
+            self::mapKeyPath($mapLabel, 'objects'),
+            $messages,
+            PivotReadingMode::Tolerant,
+        );
 
-        return new PivotTolerantReadingResult($normalizedValue, $warnings);
+        return new PivotTolerantReadingResult($normalizedValue, $messages->getWarnings());
     }
 
     /**
@@ -240,29 +230,28 @@ final readonly class PivotMapConfigurationValidator
      */
     public function readTimeRulesTolerantly(mixed $timeRules, string $mapName): PivotTolerantReadingResult
     {
-        $warnings = [];
-        $normalizedTimeRules = $this->readTimeRulesAtPath($timeRules, self::mapKeyPath(self::describeMapByName($mapName), 'time_ranges'), $warnings);
+        $messages = new PivotMessages();
+        $normalizedTimeRules = $this->readTimeRulesAtPath($timeRules, self::mapKeyPath(self::describeMapByName($mapName), 'time_ranges'), $messages);
 
-        return new PivotTolerantReadingResult($normalizedTimeRules, $warnings);
+        return new PivotTolerantReadingResult($normalizedTimeRules, $messages->getWarnings());
     }
 
     /**
      * @param array<string, mixed> $knownValues
-     * @param list<string>         $warnings
      */
-    private function readNumberOrDefault(array $knownValues, string $mapKey, Constraint $constraint, string $mapLabel, array &$warnings): int|float
+    private function readNumberOrDefault(array $knownValues, string $mapKey, Constraint $constraint, string $mapLabel, PivotMessages $messages): int|float
     {
         [$defaultValue, $defaultValueUnit] = self::MAP_DEFAULT_VALUES[$mapKey];
         if (!array_key_exists($mapKey, $knownValues)) {
             return $defaultValue;
         }
 
-        $violationMessages = $this->listViolationMessages($knownValues[$mapKey], $constraint);
+        $violationMessages = $this->valueChecker->listViolationMessages($knownValues[$mapKey], $constraint);
         if ([] === $violationMessages) {
             return $knownValues[$mapKey];
         }
 
-        $warnings[] = self::formatMessage(
+        $messages->addWarning(
             self::mapKeyPath($mapLabel, $mapKey),
             implode(' ', $violationMessages) . ' ' . sprintf(self::DEFAULT_VALUE_APPLIED_MESSAGE, $defaultValue, $defaultValueUnit),
         );
@@ -274,7 +263,6 @@ final readonly class PivotMapConfigurationValidator
      * A whole number inside the range of the constraint but not a multiple of its unit is kept: json mode has always served it.
      *
      * @param array<string, mixed> $knownValues
-     * @param list<string>         $warnings
      */
     private function readWholeNumberOrDefault(
         array $knownValues,
@@ -283,7 +271,7 @@ final readonly class PivotMapConfigurationValidator
         int $minimum,
         int $maximum,
         string $mapLabel,
-        array &$warnings,
+        PivotMessages $messages,
     ): int {
         [$defaultValue, $defaultValueUnit] = self::MAP_DEFAULT_VALUES[$mapKey];
         $defaultWholeNumber = (int) $defaultValue;
@@ -292,19 +280,19 @@ final readonly class PivotMapConfigurationValidator
         }
 
         $value = $knownValues[$mapKey];
-        $violationMessages = $this->listViolationMessages($value, $constraint);
+        $violationMessages = $this->valueChecker->listViolationMessages($value, $constraint);
         if ([] === $violationMessages) {
             return $value;
         }
 
         $explanation = implode(' ', $violationMessages) . self::describeValueRead($value, $defaultValueUnit);
         if (is_int($value) && $value >= $minimum && $value <= $maximum) {
-            $warnings[] = self::formatMessage(self::mapKeyPath($mapLabel, $mapKey), $explanation . ' ' . self::VALUE_KEPT_IN_JSON_MODE_MESSAGE);
+            $messages->addWarning(self::mapKeyPath($mapLabel, $mapKey), $explanation . ' ' . PivotMessages::VALUE_KEPT_IN_JSON_MODE_MESSAGE);
 
             return $value;
         }
 
-        $warnings[] = self::formatMessage(
+        $messages->addWarning(
             self::mapKeyPath($mapLabel, $mapKey),
             $explanation . ' ' . sprintf(self::DEFAULT_VALUE_APPLIED_MESSAGE, $defaultValue, $defaultValueUnit),
         );
@@ -313,25 +301,23 @@ final readonly class PivotMapConfigurationValidator
     }
 
     /**
-     * @param list<string> $warnings
-     *
      * @return array<int, array<string, mixed>>
      */
-    private function readTimeRulesAtPath(mixed $timeRules, string $timeRulesPath, array &$warnings): array
+    private function readTimeRulesAtPath(mixed $timeRules, string $timeRulesPath, PivotMessages $messages): array
     {
         if (null === $timeRules) {
             return [];
         }
 
         if (!is_array($timeRules) || !array_is_list($timeRules)) {
-            $warnings[] = self::formatMessage($timeRulesPath, self::TIME_RULES_NOT_A_LIST_MESSAGE . ' ' . self::TIME_RULES_IGNORED_MESSAGE);
+            $messages->addWarning($timeRulesPath, self::TIME_RULES_NOT_A_LIST_MESSAGE . ' ' . self::TIME_RULES_IGNORED_MESSAGE);
 
             return [];
         }
 
         $normalizedTimeRules = [];
         foreach ($timeRules as $timeRuleIndex => $timeRule) {
-            $normalizedTimeRule = $this->readTimeRuleTolerantly($timeRule, sprintf('%s[%d]', $timeRulesPath, $timeRuleIndex), $warnings);
+            $normalizedTimeRule = $this->readTimeRuleTolerantly($timeRule, sprintf('%s[%d]', $timeRulesPath, $timeRuleIndex), $messages);
             if (null !== $normalizedTimeRule) {
                 $normalizedTimeRules[$timeRuleIndex] = $normalizedTimeRule;
             }
@@ -341,63 +327,59 @@ final readonly class PivotMapConfigurationValidator
     }
 
     /**
-     * @param list<string> $warnings
-     *
      * @return array<string, mixed>|null null when the rule is dropped
      */
-    private function readTimeRuleTolerantly(mixed $timeRule, string $timeRulePath, array &$warnings): ?array
+    private function readTimeRuleTolerantly(mixed $timeRule, string $timeRulePath, PivotMessages $messages): ?array
     {
-        if (!self::isJsonObject($timeRule)) {
-            $warnings[] = self::formatMessage($timeRulePath, self::TIME_RULE_NOT_AN_OBJECT_MESSAGE . ' ' . self::TIME_RULE_IGNORED_MESSAGE);
+        if (!PivotValueChecker::isJsonObject($timeRule)) {
+            $messages->addWarning($timeRulePath, self::TIME_RULE_NOT_AN_OBJECT_MESSAGE . ' ' . self::TIME_RULE_IGNORED_MESSAGE);
 
             return null;
         }
 
-        $normalizedTimeRule = $this->warnAboutLegacyAndUnknownTimeRuleKeys($timeRule, $timeRulePath, $warnings);
+        $normalizedTimeRule = $this->warnAboutLegacyAndUnknownTimeRuleKeys($timeRule, $timeRulePath, $messages);
 
-        $keptDays = $this->keepValidDays($normalizedTimeRule['days'] ?? null, $timeRulePath . '.days', $warnings);
+        $keptDays = $this->keepValidDays($normalizedTimeRule['days'] ?? null, $timeRulePath . '.days', $messages);
         if (null === $keptDays) {
             return null;
         }
         $normalizedTimeRule['days'] = $keptDays;
 
         if (array_key_exists('timeSlots', $timeRule)) {
-            return $this->readTimeRuleWithTimeSlotsTolerantly($timeRule['timeSlots'], $normalizedTimeRule, $timeRulePath, $warnings);
+            return $this->readTimeRuleWithTimeSlotsTolerantly($timeRule['timeSlots'], $normalizedTimeRule, $timeRulePath, $messages);
         }
 
-        return $this->readTimeRuleWithSingleSlotTolerantly($normalizedTimeRule, $timeRulePath, $warnings);
+        return $this->readTimeRuleWithSingleSlotTolerantly($normalizedTimeRule, $timeRulePath, $messages);
     }
 
     /**
-     * @param list<string> $warnings
-     *
      * @return list<string>|null null when no day is left
      */
-    private function keepValidDays(mixed $days, string $daysPath, array &$warnings): ?array
+    private function keepValidDays(mixed $days, string $daysPath, PivotMessages $messages): ?array
     {
         if (!is_array($days) || !array_is_list($days)) {
-            $this->warnThatTheRuleHasNoUsableDays($days, $daysPath, $warnings);
+            $this->warnThatTheRuleHasNoUsableDays($days, $daysPath, $messages);
 
             return null;
         }
 
         $keptDays = [];
         foreach ($days as $dayIndex => $day) {
-            $violationMessages = $this->listViolationMessages([$day], new ExistingTimeRuleDays());
+            $violationMessages = $this->valueChecker->listViolationMessages([$day], new ExistingTimeRuleDays());
             if ([] === $violationMessages) {
                 $keptDays[] = $day;
 
                 continue;
             }
 
-            $warnings[] = self::formatMessage(
+            $messages->addWarning(
                 sprintf('%s[%d]', $daysPath, $dayIndex),
                 implode(' ', $violationMessages) . ' ' . self::DAY_IGNORED_MESSAGE,
             );
         }
 
         if ([] === $keptDays) {
-            $this->warnThatTheRuleHasNoUsableDays([], $daysPath, $warnings);
+            $this->warnThatTheRuleHasNoUsableDays([], $daysPath, $messages);
 
             return null;
         }
@@ -405,30 +387,26 @@ final readonly class PivotMapConfigurationValidator
         return $keptDays;
     }
 
-    /**
-     * @param list<string> $warnings
-     */
-    private function warnThatTheRuleHasNoUsableDays(mixed $days, string $daysPath, array &$warnings): void
+    private function warnThatTheRuleHasNoUsableDays(mixed $days, string $daysPath, PivotMessages $messages): void
     {
-        $errors = [];
-        $this->validateDays($days, $daysPath, $errors);
+        $dayMessages = new PivotMessages();
+        $this->validateDays($days, $daysPath, $dayMessages);
 
-        self::appendErrorsAsWarnings($errors, self::TIME_RULE_IGNORED_MESSAGE, $warnings);
+        $messages->appendErrorsAsWarnings($dayMessages, self::TIME_RULE_IGNORED_MESSAGE);
     }
 
     /**
      * @param array<string, mixed> $normalizedTimeRule
-     * @param list<string>         $warnings
      *
      * @return array<string, mixed>|null null when the rule is dropped
      */
-    private function readTimeRuleWithTimeSlotsTolerantly(mixed $timeSlots, array $normalizedTimeRule, string $timeRulePath, array &$warnings): ?array
+    private function readTimeRuleWithTimeSlotsTolerantly(mixed $timeSlots, array $normalizedTimeRule, string $timeRulePath, PivotMessages $messages): ?array
     {
-        $normalizedTimeRule = self::dropBoundsNextToTimeSlots($normalizedTimeRule, $timeRulePath, $warnings);
+        $normalizedTimeRule = self::dropBoundsNextToTimeSlots($normalizedTimeRule, $timeRulePath, $messages);
         $timeSlotsPath = $timeRulePath . '.timeSlots';
 
         if (!is_array($timeSlots) || !array_is_list($timeSlots)) {
-            $warnings[] = self::formatMessage($timeSlotsPath, self::TIME_SLOTS_NOT_A_LIST_MESSAGE . ' ' . self::TIME_RULE_IGNORED_MESSAGE);
+            $messages->addWarning($timeSlotsPath, self::TIME_SLOTS_NOT_A_LIST_MESSAGE . ' ' . self::TIME_RULE_IGNORED_MESSAGE);
 
             return null;
         }
@@ -437,11 +415,11 @@ final readonly class PivotMapConfigurationValidator
         foreach ($timeSlots as $timeSlotIndex => $timeSlot) {
             $timeSlotPath = sprintf('%s[%d]', $timeSlotsPath, $timeSlotIndex);
 
-            $normalizedTimeSlot = $this->normalizeTimeSlot($timeSlot, $timeSlotPath, $warnings);
+            $normalizedTimeSlot = $this->normalizeTimeSlot($timeSlot, $timeSlotPath, $messages);
 
-            $violationMessages = $this->listViolationMessages([...$keptTimeSlots, $normalizedTimeSlot], new TimeSlotsRequirements());
+            $violationMessages = $this->valueChecker->listViolationMessages([...$keptTimeSlots, $normalizedTimeSlot], new TimeSlotsRequirements());
             if ([] !== $violationMessages) {
-                $warnings[] = self::formatMessage($timeSlotPath, implode(' ', $violationMessages) . ' ' . self::TIME_SLOT_IGNORED_MESSAGE);
+                $messages->addWarning($timeSlotPath, implode(' ', $violationMessages) . ' ' . self::TIME_SLOT_IGNORED_MESSAGE);
 
                 continue;
             }
@@ -450,7 +428,7 @@ final readonly class PivotMapConfigurationValidator
         }
 
         if ([] === $keptTimeSlots) {
-            $warnings[] = self::formatMessage($timeSlotsPath, new TimeSlotsRequirements()->noTimeSlotMessage . ' ' . self::TIME_RULE_IGNORED_MESSAGE);
+            $messages->addWarning($timeSlotsPath, new TimeSlotsRequirements()->noTimeSlotMessage . ' ' . self::TIME_RULE_IGNORED_MESSAGE);
 
             return null;
         }
@@ -464,20 +442,19 @@ final readonly class PivotMapConfigurationValidator
      * An absent bound is the default one without a warning: json mode has always read it that way.
      *
      * @param array<string, mixed> $normalizedTimeRule
-     * @param list<string>         $warnings
      *
      * @return array<string, mixed>|null null when the rule is dropped
      */
-    private function readTimeRuleWithSingleSlotTolerantly(array $normalizedTimeRule, string $timeRulePath, array &$warnings): ?array
+    private function readTimeRuleWithSingleSlotTolerantly(array $normalizedTimeRule, string $timeRulePath, PivotMessages $messages): ?array
     {
         $startTime = $normalizedTimeRule['startTime'] ?? null;
         if (is_string($startTime) && TimeRuleMode::TimeSlots !== TimeRuleMode::fromPivotStartTime($startTime)) {
-            return self::dropEndTimeOfKeywordRule($normalizedTimeRule, $startTime, $timeRulePath, $warnings);
+            return self::dropEndTimeOfKeywordRule($normalizedTimeRule, $startTime, $timeRulePath, $messages);
         }
 
-        $errors = [];
-        if (!self::reportBoundsThatAreNotStrings($normalizedTimeRule, $timeRulePath, $errors)) {
-            self::appendErrorsAsWarnings($errors, self::TIME_RULE_IGNORED_MESSAGE, $warnings);
+        $boundMessages = new PivotMessages();
+        if (!self::reportBoundsThatAreNotStrings($normalizedTimeRule, $timeRulePath, $boundMessages)) {
+            $messages->appendErrorsAsWarnings($boundMessages, self::TIME_RULE_IGNORED_MESSAGE);
 
             return null;
         }
@@ -485,12 +462,12 @@ final readonly class PivotMapConfigurationValidator
         $startTime = $normalizedTimeRule['startTime'] ?? TimeRule::DEFAULT_START_TIME;
         $endTime = $normalizedTimeRule['endTime'] ?? TimeRule::DEFAULT_END_TIME;
 
-        $violationMessages = $this->listViolationMessages([['startTime' => $startTime, 'endTime' => $endTime]], new TimeSlotsRequirements());
+        $violationMessages = $this->valueChecker->listViolationMessages([['startTime' => $startTime, 'endTime' => $endTime]], new TimeSlotsRequirements());
         if ([] === $violationMessages) {
             return [...$normalizedTimeRule, 'startTime' => $startTime, 'endTime' => $endTime];
         }
 
-        return $this->replaceBoundsThatBreakTheTimeSlotRule($normalizedTimeRule, $startTime, $endTime, $violationMessages, $timeRulePath, $warnings);
+        return $this->replaceBoundsThatBreakTheTimeSlotRule($normalizedTimeRule, $startTime, $endTime, $violationMessages, $timeRulePath, $messages);
     }
 
     /**
@@ -499,7 +476,6 @@ final readonly class PivotMapConfigurationValidator
      *
      * @param array<string, mixed> $normalizedTimeRule
      * @param list<string>         $violationMessages
-     * @param list<string>         $warnings
      *
      * @return array<string, mixed>
      */
@@ -509,7 +485,7 @@ final readonly class PivotMapConfigurationValidator
         string $endTime,
         array $violationMessages,
         string $timeRulePath,
-        array &$warnings,
+        PivotMessages $messages,
     ): array {
         $explanation = implode(' ', $violationMessages);
         $openMinutes = self::listMinutesOpenedByLegacyBounds($startTime, $endTime);
@@ -517,7 +493,7 @@ final readonly class PivotMapConfigurationValidator
         // A slot must end after it starts, so a single open minute cannot be kept: closing the day is closer to it than opening it.
         if (count($openMinutes) <= 1) {
             $closedRuleMessage = [] === $openMinutes ? self::TIME_RULE_APPLIED_AS_CLOSED_MESSAGE : self::ONE_MINUTE_TIME_RULE_APPLIED_AS_CLOSED_MESSAGE;
-            $warnings[] = self::formatMessage($timeRulePath, $explanation . ' ' . $closedRuleMessage);
+            $messages->addWarning($timeRulePath, $explanation . ' ' . $closedRuleMessage);
             unset($normalizedTimeRule['endTime']);
 
             return [...$normalizedTimeRule, 'startTime' => TimeRule::CLOSED_KEYWORD];
@@ -525,7 +501,7 @@ final readonly class PivotMapConfigurationValidator
 
         $firstOpenMinute = $openMinutes[0];
         $lastOpenMinute = $openMinutes[count($openMinutes) - 1];
-        $warnings[] = self::formatMessage(
+        $messages->addWarning(
             $timeRulePath,
             $explanation . ' ' . sprintf(self::TIME_SLOT_APPLIED_MESSAGE, $firstOpenMinute, $lastOpenMinute),
         );
@@ -547,70 +523,18 @@ final readonly class PivotMapConfigurationValidator
     }
 
     /**
-     * @param list<string> $warnings
-     *
-     * @return list<array<string, mixed>>
-     */
-    private function readObjectsTolerantly(mixed $objects, string $objectsPath, array &$warnings): array
-    {
-        if (!is_array($objects) || !array_is_list($objects)) {
-            $warnings[] = self::formatMessage($objectsPath, self::OBJECTS_NOT_A_LIST_MESSAGE . ' ' . self::OBJECTS_IGNORED_MESSAGE);
-
-            return [];
-        }
-
-        $keptObjects = [];
-        $ownerDescriptionsByLowercasedObjectName = [];
-        foreach ($objects as $objectIndex => $object) {
-            $objectPath = sprintf('%s[%d]', $objectsPath, $objectIndex);
-            $ownerDescriptionsBeforeThisObject = $ownerDescriptionsByLowercasedObjectName;
-            $objectErrors = [];
-            $normalizedObject = $this->validateObject(
-                $object,
-                $objectPath,
-                $objectIndex,
-                $ownerDescriptionsByLowercasedObjectName,
-                $objectErrors,
-                $warnings,
-            );
-
-            // A text that is not an absolute URL, for example one holding a space, has always been requested as it is in json mode.
-            $urlFormatError = self::formatMessage($objectPath . '.url', GeolocatedObjectUrlRequirements::NOT_AN_ABSOLUTE_URL_MESSAGE);
-            $blockingErrors = array_values(array_filter($objectErrors, static fn(string $objectError): bool => $objectError !== $urlFormatError));
-            if (count($blockingErrors) < count($objectErrors)) {
-                $warnings[] = $urlFormatError . ' ' . self::VALUE_KEPT_IN_JSON_MODE_MESSAGE;
-            }
-
-            if ([] === $blockingErrors) {
-                $keptObjects[] = $normalizedObject;
-
-                continue;
-            }
-
-            $ownerDescriptionsByLowercasedObjectName = $ownerDescriptionsBeforeThisObject;
-            self::appendErrorsAsWarnings($blockingErrors, self::OBJECT_IGNORED_MESSAGE, $warnings);
-        }
-
-        return $keptObjects;
-    }
-
-    /**
-     * @param array<string, string> $descriptionsByLowercasedMapName
-     * @param list<string>          $errors
-     * @param list<string>          $warnings
-     *
      * @return array<string, mixed>|null
      */
-    private function validateMap(mixed $mapConfiguration, string $mapLabel, string $mapPositionInFile, array &$descriptionsByLowercasedMapName, array &$errors, array &$warnings): ?array
+    private function validateMap(mixed $mapConfiguration, string $mapLabel, string $mapPositionInFile, PivotNameRegistry $mapNameRegistry, PivotMessages $messages): ?array
     {
-        if (!self::isJsonObject($mapConfiguration)) {
-            $errors[] = self::formatMessage($mapLabel, 'la carte doit être un objet JSON.');
+        if (!PivotValueChecker::isJsonObject($mapConfiguration)) {
+            $messages->addError($mapLabel, 'la carte doit être un objet JSON.');
 
             return null;
         }
 
-        $this->warnAboutUnknownKeys($mapConfiguration, self::MAP_KEYS, $mapLabel, $warnings);
-        $normalizedMapConfiguration = self::keepKnownKeysWithAValue($mapConfiguration, self::MAP_KEYS);
+        $this->valueChecker->warnAboutUnknownKeys($mapConfiguration, self::MAP_KEYS, $mapLabel, $messages);
+        $normalizedMapConfiguration = PivotValueChecker::keepKnownKeysWithAValue($mapConfiguration, self::MAP_KEYS);
 
         foreach (self::MAP_DEFAULT_VALUES as $mapKey => [$defaultValue, $defaultValueUnit]) {
             if (array_key_exists($mapKey, $normalizedMapConfiguration)) {
@@ -618,7 +542,7 @@ final readonly class PivotMapConfigurationValidator
             }
 
             $normalizedMapConfiguration[$mapKey] = $defaultValue;
-            $warnings[] = self::formatMessage(
+            $messages->addWarning(
                 self::mapKeyPath($mapLabel, $mapKey),
                 sprintf('valeur absente, la valeur par défaut %s%s est appliquée.', $defaultValue, $defaultValueUnit),
             );
@@ -626,68 +550,64 @@ final readonly class PivotMapConfigurationValidator
 
         if (!array_key_exists('objects', $normalizedMapConfiguration)) {
             $normalizedMapConfiguration['objects'] = [];
-            $warnings[] = self::formatMessage(self::mapKeyPath($mapLabel, 'objects'), 'valeur absente, la carte est importée sans objet.');
+            $messages->addWarning(self::mapKeyPath($mapLabel, 'objects'), 'valeur absente, la carte est importée sans objet.');
         }
 
         $mapName = $normalizedMapConfiguration['mapName'] ?? null;
-        $mapNameIsValid = $this->reportViolations($mapName, new MapNameRequirements(), self::mapKeyPath($mapLabel, 'mapName'), $errors);
+        $mapNameIsValid = $this->valueChecker->reportViolations($mapName, new MapNameRequirements(), self::mapKeyPath($mapLabel, 'mapName'), $messages);
         if ($mapNameIsValid && is_string($mapName)) {
-            $this->reportDuplicateName(
-                $mapName,
-                self::mapKeyPath($mapLabel, 'mapName'),
-                $descriptionsByLowercasedMapName,
-                'la ' . $mapPositionInFile,
-                $errors,
-            );
+            $mapNameRegistry->reportDuplicate($mapName, self::mapKeyPath($mapLabel, 'mapName'), 'la ' . $mapPositionInFile, $messages);
         }
 
-        $this->reportViolations($normalizedMapConfiguration['default_latitude'], new DefaultLatitudeRequirements(), self::mapKeyPath($mapLabel, 'default_latitude'), $errors);
-        $this->reportViolations($normalizedMapConfiguration['default_longitude'], new DefaultLongitudeRequirements(), self::mapKeyPath($mapLabel, 'default_longitude'), $errors);
-        $this->reportViolations($normalizedMapConfiguration['default_zoom_level'], new DefaultZoomLevelRequirements(), self::mapKeyPath($mapLabel, 'default_zoom_level'), $errors);
+        $this->valueChecker->reportViolations($normalizedMapConfiguration['default_latitude'], new DefaultLatitudeRequirements(), self::mapKeyPath($mapLabel, 'default_latitude'), $messages);
+        $this->valueChecker->reportViolations($normalizedMapConfiguration['default_longitude'], new DefaultLongitudeRequirements(), self::mapKeyPath($mapLabel, 'default_longitude'), $messages);
+        $this->valueChecker->reportViolations($normalizedMapConfiguration['default_zoom_level'], new DefaultZoomLevelRequirements(), self::mapKeyPath($mapLabel, 'default_zoom_level'), $messages);
         $this->reportViolationsWithValueRead(
             $normalizedMapConfiguration['refresh_interval'],
             new RefreshIntervalRequirements(),
             self::MAP_DEFAULT_VALUES['refresh_interval'][1],
             self::mapKeyPath($mapLabel, 'refresh_interval'),
-            $errors,
+            $messages,
         );
         $this->reportViolationsWithValueRead(
             $normalizedMapConfiguration['last_known_position_max_age'],
             new LastKnownPositionMaxAgeRequirements(),
             self::MAP_DEFAULT_VALUES['last_known_position_max_age'][1],
             self::mapKeyPath($mapLabel, 'last_known_position_max_age'),
-            $errors,
+            $messages,
         );
 
         if (array_key_exists('custom_message', $normalizedMapConfiguration)) {
-            $this->reportViolations($normalizedMapConfiguration['custom_message'], new CustomMessageRequirements(), self::mapKeyPath($mapLabel, 'custom_message'), $errors);
+            $this->valueChecker->reportViolations($normalizedMapConfiguration['custom_message'], new CustomMessageRequirements(), self::mapKeyPath($mapLabel, 'custom_message'), $messages);
         }
 
         if (array_key_exists('time_ranges', $normalizedMapConfiguration)) {
             $normalizedMapConfiguration['time_ranges'] = $this->validateTimeRules(
                 $normalizedMapConfiguration['time_ranges'],
                 self::mapKeyPath($mapLabel, 'time_ranges'),
-                $errors,
-                $warnings,
+                $messages,
             );
         }
 
-        $normalizedMapConfiguration['objects'] = $this->validateObjects($normalizedMapConfiguration['objects'], self::mapKeyPath($mapLabel, 'objects'), $errors, $warnings);
+        $normalizedMapConfiguration['objects'] = $this->objectsValidator->readObjects(
+            $normalizedMapConfiguration['objects'],
+            self::mapKeyPath($mapLabel, 'objects'),
+            $messages,
+            PivotReadingMode::Strict,
+        );
 
         return $normalizedMapConfiguration;
     }
 
     /**
      * The constraint speaks in the unit of the form, while the file holds a smaller unit: the message adds the value read.
-     *
-     * @param list<string> $errors
      */
-    private function reportViolationsWithValueRead(mixed $value, Constraint $constraint, string $unit, string $path, array &$errors): void
+    private function reportViolationsWithValueRead(mixed $value, Constraint $constraint, string $unit, string $path, PivotMessages $messages): void
     {
         $valueReadSuffix = self::describeValueRead($value, $unit);
 
-        foreach ($this->listViolationMessages($value, $constraint) as $violationMessage) {
-            $errors[] = self::formatMessage($path, $violationMessage . $valueReadSuffix);
+        foreach ($this->valueChecker->listViolationMessages($value, $constraint) as $violationMessage) {
+            $messages->addError($path, $violationMessage . $valueReadSuffix);
         }
     }
 
@@ -697,99 +617,87 @@ final readonly class PivotMapConfigurationValidator
     }
 
     /**
-     * @param list<string> $errors
-     * @param list<string> $warnings
-     *
      * @return list<array<string, mixed>>
      */
-    private function validateTimeRules(mixed $timeRules, string $timeRulesPath, array &$errors, array &$warnings): array
+    private function validateTimeRules(mixed $timeRules, string $timeRulesPath, PivotMessages $messages): array
     {
         if (!is_array($timeRules) || !array_is_list($timeRules)) {
-            $errors[] = self::formatMessage($timeRulesPath, self::TIME_RULES_NOT_A_LIST_MESSAGE);
+            $messages->addError($timeRulesPath, self::TIME_RULES_NOT_A_LIST_MESSAGE);
 
             return [];
         }
 
         $normalizedTimeRules = [];
         foreach ($timeRules as $timeRuleIndex => $timeRule) {
-            $normalizedTimeRules[] = $this->validateTimeRule($timeRule, sprintf('%s[%d]', $timeRulesPath, $timeRuleIndex), $errors, $warnings);
+            $normalizedTimeRules[] = $this->validateTimeRule($timeRule, sprintf('%s[%d]', $timeRulesPath, $timeRuleIndex), $messages);
         }
 
         return $normalizedTimeRules;
     }
 
     /**
-     * @param list<string> $errors
-     * @param list<string> $warnings
-     *
      * @return array<string, mixed>
      */
-    private function validateTimeRule(mixed $timeRule, string $timeRulePath, array &$errors, array &$warnings): array
+    private function validateTimeRule(mixed $timeRule, string $timeRulePath, PivotMessages $messages): array
     {
-        if (!self::isJsonObject($timeRule)) {
-            $errors[] = self::formatMessage($timeRulePath, self::TIME_RULE_NOT_AN_OBJECT_MESSAGE);
+        if (!PivotValueChecker::isJsonObject($timeRule)) {
+            $messages->addError($timeRulePath, self::TIME_RULE_NOT_AN_OBJECT_MESSAGE);
 
             return [];
         }
 
-        $normalizedTimeRule = $this->warnAboutLegacyAndUnknownTimeRuleKeys($timeRule, $timeRulePath, $warnings);
+        $normalizedTimeRule = $this->warnAboutLegacyAndUnknownTimeRuleKeys($timeRule, $timeRulePath, $messages);
 
-        $this->validateDays($normalizedTimeRule['days'] ?? [], $timeRulePath . '.days', $errors);
+        $this->validateDays($normalizedTimeRule['days'] ?? [], $timeRulePath . '.days', $messages);
 
         if (array_key_exists('timeSlots', $timeRule)) {
-            return $this->normalizeTimeRuleWithTimeSlots($timeRule['timeSlots'], $normalizedTimeRule, $timeRulePath, $errors, $warnings);
+            return $this->normalizeTimeRuleWithTimeSlots($timeRule['timeSlots'], $normalizedTimeRule, $timeRulePath, $messages);
         }
 
-        return $this->normalizeTimeRuleWithSingleSlot($normalizedTimeRule, $timeRulePath, $errors, $warnings);
+        return $this->normalizeTimeRuleWithSingleSlot($normalizedTimeRule, $timeRulePath, $messages);
     }
 
     /**
      * @param array<mixed> $timeRule
-     * @param list<string> $warnings
      *
      * @return array<string, mixed> the known keys of the rule that hold a value
      */
-    private function warnAboutLegacyAndUnknownTimeRuleKeys(array $timeRule, string $timeRulePath, array &$warnings): array
+    private function warnAboutLegacyAndUnknownTimeRuleKeys(array $timeRule, string $timeRulePath, PivotMessages $messages): array
     {
         $usesLegacyKeys = array_any(self::LEGACY_TIME_RULE_KEYS, static fn(string $legacyKey): bool => array_key_exists($legacyKey, $timeRule));
         if ($usesLegacyKeys) {
-            $warnings[] = self::formatMessage(
+            $messages->addWarning(
                 $timeRulePath,
                 'les clés « start » et « end » sont ignorées : utilisez « startTime » et « endTime » (erreur d\'une ancienne version du fichier d\'exemple).',
             );
         }
 
-        $this->warnAboutUnknownKeys($timeRule, [...self::TIME_RULE_KEYS, ...self::LEGACY_TIME_RULE_KEYS], $timeRulePath, $warnings);
+        $this->valueChecker->warnAboutUnknownKeys($timeRule, [...self::TIME_RULE_KEYS, ...self::LEGACY_TIME_RULE_KEYS], $timeRulePath, $messages);
 
-        return self::keepKnownKeysWithAValue($timeRule, self::TIME_RULE_KEYS);
+        return PivotValueChecker::keepKnownKeysWithAValue($timeRule, self::TIME_RULE_KEYS);
     }
 
-    /**
-     * @param list<string> $errors
-     */
-    private function validateDays(mixed $days, string $daysPath, array &$errors): void
+    private function validateDays(mixed $days, string $daysPath, PivotMessages $messages): void
     {
         if (!is_array($days) || !array_is_list($days)) {
-            $errors[] = self::formatMessage($daysPath, TimeRuleDaysRequirements::NOT_A_LIST_MESSAGE);
+            $messages->addError($daysPath, TimeRuleDaysRequirements::NOT_A_LIST_MESSAGE);
 
             return;
         }
 
         if ([] === $days) {
-            $this->reportViolations($days, new TimeRuleDaysRequirements(), $daysPath, $errors);
+            $this->valueChecker->reportViolations($days, new TimeRuleDaysRequirements(), $daysPath, $messages);
 
             return;
         }
 
         foreach ($days as $dayIndex => $day) {
-            $this->reportViolations([$day], new ExistingTimeRuleDays(), sprintf('%s[%d]', $daysPath, $dayIndex), $errors);
+            $this->valueChecker->reportViolations([$day], new ExistingTimeRuleDays(), sprintf('%s[%d]', $daysPath, $dayIndex), $messages);
         }
     }
 
     /**
      * @param array<string, mixed> $normalizedTimeRule
-     * @param list<string>         $errors
-     * @param list<string>         $warnings
      *
      * @return array<string, mixed>
      */
@@ -797,26 +705,24 @@ final readonly class PivotMapConfigurationValidator
         mixed $timeSlots,
         array $normalizedTimeRule,
         string $timeRulePath,
-        array &$errors,
-        array &$warnings,
+        PivotMessages $messages,
     ): array {
-        $normalizedTimeRule = self::dropBoundsNextToTimeSlots($normalizedTimeRule, $timeRulePath, $warnings);
+        $normalizedTimeRule = self::dropBoundsNextToTimeSlots($normalizedTimeRule, $timeRulePath, $messages);
 
-        $normalizedTimeRule['timeSlots'] = $this->validateTimeSlots($timeSlots, $timeRulePath . '.timeSlots', $errors, $warnings);
+        $normalizedTimeRule['timeSlots'] = $this->validateTimeSlots($timeSlots, $timeRulePath . '.timeSlots', $messages);
 
         return $normalizedTimeRule;
     }
 
     /**
      * @param array<string, mixed> $normalizedTimeRule
-     * @param list<string>         $warnings
      *
      * @return array<string, mixed>
      */
-    private static function dropBoundsNextToTimeSlots(array $normalizedTimeRule, string $timeRulePath, array &$warnings): array
+    private static function dropBoundsNextToTimeSlots(array $normalizedTimeRule, string $timeRulePath, PivotMessages $messages): array
     {
         if (array_key_exists('startTime', $normalizedTimeRule) || array_key_exists('endTime', $normalizedTimeRule)) {
-            $warnings[] = self::formatMessage($timeRulePath, 'les clés « startTime » et « endTime » sont ignorées à côté de « timeSlots ».');
+            $messages->addWarning($timeRulePath, 'les clés « startTime » et « endTime » sont ignorées à côté de « timeSlots ».');
         }
         unset($normalizedTimeRule['startTime'], $normalizedTimeRule['endTime']);
 
@@ -824,21 +730,18 @@ final readonly class PivotMapConfigurationValidator
     }
 
     /**
-     * @param list<string> $errors
-     * @param list<string> $warnings
-     *
      * @return list<mixed>
      */
-    private function validateTimeSlots(mixed $timeSlots, string $timeSlotsPath, array &$errors, array &$warnings): array
+    private function validateTimeSlots(mixed $timeSlots, string $timeSlotsPath, PivotMessages $messages): array
     {
         if (!is_array($timeSlots) || !array_is_list($timeSlots)) {
-            $errors[] = self::formatMessage($timeSlotsPath, self::TIME_SLOTS_NOT_A_LIST_MESSAGE);
+            $messages->addError($timeSlotsPath, self::TIME_SLOTS_NOT_A_LIST_MESSAGE);
 
             return [];
         }
 
         if ([] === $timeSlots) {
-            $this->reportViolations($timeSlots, new TimeSlotsRequirements(), $timeSlotsPath, $errors);
+            $this->valueChecker->reportViolations($timeSlots, new TimeSlotsRequirements(), $timeSlotsPath, $messages);
 
             return [];
         }
@@ -848,15 +751,15 @@ final readonly class PivotMapConfigurationValidator
         foreach ($timeSlots as $timeSlotIndex => $timeSlot) {
             $timeSlotPath = sprintf('%s[%d]', $timeSlotsPath, $timeSlotIndex);
 
-            $normalizedTimeSlot = $this->normalizeTimeSlot($timeSlot, $timeSlotPath, $warnings);
+            $normalizedTimeSlot = $this->normalizeTimeSlot($timeSlot, $timeSlotPath, $messages);
 
-            $timeSlotIsValid = $this->reportViolations([$normalizedTimeSlot], new TimeSlotsRequirements(), $timeSlotPath, $errors);
+            $timeSlotIsValid = $this->valueChecker->reportViolations([$normalizedTimeSlot], new TimeSlotsRequirements(), $timeSlotPath, $messages);
             $everyTimeSlotIsValid = $everyTimeSlotIsValid && $timeSlotIsValid;
             $normalizedTimeSlots[] = $normalizedTimeSlot;
         }
 
         if ($everyTimeSlotIsValid) {
-            $this->reportViolations($normalizedTimeSlots, new TimeSlotsRequirements(), $timeSlotsPath, $errors);
+            $this->valueChecker->reportViolations($normalizedTimeSlots, new TimeSlotsRequirements(), $timeSlotsPath, $messages);
         }
 
         return $normalizedTimeSlots;
@@ -864,41 +767,38 @@ final readonly class PivotMapConfigurationValidator
 
     /**
      * @param array<string, mixed> $normalizedTimeRule
-     * @param list<string>         $errors
-     * @param list<string>         $warnings
      *
      * @return array<string, mixed>
      */
-    private function normalizeTimeRuleWithSingleSlot(array $normalizedTimeRule, string $timeRulePath, array &$errors, array &$warnings): array
+    private function normalizeTimeRuleWithSingleSlot(array $normalizedTimeRule, string $timeRulePath, PivotMessages $messages): array
     {
         $startTime = $normalizedTimeRule['startTime'] ?? null;
 
         if (is_string($startTime) && TimeRuleMode::TimeSlots !== TimeRuleMode::fromPivotStartTime($startTime)) {
-            return self::dropEndTimeOfKeywordRule($normalizedTimeRule, $startTime, $timeRulePath, $warnings);
+            return self::dropEndTimeOfKeywordRule($normalizedTimeRule, $startTime, $timeRulePath, $messages);
         }
 
-        if (!self::reportBoundsThatAreNotStrings($normalizedTimeRule, $timeRulePath, $errors)) {
+        if (!self::reportBoundsThatAreNotStrings($normalizedTimeRule, $timeRulePath, $messages)) {
             return $normalizedTimeRule;
         }
 
-        $normalizedTimeRule = $this->applyDefaultBounds($normalizedTimeRule, $timeRulePath, $warnings);
+        $normalizedTimeRule = $this->applyDefaultBounds($normalizedTimeRule, $timeRulePath, $messages);
 
         $singleTimeSlot = ['startTime' => $normalizedTimeRule['startTime'], 'endTime' => $normalizedTimeRule['endTime']];
-        $this->reportViolations([$singleTimeSlot], new TimeSlotsRequirements(), $timeRulePath, $errors);
+        $this->valueChecker->reportViolations([$singleTimeSlot], new TimeSlotsRequirements(), $timeRulePath, $messages);
 
         return $normalizedTimeRule;
     }
 
     /**
      * @param array<string, mixed> $normalizedTimeRule
-     * @param list<string>         $warnings
      *
      * @return array<string, mixed>
      */
-    private static function dropEndTimeOfKeywordRule(array $normalizedTimeRule, string $keyword, string $timeRulePath, array &$warnings): array
+    private static function dropEndTimeOfKeywordRule(array $normalizedTimeRule, string $keyword, string $timeRulePath, PivotMessages $messages): array
     {
         if (array_key_exists('endTime', $normalizedTimeRule)) {
-            $warnings[] = self::formatMessage(
+            $messages->addWarning(
                 $timeRulePath . '.endTime',
                 sprintf('la clé « endTime » est ignorée pour une règle « %s ».', $keyword),
             );
@@ -910,15 +810,14 @@ final readonly class PivotMapConfigurationValidator
 
     /**
      * @param array<string, mixed> $normalizedTimeRule
-     * @param list<string>         $errors
      */
-    private static function reportBoundsThatAreNotStrings(array $normalizedTimeRule, string $timeRulePath, array &$errors): bool
+    private static function reportBoundsThatAreNotStrings(array $normalizedTimeRule, string $timeRulePath, PivotMessages $messages): bool
     {
         $bothBoundsAreStrings = true;
         foreach (self::TIME_SLOT_KEYS as $boundKey) {
             $bound = $normalizedTimeRule[$boundKey] ?? null;
             if (null !== $bound && !is_string($bound)) {
-                $errors[] = self::formatMessage($timeRulePath . '.' . $boundKey, "l'heure doit être une chaîne de caractères au format HH:MM.");
+                $messages->addError($timeRulePath . '.' . $boundKey, "l'heure doit être une chaîne de caractères au format HH:MM.");
                 $bothBoundsAreStrings = false;
             }
         }
@@ -928,27 +827,26 @@ final readonly class PivotMapConfigurationValidator
 
     /**
      * @param array<string, mixed> $normalizedTimeRule
-     * @param list<string>         $warnings
      *
      * @return array<string, mixed>
      */
-    private function applyDefaultBounds(array $normalizedTimeRule, string $timeRulePath, array &$warnings): array
+    private function applyDefaultBounds(array $normalizedTimeRule, string $timeRulePath, PivotMessages $messages): array
     {
         $startTimeIsMissing = !array_key_exists('startTime', $normalizedTimeRule);
         $endTimeIsMissing = !array_key_exists('endTime', $normalizedTimeRule);
 
         if ($startTimeIsMissing && $endTimeIsMissing) {
-            $warnings[] = self::formatMessage(
+            $messages->addWarning(
                 $timeRulePath,
                 sprintf('aucun créneau, le créneau par défaut de %s à %s est appliqué.', TimeRule::DEFAULT_START_TIME, TimeRule::DEFAULT_END_TIME),
             );
         } elseif ($startTimeIsMissing) {
-            $warnings[] = self::formatMessage(
+            $messages->addWarning(
                 $timeRulePath . '.startTime',
                 sprintf('valeur absente, la valeur par défaut %s est appliquée.', TimeRule::DEFAULT_START_TIME),
             );
         } elseif ($endTimeIsMissing) {
-            $warnings[] = self::formatMessage(
+            $messages->addWarning(
                 $timeRulePath . '.endTime',
                 sprintf('valeur absente, la valeur par défaut %s est appliquée.', TimeRule::DEFAULT_END_TIME),
             );
@@ -960,264 +858,19 @@ final readonly class PivotMapConfigurationValidator
         return $normalizedTimeRule;
     }
 
-    /**
-     * @param list<string> $errors
-     * @param list<string> $warnings
-     *
-     * @return list<array<string, mixed>>
-     */
-    private function validateObjects(mixed $objects, string $objectsPath, array &$errors, array &$warnings): array
+    private function normalizeTimeSlot(mixed $timeSlot, string $timeSlotPath, PivotMessages $messages): mixed
     {
-        if (!is_array($objects) || !array_is_list($objects)) {
-            $errors[] = self::formatMessage($objectsPath, self::OBJECTS_NOT_A_LIST_MESSAGE);
-
-            return [];
-        }
-
-        $normalizedObjects = [];
-        $ownerDescriptionsByLowercasedObjectName = [];
-        foreach ($objects as $objectIndex => $object) {
-            $normalizedObjects[] = $this->validateObject(
-                $object,
-                sprintf('%s[%d]', $objectsPath, $objectIndex),
-                $objectIndex,
-                $ownerDescriptionsByLowercasedObjectName,
-                $errors,
-                $warnings,
-            );
-        }
-
-        return $normalizedObjects;
-    }
-
-    /**
-     * @param array<string, string> $ownerDescriptionsByLowercasedObjectName
-     * @param list<string>          $errors
-     * @param list<string>          $warnings
-     *
-     * @return array<string, mixed>
-     */
-    private function validateObject(mixed $object, string $objectPath, int $objectIndex, array &$ownerDescriptionsByLowercasedObjectName, array &$errors, array &$warnings): array
-    {
-        if (!self::isJsonObject($object)) {
-            $errors[] = self::formatMessage($objectPath, "l'objet géolocalisé doit être un objet JSON.");
-
-            return [];
-        }
-
-        $this->warnAboutUnknownKeys($object, self::OBJECT_KEYS, $objectPath, $warnings);
-        $normalizedObject = self::keepKnownKeysWithAValue($object, self::OBJECT_KEYS);
-
-        $objectName = $normalizedObject['name'] ?? null;
-        $objectNameIsValid = $this->reportViolations($objectName, new GeolocatedObjectNameRequirements(), $objectPath . '.name', $errors);
-        if ($objectNameIsValid && is_string($objectName)) {
-            $this->reportDuplicateName($objectName, $objectPath . '.name', $ownerDescriptionsByLowercasedObjectName, sprintf('objects[%d]', $objectIndex), $errors);
-        }
-
-        $this->validateSource($normalizedObject, $objectPath, $errors);
-
-        if (array_key_exists('query_params', $normalizedObject)) {
-            $this->validateQueryParameters($normalizedObject['query_params'], $objectPath . '.query_params', $errors);
-
-            if ([] === $normalizedObject['query_params']) {
-                unset($normalizedObject['query_params']);
-            }
-        }
-
-        return $normalizedObject;
-    }
-
-    /**
-     * @param array<string, mixed> $normalizedObject
-     * @param list<string>         $errors
-     */
-    private function validateSource(array $normalizedObject, string $objectPath, array &$errors): void
-    {
-        $sandboxEnabled = $normalizedObject['enable_sandbox'] ?? false;
-        if (!is_bool($sandboxEnabled)) {
-            $errors[] = self::formatMessage($objectPath . '.enable_sandbox', 'le mode simulation doit valoir true ou false.');
-
-            return;
-        }
-
-        if ($sandboxEnabled) {
-            foreach (self::HTTP_SOURCE_STRING_KEYS as $sourceKey => $notAStringMessage) {
-                $sourceValue = $normalizedObject[$sourceKey] ?? null;
-                if (null !== $sourceValue && !is_string($sourceValue)) {
-                    $errors[] = self::formatMessage($objectPath . '.' . $sourceKey, $notAStringMessage);
-                }
-            }
-
-            return;
-        }
-
-        foreach (HttpSourceRequirements::constraintsByPivotKey() as $pivotKey => $constraint) {
-            $this->reportViolations($normalizedObject[$pivotKey] ?? null, $constraint, $objectPath . '.' . $pivotKey, $errors);
-        }
-    }
-
-    /**
-     * @param list<string> $errors
-     */
-    private function validateQueryParameters(mixed $queryParameters, string $queryParametersPath, array &$errors): void
-    {
-        if (!is_array($queryParameters)) {
-            $errors[] = self::formatMessage($queryParametersPath, 'les paramètres doivent être un objet JSON.');
-
-            return;
-        }
-
-        foreach ($queryParameters as $queryParameterKey => $queryParameterValue) {
-            $queryParameterKeyAsString = (string) $queryParameterKey;
-            $this->reportViolations($queryParameterKeyAsString, new QueryParameterKeyRequirements(), $queryParametersPath, $errors);
-
-            if (self::containsNonFiniteNumber([$queryParameterValue])) {
-                $errors[] = self::formatMessage(
-                    $queryParametersPath . '.' . $queryParameterKeyAsString,
-                    'la valeur contient un nombre trop grand pour être enregistré.',
-                );
-            }
-        }
-    }
-
-    /**
-     * Names are compared ignoring case, like the forms do, so « Car » and « car » are duplicates.
-     *
-     * @param array<string, string> $ownerDescriptionsByLowercasedName
-     * @param list<string>          $errors
-     */
-    private function reportDuplicateName(string $name, string $namePath, array &$ownerDescriptionsByLowercasedName, string $ownerDescription, array &$errors): void
-    {
-        $lowercasedName = mb_strtolower($name);
-        $earlierOwnerDescription = $ownerDescriptionsByLowercasedName[$lowercasedName] ?? null;
-
-        if (null === $earlierOwnerDescription) {
-            $ownerDescriptionsByLowercasedName[$lowercasedName] = $ownerDescription;
-
-            return;
-        }
-
-        $errors[] = self::formatMessage($namePath, sprintf('le nom « %s » est déjà utilisé par %s.', $name, $earlierOwnerDescription));
-    }
-
-    /**
-     * @param list<string> $errors
-     */
-    private function reportViolations(mixed $value, Constraint $constraint, string $path, array &$errors): bool
-    {
-        $violationMessages = $this->listViolationMessages($value, $constraint);
-
-        foreach ($violationMessages as $violationMessage) {
-            $errors[] = self::formatMessage($path, $violationMessage);
-        }
-
-        return [] === $violationMessages;
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function listViolationMessages(mixed $value, Constraint $constraint): array
-    {
-        $violationMessages = [];
-
-        foreach ($this->validator->validate($value, $constraint) as $violation) {
-            $violationMessages[] = (string) $violation->getMessage();
-        }
-
-        return $violationMessages;
-    }
-
-    /**
-     * @param list<string> $errors
-     * @param list<string> $warnings
-     */
-    private static function appendErrorsAsWarnings(array $errors, string $consequenceMessage, array &$warnings): void
-    {
-        foreach ($errors as $error) {
-            $warnings[] = $error . ' ' . $consequenceMessage;
-        }
-    }
-
-    /**
-     * @param list<string> $warnings
-     */
-    private function normalizeTimeSlot(mixed $timeSlot, string $timeSlotPath, array &$warnings): mixed
-    {
-        if (!self::isJsonObject($timeSlot)) {
+        if (!PivotValueChecker::isJsonObject($timeSlot)) {
             return $timeSlot;
         }
 
-        $this->warnAboutUnknownKeys($timeSlot, self::TIME_SLOT_KEYS, $timeSlotPath, $warnings);
+        $this->valueChecker->warnAboutUnknownKeys($timeSlot, self::TIME_SLOT_KEYS, $timeSlotPath, $messages);
 
-        return self::keepKnownKeysWithAValue($timeSlot, self::TIME_SLOT_KEYS);
-    }
-
-    /**
-     * @param array<mixed> $values
-     * @param list<string> $knownKeys
-     * @param list<string> $warnings
-     */
-    private function warnAboutUnknownKeys(array $values, array $knownKeys, string $path, array &$warnings): void
-    {
-        foreach (array_keys($values) as $key) {
-            if (in_array($key, $knownKeys, true)) {
-                continue;
-            }
-
-            $warnings[] = self::formatMessage($path, sprintf('la clé « %s » est inconnue et sera ignorée.', $key));
-        }
-    }
-
-    /**
-     * A null value counts as missing, as in json mode.
-     *
-     * @param array<mixed> $values
-     * @param list<string> $knownKeys
-     *
-     * @return array<string, mixed>
-     */
-    private static function keepKnownKeysWithAValue(array $values, array $knownKeys): array
-    {
-        return array_filter(
-            $values,
-            static fn(mixed $value, int|string $key): bool => null !== $value && in_array($key, $knownKeys, true),
-            ARRAY_FILTER_USE_BOTH,
-        );
-    }
-
-    /**
-     * json_decode() gives an empty array for both {} and [], so an empty array passes as an empty object.
-     */
-    private static function isJsonObject(mixed $value): bool
-    {
-        return is_array($value) && ([] === $value || !array_is_list($value));
-    }
-
-    /**
-     * @param array<mixed> $values
-     */
-    private static function containsNonFiniteNumber(array $values): bool
-    {
-        foreach ($values as $value) {
-            if (is_float($value) && !is_finite($value)) {
-                return true;
-            }
-            if (is_array($value) && self::containsNonFiniteNumber($value)) {
-                return true;
-            }
-        }
-
-        return false;
+        return PivotValueChecker::keepKnownKeysWithAValue($timeSlot, self::TIME_SLOT_KEYS);
     }
 
     public static function formatFileMessage(string $message): string
     {
-        return self::formatMessage(self::ROOT_PATH, $message);
-    }
-
-    private static function formatMessage(string $path, string $message): string
-    {
-        return sprintf('%s : %s', $path, $message);
+        return PivotMessages::formatMessage(self::ROOT_PATH, $message);
     }
 }

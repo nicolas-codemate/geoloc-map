@@ -937,6 +937,17 @@ class PivotMapConfigurationValidatorTest extends TestCase
             ['objects' => [self::validHttpObject(['url' => 'https://example.com/api?label=My Van'])]],
             ["Carte « my_car », objects[0].url : Saisissez une adresse absolue commençant par http:// ou https://. La valeur est conservée en mode json, mais l'import la refuse."],
         ];
+
+        yield 'an object with an unknown key and an url that is not an absolute address is kept, the unknown key reported first' => [
+            self::validMapConfiguration(['objects' => [
+                ['name' => 'Car', 'url' => 'relative path', 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lon', 'colour' => 'red'],
+            ]]),
+            ['objects' => [['name' => 'Car', 'url' => 'relative path', 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lon']]],
+            [
+                "Carte « my_car », objects[0] : la clé « colour » est inconnue et sera ignorée.",
+                "Carte « my_car », objects[0].url : Saisissez une adresse absolue commençant par http:// ou https://. La valeur est conservée en mode json, mais l'import la refuse.",
+            ],
+        ];
     }
 
     /**
