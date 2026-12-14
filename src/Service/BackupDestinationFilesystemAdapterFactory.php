@@ -64,7 +64,7 @@ final readonly class BackupDestinationFilesystemAdapterFactory implements Backup
     {
         $region = $connectionSettings->region;
 
-        // An explicit endpoint keeps AWS_ENDPOINT_URL of the container from redirecting the snapshots.
+        // An explicit endpoint keeps AWS_ENDPOINT_URL of the container from redirecting the backups.
         $endpoint = $connectionSettings->endpoint ?? sprintf('https://s3.%s.amazonaws.com', $region);
 
         $s3Client = new S3Client(

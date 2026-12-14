@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Command;
 
 use App\Entity\MapDefinition;
-use App\Enum\ConfigurationSource;
+use App\Enum\ConfigurationStorageMode;
 use App\Exception\InvalidEncryptionKeyException;
 use App\Exception\UnreadableEncryptedFileException;
 use App\Repository\MapDefinitionRepository;
@@ -35,7 +35,7 @@ final readonly class VerifyEncryptedDataCommand
      */
     public function __construct(
         #[Autowire(env: 'GEOLOC_CONFIG_STORAGE')]
-        private string $configuredSourceValue,
+        private string $configuredStorageModeValue,
         #[AutowireServiceClosure(GeolocEncryptionKeyChecker::class)]
         private Closure $geolocEncryptionKeyCheckerProvider,
         #[AutowireServiceClosure(MapDefinitionRepository::class)]
@@ -55,11 +55,11 @@ final readonly class VerifyEncryptedDataCommand
         #[Argument(description: 'Paths of encrypted files to check, such as backups')]
         array $encryptedFilePaths = [],
     ): int {
-        $configurationSource = ConfigurationSource::fromEnvironmentValue($this->configuredSourceValue);
+        $configurationStorageMode = ConfigurationStorageMode::fromEnvironmentValue($this->configuredStorageModeValue);
 
-        $encryptionKeyIsNeeded = match ($configurationSource) {
-            ConfigurationSource::Json => [] !== $encryptedFilePaths,
-            ConfigurationSource::Database => true,
+        $encryptionKeyIsNeeded = match ($configurationStorageMode) {
+            ConfigurationStorageMode::Json => [] !== $encryptedFilePaths,
+            ConfigurationStorageMode::Database => true,
         };
 
         if ($encryptionKeyIsNeeded) {
@@ -72,9 +72,9 @@ final readonly class VerifyEncryptedDataCommand
             }
         }
 
-        $mapDefinitions = match ($configurationSource) {
-            ConfigurationSource::Json => $this->noteThatJsonModeStoresNoValue($io),
-            ConfigurationSource::Database => ($this->mapDefinitionRepositoryProvider)()->findAllWithTimeRules(),
+        $mapDefinitions = match ($configurationStorageMode) {
+            ConfigurationStorageMode::Json => $this->noteThatJsonModeStoresNoValue($io),
+            ConfigurationStorageMode::Database => ($this->mapDefinitionRepositoryProvider)()->findAllWithTimeRules(),
         };
 
         $unreadableValueLines = [];

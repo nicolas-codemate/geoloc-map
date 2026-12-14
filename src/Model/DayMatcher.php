@@ -9,8 +9,8 @@ use App\Enum\FrenchDateFormat;
 use App\Enum\FrenchHoliday;
 use App\Exception\InvalidDayMatcherException;
 use App\Service\FrenchHolidayCalculator;
-use Symfony\Component\Clock\DatePoint;
 use Stringable;
+use Symfony\Component\Clock\DatePoint;
 
 final readonly class DayMatcher implements Stringable
 {

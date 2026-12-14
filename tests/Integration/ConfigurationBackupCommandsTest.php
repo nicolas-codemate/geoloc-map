@@ -95,7 +95,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         }
     }
 
-    public function testCreatePutsTheSnapshotOnTheDestinationOnceTheCommandHasFinished(): void
+    public function testCreatePutsTheBackupOnTheDestinationOnceTheCommandHasFinished(): void
     {
         $this->useDatabaseModeWithOneDestination();
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
@@ -274,7 +274,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         );
     }
 
-    public function testCreateIsIdenticalToTheSnapshotRecordedByASaveWhoseCoordinatesTheBaseRounds(): void
+    public function testCreateIsIdenticalToTheBackupRecordedByASaveWhoseCoordinatesTheBaseRounds(): void
     {
         $this->useDatabaseMode();
         $entityManager = static::getContainer()->get(EntityManagerInterface::class);
@@ -305,7 +305,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $this->assertSame($this->getExporter()->exportAsJson(), $this->getStore()->readDecryptedContents($newestBackup->id));
     }
 
-    public function testRecordKeepsTheSavedEntitiesManagedAndTheSnapshotEqualToAFreshExport(): void
+    public function testRecordKeepsTheSavedEntitiesManagedAndTheBackupEqualToAFreshExport(): void
     {
         $this->useDatabaseMode();
         $entityManager = static::getContainer()->get(EntityManagerInterface::class);
@@ -534,7 +534,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
     }
 
     /**
-     * Unlike runCommand(), the console application dispatches console.terminate, where the snapshots are sent.
+     * Unlike runCommand(), the console application dispatches console.terminate, where the backups are sent.
      */
     private function runCommandThroughTheConsoleApplication(string $commandName): int
     {

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Validator;
 
+use App\Enum\DayMatcherType;
 use App\Enum\FrenchDateFormat;
 use App\Exception\InvalidDayMatcherException;
 use App\Model\DayMatcher;
-use App\Enum\DayMatcherType;
 use Symfony\Component\Validator\Constraint;
 use Symfony\Component\Validator\ConstraintValidator;
 use Symfony\Component\Validator\Exception\UnexpectedTypeException;

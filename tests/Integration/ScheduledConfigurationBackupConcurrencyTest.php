@@ -32,7 +32,7 @@ class ScheduledConfigurationBackupConcurrencyTest extends KernelTestCase
 
     private const int MAP_COUNT_PER_CONFIGURATION = 12;
 
-    // High enough that the rotation deletes no snapshot written during the test.
+    // High enough that the rotation deletes no backup written during the test.
     private const string BACKUP_RETENTION_COUNT = '1000';
 
     private string $dataDirectory;

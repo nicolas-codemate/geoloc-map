@@ -103,7 +103,7 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
         $this->assertStoredRun('2026-12-08 03:00:00', ConfigurationBackupRecordingStatus::IdenticalToNewest, '2026-12-09 03:00:00');
     }
 
-    public function testRunAfterAMissingSnapshotWritesItAgain(): void
+    public function testRunAfterAMissingBackupWritesItAgain(): void
     {
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $clock = $this->mockParisTime('2026-12-07 03:00:00');
@@ -168,7 +168,7 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
         $this->assertStringContainsString('"custom_message": "Van au garage"', $newestBackupContents);
     }
 
-    public function testDestinationFailingAtAFirstRunReceivesTheSnapshotAtTheSecondRunEvenWhenTheConfigurationIsIdentical(): void
+    public function testDestinationFailingAtAFirstRunReceivesTheBackupAtTheSecondRunEvenWhenTheConfigurationIsIdentical(): void
     {
         self::ensureKernelShutdown();
         $this->replaceBackupDestinationsEnvironmentValue(self::SFTP_DESTINATION_DSN);

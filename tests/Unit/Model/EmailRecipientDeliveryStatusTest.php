@@ -21,7 +21,7 @@ class EmailRecipientDeliveryStatusTest extends TestCase
 
     private const string REFUSED_AT_IN_UTC = '2026-12-07 03:00:00';
 
-    public function testARecipientThatNeverReceivedAnythingIsDueTheNewestSnapshotOnly(): void
+    public function testARecipientThatNeverReceivedAnythingIsDueTheNewestBackupOnly(): void
     {
         $status = EmailRecipientDeliveryStatus::neverSent();
 
@@ -29,7 +29,7 @@ class EmailRecipientDeliveryStatusTest extends TestCase
         $this->assertTrue($status->isDueBackup(self::SECOND_BACKUP_ID, self::SECOND_BACKUP_ID));
     }
 
-    public function testARecipientIsDueTheSnapshotsAfterTheLastSentOne(): void
+    public function testARecipientIsDueTheBackupsAfterTheLastSentOne(): void
     {
         $status = EmailRecipientDeliveryStatus::neverSent()->withDeliveredBackup(self::SECOND_BACKUP_ID);
 
@@ -38,7 +38,7 @@ class EmailRecipientDeliveryStatusTest extends TestCase
         $this->assertTrue($status->isDueBackup(self::THIRD_BACKUP_ID, self::THIRD_BACKUP_ID));
     }
 
-    public function testARecipientRefusedBeforeAnyDeliveryIsDueEverySnapshotFromTheFirstMissedOne(): void
+    public function testARecipientRefusedBeforeAnyDeliveryIsDueEveryBackupFromTheFirstMissedOne(): void
     {
         $status = EmailRecipientDeliveryStatus::neverSent()->withRefusal($this->createUtcDate(self::REFUSED_AT_IN_UTC), self::SECOND_BACKUP_ID);
 
@@ -49,7 +49,7 @@ class EmailRecipientDeliveryStatusTest extends TestCase
         $this->assertTrue($status->isDueBackup(self::THIRD_BACKUP_ID, self::THIRD_BACKUP_ID));
     }
 
-    public function testASecondRefusalKeepsTheFirstMissedSnapshot(): void
+    public function testASecondRefusalKeepsTheFirstMissedBackup(): void
     {
         $status = EmailRecipientDeliveryStatus::neverSent()
             ->withRefusal($this->createUtcDate(self::REFUSED_AT_IN_UTC), self::FIRST_BACKUP_ID)
@@ -58,7 +58,7 @@ class EmailRecipientDeliveryStatusTest extends TestCase
         $this->assertSame(self::FIRST_BACKUP_ID, $status->firstMissedBackupId);
     }
 
-    public function testARefusalAfterADeliveryKeepsTheLastSentSnapshotAsTheBound(): void
+    public function testARefusalAfterADeliveryKeepsTheLastSentBackupAsTheBound(): void
     {
         $status = EmailRecipientDeliveryStatus::neverSent()
             ->withDeliveredBackup(self::FIRST_BACKUP_ID)
@@ -69,7 +69,7 @@ class EmailRecipientDeliveryStatusTest extends TestCase
         $this->assertTrue($status->isRefused());
     }
 
-    public function testADeliveryClearsTheRefusalAndTheFirstMissedSnapshot(): void
+    public function testADeliveryClearsTheRefusalAndTheFirstMissedBackup(): void
     {
         $status = EmailRecipientDeliveryStatus::neverSent()
             ->withRefusal($this->createUtcDate(self::REFUSED_AT_IN_UTC), self::FIRST_BACKUP_ID)
@@ -80,7 +80,7 @@ class EmailRecipientDeliveryStatusTest extends TestCase
         $this->assertSame(self::THIRD_BACKUP_ID, $status->lastSentBackupId);
     }
 
-    public function testARecipientThatReceivedASnapshotHasNoFirstMissedSnapshot(): void
+    public function testARecipientThatReceivedABackupHasNoFirstMissedBackup(): void
     {
         $this->expectException(InvalidArgumentException::class);
 

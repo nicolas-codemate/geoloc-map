@@ -45,7 +45,7 @@ final readonly class BackupEmailSender
      *
      * @throws MailerException
      */
-    public function sendSnapshot(BackupDestination $destination, string $recipientAddress, ConfigurationBackup $backup, string $encryptedContents, BackupDestinationTimeBudget $timeBudget): void
+    public function sendBackup(BackupDestination $destination, string $recipientAddress, ConfigurationBackup $backup, string $encryptedContents, BackupDestinationTimeBudget $timeBudget): void
     {
         $timeZone = $this->clock->now()->getTimezone();
         $instanceName = $this->backupEmailInstanceName->resolve();

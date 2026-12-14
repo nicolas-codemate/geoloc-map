@@ -32,7 +32,7 @@ enum ConfigurationBackupReason: string
     }
 
     /**
-     * A snapshot taken before an import, a deletion or a restore leaves the rotation to the recording after the change, so a failed change deletes no backup, not even the one a restore reads.
+     * A backup taken before an import, a deletion or a restore leaves the rotation to the recording after the change, so a failed change deletes no backup, not even the one a restore reads.
      */
     public function deletesBackupsBeyondTheRetention(): bool
     {

@@ -20,7 +20,7 @@ use Throwable;
 #[WithMonologChannel('backup_destination')]
 final readonly class BackupDestinationTester
 {
-    // Starts with a dot and never matches a snapshot name, so neither the remote rotation nor a restore ever sees it.
+    // Starts with a dot and never matches a backup name, so neither the remote rotation nor a restore ever sees it.
     private const string PROBE_FILE_NAME_PREFIX = '.geoloc-map-destination-test-';
 
     private const string PROBE_FILE_CONTENTS = "Test file written by geoloc-map. It is deleted at once: if it stays, the delete was refused and it can be removed by hand.\n";

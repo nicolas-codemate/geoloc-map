@@ -48,7 +48,7 @@ final readonly class ImportInitialMapConfigurationCommand
         };
         $io->writeln($importStatusLine);
 
-        // An installation upgraded to a version with backups holds maps but no snapshot yet.
+        // An installation upgraded to a version with backups holds maps but no backup yet.
         $recordsInitialBackup = match ($importStatus) {
             InitialImportStatus::Imported => true,
             InitialImportStatus::DatabaseAlreadyHoldsMaps => [] === ($this->configurationBackupStoreProvider)()->list(),

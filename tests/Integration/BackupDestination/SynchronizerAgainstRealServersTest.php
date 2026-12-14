@@ -42,8 +42,8 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
 
     private const string FOREIGN_FILE_NAME = 'notes.txt';
 
-    // The fixture of the sftp server holds three snapshots of January 2020 there, owned by root.
-    private const string OLDEST_UNDELETABLE_SNAPSHOT_FILE_NAME = '20200101T030000.000000Z-scheduled-1maps.json.enc';
+    // The fixture of the sftp server holds three backups of January 2020 there, owned by root.
+    private const string OLDEST_UNDELETABLE_BACKUP_FILE_NAME = '20200101T030000.000000Z-scheduled-1maps.json.enc';
 
     private string $sftpDestinationDsn;
 
@@ -95,7 +95,7 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
         $this->removeTemporarySqliteDatabase();
     }
 
-    public function testSendsTheSnapshotsToEachServerThenRotatesThemThereLeavingAForeignFile(): void
+    public function testSendsTheBackupsToEachServerThenRotatesThemThereLeavingAForeignFile(): void
     {
         $sftpTestDirectoryDsn = $this->appendToDsnPath($this->sftpDestinationDsn, $this->testDirectoryName);
         $s3TestPrefixDsn = $this->appendToDsnPath($this->s3DestinationDsn, $this->testDirectoryName);
@@ -107,9 +107,9 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
         foreach ($testDestinationFilesystems as $testDestinationFilesystem) {
             $testDestinationFilesystem->write(self::FOREIGN_FILE_NAME, 'written by someone else');
         }
-        $this->writeLocalSnapshot();
-        $secondLocalSnapshot = $this->writeLocalSnapshot();
-        $thirdLocalSnapshot = $this->writeLocalSnapshot();
+        $this->writeLocalBackup();
+        $secondLocalBackup = $this->writeLocalBackup();
+        $thirdLocalBackup = $this->writeLocalBackup();
         $synchronizer = $this->createSynchronizer($sftpTestDirectoryDsn . ' ' . $s3TestPrefixDsn, retentionCount: 2);
 
         $firstRunResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
@@ -117,19 +117,19 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
         $this->assertSame([[2, 0, null], [2, 0, null]], $this->summarizeResults($firstRunResults));
         foreach ($testDestinationFilesystems as $testDestinationFilesystem) {
             $this->assertSame(
-                $this->readLocalSnapshotContentsByFileName([$secondLocalSnapshot, $thirdLocalSnapshot]),
-                $this->readSnapshotContentsByFileName($testDestinationFilesystem),
+                $this->readLocalBackupContentsByFileName([$secondLocalBackup, $thirdLocalBackup]),
+                $this->readBackupContentsByFileName($testDestinationFilesystem),
             );
         }
 
-        $fourthLocalSnapshot = $this->writeLocalSnapshot();
+        $fourthLocalBackup = $this->writeLocalBackup();
         $secondRunResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
         $this->assertSame([[1, 1, null], [1, 1, null]], $this->summarizeResults($secondRunResults));
         foreach ($testDestinationFilesystems as $testDestinationFilesystem) {
             $this->assertSame(
-                $this->readLocalSnapshotContentsByFileName([$thirdLocalSnapshot, $fourthLocalSnapshot]),
-                $this->readSnapshotContentsByFileName($testDestinationFilesystem),
+                $this->readLocalBackupContentsByFileName([$thirdLocalBackup, $fourthLocalBackup]),
+                $this->readBackupContentsByFileName($testDestinationFilesystem),
             );
             $this->assertArrayHasKey(self::FOREIGN_FILE_NAME, $this->listFileSizesByPath($testDestinationFilesystem));
         }
@@ -143,7 +143,7 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
 
         $this->assertSame([[0, 1, BackupDestinationFailure::PermissionDenied]], $this->summarizeResults($synchronizationResults));
         $readOnlyDirectoryFilesystem = $this->createRealFilesystem($this->resolveRealDestination($readOnlyDirectoryDsn));
-        $this->assertArrayHasKey(self::OLDEST_UNDELETABLE_SNAPSHOT_FILE_NAME, $this->listFileSizesByPath($readOnlyDirectoryFilesystem));
+        $this->assertArrayHasKey(self::OLDEST_UNDELETABLE_BACKUP_FILE_NAME, $this->listFileSizesByPath($readOnlyDirectoryFilesystem));
         $this->assertSame(
             ['Backup destination "sftp://sftp:22/read-only" failed: permission_denied (App\Exception\BackupDestinationCheckFailedException)'],
             $this->cleanLogMessages(LogLevel::ERROR),
@@ -152,7 +152,7 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
 
     public function testAWriteRefusedByTheSftpServerIsPermissionDenied(): void
     {
-        $this->writeLocalSnapshot();
+        $this->writeLocalBackup();
         $readOnlyDirectoryDsn = $this->replaceDsnPath($this->sftpDestinationDsn, self::SFTP_READ_ONLY_DIRECTORY);
 
         $synchronizationResults = $this->createSynchronizer($readOnlyDirectoryDsn)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
@@ -179,7 +179,7 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
         );
     }
 
-    private function writeLocalSnapshot(): ConfigurationBackup
+    private function writeLocalBackup(): ConfigurationBackup
     {
         $plainConfigurationJson = json_encode([['mapName' => 'delivery_van_' . bin2hex(random_bytes(4))]], JSON_THROW_ON_ERROR);
 
@@ -219,16 +219,16 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
     }
 
     /**
-     * @param list<ConfigurationBackup> $snapshots
+     * @param list<ConfigurationBackup> $backups
      *
      * @return array<string, string> sorted by file name
      */
-    private function readLocalSnapshotContentsByFileName(array $snapshots): array
+    private function readLocalBackupContentsByFileName(array $backups): array
     {
         $contentsByFileName = [];
-        foreach ($snapshots as $snapshot) {
-            $fileName = $this->backupStore->buildBackupFileName($snapshot->id);
-            $contentsByFileName[$fileName] = $this->backupStore->readEncryptedContents($snapshot->id);
+        foreach ($backups as $backup) {
+            $fileName = $this->backupStore->buildBackupFileName($backup->id);
+            $contentsByFileName[$fileName] = $this->backupStore->readEncryptedContents($backup->id);
         }
         ksort($contentsByFileName);
 
@@ -238,7 +238,7 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
     /**
      * @return array<string, string> sorted by file name
      */
-    private function readSnapshotContentsByFileName(FlysystemFilesystem $filesystem): array
+    private function readBackupContentsByFileName(FlysystemFilesystem $filesystem): array
     {
         $contentsByFileName = [];
         foreach (array_keys($this->listFileSizesByPath($filesystem)) as $path) {

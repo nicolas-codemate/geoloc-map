@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace App\Exception;
 
-use App\Enum\ConfigurationSource;
+use App\Enum\ConfigurationStorageMode;
 use InvalidArgumentException;
 
-class InvalidConfigurationSourceException extends InvalidArgumentException
+class InvalidConfigurationStorageModeException extends InvalidArgumentException
 {
     public function __construct(string $invalidValue)
     {
         $acceptedValues = array_map(
-            static fn(ConfigurationSource $configurationSource): string => $configurationSource->value,
-            ConfigurationSource::cases(),
+            static fn(ConfigurationStorageMode $configurationStorageMode): string => $configurationStorageMode->value,
+            ConfigurationStorageMode::cases(),
         );
 
         parent::__construct(sprintf(

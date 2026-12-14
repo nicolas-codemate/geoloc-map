@@ -9,7 +9,7 @@ use App\Exception\InvalidAdministratorPasswordHashException;
 use App\Exception\InvalidBackupDestinationException;
 use App\Exception\InvalidBackupEmailConfigurationException;
 use App\Exception\InvalidBackupRetentionCountException;
-use App\Exception\InvalidConfigurationSourceException;
+use App\Exception\InvalidConfigurationStorageModeException;
 use App\Exception\InvalidEncryptionKeyException;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use App\Tests\Unit\Security\AdministratorPasswordHashTest;
@@ -21,7 +21,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\DependencyInjection\Exception\RuntimeException;
 
-class PrepareConfigurationSourceCommandTest extends KernelTestCase
+class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
 {
     use TemporarySqliteDatabaseTrait;
 
@@ -36,7 +36,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $this->removeTemporarySqliteDatabase();
     }
 
-    public function testJsonSourcePrintsJsonAndDoesNotCreateTheDataDirectory(): void
+    public function testJsonModePrintsJsonAndDoesNotCreateTheDataDirectory(): void
     {
         $dataDirectory = $this->useMissingDataDirectory('json');
 
@@ -47,7 +47,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $this->assertDirectoryDoesNotExist($dataDirectory);
     }
 
-    public function testDatabaseSourcePrintsDatabaseAndCreatesTheDataDirectory(): void
+    public function testDatabaseModePrintsDatabaseAndCreatesTheDataDirectory(): void
     {
         $dataDirectory = $this->useMissingDataDirectory('database');
 
@@ -68,7 +68,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
     }
 
     #[DataProvider('emptyDataDirectoryProvider')]
-    public function testJsonSourceIgnoresAnEmptyDataDirectory(string $emptyDataDirectory): void
+    public function testJsonModeIgnoresAnEmptyDataDirectory(string $emptyDataDirectory): void
     {
         $this->useMissingDataDirectory('json');
         $this->setTestEnvironmentVariable('GEOLOC_DATA_DIR', $emptyDataDirectory);
@@ -79,7 +79,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $this->assertSame("json\n", $commandTester->getDisplay());
     }
 
-    public function testDatabaseSourceRefusesAnEmptyDataDirectory(): void
+    public function testDatabaseModeRefusesAnEmptyDataDirectory(): void
     {
         $this->useMissingDataDirectory('database');
         $this->setTestEnvironmentVariable('GEOLOC_DATA_DIR', '');
@@ -90,11 +90,11 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $this->runPrepareCommand();
     }
 
-    public function testUnknownSourceFailsWithTheAcceptedValues(): void
+    public function testUnknownStorageModeFailsWithTheAcceptedValues(): void
     {
         $this->useMissingDataDirectory('sqlite');
 
-        $this->expectException(InvalidConfigurationSourceException::class);
+        $this->expectException(InvalidConfigurationStorageModeException::class);
         $this->expectExceptionMessage('Invalid value "sqlite" for GEOLOC_CONFIG_STORAGE. Accepted values: json, database.');
 
         $this->runPrepareCommand();
@@ -125,7 +125,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
     }
 
     #[DataProvider('missingEncryptionKeyProvider')]
-    public function testDatabaseSourceRefusesAMissingEncryptionKeyBeforeCreatingTheDataDirectory(?string $missingEncryptionKey): void
+    public function testDatabaseModeRefusesAMissingEncryptionKeyBeforeCreatingTheDataDirectory(?string $missingEncryptionKey): void
     {
         $dataDirectory = $this->useMissingDataDirectory('database');
         $this->useEncryptionKey($missingEncryptionKey);
@@ -139,7 +139,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
     }
 
     #[DataProvider('malformedEncryptionKeyProvider')]
-    public function testDatabaseSourceRefusesAMalformedEncryptionKeyWithoutPrintingIt(string $malformedEncryptionKey): void
+    public function testDatabaseModeRefusesAMalformedEncryptionKeyWithoutPrintingIt(string $malformedEncryptionKey): void
     {
         $dataDirectory = $this->useMissingDataDirectory('database');
         $this->useEncryptionKey($malformedEncryptionKey);
@@ -155,7 +155,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
 
     #[DataProvider('missingEncryptionKeyProvider')]
     #[DataProvider('malformedEncryptionKeyProvider')]
-    public function testJsonSourceIgnoresAnInvalidEncryptionKey(?string $invalidEncryptionKey): void
+    public function testJsonModeIgnoresAnInvalidEncryptionKey(?string $invalidEncryptionKey): void
     {
         $this->useMissingDataDirectory('json');
         $this->useEncryptionKey($invalidEncryptionKey);
@@ -166,7 +166,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $this->assertSame("json\n", $commandTester->getDisplay());
     }
 
-    public function testDatabaseSourceAcceptsARecognizedAdministratorPasswordHash(): void
+    public function testDatabaseModeAcceptsARecognizedAdministratorPasswordHash(): void
     {
         $this->useMissingDataDirectory('database');
         $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
@@ -178,7 +178,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
     }
 
     #[DataProviderExternal(AdministratorPasswordHashTest::class, 'blankHashProvider')]
-    public function testDatabaseSourceAcceptsABlankAdministratorPasswordHash(string $blankHash): void
+    public function testDatabaseModeAcceptsABlankAdministratorPasswordHash(string $blankHash): void
     {
         $this->useMissingDataDirectory('database');
         $this->replaceAdminPasswordHashEnvironmentValue($blankHash);
@@ -190,7 +190,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
     }
 
     #[DataProviderExternal(AdministratorPasswordHashTest::class, 'malformedHashProvider')]
-    public function testDatabaseSourceRefusesAMalformedAdministratorPasswordHashWithoutPrintingIt(string $malformedHash): void
+    public function testDatabaseModeRefusesAMalformedAdministratorPasswordHashWithoutPrintingIt(string $malformedHash): void
     {
         $dataDirectory = $this->useMissingDataDirectory('database');
         $this->replaceAdminPasswordHashEnvironmentValue($malformedHash);
@@ -207,7 +207,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
     }
 
     #[DataProviderExternal(AdministratorPasswordHashTest::class, 'malformedHashProvider')]
-    public function testJsonSourceIgnoresAMalformedAdministratorPasswordHash(string $malformedHash): void
+    public function testJsonModeIgnoresAMalformedAdministratorPasswordHash(string $malformedHash): void
     {
         $this->useMissingDataDirectory('json');
         $this->replaceAdminPasswordHashEnvironmentValue($malformedHash);
@@ -218,7 +218,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $this->assertSame("json\n", $commandTester->getDisplay());
     }
 
-    public function testDatabaseSourceRefusesABackupRetentionCountBelowTwoBeforeCreatingTheDataDirectory(): void
+    public function testDatabaseModeRefusesABackupRetentionCountBelowTwoBeforeCreatingTheDataDirectory(): void
     {
         $dataDirectory = $this->useMissingDataDirectory('database');
         $this->replaceBackupRetentionCountEnvironmentValue('1');
@@ -236,7 +236,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $this->assertDirectoryDoesNotExist($dataDirectory);
     }
 
-    public function testJsonSourceIgnoresAnInvalidBackupRetentionCount(): void
+    public function testJsonModeIgnoresAnInvalidBackupRetentionCount(): void
     {
         $this->useMissingDataDirectory('json');
         $this->replaceBackupRetentionCountEnvironmentValue('abc');
@@ -247,7 +247,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $this->assertSame("json\n", $commandTester->getDisplay());
     }
 
-    public function testDatabaseSourceRefusesAnUnknownBackupDestinationSchemeWithoutPrintingThePassword(): void
+    public function testDatabaseModeRefusesAnUnknownBackupDestinationSchemeWithoutPrintingThePassword(): void
     {
         $dataDirectory = $this->useMissingDataDirectory('database');
         $this->replaceBackupDestinationsEnvironmentValue('ftp://backup-user:' . self::BACKUP_DESTINATION_PASSWORD . '@backup.example.com/backups');
@@ -259,7 +259,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $this->assertDirectoryDoesNotExist($dataDirectory);
     }
 
-    public function testDatabaseSourceRefusesAMalformedBackupDestinationWithoutQuotingIt(): void
+    public function testDatabaseModeRefusesAMalformedBackupDestinationWithoutQuotingIt(): void
     {
         $dataDirectory = $this->useMissingDataDirectory('database');
         $malformedBackupDestination = 'sftp://backup-user:' . self::BACKUP_DESTINATION_PASSWORD . '/with-slash@backup.example.com/backups';
@@ -273,7 +273,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $this->assertDirectoryDoesNotExist($dataDirectory);
     }
 
-    public function testDatabaseSourceRefusesTwoBackupDestinationsJoinedByACommaWithoutPrintingThePassword(): void
+    public function testDatabaseModeRefusesTwoBackupDestinationsJoinedByACommaWithoutPrintingThePassword(): void
     {
         $dataDirectory = $this->useMissingDataDirectory('database');
         $this->replaceBackupDestinationsEnvironmentValue(
@@ -293,7 +293,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $this->assertDirectoryDoesNotExist($dataDirectory);
     }
 
-    public function testDatabaseSourceRefusesTwoBackupDestinationsPointingToTheSamePlace(): void
+    public function testDatabaseModeRefusesTwoBackupDestinationsPointingToTheSamePlace(): void
     {
         $this->useMissingDataDirectory('database');
         $this->replaceBackupDestinationsEnvironmentValue(
@@ -311,7 +311,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $this->assertStringNotContainsString(self::BACKUP_DESTINATION_PASSWORD, $exceptionMessage);
     }
 
-    public function testDatabaseSourceAcceptsAPrivateKeyPathToAMissingFile(): void
+    public function testDatabaseModeAcceptsAPrivateKeyPathToAMissingFile(): void
     {
         $dataDirectory = $this->useMissingDataDirectory('database');
         $missingPrivateKeyPath = $dataDirectory . '-missing-private-key';
@@ -334,7 +334,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
     }
 
     #[DataProvider('emptyBackupDestinationsProvider')]
-    public function testDatabaseSourceAcceptsEmptyBackupDestinations(string $emptyBackupDestinations): void
+    public function testDatabaseModeAcceptsEmptyBackupDestinations(string $emptyBackupDestinations): void
     {
         $dataDirectory = $this->useMissingDataDirectory('database');
         $this->replaceBackupDestinationsEnvironmentValue($emptyBackupDestinations);
@@ -346,7 +346,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $this->assertDirectoryExists($dataDirectory);
     }
 
-    public function testJsonSourceIgnoresAnInvalidBackupDestination(): void
+    public function testJsonModeIgnoresAnInvalidBackupDestination(): void
     {
         $this->useMissingDataDirectory('json');
         $this->replaceBackupDestinationsEnvironmentValue('ftp://backup-user:' . self::BACKUP_DESTINATION_PASSWORD . '@backup.example.com/backups');
@@ -357,7 +357,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $this->assertSame("json\n", $commandTester->getDisplay());
     }
 
-    public function testDatabaseSourceRefusesBackupEmailRecipientsWithoutASender(): void
+    public function testDatabaseModeRefusesBackupEmailRecipientsWithoutASender(): void
     {
         $dataDirectory = $this->useMissingDataDirectory('database');
         $this->replaceBackupEmailRecipientsEnvironmentValue('admin@example.com');
@@ -370,7 +370,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $this->assertDirectoryDoesNotExist($dataDirectory);
     }
 
-    public function testDatabaseSourceRefusesAnInvalidBackupEmailRecipientByRankWithoutQuotingIt(): void
+    public function testDatabaseModeRefusesAnInvalidBackupEmailRecipientByRankWithoutQuotingIt(): void
     {
         $this->useMissingDataDirectory('database');
         $this->replaceBackupEmailRecipientsEnvironmentValue("admin@example.com\nnot-an-address-value");
@@ -383,7 +383,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $this->assertStringNotContainsString('not-an-address-value', $exceptionMessage);
     }
 
-    public function testDatabaseSourceRefusesTheDefaultMailerDsnWhenBackupEmailRecipientsAreSet(): void
+    public function testDatabaseModeRefusesTheDefaultMailerDsnWhenBackupEmailRecipientsAreSet(): void
     {
         $this->useMissingDataDirectory('database');
         $this->replaceBackupEmailRecipientsEnvironmentValue('admin@example.com');
@@ -395,7 +395,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $this->assertStringStartsWith('MAILER_DSN: it sends no mail', $exceptionMessage);
     }
 
-    public function testDatabaseSourceRefusesAnInvalidMailerDsnWithoutPrintingThePassword(): void
+    public function testDatabaseModeRefusesAnInvalidMailerDsnWithoutPrintingThePassword(): void
     {
         $this->useMissingDataDirectory('database');
         $this->replaceBackupEmailRecipientsEnvironmentValue('admin@example.com');
@@ -409,7 +409,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $this->assertStringNotContainsString('leaky-smtp', $exceptionMessage);
     }
 
-    public function testDatabaseSourceAcceptsBackupEmailRecipientsWithASenderAndASmtpMailerDsn(): void
+    public function testDatabaseModeAcceptsBackupEmailRecipientsWithASenderAndASmtpMailerDsn(): void
     {
         $dataDirectory = $this->useMissingDataDirectory('database');
         $this->replaceBackupEmailRecipientsEnvironmentValue('admin@example.com, backup@example.com');
@@ -423,7 +423,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $this->assertDirectoryExists($dataDirectory);
     }
 
-    public function testDatabaseSourceIgnoresTheMailerDsnAndTheSenderWithoutBackupEmailRecipients(): void
+    public function testDatabaseModeIgnoresTheMailerDsnAndTheSenderWithoutBackupEmailRecipients(): void
     {
         $this->useMissingDataDirectory('database');
         $this->replaceBackupEmailRecipientsEnvironmentValue(" \n ");
@@ -436,7 +436,7 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $this->assertSame("database\n", $commandTester->getDisplay());
     }
 
-    public function testJsonSourceIgnoresTheBackupEmailVariables(): void
+    public function testJsonModeIgnoresTheBackupEmailVariables(): void
     {
         $this->useMissingDataDirectory('json');
         $this->replaceBackupEmailRecipientsEnvironmentValue('not an address');
@@ -460,9 +460,9 @@ class PrepareConfigurationSourceCommandTest extends KernelTestCase
         $this->replaceEncryptionKeyEnvironmentValue($encryptionKey);
     }
 
-    private function useMissingDataDirectory(string $configurationSource): string
+    private function useMissingDataDirectory(string $configurationStorageMode): string
     {
-        $dataDirectory = $this->useTemporarySqliteDatabase($configurationSource);
+        $dataDirectory = $this->useTemporarySqliteDatabase($configurationStorageMode);
         rmdir($dataDirectory);
 
         return $dataDirectory;

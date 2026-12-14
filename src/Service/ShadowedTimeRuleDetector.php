@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Enum\DayMatcherType;
 use App\Enum\FrenchHoliday;
 use App\Exception\InvalidDayMatcherException;
 use App\Model\CoveredDays;
 use App\Model\DayMatcher;
-use App\Enum\DayMatcherType;
 use DateTimeImmutable;
 
 final readonly class ShadowedTimeRuleDetector

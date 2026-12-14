@@ -17,7 +17,7 @@ use Symfony\Component\HttpKernel\KernelEvents;
 use Throwable;
 
 /**
- * Sends the snapshots to the backup destinations once the response is sent or the command has finished, when a recording asked for it.
+ * Sends the backups to the backup destinations once the response is sent or the command has finished, when a recording asked for it.
  */
 #[WithMonologChannel('backup_destination')]
 final readonly class BackupDestinationSynchronizationListener

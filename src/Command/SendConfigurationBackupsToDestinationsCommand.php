@@ -6,7 +6,7 @@ namespace App\Command;
 
 use App\Enum\BackupDestinationSynchronizationStatus;
 use App\Enum\BackupDestinationSynchronizationTrigger;
-use App\Enum\ConfigurationSource;
+use App\Enum\ConfigurationStorageMode;
 use App\Exception\InvalidBackupDestinationException;
 use App\Model\BackupDestinationSynchronizationResult;
 use App\Service\BackupDestinationSynchronizer;
@@ -31,7 +31,7 @@ final readonly class SendConfigurationBackupsToDestinationsCommand
      */
     public function __construct(
         #[Autowire(env: 'GEOLOC_CONFIG_STORAGE')]
-        private string $configuredSourceValue,
+        private string $configuredStorageModeValue,
         #[AutowireServiceClosure(ConfiguredBackupDestinations::class)]
         private Closure $configuredBackupDestinationsProvider,
         #[AutowireServiceClosure(BackupDestinationSynchronizer::class)]
@@ -41,8 +41,8 @@ final readonly class SendConfigurationBackupsToDestinationsCommand
 
     public function __invoke(SymfonyStyle $io): int
     {
-        $configurationSource = ConfigurationSource::fromEnvironmentValue($this->configuredSourceValue);
-        if (!$configurationSource->storesConfigurationInDatabase()) {
+        $configurationStorageMode = ConfigurationStorageMode::fromEnvironmentValue($this->configuredStorageModeValue);
+        if (!$configurationStorageMode->storesConfigurationInDatabase()) {
             $io->error('json mode: the configuration is GEOLOC_OBJECTS itself, there is no backup to send.');
 
             return Command::FAILURE;

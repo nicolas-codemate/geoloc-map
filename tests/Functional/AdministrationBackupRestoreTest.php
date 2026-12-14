@@ -712,7 +712,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->assertSame(['fleet'], $this->readPreviewMapNames($restorePreviewCrawler, 'added'));
     }
 
-    public function testRestoringASnapshotFetchedFromABackupDestinationAfterTheLossOfTheLocalOnes(): void
+    public function testRestoringABackupFetchedFromABackupDestinationAfterTheLossOfTheLocalOnes(): void
     {
         $this->prepareAdministrationDatabaseWithMaps([self::FLEET_WITH_SANDBOX_TRUCK, $this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $this->replaceBackupDestinationsEnvironmentValue(self::SFTP_DESTINATION_DSN);
@@ -741,7 +741,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->assertStringStartsWith('Le fichier de sauvegarde a été restauré : 2 cartes.', $this->readFlashMessages($restoredCrawler, 'status')[0] ?? '');
     }
 
-    public function testRestoringTheAttachmentOfABackupEmailAfterTheLossOfTheLocalSnapshots(): void
+    public function testRestoringTheAttachmentOfABackupEmailAfterTheLossOfTheLocalBackups(): void
     {
         $this->prepareAdministrationDatabaseWithMaps([self::FLEET_WITH_SANDBOX_TRUCK, $this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $this->replaceBackupEmailRecipientsEnvironmentValue('ops@example.com');

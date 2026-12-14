@@ -15,7 +15,7 @@ use Psr\Log\LoggerInterface;
 use Throwable;
 
 /**
- * Replaces the stored configuration with a snapshot or an uploaded file, after writing a snapshot of the configuration it replaces.
+ * Replaces the stored configuration with a backup or an uploaded file, after writing a backup of the configuration it replaces.
  * The caller reads the whole source into memory first. The rotation of the backups runs only after a successful replacement, so a failed replacement deletes nothing.
  * An import is never refused because of its backup (docs/operations.md), a restore is: it may read the very backup it replaces.
  */
@@ -68,7 +68,7 @@ final readonly class ConfigurationReplacer
             return new ConfigurationReplacementResult(ConfigurationReplacementStatus::RefusedByValidation, $importAnalysisResult);
         }
 
-        // Taken before the snapshot of the current configuration, so a change saved in between makes the replacement fail.
+        // Taken before the backup of the current configuration, so a change saved in between makes the replacement fail.
         $currentConfigurationFingerprint = $this->mapDefinitionRepository->computeConfigurationFingerprint();
         if (null !== $expectedConfigurationFingerprint && $expectedConfigurationFingerprint !== $currentConfigurationFingerprint) {
             return new ConfigurationReplacementResult(ConfigurationReplacementStatus::ConfigurationChanged, $importAnalysisResult);

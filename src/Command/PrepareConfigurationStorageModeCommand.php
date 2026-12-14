@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Command;
 
-use App\Enum\ConfigurationSource;
+use App\Enum\ConfigurationStorageMode;
 use App\Security\AdministratorPasswordHash;
 use App\Service\ConfigurationBackupRetentionCount;
 use App\Service\ConfiguredBackupDestinations;
@@ -20,10 +20,10 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\Filesystem\Filesystem;
 
 /**
- * Prints only the source name on stdout: the container entrypoint reads it to decide whether to migrate and import.
+ * Prints only the storage mode name on stdout: the container entrypoint reads it to decide whether to migrate and import.
  */
 #[AsCommand(name: 'app:configuration:prepare-source', description: 'Checks GEOLOC_CONFIG_STORAGE, checks GEOLOC_ENCRYPTION_KEY, ADMIN_PASSWORD_HASH, GEOLOC_BACKUP_RETENTION_COUNT, GEOLOC_BACKUP_DESTINATIONS, GEOLOC_BACKUP_EMAIL_RECIPIENTS, GEOLOC_BACKUP_EMAIL_SENDER and MAILER_DSN and creates the data directory in database mode, and prints the configuration storage mode')]
-final readonly class PrepareConfigurationSourceCommand
+final readonly class PrepareConfigurationStorageModeCommand
 {
     /**
      * @param Closure(): GeolocDataDirectory $geolocDataDirectoryProvider
@@ -35,7 +35,7 @@ final readonly class PrepareConfigurationSourceCommand
      */
     public function __construct(
         #[Autowire(env: 'GEOLOC_CONFIG_STORAGE')]
-        private string $configuredSourceValue,
+        private string $configuredStorageModeValue,
         #[AutowireServiceClosure(GeolocDataDirectory::class)]
         private Closure $geolocDataDirectoryProvider,
         #[AutowireServiceClosure(GeolocEncryptionKeyChecker::class)]
@@ -54,19 +54,19 @@ final readonly class PrepareConfigurationSourceCommand
 
     public function __invoke(OutputInterface $output): int
     {
-        $configurationSource = ConfigurationSource::fromEnvironmentValue($this->configuredSourceValue);
+        $configurationStorageMode = ConfigurationStorageMode::fromEnvironmentValue($this->configuredStorageModeValue);
 
-        match ($configurationSource) {
-            ConfigurationSource::Json => null,
-            ConfigurationSource::Database => $this->prepareDatabaseSource(),
+        match ($configurationStorageMode) {
+            ConfigurationStorageMode::Json => null,
+            ConfigurationStorageMode::Database => $this->prepareDatabaseStorageMode(),
         };
 
-        $output->writeln($configurationSource->value);
+        $output->writeln($configurationStorageMode->value);
 
         return Command::SUCCESS;
     }
 
-    private function prepareDatabaseSource(): void
+    private function prepareDatabaseStorageMode(): void
     {
         ($this->geolocEncryptionKeyCheckerProvider)()->assertKeyIsValid();
         ($this->administratorPasswordHashProvider)()->assertIsAbsentOrRecognized();

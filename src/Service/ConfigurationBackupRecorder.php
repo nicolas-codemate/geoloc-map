@@ -15,7 +15,7 @@ use Psr\Log\LoggerInterface;
 use Throwable;
 
 /**
- * Writes one encrypted snapshot of the current configuration, unless it holds no map or the same configuration as the newest snapshot. Written or skipped as identical, it then deletes the snapshots beyond the retention, except for the reasons recorded before an import, a deletion or a restore: the recording after the change rotates.
+ * Writes one encrypted backup of the current configuration, unless it holds no map or the same configuration as the newest backup. Written or skipped as identical, it then deletes the backups beyond the retention, except for the reasons recorded before an import, a deletion or a restore: the recording after the change rotates.
  */
 final readonly class ConfigurationBackupRecorder
 {
@@ -30,19 +30,19 @@ final readonly class ConfigurationBackupRecorder
     }
 
     /**
-     * Never throws: it runs once a save is committed, or just before an import, a map deletion or a restore, and a failed snapshot must not turn that change into an error page.
+     * Never throws: it runs once a save is committed, or just before an import, a map deletion or a restore, and a failed backup must not turn that change into an error page.
      */
     public function record(ConfigurationBackupReason $reason): ConfigurationBackupRecordingResult
     {
         try {
             $retentionCount = $this->configurationBackupRetentionCount->resolve();
 
-            // The export runs under the lock too, so the newest snapshot is the configuration seen by the last recording.
+            // The export runs under the lock too, so the newest backup is the configuration seen by the last recording.
             $recordingResult = $this->configurationBackupStore->runExclusively(
                 fn (): ConfigurationBackupRecordingResult => $this->recordWhileHoldingTheLock($reason, $retentionCount),
             );
 
-            // An identical snapshot is sent too: the destinations may have missed it at the save that wrote it.
+            // An identical backup is sent too: the destinations may have missed it at the save that wrote it.
             match ($recordingResult->status) {
                 ConfigurationBackupRecordingStatus::Created,
                 ConfigurationBackupRecordingStatus::IdenticalToNewest => $this->backupDestinationSynchronizationRequest->markAsRequested(),
@@ -85,7 +85,7 @@ final readonly class ConfigurationBackupRecorder
         $exportedMapConfigurations = json_decode($plainConfigurationJson, true, flags: JSON_THROW_ON_ERROR);
         $mapCount = count($exportedMapConfigurations);
 
-        // The import refuses a file without any map, so such a snapshot could never be restored.
+        // The import refuses a file without any map, so such a backup could never be restored.
         if (0 === $mapCount) {
             $this->logger->info(sprintf('Configuration backup "%s" not written: the configuration holds no map', $reason->value));
 
@@ -157,7 +157,7 @@ final readonly class ConfigurationBackupRecorder
     }
 
     /**
-     * A snapshot written by an older version restores the same maps as the base: it is not a change.
+     * A backup written by an older version restores the same maps as the base: it is not a change.
      *
      * @param list<array<string, mixed>> $exportedMapConfigurations
      */

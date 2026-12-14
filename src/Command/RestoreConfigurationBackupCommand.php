@@ -6,7 +6,7 @@ namespace App\Command;
 
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Enum\ConfigurationReplacementStatus;
-use App\Enum\ConfigurationSource;
+use App\Enum\ConfigurationStorageMode;
 use App\Exception\UnreadableConfigurationBackupException;
 use App\Model\ConfigurationReplacementResult;
 use App\Service\ConfigurationBackupStore;
@@ -34,7 +34,7 @@ final readonly class RestoreConfigurationBackupCommand
      */
     public function __construct(
         #[Autowire(env: 'GEOLOC_CONFIG_STORAGE')]
-        private string $configuredSourceValue,
+        private string $configuredStorageModeValue,
         #[AutowireServiceClosure(ConfigurationBackupStore::class)]
         private Closure $configurationBackupStoreProvider,
         #[AutowireServiceClosure(ConfigurationReplacer::class)]
@@ -49,8 +49,8 @@ final readonly class RestoreConfigurationBackupCommand
         #[Option(description: 'Restores even when the current configuration cannot be backed up because an object cannot be decrypted: that object is lost')]
         bool $withoutPriorBackup = false,
     ): int {
-        $configurationSource = ConfigurationSource::fromEnvironmentValue($this->configuredSourceValue);
-        if (!$configurationSource->storesConfigurationInDatabase()) {
+        $configurationStorageMode = ConfigurationStorageMode::fromEnvironmentValue($this->configuredStorageModeValue);
+        if (!$configurationStorageMode->storesConfigurationInDatabase()) {
             $io->error('json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to restore into.');
 
             return Command::FAILURE;

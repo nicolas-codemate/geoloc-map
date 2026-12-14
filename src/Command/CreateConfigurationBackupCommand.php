@@ -6,7 +6,7 @@ namespace App\Command;
 
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
-use App\Enum\ConfigurationSource;
+use App\Enum\ConfigurationStorageMode;
 use App\Model\ConfigurationBackupRecordingResult;
 use App\Service\ConfigurationBackupRecorder;
 use Closure;
@@ -26,7 +26,7 @@ final readonly class CreateConfigurationBackupCommand
      */
     public function __construct(
         #[Autowire(env: 'GEOLOC_CONFIG_STORAGE')]
-        private string $configuredSourceValue,
+        private string $configuredStorageModeValue,
         #[AutowireServiceClosure(ConfigurationBackupRecorder::class)]
         private Closure $configurationBackupRecorderProvider,
     ) {
@@ -34,8 +34,8 @@ final readonly class CreateConfigurationBackupCommand
 
     public function __invoke(SymfonyStyle $io): int
     {
-        $configurationSource = ConfigurationSource::fromEnvironmentValue($this->configuredSourceValue);
-        if (!$configurationSource->storesConfigurationInDatabase()) {
+        $configurationStorageMode = ConfigurationStorageMode::fromEnvironmentValue($this->configuredStorageModeValue);
+        if (!$configurationStorageMode->storesConfigurationInDatabase()) {
             $io->error('json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to back up.');
 
             return Command::FAILURE;

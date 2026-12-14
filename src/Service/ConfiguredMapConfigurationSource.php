@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
-use App\Enum\ConfigurationSource;
+use App\Enum\ConfigurationStorageMode;
 use App\Model\ManualClosure;
 use Psr\Container\ContainerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
@@ -19,7 +19,7 @@ final readonly class ConfiguredMapConfigurationSource implements MapConfiguratio
 {
     public function __construct(
         #[Autowire(env: 'GEOLOC_CONFIG_STORAGE')]
-        private string $configuredSourceValue,
+        private string $configuredStorageModeValue,
         #[AutowireLocator([JsonMapConfigurationSource::class, DatabaseMapConfigurationSource::class])]
         private ContainerInterface $mapConfigurationSources,
     ) {
@@ -52,9 +52,9 @@ final readonly class ConfiguredMapConfigurationSource implements MapConfiguratio
 
     private function activeSource(): MapConfigurationSourceInterface
     {
-        $activeSourceServiceId = match (ConfigurationSource::fromEnvironmentValue($this->configuredSourceValue)) {
-            ConfigurationSource::Json => JsonMapConfigurationSource::class,
-            ConfigurationSource::Database => DatabaseMapConfigurationSource::class,
+        $activeSourceServiceId = match (ConfigurationStorageMode::fromEnvironmentValue($this->configuredStorageModeValue)) {
+            ConfigurationStorageMode::Json => JsonMapConfigurationSource::class,
+            ConfigurationStorageMode::Database => DatabaseMapConfigurationSource::class,
         };
 
         $activeSource = $this->mapConfigurationSources->get($activeSourceServiceId);

@@ -512,7 +512,7 @@ class AdministrationMapFormTest extends WebTestCase
         $this->assertSame($backupFileNamesBeforeSave, $this->findBackupFileNames());
     }
 
-    public function testSavingMapsImportedWithMoreThanSevenDecimalsWritesNoSnapshot(): void
+    public function testSavingMapsImportedWithMoreThanSevenDecimalsWritesNoBackup(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([
             ['mapName' => 'fleet', 'default_latitude' => 48.123456789, 'default_longitude' => 2.987654321],

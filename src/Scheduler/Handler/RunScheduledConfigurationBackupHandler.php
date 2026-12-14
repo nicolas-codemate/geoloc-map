@@ -57,7 +57,7 @@ final readonly class RunScheduledConfigurationBackupHandler
         // The send below replaces the one the recording asked for: left in place, the request would start a second send when the worker stops.
         $this->backupDestinationSynchronizationRequest->takeRequest();
 
-        // Runs whatever the recording gave, so a destination that failed at an earlier run gets the snapshots it missed.
+        // Runs whatever the recording gave, so a destination that failed at an earlier run gets the backups it missed.
         $this->backupDestinationSynchronizer->synchronize(BackupDestinationSynchronizationTrigger::Scheduled);
     }
 

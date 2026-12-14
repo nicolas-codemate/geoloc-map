@@ -41,7 +41,7 @@ final readonly class BackupDestinationSynchronizationResult
     }
 
     /**
-     * A snapshot was recorded after the last pass listed the local ones: the destination does not hold it.
+     * A backup was recorded after the last pass listed the local ones: the destination does not hold it.
      */
     public static function missedBackupRecordedDuringRun(string $describedDestination, int $sentCount, int $deletedCount): self
     {

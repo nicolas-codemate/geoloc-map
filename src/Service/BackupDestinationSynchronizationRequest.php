@@ -7,7 +7,7 @@ namespace App\Service;
 use Symfony\Contracts\Service\ResetInterface;
 
 /**
- * Raised by a recording, taken once the response is sent or the command has finished, so the snapshots go to the backup destinations without delaying the save.
+ * Raised by a recording, taken once the response is sent or the command has finished, so the backups go to the backup destinations without delaying the save.
  */
 final class BackupDestinationSynchronizationRequest implements ResetInterface
 {

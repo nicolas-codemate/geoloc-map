@@ -26,9 +26,9 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Throwable;
 
 /**
- * Copies the snapshots of GEOLOC_DATA_DIR/backups byte for byte to each SFTP or S3 destination, and deletes there the snapshots beyond the retention.
- * Sends each new snapshot to an e-mail destination, one e-mail per snapshot and per recipient, with no rotation.
- * Keeps no state between runs, except the id of the last snapshot sent by e-mail to each recipient, kept in the status file: an SFTP or S3 run compares the local listing with the remote one.
+ * Copies the backups of GEOLOC_DATA_DIR/backups byte for byte to each SFTP or S3 destination, and deletes there the backups beyond the retention.
+ * Sends each new backup to an e-mail destination, one e-mail per backup and per recipient, with no rotation.
+ * Keeps no state between runs, except the id of the last backup sent by e-mail to each recipient, kept in the status file: an SFTP or S3 run compares the local listing with the remote one.
  */
 #[WithMonologChannel('backup_destination')]
 final readonly class BackupDestinationSynchronizer
@@ -112,8 +112,8 @@ final readonly class BackupDestinationSynchronizer
     }
 
     /**
-     * A snapshot written during a pass had its own synchronization skipped, since this one held the lock: the next pass sends it.
-     * The local snapshots are listed once before the first pass and once after each pass: the listing made after a pass is the one the next pass sends.
+     * A backup written during a pass had its own synchronization skipped, since this one held the lock: the next pass sends it.
+     * The local backups are listed once before the first pass and once after each pass: the listing made after a pass is the one the next pass sends.
      *
      * @param non-empty-list<BackupDestination> $destinations
      *
@@ -248,7 +248,7 @@ final readonly class BackupDestinationSynchronizer
                 $retentionCount,
                 $timeBudget,
             ),
-            BackupDestinationType::Email => $this->sendNewSnapshotsByEmail($destination, $statusesOfRun, $localBackupsById, $timeBudget),
+            BackupDestinationType::Email => $this->sendNewBackupsByEmail($destination, $statusesOfRun, $localBackupsById, $timeBudget),
         };
     }
 
@@ -293,7 +293,7 @@ final readonly class BackupDestinationSynchronizer
                         throw $exception;
                     }
 
-                    // One snapshot that cannot be read or written keeps neither the other ones from being sent nor the rotation from running.
+                    // One backup that cannot be read or written keeps neither the other ones from being sent nor the rotation from running.
                     $firstFailure ??= $exception;
                 }
             }
@@ -338,18 +338,18 @@ final readonly class BackupDestinationSynchronizer
     }
 
     /**
-     * Sends, one e-mail per recipient, the snapshots each recipient has not received yet, and saves the id of each one at once:
-     * a stop or a crash after a delivery never sends the same e-mail twice. A recipient with no id saved yet receives the newest snapshot only,
-     * or every snapshot from the first one the sending server refused it.
+     * Sends, one e-mail per recipient, the backups each recipient has not received yet, and saves the id of each one at once:
+     * a stop or a crash after a delivery never sends the same e-mail twice. A recipient with no id saved yet receives the newest backup only,
+     * or every backup from the first one the sending server refused it.
      * The recipients are served from the least behind to the most behind, each one oldest first: a corrected address catching up on what it missed
-     * cannot spend the time budget before the others receive the newest snapshot.
-     * A snapshot rotated away since the listing is no longer sent.
+     * cannot spend the time budget before the others receive the newest backup.
+     * A backup rotated away since the listing is no longer sent.
      * A refusal of one recipient by the sending server stops that recipient for the run, not the others, and fails the destination at the end of the run.
-     * Any other failure stops the destination at once, so the saved ids only move over a contiguous run of snapshots.
+     * Any other failure stops the destination at once, so the saved ids only move over a contiguous run of backups.
      *
      * @param array<string, ConfigurationBackup> $localBackupsById newest first
      */
-    private function sendNewSnapshotsByEmail(
+    private function sendNewBackupsByEmail(
         BackupDestination $destination,
         BackupDestinationStatusesOfRun $statusesOfRun,
         array $localBackupsById,
@@ -381,7 +381,7 @@ final readonly class BackupDestinationSynchronizer
                     }
 
                     try {
-                        $this->backupEmailSender->sendSnapshot($destination, $recipientAddress, $backupToSend, $encryptedContents, $timeBudget);
+                        $this->backupEmailSender->sendBackup($destination, $recipientAddress, $backupToSend, $encryptedContents, $timeBudget);
                     } catch (Throwable $exception) {
                         $recipientRefusalDescription = $this->backupDestinationFailureClassifier->describeRecipientRefusalForLog($exception, $recipientAddress);
                         if (null === $recipientRefusalDescription) {
@@ -461,7 +461,7 @@ final readonly class BackupDestinationSynchronizer
     }
 
     /**
-     * Reads the status at this moment: an e-mail destination has saved the id of each snapshot it sent since the run started.
+     * Reads the status at this moment: an e-mail destination has saved the id of each backup it sent since the run started.
      */
     private function recordStoppedByTimeBudget(
         string $describedDestination,
@@ -500,8 +500,8 @@ final readonly class BackupDestinationSynchronizer
     }
 
     /**
-     * A destination that holds every snapshot listed before the pass is a success only when no snapshot was recorded during the pass:
-     * a success would cover a snapshot that the destination does not hold.
+     * A destination that holds every backup listed before the pass is a success only when no backup was recorded during the pass:
+     * a success would cover a backup that the destination does not hold.
      */
     private function saveSuccessUnlessBackupWasRecorded(
         BackupDestinationSynchronizationResult $succeededPassResult,
@@ -530,7 +530,7 @@ final readonly class BackupDestinationSynchronizer
     /**
      * @param array<string, ?int> $remoteFileSizesByName
      *
-     * @return list<string> ids of the remote files named like a snapshot
+     * @return list<string> ids of the remote files named like a backup
      */
     private function listRemoteBackupIds(array $remoteFileSizesByName): array
     {
@@ -577,8 +577,8 @@ final readonly class BackupDestinationSynchronizer
     }
 
     /**
-     * The newest snapshots among the local and the remote ones: after the loss of the data volume, the remote copies stay until newer snapshots replace them,
-     * and a snapshot deleted by hand on the server is neither sent again nor deleted remotely before newer ones push it out.
+     * The newest backups among the local and the remote ones: after the loss of the data volume, the remote copies stay until newer backups replace them,
+     * and a backup deleted by hand on the server is neither sent again nor deleted remotely before newer ones push it out.
      *
      * @param list<string> $remoteBackupIds
      * @param list<string> $localBackupIds
@@ -596,9 +596,9 @@ final readonly class BackupDestinationSynchronizer
     }
 
     /**
-     * Returns null when the snapshot was deleted since the listing, by the local rotation or by hand.
+     * Returns null when the backup was deleted since the listing, by the local rotation or by hand.
      *
-     * @throws UnreadableConfigurationBackupException when the snapshot exists but cannot be read
+     * @throws UnreadableConfigurationBackupException when the backup exists but cannot be read
      */
     private function readLocalEncryptedContents(string $backupId): ?string
     {

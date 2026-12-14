@@ -73,7 +73,7 @@ final readonly class MapConfigurationImporter
     }
 
     /**
-     * The maps of the file in the shape a stored map is read back with, so they can be compared with a stored map or a snapshot.
+     * The maps of the file in the shape a stored map is read back with, so they can be compared with a stored map or a backup.
      *
      * @return list<array<string, mixed>>
      */

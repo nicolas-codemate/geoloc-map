@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Command;
 
-use App\Enum\ConfigurationSource;
+use App\Enum\ConfigurationStorageMode;
 use App\Exception\UnreadableConfigurationExportException;
 use App\Service\MapConfigurationExporter;
 use App\Service\OwnerOnlyFileWriter;
@@ -32,7 +32,7 @@ final readonly class ExportMapConfigurationCommand
      */
     public function __construct(
         #[Autowire(env: 'GEOLOC_CONFIG_STORAGE')]
-        private string $configuredSourceValue,
+        private string $configuredStorageModeValue,
         #[AutowireServiceClosure(MapConfigurationExporter::class)]
         private Closure $mapConfigurationExporterProvider,
         private OwnerOnlyFileWriter $ownerOnlyFileWriter,
@@ -47,8 +47,8 @@ final readonly class ExportMapConfigurationCommand
     ): int {
         $errorIo = $io->getErrorStyle();
 
-        $configurationSource = ConfigurationSource::fromEnvironmentValue($this->configuredSourceValue);
-        if (!$configurationSource->storesConfigurationInDatabase()) {
+        $configurationStorageMode = ConfigurationStorageMode::fromEnvironmentValue($this->configuredStorageModeValue);
+        if (!$configurationStorageMode->storesConfigurationInDatabase()) {
             $errorIo->error('json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to export.');
 
             return Command::FAILURE;

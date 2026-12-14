@@ -24,12 +24,12 @@ class ConfigurationBackupReasonTest extends TestCase
         $this->assertSame(['Modification', 'Import', 'Avant import', 'Avant suppression', 'Avant restauration', 'Restauration', 'Manuel', 'Initial', 'Planifiée'], $labels);
     }
 
-    public function testOnlyTheSnapshotsBeforeAChangeLeaveTheRotationToTheRecordingAfterIt(): void
+    public function testOnlyTheBackupsBeforeAChangeLeaveTheRotationToTheRecordingAfterIt(): void
     {
-        $snapshotsBeforeAChange = [ConfigurationBackupReason::BeforeImport, ConfigurationBackupReason::BeforeDeletion, ConfigurationBackupReason::BeforeRestore];
+        $backupsBeforeAChange = [ConfigurationBackupReason::BeforeImport, ConfigurationBackupReason::BeforeDeletion, ConfigurationBackupReason::BeforeRestore];
 
         foreach (ConfigurationBackupReason::cases() as $reason) {
-            $this->assertSame(!in_array($reason, $snapshotsBeforeAChange, true), $reason->deletesBackupsBeyondTheRetention(), $reason->name);
+            $this->assertSame(!in_array($reason, $backupsBeforeAChange, true), $reason->deletesBackupsBeyondTheRetention(), $reason->name);
         }
     }
 }
