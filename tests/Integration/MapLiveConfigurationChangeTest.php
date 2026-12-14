@@ -101,7 +101,29 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
         $this->mapLive->refreshMap();
 
         $this->assertSame([self::FIRST_OBJECT_NAME], $this->getMarkerIds($this->mapLive));
+        $this->assertSame([], $this->findWarningMessages($this->logger->cleanLogs()));
+    }
+
+    public function testRefreshAfterTheConfigurationIsReplacedByAnotherFaultyValueLogsItsWarning(): void
+    {
+        $this->openPageOn(
+            [$this->buildObjectConfiguration(self::FIRST_OBJECT_NAME, self::FIRST_SOURCE_URL)],
+            overriddenMapValues: ['refresh_interval' => '5000'],
+            asksForThePositions: false,
+        );
         $this->logger->cleanLogs();
+
+        $this->mutableSource->replaceMapConfigurations([
+            [
+                ...$this->buildMapConfiguration(self::INITIAL_CUSTOM_MESSAGE, [$this->buildObjectConfiguration(self::FIRST_OBJECT_NAME, self::FIRST_SOURCE_URL)]),
+                'default_latitude' => '48.8575',
+            ],
+        ]);
+        $this->mapLive->refreshMap();
+
+        $warningMessages = $this->findWarningMessages($this->logger->cleanLogs());
+        $this->assertCount(1, $warningMessages);
+        $this->assertStringStartsWith(sprintf('Carte « %s », default_latitude : ', self::MAP_NAME), $warningMessages[0]);
     }
 
     public function testSourceAnsweringACoordinateOutOfRangePlacesNoMarker(): void

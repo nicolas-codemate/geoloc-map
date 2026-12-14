@@ -25,7 +25,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Laisser le widget replié se déplier lui-même](laisser-le-widget-replie-se-deplier-lui-meme.md) | technical_debt | #94 |
 | [Lire GEOLOC_CONFIG_STORAGE en un seul endroit plutôt que dans chaque service](lire-geoloc-config-storage-en-un-seul-endroit-plutot-que-dans.md) | technical_debt | #91 |
 | [Lire la révision de source avec les objets plutôt que par une requête à part](lire-la-revision-de-source-avec-les-objets-plutot-que-par-un.md) | technical_debt | #148 |
-| [Lire une seule fois par worker chaque carte du mode json et ses avertissements](lire-une-seule-fois-par-worker-chaque-carte-du-mode-json-et.md) | technical_debt | #59 |
 | [Marquer le champ d'heure refusé dans « Règles horaires »](marquer-le-champ-d-heure-refuse-dans-regles-horaires.md) | product | #94 |
 | [Ne lire que l'identifiant de la carte pour le badge des sources](ne-lire-que-l-identifiant-de-la-carte-pour-le-badge-des-sour.md) | technical_debt | #148 |
 | [Nommer le paramètre refusé dans « Tester la source »](nommer-le-parametre-refuse-dans-tester-la-source.md) | product | #94 |
