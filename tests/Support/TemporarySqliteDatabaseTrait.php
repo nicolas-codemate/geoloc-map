@@ -266,7 +266,7 @@ trait TemporarySqliteDatabaseTrait
 
         $createdAt = new DateTimeImmutable('2026-12-06 10:00:00');
         foreach ($pivotMapConfigurations as $pivotMapConfiguration) {
-            $entityManager->persist($mapDefinitionConverter->toMapDefinition($pivotMapConfiguration, $createdAt));
+            $entityManager->persist($mapDefinitionConverter->toMapDefinition(PivotMapConfigurationCompleter::completeMapForStorage($pivotMapConfiguration), $createdAt));
         }
         $entityManager->flush();
         $entityManager->clear();

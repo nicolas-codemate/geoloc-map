@@ -15,6 +15,7 @@ use App\Service\MapConfigurationExporter;
 use App\Service\MapDefinitionConverter;
 use App\Tests\Support\DeliveryVanMapTrait;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
+use App\Tests\Support\PivotMapConfigurationCompleter;
 use App\Tests\Support\ProgrammableMailerTransport;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
@@ -284,7 +285,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $recorder = static::getContainer()->get(ConfigurationBackupRecorder::class);
         $this->assertInstanceOf(ConfigurationBackupRecorder::class, $recorder);
         $entityManager->persist($mapDefinitionConverter->toMapDefinition(
-            ['mapName' => 'delivery_van', 'default_latitude' => 48.85751234567891, 'default_longitude' => -0.0],
+            PivotMapConfigurationCompleter::completeMapForStorage(['mapName' => 'delivery_van', 'default_latitude' => 48.85751234567891, 'default_longitude' => -0.0]),
             new DateTimeImmutable('2026-12-06 10:00:00'),
         ));
         $entityManager->flush();
@@ -315,7 +316,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $recorder = static::getContainer()->get(ConfigurationBackupRecorder::class);
         $this->assertInstanceOf(ConfigurationBackupRecorder::class, $recorder);
         $mapDefinition = $mapDefinitionConverter->toMapDefinition(
-            [
+            PivotMapConfigurationCompleter::completeMapForStorage([
                 'mapName' => 'delivery_van',
                 'default_latitude' => 48.85751234567891,
                 'default_longitude' => -0.0,
@@ -327,7 +328,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
                     'longitude_json_path' => 'lng',
                 ]],
                 'time_ranges' => [['days' => ['Saturday'], 'startTime' => '09:00', 'endTime' => '12:00']],
-            ],
+            ]),
             new DateTimeImmutable('2026-12-06 10:00:00'),
         );
         $entityManager->persist($mapDefinition);

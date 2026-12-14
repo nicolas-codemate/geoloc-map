@@ -8,13 +8,13 @@ use App\Entity\GeolocatedObjectDefinition;
 use App\Entity\MapDefinition;
 use App\Entity\TimeRuleDefinition;
 use App\Enum\TimeRuleMode;
-use App\Model\MapConfig;
 use App\Model\TimeRule;
 use DateTimeImmutable;
+use LogicException;
 
 /**
- * Skipped time rules and custom message follow MapConfigBuilder, so a converted map is served like its pivot input.
- * Objects must already be valid: MapConfigBuilder drops an object that breaks a rule, the conversion keeps it.
+ * Converts a map accepted by PivotMapConfigurationValidator: a missing key or a malformed entry throws a LogicException, nothing is defaulted or skipped.
+ * The rules are not checked again: MapConfigBuilder drops an object that breaks a rule, the conversion keeps it.
  */
 final readonly class MapDefinitionConverter
 {
@@ -23,27 +23,26 @@ final readonly class MapDefinitionConverter
      */
     public function toMapDefinition(array $pivotMapConfiguration, DateTimeImmutable $createdAt): MapDefinition
     {
-        $customMessage = $pivotMapConfiguration['custom_message'] ?? null;
-
         $mapDefinition = new MapDefinition(
-            name: $pivotMapConfiguration['mapName'],
-            defaultLatitude: (float) ($pivotMapConfiguration['default_latitude'] ?? MapConfig::DEFAULT_COORDINATE),
-            defaultLongitude: (float) ($pivotMapConfiguration['default_longitude'] ?? MapConfig::DEFAULT_COORDINATE),
-            defaultZoomLevel: $pivotMapConfiguration['default_zoom_level'] ?? MapConfig::DEFAULT_ZOOM_LEVEL,
-            refreshInterval: $pivotMapConfiguration['refresh_interval'] ?? MapConfig::DEFAULT_REFRESH_INTERVAL,
-            lastKnownPositionMaxAge: $pivotMapConfiguration['last_known_position_max_age'] ?? MapConfig::DEFAULT_LAST_KNOWN_POSITION_MAX_AGE,
-            customMessage: is_string($customMessage) ? $customMessage : null,
+            name: self::readValidatedMapKey($pivotMapConfiguration, 'mapName'),
+            defaultLatitude: (float) self::readValidatedMapKey($pivotMapConfiguration, 'default_latitude'),
+            defaultLongitude: (float) self::readValidatedMapKey($pivotMapConfiguration, 'default_longitude'),
+            defaultZoomLevel: self::readValidatedMapKey($pivotMapConfiguration, 'default_zoom_level'),
+            refreshInterval: self::readValidatedMapKey($pivotMapConfiguration, 'refresh_interval'),
+            lastKnownPositionMaxAge: self::readValidatedMapKey($pivotMapConfiguration, 'last_known_position_max_age'),
+            customMessage: self::readCustomMessage($pivotMapConfiguration),
             createdAt: $createdAt,
         );
 
         $timeRules = $pivotMapConfiguration['time_ranges'] ?? [];
-        if (is_array($timeRules)) {
-            foreach ($timeRules as $timeRule) {
-                $this->appendTimeRule($mapDefinition, $timeRule);
-            }
+        if (!is_array($timeRules)) {
+            throw new LogicException('A map accepted by PivotMapConfigurationValidator holds its time rules in a list.');
+        }
+        foreach ($timeRules as $timeRule) {
+            $this->appendTimeRule($mapDefinition, $timeRule);
         }
 
-        foreach ($pivotMapConfiguration['objects'] ?? [] as $object) {
+        foreach (self::readValidatedMapKey($pivotMapConfiguration, 'objects') as $object) {
             $this->appendGeolocatedObject($mapDefinition, $object);
         }
 
@@ -81,47 +80,87 @@ final readonly class MapDefinitionConverter
         return $pivotMapConfiguration;
     }
 
+    /**
+     * @param array<string, mixed> $pivotMapConfiguration
+     */
+    private static function readValidatedMapKey(array $pivotMapConfiguration, string $mapKey): mixed
+    {
+        return $pivotMapConfiguration[$mapKey] ?? throw new LogicException(sprintf('A map accepted by PivotMapConfigurationValidator holds "%s".', $mapKey));
+    }
+
+    /**
+     * @param array<string, mixed> $pivotMapConfiguration
+     */
+    private static function readCustomMessage(array $pivotMapConfiguration): ?string
+    {
+        $customMessage = $pivotMapConfiguration['custom_message'] ?? null;
+        if (null !== $customMessage && !is_string($customMessage)) {
+            throw new LogicException('A map accepted by PivotMapConfigurationValidator holds a custom message that is a string.');
+        }
+
+        return $customMessage;
+    }
+
     private function appendTimeRule(MapDefinition $mapDefinition, mixed $timeRule): void
     {
         if (!is_array($timeRule)) {
-            return;
+            throw new LogicException('A time rule accepted by PivotMapConfigurationValidator is an object.');
         }
 
         $days = $timeRule['days'] ?? [];
-        if ([] === $days) {
-            return;
+        if (!is_array($days) || !array_is_list($days) || [] === $days) {
+            throw new LogicException('A time rule accepted by PivotMapConfigurationValidator holds a list of at least one day.');
         }
 
         if (array_key_exists('timeSlots', $timeRule)) {
-            $timeSlots = [];
-            foreach ($timeRule['timeSlots'] as $rawTimeSlot) {
-                $timeSlots[] = ['startTime' => $rawTimeSlot['startTime'], 'endTime' => $rawTimeSlot['endTime']];
-            }
-            $mapDefinition->appendTimeRule($days, TimeRuleMode::TimeSlots, $timeSlots);
+            $mapDefinition->appendTimeRule($days, TimeRuleMode::TimeSlots, self::readValidatedTimeSlots($timeRule['timeSlots']));
 
             return;
         }
 
-        $startTime = $timeRule['startTime'] ?? TimeRule::DEFAULT_START_TIME;
+        $startTime = $timeRule['startTime'] ?? throw new LogicException('A time rule accepted by PivotMapConfigurationValidator holds "startTime".');
         $mode = TimeRuleMode::fromPivotStartTime($startTime);
 
         $timeSlots = match ($mode) {
-            TimeRuleMode::TimeSlots => [['startTime' => $startTime, 'endTime' => $timeRule['endTime'] ?? TimeRule::DEFAULT_END_TIME]],
+            TimeRuleMode::TimeSlots => self::readValidatedTimeSlots([$timeRule]),
             TimeRuleMode::OpenAllDay, TimeRuleMode::ClosedAllDay => [],
         };
         $mapDefinition->appendTimeRule($days, $mode, $timeSlots);
     }
 
+    /**
+     * @return list<array{startTime: string, endTime: string}>
+     */
+    private static function readValidatedTimeSlots(mixed $rawTimeSlots): array
+    {
+        if (!is_array($rawTimeSlots) || [] === $rawTimeSlots) {
+            throw new LogicException('A time rule accepted by PivotMapConfigurationValidator holds at least one time slot.');
+        }
+
+        $timeSlots = [];
+        foreach ($rawTimeSlots as $rawTimeSlot) {
+            $timeSlots[] = [
+                'startTime' => $rawTimeSlot['startTime'] ?? throw new LogicException('A time slot accepted by PivotMapConfigurationValidator holds "startTime".'),
+                'endTime' => $rawTimeSlot['endTime'] ?? throw new LogicException('A time slot accepted by PivotMapConfigurationValidator holds "endTime".'),
+            ];
+        }
+
+        return $timeSlots;
+    }
+
     private function appendGeolocatedObject(MapDefinition $mapDefinition, mixed $object): void
     {
         if (!is_array($object)) {
-            $mapDefinition->appendGeolocatedObject('', null, null, null, null, false);
+            throw new LogicException('A geolocated object accepted by PivotMapConfigurationValidator is an object.');
+        }
 
-            return;
+        $name = $object['name'] ?? null;
+        if (!is_string($name)) {
+            throw new LogicException('A geolocated object accepted by PivotMapConfigurationValidator holds a name.');
         }
 
         $mapDefinition->appendGeolocatedObject(
-            name: $object['name'] ?? '',
+            name: $name,
             url: $object['url'] ?? null,
             queryParameters: $object['query_params'] ?? null,
             latitudeJsonPath: $object['latitude_json_path'] ?? null,
