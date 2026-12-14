@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Enum\PivotReadingMode;
 use App\Model\PivotMessages;
 use Symfony\Component\Validator\Constraint;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
@@ -38,6 +39,35 @@ final readonly class PivotValueChecker
         }
 
         return 0 === count($violations);
+    }
+
+    /**
+     * The import reports each violation as an error, the tolerant reading joins them in one warning that states the consequence.
+     */
+    public function reportViolationsAsErrorsOrWarning(
+        PivotReadingMode $readingMode,
+        mixed $value,
+        Constraint $constraint,
+        string $path,
+        PivotMessages $messages,
+        string $consequenceWhenTolerant,
+    ): bool {
+        return match ($readingMode) {
+            PivotReadingMode::Strict => $this->reportViolations($value, $constraint, $path, $messages),
+            PivotReadingMode::Tolerant => $this->warnAboutViolations($value, $constraint, $path, $messages, $consequenceWhenTolerant),
+        };
+    }
+
+    private function warnAboutViolations(mixed $value, Constraint $constraint, string $path, PivotMessages $messages, string $consequence): bool
+    {
+        $violationMessages = $this->listViolationMessages($value, $constraint);
+        if ([] === $violationMessages) {
+            return true;
+        }
+
+        $messages->addWarning($path, implode(' ', $violationMessages) . ' ' . $consequence);
+
+        return false;
     }
 
     /**
