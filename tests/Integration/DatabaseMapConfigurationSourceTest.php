@@ -8,7 +8,6 @@ use App\Model\GeolocatableObjectInterface;
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
 use App\Service\DatabaseMapConfigurationSource;
-use App\Service\FrenchHolidayCalculator;
 use App\Service\GeolocatedObjectDefinitionLoader;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
@@ -16,15 +15,13 @@ use App\Service\MapConfigurationSourceInterface;
 use App\Service\MapDefinitionConverter;
 use App\Service\PivotMapConfigurationValidator;
 use App\Service\StoredMapPivotReader;
+use App\Tests\Support\MapConfigBuilderFactory;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use DateTimeZone;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Clock\Clock;
 use Symfony\Component\ErrorHandler\BufferingLogger;
-use Symfony\Component\Validator\Validation;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 class DatabaseMapConfigurationSourceTest extends KernelTestCase
@@ -39,12 +36,9 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
 
     private HttpClientInterface $httpClient;
 
-    private FrenchHolidayCalculator $holidayCalculator;
-
     protected function setUp(): void
     {
         $this->httpClient = $this->createStub(HttpClientInterface::class);
-        $this->holidayCalculator = new FrenchHolidayCalculator();
 
         $this->useTemporarySqliteDatabase();
         $this->createDatabaseSchema(self::bootKernel());
@@ -341,7 +335,7 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
 
     private function createMapConfigBuilder(MapConfigurationSourceInterface $mapConfigurationSource): MapConfigBuilder
     {
-        return new MapConfigBuilder($mapConfigurationSource, $this->httpClient, $this->holidayCalculator, new NullLogger(), new PivotMapConfigurationValidator(Validation::createValidator()), new Clock());
+        return MapConfigBuilderFactory::build($mapConfigurationSource, $this->httpClient);
     }
 
     /**

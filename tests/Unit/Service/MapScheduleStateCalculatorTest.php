@@ -18,20 +18,16 @@ use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
 use App\Service\MapDefinitionConverter;
 use App\Service\MapScheduleStateCalculator;
-use App\Service\PivotMapConfigurationValidator;
+use App\Tests\Support\MapConfigBuilderFactory;
 use DateTimeImmutable;
 use DateTimeInterface;
 use DateTimeZone;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
-use Symfony\Component\Clock\Clock;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Cache\Adapter\NullAdapter;
 use Symfony\Component\Clock\DatePoint;
 use Symfony\Component\Clock\MockClock;
-use Symfony\Component\HttpClient\MockHttpClient;
-use Symfony\Component\Validator\Validation;
 
 class MapScheduleStateCalculatorTest extends TestCase
 {
@@ -825,14 +821,7 @@ class MapScheduleStateCalculatorTest extends TestCase
             $pivotMapConfigurations[] = ['mapName' => $mapName, 'time_ranges' => $pivotTimeRanges, 'objects' => []];
         }
 
-        return new MapConfigBuilder(
-            new JsonMapConfigurationSource($pivotMapConfigurations),
-            new MockHttpClient(),
-            new FrenchHolidayCalculator(),
-            new NullLogger(),
-            new PivotMapConfigurationValidator(Validation::createValidator()),
-            new Clock(),
-        );
+        return MapConfigBuilderFactory::build(new JsonMapConfigurationSource($pivotMapConfigurations));
     }
 
     /**

@@ -9,7 +9,6 @@ use App\Exception\StaleConfigurationImportException;
 use App\Form\ConfigurationImportType;
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
-use App\Service\FrenchHolidayCalculator;
 use App\Service\GeolocatedObjectDefinitionLoader;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
@@ -20,18 +19,16 @@ use App\Service\MapConfigurationImportPreview;
 use App\Service\MapDefinitionConverter;
 use App\Service\PivotMapConfigurationValidator;
 use App\Service\StoredMapPivotReader;
+use App\Tests\Support\MapConfigBuilderFactory;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Events;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Psr\Log\NullLogger;
 use RuntimeException;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Clock\Clock;
 use Symfony\Component\Clock\MockClock;
-use Symfony\Component\Validator\Validation;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 class MapConfigurationImporterTest extends KernelTestCase
@@ -603,14 +600,7 @@ class MapConfigurationImporterTest extends KernelTestCase
      */
     private function createMapConfigBuilder(array $pivotMapConfigurations): MapConfigBuilder
     {
-        return new MapConfigBuilder(
-            new JsonMapConfigurationSource($pivotMapConfigurations),
-            $this->createStub(HttpClientInterface::class),
-            new FrenchHolidayCalculator(),
-            new NullLogger(),
-            new PivotMapConfigurationValidator(Validation::createValidator()),
-            new Clock(),
-        );
+        return MapConfigBuilderFactory::build(new JsonMapConfigurationSource($pivotMapConfigurations), $this->createStub(HttpClientInterface::class));
     }
 
     private function createImporter(): MapConfigurationImporter

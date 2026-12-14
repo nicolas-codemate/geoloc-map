@@ -4,20 +4,15 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
-use App\Service\FrenchHolidayCalculator;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
-use App\Service\PivotMapConfigurationValidator;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
+use App\Tests\Support\MapConfigBuilderFactory;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Psr\Cache\CacheItemPoolInterface;
-use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
-use Symfony\Component\Clock\Clock;
 use Symfony\Component\Clock\DatePoint;
-use Symfony\Component\HttpClient\MockHttpClient;
-use Symfony\Component\Validator\Validation;
 
 class TimeRuleFormEquivalenceTest extends WebTestCase
 {
@@ -102,7 +97,7 @@ class TimeRuleFormEquivalenceTest extends WebTestCase
             ['mapName' => self::MAP_NAME, 'time_ranges' => $jsonTimeRanges],
         ]);
 
-        return new MapConfigBuilder($jsonMapConfigurationSource, new MockHttpClient(), new FrenchHolidayCalculator(), new NullLogger(), new PivotMapConfigurationValidator(Validation::createValidator()), new Clock());
+        return MapConfigBuilderFactory::build($jsonMapConfigurationSource);
     }
 
     /**
