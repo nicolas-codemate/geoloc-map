@@ -234,7 +234,7 @@ In `json` mode, the map is read with the rules of the import, and a map is alway
 | An invalid slot, or a slot that overlaps an earlier one | The slot is skipped. A rule without a valid slot is skipped. |
 | An object that breaks a rule (no name or a name that is not a string, a name already used by an earlier object, an HTTP source without URL or paths, `enable_sandbox` that is not `true` or `false`, invalid `query_params`) | The object is skipped. |
 
-A worker logs the warnings of a map once, the first time it reads it, and logs them again only after the configuration of the map changes.
+A worker logs the warnings of a map once, the first time it reads it, since the `json` configuration only changes at a restart. In `database` mode, a map is read again at each request.
 
 Three values that the import refuses stay served as they have always been, with a warning: a `refresh_interval` that is not a whole number of seconds (`1500`), a `last_known_position_max_age` that is not a whole number of minutes (`90`), and a URL that is not an absolute `http://` or `https://` address (for example one that holds a space).
 

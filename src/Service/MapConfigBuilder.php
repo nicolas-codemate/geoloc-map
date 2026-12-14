@@ -24,12 +24,12 @@ class MapConfigBuilder
     public const int SOURCE_TIMEOUT_IN_SECONDS = 5;
 
     /**
-     * The json source is frozen until restart: reading a map again for each visitor and each refresh would write the same warnings again.
-     * The raw configuration is kept to read the map again when it changes (database mode, tests).
+     * Kept only for a source frozen until restart (json mode): reading such a map again for each visitor and each refresh
+     * would write the same warnings again. A database map is read at each request, so a renamed or deleted map leaves nothing in memory.
      *
-     * @var array<string, array{rawMapConfiguration: array<string, mixed>, normalizedMapConfiguration: array<int|string, mixed>, timeRanges: array<int, TimeRange>}>
+     * @var array<string, array{normalizedMapConfiguration: array<int|string, mixed>, timeRanges: array<int, TimeRange>}>
      */
-    private array $mapReadingsByMapName = [];
+    private array $mapReadingsOfTheFrozenSourceByMapName = [];
 
     public function __construct(
         private readonly MapConfigurationSourceInterface $mapConfigurationSource,
@@ -51,7 +51,7 @@ class MapConfigBuilder
             throw new MapConfigNotFoundException($mapName);
         }
 
-        $mapReading = $this->readMapOnce($mapName, $config);
+        $mapReading = $this->readMap($mapName, $config);
         $normalizedConfig = $mapReading['normalizedMapConfiguration'];
 
         $sourceHttpClient = $this->httpClient->withOptions([
@@ -110,27 +110,32 @@ class MapConfigBuilder
     /**
      * @param array<string, mixed> $rawMapConfiguration
      *
-     * @return array{rawMapConfiguration: array<string, mixed>, normalizedMapConfiguration: array<int|string, mixed>, timeRanges: array<int, TimeRange>}
+     * @return array{normalizedMapConfiguration: array<int|string, mixed>, timeRanges: array<int, TimeRange>}
      */
-    private function readMapOnce(string $mapName, array $rawMapConfiguration): array
+    private function readMap(string $mapName, array $rawMapConfiguration): array
     {
-        $storedReading = $this->mapReadingsByMapName[$mapName] ?? null;
-        if (null !== $storedReading && $rawMapConfiguration === $storedReading['rawMapConfiguration']) {
-            return $storedReading;
+        if (!$this->mapConfigurationSource->isFrozenUntilRestart()) {
+            return $this->readMapConfiguration($mapName, $rawMapConfiguration);
         }
 
+        return $this->mapReadingsOfTheFrozenSourceByMapName[$mapName] ??= $this->readMapConfiguration($mapName, $rawMapConfiguration);
+    }
+
+    /**
+     * @param array<string, mixed> $rawMapConfiguration
+     *
+     * @return array{normalizedMapConfiguration: array<int|string, mixed>, timeRanges: array<int, TimeRange>}
+     */
+    private function readMapConfiguration(string $mapName, array $rawMapConfiguration): array
+    {
         $reading = $this->pivotMapConfigurationValidator->readMapTolerantly($rawMapConfiguration, $mapName);
         $this->logWarnings($reading->warnings, $mapName);
         $normalizedMapConfiguration = $reading->normalizedValue;
 
-        $mapReading = [
-            'rawMapConfiguration' => $rawMapConfiguration,
+        return [
             'normalizedMapConfiguration' => $normalizedMapConfiguration,
             'timeRanges' => $this->buildTimeRangesFromNormalizedRules($normalizedMapConfiguration['time_ranges'] ?? [], $mapName),
         ];
-        $this->mapReadingsByMapName[$mapName] = $mapReading;
-
-        return $mapReading;
     }
 
     /**

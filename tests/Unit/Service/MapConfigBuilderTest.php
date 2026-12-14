@@ -273,7 +273,7 @@ class MapConfigBuilderTest extends TestCase
         $this->assertCount(1, $logger->cleanLogs());
     }
 
-    public function testAChangedConfigurationIsReadAndLoggedAgain(): void
+    public function testAMapOfASourceThatCanChangeIsReadAndLoggedAtEachBuild(): void
     {
         $mutableSource = new MutableMapConfigurationSource(new JsonMapConfigurationSource([]));
         $mutableSource->replaceMapConfigurations([['mapName' => 'test_map', 'refresh_interval' => '5000', 'objects' => []]]);
@@ -282,10 +282,14 @@ class MapConfigBuilderTest extends TestCase
         $builder->buildMapConfig('test_map');
         $this->assertCount(1, $logger->cleanLogs());
 
-        $mutableSource->replaceMapConfigurations([['mapName' => 'test_map', 'refresh_interval' => '6000', 'objects' => []]]);
         $builder->buildMapConfig('test_map');
-
         $this->assertCount(1, $logger->cleanLogs());
+
+        $mutableSource->replaceMapConfigurations([['mapName' => 'test_map', 'refresh_interval' => 6000, 'objects' => []]]);
+        $changedMapConfig = $builder->buildMapConfig('test_map');
+
+        $this->assertSame(6000, $changedMapConfig->refreshInterval);
+        $this->assertCount(0, $logger->cleanLogs());
     }
 
     /**

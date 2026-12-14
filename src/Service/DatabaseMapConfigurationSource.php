@@ -44,6 +44,11 @@ final readonly class DatabaseMapConfigurationSource implements MapConfigurationS
         return $this->mapDefinitionRepository->findGeolocatedObjectSourceRevisionsByNameOfMap($mapName);
     }
 
+    public function isFrozenUntilRestart(): bool
+    {
+        return false;
+    }
+
     /**
      * @return array<string, mixed>
      */

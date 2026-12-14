@@ -32,8 +32,9 @@
                     <input type="hidden" name="{{ hiddenFieldName }}" value="{{ hiddenFieldValue }}">
                 {% endfor %}
                 {% if restorePreview.holdsUnreadableStoredObjects() %}
+                    <p id="allowRestoreWithoutPriorBackupUnreadableObjects" data-unreadable-stored-objects>La configuration actuelle ne peut pas être sauvegardée d'abord, car des objets ne peuvent pas être déchiffrés ({{ restorePreview.unreadableStoredObjectLabels|join(' ; ') }}). Restaurer sans la sauvegarder les perdrait sans retour possible.</p>
                     <div class="checkbox-row">
-                        <input type="checkbox" id="allowRestoreWithoutPriorBackup" name="allowRestoreWithoutPriorBackup" value="1" aria-describedby="allowRestoreWithoutPriorBackupConsequence">
+                        <input type="checkbox" id="allowRestoreWithoutPriorBackup" name="allowRestoreWithoutPriorBackup" value="1" aria-describedby="allowRestoreWithoutPriorBackupUnreadableObjects allowRestoreWithoutPriorBackupConsequence">
                         <label for="allowRestoreWithoutPriorBackup">{{ constant('App\\Form\\RestoreWithoutPriorBackupOption::LABEL') }}</label>
                         <p class="help-text" id="allowRestoreWithoutPriorBackupConsequence">{{ constant('App\\Form\\RestoreWithoutPriorBackupOption::CONSEQUENCE') }}</p>
                     </div>

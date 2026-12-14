@@ -43,6 +43,11 @@ final readonly class JsonMapConfigurationSource implements MapConfigurationSourc
         return [];
     }
 
+    public function isFrozenUntilRestart(): bool
+    {
+        return true;
+    }
+
     public function readDecodedConfiguration(): array
     {
         return $this->mapConfigurations;

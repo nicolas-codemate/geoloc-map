@@ -61,6 +61,10 @@ class AdministrationBackupRestoreTest extends WebTestCase
 
     private const string UNREADABLE_REPLACED_CONFIGURATION_WARNING = 'Aucune sauvegarde « Avant restauration » : la configuration remplacée contenait des objets illisibles (carte « delivery_van », objet « Van »).';
 
+    private const string UNREADABLE_CURRENT_CONFIGURATION_DESCRIPTION = "La configuration actuelle ne peut pas être sauvegardée d'abord, car des objets ne peuvent pas être déchiffrés (carte « delivery_van », objet « Van »). Restaurer sans la sauvegarder les perdrait sans retour possible.";
+
+    private const string RESTORE_WITHOUT_PRIOR_BACKUP_CONSEQUENCE = 'La configuration actuelle sera perdue définitivement.';
+
     private const string CONFIGURATION_CHANGED_SINCE_THE_PREVIEW_ERROR = "La configuration a changé depuis l'aperçu : rien n'a été remplacé. Recommencez pour voir le nouvel aperçu.";
 
     private const string FILE_CHANGED_CONFIGURATION_ERROR = "La configuration a changé depuis le dépôt du fichier : rien n'a été remplacé. Déposez à nouveau le fichier.";
@@ -445,8 +449,10 @@ class AdministrationBackupRestoreTest extends WebTestCase
             'Restaurer sans sauvegarder la configuration actuelle',
             $confirmationCrawler->filter('label[for="allowRestoreWithoutPriorBackup"]')->text(),
         );
-        $consequenceId = (string) $confirmationCrawler->filter('#allowRestoreWithoutPriorBackup')->attr('aria-describedby');
-        $this->assertSame('La configuration actuelle sera perdue définitivement.', $confirmationCrawler->filter('#' . $consequenceId)->text());
+        $this->assertSame(
+            [self::UNREADABLE_CURRENT_CONFIGURATION_DESCRIPTION, self::RESTORE_WITHOUT_PRIOR_BACKUP_CONSEQUENCE],
+            $this->readDescriptionsOfTheRestoreWithoutPriorBackupBox($confirmationCrawler),
+        );
 
         $restoreForm = $confirmationCrawler->selectButton('Restaurer')->form();
         $this->assertStringEndsWith('/admin/backups/' . $backup->id . '/restore', $restoreForm->getUri());
@@ -931,8 +937,10 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->assertCount(1, $this->findPendingFilePaths());
         $previewCrawler = $client->followRedirect();
         $this->assertSame([self::UNREADABLE_CURRENT_CONFIGURATION_ERROR], $this->readFlashMessages($previewCrawler, 'alert'));
-        $consequenceId = (string) $previewCrawler->filter('#allowRestoreWithoutPriorBackup')->attr('aria-describedby');
-        $this->assertSame('La configuration actuelle sera perdue définitivement.', $previewCrawler->filter('#' . $consequenceId)->text());
+        $this->assertSame(
+            [self::UNREADABLE_CURRENT_CONFIGURATION_DESCRIPTION, self::RESTORE_WITHOUT_PRIOR_BACKUP_CONSEQUENCE],
+            $this->readDescriptionsOfTheRestoreWithoutPriorBackupBox($previewCrawler),
+        );
 
         $restoreForm = $previewCrawler->selectButton('Restaurer')->form();
         $this->assertStringEndsWith('/admin/backups/restore-from-file/confirm', $restoreForm->getUri());
@@ -1009,7 +1017,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->assertCount(0, $confirmationCrawler->filter('input[name="allowRestoreWithoutPriorBackup"]'));
     }
 
-    public function testUnreadableObjectOfAMapTheFileDeletesShowsTheBoxAtTheFirstView(): void
+    public function testUnreadableObjectOfAMapTheBackupDeletesIsNamedBesideTheBoxAtTheFirstView(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET_WITH_SANDBOX_TRUCK, $this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $backup = $this->writeBackupOfMaps([self::FLEET_WITH_SANDBOX_TRUCK], ConfigurationBackupReason::Manual);
@@ -1019,7 +1027,28 @@ class AdministrationBackupRestoreTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         $this->assertSame(['delivery_van'], $this->readPreviewMapNames($confirmationCrawler, 'deleted'));
-        $this->assertCount(1, $confirmationCrawler->filter('input[name="allowRestoreWithoutPriorBackup"]'));
+        $this->assertSame(
+            [self::UNREADABLE_CURRENT_CONFIGURATION_DESCRIPTION, self::RESTORE_WITHOUT_PRIOR_BACKUP_CONSEQUENCE],
+            $this->readDescriptionsOfTheRestoreWithoutPriorBackupBox($confirmationCrawler),
+        );
+    }
+
+    public function testUnreadableObjectOfAMapTheUploadedFileDeletesIsNamedBesideTheBoxAtTheFirstView(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET_WITH_SANDBOX_TRUCK, $this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
+        $encryptedContents = $this->encryptMaps([self::FLEET_WITH_SANDBOX_TRUCK]);
+        $this->alterStoredQueryParameters('Van');
+
+        $this->uploadBackupFile($client, $encryptedContents);
+        self::assertResponseRedirects(self::FILE_RESTORE_PREVIEW_PATH);
+        $previewCrawler = $client->followRedirect();
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame(['delivery_van'], $this->readPreviewMapNames($previewCrawler, 'deleted'));
+        $this->assertSame(
+            [self::UNREADABLE_CURRENT_CONFIGURATION_DESCRIPTION, self::RESTORE_WITHOUT_PRIOR_BACKUP_CONSEQUENCE],
+            $this->readDescriptionsOfTheRestoreWithoutPriorBackupBox($previewCrawler),
+        );
     }
 
     /**
@@ -1175,6 +1204,19 @@ class AdministrationBackupRestoreTest extends WebTestCase
     {
         return $crawler->filter(sprintf('[data-preview-maps="%s"] > li > [data-preview-map-name]', $previewCategory))->each(
             static fn (Crawler $mapName): string => $mapName->text(),
+        );
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function readDescriptionsOfTheRestoreWithoutPriorBackupBox(Crawler $crawler): array
+    {
+        $describingElementIds = explode(' ', (string) $crawler->filter('#allowRestoreWithoutPriorBackup')->attr('aria-describedby'));
+
+        return array_map(
+            static fn (string $describingElementId): string => $crawler->filter('#' . $describingElementId)->text(),
+            $describingElementIds,
         );
     }
 

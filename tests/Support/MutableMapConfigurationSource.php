@@ -51,6 +51,11 @@ final class MutableMapConfigurationSource implements MapConfigurationSourceInter
         return [];
     }
 
+    public function isFrozenUntilRestart(): bool
+    {
+        return false;
+    }
+
     public function closeMapManually(string $mapName, ManualClosure $manualClosure): void
     {
         $this->manualClosuresByMapName[$mapName] = $manualClosure;

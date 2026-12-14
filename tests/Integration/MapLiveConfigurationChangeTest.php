@@ -101,7 +101,7 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
         $this->mapLive->refreshMap();
 
         $this->assertSame([self::FIRST_OBJECT_NAME], $this->getMarkerIds($this->mapLive));
-        $this->assertSame([], $this->findWarningMessages($this->logger->cleanLogs()));
+        $this->logger->cleanLogs();
     }
 
     public function testRefreshAfterTheConfigurationIsReplacedByAnotherFaultyValueLogsItsWarning(): void

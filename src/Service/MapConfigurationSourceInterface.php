@@ -29,4 +29,9 @@ interface MapConfigurationSourceInterface
      * @return array<string, string> source revision keyed by object name
      */
     public function findSourceRevisionsByMapName(string $mapName): array;
+
+    /**
+     * True when no map can change before the worker restarts, so a map read once can be kept for the next requests.
+     */
+    public function isFrozenUntilRestart(): bool;
 }
