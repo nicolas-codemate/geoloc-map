@@ -26,8 +26,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Lire GEOLOC_CONFIG_STORAGE en un seul endroit plutôt que dans chaque service](lire-geoloc-config-storage-en-un-seul-endroit-plutot-que-dans.md) | technical_debt | #91 |
 | [Lire une seule fois par worker chaque carte du mode json et ses avertissements](lire-une-seule-fois-par-worker-chaque-carte-du-mode-json-et.md) | technical_debt | #59 |
 | [Marquer le champ d'heure refusé dans « Règles horaires »](marquer-le-champ-d-heure-refuse-dans-regles-horaires.md) | product | #94 |
-| [Ne demander que le badge des sources sur les onglets Réglages et Règles horaires](ne-demander-que-le-badge-des-sources-sur-reglages-et-regles.md) | technical_debt | #119 |
-| [Ne pas réécrire le fichier de session à chaque relecture de l'état des sources](ne-pas-reecrire-la-session-a-chaque-releve-de-l-etat-des-sou.md) | technical_debt | #119 |
 | [Nommer le paramètre refusé dans « Tester la source »](nommer-le-parametre-refuse-dans-tester-la-source.md) | product | #94 |
 | [Partager l'accès au prochain changement mémorisé entre les tests de MapLive](partager-l-acces-au-prochain-changement-memorise-entre-les-t.md) | technical_debt | #145 |
 | [Préciser le sens de « depuis » quand la source n'a pas été appelée pendant une période](preciser-le-sens-de-depuis-quand-la-source-n-a-pas-ete-appel.md) | product | #98 |
