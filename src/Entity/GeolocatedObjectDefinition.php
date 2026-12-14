@@ -93,11 +93,8 @@ class GeolocatedObjectDefinition
         ?string $longitudeJsonPath,
         bool $sandboxEnabled,
     ): void {
-        $sourceChanged = self::emptyTextAsNoValue($this->url) !== self::emptyTextAsNoValue($url)
-            || self::emptyListAsNoValue($this->queryParameters) !== self::emptyListAsNoValue($queryParameters)
-            || self::emptyTextAsNoValue($this->latitudeJsonPath) !== self::emptyTextAsNoValue($latitudeJsonPath)
-            || self::emptyTextAsNoValue($this->longitudeJsonPath) !== self::emptyTextAsNoValue($longitudeJsonPath)
-            || $this->sandboxEnabled !== $sandboxEnabled;
+        $sourceChanged = self::describeSource($this->url, $this->queryParameters, $this->latitudeJsonPath, $this->longitudeJsonPath, $this->sandboxEnabled)
+            !== self::describeSource($url, $queryParameters, $latitudeJsonPath, $longitudeJsonPath, $sandboxEnabled);
 
         if ($sourceChanged) {
             $this->sourceRevision = self::generateSourceRevision();
@@ -169,26 +166,26 @@ class GeolocatedObjectDefinition
         return bin2hex(random_bytes(16));
     }
 
-    private static function emptyTextAsNoValue(?string $text): ?string
-    {
-        if ('' === $text) {
-            return null;
-        }
-
-        return $text;
-    }
-
     /**
-     * @param array<mixed>|null $list
+     * An import may store an empty text or list where the form stores no value: both describe the same source.
      *
-     * @return array<mixed>|null
+     * @param array<mixed>|null $queryParameters
+     *
+     * @return list<mixed>
      */
-    private static function emptyListAsNoValue(?array $list): ?array
-    {
-        if ([] === $list) {
-            return null;
-        }
-
-        return $list;
+    private static function describeSource(
+        ?string $url,
+        ?array $queryParameters,
+        ?string $latitudeJsonPath,
+        ?string $longitudeJsonPath,
+        bool $sandboxEnabled,
+    ): array {
+        return [
+            '' === $url ? null : $url,
+            [] === $queryParameters ? null : $queryParameters,
+            '' === $latitudeJsonPath ? null : $latitudeJsonPath,
+            '' === $longitudeJsonPath ? null : $longitudeJsonPath,
+            $sandboxEnabled,
+        ];
     }
 }
