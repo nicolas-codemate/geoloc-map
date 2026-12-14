@@ -102,10 +102,10 @@ class MapConfigBuilder
      */
     public function buildTimeRules(mixed $pivotTimeRules, string $mapName): array
     {
-        $reading = $this->pivotMapConfigurationValidator->readTimeRulesTolerantly($pivotTimeRules, $mapName);
-        $this->logWarnings($reading->warnings, $mapName);
+        $readingResult = $this->pivotMapConfigurationValidator->readTimeRulesTolerantly($pivotTimeRules, $mapName);
+        $this->logWarnings($readingResult->warnings, $mapName);
 
-        return $this->buildTimeRulesFromNormalizedRules($reading->normalizedValue, $mapName);
+        return $this->buildTimeRulesFromNormalizedRules($readingResult->normalizedValue, $mapName);
     }
 
     /**
@@ -129,9 +129,9 @@ class MapConfigBuilder
      */
     private function readMapConfiguration(string $mapName, array $rawMapConfiguration): array
     {
-        $reading = $this->pivotMapConfigurationValidator->readMapTolerantly($rawMapConfiguration, $mapName);
-        $this->logWarnings($reading->warnings, $mapName);
-        $normalizedMapConfiguration = $reading->normalizedValue;
+        $readingResult = $this->pivotMapConfigurationValidator->readMapTolerantly($rawMapConfiguration, $mapName);
+        $this->logWarnings($readingResult->warnings, $mapName);
+        $normalizedMapConfiguration = $readingResult->normalizedValue;
 
         return [
             'normalizedMapConfiguration' => $normalizedMapConfiguration,

@@ -7,8 +7,8 @@ namespace App\Controller\Admin;
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Form\ExpiredFormMessage;
+use App\Model\ConfigurationBackupRecordingResult;
 use App\Service\ConfigurationBackupRecorder;
-use App\Service\ConfigurationBackupRecording;
 use LogicException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Clock\ClockInterface;
@@ -34,16 +34,16 @@ class AdministrationBackupCreateController extends AbstractController
             return $this->redirectToRoute('admin_backups', [], Response::HTTP_SEE_OTHER);
         }
 
-        $recording = $this->configurationBackupRecorder->record(ConfigurationBackupReason::Manual);
+        $recordingResult = $this->configurationBackupRecorder->record(ConfigurationBackupReason::Manual);
 
-        [$flashType, $flashMessage] = match ($recording->status) {
+        [$flashType, $flashMessage] = match ($recordingResult->status) {
             ConfigurationBackupRecordingStatus::Created => [
                 'success',
-                sprintf('Sauvegarde créée : %s.', $this->formatBackupCreatedAt($recording)),
+                sprintf('Sauvegarde créée : %s.', $this->formatBackupCreatedAt($recordingResult)),
             ],
             ConfigurationBackupRecordingStatus::IdenticalToNewest => [
                 'info',
-                sprintf('La configuration est identique à la sauvegarde du %s : aucun fichier créé.', $this->formatBackupCreatedAt($recording)),
+                sprintf('La configuration est identique à la sauvegarde du %s : aucun fichier créé.', $this->formatBackupCreatedAt($recordingResult)),
             ],
             ConfigurationBackupRecordingStatus::EmptyConfiguration => [
                 'info',
@@ -53,7 +53,7 @@ class AdministrationBackupCreateController extends AbstractController
                 'error',
                 sprintf(
                     'La sauvegarde a été refusée : des objets ne peuvent pas être déchiffrés. Objets concernés : %s.',
-                    implode(' ; ', $recording->unreadableObjectLabels),
+                    implode(' ; ', $recordingResult->unreadableObjectLabels),
                 ),
             ],
             ConfigurationBackupRecordingStatus::Failed => [
@@ -66,9 +66,9 @@ class AdministrationBackupCreateController extends AbstractController
         return $this->redirectToRoute('admin_backups', [], Response::HTTP_SEE_OTHER);
     }
 
-    private function formatBackupCreatedAt(ConfigurationBackupRecording $recording): string
+    private function formatBackupCreatedAt(ConfigurationBackupRecordingResult $recordingResult): string
     {
-        $backup = $recording->backup ?? throw new LogicException('A created or identical backup recording always holds its backup.');
+        $backup = $recordingResult->backup ?? throw new LogicException('A created or identical backup recording always holds its backup.');
 
         return $backup->formatCreatedAt($this->clock->now()->getTimezone());
     }

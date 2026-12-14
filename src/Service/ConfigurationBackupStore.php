@@ -6,6 +6,7 @@ namespace App\Service;
 
 use App\Enum\ConfigurationBackupReason;
 use App\Exception\UnreadableConfigurationBackupException;
+use App\Model\ConfigurationBackup;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;

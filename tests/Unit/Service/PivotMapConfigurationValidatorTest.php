@@ -95,7 +95,7 @@ class PivotMapConfigurationValidatorTest extends TestCase
 
         $this->assertSame([$expectedError], $result->errors);
         $this->assertSame([], $result->warnings);
-        $this->assertSame([], $result->acceptedMapConfigurations);
+        $this->assertSame([], $result->normalizedMapConfigurations);
     }
 
     /**
@@ -412,7 +412,7 @@ class PivotMapConfigurationValidatorTest extends TestCase
 
         $this->assertSame($expectedErrors, $result->errors);
         $this->assertSame([], $result->warnings);
-        $this->assertSame([], $result->acceptedMapConfigurations);
+        $this->assertSame([], $result->normalizedMapConfigurations);
     }
 
     public function testSameObjectNameInTwoMapsIsAccepted(): void
@@ -420,7 +420,7 @@ class PivotMapConfigurationValidatorTest extends TestCase
         $result = $this->validator->validate([self::validMapConfiguration(), self::validMapConfiguration(['mapName' => 'company_fleet'])]);
 
         $this->assertSame([], $result->errors);
-        $this->assertCount(2, $result->acceptedMapConfigurations);
+        $this->assertCount(2, $result->normalizedMapConfigurations);
     }
 
     public function testEveryErrorOfEveryMapIsCollectedInOneCall(): void
@@ -444,7 +444,7 @@ class PivotMapConfigurationValidatorTest extends TestCase
             'Carte « company_fleet » (2e du fichier), objects[1].name : Le nom de l\'objet doit être une chaîne de caractères.',
         ], $result->errors);
         $this->assertSame(['Carte « my_car » (1re du fichier), time_ranges[0] : aucun créneau, le créneau par défaut de 00:00 à 23:59 est appliqué.'], $result->warnings);
-        $this->assertSame([], $result->acceptedMapConfigurations);
+        $this->assertSame([], $result->normalizedMapConfigurations);
     }
 
     /**
@@ -565,7 +565,7 @@ class PivotMapConfigurationValidatorTest extends TestCase
 
         $this->assertSame([], $result->errors);
         $this->assertSame($expectedWarnings, $result->warnings);
-        $this->assertEquals([$expectedNormalizedMapConfiguration], $result->acceptedMapConfigurations);
+        $this->assertEquals([$expectedNormalizedMapConfiguration], $result->normalizedMapConfigurations);
     }
 
     /**
@@ -587,7 +587,7 @@ class PivotMapConfigurationValidatorTest extends TestCase
 
         $this->assertSame([], $result->errors);
         $this->assertSame([], $result->warnings);
-        $this->assertSame([$mapConfiguration], $result->acceptedMapConfigurations);
+        $this->assertSame([$mapConfiguration], $result->normalizedMapConfigurations);
     }
 
     public function testOptionalValuesNeedNeitherAValueNorAWarning(): void
@@ -613,7 +613,7 @@ class PivotMapConfigurationValidatorTest extends TestCase
         $this->assertSame([], $result->warnings);
         $this->assertSame(
             [[...$mapConfiguration, 'objects' => [$sandboxObject, self::validHttpObject()]]],
-            $result->acceptedMapConfigurations,
+            $result->normalizedMapConfigurations,
         );
     }
 
@@ -628,7 +628,7 @@ class PivotMapConfigurationValidatorTest extends TestCase
 
         $this->assertSame([], $result->errors);
         $this->assertSame([], $result->warnings);
-        $this->assertSame([$mapConfiguration], $result->acceptedMapConfigurations);
+        $this->assertSame([$mapConfiguration], $result->normalizedMapConfigurations);
     }
 
     public function testNoMessagePrintsAUrlNorAQueryParameterValue(): void
@@ -677,7 +677,7 @@ class PivotMapConfigurationValidatorTest extends TestCase
 
         $this->assertSame([], $result->errors);
         $this->assertSame([], $result->warnings);
-        $this->assertSame($decodedMapConfigurations, $result->acceptedMapConfigurations);
+        $this->assertSame($decodedMapConfigurations, $result->normalizedMapConfigurations);
     }
 
     /**
@@ -947,33 +947,33 @@ class PivotMapConfigurationValidatorTest extends TestCase
     #[DataProvider('tolerantMapReadingProvider')]
     public function testMapIsReadTolerantlyWithOneWarningPerDeviation(array $mapConfiguration, array $expectedNormalizedValueSubset, array $expectedWarnings): void
     {
-        $reading = $this->validator->readMapTolerantly($mapConfiguration, 'my_car');
+        $readingResult = $this->validator->readMapTolerantly($mapConfiguration, 'my_car');
 
-        $this->assertSame($expectedWarnings, $reading->warnings);
+        $this->assertSame($expectedWarnings, $readingResult->warnings);
         foreach ($expectedNormalizedValueSubset as $key => $expectedValue) {
-            $this->assertArrayHasKey($key, $reading->normalizedValue);
-            $this->assertEquals($expectedValue, $reading->normalizedValue[$key], sprintf('Value of "%s"', $key));
+            $this->assertArrayHasKey($key, $readingResult->normalizedValue);
+            $this->assertEquals($expectedValue, $readingResult->normalizedValue[$key], sprintf('Value of "%s"', $key));
         }
     }
 
     public function testTimeRulesAreReadTolerantlyByRuleIndex(): void
     {
-        $reading = $this->validator->readTimeRulesTolerantly([
+        $readingResult = $this->validator->readTimeRulesTolerantly([
             ['days' => ['Mondy'], 'startTime' => 'closed'],
             ['days' => ['Tuesday'], 'startTime' => 'open'],
         ], 'my_car');
 
-        $this->assertSame([1 => ['days' => ['Tuesday'], 'startTime' => 'open']], $reading->normalizedValue);
-        $this->assertCount(2, $reading->warnings);
-        $this->assertStringStartsWith('Carte « my_car », time_ranges[0].days[0] : ', $reading->warnings[0]);
+        $this->assertSame([1 => ['days' => ['Tuesday'], 'startTime' => 'open']], $readingResult->normalizedValue);
+        $this->assertCount(2, $readingResult->warnings);
+        $this->assertStringStartsWith('Carte « my_car », time_ranges[0].days[0] : ', $readingResult->warnings[0]);
     }
 
     public function testAbsentTimeRulesAreReadWithoutWarning(): void
     {
-        $reading = $this->validator->readTimeRulesTolerantly(null, 'my_car');
+        $readingResult = $this->validator->readTimeRulesTolerantly(null, 'my_car');
 
-        $this->assertSame([], $reading->normalizedValue);
-        $this->assertSame([], $reading->warnings);
+        $this->assertSame([], $readingResult->normalizedValue);
+        $this->assertSame([], $readingResult->warnings);
     }
 
     #[DataProvider('exampleFileProvider')]
@@ -982,13 +982,13 @@ class PivotMapConfigurationValidatorTest extends TestCase
         $exampleFileContent = file_get_contents(dirname(__DIR__, 3) . '/' . $exampleFileRelativePath);
         $this->assertIsString($exampleFileContent);
         $decodedMapConfigurations = json_decode($exampleFileContent, true, flags: JSON_THROW_ON_ERROR);
-        $acceptedMapConfigurations = $this->validator->validate($decodedMapConfigurations)->acceptedMapConfigurations;
+        $normalizedMapConfigurations = $this->validator->validate($decodedMapConfigurations)->normalizedMapConfigurations;
 
         foreach ($decodedMapConfigurations as $mapIndex => $mapConfiguration) {
-            $reading = $this->validator->readMapTolerantly($mapConfiguration, $mapConfiguration['mapName']);
+            $readingResult = $this->validator->readMapTolerantly($mapConfiguration, $mapConfiguration['mapName']);
 
-            $this->assertSame([], $reading->warnings, $mapConfiguration['mapName']);
-            $this->assertEquals($acceptedMapConfigurations[$mapIndex], $reading->normalizedValue, $mapConfiguration['mapName']);
+            $this->assertSame([], $readingResult->warnings, $mapConfiguration['mapName']);
+            $this->assertEquals($normalizedMapConfigurations[$mapIndex], $readingResult->normalizedValue, $mapConfiguration['mapName']);
         }
     }
 }

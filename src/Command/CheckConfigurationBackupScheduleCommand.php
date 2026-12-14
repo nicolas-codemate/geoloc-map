@@ -6,9 +6,9 @@ namespace App\Command;
 
 use App\Exception\InvalidBackupScheduleException;
 use App\Exception\ScheduledConfigurationBackupUnavailableException;
+use App\Model\ScheduledConfigurationBackupRun;
 use App\Scheduler\ConfigurationBackupScheduleProvider;
 use App\Security\ThrowableLogDescriber;
-use App\Service\ScheduledConfigurationBackupRun;
 use App\Service\ScheduledConfigurationBackupRunStore;
 use Closure;
 use DateTimeImmutable;

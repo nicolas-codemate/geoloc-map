@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Enum\ConfigurationBackupRecordingStatus;
+use App\Model\ScheduledConfigurationBackupRun;
 use Closure;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\Filesystem\Exception\IOException;

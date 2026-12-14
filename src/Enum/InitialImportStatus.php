@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Enum;
 
-enum InitialImportOutcome
+enum InitialImportStatus
 {
     case Imported;
     case DatabaseAlreadyHoldsMaps;

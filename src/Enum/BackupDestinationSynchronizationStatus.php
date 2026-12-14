@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Enum;
 
-enum BackupDestinationSynchronizationOutcomeStatus
+enum BackupDestinationSynchronizationStatus
 {
     case Succeeded;
     case Failed;

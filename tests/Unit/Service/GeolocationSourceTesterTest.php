@@ -666,7 +666,7 @@ class GeolocationSourceTesterTest extends TestCase
         $this->assertStringNotContainsString(self::URL_PASSWORD, json_encode($loggedEntries, JSON_THROW_ON_ERROR));
     }
 
-    public function testEachTestIsLoggedOnceWithItsOutcome(): void
+    public function testEachTestIsLoggedOnceWithItsResult(): void
     {
         $this->testSourceAnswering(new MockResponse('{"latitude": 1, "longitude": 2}', ['http_code' => 200]));
 

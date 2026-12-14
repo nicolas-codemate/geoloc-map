@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Exception\UnreadableConfigurationExportException;
+use App\Model\StoredMapPivot;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Clock\ClockInterface;
 

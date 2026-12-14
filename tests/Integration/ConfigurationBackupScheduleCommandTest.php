@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Enum\ConfigurationBackupRecordingStatus;
+use App\Model\ScheduledConfigurationBackupRun;
 use App\Service\DataDirectoryJsonFile;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
-use App\Service\ScheduledConfigurationBackupRun;
 use App\Service\ScheduledConfigurationBackupRunStore;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;

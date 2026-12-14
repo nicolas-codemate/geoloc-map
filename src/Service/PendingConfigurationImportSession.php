@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Enum\PendingConfigurationPurpose;
+use App\Model\PendingConfigurationImport;
 use Symfony\Component\HttpFoundation\RequestStack;
 
 /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Model\ManualClosure;
+use App\Model\StoredMapPivot;
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
 use Psr\Log\LoggerInterface;

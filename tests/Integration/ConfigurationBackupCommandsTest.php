@@ -6,9 +6,9 @@ namespace App\Tests\Integration;
 
 use App\Enum\BackupDestinationFailure;
 use App\Enum\ConfigurationBackupReason;
+use App\Model\ConfigurationBackup;
 use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
 use App\Service\BackupDestinationStatusStore;
-use App\Service\ConfigurationBackup;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\ConfigurationBackupStore;
 use App\Service\MapConfigurationExporter;

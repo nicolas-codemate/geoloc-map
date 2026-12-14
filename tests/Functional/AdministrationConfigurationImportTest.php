@@ -345,8 +345,8 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMap('kept_map')]);
         $configurationBackupRecorder = static::getContainer()->get(ConfigurationBackupRecorder::class);
         $this->assertInstanceOf(ConfigurationBackupRecorder::class, $configurationBackupRecorder);
-        $manualRecording = $configurationBackupRecorder->record(ConfigurationBackupReason::Manual);
-        $this->assertNotNull($manualRecording->backup);
+        $manualRecordingResult = $configurationBackupRecorder->record(ConfigurationBackupReason::Manual);
+        $this->assertNotNull($manualRecordingResult->backup);
 
         static::mockTime(new DateTimeImmutable('2026-12-12 10:00:00'));
         $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('new_map')]));
@@ -356,7 +356,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         self::assertResponseRedirects('/admin');
         $backupFileNames = $this->findBackupFileNames();
         $this->assertCount(2, $backupFileNames);
-        $this->assertSame($manualRecording->backup->id . '.json.enc', $backupFileNames[0]);
+        $this->assertSame($manualRecordingResult->backup->id . '.json.enc', $backupFileNames[0]);
         $this->assertStringContainsString('-import-1maps', $backupFileNames[1]);
         $client->followRedirect();
         self::assertSelectorTextSame(

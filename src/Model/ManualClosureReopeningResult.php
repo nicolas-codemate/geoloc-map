@@ -6,7 +6,7 @@ namespace App\Model;
 
 use DateTimeImmutable;
 
-final readonly class ManualClosureReopeningReading
+final readonly class ManualClosureReopeningResult
 {
     public const string DATE_FIELD_NAME = 'reopensOnDate';
 

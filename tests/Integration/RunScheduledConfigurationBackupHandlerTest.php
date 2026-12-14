@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Enum\ConfigurationBackupRecordingStatus;
+use App\Model\ScheduledConfigurationBackupRun;
 use App\Scheduler\ConfigurationBackupScheduleProvider;
 use App\Scheduler\Handler\RunScheduledConfigurationBackupHandler;
 use App\Scheduler\Message\RunScheduledConfigurationBackup;
@@ -13,7 +14,6 @@ use App\Service\BackupDestinationSynchronizationRequest;
 use App\Service\BackupDestinationSynchronizer;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\ConfigurationBackupStore;
-use App\Service\ScheduledConfigurationBackupRun;
 use App\Service\ScheduledConfigurationBackupRunStore;
 use App\Tests\Support\BufferedLogMessagesTrait;
 use App\Tests\Support\DeliveryVanMapTrait;

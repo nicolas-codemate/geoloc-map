@@ -7,12 +7,12 @@ namespace App\Tests\Integration\BackupDestination;
 use App\Enum\BackupDestinationFailure;
 use App\Enum\BackupDestinationSynchronizationTrigger;
 use App\Enum\ConfigurationBackupReason;
-use App\Model\BackupDestinationSynchronizationOutcome;
+use App\Model\BackupDestinationSynchronizationResult;
+use App\Model\ConfigurationBackup;
 use App\Service\BackupDestinationFailureClassifier;
 use App\Service\BackupDestinationFilesystemAdapterFactory;
 use App\Service\BackupDestinationStatusStore;
 use App\Service\BackupDestinationSynchronizer;
-use App\Service\ConfigurationBackup;
 use App\Service\ConfigurationBackupRetentionCount;
 use App\Service\ConfigurationBackupStore;
 use App\Service\ConfiguredBackupDestinations;
@@ -112,9 +112,9 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
         $thirdLocalSnapshot = $this->writeLocalSnapshot();
         $synchronizer = $this->createSynchronizer($sftpTestDirectoryDsn . ' ' . $s3TestPrefixDsn, retentionCount: 2);
 
-        $firstRunOutcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $firstRunResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertSame([[2, 0, null], [2, 0, null]], $this->summarizeOutcomes($firstRunOutcomes));
+        $this->assertSame([[2, 0, null], [2, 0, null]], $this->summarizeResults($firstRunResults));
         foreach ($testDestinationFilesystems as $testDestinationFilesystem) {
             $this->assertSame(
                 $this->readLocalSnapshotContentsByFileName([$secondLocalSnapshot, $thirdLocalSnapshot]),
@@ -123,9 +123,9 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
         }
 
         $fourthLocalSnapshot = $this->writeLocalSnapshot();
-        $secondRunOutcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $secondRunResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertSame([[1, 1, null], [1, 1, null]], $this->summarizeOutcomes($secondRunOutcomes));
+        $this->assertSame([[1, 1, null], [1, 1, null]], $this->summarizeResults($secondRunResults));
         foreach ($testDestinationFilesystems as $testDestinationFilesystem) {
             $this->assertSame(
                 $this->readLocalSnapshotContentsByFileName([$thirdLocalSnapshot, $fourthLocalSnapshot]),
@@ -139,9 +139,9 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
     {
         $readOnlyDirectoryDsn = $this->replaceDsnPath($this->sftpDestinationDsn, self::SFTP_READ_ONLY_DIRECTORY);
 
-        $outcomes = $this->createSynchronizer($readOnlyDirectoryDsn, retentionCount: 2)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $synchronizationResults = $this->createSynchronizer($readOnlyDirectoryDsn, retentionCount: 2)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertSame([[0, 1, BackupDestinationFailure::PermissionDenied]], $this->summarizeOutcomes($outcomes));
+        $this->assertSame([[0, 1, BackupDestinationFailure::PermissionDenied]], $this->summarizeResults($synchronizationResults));
         $readOnlyDirectoryFilesystem = $this->createRealFilesystem($this->resolveRealDestination($readOnlyDirectoryDsn));
         $this->assertArrayHasKey(self::OLDEST_UNDELETABLE_SNAPSHOT_FILE_NAME, $this->listFileSizesByPath($readOnlyDirectoryFilesystem));
         $this->assertSame(
@@ -155,9 +155,9 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
         $this->writeLocalSnapshot();
         $readOnlyDirectoryDsn = $this->replaceDsnPath($this->sftpDestinationDsn, self::SFTP_READ_ONLY_DIRECTORY);
 
-        $outcomes = $this->createSynchronizer($readOnlyDirectoryDsn)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $synchronizationResults = $this->createSynchronizer($readOnlyDirectoryDsn)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertSame([[0, 0, BackupDestinationFailure::PermissionDenied]], $this->summarizeOutcomes($outcomes));
+        $this->assertSame([[0, 0, BackupDestinationFailure::PermissionDenied]], $this->summarizeResults($synchronizationResults));
         $this->assertSame(
             ['Backup destination "sftp://sftp:22/read-only" failed: permission_denied (League\Flysystem\UnableToWriteFile)'],
             $this->cleanLogMessages(LogLevel::ERROR),
@@ -206,15 +206,15 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
     }
 
     /**
-     * @param list<BackupDestinationSynchronizationOutcome> $outcomes
+     * @param list<BackupDestinationSynchronizationResult> $synchronizationResults
      *
      * @return list<array{int, int, ?BackupDestinationFailure}> sent count, deleted count and failure of each destination
      */
-    private function summarizeOutcomes(array $outcomes): array
+    private function summarizeResults(array $synchronizationResults): array
     {
         return array_map(
-            static fn (BackupDestinationSynchronizationOutcome $outcome): array => [$outcome->sentCount, $outcome->deletedCount, $outcome->failure],
-            $outcomes,
+            static fn (BackupDestinationSynchronizationResult $synchronizationResult): array => [$synchronizationResult->sentCount, $synchronizationResult->deletedCount, $synchronizationResult->failure],
+            $synchronizationResults,
         );
     }
 

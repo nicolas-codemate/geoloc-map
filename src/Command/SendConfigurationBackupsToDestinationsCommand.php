@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Command;
 
-use App\Enum\BackupDestinationSynchronizationOutcomeStatus;
+use App\Enum\BackupDestinationSynchronizationStatus;
 use App\Enum\BackupDestinationSynchronizationTrigger;
 use App\Enum\ConfigurationSource;
 use App\Exception\InvalidBackupDestinationException;
-use App\Model\BackupDestinationSynchronizationOutcome;
+use App\Model\BackupDestinationSynchronizationResult;
 use App\Service\BackupDestinationSynchronizer;
 use App\Service\ConfiguredBackupDestinations;
 use Closure;
@@ -62,23 +62,23 @@ final readonly class SendConfigurationBackupsToDestinationsCommand
             return Command::SUCCESS;
         }
 
-        $outcomes = ($this->backupDestinationSynchronizerProvider)()->synchronize(BackupDestinationSynchronizationTrigger::Manual);
-        if ([] === $outcomes) {
+        $synchronizationResults = ($this->backupDestinationSynchronizerProvider)()->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        if ([] === $synchronizationResults) {
             $io->error('The backups were not sent: the error is logged.');
 
             return Command::FAILURE;
         }
 
-        $incompleteOutcomeCount = 0;
-        foreach ($outcomes as $outcome) {
-            $io->text(OutputFormatter::escape($this->describeOutcome($outcome)));
-            if (!$this->isComplete($outcome)) {
-                ++$incompleteOutcomeCount;
+        $incompleteResultCount = 0;
+        foreach ($synchronizationResults as $synchronizationResult) {
+            $io->text(OutputFormatter::escape($this->describeResult($synchronizationResult)));
+            if (!$this->isComplete($synchronizationResult)) {
+                ++$incompleteResultCount;
             }
         }
 
-        if ($incompleteOutcomeCount > 0) {
-            $io->error(sprintf('%d destination(s) did not receive every backup: the errors are logged.', $incompleteOutcomeCount));
+        if ($incompleteResultCount > 0) {
+            $io->error(sprintf('%d destination(s) did not receive every backup: the errors are logged.', $incompleteResultCount));
 
             return Command::FAILURE;
         }
@@ -88,40 +88,40 @@ final readonly class SendConfigurationBackupsToDestinationsCommand
         return Command::SUCCESS;
     }
 
-    private function describeOutcome(BackupDestinationSynchronizationOutcome $outcome): string
+    private function describeResult(BackupDestinationSynchronizationResult $synchronizationResult): string
     {
-        return match ($outcome->status) {
-            BackupDestinationSynchronizationOutcomeStatus::Succeeded => sprintf(
+        return match ($synchronizationResult->status) {
+            BackupDestinationSynchronizationStatus::Succeeded => sprintf(
                 '%s: %d sent, %d deleted',
-                $outcome->describedDestination,
-                $outcome->sentCount,
-                $outcome->deletedCount,
+                $synchronizationResult->describedDestination,
+                $synchronizationResult->sentCount,
+                $synchronizationResult->deletedCount,
             ),
-            BackupDestinationSynchronizationOutcomeStatus::Failed => sprintf(
+            BackupDestinationSynchronizationStatus::Failed => sprintf(
                 '%s: failed (%s)',
-                $outcome->describedDestination,
-                $outcome->failure?->value,
+                $synchronizationResult->describedDestination,
+                $synchronizationResult->failure?->value,
             ),
-            BackupDestinationSynchronizationOutcomeStatus::StoppedByTimeBudget => sprintf(
+            BackupDestinationSynchronizationStatus::StoppedByTimeBudget => sprintf(
                 '%s: stopped by the time budget, the next run continues',
-                $outcome->describedDestination,
+                $synchronizationResult->describedDestination,
             ),
-            BackupDestinationSynchronizationOutcomeStatus::MissedBackupRecordedDuringRun => sprintf(
+            BackupDestinationSynchronizationStatus::MissedBackupRecordedDuringRun => sprintf(
                 '%s: %d sent, %d deleted, a backup recorded during the send is missing, the next run sends it',
-                $outcome->describedDestination,
-                $outcome->sentCount,
-                $outcome->deletedCount,
+                $synchronizationResult->describedDestination,
+                $synchronizationResult->sentCount,
+                $synchronizationResult->deletedCount,
             ),
         };
     }
 
-    private function isComplete(BackupDestinationSynchronizationOutcome $outcome): bool
+    private function isComplete(BackupDestinationSynchronizationResult $synchronizationResult): bool
     {
-        return match ($outcome->status) {
-            BackupDestinationSynchronizationOutcomeStatus::Succeeded => true,
-            BackupDestinationSynchronizationOutcomeStatus::Failed,
-            BackupDestinationSynchronizationOutcomeStatus::StoppedByTimeBudget,
-            BackupDestinationSynchronizationOutcomeStatus::MissedBackupRecordedDuringRun => false,
+        return match ($synchronizationResult->status) {
+            BackupDestinationSynchronizationStatus::Succeeded => true,
+            BackupDestinationSynchronizationStatus::Failed,
+            BackupDestinationSynchronizationStatus::StoppedByTimeBudget,
+            BackupDestinationSynchronizationStatus::MissedBackupRecordedDuringRun => false,
         };
     }
 }

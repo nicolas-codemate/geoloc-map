@@ -215,7 +215,7 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
         $pivotMapConfigurations = $this->readExampleFile($exampleFileRelativePath);
         $validationResult = static::getContainer()->get(PivotMapConfigurationValidator::class)->validate($pivotMapConfigurations);
         $this->assertSame([], $validationResult->errors);
-        $this->storeMapConfigurations($validationResult->acceptedMapConfigurations);
+        $this->storeMapConfigurations($validationResult->normalizedMapConfigurations);
 
         $exportedMapConfigurations = $this->databaseSource->findAll();
 

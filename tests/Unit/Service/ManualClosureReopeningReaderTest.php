@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service;
 
 use App\Form\DataTransformer\FrenchTimeTransformer;
-use App\Model\ManualClosureReopeningReading;
+use App\Model\ManualClosureReopeningResult;
 use App\Service\ManualClosureReopeningReader;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -33,23 +33,23 @@ class ManualClosureReopeningReaderTest extends TestCase
     #[DataProvider('readableReopeningProvider')]
     public function testItReadsTheTypedDateAndTime(string $typedDate, string $typedTime, string $expectedReopeningAt): void
     {
-        $reading = $this->readAtNow($typedDate, $typedTime);
+        $reopeningResult = $this->readAtNow($typedDate, $typedTime);
 
-        $this->assertFalse($reading->isRefused());
-        $this->assertNotNull($reading->reopensAt);
-        $this->assertSame($expectedReopeningAt, $reading->reopensAt->format('Y-m-d H:i'));
-        $this->assertSame('Europe/Paris', $reading->reopensAt->getTimezone()->getName());
-        $this->assertNull($reading->refusalMessage);
-        $this->assertNull($reading->refusedFieldName);
+        $this->assertFalse($reopeningResult->isRefused());
+        $this->assertNotNull($reopeningResult->reopensAt);
+        $this->assertSame($expectedReopeningAt, $reopeningResult->reopensAt->format('Y-m-d H:i'));
+        $this->assertSame('Europe/Paris', $reopeningResult->reopensAt->getTimezone()->getName());
+        $this->assertNull($reopeningResult->refusalMessage);
+        $this->assertNull($reopeningResult->refusedFieldName);
     }
 
     public function testItGivesNoEndWhenBothFieldsAreEmpty(): void
     {
         foreach ([['', ''], ['  ', "\t"]] as [$typedDate, $typedTime]) {
-            $reading = $this->readAtNow($typedDate, $typedTime);
+            $reopeningResult = $this->readAtNow($typedDate, $typedTime);
 
-            $this->assertFalse($reading->isRefused());
-            $this->assertNull($reading->reopensAt);
+            $this->assertFalse($reopeningResult->isRefused());
+            $this->assertNull($reopeningResult->reopensAt);
         }
     }
 
@@ -76,33 +76,33 @@ class ManualClosureReopeningReaderTest extends TestCase
     #[DataProvider('refusedReopeningProvider')]
     public function testItRefusesAnUnusableEndWithTheMessageOfTheFieldToCorrect(string $typedDate, string $typedTime, string $expectedMessage, string $expectedFieldName): void
     {
-        $reading = $this->readAtNow($typedDate, $typedTime);
+        $reopeningResult = $this->readAtNow($typedDate, $typedTime);
 
-        $this->assertTrue($reading->isRefused());
-        $this->assertNull($reading->reopensAt);
-        $this->assertSame($expectedMessage, $reading->refusalMessage);
-        $this->assertSame($expectedFieldName, $reading->refusedFieldName);
+        $this->assertTrue($reopeningResult->isRefused());
+        $this->assertNull($reopeningResult->reopensAt);
+        $this->assertSame($expectedMessage, $reopeningResult->refusalMessage);
+        $this->assertSame($expectedFieldName, $reopeningResult->refusedFieldName);
     }
 
     public function testTheDateIsCheckedBeforeTheTime(): void
     {
-        $reading = $this->readAtNow('demain', 'matin');
+        $reopeningResult = $this->readAtNow('demain', 'matin');
 
-        $this->assertSame('reopensOnDate', $reading->refusedFieldName);
+        $this->assertSame('reopensOnDate', $reopeningResult->refusedFieldName);
     }
 
     public function testTheEndIsReadInTheDefaultZoneWhateverTheZoneOfTheClock(): void
     {
         $nowInTokyo = new DateTimeImmutable('2026-12-12 18:00:00', new DateTimeZone('Asia/Tokyo'));
 
-        $reading = $this->buildReader()->read('12/12/2026', '10h', $nowInTokyo);
+        $reopeningResult = $this->buildReader()->read('12/12/2026', '10h', $nowInTokyo);
 
-        $this->assertTrue($reading->isRefused());
+        $this->assertTrue($reopeningResult->isRefused());
 
-        $reading = $this->buildReader()->read('12/12/2026', '11h', $nowInTokyo);
+        $reopeningResult = $this->buildReader()->read('12/12/2026', '11h', $nowInTokyo);
 
-        $this->assertNotNull($reading->reopensAt);
-        $this->assertSame('2026-12-12T11:00:00+01:00', $reading->reopensAt->format('c'));
+        $this->assertNotNull($reopeningResult->reopensAt);
+        $this->assertSame('2026-12-12T11:00:00+01:00', $reopeningResult->reopensAt->format('c'));
     }
 
     /**
@@ -117,10 +117,10 @@ class ManualClosureReopeningReaderTest extends TestCase
     #[DataProvider('clockInAnotherZoneProvider')]
     public function testATimeAloneIsOnTheDayOfTheDefaultZoneWhateverTheZoneOfTheClock(DateTimeImmutable $now, string $typedTime, string $expectedReopeningAt): void
     {
-        $reading = $this->buildReader()->read('', $typedTime, $now);
+        $reopeningResult = $this->buildReader()->read('', $typedTime, $now);
 
-        $this->assertNotNull($reading->reopensAt);
-        $this->assertSame($expectedReopeningAt, $reading->reopensAt->format('c'));
+        $this->assertNotNull($reopeningResult->reopensAt);
+        $this->assertSame($expectedReopeningAt, $reopeningResult->reopensAt->format('c'));
     }
 
     /**
@@ -137,32 +137,32 @@ class ManualClosureReopeningReaderTest extends TestCase
     #[DataProvider('timeRepeatedWhenTheClocksGoBackProvider')]
     public function testATimeRepeatedWhenTheClocksGoBackDesignatesItsFirstPass(string $typedDate, string $typedTime, string $expectedReopeningAt): void
     {
-        $reading = $this->readAtNow($typedDate, $typedTime);
+        $reopeningResult = $this->readAtNow($typedDate, $typedTime);
 
-        $this->assertFalse($reading->isRefused());
-        $this->assertNotNull($reading->reopensAt);
-        $this->assertSame($expectedReopeningAt, $reading->reopensAt->format('c'));
-        $this->assertSame('Europe/Paris', $reading->reopensAt->getTimezone()->getName());
+        $this->assertFalse($reopeningResult->isRefused());
+        $this->assertNotNull($reopeningResult->reopensAt);
+        $this->assertSame($expectedReopeningAt, $reopeningResult->reopensAt->format('c'));
+        $this->assertSame('Europe/Paris', $reopeningResult->reopensAt->getTimezone()->getName());
     }
 
     public function testTheFirstPassOfTheRepeatedHourIsReadBeforeItHappens(): void
     {
         $now = new DateTimeImmutable('2026-10-24 12:00:00', new DateTimeZone('Europe/Paris'));
 
-        $reading = $this->buildReader()->read('25/10/2026', '2h30', $now);
+        $reopeningResult = $this->buildReader()->read('25/10/2026', '2h30', $now);
 
-        $this->assertNotNull($reading->reopensAt);
-        $this->assertSame('2026-10-25T02:30:00+02:00', $reading->reopensAt->format('c'));
+        $this->assertNotNull($reopeningResult->reopensAt);
+        $this->assertSame('2026-10-25T02:30:00+02:00', $reopeningResult->reopensAt->format('c'));
     }
 
     public function testTheSecondPassOfTheRepeatedHourIsReadOnceTheFirstPassIsPast(): void
     {
         $nowAfterTheFirstTwoThirty = new DateTimeImmutable('2026-10-25T00:45:00+00:00');
 
-        $reading = $this->buildReader()->read('25/10/2026', '2h30', $nowAfterTheFirstTwoThirty);
+        $reopeningResult = $this->buildReader()->read('25/10/2026', '2h30', $nowAfterTheFirstTwoThirty);
 
-        $this->assertNotNull($reading->reopensAt);
-        $this->assertSame('2026-10-25T02:30:00+01:00', $reading->reopensAt->format('c'));
+        $this->assertNotNull($reopeningResult->reopensAt);
+        $this->assertSame('2026-10-25T02:30:00+01:00', $reopeningResult->reopensAt->format('c'));
     }
 
     /**
@@ -179,24 +179,24 @@ class ManualClosureReopeningReaderTest extends TestCase
     {
         $nowAtTenPastTwoOnTheSecondPass = new DateTimeImmutable('2026-10-25T01:10:00+00:00');
 
-        $reading = $this->buildReader()->read($typedDate, $typedTime, $nowAtTenPastTwoOnTheSecondPass);
+        $reopeningResult = $this->buildReader()->read($typedDate, $typedTime, $nowAtTenPastTwoOnTheSecondPass);
 
-        $this->assertNotNull($reading->reopensAt);
-        $this->assertSame('2026-10-25T02:30:00+01:00', $reading->reopensAt->format('c'));
+        $this->assertNotNull($reopeningResult->reopensAt);
+        $this->assertSame('2026-10-25T02:30:00+01:00', $reopeningResult->reopensAt->format('c'));
     }
 
     public function testATimePastOnBothPassesOfTheRepeatedHourIsRefused(): void
     {
         $nowAfterTheSecondTwoThirty = new DateTimeImmutable('2026-10-25T01:45:00+00:00');
 
-        $reading = $this->buildReader()->read('25/10/2026', '2h30', $nowAfterTheSecondTwoThirty);
+        $reopeningResult = $this->buildReader()->read('25/10/2026', '2h30', $nowAfterTheSecondTwoThirty);
 
-        $this->assertTrue($reading->isRefused());
-        $this->assertSame('Choisissez une réouverture à venir.', $reading->refusalMessage);
-        $this->assertSame('reopensOnDate', $reading->refusedFieldName);
+        $this->assertTrue($reopeningResult->isRefused());
+        $this->assertSame('Choisissez une réouverture à venir.', $reopeningResult->refusalMessage);
+        $this->assertSame('reopensOnDate', $reopeningResult->refusedFieldName);
     }
 
-    private function readAtNow(string $typedDate, string $typedTime): ManualClosureReopeningReading
+    private function readAtNow(string $typedDate, string $typedTime): ManualClosureReopeningResult
     {
         return $this->buildReader()->read($typedDate, $typedTime, new DateTimeImmutable(self::NOW, new DateTimeZone('Europe/Paris')));
     }

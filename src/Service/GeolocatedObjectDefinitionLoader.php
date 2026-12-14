@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Entity\MapDefinition;
+use App\Model\GeolocatedObjectsLoadResult;
+use App\Model\UnreadableGeolocatedObject;
 use App\Repository\MapDefinitionRepository;
 use Doctrine\DBAL\Types\Exception\ValueNotConvertible;
 use Symfony\Component\KeyManagement\Exception\ExceptionInterface as KeyManagementExceptionInterface;

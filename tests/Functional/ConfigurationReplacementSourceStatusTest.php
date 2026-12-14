@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Enum\ConfigurationBackupReason;
-use App\Service\ConfigurationBackup;
+use App\Model\ConfigurationBackup;
 use App\Service\ConfigurationBackupStore;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\ProgrammableHttpClient;

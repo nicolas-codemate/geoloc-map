@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Command;
 
 use App\Enum\ConfigurationSource;
-use App\Service\ConfigurationBackup;
+use App\Model\ConfigurationBackup;
 use App\Service\ConfigurationBackupStore;
 use Closure;
 use Symfony\Component\Console\Attribute\AsCommand;

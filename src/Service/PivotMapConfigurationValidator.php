@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Model\MapConfig;
+use App\Model\PivotTolerantReadingResult;
+use App\Model\PivotValidationResult;
 use App\Model\TimeRule;
 use App\Validator\CoordinateJsonPathRequirements;
 use App\Validator\CustomMessageRequirements;
@@ -176,7 +178,7 @@ final readonly class PivotMapConfigurationValidator
      *
      * @param array<mixed> $mapConfiguration
      */
-    public function readMapTolerantly(array $mapConfiguration, string $mapName): PivotTolerantReading
+    public function readMapTolerantly(array $mapConfiguration, string $mapName): PivotTolerantReadingResult
     {
         $mapLabel = self::describeMapByName($mapName);
         $warnings = [];
@@ -227,20 +229,20 @@ final readonly class PivotMapConfigurationValidator
 
         $normalizedValue['objects'] = $this->readObjectsTolerantly($knownValues['objects'] ?? [], self::mapKeyPath($mapLabel, 'objects'), $warnings);
 
-        return new PivotTolerantReading($normalizedValue, $warnings);
+        return new PivotTolerantReadingResult($normalizedValue, $warnings);
     }
 
     /**
      * @param mixed $timeRules the "time_ranges" value of one map in pivot format
      *
-     * @return PivotTolerantReading its normalized value is keyed by the index of the rule, a dropped rule leaves a hole
+     * @return PivotTolerantReadingResult its normalized value is keyed by the index of the rule, a dropped rule leaves a hole
      */
-    public function readTimeRulesTolerantly(mixed $timeRules, string $mapName): PivotTolerantReading
+    public function readTimeRulesTolerantly(mixed $timeRules, string $mapName): PivotTolerantReadingResult
     {
         $warnings = [];
         $normalizedTimeRules = $this->readTimeRulesAtPath($timeRules, self::mapKeyPath(self::describeMapByName($mapName), 'time_ranges'), $warnings);
 
-        return new PivotTolerantReading($normalizedTimeRules, $warnings);
+        return new PivotTolerantReadingResult($normalizedTimeRules, $warnings);
     }
 
     /**

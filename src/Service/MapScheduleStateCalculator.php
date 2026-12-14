@@ -9,6 +9,7 @@ use App\Enum\MapOpeningState;
 use App\Enum\ScheduleChangeDirection;
 use App\Model\DayMatcher;
 use App\Model\DaySchedule;
+use App\Model\DayScheduleCalculationContext;
 use App\Model\ManualClosure;
 use App\Model\MapScheduleChange;
 use App\Model\MapScheduleState;

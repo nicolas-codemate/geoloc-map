@@ -8,8 +8,8 @@ use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Enum\ConfigurationReplacementStatus;
 use App\Enum\ConfigurationSource;
 use App\Exception\UnreadableConfigurationBackupException;
+use App\Model\ConfigurationReplacementResult;
 use App\Service\ConfigurationBackupStore;
-use App\Service\ConfigurationReplacementOutcome;
 use App\Service\ConfigurationReplacer;
 use Closure;
 use LogicException;
@@ -64,26 +64,26 @@ final readonly class RestoreConfigurationBackupCommand
             return Command::FAILURE;
         }
 
-        $restoreOutcome = ($this->configurationReplacerProvider)()->restore($backupContents, $withoutPriorBackup);
+        $restoreResult = ($this->configurationReplacerProvider)()->restore($backupContents, $withoutPriorBackup);
 
-        if ([] !== $restoreOutcome->analysis->warnings) {
+        if ([] !== $restoreResult->analysisResult->warnings) {
             $io->section('Warnings');
-            $io->listing($this->escapeLines($restoreOutcome->analysis->warnings));
+            $io->listing($this->escapeLines($restoreResult->analysisResult->warnings));
         }
 
-        switch ($restoreOutcome->status) {
+        switch ($restoreResult->status) {
             case ConfigurationReplacementStatus::Replaced:
-                $this->displayRestoredConfiguration($io, $restoreOutcome, $backupId);
+                $this->displayRestoredConfiguration($io, $restoreResult, $backupId);
 
                 return Command::SUCCESS;
             case ConfigurationReplacementStatus::RefusedByValidation:
                 $io->section('Errors');
-                $io->listing($this->escapeLines($restoreOutcome->analysis->errors));
+                $io->listing($this->escapeLines($restoreResult->analysisResult->errors));
                 $io->error(sprintf('Backup %s is refused: nothing was restored.', OutputFormatter::escape($backupId)));
 
                 return Command::FAILURE;
             case ConfigurationReplacementStatus::RefusedUnreadableCurrentConfiguration:
-                $unreadableObjectLabels = $restoreOutcome->getBeforeReplacementRecording()->unreadableObjectLabels;
+                $unreadableObjectLabels = $restoreResult->getBeforeReplacementRecordingResult()->unreadableObjectLabels;
                 $io->listing($this->escapeLines($unreadableObjectLabels));
                 $io->error(sprintf(
                     'Restore refused: %d object(s) of the current configuration cannot be decrypted, so it cannot be backed up first. Check GEOLOC_ENCRYPTION_KEY, or run again with --without-prior-backup to lose them.',
@@ -106,20 +106,20 @@ final readonly class RestoreConfigurationBackupCommand
         }
     }
 
-    private function displayRestoredConfiguration(SymfonyStyle $io, ConfigurationReplacementOutcome $restoreOutcome, string $backupId): void
+    private function displayRestoredConfiguration(SymfonyStyle $io, ConfigurationReplacementResult $restoreResult, string $backupId): void
     {
-        $beforeReplacementRecording = $restoreOutcome->getBeforeReplacementRecording();
+        $beforeReplacementRecordingResult = $restoreResult->getBeforeReplacementRecordingResult();
 
-        $beforeRestoreLine = match ($beforeReplacementRecording->status) {
+        $beforeRestoreLine = match ($beforeReplacementRecordingResult->status) {
             ConfigurationBackupRecordingStatus::Created,
             ConfigurationBackupRecordingStatus::IdenticalToNewest => sprintf(
                 'The previous configuration is saved as backup %s.',
-                $beforeReplacementRecording->backup->id ?? '',
+                $beforeReplacementRecordingResult->backup->id ?? '',
             ),
             ConfigurationBackupRecordingStatus::EmptyConfiguration => 'The previous configuration held no map: no backup of it was written.',
             ConfigurationBackupRecordingStatus::UnreadableConfiguration => sprintf(
                 'The previous configuration was not backed up (--without-prior-backup): %d object(s) that could not be decrypted are lost.',
-                count($beforeReplacementRecording->unreadableObjectLabels),
+                count($beforeReplacementRecordingResult->unreadableObjectLabels),
             ),
             ConfigurationBackupRecordingStatus::Failed => throw new LogicException('A restore never goes on after a failed backup of the current configuration.'),
         };
@@ -127,13 +127,13 @@ final readonly class RestoreConfigurationBackupCommand
         $io->success([
             sprintf(
                 '%d map(s) restored from backup %s: the stored configuration is replaced.',
-                count($restoreOutcome->analysis->normalizedMapConfigurations),
+                count($restoreResult->analysisResult->normalizedMapConfigurations),
                 OutputFormatter::escape($backupId),
             ),
             $beforeRestoreLine,
         ]);
 
-        $afterReplacementRecordingStatus = $restoreOutcome->afterReplacementRecording?->status;
+        $afterReplacementRecordingStatus = $restoreResult->afterReplacementRecordingResult?->status;
         $afterRestoreBackupFailed = match ($afterReplacementRecordingStatus) {
             ConfigurationBackupRecordingStatus::Created,
             ConfigurationBackupRecordingStatus::IdenticalToNewest,

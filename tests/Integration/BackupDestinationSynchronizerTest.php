@@ -8,12 +8,12 @@ use App\Enum\BackupDestinationFailure;
 use App\Enum\BackupDestinationSynchronizationTrigger;
 use App\Enum\ConfigurationBackupReason;
 use App\Model\BackupDestinationStatus;
-use App\Model\BackupDestinationSynchronizationOutcome;
+use App\Model\BackupDestinationSynchronizationResult;
+use App\Model\ConfigurationBackup;
 use App\Service\BackupDestinationFailureClassifier;
 use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
 use App\Service\BackupDestinationStatusStore;
 use App\Service\BackupDestinationSynchronizer;
-use App\Service\ConfigurationBackup;
 use App\Service\ConfigurationBackupRetentionCount;
 use App\Service\ConfigurationBackupStore;
 use App\Service\ConfiguredBackupDestinations;
@@ -126,9 +126,9 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
     {
         $this->writeLocalSnapshot();
 
-        $outcomes = $this->createSynchronizer('')->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $synchronizationResults = $this->createSynchronizer('')->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertSame([], $outcomes);
+        $this->assertSame([], $synchronizationResults);
         $this->assertSame([], $this->logger->cleanLogs());
         $this->assertFileDoesNotExist($this->dataDirectory . '/backup-destination-status.json');
         $this->assertSame([], glob($this->dataDirectory . '/backups/*backup-destination-sync*'));
@@ -138,14 +138,14 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
     {
         $localSnapshots = [$this->writeLocalSnapshot(), $this->writeLocalSnapshot(), $this->writeLocalSnapshot()];
 
-        $outcomes = $this->createSynchronizer(self::BOTH_DESTINATION_DSNS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $synchronizationResults = $this->createSynchronizer(self::BOTH_DESTINATION_DSNS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
         $this->assertEquals(
             [
-                BackupDestinationSynchronizationOutcome::succeeded(self::SFTP_DESTINATION, 3, 0),
-                BackupDestinationSynchronizationOutcome::succeeded(self::S3_DESTINATION, 3, 0),
+                BackupDestinationSynchronizationResult::succeeded(self::SFTP_DESTINATION, 3, 0),
+                BackupDestinationSynchronizationResult::succeeded(self::S3_DESTINATION, 3, 0),
             ],
-            $outcomes,
+            $synchronizationResults,
         );
         foreach ([self::SFTP_DESTINATION, self::S3_DESTINATION] as $describedDestination) {
             $this->assertSame($this->readLocalSnapshotContentsByFileName($localSnapshots), $this->readRemoteFileContentsByPath($describedDestination));
@@ -162,10 +162,10 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $localSnapshot = $this->writeLocalSnapshot();
         $this->adapterFactory->failConnectionsTo(self::SFTP_DESTINATION, UnableToConnectToSftpHost::atHostname('backup.example.com'));
 
-        $outcomes = $this->createSynchronizer(self::BOTH_DESTINATION_DSNS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $synchronizationResults = $this->createSynchronizer(self::BOTH_DESTINATION_DSNS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertSame(BackupDestinationFailure::Unreachable, $outcomes[0]->failure);
-        $this->assertNull($outcomes[1]->failure);
+        $this->assertSame(BackupDestinationFailure::Unreachable, $synchronizationResults[0]->failure);
+        $this->assertNull($synchronizationResults[1]->failure);
         $this->assertSame([$this->buildFileName($localSnapshot)], array_keys($this->readRemoteFileContentsByPath(self::S3_DESTINATION)));
         $sftpStatus = $this->findStatus(self::SFTP_DESTINATION);
         $this->assertSame(BackupDestinationFailure::Unreachable, $sftpStatus->lastFailure);
@@ -186,9 +186,9 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
 
         $this->adapterFactory->stopFailing(self::SFTP_DESTINATION);
         $this->clock->sleep(60);
-        $outcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $synchronizationResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertSame(1, $outcomes[0]->sentCount);
+        $this->assertSame(1, $synchronizationResults[0]->sentCount);
         $this->assertSame($this->readLocalSnapshotContentsByFileName([$localSnapshot]), $this->readRemoteFileContentsByPath(self::SFTP_DESTINATION));
         $sftpStatus = $this->findStatus(self::SFTP_DESTINATION);
         $this->assertEquals($this->clock->now(), $sftpStatus->lastSucceededAt);
@@ -210,9 +210,9 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         });
         $synchronizer = $this->createSynchronizer(self::SFTP_DESTINATION_DSN, retentionCount: 3);
 
-        $outcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $synchronizationResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::failed(self::SFTP_DESTINATION, 2, 1, BackupDestinationFailure::Unexpected)], $outcomes);
+        $this->assertEquals([BackupDestinationSynchronizationResult::failed(self::SFTP_DESTINATION, 2, 1, BackupDestinationFailure::Unexpected)], $synchronizationResults);
         $this->assertSame(
             [$this->buildFileName($oldestLocalSnapshot), $this->buildFileName($newestLocalSnapshot)],
             array_keys($this->readRemoteFileContentsByPath(self::SFTP_DESTINATION)),
@@ -226,9 +226,9 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         );
 
         $destinationRefusesTheSnapshot = false;
-        $nextRunOutcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $nextRunResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::succeeded(self::SFTP_DESTINATION, 1, 0)], $nextRunOutcomes);
+        $this->assertEquals([BackupDestinationSynchronizationResult::succeeded(self::SFTP_DESTINATION, 1, 0)], $nextRunResults);
         $this->assertSame(
             $this->readLocalSnapshotContentsByFileName([$oldestLocalSnapshot, $refusedLocalSnapshot, $newestLocalSnapshot]),
             $this->readRemoteFileContentsByPath(self::SFTP_DESTINATION),
@@ -243,9 +243,9 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $newestLocalSnapshot = $this->writeLocalSnapshot();
         $this->backupFilesystem->makeUnreadable($this->dataDirectory . '/backups/' . $this->buildFileName($unreadableLocalSnapshot));
 
-        $outcomes = $this->createSynchronizer(self::SFTP_DESTINATION_DSN, retentionCount: 3)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $synchronizationResults = $this->createSynchronizer(self::SFTP_DESTINATION_DSN, retentionCount: 3)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::failed(self::SFTP_DESTINATION, 2, 1, BackupDestinationFailure::Unexpected)], $outcomes);
+        $this->assertEquals([BackupDestinationSynchronizationResult::failed(self::SFTP_DESTINATION, 2, 1, BackupDestinationFailure::Unexpected)], $synchronizationResults);
         $this->assertSame(
             [$this->buildFileName($oldestLocalSnapshot), $this->buildFileName($newestLocalSnapshot)],
             array_keys($this->readRemoteFileContentsByPath(self::SFTP_DESTINATION)),
@@ -273,10 +273,10 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
             throw UnableToConnectToSftpHost::atHostname('backup.example.com');
         });
 
-        $outcomes = $this->createSynchronizer(self::SFTP_DESTINATION_DSN)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $synchronizationResults = $this->createSynchronizer(self::SFTP_DESTINATION_DSN)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
         $this->assertSame([$refusedFileName, $this->buildFileName($snapshotTriedOnceTheHostIsUnreachable)], $attemptedFileNames);
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::failed(self::SFTP_DESTINATION, 0, 0, BackupDestinationFailure::Unexpected)], $outcomes);
+        $this->assertEquals([BackupDestinationSynchronizationResult::failed(self::SFTP_DESTINATION, 0, 0, BackupDestinationFailure::Unexpected)], $synchronizationResults);
     }
 
     public function testARemoteSnapshotWithAnotherSizeIsSentAgain(): void
@@ -284,9 +284,9 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $localSnapshot = $this->writeLocalSnapshot();
         $this->writeRemoteFile(self::SFTP_DESTINATION, $this->buildFileName($localSnapshot), 'interrupted upload');
 
-        $outcomes = $this->createSynchronizer(self::SFTP_DESTINATION_DSN)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $synchronizationResults = $this->createSynchronizer(self::SFTP_DESTINATION_DSN)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertSame(1, $outcomes[0]->sentCount);
+        $this->assertSame(1, $synchronizationResults[0]->sentCount);
         $this->assertSame($this->readLocalSnapshotContentsByFileName([$localSnapshot]), $this->readRemoteFileContentsByPath(self::SFTP_DESTINATION));
     }
 
@@ -296,9 +296,9 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $synchronizer = $this->createSynchronizer(self::SFTP_DESTINATION_DSN);
         $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $outcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $synchronizationResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::succeeded(self::SFTP_DESTINATION, 0, 0)], $outcomes);
+        $this->assertEquals([BackupDestinationSynchronizationResult::succeeded(self::SFTP_DESTINATION, 0, 0)], $synchronizationResults);
     }
 
     /**
@@ -319,9 +319,9 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->writeRemoteFile(self::SFTP_DESTINATION, '20200101T000000.000000Z-manual-1maps.json.enc', 'old snapshot');
         $this->adapterFactory->{$misbehaviour}(self::SFTP_DESTINATION);
 
-        $outcomes = $this->createSynchronizer(self::SFTP_DESTINATION_DSN, retentionCount: 2)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $synchronizationResults = $this->createSynchronizer(self::SFTP_DESTINATION_DSN, retentionCount: 2)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertSame(BackupDestinationFailure::PermissionDenied, $outcomes[0]->failure);
+        $this->assertSame(BackupDestinationFailure::PermissionDenied, $synchronizationResults[0]->failure);
         $this->assertSame(BackupDestinationFailure::PermissionDenied, $this->findStatus(self::SFTP_DESTINATION)->lastFailure);
         $this->assertSame(
             ['Backup destination "sftp://backup.example.com:22/srv/geoloc" failed: permission_denied (App\Exception\BackupDestinationCheckFailedException)'],
@@ -335,12 +335,12 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->adapterFactory->removeRootDirectory(self::SFTP_DESTINATION);
         $this->adapterFactory->removeRootDirectory(self::S3_DESTINATION);
 
-        $outcomes = $this->createSynchronizer(self::BOTH_DESTINATION_DSNS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $synchronizationResults = $this->createSynchronizer(self::BOTH_DESTINATION_DSNS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertSame(BackupDestinationFailure::DirectoryNotFound, $outcomes[0]->failure);
+        $this->assertSame(BackupDestinationFailure::DirectoryNotFound, $synchronizationResults[0]->failure);
         $this->assertSame([], $this->readRemoteFileContentsByPath(self::SFTP_DESTINATION));
-        $this->assertNull($outcomes[1]->failure);
-        $this->assertSame(1, $outcomes[1]->sentCount);
+        $this->assertNull($synchronizationResults[1]->failure);
+        $this->assertSame(1, $synchronizationResults[1]->sentCount);
     }
 
     public function testSendsGoNewestFirst(): void
@@ -350,9 +350,9 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $newestLocalSnapshot = $this->writeLocalSnapshot();
         $this->adapterFactory->advanceClockOnEachWrite(self::SFTP_DESTINATION, $this->clock, 10);
 
-        $outcomes = $this->createSynchronizer(self::SFTP_DESTINATION_DSN)->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
+        $synchronizationResults = $this->createSynchronizer(self::SFTP_DESTINATION_DSN)->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::stoppedByTimeBudget(self::SFTP_DESTINATION, 1, 0)], $outcomes);
+        $this->assertEquals([BackupDestinationSynchronizationResult::stoppedByTimeBudget(self::SFTP_DESTINATION, 1, 0)], $synchronizationResults);
         $this->assertSame([$this->buildFileName($newestLocalSnapshot)], array_keys($this->readRemoteFileContentsByPath(self::SFTP_DESTINATION)));
     }
 
@@ -367,9 +367,9 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         }
         $this->writeRemoteFile(self::SFTP_DESTINATION, '20200101T000000.000000Z-manual-1maps.json.enc', 'old snapshot');
 
-        $outcomes = $this->createSynchronizer(self::SFTP_DESTINATION_DSN, retentionCount: 2)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $synchronizationResults = $this->createSynchronizer(self::SFTP_DESTINATION_DSN, retentionCount: 2)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::succeeded(self::SFTP_DESTINATION, 2, 1)], $outcomes);
+        $this->assertEquals([BackupDestinationSynchronizationResult::succeeded(self::SFTP_DESTINATION, 2, 1)], $synchronizationResults);
         $expectedRemoteFileNames = [...$foreignFileNames, $this->buildFileName($secondLocalSnapshot), $this->buildFileName($newestLocalSnapshot)];
         sort($expectedRemoteFileNames);
         $this->assertSame($expectedRemoteFileNames, array_keys($this->readRemoteFileContentsByPath(self::SFTP_DESTINATION)));
@@ -380,9 +380,9 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $localSnapshot = $this->writeLocalSnapshot();
         $this->writeRemoteFile(self::SFTP_DESTINATION, '20261207', 'not a snapshot of this instance');
 
-        $outcomes = $this->createSynchronizer(self::SFTP_DESTINATION_DSN)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $synchronizationResults = $this->createSynchronizer(self::SFTP_DESTINATION_DSN)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::succeeded(self::SFTP_DESTINATION, 1, 0)], $outcomes);
+        $this->assertEquals([BackupDestinationSynchronizationResult::succeeded(self::SFTP_DESTINATION, 1, 0)], $synchronizationResults);
         $this->assertSame(['20261207', $this->buildFileName($localSnapshot)], $this->adapterFactory->listStoredFileNames(self::SFTP_DESTINATION));
     }
 
@@ -396,9 +396,9 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         }
         $initialLocalSnapshot = $this->writeLocalSnapshot(ConfigurationBackupReason::Initial);
 
-        $outcomes = $this->createSynchronizer(self::SFTP_DESTINATION_DSN, retentionCount: 3)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $synchronizationResults = $this->createSynchronizer(self::SFTP_DESTINATION_DSN, retentionCount: 3)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::succeeded(self::SFTP_DESTINATION, 1, 3)], $outcomes);
+        $this->assertEquals([BackupDestinationSynchronizationResult::succeeded(self::SFTP_DESTINATION, 1, 3)], $synchronizationResults);
         $this->assertSame(
             [$oldRemoteFileNames[3], $oldRemoteFileNames[4], $this->buildFileName($initialLocalSnapshot)],
             array_keys($this->readRemoteFileContentsByPath(self::SFTP_DESTINATION)),
@@ -415,11 +415,11 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->backupStore->delete($secondLocalSnapshot->id);
         $fourthLocalSnapshot = $this->writeLocalSnapshot();
 
-        $runAfterTheNewSnapshotOutcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
-        $nextRunOutcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $runAfterTheNewSnapshotResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $nextRunResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::succeeded(self::SFTP_DESTINATION, 1, 1)], $runAfterTheNewSnapshotOutcomes);
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::succeeded(self::SFTP_DESTINATION, 0, 0)], $nextRunOutcomes);
+        $this->assertEquals([BackupDestinationSynchronizationResult::succeeded(self::SFTP_DESTINATION, 1, 1)], $runAfterTheNewSnapshotResults);
+        $this->assertEquals([BackupDestinationSynchronizationResult::succeeded(self::SFTP_DESTINATION, 0, 0)], $nextRunResults);
         $this->assertSame(
             [$this->buildFileName($secondLocalSnapshot), $this->buildFileName($thirdLocalSnapshot), $this->buildFileName($fourthLocalSnapshot)],
             array_keys($this->readRemoteFileContentsByPath(self::SFTP_DESTINATION)),
@@ -438,9 +438,9 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->adapterFactory->advanceClockOnEachWrite(self::SFTP_DESTINATION, $this->clock, 4);
         $this->logger->cleanLogs();
 
-        $interruptedRunOutcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
+        $interruptedRunResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::stoppedByTimeBudget(self::SFTP_DESTINATION, 3, 0)], $interruptedRunOutcomes);
+        $this->assertEquals([BackupDestinationSynchronizationResult::stoppedByTimeBudget(self::SFTP_DESTINATION, 3, 0)], $interruptedRunResults);
         $this->assertSame(
             ['Backup destination "sftp://backup.example.com:22/srv/geoloc": time budget of 10 s spent, the next run continues'],
             $this->cleanLogMessages(LogLevel::WARNING),
@@ -450,9 +450,9 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->assertNull($statusAfterTheInterruptedRun->lastFailure);
         $this->assertEquals($this->clock->now(), $statusAfterTheInterruptedRun->lastAttemptedAt);
 
-        $nextRunOutcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
+        $nextRunResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::succeeded(self::SFTP_DESTINATION, 1, 0)], $nextRunOutcomes);
+        $this->assertEquals([BackupDestinationSynchronizationResult::succeeded(self::SFTP_DESTINATION, 1, 0)], $nextRunResults);
         $this->assertCount(5, $this->readRemoteFileContentsByPath(self::SFTP_DESTINATION));
         $this->assertEquals($this->clock->now(), $this->findStatus(self::SFTP_DESTINATION)->lastSucceededAt);
     }
@@ -464,14 +464,14 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->adapterFactory->advanceClockOnEachWrite(self::SFTP_DESTINATION, $this->clock, 10);
         $synchronizer = $this->createSynchronizer(self::BOTH_DESTINATION_DSNS);
 
-        $firstRunOutcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
+        $firstRunResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
 
         $this->assertEquals(
             [
-                BackupDestinationSynchronizationOutcome::stoppedByTimeBudget(self::SFTP_DESTINATION, 1, 0),
-                BackupDestinationSynchronizationOutcome::stoppedByTimeBudget(self::S3_DESTINATION, 0, 0),
+                BackupDestinationSynchronizationResult::stoppedByTimeBudget(self::SFTP_DESTINATION, 1, 0),
+                BackupDestinationSynchronizationResult::stoppedByTimeBudget(self::S3_DESTINATION, 0, 0),
             ],
-            $firstRunOutcomes,
+            $firstRunResults,
         );
         $this->assertContains(
             'Backup destination "s3://s3.eu-west-3.amazonaws.com/geoloc-backups/production": time budget of 10 s spent, the next run continues',
@@ -479,15 +479,15 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         );
         $this->assertSame([], $this->readRemoteFileContentsByPath(self::S3_DESTINATION));
 
-        $secondRunOutcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
+        $secondRunResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
 
-        $this->assertEquals(BackupDestinationSynchronizationOutcome::succeeded(self::S3_DESTINATION, 2, 0), $secondRunOutcomes[1]);
+        $this->assertEquals(BackupDestinationSynchronizationResult::succeeded(self::S3_DESTINATION, 2, 0), $secondRunResults[1]);
         $this->assertCount(2, $this->readRemoteFileContentsByPath(self::S3_DESTINATION));
 
         $this->writeLocalSnapshot();
-        $thirdRunOutcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
+        $thirdRunResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
 
-        $this->assertEquals(BackupDestinationSynchronizationOutcome::succeeded(self::S3_DESTINATION, 1, 0), $thirdRunOutcomes[1]);
+        $this->assertEquals(BackupDestinationSynchronizationResult::succeeded(self::S3_DESTINATION, 1, 0), $thirdRunResults[1]);
         $this->assertCount(3, $this->readRemoteFileContentsByPath(self::S3_DESTINATION));
     }
 
@@ -530,12 +530,12 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $lockHolderProcess = $this->startBackupsDirectoryLockHolderProcess($this->dataDirectory . '/backups', ConfigurationBackupStore::DESTINATION_SYNCHRONIZATION_LOCK_NAME);
 
         try {
-            $outcomes = $this->createSynchronizer(self::SFTP_DESTINATION_DSN)->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
+            $synchronizationResults = $this->createSynchronizer(self::SFTP_DESTINATION_DSN)->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
         } finally {
             $lockHolderProcess->stop(0);
         }
 
-        $this->assertSame([], $outcomes);
+        $this->assertSame([], $synchronizationResults);
         $this->assertSame([], $this->readRemoteFileContentsByPath(self::SFTP_DESTINATION));
         $this->assertSame(['Backup destinations: a synchronization is already running'], $this->cleanLogMessages(LogLevel::INFO));
     }
@@ -550,9 +550,9 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
             }
         });
 
-        $outcomes = $this->createSynchronizer(self::SFTP_DESTINATION_DSN)->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
+        $synchronizationResults = $this->createSynchronizer(self::SFTP_DESTINATION_DSN)->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::succeeded(self::SFTP_DESTINATION, 2, 0)], $outcomes);
+        $this->assertEquals([BackupDestinationSynchronizationResult::succeeded(self::SFTP_DESTINATION, 2, 0)], $synchronizationResults);
         $this->assertSame(
             $this->readLocalSnapshotContentsByFileName([$firstLocalSnapshot, ...$snapshotsWrittenDuringThePass]),
             $this->readRemoteFileContentsByPath(self::SFTP_DESTINATION),
@@ -570,14 +570,14 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
             }
         });
 
-        $outcomes = $this->createSynchronizer(self::BOTH_DESTINATION_DSNS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $synchronizationResults = $this->createSynchronizer(self::BOTH_DESTINATION_DSNS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
         $this->assertEquals(
             [
-                BackupDestinationSynchronizationOutcome::failed(self::SFTP_DESTINATION, 0, 0, BackupDestinationFailure::Unreachable),
-                BackupDestinationSynchronizationOutcome::succeeded(self::S3_DESTINATION, 2, 0),
+                BackupDestinationSynchronizationResult::failed(self::SFTP_DESTINATION, 0, 0, BackupDestinationFailure::Unreachable),
+                BackupDestinationSynchronizationResult::succeeded(self::S3_DESTINATION, 2, 0),
             ],
-            $outcomes,
+            $synchronizationResults,
         );
         $this->assertCount(2, $this->cleanLogMessages(LogLevel::ERROR));
         $this->assertSame(1, $this->adapterFactory->countAdapterCreations(self::SFTP_DESTINATION));
@@ -601,12 +601,12 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         });
         $this->logger->cleanLogs();
 
-        $outcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $synchronizationResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
         $this->assertCount(3, $snapshotsRecordedDuringTheRun);
         $this->assertEquals(
-            [BackupDestinationSynchronizationOutcome::missedBackupRecordedDuringRun(self::SFTP_DESTINATION, 3, 0)],
-            $outcomes,
+            [BackupDestinationSynchronizationResult::missedBackupRecordedDuringRun(self::SFTP_DESTINATION, 3, 0)],
+            $synchronizationResults,
         );
         $this->assertArrayNotHasKey($this->buildFileName($snapshotsRecordedDuringTheRun[2]), $this->readRemoteFileContentsByPath(self::SFTP_DESTINATION));
         $this->assertSame(
@@ -619,9 +619,9 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->assertEquals($this->clock->now(), $statusAfterTheRun->lastAttemptedAt);
 
         $anotherProcessRecordsSnapshots = false;
-        $nextRunOutcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $nextRunResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::succeeded(self::SFTP_DESTINATION, 1, 0)], $nextRunOutcomes);
+        $this->assertEquals([BackupDestinationSynchronizationResult::succeeded(self::SFTP_DESTINATION, 1, 0)], $nextRunResults);
         $this->assertCount(5, $this->readRemoteFileContentsByPath(self::SFTP_DESTINATION));
         $this->assertEquals($this->clock->now(), $this->findStatus(self::SFTP_DESTINATION)->lastSucceededAt);
         $this->assertSame([], $this->cleanLogMessages(LogLevel::WARNING));
@@ -637,15 +637,15 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         });
         $this->adapterFactory->advanceClockOnEachWrite(self::S3_DESTINATION, $this->clock, 10);
 
-        $outcomes = $this->createSynchronizer(self::BOTH_DESTINATION_DSNS)->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
+        $synchronizationResults = $this->createSynchronizer(self::BOTH_DESTINATION_DSNS)->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
 
         $this->assertCount(1, $snapshotsRecordedDuringTheRun);
         $this->assertEquals(
             [
-                BackupDestinationSynchronizationOutcome::missedBackupRecordedDuringRun(self::SFTP_DESTINATION, 1, 0),
-                BackupDestinationSynchronizationOutcome::stoppedByTimeBudget(self::S3_DESTINATION, 1, 0),
+                BackupDestinationSynchronizationResult::missedBackupRecordedDuringRun(self::SFTP_DESTINATION, 1, 0),
+                BackupDestinationSynchronizationResult::stoppedByTimeBudget(self::S3_DESTINATION, 1, 0),
             ],
-            $outcomes,
+            $synchronizationResults,
         );
         $this->assertArrayNotHasKey($this->buildFileName($snapshotsRecordedDuringTheRun[0]), $this->readRemoteFileContentsByPath(self::SFTP_DESTINATION));
         $sftpStatus = $this->findStatus(self::SFTP_DESTINATION);
@@ -670,12 +670,12 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         });
         $this->adapterFactory->advanceClockOnEachListing(self::SFTP_DESTINATION, $this->clock, 6);
 
-        $outcomes = $this->createSynchronizer(self::SFTP_DESTINATION_DSN)->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
+        $synchronizationResults = $this->createSynchronizer(self::SFTP_DESTINATION_DSN)->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
 
         $this->assertCount(1, $snapshotsRecordedDuringTheRun);
         $this->assertEquals(
-            [BackupDestinationSynchronizationOutcome::missedBackupRecordedDuringRun(self::SFTP_DESTINATION, 1, 0)],
-            $outcomes,
+            [BackupDestinationSynchronizationResult::missedBackupRecordedDuringRun(self::SFTP_DESTINATION, 1, 0)],
+            $synchronizationResults,
         );
         $this->assertArrayNotHasKey($this->buildFileName($snapshotsRecordedDuringTheRun[0]), $this->readRemoteFileContentsByPath(self::SFTP_DESTINATION));
         $statusAfterTheRun = $this->findStatus(self::SFTP_DESTINATION);
@@ -692,9 +692,9 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
     {
         (new Filesystem())->dumpFile($this->dataDirectory . '/backups', 'not a directory');
 
-        $outcomes = $this->createSynchronizer(self::SFTP_DESTINATION_DSN)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $synchronizationResults = $this->createSynchronizer(self::SFTP_DESTINATION_DSN)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertSame([], $outcomes);
+        $this->assertSame([], $synchronizationResults);
         $this->assertSame(
             ['Backup destinations: the synchronization failed (Symfony\Component\Filesystem\Exception\IOException)'],
             $this->cleanLogMessages(LogLevel::ERROR),
@@ -706,9 +706,9 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $localSnapshot = $this->writeLocalSnapshot();
         mkdir($this->dataDirectory . '/backup-destination-status.json');
 
-        $outcomes = $this->createSynchronizer(self::SFTP_DESTINATION_DSN)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $synchronizationResults = $this->createSynchronizer(self::SFTP_DESTINATION_DSN)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::succeeded(self::SFTP_DESTINATION, 1, 0)], $outcomes);
+        $this->assertEquals([BackupDestinationSynchronizationResult::succeeded(self::SFTP_DESTINATION, 1, 0)], $synchronizationResults);
         $this->assertSame([$this->buildFileName($localSnapshot)], array_keys($this->readRemoteFileContentsByPath(self::SFTP_DESTINATION)));
         $this->assertSame(
             ['Backup destination "sftp://backup.example.com:22/srv/geoloc": the send result could not be saved (Symfony\Component\Filesystem\Exception\IOException)'],
@@ -722,9 +722,9 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->writeLocalSnapshot();
         $newestLocalSnapshot = $this->writeLocalSnapshot();
 
-        $outcomes = $this->createSynchronizer('', emailRecipients: self::EMAIL_RECIPIENTS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $synchronizationResults = $this->createSynchronizer('', emailRecipients: self::EMAIL_RECIPIENTS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::succeeded(self::EMAIL_DESTINATION, 1, 0)], $outcomes);
+        $this->assertEquals([BackupDestinationSynchronizationResult::succeeded(self::EMAIL_DESTINATION, 1, 0)], $synchronizationResults);
         $sentEmails = $this->mailerTransport->listSentEmails();
         $this->assertCount(1, $sentEmails);
         $attachments = $sentEmails[0]->getAttachments();
@@ -767,16 +767,16 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
         $this->clock->sleep(60);
 
-        $outcomesWithNothingNew = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $resultsWithNothingNew = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::succeeded(self::EMAIL_DESTINATION, 0, 0)], $outcomesWithNothingNew);
+        $this->assertEquals([BackupDestinationSynchronizationResult::succeeded(self::EMAIL_DESTINATION, 0, 0)], $resultsWithNothingNew);
         $this->assertCount(1, $this->mailerTransport->listSentEmails());
         $this->assertEquals($this->clock->now(), $this->findStatus(self::EMAIL_STATUS_FILE_KEY)->lastSucceededAt);
 
         $newSnapshot = $this->writeLocalSnapshot();
-        $outcomesWithANewSnapshot = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $resultsWithANewSnapshot = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::succeeded(self::EMAIL_DESTINATION, 1, 0)], $outcomesWithANewSnapshot);
+        $this->assertEquals([BackupDestinationSynchronizationResult::succeeded(self::EMAIL_DESTINATION, 1, 0)], $resultsWithANewSnapshot);
         $this->assertCount(2, $this->mailerTransport->listSentEmails());
         $this->assertSame($newSnapshot->id, $this->findLastSentBackupId(self::EMAIL_STATUS_FILE_KEY, 'ops@example.com'));
     }
@@ -792,9 +792,9 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->clock->sleep(60);
         $this->logger->cleanLogs();
 
-        $failedOutcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $failedResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::failed(self::EMAIL_DESTINATION, 0, 0, BackupDestinationFailure::MailServerUnreachable)], $failedOutcomes);
+        $this->assertEquals([BackupDestinationSynchronizationResult::failed(self::EMAIL_DESTINATION, 0, 0, BackupDestinationFailure::MailServerUnreachable)], $failedResults);
         $failedStatus = $this->findStatus(self::EMAIL_STATUS_FILE_KEY);
         $this->assertSame(BackupDestinationFailure::MailServerUnreachable, $failedStatus->lastFailure);
         $this->assertNotNull($failedStatus->lastSucceededAt);
@@ -805,9 +805,9 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
 
         $this->mailerTransport->failSendsWith(null);
         $this->clock->sleep(60);
-        $recoveredOutcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $recoveredResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::succeeded(self::EMAIL_DESTINATION, 2, 0)], $recoveredOutcomes);
+        $this->assertEquals([BackupDestinationSynchronizationResult::succeeded(self::EMAIL_DESTINATION, 2, 0)], $recoveredResults);
         $sentAttachmentNames = array_map(static fn (Email $email): string => (string) $email->getAttachments()[0]->getFilename(), $this->mailerTransport->listSentEmails());
         $this->assertSame(
             [
@@ -833,9 +833,9 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
             }
         });
 
-        $outcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $synchronizationResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::failed(self::EMAIL_DESTINATION, 1, 0, BackupDestinationFailure::MailServerUnreachable)], $outcomes);
+        $this->assertEquals([BackupDestinationSynchronizationResult::failed(self::EMAIL_DESTINATION, 1, 0, BackupDestinationFailure::MailServerUnreachable)], $synchronizationResults);
         $this->assertSame($firstNewSnapshot->id, $this->findLastSentBackupId(self::EMAIL_STATUS_FILE_KEY, 'ops@example.com'));
         $this->assertContains(
             'Backup destination "email://ops@example.com" failed: mail_server_unreachable (Symfony\Component\Mailer\Exception\TransportException)',
@@ -848,14 +848,14 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $localSnapshot = $this->writeLocalSnapshot();
         $this->mailerTransport->failSendsWith(new TransportException('Failed to authenticate on SMTP server with username "mail-user"', 535));
 
-        $outcomes = $this->createSynchronizer(self::SFTP_DESTINATION_DSN, emailRecipients: self::EMAIL_RECIPIENTS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $synchronizationResults = $this->createSynchronizer(self::SFTP_DESTINATION_DSN, emailRecipients: self::EMAIL_RECIPIENTS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
         $this->assertEquals(
             [
-                BackupDestinationSynchronizationOutcome::succeeded(self::SFTP_DESTINATION, 1, 0),
-                BackupDestinationSynchronizationOutcome::failed(self::EMAIL_DESTINATION, 0, 0, BackupDestinationFailure::MailAuthenticationRefused),
+                BackupDestinationSynchronizationResult::succeeded(self::SFTP_DESTINATION, 1, 0),
+                BackupDestinationSynchronizationResult::failed(self::EMAIL_DESTINATION, 0, 0, BackupDestinationFailure::MailAuthenticationRefused),
             ],
-            $outcomes,
+            $synchronizationResults,
         );
         $this->assertSame([$this->buildFileName($localSnapshot)], array_keys($this->readRemoteFileContentsByPath(self::SFTP_DESTINATION)));
         $this->assertSame([], $this->findStatus(self::SFTP_DESTINATION)->emailRecipientStatuses);
@@ -871,9 +871,9 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->mailerTransport->runBeforeEachSend(fn () => $this->clock->sleep(11));
         $this->logger->cleanLogs();
 
-        $outcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
+        $synchronizationResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::stoppedByTimeBudget(self::EMAIL_DESTINATION, 1, 0)], $outcomes);
+        $this->assertEquals([BackupDestinationSynchronizationResult::stoppedByTimeBudget(self::EMAIL_DESTINATION, 1, 0)], $synchronizationResults);
         $stoppedStatus = $this->findStatus(self::EMAIL_STATUS_FILE_KEY);
         $this->assertSame($firstNewSnapshot->id, $stoppedStatus->findRecipientStatus('ops@example.com')?->lastSentBackupId);
         $this->assertNull($stoppedStatus->lastFailure);
@@ -895,9 +895,9 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
             }
         });
 
-        $outcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
+        $synchronizationResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::failed(self::EMAIL_DESTINATION, 1, 0, BackupDestinationFailure::MailServerUnreachable)], $outcomes);
+        $this->assertEquals([BackupDestinationSynchronizationResult::failed(self::EMAIL_DESTINATION, 1, 0, BackupDestinationFailure::MailServerUnreachable)], $synchronizationResults);
         $failedStatus = $this->findStatus(self::EMAIL_STATUS_FILE_KEY);
         $this->assertSame($firstNewSnapshot->id, $failedStatus->findRecipientStatus('ops@example.com')?->lastSentBackupId);
         $this->assertSame(BackupDestinationFailure::MailServerUnreachable, $failedStatus->lastFailure);
@@ -917,9 +917,9 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
             }
         });
 
-        $outcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $synchronizationResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::succeeded(self::EMAIL_DESTINATION, 2, 0)], $outcomes);
+        $this->assertEquals([BackupDestinationSynchronizationResult::succeeded(self::EMAIL_DESTINATION, 2, 0)], $synchronizationResults);
         $this->assertCount(3, $this->mailerTransport->listSentEmails());
         $this->assertSame($snapshotsRecordedDuringThePass[0]->id, $this->findLastSentBackupId(self::EMAIL_STATUS_FILE_KEY, 'ops@example.com'));
     }
@@ -930,9 +930,9 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $firstSnapshot = $this->writeLocalSnapshot();
         $this->mailerTransport->refuseRecipient('zz-typo@example.org', new UnexpectedResponseException('Expected response code "250/251/252" but got code "550"', 550));
 
-        $firstOutcomes = $this->createSynchronizer('', emailRecipients: self::TWO_EMAIL_RECIPIENTS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $firstResults = $this->createSynchronizer('', emailRecipients: self::TWO_EMAIL_RECIPIENTS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::failed(self::TWO_EMAIL_RECIPIENTS_DESTINATION, 1, 0, BackupDestinationFailure::RecipientRejected)], $firstOutcomes);
+        $this->assertEquals([BackupDestinationSynchronizationResult::failed(self::TWO_EMAIL_RECIPIENTS_DESTINATION, 1, 0, BackupDestinationFailure::RecipientRejected)], $firstResults);
         $this->assertSame([['ops@example.com', $this->buildFileName($firstSnapshot)]], $this->listSentEmailsWithRecipientAndAttachment());
         $firstStatus = $this->findStatus(self::EMAIL_STATUS_FILE_KEY);
         $this->assertSame(BackupDestinationFailure::RecipientRejected, $firstStatus->lastFailure);
@@ -946,18 +946,18 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
 
         $this->clock->sleep(60);
         $secondSnapshot = $this->writeLocalSnapshot();
-        $secondOutcomes = $this->createSynchronizer('', emailRecipients: self::TWO_EMAIL_RECIPIENTS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $secondResults = $this->createSynchronizer('', emailRecipients: self::TWO_EMAIL_RECIPIENTS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::failed(self::TWO_EMAIL_RECIPIENTS_DESTINATION, 1, 0, BackupDestinationFailure::RecipientRejected)], $secondOutcomes);
+        $this->assertEquals([BackupDestinationSynchronizationResult::failed(self::TWO_EMAIL_RECIPIENTS_DESTINATION, 1, 0, BackupDestinationFailure::RecipientRejected)], $secondResults);
         $this->assertSame(
             [['ops@example.com', $this->buildFileName($firstSnapshot)], ['ops@example.com', $this->buildFileName($secondSnapshot)]],
             $this->listSentEmailsWithRecipientAndAttachment(),
         );
 
         $this->clock->sleep(60);
-        $thirdOutcomes = $this->createSynchronizer('', emailRecipients: self::CORRECTED_TWO_EMAIL_RECIPIENTS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $thirdResults = $this->createSynchronizer('', emailRecipients: self::CORRECTED_TWO_EMAIL_RECIPIENTS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::succeeded(self::CORRECTED_TWO_EMAIL_RECIPIENTS_DESTINATION, 1, 0)], $thirdOutcomes);
+        $this->assertEquals([BackupDestinationSynchronizationResult::succeeded(self::CORRECTED_TWO_EMAIL_RECIPIENTS_DESTINATION, 1, 0)], $thirdResults);
         $this->assertSame(
             [
                 ['ops@example.com', $this->buildFileName($firstSnapshot)],
@@ -1056,9 +1056,9 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->mailerTransport->acceptEveryRecipient();
         $this->clock->sleep(60);
 
-        $outcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $synchronizationResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::succeeded(self::TWO_EMAIL_RECIPIENTS_DESTINATION, 1, 0)], $outcomes);
+        $this->assertEquals([BackupDestinationSynchronizationResult::succeeded(self::TWO_EMAIL_RECIPIENTS_DESTINATION, 1, 0)], $synchronizationResults);
         $this->assertSame(['zz-typo@example.org', $this->buildFileName($missedSnapshot)], array_slice($this->listSentEmailsWithRecipientAndAttachment()[3], 0, 2));
         $this->assertSame([], $this->findStatus(self::EMAIL_STATUS_FILE_KEY)->listRefusedRecipientAddresses());
     }
@@ -1083,9 +1083,9 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->writeLocalSnapshot();
         $this->mailerTransport->failSendsWith(new TransportException('Connection could not be established with host "smtp.secret-host.example"'));
 
-        $outcomes = $this->createSynchronizer('', emailRecipients: self::TWO_EMAIL_RECIPIENTS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $synchronizationResults = $this->createSynchronizer('', emailRecipients: self::TWO_EMAIL_RECIPIENTS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::failed(self::TWO_EMAIL_RECIPIENTS_DESTINATION, 0, 0, BackupDestinationFailure::MailServerUnreachable)], $outcomes);
+        $this->assertEquals([BackupDestinationSynchronizationResult::failed(self::TWO_EMAIL_RECIPIENTS_DESTINATION, 0, 0, BackupDestinationFailure::MailServerUnreachable)], $synchronizationResults);
         $failedStatus = $this->findStatus(self::EMAIL_STATUS_FILE_KEY);
         $this->assertSame([], $failedStatus->emailRecipientStatuses);
         $this->assertSame([], $this->mailerTransport->listSentEmails());
@@ -1098,9 +1098,9 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->mailerTransport->refuseRecipient('ops@example.com', $refusal);
         $this->mailerTransport->refuseRecipient('zz-typo@example.org', $refusal);
 
-        $outcomes = $this->createSynchronizer('', emailRecipients: self::TWO_EMAIL_RECIPIENTS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $synchronizationResults = $this->createSynchronizer('', emailRecipients: self::TWO_EMAIL_RECIPIENTS)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::failed(self::TWO_EMAIL_RECIPIENTS_DESTINATION, 0, 0, BackupDestinationFailure::RecipientRejected)], $outcomes);
+        $this->assertEquals([BackupDestinationSynchronizationResult::failed(self::TWO_EMAIL_RECIPIENTS_DESTINATION, 0, 0, BackupDestinationFailure::RecipientRejected)], $synchronizationResults);
         $this->assertSame(['ops@example.com', 'zz-typo@example.org'], $this->findStatus(self::EMAIL_STATUS_FILE_KEY)->listRefusedRecipientAddresses());
         $this->assertSame([], $this->mailerTransport->listSentEmails());
     }
@@ -1118,9 +1118,9 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->mailerTransport->refuseRecipient('a-typo@example.org', new UnexpectedResponseException('Expected response code "250/251/252" but got code "550"', 550));
         $this->mailerTransport->runBeforeEachSend(fn () => $this->clock->sleep(6));
 
-        $outcomes = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
+        $synchronizationResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::failed($describedDestination, 1, 0, BackupDestinationFailure::RecipientRejected)], $outcomes);
+        $this->assertEquals([BackupDestinationSynchronizationResult::failed($describedDestination, 1, 0, BackupDestinationFailure::RecipientRejected)], $synchronizationResults);
         $this->assertSame(['a-typo@example.org'], $this->findStatus(self::EMAIL_STATUS_FILE_KEY)->listRefusedRecipientAddresses());
     }
 
@@ -1139,9 +1139,9 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $newestSnapshot = $this->writeLocalSnapshot();
         $this->mailerTransport->runBeforeEachSend(fn () => $this->clock->sleep(3));
 
-        $outcomes = $this->createSynchronizer('', emailRecipients: self::TWO_EMAIL_RECIPIENTS)->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
+        $synchronizationResults = $this->createSynchronizer('', emailRecipients: self::TWO_EMAIL_RECIPIENTS)->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
 
-        $this->assertEquals([BackupDestinationSynchronizationOutcome::stoppedByTimeBudget(self::TWO_EMAIL_RECIPIENTS_DESTINATION, 4, 0)], $outcomes);
+        $this->assertEquals([BackupDestinationSynchronizationResult::stoppedByTimeBudget(self::TWO_EMAIL_RECIPIENTS_DESTINATION, 4, 0)], $synchronizationResults);
         $this->assertSame(
             [
                 ['ops@example.com', $this->buildFileName($newestSnapshot)],

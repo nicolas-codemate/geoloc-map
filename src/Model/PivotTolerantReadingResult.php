@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace App\Service;
+namespace App\Model;
 
-final readonly class PivotTolerantReading
+final readonly class PivotTolerantReadingResult
 {
     /**
      * @param array<int|string, mixed> $normalizedValue what the configuration holds once every invalid value has its default and every invalid day, slot, rule or object is dropped

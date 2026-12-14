@@ -6,8 +6,8 @@ namespace App\Tests\Functional;
 
 use App\Enum\ConfigurationBackupReason;
 use App\Form\ExpiredFormMessage;
+use App\Model\ConfigurationBackup;
 use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
-use App\Service\ConfigurationBackup;
 use App\Service\ConfigurationBackupStore;
 use App\Service\FileEncrypter;
 use App\Service\MapConfigurationExporter;

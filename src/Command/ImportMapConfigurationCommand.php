@@ -8,9 +8,9 @@ use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Enum\ConfigurationSource;
 use App\Exception\StaleConfigurationImportException;
+use App\Model\MapConfigurationImportPreview;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\MapConfigurationImporter;
-use App\Service\MapConfigurationImportPreview;
 use Closure;
 use Symfony\Component\Console\Attribute\Argument;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -68,22 +68,22 @@ final readonly class ImportMapConfigurationCommand
         }
 
         $mapConfigurationImporter = ($this->mapConfigurationImporterProvider)();
-        $importAnalysis = $mapConfigurationImporter->analyseFileContents($fileContents);
+        $importAnalysisResult = $mapConfigurationImporter->analyseFileContents($fileContents);
 
-        if ([] !== $importAnalysis->warnings) {
+        if ([] !== $importAnalysisResult->warnings) {
             $io->section('Warnings');
-            $io->listing($this->escapeLines($importAnalysis->warnings));
+            $io->listing($this->escapeLines($importAnalysisResult->warnings));
         }
 
-        if ($importAnalysis->hasErrors()) {
+        if ($importAnalysisResult->hasErrors()) {
             $io->section('Errors');
-            $io->listing($this->escapeLines($importAnalysis->errors));
+            $io->listing($this->escapeLines($importAnalysisResult->errors));
             $io->error('No map was imported.');
 
             return Command::FAILURE;
         }
 
-        $importPreview = $mapConfigurationImporter->buildPreview($importAnalysis);
+        $importPreview = $mapConfigurationImporter->buildPreview($importAnalysisResult);
         $this->displayPreview($io, $importPreview);
 
         if ($dryRun) {
@@ -93,21 +93,21 @@ final readonly class ImportMapConfigurationCommand
         }
 
         try {
-            $mapConfigurationImporter->replaceConfiguration($importAnalysis, $importPreview->configurationFingerprint);
+            $mapConfigurationImporter->replaceConfiguration($importAnalysisResult, $importPreview->configurationFingerprint);
         } catch (StaleConfigurationImportException) {
             $io->error('The stored configuration changed during the import: no map was replaced. Run the import again.');
 
             return Command::FAILURE;
         }
 
-        $backupRecording = ($this->configurationBackupRecorderProvider)()->record(ConfigurationBackupReason::Import);
+        $backupRecordingResult = ($this->configurationBackupRecorderProvider)()->record(ConfigurationBackupReason::Import);
 
         $io->success(sprintf(
             '%d map(s) imported: the stored configuration is replaced.',
-            count($importAnalysis->normalizedMapConfigurations),
+            count($importAnalysisResult->normalizedMapConfigurations),
         ));
 
-        $backupFailed = match ($backupRecording->status) {
+        $backupFailed = match ($backupRecordingResult->status) {
             ConfigurationBackupRecordingStatus::Created,
             ConfigurationBackupRecordingStatus::IdenticalToNewest,
             ConfigurationBackupRecordingStatus::EmptyConfiguration => false,

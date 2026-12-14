@@ -7,6 +7,7 @@ namespace App\Service;
 use App\Mailer\SmtpSendDeadline;
 use App\Model\BackupDestination;
 use App\Model\BackupDestinationTimeBudget;
+use App\Model\ConfigurationBackup;
 use App\Model\EmailConnectionSettings;
 use Closure;
 use LogicException;

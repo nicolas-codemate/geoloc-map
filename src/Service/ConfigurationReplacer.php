@@ -8,6 +8,7 @@ use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Enum\ConfigurationReplacementKind;
 use App\Enum\ConfigurationReplacementStatus;
 use App\Exception\StaleConfigurationImportException;
+use App\Model\ConfigurationReplacementResult;
 use App\Repository\MapDefinitionRepository;
 use App\Security\ThrowableLogDescriber;
 use Psr\Log\LoggerInterface;
@@ -31,7 +32,7 @@ final readonly class ConfigurationReplacer
     /**
      * @param string $expectedConfigurationFingerprint the fingerprint of the configuration the preview was built on
      */
-    public function import(string $plainConfigurationJson, string $expectedConfigurationFingerprint): ConfigurationReplacementOutcome
+    public function import(string $plainConfigurationJson, string $expectedConfigurationFingerprint): ConfigurationReplacementResult
     {
         return $this->replace(ConfigurationReplacementKind::Import, $plainConfigurationJson, false, $expectedConfigurationFingerprint);
     }
@@ -44,7 +45,7 @@ final readonly class ConfigurationReplacer
         string $plainConfigurationJson,
         bool $allowRestoreWithoutBackupOfUnreadableConfiguration = false,
         ?string $expectedConfigurationFingerprint = null,
-    ): ConfigurationReplacementOutcome {
+    ): ConfigurationReplacementResult {
         return $this->replace(
             ConfigurationReplacementKind::Restore,
             $plainConfigurationJson,
@@ -61,21 +62,21 @@ final readonly class ConfigurationReplacer
         string $plainConfigurationJson,
         bool $allowReplacementWithoutBackupOfUnreadableConfiguration,
         ?string $expectedConfigurationFingerprint,
-    ): ConfigurationReplacementOutcome {
-        $importAnalysis = $this->mapConfigurationImporter->analyseFileContents($plainConfigurationJson);
-        if ($importAnalysis->hasErrors()) {
-            return new ConfigurationReplacementOutcome(ConfigurationReplacementStatus::RefusedByValidation, $importAnalysis);
+    ): ConfigurationReplacementResult {
+        $importAnalysisResult = $this->mapConfigurationImporter->analyseFileContents($plainConfigurationJson);
+        if ($importAnalysisResult->hasErrors()) {
+            return new ConfigurationReplacementResult(ConfigurationReplacementStatus::RefusedByValidation, $importAnalysisResult);
         }
 
         // Taken before the snapshot of the current configuration, so a change saved in between makes the replacement fail.
         $currentConfigurationFingerprint = $this->mapDefinitionRepository->computeConfigurationFingerprint();
         if (null !== $expectedConfigurationFingerprint && $expectedConfigurationFingerprint !== $currentConfigurationFingerprint) {
-            return new ConfigurationReplacementOutcome(ConfigurationReplacementStatus::ConfigurationChanged, $importAnalysis);
+            return new ConfigurationReplacementResult(ConfigurationReplacementStatus::ConfigurationChanged, $importAnalysisResult);
         }
 
-        $beforeReplacementRecording = $this->configurationBackupRecorder->record($replacementKind->getBeforeReplacementBackupReason());
+        $beforeReplacementRecordingResult = $this->configurationBackupRecorder->record($replacementKind->getBeforeReplacementBackupReason());
 
-        $refusalStatus = match ($beforeReplacementRecording->status) {
+        $refusalStatus = match ($beforeReplacementRecordingResult->status) {
             ConfigurationBackupRecordingStatus::Created,
             ConfigurationBackupRecordingStatus::IdenticalToNewest,
             ConfigurationBackupRecordingStatus::EmptyConfiguration => null,
@@ -92,27 +93,27 @@ final readonly class ConfigurationReplacer
         };
 
         if (null !== $refusalStatus) {
-            return new ConfigurationReplacementOutcome($refusalStatus, $importAnalysis, $beforeReplacementRecording);
+            return new ConfigurationReplacementResult($refusalStatus, $importAnalysisResult, $beforeReplacementRecordingResult);
         }
 
         // replaceConfiguration() rethrows whatever fails inside its transaction, a listener's exception included.
         try {
-            $this->mapConfigurationImporter->replaceConfiguration($importAnalysis, $currentConfigurationFingerprint);
+            $this->mapConfigurationImporter->replaceConfiguration($importAnalysisResult, $currentConfigurationFingerprint);
         } catch (StaleConfigurationImportException) {
-            return new ConfigurationReplacementOutcome(ConfigurationReplacementStatus::ConfigurationChanged, $importAnalysis, $beforeReplacementRecording);
+            return new ConfigurationReplacementResult(ConfigurationReplacementStatus::ConfigurationChanged, $importAnalysisResult, $beforeReplacementRecordingResult);
         } catch (Throwable $exception) {
             $this->logger->error(sprintf($replacementKind->getFailureLogMessageFormat(), ThrowableLogDescriber::describe($exception)));
 
-            return new ConfigurationReplacementOutcome(ConfigurationReplacementStatus::StorageFailed, $importAnalysis, $beforeReplacementRecording);
+            return new ConfigurationReplacementResult(ConfigurationReplacementStatus::StorageFailed, $importAnalysisResult, $beforeReplacementRecordingResult);
         }
 
-        $afterReplacementRecording = $this->configurationBackupRecorder->record($replacementKind->getAfterReplacementBackupReason());
+        $afterReplacementRecordingResult = $this->configurationBackupRecorder->record($replacementKind->getAfterReplacementBackupReason());
 
-        return new ConfigurationReplacementOutcome(
+        return new ConfigurationReplacementResult(
             ConfigurationReplacementStatus::Replaced,
-            $importAnalysis,
-            $beforeReplacementRecording,
-            $afterReplacementRecording,
+            $importAnalysisResult,
+            $beforeReplacementRecordingResult,
+            $afterReplacementRecordingResult,
         );
     }
 }

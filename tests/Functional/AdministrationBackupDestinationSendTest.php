@@ -121,8 +121,8 @@ class AdministrationBackupDestinationSendTest extends WebTestCase
         if ($withSnapshotWrittenBeforehand) {
             $recorder = static::getContainer()->get(ConfigurationBackupRecorder::class);
             $this->assertInstanceOf(ConfigurationBackupRecorder::class, $recorder);
-            $recording = $recorder->record(ConfigurationBackupReason::Manual);
-            $this->assertSame(ConfigurationBackupRecordingStatus::Created, $recording->status);
+            $recordingResult = $recorder->record(ConfigurationBackupReason::Manual);
+            $this->assertSame(ConfigurationBackupRecordingStatus::Created, $recordingResult->status);
         }
         self::ensureKernelShutdown();
 

@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace App\Tests\Unit\Service;
+namespace App\Tests\Unit\Model;
 
 use App\Enum\ConfigurationBackupRecordingStatus;
-use App\Service\ScheduledConfigurationBackupRun;
+use App\Model\ScheduledConfigurationBackupRun;
 use App\Tests\Support\UtcDateTrait;
 use DateTimeZone;
 use InvalidArgumentException;

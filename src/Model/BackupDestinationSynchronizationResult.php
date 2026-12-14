@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Model;
 
 use App\Enum\BackupDestinationFailure;
-use App\Enum\BackupDestinationSynchronizationOutcomeStatus;
+use App\Enum\BackupDestinationSynchronizationStatus;
 
-final readonly class BackupDestinationSynchronizationOutcome
+final readonly class BackupDestinationSynchronizationResult
 {
     /**
      * @param string $describedDestination BackupDestination::describe()
@@ -17,19 +17,19 @@ final readonly class BackupDestinationSynchronizationOutcome
         public string $describedDestination,
         public int $sentCount,
         public int $deletedCount,
-        public BackupDestinationSynchronizationOutcomeStatus $status,
+        public BackupDestinationSynchronizationStatus $status,
         public ?BackupDestinationFailure $failure,
     ) {
     }
 
     public static function succeeded(string $describedDestination, int $sentCount, int $deletedCount): self
     {
-        return new self($describedDestination, $sentCount, $deletedCount, BackupDestinationSynchronizationOutcomeStatus::Succeeded, null);
+        return new self($describedDestination, $sentCount, $deletedCount, BackupDestinationSynchronizationStatus::Succeeded, null);
     }
 
     public static function failed(string $describedDestination, int $sentCount, int $deletedCount, BackupDestinationFailure $failure): self
     {
-        return new self($describedDestination, $sentCount, $deletedCount, BackupDestinationSynchronizationOutcomeStatus::Failed, $failure);
+        return new self($describedDestination, $sentCount, $deletedCount, BackupDestinationSynchronizationStatus::Failed, $failure);
     }
 
     /**
@@ -37,7 +37,7 @@ final readonly class BackupDestinationSynchronizationOutcome
      */
     public static function stoppedByTimeBudget(string $describedDestination, int $sentCount, int $deletedCount): self
     {
-        return new self($describedDestination, $sentCount, $deletedCount, BackupDestinationSynchronizationOutcomeStatus::StoppedByTimeBudget, null);
+        return new self($describedDestination, $sentCount, $deletedCount, BackupDestinationSynchronizationStatus::StoppedByTimeBudget, null);
     }
 
     /**
@@ -45,20 +45,20 @@ final readonly class BackupDestinationSynchronizationOutcome
      */
     public static function missedBackupRecordedDuringRun(string $describedDestination, int $sentCount, int $deletedCount): self
     {
-        return new self($describedDestination, $sentCount, $deletedCount, BackupDestinationSynchronizationOutcomeStatus::MissedBackupRecordedDuringRun, null);
+        return new self($describedDestination, $sentCount, $deletedCount, BackupDestinationSynchronizationStatus::MissedBackupRecordedDuringRun, null);
     }
 
     /**
      * Adds the counts of a later pass on the same destination; its status and its failure replace these ones.
      */
-    public function combineWithLaterPass(self $laterPassOutcome): self
+    public function combineWithLaterPass(self $laterPassResult): self
     {
         return new self(
             $this->describedDestination,
-            $this->sentCount + $laterPassOutcome->sentCount,
-            $this->deletedCount + $laterPassOutcome->deletedCount,
-            $laterPassOutcome->status,
-            $laterPassOutcome->failure,
+            $this->sentCount + $laterPassResult->sentCount,
+            $this->deletedCount + $laterPassResult->deletedCount,
+            $laterPassResult->status,
+            $laterPassResult->failure,
         );
     }
 }
