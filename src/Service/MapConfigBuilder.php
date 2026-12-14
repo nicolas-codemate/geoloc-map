@@ -19,6 +19,9 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
+/**
+ * @phpstan-type MapReading array{normalizedMapConfiguration: array<int|string, mixed>, timeRanges: array<int, TimeRange>}
+ */
 class MapConfigBuilder
 {
     public const int SOURCE_TIMEOUT_IN_SECONDS = 5;
@@ -27,7 +30,7 @@ class MapConfigBuilder
      * Kept only for a source frozen until restart (json mode): reading such a map again for each visitor and each refresh
      * would write the same warnings again. A database map is read at each request, so a renamed or deleted map leaves nothing in memory.
      *
-     * @var array<string, array{normalizedMapConfiguration: array<int|string, mixed>, timeRanges: array<int, TimeRange>}>
+     * @var array<string, MapReading>
      */
     private array $mapReadingsOfTheFrozenSourceByMapName = [];
 
@@ -74,8 +77,6 @@ class MapConfigBuilder
             $objects[] = GeolocatableObject::fromDefinition($mapName, $definitionArguments, $sourceHttpClient, $this->clock, $sourceRevisionsByObjectName[$object['name']] ?? null);
         }
 
-        $timeRanges = $mapReading['timeRanges'];
-
         return new MapConfig(
             $mapName,
             new Coordinates(
@@ -87,7 +88,7 @@ class MapConfigBuilder
             $normalizedConfig['last_known_position_max_age'],
             new TimeRangeContainer(
                 $this->holidayCalculator,
-                ...array_values($timeRanges),
+                ...array_values($mapReading['timeRanges']),
             ),
             $normalizedConfig['custom_message'] ?? null,
             $this->mapConfigurationSource->findManualClosureByMapName($mapName),
@@ -110,7 +111,7 @@ class MapConfigBuilder
     /**
      * @param array<string, mixed> $rawMapConfiguration
      *
-     * @return array{normalizedMapConfiguration: array<int|string, mixed>, timeRanges: array<int, TimeRange>}
+     * @return MapReading
      */
     private function readMap(string $mapName, array $rawMapConfiguration): array
     {
@@ -124,7 +125,7 @@ class MapConfigBuilder
     /**
      * @param array<string, mixed> $rawMapConfiguration
      *
-     * @return array{normalizedMapConfiguration: array<int|string, mixed>, timeRanges: array<int, TimeRange>}
+     * @return MapReading
      */
     private function readMapConfiguration(string $mapName, array $rawMapConfiguration): array
     {

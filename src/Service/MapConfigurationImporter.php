@@ -152,7 +152,7 @@ final readonly class MapConfigurationImporter
             }
 
             foreach ($storedMap['unreadableObjectNames'] as $unreadableObjectName) {
-                $unreadableStoredObjectLabels[] = sprintf('carte « %s », objet « %s »', $storedMapName, $unreadableObjectName);
+                $unreadableStoredObjectLabels[] = StoredMapPivot::formatUnreadableObjectLabel($storedMapName, $unreadableObjectName);
             }
         }
 

@@ -18,11 +18,11 @@ class PruneableCachePoolsTest extends KernelTestCase
         $listener = static::getContainer()->get(ExpiredCacheEntriesPruningListener::class);
         $this->assertInstanceOf(ExpiredCacheEntriesPruningListener::class, $listener);
         $pruneableCachePoolsProperty = new ReflectionProperty(ExpiredCacheEntriesPruningListener::class, 'pruneableCachePools');
-        $pruneableCachePools = iterator_to_array($pruneableCachePoolsProperty->getValue($listener));
+        $pruneableCachePools = iterator_to_array($pruneableCachePoolsProperty->getValue($listener), false);
 
-        $this->assertArrayHasKey('cache.rate_limiter', $pruneableCachePools);
-        $this->assertArrayHasKey('geolocated_objects', $pruneableCachePools);
-        $this->assertArrayHasKey('cache.app', $pruneableCachePools);
+        $this->assertContains(static::getContainer()->get('cache.rate_limiter'), $pruneableCachePools);
+        $this->assertContains(static::getContainer()->get('geolocated_objects'), $pruneableCachePools);
+        $this->assertContains(static::getContainer()->get('cache.app'), $pruneableCachePools);
         foreach ($pruneableCachePools as $pruneableCachePool) {
             $this->assertInstanceOf(PruneableInterface::class, $pruneableCachePool);
         }

@@ -38,7 +38,7 @@ final class ExpiredCacheEntriesPruningListener
 
     public function __construct(
         /**
-         * @var iterable<string, PruneableInterface>
+         * @var iterable<PruneableInterface>
          */
         private iterable $pruneableCachePools,
         #[Autowire(service: 'cache.app')]

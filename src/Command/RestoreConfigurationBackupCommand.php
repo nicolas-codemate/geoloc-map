@@ -8,7 +8,6 @@ use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Enum\ConfigurationReplacementStatus;
 use App\Enum\ConfigurationSource;
 use App\Exception\UnreadableConfigurationBackupException;
-use App\Service\ConfigurationBackupRecording;
 use App\Service\ConfigurationBackupStore;
 use App\Service\ConfigurationReplacementOutcome;
 use App\Service\ConfigurationReplacer;
@@ -84,7 +83,7 @@ final readonly class RestoreConfigurationBackupCommand
 
                 return Command::FAILURE;
             case ConfigurationReplacementStatus::RefusedUnreadableCurrentConfiguration:
-                $unreadableObjectLabels = $this->getBeforeRestoreRecording($restoreOutcome)->unreadableObjectLabels;
+                $unreadableObjectLabels = $restoreOutcome->getBeforeReplacementRecording()->unreadableObjectLabels;
                 $io->listing($this->escapeLines($unreadableObjectLabels));
                 $io->error(sprintf(
                     'Restore refused: %d object(s) of the current configuration cannot be decrypted, so it cannot be backed up first. Check GEOLOC_ENCRYPTION_KEY, or run again with --without-prior-backup to lose them.',
@@ -109,7 +108,7 @@ final readonly class RestoreConfigurationBackupCommand
 
     private function displayRestoredConfiguration(SymfonyStyle $io, ConfigurationReplacementOutcome $restoreOutcome, string $backupId): void
     {
-        $beforeReplacementRecording = $this->getBeforeRestoreRecording($restoreOutcome);
+        $beforeReplacementRecording = $restoreOutcome->getBeforeReplacementRecording();
 
         $beforeRestoreLine = match ($beforeReplacementRecording->status) {
             ConfigurationBackupRecordingStatus::Created,
@@ -147,11 +146,6 @@ final readonly class RestoreConfigurationBackupCommand
         if ($afterRestoreBackupFailed) {
             $io->warning('The configuration is restored, but its backup failed: the error is logged.');
         }
-    }
-
-    private function getBeforeRestoreRecording(ConfigurationReplacementOutcome $restoreOutcome): ConfigurationBackupRecording
-    {
-        return $restoreOutcome->beforeReplacementRecording ?? throw new LogicException('Only a restore refused by the validation has no before-restore recording.');
     }
 
     /**

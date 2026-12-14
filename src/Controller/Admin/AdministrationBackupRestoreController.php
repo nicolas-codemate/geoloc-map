@@ -52,7 +52,7 @@ class AdministrationBackupRestoreController extends AbstractController
             return $this->renderRestorePreview($backup, $timeZone);
         }
 
-        $restorePageUrl = $this->generateUrl('admin_backup_restore', ['backupId' => $backup->id]);
+        $restorePageUrl = $this->generateRestorePageUrl($backup);
 
         $payload = $request->getPayload();
         if (!$this->isCsrfTokenValid('restore-backup-' . $backup->id, $payload->getString('_token'))) {
@@ -88,7 +88,6 @@ class AdministrationBackupRestoreController extends AbstractController
                 response: new Response(status: Response::HTTP_UNPROCESSABLE_ENTITY),
             ),
             $restorePageUrl,
-            $this->generateUrl('admin_backups'),
         );
     }
 
@@ -136,10 +135,15 @@ class AdministrationBackupRestoreController extends AbstractController
             'restorePreview' => $restorePreview,
             'restoreWarnings' => $restoreWarnings,
             'refusedBackupErrors' => $refusedBackupErrors,
-            'restoreFormAction' => $this->generateUrl('admin_backup_restore', ['backupId' => $backup->id]),
+            'restoreFormAction' => $this->generateRestorePageUrl($backup),
             'restoreTokenId' => 'restore-backup-' . $backup->id,
             'restoreHiddenFields' => $restoreHiddenFields,
             'restoreCancelForm' => null,
         ], $response);
+    }
+
+    private function generateRestorePageUrl(ConfigurationBackup $backup): string
+    {
+        return $this->generateUrl('admin_backup_restore', ['backupId' => $backup->id]);
     }
 }

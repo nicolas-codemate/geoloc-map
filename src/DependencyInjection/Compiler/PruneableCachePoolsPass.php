@@ -30,7 +30,7 @@ final class PruneableCachePoolsPass implements CompilerPassInterface
                 continue;
             }
 
-            $pruneableCachePoolReferences[$tags[0]['name'] ?? $cachePoolServiceId] = new Reference($cachePoolServiceId);
+            $pruneableCachePoolReferences[] = new Reference($cachePoolServiceId);
         }
 
         $container

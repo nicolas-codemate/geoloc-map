@@ -67,11 +67,6 @@ class AdministrationConfigurationImportConfirmController extends AbstractControl
 
     private function redirectAfterSuccessfulImport(ConfigurationReplacementOutcome $replacementOutcome): Response
     {
-        $beforeReplacementRecording = $replacementOutcome->beforeReplacementRecording
-            ?? throw new LogicException('An imported configuration always has its before-import recording.');
-        $afterReplacementRecording = $replacementOutcome->afterReplacementRecording
-            ?? throw new LogicException('An imported configuration always has its after-import recording.');
-
         $importedMapCount = count($replacementOutcome->analysis->normalizedMapConfigurations);
 
         $this->pendingConfigurationImportSession->discard(PendingConfigurationPurpose::Import);
@@ -81,9 +76,9 @@ class AdministrationConfigurationImportConfirmController extends AbstractControl
                 $importedMapCount,
                 $importedMapCount > 1 ? 'cartes' : 'carte',
             ),
-            $beforeReplacementRecording,
+            $replacementOutcome->getBeforeReplacementRecording(),
         );
-        $this->warnWhenConfigurationBackupFailed($afterReplacementRecording);
+        $this->warnWhenConfigurationBackupFailed($replacementOutcome->getAfterReplacementRecording());
 
         return $this->redirectToRoute('admin_home', [], Response::HTTP_SEE_OTHER);
     }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Enum\ConfigurationReplacementStatus;
+use LogicException;
 
 final readonly class ConfigurationReplacementOutcome
 {
@@ -18,5 +19,17 @@ final readonly class ConfigurationReplacementOutcome
         public ?ConfigurationBackupRecording $beforeReplacementRecording = null,
         public ?ConfigurationBackupRecording $afterReplacementRecording = null,
     ) {
+    }
+
+    public function getBeforeReplacementRecording(): ConfigurationBackupRecording
+    {
+        return $this->beforeReplacementRecording
+            ?? throw new LogicException(sprintf('A replacement with the status %s has no before-replacement recording.', $this->status->name));
+    }
+
+    public function getAfterReplacementRecording(): ConfigurationBackupRecording
+    {
+        return $this->afterReplacementRecording
+            ?? throw new LogicException(sprintf('A replacement with the status %s has no after-replacement recording.', $this->status->name));
     }
 }
