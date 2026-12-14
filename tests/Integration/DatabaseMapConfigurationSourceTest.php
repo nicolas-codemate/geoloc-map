@@ -333,10 +333,10 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
      */
     private function describeMapConfigWithoutSourceStatusKeys(MapConfigInterface $mapConfig): array
     {
-        $mapConfigProperties = get_object_vars($mapConfig);
+        $mapConfigProperties = (array) $mapConfig;
         $mapConfigProperties['geolocatedObjects'] = array_map(
             static function (GeolocatedObjectInterface $geolocatedObject): array {
-                $geolocatedObjectProperties = get_object_vars($geolocatedObject);
+                $geolocatedObjectProperties = (array) $geolocatedObject;
                 unset($geolocatedObjectProperties['sourceStatusKey']);
 
                 return $geolocatedObjectProperties;
