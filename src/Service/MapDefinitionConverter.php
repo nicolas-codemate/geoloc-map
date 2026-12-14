@@ -103,21 +103,13 @@ final readonly class MapDefinitionConverter
         }
 
         $startTime = $timeRule['startTime'] ?? TimeRule::DEFAULT_START_TIME;
+        $mode = TimeRuleMode::fromPivotStartTime($startTime);
 
-        if (TimeRule::OPEN_KEYWORD === $startTime) {
-            $mapDefinition->appendTimeRule($days, TimeRuleMode::OpenAllDay, []);
-
-            return;
-        }
-
-        if (TimeRule::CLOSED_KEYWORD === $startTime) {
-            $mapDefinition->appendTimeRule($days, TimeRuleMode::ClosedAllDay, []);
-
-            return;
-        }
-
-        $endTime = $timeRule['endTime'] ?? TimeRule::DEFAULT_END_TIME;
-        $mapDefinition->appendTimeRule($days, TimeRuleMode::TimeSlots, [['startTime' => $startTime, 'endTime' => $endTime]]);
+        $timeSlots = match ($mode) {
+            TimeRuleMode::TimeSlots => [['startTime' => $startTime, 'endTime' => $timeRule['endTime'] ?? TimeRule::DEFAULT_END_TIME]],
+            TimeRuleMode::OpenAllDay, TimeRuleMode::ClosedAllDay => [],
+        };
+        $mapDefinition->appendTimeRule($days, $mode, $timeSlots);
     }
 
     private function appendGeolocatedObject(MapDefinition $mapDefinition, mixed $object): void

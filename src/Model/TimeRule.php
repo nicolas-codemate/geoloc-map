@@ -40,15 +40,12 @@ final readonly class TimeRule implements Stringable
         string $startTime = self::DEFAULT_START_TIME,
         string $endTime = self::DEFAULT_END_TIME,
     ): self {
-        if (self::OPEN_KEYWORD === $startTime) {
-            return new self($dayMatchers, TimeRuleMode::OpenAllDay, []);
-        }
+        $mode = TimeRuleMode::fromPivotStartTime($startTime);
 
-        if (self::CLOSED_KEYWORD === $startTime) {
-            return new self($dayMatchers, TimeRuleMode::ClosedAllDay, []);
-        }
-
-        return new self($dayMatchers, TimeRuleMode::TimeSlots, [new TimeSlot($startTime, $endTime)]);
+        return match ($mode) {
+            TimeRuleMode::TimeSlots => new self($dayMatchers, $mode, [new TimeSlot($startTime, $endTime)]),
+            TimeRuleMode::OpenAllDay, TimeRuleMode::ClosedAllDay => new self($dayMatchers, $mode, []),
+        };
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Enum\TimeRuleMode;
 use App\Model\MapConfig;
 use App\Model\PivotTolerantReadingResult;
 use App\Model\PivotValidationResult;
@@ -470,7 +471,7 @@ final readonly class PivotMapConfigurationValidator
     private function readTimeRuleWithSingleSlotTolerantly(array $normalizedTimeRule, string $timeRulePath, array &$warnings): ?array
     {
         $startTime = $normalizedTimeRule['startTime'] ?? null;
-        if (is_string($startTime) && self::isKeyword($startTime)) {
+        if (is_string($startTime) && TimeRuleMode::TimeSlots !== TimeRuleMode::fromPivotStartTime($startTime)) {
             return self::dropEndTimeOfKeywordRule($normalizedTimeRule, $startTime, $timeRulePath, $warnings);
         }
 
@@ -872,7 +873,7 @@ final readonly class PivotMapConfigurationValidator
     {
         $startTime = $normalizedTimeRule['startTime'] ?? null;
 
-        if (is_string($startTime) && self::isKeyword($startTime)) {
+        if (is_string($startTime) && TimeRuleMode::TimeSlots !== TimeRuleMode::fromPivotStartTime($startTime)) {
             return self::dropEndTimeOfKeywordRule($normalizedTimeRule, $startTime, $timeRulePath, $warnings);
         }
 
@@ -886,11 +887,6 @@ final readonly class PivotMapConfigurationValidator
         $this->reportViolations([$singleTimeSlot], new TimeSlotsRequirements(), $timeRulePath, $errors);
 
         return $normalizedTimeRule;
-    }
-
-    private static function isKeyword(string $startTime): bool
-    {
-        return TimeRule::OPEN_KEYWORD === $startTime || TimeRule::CLOSED_KEYWORD === $startTime;
     }
 
     /**
