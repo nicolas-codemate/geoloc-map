@@ -6,7 +6,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 
 | Entry | Category | Origin |
 |---|---|---|
-| [Activer strict_requirements du routeur pour les générateurs d'adresses de carte](activer-strict-requirements-du-routeur-pour-les-generateurs.md) | technical_debt | #99 |
 | [Annoncer l'échec réseau de la restauration depuis un fichier et de l'aperçu d'import](annoncer-l-echec-reseau-de-la-restauration-depuis-un-fichier.md) | product | #94 |
 | [Annoncer la réouverture suivante quand une fermeture manuelle se termine à la dernière minute d'une plage](annoncer-la-reouverture-suivante-quand-une-fermeture-manuell.md) | product | #120 |
 | [Arbitrer le diagnostic TLS des handshakes refusés sans certificat et des redirections](arbitrer-le-diagnostic-tls-des-handshakes-refuses-sans-certi.md) | product | #148 |

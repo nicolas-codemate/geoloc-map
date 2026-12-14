@@ -16,38 +16,37 @@ use Symfony\Component\Routing\RouteCollection;
 class MapPublicUrlGeneratorTest extends TestCase
 {
     /**
-     * @return iterable<string, array{string, bool|null}>
+     * @return iterable<string, array{string}>
      */
     public static function mapNameRefusedByTheRouterProvider(): iterable
     {
-        yield 'single dot outside debug mode' => ['.', null];
-        yield 'double dot outside debug mode' => ['..', null];
-        yield 'single dot in debug mode' => ['.', true];
-        yield 'double dot in debug mode' => ['..', true];
+        yield 'single dot' => ['.'];
+        yield 'double dot' => ['..'];
+        yield 'slash inside the name' => ['a/b'];
     }
 
     #[DataProvider('mapNameRefusedByTheRouterProvider')]
-    public function testItReturnsNullForAMapNameTheRouterRefuses(string $mapName, ?bool $strictRequirements): void
+    public function testItReturnsNullForAMapNameTheRouterRefuses(string $mapName): void
     {
-        $publicUrlGenerator = new MapPublicUrlGenerator($this->buildUrlGenerator($strictRequirements));
+        $publicUrlGenerator = new MapPublicUrlGenerator($this->buildStrictUrlGenerator());
 
         $this->assertNull($publicUrlGenerator->generateOrNull($mapName));
     }
 
     public function testItReturnsTheAbsolutePublicUrlOfAValidMapName(): void
     {
-        $publicUrlGenerator = new MapPublicUrlGenerator($this->buildUrlGenerator(null));
+        $publicUrlGenerator = new MapPublicUrlGenerator($this->buildStrictUrlGenerator());
 
         $this->assertSame('http://localhost/fleet', $publicUrlGenerator->generateOrNull('fleet'));
     }
 
-    private function buildUrlGenerator(?bool $strictRequirements): UrlGenerator
+    private function buildStrictUrlGenerator(): UrlGenerator
     {
         $routeCollection = new RouteCollection();
         $routeCollection->add('map', new Route('/{mapName}', [], ['mapName' => MapController::MAP_NAME_ROUTE_REQUIREMENT]));
 
         $urlGenerator = new UrlGenerator($routeCollection, new RequestContext());
-        $urlGenerator->setStrictRequirements($strictRequirements);
+        $urlGenerator->setStrictRequirements(true);
 
         return $urlGenerator;
     }
