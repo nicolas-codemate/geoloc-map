@@ -20,8 +20,6 @@ class AdministrationBackupRestoreFromFileConfirmController extends AbstractContr
     use DiscardsPendingConfigurationTrait;
     use RestoresConfigurationTrait;
 
-    private const string PREVIEW_ROUTE_NAME = 'admin_backup_restore_from_file_preview';
-
     public function __construct(
         private readonly ConfigurationReplacer $configurationReplacer,
         private readonly PendingConfigurationImportSession $pendingConfigurationImportSession,
@@ -32,13 +30,11 @@ class AdministrationBackupRestoreFromFileConfirmController extends AbstractContr
     #[Route('/admin/backups/restore-from-file/confirm', name: 'admin_backup_restore_from_file_confirm', methods: ['POST'], priority: 1)]
     public function __invoke(Request $request): Response
     {
+        $previewUrl = $this->generateUrl('admin_backup_restore_from_file_preview');
+
         $payload = $request->getPayload();
         if (!$this->isCsrfTokenValid('confirm-file-restore', $payload->getString('_token'))) {
-            return $this->redirectWithRestoreError(
-                ExpiredFormMessage::TEXT,
-                self::PREVIEW_ROUTE_NAME,
-                $this->keepOfferToRestoreWithoutPriorBackup($request),
-            );
+            return $this->redirectWithRestoreError(ExpiredFormMessage::TEXT, $previewUrl);
         }
 
         $pendingRestore = $this->pendingConfigurationImportSession->findReadable(PendingConfigurationPurpose::Restore);
@@ -47,7 +43,7 @@ class AdministrationBackupRestoreFromFileConfirmController extends AbstractContr
         }
 
         if ($payload->getString('pendingRestoreId') !== $pendingRestore->id) {
-            return $this->redirectWithRestoreError('Un autre fichier a été déposé depuis cet aperçu : vérifiez le nouvel aperçu.', self::PREVIEW_ROUTE_NAME);
+            return $this->redirectWithRestoreError('Un autre fichier a été déposé depuis cet aperçu : vérifiez le nouvel aperçu.', $previewUrl);
         }
 
         $restoreOutcome = $this->configurationReplacer->restore(
@@ -68,8 +64,8 @@ class AdministrationBackupRestoreFromFileConfirmController extends AbstractContr
                 count($restoreOutcome->analysis->normalizedMapConfigurations) > 1 ? 'cartes' : 'carte',
             ),
             fn (): Response => $this->redirectWithRestoreError(self::REFUSED_PENDING_FILE_MESSAGE),
-            self::PREVIEW_ROUTE_NAME,
-            retryRouteName: self::PREVIEW_ROUTE_NAME,
+            $previewUrl,
+            $previewUrl,
             configurationChangedMessage: "La configuration a changé depuis le dépôt du fichier : rien n'a été remplacé. Déposez à nouveau le fichier.",
         );
     }

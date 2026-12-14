@@ -238,7 +238,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
 
         $this->confirmRestoreOfBackup($client, $backup);
 
-        self::assertResponseRedirects('/admin/backups/' . $backup->id . '/restore?offerRestoreWithoutPriorBackup=1');
+        self::assertResponseRedirects('/admin/backups/' . $backup->id . '/restore');
         $confirmationCrawler = $client->followRedirect();
         $this->assertSame([self::UNREADABLE_CURRENT_CONFIGURATION_ERROR], $this->readFlashMessages($confirmationCrawler, 'alert'));
         $this->assertSame(
@@ -432,11 +432,11 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $rowCountsBeforeRestore = $this->countConfigurationRows();
 
         $firstConfirmationCrawler = $client->request('GET', '/admin/backups/' . $backup->id . '/restore');
-        $this->assertCount(0, $firstConfirmationCrawler->filter('input[name="allowRestoreWithoutPriorBackup"]'));
+        $this->assertCount(1, $firstConfirmationCrawler->filter('input[name="allowRestoreWithoutPriorBackup"]'));
         $client->submit($firstConfirmationCrawler->selectButton('Restaurer')->form());
 
         self::assertResponseStatusCodeSame(303);
-        self::assertResponseRedirects('/admin/backups/' . $backup->id . '/restore?offerRestoreWithoutPriorBackup=1');
+        self::assertResponseRedirects('/admin/backups/' . $backup->id . '/restore');
         $this->assertSame($rowCountsBeforeRestore, $this->countConfigurationRows());
         $this->assertSame([$backup->id], $this->listBackupIds($this->getStore()));
         $confirmationCrawler = $client->followRedirect();
@@ -449,7 +449,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->assertSame('La configuration actuelle sera perdue définitivement.', $confirmationCrawler->filter('#' . $consequenceId)->text());
 
         $restoreForm = $confirmationCrawler->selectButton('Restaurer')->form();
-        $this->assertStringEndsWith('/admin/backups/' . $backup->id . '/restore?offerRestoreWithoutPriorBackup=1', $restoreForm->getUri());
+        $this->assertStringEndsWith('/admin/backups/' . $backup->id . '/restore', $restoreForm->getUri());
         $allowCheckbox = $restoreForm['allowRestoreWithoutPriorBackup'];
         $this->assertInstanceOf(ChoiceFormField::class, $allowCheckbox);
         $allowCheckbox->tick();
@@ -665,24 +665,24 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->assertSame(['fleet'], $this->readPreviewMapNames($previewCrawler, 'added'));
     }
 
-    public function testFileRestoreConfirmationWithAnExpiredFormGoesBackToThePreviewWithTheOffer(): void
+    public function testFileRestoreConfirmationWithAnExpiredFormGoesBackToThePreviewWithoutTheBoxWhenTheDataIsReadable(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $this->uploadBackupFile($client, $this->encryptMaps([self::DEPOT_WITHOUT_OBJECT]));
         $previewCrawler = $client->followRedirect();
         $pendingRestoreId = (string) $previewCrawler->filter('input[name="pendingRestoreId"]')->attr('value');
 
-        $client->request('POST', '/admin/backups/restore-from-file/confirm?offerRestoreWithoutPriorBackup=1', [
+        $client->request('POST', '/admin/backups/restore-from-file/confirm', [
             '_token' => 'forged',
             'pendingRestoreId' => $pendingRestoreId,
         ]);
 
-        self::assertResponseRedirects(self::FILE_RESTORE_PREVIEW_PATH . '?offerRestoreWithoutPriorBackup=1');
+        self::assertResponseRedirects(self::FILE_RESTORE_PREVIEW_PATH);
         $this->assertSame(['delivery_van'], $this->fetchStoredMapNamesOrderedBy('id'));
         $this->assertCount(1, $this->findPendingFilePaths());
         $previewCrawler = $client->followRedirect();
         $this->assertSame([ExpiredFormMessage::TEXT], $this->readFlashMessages($previewCrawler, 'alert'));
-        $this->assertCount(1, $previewCrawler->filter('input[type="checkbox"][name="allowRestoreWithoutPriorBackup"]'));
+        $this->assertCount(0, $previewCrawler->filter('input[name="allowRestoreWithoutPriorBackup"]'));
     }
 
     public function testAPendingImportAndAPendingFileRestoreAreKeptApart(): void
@@ -918,10 +918,13 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->alterStoredQueryParameters('Van');
         $rowCountsBeforeRestore = $this->countConfigurationRows();
 
-        $this->submitRestoreFromFile($client, $encryptedContents);
+        $this->uploadBackupFile($client, $encryptedContents);
+        $firstPreviewCrawler = $client->followRedirect();
+        $this->assertCount(1, $firstPreviewCrawler->filter('input[name="allowRestoreWithoutPriorBackup"]'));
+        $client->submit($firstPreviewCrawler->selectButton('Restaurer')->form());
 
         self::assertResponseStatusCodeSame(303);
-        self::assertResponseRedirects(self::FILE_RESTORE_PREVIEW_PATH . '?offerRestoreWithoutPriorBackup=1');
+        self::assertResponseRedirects(self::FILE_RESTORE_PREVIEW_PATH);
         $this->assertSame($rowCountsBeforeRestore, $this->countConfigurationRows());
         $this->assertSame([], $this->listBackupIds($this->getStore()));
         $this->assertCount(1, $this->findPendingFilePaths());
@@ -931,7 +934,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->assertSame('La configuration actuelle sera perdue définitivement.', $previewCrawler->filter('#' . $consequenceId)->text());
 
         $restoreForm = $previewCrawler->selectButton('Restaurer')->form();
-        $this->assertStringEndsWith('/admin/backups/restore-from-file/confirm?offerRestoreWithoutPriorBackup=1', $restoreForm->getUri());
+        $this->assertStringEndsWith('/admin/backups/restore-from-file/confirm', $restoreForm->getUri());
         $allowCheckbox = $restoreForm['allowRestoreWithoutPriorBackup'];
         $this->assertInstanceOf(ChoiceFormField::class, $allowCheckbox);
         $allowCheckbox->tick();
@@ -977,17 +980,45 @@ class AdministrationBackupRestoreTest extends WebTestCase
         self::assertSelectorTextSame('p[role="alert"]', ExpiredFormMessage::TEXT);
     }
 
-    public function testExpiredFormKeepsTheOfferToRestoreWithoutPriorBackup(): void
+    public function testExpiredFormGoesBackToTheRestorePageThatOffersTheBoxOnlyForUnreadableData(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $backup = $this->writeBackupOfMaps([self::DEPOT_WITHOUT_OBJECT], ConfigurationBackupReason::Manual);
 
-        $client->request('POST', '/admin/backups/' . $backup->id . '/restore?offerRestoreWithoutPriorBackup=1', ['_token' => 'forged']);
+        $client->request('POST', '/admin/backups/' . $backup->id . '/restore', ['_token' => 'forged']);
 
-        self::assertResponseRedirects('/admin/backups/' . $backup->id . '/restore?offerRestoreWithoutPriorBackup=1');
-        $confirmationCrawler = $client->followRedirect();
-        $this->assertCount(1, $confirmationCrawler->filter('input[type="checkbox"][name="allowRestoreWithoutPriorBackup"]'));
+        self::assertResponseRedirects('/admin/backups/' . $backup->id . '/restore');
+        $readableConfirmationCrawler = $client->followRedirect();
+        $this->assertCount(0, $readableConfirmationCrawler->filter('input[name="allowRestoreWithoutPriorBackup"]'));
+
+        $this->alterStoredQueryParameters('Van');
+        $unreadableConfirmationCrawler = $client->request('GET', '/admin/backups/' . $backup->id . '/restore');
+        $this->assertCount(1, $unreadableConfirmationCrawler->filter('input[name="allowRestoreWithoutPriorBackup"]'));
         $this->assertSame(['delivery_van'], $this->fetchStoredMapNamesOrderedBy('id'));
+    }
+
+    public function testForgedOfferParameterShowsNoBoxWhenEveryStoredObjectIsReadable(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
+        $backup = $this->writeBackupOfMaps([self::DEPOT_WITHOUT_OBJECT], ConfigurationBackupReason::Manual);
+
+        $confirmationCrawler = $client->request('GET', '/admin/backups/' . $backup->id . '/restore?offerRestoreWithoutPriorBackup=1');
+
+        self::assertResponseIsSuccessful();
+        $this->assertCount(0, $confirmationCrawler->filter('input[name="allowRestoreWithoutPriorBackup"]'));
+    }
+
+    public function testUnreadableObjectOfAMapTheFileDeletesShowsTheBoxAtTheFirstView(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET_WITH_SANDBOX_TRUCK, $this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
+        $backup = $this->writeBackupOfMaps([self::FLEET_WITH_SANDBOX_TRUCK], ConfigurationBackupReason::Manual);
+        $this->alterStoredQueryParameters('Van');
+
+        $confirmationCrawler = $client->request('GET', '/admin/backups/' . $backup->id . '/restore');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame(['delivery_van'], $this->readPreviewMapNames($confirmationCrawler, 'deleted'));
+        $this->assertCount(1, $confirmationCrawler->filter('input[name="allowRestoreWithoutPriorBackup"]'));
     }
 
     /**

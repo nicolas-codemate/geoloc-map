@@ -31,7 +31,7 @@
                 {% for hiddenFieldName, hiddenFieldValue in restoreHiddenFields %}
                     <input type="hidden" name="{{ hiddenFieldName }}" value="{{ hiddenFieldValue }}">
                 {% endfor %}
-                {% if offersRestoreWithoutPriorBackup %}
+                {% if restorePreview.holdsUnreadableStoredObjects() %}
                     <div class="checkbox-row">
                         <input type="checkbox" id="allowRestoreWithoutPriorBackup" name="allowRestoreWithoutPriorBackup" value="1" aria-describedby="allowRestoreWithoutPriorBackupConsequence">
                         <label for="allowRestoreWithoutPriorBackup">{{ constant('App\\Form\\RestoreWithoutPriorBackupOption::LABEL') }}</label>

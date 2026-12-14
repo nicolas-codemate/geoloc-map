@@ -49,16 +49,14 @@ class AdministrationBackupRestoreController extends AbstractController
         $timeZone = $this->clock->now()->getTimezone();
 
         if (!$request->isMethod(Request::METHOD_POST)) {
-            return $this->renderRestorePreview($backup, $timeZone, $request);
+            return $this->renderRestorePreview($backup, $timeZone);
         }
+
+        $restorePageUrl = $this->generateUrl('admin_backup_restore', ['backupId' => $backup->id]);
 
         $payload = $request->getPayload();
         if (!$this->isCsrfTokenValid('restore-backup-' . $backup->id, $payload->getString('_token'))) {
-            return $this->redirectWithRestoreError(
-                ExpiredFormMessage::TEXT,
-                'admin_backup_restore',
-                $this->buildRestorePageRouteParameters($backup, $request),
-            );
+            return $this->redirectWithRestoreError(ExpiredFormMessage::TEXT, $restorePageUrl);
         }
 
         // Read before the restore records its own backups, whose rotation may delete this file.
@@ -86,32 +84,30 @@ class AdministrationBackupRestoreController extends AbstractController
             fn (): Response => $this->renderRestorePage(
                 $backup,
                 $timeZone,
-                $request,
                 refusedBackupErrors: $restoreOutcome->analysis->errors,
                 response: new Response(status: Response::HTTP_UNPROCESSABLE_ENTITY),
             ),
-            'admin_backup_restore',
-            ['backupId' => $backup->id],
+            $restorePageUrl,
+            $this->generateUrl('admin_backups'),
         );
     }
 
-    private function renderRestorePreview(ConfigurationBackup $backup, DateTimeZone $timeZone, Request $request): Response
+    private function renderRestorePreview(ConfigurationBackup $backup, DateTimeZone $timeZone): Response
     {
         try {
             $plainConfigurationJson = $this->configurationBackupStore->readDecryptedContents($backup->id);
         } catch (UnreadableConfigurationBackupException) {
-            return $this->renderRestorePage($backup, $timeZone, $request, refusedBackupErrors: [self::UNDECRYPTABLE_BACKUP_MESSAGE]);
+            return $this->renderRestorePage($backup, $timeZone, refusedBackupErrors: [self::UNDECRYPTABLE_BACKUP_MESSAGE]);
         }
 
         $importAnalysis = $this->mapConfigurationImporter->analyseFileContents($plainConfigurationJson);
         if ($importAnalysis->hasErrors()) {
-            return $this->renderRestorePage($backup, $timeZone, $request, refusedBackupErrors: $importAnalysis->errors);
+            return $this->renderRestorePage($backup, $timeZone, refusedBackupErrors: $importAnalysis->errors);
         }
 
         return $this->renderRestorePage(
             $backup,
             $timeZone,
-            $request,
             restorePreview: $this->mapConfigurationImporter->buildPreview($importAnalysis),
             restoreWarnings: $importAnalysis->warnings,
         );
@@ -126,7 +122,6 @@ class AdministrationBackupRestoreController extends AbstractController
     private function renderRestorePage(
         ConfigurationBackup $backup,
         DateTimeZone $timeZone,
-        Request $request,
         ?MapConfigurationImportPreview $restorePreview = null,
         array $restoreWarnings = [],
         array $refusedBackupErrors = [],
@@ -141,19 +136,10 @@ class AdministrationBackupRestoreController extends AbstractController
             'restorePreview' => $restorePreview,
             'restoreWarnings' => $restoreWarnings,
             'refusedBackupErrors' => $refusedBackupErrors,
-            'restoreFormAction' => $this->generateUrl('admin_backup_restore', $this->buildRestorePageRouteParameters($backup, $request)),
+            'restoreFormAction' => $this->generateUrl('admin_backup_restore', ['backupId' => $backup->id]),
             'restoreTokenId' => 'restore-backup-' . $backup->id,
             'restoreHiddenFields' => $restoreHiddenFields,
             'restoreCancelForm' => null,
-            'offersRestoreWithoutPriorBackup' => $this->offersRestoreWithoutPriorBackup($request),
         ], $response);
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    private function buildRestorePageRouteParameters(ConfigurationBackup $backup, Request $request): array
-    {
-        return ['backupId' => $backup->id, ...$this->keepOfferToRestoreWithoutPriorBackup($request)];
     }
 }

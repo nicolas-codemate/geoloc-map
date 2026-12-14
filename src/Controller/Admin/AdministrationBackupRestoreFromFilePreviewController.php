@@ -8,14 +8,12 @@ use App\Enum\PendingConfigurationPurpose;
 use App\Service\MapConfigurationImporter;
 use App\Service\PendingConfigurationImportSession;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationBackupRestoreFromFilePreviewController extends AbstractController
 {
     use DiscardsPendingConfigurationTrait;
-    use OffersRestoreWithoutPriorBackupTrait;
 
     public function __construct(
         private readonly MapConfigurationImporter $mapConfigurationImporter,
@@ -24,7 +22,7 @@ class AdministrationBackupRestoreFromFilePreviewController extends AbstractContr
     }
 
     #[Route('/admin/backups/restore-from-file/preview', name: 'admin_backup_restore_from_file_preview', methods: ['GET'], priority: 1)]
-    public function __invoke(Request $request): Response
+    public function __invoke(): Response
     {
         $pendingRestore = $this->pendingConfigurationImportSession->findReadable(PendingConfigurationPurpose::Restore);
         if (null === $pendingRestore) {
@@ -50,14 +48,13 @@ class AdministrationBackupRestoreFromFilePreviewController extends AbstractContr
             'restorePreview' => $restorePreview,
             'restoreWarnings' => $importAnalysis->warnings,
             'refusedBackupErrors' => [],
-            'restoreFormAction' => $this->generateUrl('admin_backup_restore_from_file_confirm', $this->keepOfferToRestoreWithoutPriorBackup($request)),
+            'restoreFormAction' => $this->generateUrl('admin_backup_restore_from_file_confirm'),
             'restoreTokenId' => 'confirm-file-restore',
             'restoreHiddenFields' => ['pendingRestoreId' => $pendingRestore->id],
             'restoreCancelForm' => [
                 'action' => $this->generateUrl('admin_backup_restore_from_file_cancel'),
                 'tokenId' => 'cancel-file-restore',
             ],
-            'offersRestoreWithoutPriorBackup' => $this->offersRestoreWithoutPriorBackup($request),
         ]);
     }
 }
