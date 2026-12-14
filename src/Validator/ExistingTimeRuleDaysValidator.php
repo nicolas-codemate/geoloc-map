@@ -57,7 +57,7 @@ final class ExistingTimeRuleDaysValidator extends ConstraintValidator
         }
 
         [$missingDateMessage, $frenchDateFormat] = match ($dayMatcher->getType()) {
-            DayMatcherType::FixedMonthDay => [$constraint->missingAnnualDateMessage, FrenchDateFormat::DayAndMonth],
+            DayMatcherType::FixedMonthDay => [$constraint->missingFixedMonthDayMessage, FrenchDateFormat::DayAndMonth],
             DayMatcherType::FullDate => [$constraint->missingFullDateMessage, FrenchDateFormat::DayMonthAndYear],
             DayMatcherType::DayOfWeek, DayMatcherType::Holiday, DayMatcherType::AllFrenchHolidays => [$constraint->unknownDayMessage, null],
         };

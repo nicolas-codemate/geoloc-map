@@ -126,7 +126,7 @@ final readonly class DayMatcher implements Stringable
     {
         [$month, $day] = explode('-', $fixedMonthDay);
 
-        // 2000 is a leap year, so 02-29 is accepted as an annual date
+        // 2000 is a leap year, so 02-29 is accepted as a fixed month day
         return checkdate((int) $month, (int) $day, 2000);
     }
 

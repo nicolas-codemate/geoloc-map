@@ -121,7 +121,7 @@ A visitor who opens the page during an outage sees the last known position too, 
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `days` | array | ✅ | Days when the rule applies, at least one: a weekday (`Monday` to `Sunday`), an annual date (`MM-DD`), a precise date (`YYYY-MM-DD`), a French holiday keyword (`labor_day`, `easter_monday`...) or `french_holidays`. A rule without day is skipped in `json` mode and refused by the import. |
+| `days` | array | ✅ | Days when the rule applies, at least one: a weekday (`Monday` to `Sunday`), a fixed month day (`MM-DD`), a full date (`YYYY-MM-DD`), a French holiday keyword (`labor_day`, `easter_monday`...) or `french_holidays`. A rule without day is skipped in `json` mode and refused by the import. |
 | `startTime` | string | ❌ (default `00:00`) | Start time (`HH:MM`, from `00:00` to `23:59`), or `open` / `closed`. Use it with `endTime` for a single time slot. |
 | `endTime` | string | ❌ (default `23:59`) | End time (`HH:MM`, from `00:00` to `23:59`), after the start. Ignored with `open` or `closed`. |
 | `timeSlots` | array | ❌ | Several time slots for the same days. Each item has a `startTime` and an `endTime`. |
@@ -133,8 +133,8 @@ Without `time_ranges`, the objects are visible at all times. Outside the time ru
 A day of `days` is one of:
 
 - A day of the week: `"Monday"`, `"Tuesday"`... `"Sunday"`.
-- An annual date, `MM-DD`: `"05-01"` for May 1st of every year.
-- A precise date, `YYYY-MM-DD`: `"2025-12-24"`.
+- A fixed month day, `MM-DD`: `"05-01"` for May 1st of every year.
+- A full date, `YYYY-MM-DD`: `"2025-12-24"`.
 - `"french_holidays"`: the 11 French public holidays at once.
 - One French public holiday, computed for each year:
 
@@ -154,7 +154,7 @@ A day of `days` is one of:
 
 #### Order of the rules
 
-The rules are read in order, and the first rule whose days match the current date decides: its times say whether the objects are visible, and the next rules are not read. On a date that no rule matches, the objects are hidden. `"startTime": "closed"` hides the objects for the whole day, and `"startTime": "open"` shows them for the whole day. Put the specific rules (holidays, precise dates) before the general rules (days of the week):
+The rules are read in order, and the first rule whose days match the current date decides: its times say whether the objects are visible, and the next rules are not read. On a date that no rule matches, the objects are hidden. `"startTime": "closed"` hides the objects for the whole day, and `"startTime": "open"` shows them for the whole day. Put the specific rules (holidays, full dates) before the general rules (days of the week):
 
 ```json
 "time_ranges": [
