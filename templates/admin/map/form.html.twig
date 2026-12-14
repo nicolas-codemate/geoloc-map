@@ -59,7 +59,10 @@
                         <div class="center-picker" data-map-center-picker
                             data-latitude-field-id="{{ form.defaultLatitude.vars.id }}"
                             data-longitude-field-id="{{ form.defaultLongitude.vars.id }}"
-                            data-zoom-level-field-id="{{ form.defaultZoomLevel.vars.id }}">
+                            data-zoom-level-field-id="{{ form.defaultZoomLevel.vars.id }}"
+                            data-fallback-latitude="{{ constant('App\\Model\\NewMapStartView::LATITUDE') }}"
+                            data-fallback-longitude="{{ constant('App\\Model\\NewMapStartView::LONGITUDE') }}"
+                            data-fallback-zoom-level="{{ constant('App\\Model\\NewMapStartView::PICKER_FALLBACK_ZOOM_LEVEL') }}">
                             <p class="center-picker-status" data-map-center-picker-status>Chargement de la carte…</p>
                             <div class="center-picker-map"></div>
                             <span class="center-picker-target" aria-hidden="true"></span>

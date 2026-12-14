@@ -15,7 +15,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Couper le suivi sur tout déplacement non programmatique, sans fenêtre de temps](couper-le-suivi-sur-tout-deplacement-non-programmatique-sans.md) | technical_debt | #147 |
 | [Dates et dernière erreur de la destination e-mail partagées entre conteneurs](dates-et-derniere-erreur-de-la-destination-e-mail-partagees.md) | technical_debt | #82 |
 | [Déclaration en double de `html:has(.save-bar)` dans admin.css](declaration-en-double-de-html-has-save-bar-dans-admin-css.md) | technical_debt | #103 |
-| [Définir la vue de départ d'une nouvelle carte en un seul endroit](definir-la-vue-de-depart-d-une-nouvelle-carte-en-un-seul-end.md) | technical_debt | #100 |
 | [Dire l'âge des positions dans le badge « Sources » de la liste des cartes](dire-l-age-des-positions-dans-le-badge-sources-de-la-liste-d.md) | product | #98 |
 | [Donner à chaque cause de panne une seule portée (instantané, destinataire, destination)](donner-a-chaque-cause-de-panne-une-seule-portee-instantane-d.md) | technical_debt | #79 |
 | [Élargir la fenêtre de temps du test d'envoi lent depuis l'administration](elargir-la-fenetre-de-temps-du-test-d-envoi-lent-depuis-l-ad.md) | test_gap | #83 |
