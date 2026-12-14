@@ -18,8 +18,6 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 final class TimeRuleSettings
 {
-    private const string ALL_FRENCH_HOLIDAYS_KEYWORD = 'french_holidays';
-
     /** @var list<Weekday> */
     public array $weekdays = [];
 
@@ -51,12 +49,12 @@ final class TimeRuleSettings
                 continue;
             }
 
-            $normalizedDay = (string) $dayMatcher;
             match ($dayMatcher->getType()) {
-                DayMatcherType::DayOfWeek => $timeRuleSettings->weekdays[] = Weekday::from($normalizedDay),
+                DayMatcherType::DayOfWeek => $timeRuleSettings->weekdays[] = $dayMatcher->getWeekday(),
                 DayMatcherType::AllFrenchHolidays => $timeRuleSettings->allFrenchHolidays = true,
-                DayMatcherType::Holiday => $storedHolidays[] = FrenchHoliday::from($normalizedDay),
-                DayMatcherType::FixedMonthDay, DayMatcherType::FullDate => $timeRuleSettings->dates[] = $normalizedDay,
+                DayMatcherType::Holiday => $storedHolidays[] = $dayMatcher->getHoliday(),
+                DayMatcherType::FixedMonthDay => $timeRuleSettings->dates[] = $dayMatcher->getFixedMonthDay(),
+                DayMatcherType::FullDate => $timeRuleSettings->dates[] = $dayMatcher->getFullDate(),
             };
         }
 
@@ -92,7 +90,7 @@ final class TimeRuleSettings
         }
 
         if ($this->allFrenchHolidays || FrenchHoliday::areAllIncluded($this->holidays)) {
-            $pivotDays[] = self::ALL_FRENCH_HOLIDAYS_KEYWORD;
+            $pivotDays[] = DayMatcher::ALL_FRENCH_HOLIDAYS_KEYWORD;
         } else {
             foreach (FrenchHoliday::inCalendarOrder($this->holidays) as $holiday) {
                 $pivotDays[] = $holiday->getKeyword();

@@ -35,7 +35,7 @@ final readonly class TimeRuleSummaryFormatter
         $weekdays = [];
         $includesAllFrenchHolidays = false;
         $holidays = [];
-        $annualDates = [];
+        $fixedMonthDays = [];
         $fullDates = [];
         $unrecognizedDays = [];
 
@@ -48,13 +48,12 @@ final readonly class TimeRuleSummaryFormatter
                 continue;
             }
 
-            $normalizedDay = (string) $dayMatcher;
             match ($dayMatcher->getType()) {
-                DayMatcherType::DayOfWeek => $weekdays[$normalizedDay] = Weekday::from($normalizedDay),
+                DayMatcherType::DayOfWeek => $weekdays[$dayMatcher->getWeekday()->value] = $dayMatcher->getWeekday(),
                 DayMatcherType::AllFrenchHolidays => $includesAllFrenchHolidays = true,
-                DayMatcherType::Holiday => $holidays[$normalizedDay] = FrenchHoliday::from($normalizedDay),
-                DayMatcherType::FixedMonthDay => $annualDates[$normalizedDay] = FrenchDateFormat::DayAndMonth->formatPivotDate($normalizedDay),
-                DayMatcherType::FullDate => $fullDates[$normalizedDay] = FrenchDateFormat::DayMonthAndYear->formatPivotDate($normalizedDay),
+                DayMatcherType::Holiday => $holidays[$dayMatcher->getHoliday()->getKeyword()] = $dayMatcher->getHoliday(),
+                DayMatcherType::FixedMonthDay => $fixedMonthDays[$dayMatcher->getFixedMonthDay()] = FrenchDateFormat::DayAndMonth->formatPivotDate($dayMatcher->getFixedMonthDay()),
+                DayMatcherType::FullDate => $fullDates[$dayMatcher->getFullDate()] = FrenchDateFormat::DayMonthAndYear->formatPivotDate($dayMatcher->getFullDate()),
             };
         }
 
@@ -72,7 +71,7 @@ final readonly class TimeRuleSummaryFormatter
             }
         }
 
-        return FrenchListJoiner::joinWithCommasAndAnd([...$parts, ...array_values($annualDates), ...array_values($fullDates), ...$unrecognizedDays]);
+        return FrenchListJoiner::joinWithCommasAndAnd([...$parts, ...array_values($fixedMonthDays), ...array_values($fullDates), ...$unrecognizedDays]);
     }
 
     /**

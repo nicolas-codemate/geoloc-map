@@ -25,7 +25,7 @@ final class CoveredDays
     /**
      * @var array<string, true>
      */
-    private array $monthDays = [];
+    private array $fixedMonthDays = [];
 
     /**
      * @var array<string, true>
@@ -34,14 +34,12 @@ final class CoveredDays
 
     public function add(DayMatcher $dayMatcher): void
     {
-        $day = (string) $dayMatcher;
-
         match ($dayMatcher->getType()) {
-            DayMatcherType::DayOfWeek => $this->weekdays[$day] = true,
+            DayMatcherType::DayOfWeek => $this->weekdays[$dayMatcher->getWeekday()->value] = true,
             DayMatcherType::AllFrenchHolidays => $this->allFrenchHolidays = true,
-            DayMatcherType::Holiday => $this->holidayKeywords[$day] = true,
-            DayMatcherType::FixedMonthDay => $this->monthDays[$day] = true,
-            DayMatcherType::FullDate => $this->fullDates[$day] = true,
+            DayMatcherType::Holiday => $this->holidayKeywords[$dayMatcher->getHoliday()->getKeyword()] = true,
+            DayMatcherType::FixedMonthDay => $this->fixedMonthDays[$dayMatcher->getFixedMonthDay()] = true,
+            DayMatcherType::FullDate => $this->fullDates[$dayMatcher->getFullDate()] = true,
         };
     }
 
@@ -50,9 +48,9 @@ final class CoveredDays
         return count($this->weekdays) === count(Weekday::cases());
     }
 
-    public function coversWeekday(string $weekdayName): bool
+    public function coversWeekday(Weekday $weekday): bool
     {
-        return isset($this->weekdays[$weekdayName]);
+        return isset($this->weekdays[$weekday->value]);
     }
 
     public function coversAllFrenchHolidays(): bool
@@ -65,9 +63,9 @@ final class CoveredDays
         return isset($this->holidayKeywords[$holiday->getKeyword()]);
     }
 
-    public function coversMonthDay(string $monthDay): bool
+    public function coversFixedMonthDay(string $fixedMonthDay): bool
     {
-        return isset($this->monthDays[$monthDay]);
+        return isset($this->fixedMonthDays[$fixedMonthDay]);
     }
 
     public function coversFullDate(string $fullDate): bool
