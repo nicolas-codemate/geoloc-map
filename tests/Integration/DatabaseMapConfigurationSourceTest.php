@@ -22,7 +22,6 @@ use DateTimeZone;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\ErrorHandler\BufferingLogger;
-use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 class DatabaseMapConfigurationSourceTest extends KernelTestCase
 {
@@ -34,12 +33,8 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
 
     private DatabaseMapConfigurationSource $databaseSource;
 
-    private HttpClientInterface $httpClient;
-
     protected function setUp(): void
     {
-        $this->httpClient = $this->createStub(HttpClientInterface::class);
-
         $this->useTemporarySqliteDatabase();
         $this->createDatabaseSchema(self::bootKernel());
 
@@ -335,7 +330,7 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
 
     private function createMapConfigBuilder(MapConfigurationSourceInterface $mapConfigurationSource): MapConfigBuilder
     {
-        return MapConfigBuilderFactory::build($mapConfigurationSource, $this->httpClient);
+        return MapConfigBuilderFactory::build($mapConfigurationSource);
     }
 
     /**

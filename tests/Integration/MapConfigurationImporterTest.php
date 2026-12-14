@@ -29,7 +29,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\MockClock;
-use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 class MapConfigurationImporterTest extends KernelTestCase
 {
@@ -600,7 +599,7 @@ class MapConfigurationImporterTest extends KernelTestCase
      */
     private function createMapConfigBuilder(array $pivotMapConfigurations): MapConfigBuilder
     {
-        return MapConfigBuilderFactory::build(new JsonMapConfigurationSource($pivotMapConfigurations), $this->createStub(HttpClientInterface::class));
+        return MapConfigBuilderFactory::build(new JsonMapConfigurationSource($pivotMapConfigurations));
     }
 
     private function createImporter(): MapConfigurationImporter

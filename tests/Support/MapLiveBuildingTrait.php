@@ -57,17 +57,12 @@ trait MapLiveBuildingTrait
 
     protected function buildMapLive(MapConfigurationSourceInterface $mapConfigurationSource, HttpClientInterface $sourceHttpClient, LoggerInterface $logger, string $mapName): MapLive
     {
-        $mapConfigBuilder = $this->buildMapConfigBuilder($mapConfigurationSource, $sourceHttpClient, $logger);
+        $mapConfigBuilder = MapConfigBuilderFactory::build($mapConfigurationSource, $sourceHttpClient, $logger);
 
         $mapLive = new MapLive($mapConfigBuilder, $this->buildMapScheduleStateCalculator($mapConfigBuilder), new MapScheduleStateDescriber(), $logger, $this->geolocatedObjectsPool, new GeolocationSourceStatusStore($this->geolocatedObjectsPool, $logger, new Clock()));
         $mapLive->mapName = $mapName;
 
         return $mapLive;
-    }
-
-    protected function buildMapConfigBuilder(MapConfigurationSourceInterface $mapConfigurationSource, HttpClientInterface $sourceHttpClient, LoggerInterface $logger): MapConfigBuilder
-    {
-        return MapConfigBuilderFactory::build($mapConfigurationSource, $sourceHttpClient, $logger);
     }
 
     /**

@@ -6,6 +6,7 @@ namespace App\Tests\Integration;
 
 use App\Model\ManualClosure;
 use App\Service\JsonMapConfigurationSource;
+use App\Tests\Support\MapConfigBuilderFactory;
 use App\Tests\Support\MapLiveBuildingTrait;
 use App\Tests\Support\MutableMapConfigurationSource;
 use App\Twig\Components\MapLive;
@@ -138,7 +139,7 @@ class MapLiveManualClosureTest extends KernelTestCase
         $sundayFromHalfPastMidnightToQuarterPastTwo = ['days' => ['Sunday'], 'startTime' => '00:30', 'endTime' => '02:15'];
         $mapLive = $this->buildMapLiveOnMap([$sundayFromHalfPastMidnightToQuarterPastTwo]);
         $this->moveClockTo('2026-10-25 01:00:00');
-        $administrationState = $this->buildMapScheduleStateCalculator($this->buildMapConfigBuilder($this->mapConfigurationSource, new MockHttpClient(), new NullLogger()))
+        $administrationState = $this->buildMapScheduleStateCalculator(MapConfigBuilderFactory::build($this->mapConfigurationSource))
             ->calculate([$sundayFromHalfPastMidnightToQuarterPastTwo], self::MAP_NAME, $this->clock->now());
         $this->assertTrue($administrationState->isOpen);
 

@@ -11,17 +11,14 @@ use App\Tests\Support\MapConfigBuilderFactory;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 class MapDefinitionConverterTest extends TestCase
 {
     private MapDefinitionConverter $converter;
-    private HttpClientInterface $httpClient;
 
     protected function setUp(): void
     {
         $this->converter = new MapDefinitionConverter();
-        $this->httpClient = $this->createStub(HttpClientInterface::class);
     }
 
     /**
@@ -308,7 +305,7 @@ class MapDefinitionConverterTest extends TestCase
      */
     private function buildMapConfig(array $pivotMapConfiguration): MapConfigInterface
     {
-        $builder = MapConfigBuilderFactory::build(new JsonMapConfigurationSource([$pivotMapConfiguration]), $this->httpClient);
+        $builder = MapConfigBuilderFactory::build(new JsonMapConfigurationSource([$pivotMapConfiguration]));
 
         return $builder->buildMapConfig($pivotMapConfiguration['mapName']);
     }
