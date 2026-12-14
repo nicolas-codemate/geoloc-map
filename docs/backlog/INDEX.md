@@ -39,7 +39,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Rendre les styles de base des messages surchargeables sans dépendre de l'ordre du fichier](rendre-les-styles-de-base-des-messages-surchargeables-sans-d.md) | technical_debt | #101 |
 | [Résumé d'erreurs sur la confirmation de restauration d'une sauvegarde stockée](resume-d-erreurs-sur-la-confirmation-de-restauration-d-une-s.md) | product | #94 |
 | [Retirer les périodes d'ouverture calculées pour rien dans DaySchedule](retirer-les-periodes-d-ouverture-calculees-pour-rien-dans-da.md) | technical_debt | #145 |
-| [Réunir import et restauration dans un seul service de remplacement protégé](reunir-import-et-restauration-dans-un-seul-service-de-rempla.md) | technical_debt | #99 |
 | [Réutiliser une seule session SMTP pour tous les destinataires d'un envoi](reutiliser-une-seule-session-smtp-pour-tous-les-destinataire.md) | technical_debt | #79 |
 | [Séparer la contrainte « URL absolue » de la contrainte « URL requise pour une source HTTP »](separer-la-contrainte-url-absolue-de-la-contrainte-url-requi.md) | technical_debt | #59 |
 | [Sortir le calcul des minutes sautées et des intervalles de MapScheduleStateCalculator](sortir-le-calcul-des-minutes-sautees-et-des-intervalles-de-m.md) | technical_debt | #145 |

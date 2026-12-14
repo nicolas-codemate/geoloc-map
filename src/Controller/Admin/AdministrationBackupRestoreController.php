@@ -7,8 +7,8 @@ namespace App\Controller\Admin;
 use App\Exception\UnreadableConfigurationBackupException;
 use App\Form\ExpiredFormMessage;
 use App\Service\ConfigurationBackup;
-use App\Service\ConfigurationBackupRestorer;
 use App\Service\ConfigurationBackupStore;
+use App\Service\ConfigurationReplacer;
 use App\Service\MapConfigurationImporter;
 use App\Service\MapConfigurationImportPreview;
 use DateTimeZone;
@@ -26,7 +26,7 @@ class AdministrationBackupRestoreController extends AbstractController
 
     public function __construct(
         private readonly ConfigurationBackupStore $configurationBackupStore,
-        private readonly ConfigurationBackupRestorer $configurationBackupRestorer,
+        private readonly ConfigurationReplacer $configurationReplacer,
         private readonly MapConfigurationImporter $mapConfigurationImporter,
         private readonly ClockInterface $clock,
     ) {
@@ -69,7 +69,7 @@ class AdministrationBackupRestoreController extends AbstractController
         }
 
         // An empty or missing fingerprint matches no configuration, so the restore is refused as changed since the preview.
-        $restoreOutcome = $this->configurationBackupRestorer->restore(
+        $restoreOutcome = $this->configurationReplacer->restore(
             $plainConfigurationJson,
             $payload->getBoolean('allowRestoreWithoutPriorBackup'),
             $payload->getString('configurationFingerprint'),

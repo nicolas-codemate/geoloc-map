@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Enum;
 
-enum ConfigurationRestoreStatus
+enum ConfigurationReplacementStatus
 {
-    case Restored;
+    case Replaced;
     case RefusedByValidation;
     case RefusedUnreadableCurrentConfiguration;
-    case BeforeRestoreBackupFailed;
+    case BeforeReplacementBackupFailed;
     case ConfigurationChanged;
     case StorageFailed;
 }
