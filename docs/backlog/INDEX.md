@@ -9,6 +9,7 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Activer strict_requirements du routeur pour les générateurs d'adresses de carte](activer-strict-requirements-du-routeur-pour-les-generateurs.md) | technical_debt | #99 |
 | [Annoncer l'échec réseau de la restauration depuis un fichier et de l'aperçu d'import](annoncer-l-echec-reseau-de-la-restauration-depuis-un-fichier.md) | product | #94 |
 | [Annoncer la réouverture suivante quand une fermeture manuelle se termine à la dernière minute d'une plage](annoncer-la-reouverture-suivante-quand-une-fermeture-manuell.md) | product | #120 |
+| [Arbitrer le diagnostic TLS des handshakes refusés sans certificat et des redirections](arbitrer-le-diagnostic-tls-des-handshakes-refuses-sans-certi.md) | product | #148 |
 | [Construire les champs du formulaire du test de parité avec TimeRuleSettings](construire-les-champs-du-formulaire-du-test-de-parite-avec-t.md) | technical_debt | #145 |
 | [Construire MapConfigBuilder dans les tests par un seul helper de tests/Support](construire-mapconfigbuilder-dans-les-tests-par-un-seul-helpe.md) | technical_debt | #83 |
 | [Couper le suivi sur tout déplacement non programmatique, sans fenêtre de temps](couper-le-suivi-sur-tout-deplacement-non-programmatique-sans.md) | technical_debt | #147 |
@@ -24,8 +25,10 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Griser « Enregistrer » pendant un renvoi lancé par « Réessayer »](griser-enregistrer-pendant-un-renvoi-lance-par-reessayer.md) | technical_debt | #129 |
 | [Laisser le widget replié se déplier lui-même](laisser-le-widget-replie-se-deplier-lui-meme.md) | technical_debt | #94 |
 | [Lire GEOLOC_CONFIG_STORAGE en un seul endroit plutôt que dans chaque service](lire-geoloc-config-storage-en-un-seul-endroit-plutot-que-dans.md) | technical_debt | #91 |
+| [Lire la révision de source avec les objets plutôt que par une requête à part](lire-la-revision-de-source-avec-les-objets-plutot-que-par-un.md) | technical_debt | #148 |
 | [Lire une seule fois par worker chaque carte du mode json et ses avertissements](lire-une-seule-fois-par-worker-chaque-carte-du-mode-json-et.md) | technical_debt | #59 |
 | [Marquer le champ d'heure refusé dans « Règles horaires »](marquer-le-champ-d-heure-refuse-dans-regles-horaires.md) | product | #94 |
+| [Ne lire que l'identifiant de la carte pour le badge des sources](ne-lire-que-l-identifiant-de-la-carte-pour-le-badge-des-sour.md) | technical_debt | #148 |
 | [Nommer le paramètre refusé dans « Tester la source »](nommer-le-parametre-refuse-dans-tester-la-source.md) | product | #94 |
 | [Partager l'accès au prochain changement mémorisé entre les tests de MapLive](partager-l-acces-au-prochain-changement-memorise-entre-les-t.md) | technical_debt | #145 |
 | [Préciser le sens de « depuis » quand la source n'a pas été appelée pendant une période](preciser-le-sens-de-depuis-quand-la-source-n-a-pas-ete-appel.md) | product | #98 |
