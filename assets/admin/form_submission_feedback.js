@@ -1,3 +1,4 @@
+import { SAVE_BAR_SUBMIT_BUTTON_SELECTOR } from './save_shortcut.js';
 import { markFormAsChanged } from './unsaved_changes.js';
 
 const NETWORK_FAILURE_MESSAGE = 'Enregistrement impossible : vérifiez votre connexion.';
@@ -66,6 +67,7 @@ document.addEventListener(
 document.addEventListener('click', (event) => {
     const retryButton = event.target.closest('[data-submission-retry]');
     if (retryButton) {
-        retryButton.closest('form').requestSubmit();
+        const form = retryButton.closest('form');
+        form.requestSubmit(form.querySelector(SAVE_BAR_SUBMIT_BUTTON_SELECTOR));
     }
 });

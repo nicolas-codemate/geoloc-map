@@ -17,6 +17,7 @@ import {
 } from './time_rule_day_choices.js';
 import { addTypedDate, DATES_FIELD_SELECTOR, hasDateLeftInEntry, initializeDateTags } from './time_rule_dates.js';
 import { formatPivotTimeInFrench, normalizeTimeInput, splitTypedDates, summarizeRule } from './time_rule_summary.js';
+import { FORM_ERROR_SUMMARY_REVEAL_EVENT } from './form_error_summary.js';
 import { markFormAsChanged } from './unsaved_changes.js';
 
 const TIME_SLOTS_MODE_VALUE = 'time_slots';
@@ -169,7 +170,7 @@ function refreshRulesAfterPageDisplay() {
         .forEach(refreshRuleSummary);
 }
 
-export function setEditorExpanded(ruleItem, isExpanded) {
+function setEditorExpanded(ruleItem, isExpanded) {
     const toggleButton = ruleItem.querySelector('[data-time-rule-action="toggle-editor"]');
     ruleItem.querySelector('[data-time-rule-editor]').hidden = !isExpanded;
     toggleButton.setAttribute('aria-expanded', String(isExpanded));
@@ -428,6 +429,13 @@ document.addEventListener('submit', (submitEvent) => {
             revealDateEntry(ruleItem);
             return;
         }
+    }
+});
+
+document.addEventListener(FORM_ERROR_SUMMARY_REVEAL_EVENT, (revealEvent) => {
+    const foldedEditor = revealEvent.target.closest('[data-time-rule-editor][hidden]');
+    if (foldedEditor) {
+        setEditorExpanded(foldedEditor.closest('[data-time-rule]'), true);
     }
 });
 
