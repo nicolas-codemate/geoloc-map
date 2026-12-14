@@ -30,9 +30,9 @@ class GeolocationSourceStatusStoreTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->pool = new ArrayAdapter();
-        $this->logger = new BufferingLogger();
         $this->clock = new MockClock('2026-12-12 09:00:00');
+        $this->pool = new ArrayAdapter(clock: $this->clock);
+        $this->logger = new BufferingLogger();
         $this->store = new GeolocationSourceStatusStore($this->pool, $this->logger, $this->clock);
     }
 
@@ -135,7 +135,93 @@ class GeolocationSourceStatusStoreTest extends TestCase
 
         $expiry = $this->pool->getItem($storedKey)->getMetadata()['expiry'];
 
-        $this->assertEqualsWithDelta(time() + 604_800, $expiry, 5);
+        $this->assertSame($this->clock->now()->getTimestamp() + 604_800, (int) $expiry);
+    }
+
+    public function testPositionRecordedAgainWithinAMinuteKeepsTheFirstDate(): void
+    {
+        $firstPosition = new Coordinates(48.1, 2.1, new DatePoint('2026-12-12 09:00:00'));
+        $this->store->recordReceivedPosition(self::SOURCE_STATUS_KEY, $firstPosition);
+
+        $this->clock->sleep(30);
+        $this->store->recordReceivedPosition(self::SOURCE_STATUS_KEY, new Coordinates(48.1, 2.1, new DatePoint('2026-12-12 09:00:30')));
+
+        $this->assertEquals($firstPosition, $this->store->find(self::SOURCE_STATUS_KEY)?->lastReceivedPosition);
+    }
+
+    public function testPositionRecordedAgainAfterAMinuteTakesTheNewDate(): void
+    {
+        $this->store->recordReceivedPosition(self::SOURCE_STATUS_KEY, new Coordinates(48.1, 2.1, new DatePoint('2026-12-12 09:00:00')));
+
+        $this->clock->sleep(60);
+        $secondPosition = new Coordinates(48.1, 2.1, new DatePoint('2026-12-12 09:01:00'));
+        $this->store->recordReceivedPosition(self::SOURCE_STATUS_KEY, $secondPosition);
+
+        $this->assertEquals($secondPosition, $this->store->find(self::SOURCE_STATUS_KEY)?->lastReceivedPosition);
+    }
+
+    public function testSameFailureWithinAMinuteLeavesTheExpiryUnchanged(): void
+    {
+        $this->store->recordFailure(self::SOURCE_STATUS_KEY, $this->clock->now(), GeolocationSourceFailure::Unreachable, null);
+        $firstExpiry = $this->readStoredExpiry();
+
+        $this->clock->sleep(30);
+        $this->store->recordFailure(self::SOURCE_STATUS_KEY, $this->clock->now(), GeolocationSourceFailure::Unreachable, null);
+
+        $this->assertSame($firstExpiry, $this->readStoredExpiry());
+    }
+
+    public function testSameFailureAfterAMinutePushesTheExpiry(): void
+    {
+        $firstFailedAt = $this->clock->now();
+        $this->store->recordFailure(self::SOURCE_STATUS_KEY, $firstFailedAt, GeolocationSourceFailure::Unreachable, null);
+        $firstExpiry = $this->readStoredExpiry();
+
+        $this->clock->sleep(61);
+        $this->store->recordFailure(self::SOURCE_STATUS_KEY, $this->clock->now(), GeolocationSourceFailure::Unreachable, null);
+
+        $this->assertSame($firstExpiry + 61, $this->readStoredExpiry());
+        $this->assertEquals($firstFailedAt, $this->store->find(self::SOURCE_STATUS_KEY)?->failingSince);
+    }
+
+    public function testFailureWithAnotherHttpStatusWithinAMinuteIsWritten(): void
+    {
+        $this->store->recordFailure(self::SOURCE_STATUS_KEY, $this->clock->now(), GeolocationSourceFailure::HttpStatus, 401);
+
+        $this->clock->sleep(30);
+        $this->store->recordFailure(self::SOURCE_STATUS_KEY, $this->clock->now(), GeolocationSourceFailure::HttpStatus, 500);
+
+        $this->assertSame(500, $this->store->find(self::SOURCE_STATUS_KEY)?->lastFailureHttpStatusCode);
+    }
+
+    public function testFailureWithAnotherCauseWithinAMinuteIsWritten(): void
+    {
+        $this->store->recordFailure(self::SOURCE_STATUS_KEY, $this->clock->now(), GeolocationSourceFailure::Unreachable, null);
+
+        $this->clock->sleep(30);
+        $this->store->recordFailure(self::SOURCE_STATUS_KEY, $this->clock->now(), GeolocationSourceFailure::UnreadableResponse, null);
+
+        $this->assertSame(GeolocationSourceFailure::UnreadableResponse, $this->store->find(self::SOURCE_STATUS_KEY)?->lastFailure);
+    }
+
+    public function testFailureRightAfterAPositionIsWritten(): void
+    {
+        $this->store->recordReceivedPosition(self::SOURCE_STATUS_KEY, new Coordinates(48.1, 2.1, new DatePoint('2026-12-12 09:00:00')));
+
+        $this->clock->sleep(5);
+        $this->store->recordFailure(self::SOURCE_STATUS_KEY, $this->clock->now(), GeolocationSourceFailure::Unreachable, null);
+
+        $this->assertTrue($this->store->find(self::SOURCE_STATUS_KEY)?->isFailing());
+    }
+
+    public function testPositionRightAfterAFailureIsWritten(): void
+    {
+        $this->store->recordFailure(self::SOURCE_STATUS_KEY, $this->clock->now(), GeolocationSourceFailure::Unreachable, null);
+
+        $this->clock->sleep(5);
+        $this->store->recordReceivedPosition(self::SOURCE_STATUS_KEY, new Coordinates(48.1, 2.1, new DatePoint('2026-12-12 09:00:05')));
+
+        $this->assertFalse($this->store->find(self::SOURCE_STATUS_KEY)?->isFailing());
     }
 
     public function testNothingThrowsAndAWarningWithoutTheSourceStatusKeyIsLoggedWhenThePoolFails(): void
@@ -156,6 +242,13 @@ class GeolocationSourceStatusStoreTest extends TestCase
             $this->assertStringNotContainsString('pool secret detail', $log[1]);
             $this->assertStringNotContainsString(self::SOURCE_STATUS_KEY, $log[1]);
         }
+    }
+
+    private function readStoredExpiry(): int
+    {
+        $storedKey = array_keys($this->pool->getValues())[0];
+
+        return (int) $this->pool->getItem($storedKey)->getMetadata()['expiry'];
     }
 
     private function createFailingPool(): CacheItemPoolInterface

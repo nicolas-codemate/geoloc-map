@@ -96,10 +96,20 @@ final readonly class GeolocationSourceStatusStore
             $statusItem = $this->geolocatedObjectsCache->getItem($this->buildCacheKey($sourceStatusKey));
             $storedStatus = $this->readStoredStatus($statusItem->isHit() ? $statusItem->get() : null);
 
+            $now = $this->clock->now();
             $currentStatus = $storedStatus->status ?? GeolocationSourceStatus::noPositionReceived();
+            $updatedStatus = $updateStatus($currentStatus);
+
+            $isStoredStatusStillCurrent = null !== $storedStatus
+                && $storedStatus->isRecordedLessThanARewriteIntervalBefore($now)
+                && $storedStatus->status->showsTheSameStateAs($updatedStatus);
+            if ($isStoredStatusStillCurrent) {
+                return;
+            }
+
             $this->geolocatedObjectsCache->save(
                 $statusItem
-                    ->set(new StoredGeolocationSourceStatus($updateStatus($currentStatus), $this->clock->now()))
+                    ->set(new StoredGeolocationSourceStatus($updatedStatus, $now))
                     ->expiresAfter(LastKnownPositionMaxAgeRequirements::MAXIMUM_IN_SECONDS)
             );
         } catch (Throwable $exception) {

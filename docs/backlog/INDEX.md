@@ -18,7 +18,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Définir la vue de départ d'une nouvelle carte en un seul endroit](definir-la-vue-de-depart-d-une-nouvelle-carte-en-un-seul-end.md) | technical_debt | #100 |
 | [Dire l'âge des positions dans le badge « Sources » de la liste des cartes](dire-l-age-des-positions-dans-le-badge-sources-de-la-liste-d.md) | product | #98 |
 | [Donner à chaque cause de panne une seule portée (instantané, destinataire, destination)](donner-a-chaque-cause-de-panne-une-seule-portee-instantane-d.md) | technical_debt | #79 |
-| [Écrire l'état d'une source seulement quand il change](ecrire-l-etat-d-une-source-seulement-quand-il-change.md) | technical_debt | #98 |
 | [Élargir la fenêtre de temps du test d'envoi lent depuis l'administration](elargir-la-fenetre-de-temps-du-test-d-envoi-lent-depuis-l-ad.md) | test_gap | #83 |
 | [Factoriser les assertions de fil d'Ariane et d'ordre des boutons dans les tests](factoriser-les-assertions-de-fil-d-ariane-et-d-ordre-des-bou.md) | technical_debt | #103 |
 | [Faire du mode tolérant une réaction du parcours strict plutôt qu'un second parcours](faire-du-mode-tolerant-une-reaction-du-parcours-strict-pluto.md) | technical_debt | #59 |

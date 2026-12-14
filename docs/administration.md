@@ -234,7 +234,7 @@ An open page keeps its states up to date. The durations (`il y a 3 min`) advance
 | State of an object | Meaning |
 |--------------------|---------|
 | `Aucune position reçue` | The public page has not reached this source yet, or its state was cleared. |
-| `Position reçue il y a 3 min` | The last call to the source gave a position. A `Simulation` object receives one at each refresh. |
+| `Position reçue il y a 3 min` | The last call to the source gave a position. A `Simulation` object receives one at each refresh. The date advances at most once a minute, so a source reached at each refresh reads `moins d'une minute` or `1 min`. |
 | `Injoignable depuis 12 min` | The calls to the source fail since that long. The cause is one of: `Injoignable`, `Statut HTTP 401` (the status code of the response), `Réponse illisible`, `Coordonnée introuvable dans la réponse`, `Coordonnée invalide` or `Erreur inattendue`. When a position had been received before, `dernière position il y a 2 h` follows. |
 
 On the map list and in the map header, `Sources` reads `1 source en échec` or `N sources en échec` as soon as one source fails, then `Aucune position reçue` when no object received a position, `N objets sans position` when some did not, and `Positions reçues` when all did. It is separate from `Horaires`: a closed map can have working sources.

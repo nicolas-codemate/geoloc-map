@@ -50,4 +50,18 @@ final readonly class GeolocationSourceStatus
     {
         return null !== $this->failingSince;
     }
+
+    public function showsTheSameStateAs(self $otherStatus): bool
+    {
+        if ($this->isFailing() !== $otherStatus->isFailing()) {
+            return false;
+        }
+
+        if ($this->isFailing()) {
+            return $this->lastFailure === $otherStatus->lastFailure
+                && $this->lastFailureHttpStatusCode === $otherStatus->lastFailureHttpStatusCode;
+        }
+
+        return (null !== $this->lastReceivedPosition) === (null !== $otherStatus->lastReceivedPosition);
+    }
 }

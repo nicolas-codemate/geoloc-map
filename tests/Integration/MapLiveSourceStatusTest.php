@@ -143,6 +143,23 @@ class MapLiveSourceStatusTest extends KernelTestCase
         $this->assertSame(0, $this->sourceCallsCount);
     }
 
+    public function testSimulationObjectKeepsItsReceivedPositionDateForAMinute(): void
+    {
+        $mapLive = $this->openPage($this->buildMapConfiguration(isSimulation: true));
+        $firstReceivedTimestamp = $this->clock->now()->getTimestamp();
+
+        $this->clock->sleep(30);
+        $mapLive->refreshMap();
+        $timestampAfterThirtySeconds = $this->findReceivedPositionTimestamp();
+
+        $this->clock->sleep(30);
+        $mapLive->refreshMap();
+        $timestampAfterAMinute = $this->findReceivedPositionTimestamp();
+
+        $this->assertSame($firstReceivedTimestamp, $timestampAfterThirtySeconds);
+        $this->assertSame($this->clock->now()->getTimestamp(), $timestampAfterAMinute);
+    }
+
     public function testNothingStoredByThePoolContainsTheUrlNorTheQueryParameterValue(): void
     {
         $this->sourceHttpStatusCode = 401;
@@ -161,6 +178,11 @@ class MapLiveSourceStatusTest extends KernelTestCase
         $this->assertNotSame('', $storedContent);
         $this->assertStringNotContainsString(self::SECRET_QUERY_VALUE, $storedContent);
         $this->assertStringNotContainsString('source-status.test', $storedContent);
+    }
+
+    private function findReceivedPositionTimestamp(): ?int
+    {
+        return $this->findStatus()->lastReceivedPosition?->dateTime?->getTimestamp();
     }
 
     private function findStatus(): GeolocationSourceStatus
