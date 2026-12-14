@@ -17,7 +17,7 @@ use Symfony\Component\Lock\LockFactory;
 use Throwable;
 
 /**
- * Deletes the expired entries of the filesystem cache pools once the response is sent, so that nothing depends on the scheduler service.
+ * Deletes the expired entries of every prunable cache pool once the response is sent, so that nothing depends on the scheduler service.
  */
 #[WithMonologChannel('cache')]
 final class ExpiredCacheEntriesPruningListener
@@ -37,10 +37,10 @@ final class ExpiredCacheEntriesPruningListener
     private ?int $workerNextPruneAtTimestamp = null;
 
     public function __construct(
-        #[Autowire(service: 'cache.rate_limiter')]
-        private CacheItemPoolInterface $rateLimiterCachePool,
-        #[Target('geolocated_objects')]
-        private CacheItemPoolInterface $geolocatedObjectsCachePool,
+        /**
+         * @var iterable<string, PruneableInterface>
+         */
+        private iterable $pruneableCachePools,
         #[Autowire(service: 'cache.app')]
         private CacheItemPoolInterface $applicationCachePool,
         #[Target('cache_pruning')]
@@ -83,8 +83,9 @@ final class ExpiredCacheEntriesPruningListener
             }
 
             $this->recordNextPruneAt();
-            $this->pruneExpiredEntries($this->rateLimiterCachePool);
-            $this->pruneExpiredEntries($this->geolocatedObjectsCachePool);
+            foreach ($this->pruneableCachePools as $pruneableCachePool) {
+                $this->pruneExpiredEntries($pruneableCachePool);
+            }
         } finally {
             $pruneLock->release();
         }
@@ -119,12 +120,8 @@ final class ExpiredCacheEntriesPruningListener
         $this->workerNextPruneAtTimestamp = $nextPruneAtTimestamp;
     }
 
-    private function pruneExpiredEntries(CacheItemPoolInterface $cachePool): void
+    private function pruneExpiredEntries(PruneableInterface $cachePool): void
     {
-        if (!$cachePool instanceof PruneableInterface) {
-            return;
-        }
-
         try {
             $cachePool->prune();
         } catch (Throwable $exception) {
