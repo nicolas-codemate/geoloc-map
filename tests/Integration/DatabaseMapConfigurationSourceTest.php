@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Model\GeolocatedObjectInterface;
-use App\Model\ManualClosure;
+use App\Model\MapConfigInterface;
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
 use App\Service\DatabaseMapConfigurationSource;
@@ -223,7 +223,6 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
 
         $jsonMapConfigBuilder = $this->createMapConfigBuilder(new JsonMapConfigurationSource($pivotMapConfigurations));
         $databaseMapConfigBuilder = $this->createMapConfigBuilder($this->databaseSource);
-        $databaseWithoutSourceRevisionsMapConfigBuilder = $this->createMapConfigBuilder($this->createSourceWithoutSourceRevisions($this->databaseSource));
         foreach ($this->extractMapNames($pivotMapConfigurations) as $mapName) {
             $databaseMapConfig = $databaseMapConfigBuilder->buildMapConfig($mapName);
             foreach ($databaseMapConfig->geolocatedObjects as $databaseObject) {
@@ -231,8 +230,8 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
             }
 
             $this->assertEquals(
-                $jsonMapConfigBuilder->buildMapConfig($mapName),
-                $databaseWithoutSourceRevisionsMapConfigBuilder->buildMapConfig($mapName),
+                $this->describeMapConfigWithoutSourceStatusKeys($jsonMapConfigBuilder->buildMapConfig($mapName)),
+                $this->describeMapConfigWithoutSourceStatusKeys($databaseMapConfig),
                 sprintf('Map "%s" is not served the same from the database', $mapName),
             );
         }
@@ -329,38 +328,23 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
         $this->assertSame([], $this->databaseSource->findAll());
     }
 
-    private function createSourceWithoutSourceRevisions(MapConfigurationSourceInterface $decoratedSource): MapConfigurationSourceInterface
+    /**
+     * @return array<string, mixed>
+     */
+    private function describeMapConfigWithoutSourceStatusKeys(MapConfigInterface $mapConfig): array
     {
-        return new class ($decoratedSource) implements MapConfigurationSourceInterface {
-            public function __construct(private readonly MapConfigurationSourceInterface $decoratedSource)
-            {
-            }
+        $mapConfigProperties = get_object_vars($mapConfig);
+        $mapConfigProperties['geolocatedObjects'] = array_map(
+            static function (GeolocatedObjectInterface $geolocatedObject): array {
+                $geolocatedObjectProperties = get_object_vars($geolocatedObject);
+                unset($geolocatedObjectProperties['sourceStatusKey']);
 
-            public function findByMapName(string $mapName): ?array
-            {
-                return $this->decoratedSource->findByMapName($mapName);
-            }
+                return $geolocatedObjectProperties;
+            },
+            $mapConfig->geolocatedObjects,
+        );
 
-            public function findAll(): array
-            {
-                return $this->decoratedSource->findAll();
-            }
-
-            public function findManualClosureByMapName(string $mapName): ?ManualClosure
-            {
-                return $this->decoratedSource->findManualClosureByMapName($mapName);
-            }
-
-            public function findSourceRevisionsByMapName(string $mapName): array
-            {
-                return [];
-            }
-
-            public function isFrozenUntilRestart(): bool
-            {
-                return $this->decoratedSource->isFrozenUntilRestart();
-            }
-        };
+        return $mapConfigProperties;
     }
 
     private function createMapConfigBuilder(MapConfigurationSourceInterface $mapConfigurationSource): MapConfigBuilder
