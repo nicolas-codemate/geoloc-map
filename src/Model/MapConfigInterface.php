@@ -29,13 +29,13 @@ interface MapConfigInterface
     }
 
     /**
-     * @var GeolocatableObjectInterface[]
+     * @var GeolocatedObjectInterface[]
      */
-    public array $geolocatableObjects {
+    public array $geolocatedObjects {
         get;
     }
 
-    public TimeRangeContainer $timeRangeContainer {
+    public TimeRuleContainer $timeRuleContainer {
         get;
     }
 

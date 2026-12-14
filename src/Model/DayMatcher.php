@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Model;
 
+use App\Enum\DayMatcherType;
 use App\Enum\FrenchDateFormat;
 use App\Enum\FrenchHoliday;
 use App\Exception\InvalidDayMatcherException;
@@ -11,7 +12,7 @@ use App\Service\FrenchHolidayCalculator;
 use Symfony\Component\Clock\DatePoint;
 use Stringable;
 
-readonly class DayMatcher implements Stringable
+final readonly class DayMatcher implements Stringable
 {
     public const string FIXED_MONTH_DAY_PATTERN = '/^\d{2}-\d{2}$/';
 
@@ -90,7 +91,7 @@ readonly class DayMatcher implements Stringable
     {
         return match ($this->type) {
             DayMatcherType::DayOfWeek => null,
-            DayMatcherType::Holiday, DayMatcherType::AllFrenchHolidays => $calculator->isHoliday($day)?->getFrenchName(),
+            DayMatcherType::Holiday, DayMatcherType::AllFrenchHolidays => $calculator->isHoliday($day)?->getFrenchLabel(),
             DayMatcherType::FixedMonthDay => FrenchDateFormat::DayAndMonth->formatPivotDate((string) $this),
             DayMatcherType::FullDate => FrenchDateFormat::DayMonthAndYear->formatPivotDate((string) $this),
         };

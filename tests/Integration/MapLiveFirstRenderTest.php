@@ -72,7 +72,7 @@ class MapLiveFirstRenderTest extends KernelTestCase
 
     public function testFirstRenderOfAMapClosedByItsTimeRulesShowsItsMessageAtOnce(): void
     {
-        $mapLive = $this->buildMapLiveOnMap([$this->buildObjectConfiguration()], timeRanges: [['days' => ['Monday'], 'startTime' => 'closed']]);
+        $mapLive = $this->buildMapLiveOnMap([$this->buildObjectConfiguration()], timeRules: [['days' => ['Monday'], 'startTime' => 'closed']]);
 
         $mapLive->getMap();
 
@@ -83,9 +83,9 @@ class MapLiveFirstRenderTest extends KernelTestCase
 
     /**
      * @param list<array<string, mixed>> $objectConfigurations
-     * @param list<array<string, mixed>> $timeRanges
+     * @param list<array<string, mixed>> $timeRules
      */
-    private function buildMapLiveOnMap(array $objectConfigurations, ?MockHttpClient $sourceHttpClient = null, array $timeRanges = []): MapLive
+    private function buildMapLiveOnMap(array $objectConfigurations, ?MockHttpClient $sourceHttpClient = null, array $timeRules = []): MapLive
     {
         $sourceHttpClient ??= new MockHttpClient(function (string $method, string $url): MockResponse {
             ++$this->sourceCallsCount;
@@ -100,7 +100,7 @@ class MapLiveFirstRenderTest extends KernelTestCase
                 'default_longitude' => 2.3514,
                 'default_zoom_level' => 12,
                 'refresh_interval' => 5000,
-                'time_ranges' => $timeRanges,
+                'time_ranges' => $timeRules,
                 'objects' => $objectConfigurations,
             ],
         ]);

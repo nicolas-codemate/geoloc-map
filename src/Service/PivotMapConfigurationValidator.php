@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Model\MapConfig;
-use App\Model\TimeRange;
+use App\Model\TimeRule;
 use App\Validator\CoordinateJsonPathRequirements;
 use App\Validator\CustomMessageRequirements;
 use App\Validator\DefaultLatitudeRequirements;
@@ -47,9 +47,9 @@ final readonly class PivotMapConfigurationValidator
         'objects',
     ];
 
-    private const array TIME_RANGE_KEYS = ['days', 'startTime', 'endTime', 'timeSlots'];
+    private const array TIME_RULE_KEYS = ['days', 'startTime', 'endTime', 'timeSlots'];
 
-    private const array LEGACY_TIME_RANGE_KEYS = ['start', 'end'];
+    private const array LEGACY_TIME_RULE_KEYS = ['start', 'end'];
 
     private const array TIME_SLOT_KEYS = ['startTime', 'endTime'];
 
@@ -69,9 +69,9 @@ final readonly class PivotMapConfigurationValidator
         'longitude_json_path' => CoordinateJsonPathRequirements::NOT_A_STRING_MESSAGE,
     ];
 
-    private const string TIME_RANGES_NOT_A_LIST_MESSAGE = 'les règles horaires doivent être une liste.';
+    private const string TIME_RULES_NOT_A_LIST_MESSAGE = 'les règles horaires doivent être une liste.';
 
-    private const string TIME_RANGE_NOT_AN_OBJECT_MESSAGE = 'la règle horaire doit être un objet JSON.';
+    private const string TIME_RULE_NOT_AN_OBJECT_MESSAGE = 'la règle horaire doit être un objet JSON.';
 
     private const string TIME_SLOTS_NOT_A_LIST_MESSAGE = 'les créneaux doivent être une liste.';
 
@@ -87,17 +87,17 @@ final readonly class PivotMapConfigurationValidator
 
     private const string TIME_SLOT_IGNORED_MESSAGE = 'Le créneau est ignoré.';
 
-    private const string TIME_RANGE_IGNORED_MESSAGE = 'La règle est ignorée.';
+    private const string TIME_RULE_IGNORED_MESSAGE = 'La règle est ignorée.';
 
-    private const string TIME_RANGE_APPLIED_AS_CLOSED_MESSAGE = 'La règle est appliquée comme une règle « closed ».';
+    private const string TIME_RULE_APPLIED_AS_CLOSED_MESSAGE = 'La règle est appliquée comme une règle « closed ».';
 
-    private const string ONE_MINUTE_TIME_RANGE_APPLIED_AS_CLOSED_MESSAGE = "Une règle qui n'ouvre qu'une minute est appliquée comme une règle « closed ».";
+    private const string ONE_MINUTE_TIME_RULE_APPLIED_AS_CLOSED_MESSAGE = "Une règle qui n'ouvre qu'une minute est appliquée comme une règle « closed ».";
 
     private const string TIME_SLOT_APPLIED_MESSAGE = 'Le créneau appliqué est de %s à %s.';
 
     private const string OBJECT_IGNORED_MESSAGE = "L'objet est ignoré.";
 
-    private const string TIME_RANGES_IGNORED_MESSAGE = 'Les règles horaires sont ignorées.';
+    private const string TIME_RULES_IGNORED_MESSAGE = 'Les règles horaires sont ignorées.';
 
     private const string OBJECTS_IGNORED_MESSAGE = 'Les objets sont ignorés.';
 
@@ -222,7 +222,7 @@ final readonly class PivotMapConfigurationValidator
         }
 
         if (array_key_exists('time_ranges', $knownValues)) {
-            $normalizedValue['time_ranges'] = $this->readTimeRangesAtPath($knownValues['time_ranges'], self::mapKeyPath($mapLabel, 'time_ranges'), $warnings);
+            $normalizedValue['time_ranges'] = $this->readTimeRulesAtPath($knownValues['time_ranges'], self::mapKeyPath($mapLabel, 'time_ranges'), $warnings);
         }
 
         $normalizedValue['objects'] = $this->readObjectsTolerantly($knownValues['objects'] ?? [], self::mapKeyPath($mapLabel, 'objects'), $warnings);
@@ -231,16 +231,16 @@ final readonly class PivotMapConfigurationValidator
     }
 
     /**
-     * @param mixed $timeRanges the "time_ranges" value of one map in pivot format
+     * @param mixed $timeRules the "time_ranges" value of one map in pivot format
      *
      * @return PivotTolerantReading its normalized value is keyed by the index of the rule, a dropped rule leaves a hole
      */
-    public function readTimeRangesTolerantly(mixed $timeRanges, string $mapName): PivotTolerantReading
+    public function readTimeRulesTolerantly(mixed $timeRules, string $mapName): PivotTolerantReading
     {
         $warnings = [];
-        $normalizedTimeRanges = $this->readTimeRangesAtPath($timeRanges, self::mapKeyPath(self::describeMapByName($mapName), 'time_ranges'), $warnings);
+        $normalizedTimeRules = $this->readTimeRulesAtPath($timeRules, self::mapKeyPath(self::describeMapByName($mapName), 'time_ranges'), $warnings);
 
-        return new PivotTolerantReading($normalizedTimeRanges, $warnings);
+        return new PivotTolerantReading($normalizedTimeRules, $warnings);
     }
 
     /**
@@ -314,27 +314,27 @@ final readonly class PivotMapConfigurationValidator
      *
      * @return array<int, array<string, mixed>>
      */
-    private function readTimeRangesAtPath(mixed $timeRanges, string $timeRangesPath, array &$warnings): array
+    private function readTimeRulesAtPath(mixed $timeRules, string $timeRulesPath, array &$warnings): array
     {
-        if (null === $timeRanges) {
+        if (null === $timeRules) {
             return [];
         }
 
-        if (!is_array($timeRanges) || !array_is_list($timeRanges)) {
-            $warnings[] = self::formatMessage($timeRangesPath, self::TIME_RANGES_NOT_A_LIST_MESSAGE . ' ' . self::TIME_RANGES_IGNORED_MESSAGE);
+        if (!is_array($timeRules) || !array_is_list($timeRules)) {
+            $warnings[] = self::formatMessage($timeRulesPath, self::TIME_RULES_NOT_A_LIST_MESSAGE . ' ' . self::TIME_RULES_IGNORED_MESSAGE);
 
             return [];
         }
 
-        $normalizedTimeRanges = [];
-        foreach ($timeRanges as $timeRangeIndex => $timeRange) {
-            $normalizedTimeRange = $this->readTimeRangeTolerantly($timeRange, sprintf('%s[%d]', $timeRangesPath, $timeRangeIndex), $warnings);
-            if (null !== $normalizedTimeRange) {
-                $normalizedTimeRanges[$timeRangeIndex] = $normalizedTimeRange;
+        $normalizedTimeRules = [];
+        foreach ($timeRules as $timeRuleIndex => $timeRule) {
+            $normalizedTimeRule = $this->readTimeRuleTolerantly($timeRule, sprintf('%s[%d]', $timeRulesPath, $timeRuleIndex), $warnings);
+            if (null !== $normalizedTimeRule) {
+                $normalizedTimeRules[$timeRuleIndex] = $normalizedTimeRule;
             }
         }
 
-        return $normalizedTimeRanges;
+        return $normalizedTimeRules;
     }
 
     /**
@@ -342,27 +342,27 @@ final readonly class PivotMapConfigurationValidator
      *
      * @return array<string, mixed>|null null when the rule is dropped
      */
-    private function readTimeRangeTolerantly(mixed $timeRange, string $timeRangePath, array &$warnings): ?array
+    private function readTimeRuleTolerantly(mixed $timeRule, string $timeRulePath, array &$warnings): ?array
     {
-        if (!self::isJsonObject($timeRange)) {
-            $warnings[] = self::formatMessage($timeRangePath, self::TIME_RANGE_NOT_AN_OBJECT_MESSAGE . ' ' . self::TIME_RANGE_IGNORED_MESSAGE);
+        if (!self::isJsonObject($timeRule)) {
+            $warnings[] = self::formatMessage($timeRulePath, self::TIME_RULE_NOT_AN_OBJECT_MESSAGE . ' ' . self::TIME_RULE_IGNORED_MESSAGE);
 
             return null;
         }
 
-        $normalizedTimeRange = $this->warnAboutLegacyAndUnknownTimeRangeKeys($timeRange, $timeRangePath, $warnings);
+        $normalizedTimeRule = $this->warnAboutLegacyAndUnknownTimeRuleKeys($timeRule, $timeRulePath, $warnings);
 
-        $keptDays = $this->keepValidDays($normalizedTimeRange['days'] ?? null, $timeRangePath . '.days', $warnings);
+        $keptDays = $this->keepValidDays($normalizedTimeRule['days'] ?? null, $timeRulePath . '.days', $warnings);
         if (null === $keptDays) {
             return null;
         }
-        $normalizedTimeRange['days'] = $keptDays;
+        $normalizedTimeRule['days'] = $keptDays;
 
-        if (array_key_exists('timeSlots', $timeRange)) {
-            return $this->readTimeRangeWithTimeSlotsTolerantly($timeRange['timeSlots'], $normalizedTimeRange, $timeRangePath, $warnings);
+        if (array_key_exists('timeSlots', $timeRule)) {
+            return $this->readTimeRuleWithTimeSlotsTolerantly($timeRule['timeSlots'], $normalizedTimeRule, $timeRulePath, $warnings);
         }
 
-        return $this->readTimeRangeWithSingleSlotTolerantly($normalizedTimeRange, $timeRangePath, $warnings);
+        return $this->readTimeRuleWithSingleSlotTolerantly($normalizedTimeRule, $timeRulePath, $warnings);
     }
 
     /**
@@ -410,22 +410,22 @@ final readonly class PivotMapConfigurationValidator
         $errors = [];
         $this->validateDays($days, $daysPath, $errors);
 
-        self::appendErrorsAsWarnings($errors, self::TIME_RANGE_IGNORED_MESSAGE, $warnings);
+        self::appendErrorsAsWarnings($errors, self::TIME_RULE_IGNORED_MESSAGE, $warnings);
     }
 
     /**
-     * @param array<string, mixed> $normalizedTimeRange
+     * @param array<string, mixed> $normalizedTimeRule
      * @param list<string>         $warnings
      *
      * @return array<string, mixed>|null null when the rule is dropped
      */
-    private function readTimeRangeWithTimeSlotsTolerantly(mixed $timeSlots, array $normalizedTimeRange, string $timeRangePath, array &$warnings): ?array
+    private function readTimeRuleWithTimeSlotsTolerantly(mixed $timeSlots, array $normalizedTimeRule, string $timeRulePath, array &$warnings): ?array
     {
-        $normalizedTimeRange = self::dropBoundsNextToTimeSlots($normalizedTimeRange, $timeRangePath, $warnings);
-        $timeSlotsPath = $timeRangePath . '.timeSlots';
+        $normalizedTimeRule = self::dropBoundsNextToTimeSlots($normalizedTimeRule, $timeRulePath, $warnings);
+        $timeSlotsPath = $timeRulePath . '.timeSlots';
 
         if (!is_array($timeSlots) || !array_is_list($timeSlots)) {
-            $warnings[] = self::formatMessage($timeSlotsPath, self::TIME_SLOTS_NOT_A_LIST_MESSAGE . ' ' . self::TIME_RANGE_IGNORED_MESSAGE);
+            $warnings[] = self::formatMessage($timeSlotsPath, self::TIME_SLOTS_NOT_A_LIST_MESSAGE . ' ' . self::TIME_RULE_IGNORED_MESSAGE);
 
             return null;
         }
@@ -447,65 +447,65 @@ final readonly class PivotMapConfigurationValidator
         }
 
         if ([] === $keptTimeSlots) {
-            $warnings[] = self::formatMessage($timeSlotsPath, new TimeSlotsRequirements()->noTimeSlotMessage . ' ' . self::TIME_RANGE_IGNORED_MESSAGE);
+            $warnings[] = self::formatMessage($timeSlotsPath, new TimeSlotsRequirements()->noTimeSlotMessage . ' ' . self::TIME_RULE_IGNORED_MESSAGE);
 
             return null;
         }
 
-        $normalizedTimeRange['timeSlots'] = $keptTimeSlots;
+        $normalizedTimeRule['timeSlots'] = $keptTimeSlots;
 
-        return $normalizedTimeRange;
+        return $normalizedTimeRule;
     }
 
     /**
      * An absent bound is the default one without a warning: json mode has always read it that way.
      *
-     * @param array<string, mixed> $normalizedTimeRange
+     * @param array<string, mixed> $normalizedTimeRule
      * @param list<string>         $warnings
      *
      * @return array<string, mixed>|null null when the rule is dropped
      */
-    private function readTimeRangeWithSingleSlotTolerantly(array $normalizedTimeRange, string $timeRangePath, array &$warnings): ?array
+    private function readTimeRuleWithSingleSlotTolerantly(array $normalizedTimeRule, string $timeRulePath, array &$warnings): ?array
     {
-        $startTime = $normalizedTimeRange['startTime'] ?? null;
+        $startTime = $normalizedTimeRule['startTime'] ?? null;
         if (is_string($startTime) && self::isKeyword($startTime)) {
-            return self::dropEndTimeOfKeywordRule($normalizedTimeRange, $startTime, $timeRangePath, $warnings);
+            return self::dropEndTimeOfKeywordRule($normalizedTimeRule, $startTime, $timeRulePath, $warnings);
         }
 
         $errors = [];
-        if (!self::reportBoundsThatAreNotStrings($normalizedTimeRange, $timeRangePath, $errors)) {
-            self::appendErrorsAsWarnings($errors, self::TIME_RANGE_IGNORED_MESSAGE, $warnings);
+        if (!self::reportBoundsThatAreNotStrings($normalizedTimeRule, $timeRulePath, $errors)) {
+            self::appendErrorsAsWarnings($errors, self::TIME_RULE_IGNORED_MESSAGE, $warnings);
 
             return null;
         }
 
-        $startTime = $normalizedTimeRange['startTime'] ?? TimeRange::DEFAULT_START_TIME;
-        $endTime = $normalizedTimeRange['endTime'] ?? TimeRange::DEFAULT_END_TIME;
+        $startTime = $normalizedTimeRule['startTime'] ?? TimeRule::DEFAULT_START_TIME;
+        $endTime = $normalizedTimeRule['endTime'] ?? TimeRule::DEFAULT_END_TIME;
 
         $violationMessages = $this->listViolationMessages([['startTime' => $startTime, 'endTime' => $endTime]], new TimeSlotsRequirements());
         if ([] === $violationMessages) {
-            return [...$normalizedTimeRange, 'startTime' => $startTime, 'endTime' => $endTime];
+            return [...$normalizedTimeRule, 'startTime' => $startTime, 'endTime' => $endTime];
         }
 
-        return $this->replaceBoundsThatBreakTheTimeSlotRule($normalizedTimeRange, $startTime, $endTime, $violationMessages, $timeRangePath, $warnings);
+        return $this->replaceBoundsThatBreakTheTimeSlotRule($normalizedTimeRule, $startTime, $endTime, $violationMessages, $timeRulePath, $warnings);
     }
 
     /**
      * Bounds such as "24:00", "18h00" or an overnight slot were compared as text with each minute of the day: the rule
      * is replaced by the minutes it opens.
      *
-     * @param array<string, mixed> $normalizedTimeRange
+     * @param array<string, mixed> $normalizedTimeRule
      * @param list<string>         $violationMessages
      * @param list<string>         $warnings
      *
      * @return array<string, mixed>
      */
     private function replaceBoundsThatBreakTheTimeSlotRule(
-        array $normalizedTimeRange,
+        array $normalizedTimeRule,
         string $startTime,
         string $endTime,
         array $violationMessages,
-        string $timeRangePath,
+        string $timeRulePath,
         array &$warnings,
     ): array {
         $explanation = implode(' ', $violationMessages);
@@ -513,21 +513,21 @@ final readonly class PivotMapConfigurationValidator
 
         // A slot must end after it starts, so a single open minute cannot be kept: closing the day is closer to it than opening it.
         if (count($openMinutes) <= 1) {
-            $closedRuleMessage = [] === $openMinutes ? self::TIME_RANGE_APPLIED_AS_CLOSED_MESSAGE : self::ONE_MINUTE_TIME_RANGE_APPLIED_AS_CLOSED_MESSAGE;
-            $warnings[] = self::formatMessage($timeRangePath, $explanation . ' ' . $closedRuleMessage);
-            unset($normalizedTimeRange['endTime']);
+            $closedRuleMessage = [] === $openMinutes ? self::TIME_RULE_APPLIED_AS_CLOSED_MESSAGE : self::ONE_MINUTE_TIME_RULE_APPLIED_AS_CLOSED_MESSAGE;
+            $warnings[] = self::formatMessage($timeRulePath, $explanation . ' ' . $closedRuleMessage);
+            unset($normalizedTimeRule['endTime']);
 
-            return [...$normalizedTimeRange, 'startTime' => TimeRange::CLOSED_KEYWORD];
+            return [...$normalizedTimeRule, 'startTime' => TimeRule::CLOSED_KEYWORD];
         }
 
         $firstOpenMinute = $openMinutes[0];
         $lastOpenMinute = $openMinutes[count($openMinutes) - 1];
         $warnings[] = self::formatMessage(
-            $timeRangePath,
+            $timeRulePath,
             $explanation . ' ' . sprintf(self::TIME_SLOT_APPLIED_MESSAGE, $firstOpenMinute, $lastOpenMinute),
         );
 
-        return [...$normalizedTimeRange, 'startTime' => $firstOpenMinute, 'endTime' => $lastOpenMinute];
+        return [...$normalizedTimeRule, 'startTime' => $firstOpenMinute, 'endTime' => $lastOpenMinute];
     }
 
     /**
@@ -538,7 +538,7 @@ final readonly class PivotMapConfigurationValidator
     private static function listMinutesOpenedByLegacyBounds(string $startTime, string $endTime): array
     {
         return array_values(array_filter(
-            TimeRange::listMinutesOfDay(),
+            TimeRule::listMinutesOfDay(),
             static fn(string $minute): bool => $minute >= $startTime && $minute <= $endTime,
         ));
     }
@@ -661,7 +661,7 @@ final readonly class PivotMapConfigurationValidator
         }
 
         if (array_key_exists('time_ranges', $normalizedMapConfiguration)) {
-            $normalizedMapConfiguration['time_ranges'] = $this->validateTimeRanges(
+            $normalizedMapConfiguration['time_ranges'] = $this->validateTimeRules(
                 $normalizedMapConfiguration['time_ranges'],
                 self::mapKeyPath($mapLabel, 'time_ranges'),
                 $errors,
@@ -699,20 +699,20 @@ final readonly class PivotMapConfigurationValidator
      *
      * @return list<array<string, mixed>>
      */
-    private function validateTimeRanges(mixed $timeRanges, string $timeRangesPath, array &$errors, array &$warnings): array
+    private function validateTimeRules(mixed $timeRules, string $timeRulesPath, array &$errors, array &$warnings): array
     {
-        if (!is_array($timeRanges) || !array_is_list($timeRanges)) {
-            $errors[] = self::formatMessage($timeRangesPath, self::TIME_RANGES_NOT_A_LIST_MESSAGE);
+        if (!is_array($timeRules) || !array_is_list($timeRules)) {
+            $errors[] = self::formatMessage($timeRulesPath, self::TIME_RULES_NOT_A_LIST_MESSAGE);
 
             return [];
         }
 
-        $normalizedTimeRanges = [];
-        foreach ($timeRanges as $timeRangeIndex => $timeRange) {
-            $normalizedTimeRanges[] = $this->validateTimeRange($timeRange, sprintf('%s[%d]', $timeRangesPath, $timeRangeIndex), $errors, $warnings);
+        $normalizedTimeRules = [];
+        foreach ($timeRules as $timeRuleIndex => $timeRule) {
+            $normalizedTimeRules[] = $this->validateTimeRule($timeRule, sprintf('%s[%d]', $timeRulesPath, $timeRuleIndex), $errors, $warnings);
         }
 
-        return $normalizedTimeRanges;
+        return $normalizedTimeRules;
     }
 
     /**
@@ -721,44 +721,44 @@ final readonly class PivotMapConfigurationValidator
      *
      * @return array<string, mixed>
      */
-    private function validateTimeRange(mixed $timeRange, string $timeRangePath, array &$errors, array &$warnings): array
+    private function validateTimeRule(mixed $timeRule, string $timeRulePath, array &$errors, array &$warnings): array
     {
-        if (!self::isJsonObject($timeRange)) {
-            $errors[] = self::formatMessage($timeRangePath, self::TIME_RANGE_NOT_AN_OBJECT_MESSAGE);
+        if (!self::isJsonObject($timeRule)) {
+            $errors[] = self::formatMessage($timeRulePath, self::TIME_RULE_NOT_AN_OBJECT_MESSAGE);
 
             return [];
         }
 
-        $normalizedTimeRange = $this->warnAboutLegacyAndUnknownTimeRangeKeys($timeRange, $timeRangePath, $warnings);
+        $normalizedTimeRule = $this->warnAboutLegacyAndUnknownTimeRuleKeys($timeRule, $timeRulePath, $warnings);
 
-        $this->validateDays($normalizedTimeRange['days'] ?? [], $timeRangePath . '.days', $errors);
+        $this->validateDays($normalizedTimeRule['days'] ?? [], $timeRulePath . '.days', $errors);
 
-        if (array_key_exists('timeSlots', $timeRange)) {
-            return $this->normalizeTimeRangeWithTimeSlots($timeRange['timeSlots'], $normalizedTimeRange, $timeRangePath, $errors, $warnings);
+        if (array_key_exists('timeSlots', $timeRule)) {
+            return $this->normalizeTimeRuleWithTimeSlots($timeRule['timeSlots'], $normalizedTimeRule, $timeRulePath, $errors, $warnings);
         }
 
-        return $this->normalizeTimeRangeWithSingleSlot($normalizedTimeRange, $timeRangePath, $errors, $warnings);
+        return $this->normalizeTimeRuleWithSingleSlot($normalizedTimeRule, $timeRulePath, $errors, $warnings);
     }
 
     /**
-     * @param array<mixed> $timeRange
+     * @param array<mixed> $timeRule
      * @param list<string> $warnings
      *
      * @return array<string, mixed> the known keys of the rule that hold a value
      */
-    private function warnAboutLegacyAndUnknownTimeRangeKeys(array $timeRange, string $timeRangePath, array &$warnings): array
+    private function warnAboutLegacyAndUnknownTimeRuleKeys(array $timeRule, string $timeRulePath, array &$warnings): array
     {
-        $usesLegacyKeys = array_any(self::LEGACY_TIME_RANGE_KEYS, static fn(string $legacyKey): bool => array_key_exists($legacyKey, $timeRange));
+        $usesLegacyKeys = array_any(self::LEGACY_TIME_RULE_KEYS, static fn(string $legacyKey): bool => array_key_exists($legacyKey, $timeRule));
         if ($usesLegacyKeys) {
             $warnings[] = self::formatMessage(
-                $timeRangePath,
+                $timeRulePath,
                 'les clés « start » et « end » sont ignorées : utilisez « startTime » et « endTime » (erreur d\'une ancienne version du fichier d\'exemple).',
             );
         }
 
-        $this->warnAboutUnknownKeys($timeRange, [...self::TIME_RANGE_KEYS, ...self::LEGACY_TIME_RANGE_KEYS], $timeRangePath, $warnings);
+        $this->warnAboutUnknownKeys($timeRule, [...self::TIME_RULE_KEYS, ...self::LEGACY_TIME_RULE_KEYS], $timeRulePath, $warnings);
 
-        return self::keepKnownKeysWithAValue($timeRange, self::TIME_RANGE_KEYS);
+        return self::keepKnownKeysWithAValue($timeRule, self::TIME_RULE_KEYS);
     }
 
     /**
@@ -784,40 +784,40 @@ final readonly class PivotMapConfigurationValidator
     }
 
     /**
-     * @param array<string, mixed> $normalizedTimeRange
+     * @param array<string, mixed> $normalizedTimeRule
      * @param list<string>         $errors
      * @param list<string>         $warnings
      *
      * @return array<string, mixed>
      */
-    private function normalizeTimeRangeWithTimeSlots(
+    private function normalizeTimeRuleWithTimeSlots(
         mixed $timeSlots,
-        array $normalizedTimeRange,
-        string $timeRangePath,
+        array $normalizedTimeRule,
+        string $timeRulePath,
         array &$errors,
         array &$warnings,
     ): array {
-        $normalizedTimeRange = self::dropBoundsNextToTimeSlots($normalizedTimeRange, $timeRangePath, $warnings);
+        $normalizedTimeRule = self::dropBoundsNextToTimeSlots($normalizedTimeRule, $timeRulePath, $warnings);
 
-        $normalizedTimeRange['timeSlots'] = $this->validateTimeSlots($timeSlots, $timeRangePath . '.timeSlots', $errors, $warnings);
+        $normalizedTimeRule['timeSlots'] = $this->validateTimeSlots($timeSlots, $timeRulePath . '.timeSlots', $errors, $warnings);
 
-        return $normalizedTimeRange;
+        return $normalizedTimeRule;
     }
 
     /**
-     * @param array<string, mixed> $normalizedTimeRange
+     * @param array<string, mixed> $normalizedTimeRule
      * @param list<string>         $warnings
      *
      * @return array<string, mixed>
      */
-    private static function dropBoundsNextToTimeSlots(array $normalizedTimeRange, string $timeRangePath, array &$warnings): array
+    private static function dropBoundsNextToTimeSlots(array $normalizedTimeRule, string $timeRulePath, array &$warnings): array
     {
-        if (array_key_exists('startTime', $normalizedTimeRange) || array_key_exists('endTime', $normalizedTimeRange)) {
-            $warnings[] = self::formatMessage($timeRangePath, 'les clés « startTime » et « endTime » sont ignorées à côté de « timeSlots ».');
+        if (array_key_exists('startTime', $normalizedTimeRule) || array_key_exists('endTime', $normalizedTimeRule)) {
+            $warnings[] = self::formatMessage($timeRulePath, 'les clés « startTime » et « endTime » sont ignorées à côté de « timeSlots ».');
         }
-        unset($normalizedTimeRange['startTime'], $normalizedTimeRange['endTime']);
+        unset($normalizedTimeRule['startTime'], $normalizedTimeRule['endTime']);
 
-        return $normalizedTimeRange;
+        return $normalizedTimeRule;
     }
 
     /**
@@ -860,67 +860,67 @@ final readonly class PivotMapConfigurationValidator
     }
 
     /**
-     * @param array<string, mixed> $normalizedTimeRange
+     * @param array<string, mixed> $normalizedTimeRule
      * @param list<string>         $errors
      * @param list<string>         $warnings
      *
      * @return array<string, mixed>
      */
-    private function normalizeTimeRangeWithSingleSlot(array $normalizedTimeRange, string $timeRangePath, array &$errors, array &$warnings): array
+    private function normalizeTimeRuleWithSingleSlot(array $normalizedTimeRule, string $timeRulePath, array &$errors, array &$warnings): array
     {
-        $startTime = $normalizedTimeRange['startTime'] ?? null;
+        $startTime = $normalizedTimeRule['startTime'] ?? null;
 
         if (is_string($startTime) && self::isKeyword($startTime)) {
-            return self::dropEndTimeOfKeywordRule($normalizedTimeRange, $startTime, $timeRangePath, $warnings);
+            return self::dropEndTimeOfKeywordRule($normalizedTimeRule, $startTime, $timeRulePath, $warnings);
         }
 
-        if (!self::reportBoundsThatAreNotStrings($normalizedTimeRange, $timeRangePath, $errors)) {
-            return $normalizedTimeRange;
+        if (!self::reportBoundsThatAreNotStrings($normalizedTimeRule, $timeRulePath, $errors)) {
+            return $normalizedTimeRule;
         }
 
-        $normalizedTimeRange = $this->applyDefaultBounds($normalizedTimeRange, $timeRangePath, $warnings);
+        $normalizedTimeRule = $this->applyDefaultBounds($normalizedTimeRule, $timeRulePath, $warnings);
 
-        $singleTimeSlot = ['startTime' => $normalizedTimeRange['startTime'], 'endTime' => $normalizedTimeRange['endTime']];
-        $this->reportViolations([$singleTimeSlot], new TimeSlotsRequirements(), $timeRangePath, $errors);
+        $singleTimeSlot = ['startTime' => $normalizedTimeRule['startTime'], 'endTime' => $normalizedTimeRule['endTime']];
+        $this->reportViolations([$singleTimeSlot], new TimeSlotsRequirements(), $timeRulePath, $errors);
 
-        return $normalizedTimeRange;
+        return $normalizedTimeRule;
     }
 
     private static function isKeyword(string $startTime): bool
     {
-        return TimeRange::OPEN_KEYWORD === $startTime || TimeRange::CLOSED_KEYWORD === $startTime;
+        return TimeRule::OPEN_KEYWORD === $startTime || TimeRule::CLOSED_KEYWORD === $startTime;
     }
 
     /**
-     * @param array<string, mixed> $normalizedTimeRange
+     * @param array<string, mixed> $normalizedTimeRule
      * @param list<string>         $warnings
      *
      * @return array<string, mixed>
      */
-    private static function dropEndTimeOfKeywordRule(array $normalizedTimeRange, string $keyword, string $timeRangePath, array &$warnings): array
+    private static function dropEndTimeOfKeywordRule(array $normalizedTimeRule, string $keyword, string $timeRulePath, array &$warnings): array
     {
-        if (array_key_exists('endTime', $normalizedTimeRange)) {
+        if (array_key_exists('endTime', $normalizedTimeRule)) {
             $warnings[] = self::formatMessage(
-                $timeRangePath . '.endTime',
+                $timeRulePath . '.endTime',
                 sprintf('la clé « endTime » est ignorée pour une règle « %s ».', $keyword),
             );
-            unset($normalizedTimeRange['endTime']);
+            unset($normalizedTimeRule['endTime']);
         }
 
-        return $normalizedTimeRange;
+        return $normalizedTimeRule;
     }
 
     /**
-     * @param array<string, mixed> $normalizedTimeRange
+     * @param array<string, mixed> $normalizedTimeRule
      * @param list<string>         $errors
      */
-    private static function reportBoundsThatAreNotStrings(array $normalizedTimeRange, string $timeRangePath, array &$errors): bool
+    private static function reportBoundsThatAreNotStrings(array $normalizedTimeRule, string $timeRulePath, array &$errors): bool
     {
         $bothBoundsAreStrings = true;
         foreach (self::TIME_SLOT_KEYS as $boundKey) {
-            $bound = $normalizedTimeRange[$boundKey] ?? null;
+            $bound = $normalizedTimeRule[$boundKey] ?? null;
             if (null !== $bound && !is_string($bound)) {
-                $errors[] = self::formatMessage($timeRangePath . '.' . $boundKey, "l'heure doit être une chaîne de caractères au format HH:MM.");
+                $errors[] = self::formatMessage($timeRulePath . '.' . $boundKey, "l'heure doit être une chaîne de caractères au format HH:MM.");
                 $bothBoundsAreStrings = false;
             }
         }
@@ -929,37 +929,37 @@ final readonly class PivotMapConfigurationValidator
     }
 
     /**
-     * @param array<string, mixed> $normalizedTimeRange
+     * @param array<string, mixed> $normalizedTimeRule
      * @param list<string>         $warnings
      *
      * @return array<string, mixed>
      */
-    private function applyDefaultBounds(array $normalizedTimeRange, string $timeRangePath, array &$warnings): array
+    private function applyDefaultBounds(array $normalizedTimeRule, string $timeRulePath, array &$warnings): array
     {
-        $startTimeIsMissing = !array_key_exists('startTime', $normalizedTimeRange);
-        $endTimeIsMissing = !array_key_exists('endTime', $normalizedTimeRange);
+        $startTimeIsMissing = !array_key_exists('startTime', $normalizedTimeRule);
+        $endTimeIsMissing = !array_key_exists('endTime', $normalizedTimeRule);
 
         if ($startTimeIsMissing && $endTimeIsMissing) {
             $warnings[] = self::formatMessage(
-                $timeRangePath,
-                sprintf('aucun créneau, le créneau par défaut de %s à %s est appliqué.', TimeRange::DEFAULT_START_TIME, TimeRange::DEFAULT_END_TIME),
+                $timeRulePath,
+                sprintf('aucun créneau, le créneau par défaut de %s à %s est appliqué.', TimeRule::DEFAULT_START_TIME, TimeRule::DEFAULT_END_TIME),
             );
         } elseif ($startTimeIsMissing) {
             $warnings[] = self::formatMessage(
-                $timeRangePath . '.startTime',
-                sprintf('valeur absente, la valeur par défaut %s est appliquée.', TimeRange::DEFAULT_START_TIME),
+                $timeRulePath . '.startTime',
+                sprintf('valeur absente, la valeur par défaut %s est appliquée.', TimeRule::DEFAULT_START_TIME),
             );
         } elseif ($endTimeIsMissing) {
             $warnings[] = self::formatMessage(
-                $timeRangePath . '.endTime',
-                sprintf('valeur absente, la valeur par défaut %s est appliquée.', TimeRange::DEFAULT_END_TIME),
+                $timeRulePath . '.endTime',
+                sprintf('valeur absente, la valeur par défaut %s est appliquée.', TimeRule::DEFAULT_END_TIME),
             );
         }
 
-        $normalizedTimeRange['startTime'] ??= TimeRange::DEFAULT_START_TIME;
-        $normalizedTimeRange['endTime'] ??= TimeRange::DEFAULT_END_TIME;
+        $normalizedTimeRule['startTime'] ??= TimeRule::DEFAULT_START_TIME;
+        $normalizedTimeRule['endTime'] ??= TimeRule::DEFAULT_END_TIME;
 
-        return $normalizedTimeRange;
+        return $normalizedTimeRule;
     }
 
     /**

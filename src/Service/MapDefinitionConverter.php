@@ -9,7 +9,7 @@ use App\Entity\MapDefinition;
 use App\Entity\TimeRuleDefinition;
 use App\Enum\TimeRuleMode;
 use App\Model\MapConfig;
-use App\Model\TimeRange;
+use App\Model\TimeRule;
 use DateTimeImmutable;
 
 /**
@@ -36,10 +36,10 @@ final readonly class MapDefinitionConverter
             createdAt: $createdAt,
         );
 
-        $timeRanges = $pivotMapConfiguration['time_ranges'] ?? [];
-        if (is_array($timeRanges)) {
-            foreach ($timeRanges as $timeRange) {
-                $this->appendTimeRule($mapDefinition, $timeRange);
+        $timeRules = $pivotMapConfiguration['time_ranges'] ?? [];
+        if (is_array($timeRules)) {
+            foreach ($timeRules as $timeRule) {
+                $this->appendTimeRule($mapDefinition, $timeRule);
             }
         }
 
@@ -81,20 +81,20 @@ final readonly class MapDefinitionConverter
         return $pivotMapConfiguration;
     }
 
-    private function appendTimeRule(MapDefinition $mapDefinition, mixed $timeRange): void
+    private function appendTimeRule(MapDefinition $mapDefinition, mixed $timeRule): void
     {
-        if (!is_array($timeRange)) {
+        if (!is_array($timeRule)) {
             return;
         }
 
-        $days = $timeRange['days'] ?? [];
+        $days = $timeRule['days'] ?? [];
         if ([] === $days) {
             return;
         }
 
-        if (array_key_exists('timeSlots', $timeRange)) {
+        if (array_key_exists('timeSlots', $timeRule)) {
             $timeSlots = [];
-            foreach ($timeRange['timeSlots'] as $rawTimeSlot) {
+            foreach ($timeRule['timeSlots'] as $rawTimeSlot) {
                 $timeSlots[] = ['startTime' => $rawTimeSlot['startTime'], 'endTime' => $rawTimeSlot['endTime']];
             }
             $mapDefinition->appendTimeRule($days, TimeRuleMode::TimeSlots, $timeSlots);
@@ -102,21 +102,21 @@ final readonly class MapDefinitionConverter
             return;
         }
 
-        $startTime = $timeRange['startTime'] ?? TimeRange::DEFAULT_START_TIME;
+        $startTime = $timeRule['startTime'] ?? TimeRule::DEFAULT_START_TIME;
 
-        if (TimeRange::OPEN_KEYWORD === $startTime) {
+        if (TimeRule::OPEN_KEYWORD === $startTime) {
             $mapDefinition->appendTimeRule($days, TimeRuleMode::OpenAllDay, []);
 
             return;
         }
 
-        if (TimeRange::CLOSED_KEYWORD === $startTime) {
+        if (TimeRule::CLOSED_KEYWORD === $startTime) {
             $mapDefinition->appendTimeRule($days, TimeRuleMode::ClosedAllDay, []);
 
             return;
         }
 
-        $endTime = $timeRange['endTime'] ?? TimeRange::DEFAULT_END_TIME;
+        $endTime = $timeRule['endTime'] ?? TimeRule::DEFAULT_END_TIME;
         $mapDefinition->appendTimeRule($days, TimeRuleMode::TimeSlots, [['startTime' => $startTime, 'endTime' => $endTime]]);
     }
 
@@ -143,12 +143,12 @@ final readonly class MapDefinitionConverter
      */
     private function timeRuleToPivot(TimeRuleDefinition $timeRule): array
     {
-        $pivotTimeRange = ['days' => $timeRule->getDays()];
+        $pivotTimeRule = ['days' => $timeRule->getDays()];
 
         return match ($timeRule->getMode()) {
-            TimeRuleMode::TimeSlots => [...$pivotTimeRange, ...$this->timeSlotsToPivot($timeRule->getTimeSlots())],
-            TimeRuleMode::OpenAllDay => [...$pivotTimeRange, 'startTime' => TimeRange::OPEN_KEYWORD],
-            TimeRuleMode::ClosedAllDay => [...$pivotTimeRange, 'startTime' => TimeRange::CLOSED_KEYWORD],
+            TimeRuleMode::TimeSlots => [...$pivotTimeRule, ...$this->timeSlotsToPivot($timeRule->getTimeSlots())],
+            TimeRuleMode::OpenAllDay => [...$pivotTimeRule, 'startTime' => TimeRule::OPEN_KEYWORD],
+            TimeRuleMode::ClosedAllDay => [...$pivotTimeRule, 'startTime' => TimeRule::CLOSED_KEYWORD],
         };
     }
 

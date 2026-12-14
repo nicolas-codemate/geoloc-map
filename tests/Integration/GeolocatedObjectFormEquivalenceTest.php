@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
-use App\Model\GeolocatableObject;
-use App\Model\GeolocatableObjectInterface;
+use App\Model\GeolocatedObject;
+use App\Model\GeolocatedObjectInterface;
 use App\Service\DatabaseMapConfigurationSource;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
@@ -53,8 +53,8 @@ class GeolocatedObjectFormEquivalenceTest extends WebTestCase
         $this->assertSame([[...self::DOCUMENTED_OBJECT, 'enable_sandbox' => false]], $storedPivotMap['objects']);
 
         $httpClient = new MockHttpClient(static fn (): MockResponse => new MockResponse('{"data": {"latitude": 48.85, "longitude": 2.35}}'));
-        $builtFromTheForm = $this->buildMapConfigBuilder($storedPivotMap, $httpClient)->buildMapConfig(self::MAP_NAME)->geolocatableObjects;
-        $builtFromTheJson = $this->buildMapConfigBuilder(['mapName' => self::MAP_NAME, 'objects' => [self::DOCUMENTED_OBJECT]], $httpClient)->buildMapConfig(self::MAP_NAME)->geolocatableObjects;
+        $builtFromTheForm = $this->buildMapConfigBuilder($storedPivotMap, $httpClient)->buildMapConfig(self::MAP_NAME)->geolocatedObjects;
+        $builtFromTheJson = $this->buildMapConfigBuilder(['mapName' => self::MAP_NAME, 'objects' => [self::DOCUMENTED_OBJECT]], $httpClient)->buildMapConfig(self::MAP_NAME)->geolocatedObjects;
 
         $this->assertCount(1, $builtFromTheForm);
         $this->assertEquals(
@@ -70,19 +70,19 @@ class GeolocatedObjectFormEquivalenceTest extends WebTestCase
     /**
      * @return array<string, mixed>
      */
-    private function describeDefinitionOfObject(GeolocatableObjectInterface $geolocatableObject): array
+    private function describeDefinitionOfObject(GeolocatedObjectInterface $geolocatedObject): array
     {
-        $this->assertInstanceOf(GeolocatableObject::class, $geolocatableObject);
+        $this->assertInstanceOf(GeolocatedObject::class, $geolocatedObject);
 
         return [
-            'name' => $geolocatableObject->name,
-            'url' => $geolocatableObject->url,
-            'method' => $geolocatableObject->method,
-            'queryParams' => $geolocatableObject->queryParams,
-            'latitudeJsonPath' => $geolocatableObject->latitudeJsonPath,
-            'longitudeJsonPath' => $geolocatableObject->longitudeJsonPath,
-            'sandbox' => $geolocatableObject->sandbox,
-            'definitionFingerprint' => $geolocatableObject->definitionFingerprint,
+            'name' => $geolocatedObject->name,
+            'url' => $geolocatedObject->url,
+            'method' => $geolocatedObject->method,
+            'queryParams' => $geolocatedObject->queryParams,
+            'latitudeJsonPath' => $geolocatedObject->latitudeJsonPath,
+            'longitudeJsonPath' => $geolocatedObject->longitudeJsonPath,
+            'sandbox' => $geolocatedObject->sandbox,
+            'definitionFingerprint' => $geolocatedObject->definitionFingerprint,
         ];
     }
 

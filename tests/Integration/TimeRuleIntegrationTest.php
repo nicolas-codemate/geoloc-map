@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Model\DayMatcher;
-use App\Model\TimeRange;
-use App\Model\TimeRangeContainer;
+use App\Model\TimeRule;
+use App\Model\TimeRuleContainer;
 use App\Service\FrenchHolidayCalculator;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\DatePoint;
 
-class TimeRangeIntegrationTest extends TestCase
+class TimeRuleIntegrationTest extends TestCase
 {
     private FrenchHolidayCalculator $calculator;
 
@@ -27,18 +27,18 @@ class TimeRangeIntegrationTest extends TestCase
         // - All other holidays: closed
         // - Weekends: closed
 
-        $container = new TimeRangeContainer(
+        $container = new TimeRuleContainer(
             $this->calculator,
-            TimeRange::fromStartTimeAndEndTime(
+            TimeRule::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('bastille_day')],
                 '10:00',
                 '14:00'
             ),
-            TimeRange::fromStartTimeAndEndTime(
+            TimeRule::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('french_holidays')],
                 'closed'
             ),
-            TimeRange::fromStartTimeAndEndTime(
+            TimeRule::fromStartTimeAndEndTime(
                 [
                     DayMatcher::fromString('Monday'),
                     DayMatcher::fromString('Tuesday'),
@@ -49,7 +49,7 @@ class TimeRangeIntegrationTest extends TestCase
                 '08:00',
                 '18:00'
             ),
-            TimeRange::fromStartTimeAndEndTime(
+            TimeRule::fromStartTimeAndEndTime(
                 [
                     DayMatcher::fromString('Saturday'),
                     DayMatcher::fromString('Sunday'),
@@ -72,21 +72,21 @@ class TimeRangeIntegrationTest extends TestCase
     {
         // Scenario: Simple business hours - weekdays 9-17, weekends closed
 
-        $container = new TimeRangeContainer(
+        $container = new TimeRuleContainer(
             $this->calculator,
-            TimeRange::fromStartTimeAndEndTime(
+            TimeRule::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('french_holidays')],
                 'closed'
             ),
-            TimeRange::fromStartTimeAndEndTime(
+            TimeRule::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('Sunday')],
                 'closed'
             ),
-            TimeRange::fromStartTimeAndEndTime(
+            TimeRule::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('Monday')],
                 'closed'
             ),
-            TimeRange::fromStartTimeAndEndTime(
+            TimeRule::fromStartTimeAndEndTime(
                 [
                     DayMatcher::fromString('Tuesday'),
                     DayMatcher::fromString('Wednesday'),
@@ -111,18 +111,18 @@ class TimeRangeIntegrationTest extends TestCase
     {
         // Scenario: Business with special hours on Christmas Eve
         
-        $container = new TimeRangeContainer(
+        $container = new TimeRuleContainer(
             $this->calculator,
-            TimeRange::fromStartTimeAndEndTime(
+            TimeRule::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('2025-12-24')],
                 '08:00',
                 '12:00'
             ),
-            TimeRange::fromStartTimeAndEndTime(
+            TimeRule::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('french_holidays')],
                 'closed'
             ),
-            TimeRange::fromStartTimeAndEndTime(
+            TimeRule::fromStartTimeAndEndTime(
                 [
                     DayMatcher::fromString('Monday'),
                     DayMatcher::fromString('Tuesday'),
@@ -145,16 +145,16 @@ class TimeRangeIntegrationTest extends TestCase
     {
         // Scenario: Business closed every May 1st and December 25th (using MM-DD format)
 
-        $container = new TimeRangeContainer(
+        $container = new TimeRuleContainer(
             $this->calculator,
-            TimeRange::fromStartTimeAndEndTime(
+            TimeRule::fromStartTimeAndEndTime(
                 [
                     DayMatcher::fromString('05-01'),
                     DayMatcher::fromString('12-25'),
                 ],
                 'closed'
             ),
-            TimeRange::fromStartTimeAndEndTime(
+            TimeRule::fromStartTimeAndEndTime(
                 [
                     DayMatcher::fromString('Monday'),
                     DayMatcher::fromString('Tuesday'),
@@ -178,9 +178,9 @@ class TimeRangeIntegrationTest extends TestCase
     {
         // Scenario: 24/7 service
 
-        $container = new TimeRangeContainer(
+        $container = new TimeRuleContainer(
             $this->calculator,
-            TimeRange::fromStartTimeAndEndTime(
+            TimeRule::fromStartTimeAndEndTime(
                 [
                     DayMatcher::fromString('Monday'),
                     DayMatcher::fromString('Tuesday'),
@@ -203,9 +203,9 @@ class TimeRangeIntegrationTest extends TestCase
     {
         // Scenario: Closed on all Easter-based holidays
 
-        $container = new TimeRangeContainer(
+        $container = new TimeRuleContainer(
             $this->calculator,
-            TimeRange::fromStartTimeAndEndTime(
+            TimeRule::fromStartTimeAndEndTime(
                 [
                     DayMatcher::fromString('easter_monday'),
                     DayMatcher::fromString('ascension'),
@@ -213,7 +213,7 @@ class TimeRangeIntegrationTest extends TestCase
                 ],
                 'closed'
             ),
-            TimeRange::fromStartTimeAndEndTime(
+            TimeRule::fromStartTimeAndEndTime(
                 [
                     DayMatcher::fromString('Monday'),
                     DayMatcher::fromString('Tuesday'),
@@ -237,27 +237,27 @@ class TimeRangeIntegrationTest extends TestCase
         // Scenario: Testing that order of rules matters
         
         // Configuration A: Specific holiday BEFORE general holidays
-        $containerA = new TimeRangeContainer(
+        $containerA = new TimeRuleContainer(
             $this->calculator,
-            TimeRange::fromStartTimeAndEndTime(
+            TimeRule::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('bastille_day')],
                 '10:00',
                 '14:00'
             ),
-            TimeRange::fromStartTimeAndEndTime(
+            TimeRule::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('french_holidays')],
                 'closed'
             )
         );
 
         // Configuration B: General holidays BEFORE specific holiday (wrong order)
-        $containerB = new TimeRangeContainer(
+        $containerB = new TimeRuleContainer(
             $this->calculator,
-            TimeRange::fromStartTimeAndEndTime(
+            TimeRule::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('french_holidays')],
                 'closed'
             ),
-            TimeRange::fromStartTimeAndEndTime(
+            TimeRule::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('bastille_day')],
                 '10:00',
                 '14:00'
@@ -277,22 +277,22 @@ class TimeRangeIntegrationTest extends TestCase
     {
         // Scenario: Using different date formats together
 
-        $container = new TimeRangeContainer(
+        $container = new TimeRuleContainer(
             $this->calculator,
-            TimeRange::fromStartTimeAndEndTime(
+            TimeRule::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('2025-12-31')], // Specific year
                 '08:00',
                 '12:00'
             ),
-            TimeRange::fromStartTimeAndEndTime(
+            TimeRule::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('12-31')], // Every year
                 'closed'
             ),
-            TimeRange::fromStartTimeAndEndTime(
+            TimeRule::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('labor_day')], // Holiday keyword
                 'closed'
             ),
-            TimeRange::fromStartTimeAndEndTime(
+            TimeRule::fromStartTimeAndEndTime(
                 [DayMatcher::fromString('Monday')], // Day of week
                 '09:00',
                 '17:00'

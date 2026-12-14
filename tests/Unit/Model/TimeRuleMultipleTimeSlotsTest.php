@@ -4,23 +4,23 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Model;
 
-use App\Exception\InvalidTimeRangeException;
+use App\Exception\InvalidTimeRuleException;
 use App\Model\DayMatcher;
-use App\Model\TimeRange;
-use App\Model\TimeRangeContainer;
+use App\Model\TimeRule;
+use App\Model\TimeRuleContainer;
 use App\Model\TimeSlot;
 use App\Service\FrenchHolidayCalculator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\DatePoint;
 
-class TimeRangeMultipleTimeSlotsTest extends TestCase
+class TimeRuleMultipleTimeSlotsTest extends TestCase
 {
     private const string MONDAY = '2025-05-05';
 
-    private function buildMondayRangeWithMorningAndAfternoon(): TimeRange
+    private function buildMondayRangeWithMorningAndAfternoon(): TimeRule
     {
-        return TimeRange::fromTimeSlots(
+        return TimeRule::fromTimeSlots(
             [DayMatcher::fromString('Monday')],
             [new TimeSlot('08:00', '12:00'), new TimeSlot('14:00', '18:00')],
         );
@@ -51,23 +51,23 @@ class TimeRangeMultipleTimeSlotsTest extends TestCase
 
     public function testEmptySlotListIsRefused(): void
     {
-        $this->expectException(InvalidTimeRangeException::class);
+        $this->expectException(InvalidTimeRuleException::class);
 
-        TimeRange::fromTimeSlots([DayMatcher::fromString('Monday')], []);
+        TimeRule::fromTimeSlots([DayMatcher::fromString('Monday')], []);
     }
 
     public function testInvalidSlotIsRefused(): void
     {
-        $this->expectException(InvalidTimeRangeException::class);
+        $this->expectException(InvalidTimeRuleException::class);
 
         new TimeSlot('18:00', '08:00');
     }
 
     public function testOverlappingSlotsAreRefused(): void
     {
-        $this->expectException(InvalidTimeRangeException::class);
+        $this->expectException(InvalidTimeRuleException::class);
 
-        TimeRange::fromTimeSlots(
+        TimeRule::fromTimeSlots(
             [DayMatcher::fromString('Monday')],
             [new TimeSlot('08:00', '12:00'), new TimeSlot('12:00', '14:00')],
         );
@@ -75,13 +75,13 @@ class TimeRangeMultipleTimeSlotsTest extends TestCase
 
     public function testToStringOfLegacyAndSlotForms(): void
     {
-        $legacyRange = TimeRange::fromStartTimeAndEndTime([DayMatcher::fromString('Monday')], '09:00', '17:00');
-        $closedRange = TimeRange::fromStartTimeAndEndTime([DayMatcher::fromString('labor_day')], 'closed');
+        $legacyRange = TimeRule::fromStartTimeAndEndTime([DayMatcher::fromString('Monday')], '09:00', '17:00');
+        $closedRange = TimeRule::fromStartTimeAndEndTime([DayMatcher::fromString('labor_day')], 'closed');
 
-        $this->assertSame('TimeRange: Monday, 09:00 - 17:00', (string) $legacyRange);
-        $this->assertSame('TimeRange: labor_day, closed', (string) $closedRange);
+        $this->assertSame('TimeRule: Monday, 09:00 - 17:00', (string) $legacyRange);
+        $this->assertSame('TimeRule: labor_day, closed', (string) $closedRange);
         $this->assertSame(
-            'TimeRange: Monday, 08:00 - 12:00, 14:00 - 18:00',
+            'TimeRule: Monday, 08:00 - 12:00, 14:00 - 18:00',
             (string) $this->buildMondayRangeWithMorningAndAfternoon(),
         );
     }
@@ -89,10 +89,10 @@ class TimeRangeMultipleTimeSlotsTest extends TestCase
     public function testClosedHolidayRuleBeforeSlotRuleStaysClosed(): void
     {
         $calculator = new FrenchHolidayCalculator();
-        $container = new TimeRangeContainer(
+        $container = new TimeRuleContainer(
             $calculator,
-            TimeRange::fromStartTimeAndEndTime([DayMatcher::fromString('french_holidays')], 'closed'),
-            TimeRange::fromTimeSlots(
+            TimeRule::fromStartTimeAndEndTime([DayMatcher::fromString('french_holidays')], 'closed'),
+            TimeRule::fromTimeSlots(
                 [DayMatcher::fromString('Thursday'), DayMatcher::fromString('Friday')],
                 [new TimeSlot('08:00', '12:00'), new TimeSlot('14:00', '18:00')],
             ),

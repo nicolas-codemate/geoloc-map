@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
-use App\Model\GeolocatableObjectInterface;
+use App\Model\GeolocatedObjectInterface;
+use App\Model\ManualClosure;
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
 use App\Service\DatabaseMapConfigurationSource;
@@ -185,12 +186,12 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
         ];
         $this->storeMapConfigurations([$pivotMapConfiguration]);
 
-        $databaseObjects = $this->createMapConfigBuilder($this->databaseSource)->buildMapConfig('tracked_map')->geolocatableObjects;
-        $jsonObjects = $this->createMapConfigBuilder(new JsonMapConfigurationSource([$pivotMapConfiguration]))->buildMapConfig('tracked_map')->geolocatableObjects;
+        $databaseObjects = $this->createMapConfigBuilder($this->databaseSource)->buildMapConfig('tracked_map')->geolocatedObjects;
+        $jsonObjects = $this->createMapConfigBuilder(new JsonMapConfigurationSource([$pivotMapConfiguration]))->buildMapConfig('tracked_map')->geolocatedObjects;
 
         $this->assertSame(
             array_values($this->fetchStoredSourceRevisionsByObjectName('tracked_map')),
-            array_map(static fn(GeolocatableObjectInterface $object): string => $object->sourceStatusKey, $databaseObjects),
+            array_map(static fn(GeolocatedObjectInterface $object): string => $object->sourceStatusKey, $databaseObjects),
         );
         $this->assertCount(2, $jsonObjects);
         foreach ($jsonObjects as $jsonObject) {
@@ -222,16 +223,16 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
 
         $jsonMapConfigBuilder = $this->createMapConfigBuilder(new JsonMapConfigurationSource($pivotMapConfigurations));
         $databaseMapConfigBuilder = $this->createMapConfigBuilder($this->databaseSource);
+        $databaseWithoutSourceRevisionsMapConfigBuilder = $this->createMapConfigBuilder($this->createSourceWithoutSourceRevisions($this->databaseSource));
         foreach ($this->extractMapNames($pivotMapConfigurations) as $mapName) {
             $databaseMapConfig = $databaseMapConfigBuilder->buildMapConfig($mapName);
-            foreach ($databaseMapConfig->geolocatableObjects as $databaseObject) {
+            foreach ($databaseMapConfig->geolocatedObjects as $databaseObject) {
                 $this->assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $databaseObject->sourceStatusKey);
-                $databaseObject->sourceStatusKey = $databaseObject->definitionFingerprint;
             }
 
             $this->assertEquals(
                 $jsonMapConfigBuilder->buildMapConfig($mapName),
-                $databaseMapConfig,
+                $databaseWithoutSourceRevisionsMapConfigBuilder->buildMapConfig($mapName),
                 sprintf('Map "%s" is not served the same from the database', $mapName),
             );
         }
@@ -326,6 +327,40 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
     {
         $this->getDatabaseConnection()->executeStatement('DELETE FROM map_definition');
         $this->assertSame([], $this->databaseSource->findAll());
+    }
+
+    private function createSourceWithoutSourceRevisions(MapConfigurationSourceInterface $decoratedSource): MapConfigurationSourceInterface
+    {
+        return new class ($decoratedSource) implements MapConfigurationSourceInterface {
+            public function __construct(private readonly MapConfigurationSourceInterface $decoratedSource)
+            {
+            }
+
+            public function findByMapName(string $mapName): ?array
+            {
+                return $this->decoratedSource->findByMapName($mapName);
+            }
+
+            public function findAll(): array
+            {
+                return $this->decoratedSource->findAll();
+            }
+
+            public function findManualClosureByMapName(string $mapName): ?ManualClosure
+            {
+                return $this->decoratedSource->findManualClosureByMapName($mapName);
+            }
+
+            public function findSourceRevisionsByMapName(string $mapName): array
+            {
+                return [];
+            }
+
+            public function isFrozenUntilRestart(): bool
+            {
+                return $this->decoratedSource->isFrozenUntilRestart();
+            }
+        };
     }
 
     private function createMapConfigBuilder(MapConfigurationSourceInterface $mapConfigurationSource): MapConfigBuilder

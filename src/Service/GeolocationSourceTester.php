@@ -8,7 +8,7 @@ use App\Enum\GeolocationSourceTestFailure;
 use App\Exception\CoordinateOutOfRangeException;
 use App\Exception\InvalidCoordinateException;
 use App\Exception\InvalidCoordinatePathException;
-use App\Model\GeolocatableObject;
+use App\Model\GeolocatedObject;
 use App\Model\GeolocationSourceTestResult;
 use App\Security\GeolocationSourceUrlRedactor;
 use Monolog\Attribute\WithMonologChannel;
@@ -60,7 +60,7 @@ final readonly class GeolocationSourceTester
             'sandbox' => false,
         ];
 
-        $geolocatableObject = GeolocatableObject::fromDefinition(
+        $geolocatedObject = GeolocatedObject::fromDefinition(
             $mapName,
             $definitionArguments,
             $this->httpClient->withOptions([
@@ -75,7 +75,7 @@ final readonly class GeolocationSourceTester
         $testStartedAt = $this->clock->now();
 
         $result = $this->fetchAndClassify(
-            $geolocatableObject,
+            $geolocatedObject,
             $testStartedAt,
             GeolocationSourceUrlRedactor::describeRequestedUrl($url, $queryParameters),
             GeolocationSourceUrlRedactor::listSecretQueryParameterValues($url, $queryParameters),
@@ -90,19 +90,19 @@ final readonly class GeolocationSourceTester
      * @param list<string> $secretValuesToMask
      */
     private function fetchAndClassify(
-        GeolocatableObject $geolocatableObject,
+        GeolocatedObject $geolocatedObject,
         \DateTimeImmutable $testStartedAt,
         string $requestedUrlDescription,
         array $secretValuesToMask,
     ): GeolocationSourceTestResult {
         try {
-            $response = $geolocatableObject->requestGeolocationSource();
+            $response = $geolocatedObject->requestGeolocationSource();
         } catch (TransportExceptionInterface) {
             return $this->classifyTransportFailure(null, $testStartedAt, $requestedUrlDescription, $secretValuesToMask);
         }
 
         try {
-            $coordinates = $geolocatableObject->extractCoordinates($response);
+            $coordinates = $geolocatedObject->extractCoordinates($response);
         } catch (HttpExceptionInterface) {
             return $this->failedWithResponse(GeolocationSourceTestFailure::HttpStatus, $response, $requestedUrlDescription, $secretValuesToMask);
         } catch (DecodingExceptionInterface) {
@@ -121,7 +121,7 @@ final readonly class GeolocationSourceTester
                 $response,
                 $requestedUrlDescription,
                 $secretValuesToMask,
-                failedCoordinateLabel: $exception->jsonPath === $geolocatableObject->latitudeJsonPath ? 'latitude' : 'longitude',
+                failedCoordinateLabel: $exception->jsonPath === $geolocatedObject->latitudeJsonPath ? 'latitude' : 'longitude',
                 failedJsonPath: $exception->jsonPath,
                 missingSegment: $exception->missingSegment,
                 availableKeys: $exception->availableKeys,

@@ -47,7 +47,7 @@ final class TimeRuleType extends AbstractType
                 'multiple' => true,
                 'expanded' => true,
                 'required' => false,
-                'choice_label' => static fn (FrenchHoliday $holiday): string => $holiday->getFrenchName(),
+                'choice_label' => static fn (FrenchHoliday $holiday): string => $holiday->getFrenchLabel(),
             ])
             ->add('dates', TextType::class, [
                 'label' => 'Dates',

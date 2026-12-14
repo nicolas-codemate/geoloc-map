@@ -64,12 +64,12 @@ class MapConfigurationExporterTest extends KernelTestCase
 
         $exportedMapConfigurations = json_decode($this->createExporter()->exportAsJson(), true, flags: JSON_THROW_ON_ERROR);
 
-        $companyFleetTimeRanges = $exportedMapConfigurations[0]['time_ranges'];
+        $companyFleetTimeRules = $exportedMapConfigurations[0]['time_ranges'];
         $this->assertSame(
             [['startTime' => '08:00', 'endTime' => '12:00'], ['startTime' => '14:00', 'endTime' => '18:00']],
-            $companyFleetTimeRanges[0]['timeSlots'],
+            $companyFleetTimeRules[0]['timeSlots'],
         );
-        $this->assertSame(['days' => ['Saturday'], 'startTime' => '09:00', 'endTime' => '12:00'], $companyFleetTimeRanges[1]);
+        $this->assertSame(['days' => ['Saturday'], 'startTime' => '09:00', 'endTime' => '12:00'], $companyFleetTimeRules[1]);
         $this->assertSame([], $exportedMapConfigurations[1]['time_ranges']);
         $this->assertFalse($exportedMapConfigurations[0]['objects'][0]['enable_sandbox']);
         $this->assertSame(

@@ -10,7 +10,7 @@ use App\Enum\TimeRuleMode;
 use App\Enum\Weekday;
 use App\Exception\InvalidDayMatcherException;
 use App\Model\DayMatcher;
-use App\Model\DayMatcherType;
+use App\Enum\DayMatcherType;
 use App\Validator\TimeRuleDaysRequirements;
 use App\Validator\TimeSlotsRequirements;
 use LogicException;

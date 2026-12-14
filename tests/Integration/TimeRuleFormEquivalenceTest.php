@@ -70,8 +70,8 @@ class TimeRuleFormEquivalenceTest extends WebTestCase
             ['days' => ['french_holidays'], 'startTime' => 'closed'],
             ['days' => self::WEEKDAYS, 'timeSlots' => [['startTime' => '08:00', 'endTime' => '12:00'], ['startTime' => '14:00', 'endTime' => '18:00']]],
         ]);
-        $formContainer = $formBuilder->buildMapConfig(self::MAP_NAME)->timeRangeContainer;
-        $jsonContainer = $jsonBuilder->buildMapConfig(self::MAP_NAME)->timeRangeContainer;
+        $formContainer = $formBuilder->buildMapConfig(self::MAP_NAME)->timeRuleContainer;
+        $jsonContainer = $jsonBuilder->buildMapConfig(self::MAP_NAME)->timeRuleContainer;
 
         $openMomentsCount = 0;
         $closedMomentsCount = 0;
@@ -89,12 +89,12 @@ class TimeRuleFormEquivalenceTest extends WebTestCase
     }
 
     /**
-     * @param list<array<string, mixed>> $jsonTimeRanges
+     * @param list<array<string, mixed>> $jsonTimeRules
      */
-    private function buildJsonMapConfigBuilder(array $jsonTimeRanges): MapConfigBuilder
+    private function buildJsonMapConfigBuilder(array $jsonTimeRules): MapConfigBuilder
     {
         $jsonMapConfigurationSource = new JsonMapConfigurationSource([
-            ['mapName' => self::MAP_NAME, 'time_ranges' => $jsonTimeRanges],
+            ['mapName' => self::MAP_NAME, 'time_ranges' => $jsonTimeRules],
         ]);
 
         return MapConfigBuilderFactory::build($jsonMapConfigurationSource);

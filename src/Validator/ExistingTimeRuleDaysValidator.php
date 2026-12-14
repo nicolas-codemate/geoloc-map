@@ -7,7 +7,7 @@ namespace App\Validator;
 use App\Enum\FrenchDateFormat;
 use App\Exception\InvalidDayMatcherException;
 use App\Model\DayMatcher;
-use App\Model\DayMatcherType;
+use App\Enum\DayMatcherType;
 use Symfony\Component\Validator\Constraint;
 use Symfony\Component\Validator\ConstraintValidator;
 use Symfony\Component\Validator\Exception\UnexpectedTypeException;

@@ -142,7 +142,7 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
         $this->submitTimeRules($client, $crawler, [['weekdays' => ['Sunday'], 'mode' => 'open_all_day']]);
 
         self::assertResponseStatusCodeSame(303);
-        $this->assertSame([['days' => ['Sunday'], 'startTime' => 'open']], $this->fetchStoredTimeRanges('depot'));
+        $this->assertSame([['days' => ['Sunday'], 'startTime' => 'open']], $this->fetchStoredTimeRules('depot'));
         $redirectedCrawler = $client->followRedirect();
         $this->assertSame(self::BACKUP_FAILED_WARNING, $redirectedCrawler->filter('p[role="alert"]')->text());
         $this->assertSame('Les règles horaires de la carte « depot » ont été enregistrées.', $redirectedCrawler->filter('p[role="status"]')->text());
@@ -215,7 +215,7 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
         $client->request('POST', $form->getUri(), $phpValues);
 
         self::assertResponseStatusCodeSame(422);
-        $this->assertSame([], $this->fetchStoredTimeRanges('depot'));
+        $this->assertSame([], $this->fetchStoredTimeRules('depot'));
         $this->assertSame([], $this->findBackupFileNames());
     }
 
@@ -348,7 +348,7 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
     /**
      * @return list<array<string, mixed>>
      */
-    private function fetchStoredTimeRanges(string $mapName): array
+    private function fetchStoredTimeRules(string $mapName): array
     {
         $mapConfiguration = static::getContainer()->get(DatabaseMapConfigurationSource::class)->findByMapName($mapName);
         $this->assertIsArray($mapConfiguration);

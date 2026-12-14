@@ -12,7 +12,7 @@ use App\Exception\InvalidDayMatcherException;
 use App\Form\DataTransformer\DayListTransformer;
 use App\Form\DataTransformer\FrenchTimeTransformer;
 use App\Model\DayMatcher;
-use App\Model\DayMatcherType;
+use App\Enum\DayMatcherType;
 use App\Service\TimeRuleSummaryFormatter;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -159,7 +159,7 @@ class TimeRuleSummaryParityTest extends TestCase
             'includesAllFrenchHolidays' => $includesAllFrenchHolidays || $includesEveryHolidayKeyword,
             'holidayNames' => $includesEveryHolidayKeyword
                 ? []
-                : array_map(static fn (FrenchHoliday $holiday): string => $holiday->getFrenchName(), FrenchHoliday::inCalendarOrder($holidays)),
+                : array_map(static fn (FrenchHoliday $holiday): string => $holiday->getFrenchLabel(), FrenchHoliday::inCalendarOrder($holidays)),
             'dates' => [...$annualDates, ...$fullDates, ...$unrecognizedDays],
         ];
     }

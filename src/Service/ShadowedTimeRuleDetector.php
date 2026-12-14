@@ -8,7 +8,7 @@ use App\Enum\FrenchHoliday;
 use App\Exception\InvalidDayMatcherException;
 use App\Model\CoveredDays;
 use App\Model\DayMatcher;
-use App\Model\DayMatcherType;
+use App\Enum\DayMatcherType;
 use DateTimeImmutable;
 
 final readonly class ShadowedTimeRuleDetector

@@ -13,7 +13,7 @@ use Symfony\Component\Clock\DatePoint;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
-class GeolocatableObject implements GeolocatableObjectInterface
+final readonly class GeolocatedObject implements GeolocatedObjectInterface
 {
     /**
      * @param array<string, mixed> $queryParams
@@ -46,7 +46,7 @@ class GeolocatableObject implements GeolocatableObjectInterface
      */
     public static function fromDefinition(string $mapName, array $definitionArguments, HttpClientInterface $httpClient, ClockInterface $clock, ?string $sourceRevision = null): self
     {
-        $definitionFingerprint = GeolocatableObjectDefinitionFingerprint::compute($mapName, $definitionArguments);
+        $definitionFingerprint = GeolocatedObjectDefinitionFingerprint::compute($mapName, $definitionArguments);
 
         return new self(
             ...$definitionArguments,

@@ -61,9 +61,9 @@ class PivotMapConfigurationValidatorTest extends TestCase
     /**
      * @return array<string, mixed>
      */
-    private static function mapConfigurationWithTimeRange(mixed $timeRange): array
+    private static function mapConfigurationWithTimeRule(mixed $timeRule): array
     {
-        return self::validMapConfiguration(['time_ranges' => [$timeRange]]);
+        return self::validMapConfiguration(['time_ranges' => [$timeRule]]);
     }
 
     /**
@@ -108,12 +108,12 @@ class PivotMapConfigurationValidatorTest extends TestCase
         yield 'unknown day, located in the second map' => [
             [
                 self::validMapConfiguration(['mapName' => 'company_fleet']),
-                self::mapConfigurationWithTimeRange(['days' => ['Monday', 'Tuesday', 'Mondy'], 'startTime' => '08:00', 'endTime' => '18:00']),
+                self::mapConfigurationWithTimeRule(['days' => ['Monday', 'Tuesday', 'Mondy'], 'startTime' => '08:00', 'endTime' => '18:00']),
             ],
             ['Carte « my_car » (2e du fichier), time_ranges[0].days[2] : « Mondy » n\'est pas un jour reconnu.'],
         ];
         yield 'annual date that does not exist' => [
-            [self::mapConfigurationWithTimeRange(['days' => ['02-30'], 'startTime' => 'closed'])],
+            [self::mapConfigurationWithTimeRule(['days' => ['02-30'], 'startTime' => 'closed'])],
             ['Carte « my_car » (1re du fichier), time_ranges[0].days[0] : La date annuelle « 02-30 » n\'existe pas.'],
         ];
         yield 'reserved name admin' => [
@@ -208,53 +208,53 @@ class PivotMapConfigurationValidatorTest extends TestCase
             ['Carte « my_car » (1re du fichier), custom_message : Le message ne peut pas dépasser 500 caractères.'],
         ];
         yield 'overnight legacy time range' => [
-            [self::mapConfigurationWithTimeRange(['days' => ['Friday'], 'startTime' => '22:00', 'endTime' => '06:00'])],
+            [self::mapConfigurationWithTimeRule(['days' => ['Friday'], 'startTime' => '22:00', 'endTime' => '06:00'])],
             ['Carte « my_car » (1re du fichier), time_ranges[0] : Le créneau de 22:00 à 06:00 passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de 22:00 à 23:59 et de 00:00 à 06:00.'],
         ];
         yield 'overnight legacy time range starting at the last minute' => [
-            [self::mapConfigurationWithTimeRange(['days' => ['Friday'], 'startTime' => '23:59', 'endTime' => '06:00'])],
+            [self::mapConfigurationWithTimeRule(['days' => ['Friday'], 'startTime' => '23:59', 'endTime' => '06:00'])],
             ['Carte « my_car » (1re du fichier), time_ranges[0] : Le créneau de 23:59 à 06:00 passe minuit, ce qui n\'est pas possible. Saisissez un créneau de 00:00 à 06:00.'],
         ];
         yield 'end of day written 24:00' => [
-            [self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '24:00'])],
+            [self::mapConfigurationWithTimeRule(['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '24:00'])],
             ['Carte « my_car » (1re du fichier), time_ranges[0] : L\'heure « 24:00 » doit être au format HH:MM, de 00:00 à 23:59.'],
         ];
         yield 'time written 18h00' => [
-            [self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '18h00'])],
+            [self::mapConfigurationWithTimeRule(['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '18h00'])],
             ['Carte « my_car » (1re du fichier), time_ranges[0] : L\'heure « 18h00 » doit être au format HH:MM, de 00:00 à 23:59.'],
         ];
         yield 'capitalized keyword' => [
-            [self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'startTime' => 'Open', 'endTime' => '18:00'])],
+            [self::mapConfigurationWithTimeRule(['days' => ['Monday'], 'startTime' => 'Open', 'endTime' => '18:00'])],
             ['Carte « my_car » (1re du fichier), time_ranges[0] : L\'heure « Open » doit être au format HH:MM, de 00:00 à 23:59.'],
         ];
         yield 'empty days' => [
-            [self::mapConfigurationWithTimeRange(['days' => [], 'startTime' => 'closed'])],
+            [self::mapConfigurationWithTimeRule(['days' => [], 'startTime' => 'closed'])],
             ['Carte « my_car » (1re du fichier), time_ranges[0].days : Choisissez au moins un jour pour cette règle.'],
         ];
         yield 'missing days' => [
-            [self::mapConfigurationWithTimeRange(['startTime' => 'closed'])],
+            [self::mapConfigurationWithTimeRule(['startTime' => 'closed'])],
             ['Carte « my_car » (1re du fichier), time_ranges[0].days : Choisissez au moins un jour pour cette règle.'],
         ];
         yield 'overlapping time slots' => [
-            [self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'timeSlots' => [
+            [self::mapConfigurationWithTimeRule(['days' => ['Monday'], 'timeSlots' => [
                 ['startTime' => '08:00', 'endTime' => '12:00'],
                 ['startTime' => '11:00', 'endTime' => '14:00'],
             ]])],
             ['Carte « my_car » (1re du fichier), time_ranges[0].timeSlots : Les créneaux de 08:00 à 12:00 et de 11:00 à 14:00 se chevauchent : les heures de début et de fin sont incluses dans un créneau.'],
         ];
         yield 'overnight time slot among several' => [
-            [self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'timeSlots' => [
+            [self::mapConfigurationWithTimeRule(['days' => ['Monday'], 'timeSlots' => [
                 ['startTime' => '08:00', 'endTime' => '12:00'],
                 ['startTime' => '22:00', 'endTime' => '06:00'],
             ]])],
             ['Carte « my_car » (1re du fichier), time_ranges[0].timeSlots[1] : Le créneau de 22:00 à 06:00 passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de 22:00 à 23:59 et de 00:00 à 06:00.'],
         ];
         yield 'empty time slots' => [
-            [self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'timeSlots' => []])],
+            [self::mapConfigurationWithTimeRule(['days' => ['Monday'], 'timeSlots' => []])],
             ['Carte « my_car » (1re du fichier), time_ranges[0].timeSlots : Ajoutez au moins un créneau horaire.'],
         ];
         yield 'time slot without end' => [
-            [self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'timeSlots' => [['startTime' => '08:00']]])],
+            [self::mapConfigurationWithTimeRule(['days' => ['Monday'], 'timeSlots' => [['startTime' => '08:00']]])],
             ['Carte « my_car » (1re du fichier), time_ranges[0].timeSlots[0] : Chaque créneau a besoin d\'un début et d\'une fin.'],
         ];
         yield 'object without name' => [
@@ -347,31 +347,31 @@ class PivotMapConfigurationValidatorTest extends TestCase
             ['Carte « my_car » (1re du fichier), custom_message : Le message doit être une chaîne de caractères.'],
         ];
         yield 'days given as a string' => [
-            [self::mapConfigurationWithTimeRange(['days' => 'Monday', 'startTime' => 'closed'])],
+            [self::mapConfigurationWithTimeRule(['days' => 'Monday', 'startTime' => 'closed'])],
             ['Carte « my_car » (1re du fichier), time_ranges[0].days : Les jours doivent être une liste.'],
         ];
         yield 'days given as an object' => [
-            [self::mapConfigurationWithTimeRange(['days' => ['first' => 'Monday'], 'startTime' => 'closed'])],
+            [self::mapConfigurationWithTimeRule(['days' => ['first' => 'Monday'], 'startTime' => 'closed'])],
             ['Carte « my_car » (1re du fichier), time_ranges[0].days : Les jours doivent être une liste.'],
         ];
         yield 'day given as a number' => [
-            [self::mapConfigurationWithTimeRange(['days' => [1], 'startTime' => 'closed'])],
+            [self::mapConfigurationWithTimeRule(['days' => [1], 'startTime' => 'closed'])],
             ['Carte « my_car » (1re du fichier), time_ranges[0].days[0] : Chaque jour doit être une chaîne de caractères.'],
         ];
         yield 'start time given as a number' => [
-            [self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'startTime' => 800, 'endTime' => '18:00'])],
+            [self::mapConfigurationWithTimeRule(['days' => ['Monday'], 'startTime' => 800, 'endTime' => '18:00'])],
             ['Carte « my_car » (1re du fichier), time_ranges[0].startTime : l\'heure doit être une chaîne de caractères au format HH:MM.'],
         ];
         yield 'time slots given as a string' => [
-            [self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'timeSlots' => 'x'])],
+            [self::mapConfigurationWithTimeRule(['days' => ['Monday'], 'timeSlots' => 'x'])],
             ['Carte « my_car » (1re du fichier), time_ranges[0].timeSlots : les créneaux doivent être une liste.'],
         ];
         yield 'time slots set to null' => [
-            [self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'timeSlots' => null])],
+            [self::mapConfigurationWithTimeRule(['days' => ['Monday'], 'timeSlots' => null])],
             ['Carte « my_car » (1re du fichier), time_ranges[0].timeSlots : les créneaux doivent être une liste.'],
         ];
         yield 'time slot bound given as a number' => [
-            [self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'timeSlots' => [['startTime' => '08:00', 'endTime' => 12]]])],
+            [self::mapConfigurationWithTimeRule(['days' => ['Monday'], 'timeSlots' => [['startTime' => '08:00', 'endTime' => 12]]])],
             ['Carte « my_car » (1re du fichier), time_ranges[0].timeSlots[0] : Chaque créneau a besoin d\'un début et d\'une fin.'],
         ];
         yield 'time_ranges given as a string' => [
@@ -379,7 +379,7 @@ class PivotMapConfigurationValidatorTest extends TestCase
             ['Carte « my_car » (1re du fichier), time_ranges : les règles horaires doivent être une liste.'],
         ];
         yield 'time range given as a string' => [
-            [self::mapConfigurationWithTimeRange('Monday')],
+            [self::mapConfigurationWithTimeRule('Monday')],
             ['Carte « my_car » (1re du fichier), time_ranges[0] : la règle horaire doit être un objet JSON.'],
         ];
         yield 'objects given as a string' => [
@@ -452,7 +452,7 @@ class PivotMapConfigurationValidatorTest extends TestCase
      */
     public static function warnedMapConfigurationProvider(): iterable
     {
-        $timeRange = ['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '18:00'];
+        $timeRule = ['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '18:00'];
 
         yield 'every map default' => [
             ['mapName' => 'bare_map'],
@@ -491,22 +491,22 @@ class PivotMapConfigurationValidatorTest extends TestCase
             ],
         ];
         yield 'start and end keys of the old example file' => [
-            self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'start' => '08:00', 'end' => '18:00']),
+            self::mapConfigurationWithTimeRule(['days' => ['Monday'], 'start' => '08:00', 'end' => '18:00']),
             [
                 'Carte « my_car » (1re du fichier), time_ranges[0] : les clés « start » et « end » sont ignorées : utilisez « startTime » et « endTime » (erreur d\'une ancienne version du fichier d\'exemple).',
                 'Carte « my_car » (1re du fichier), time_ranges[0] : aucun créneau, le créneau par défaut de 00:00 à 23:59 est appliqué.',
             ],
-            self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'startTime' => '00:00', 'endTime' => '23:59']),
+            self::mapConfigurationWithTimeRule(['days' => ['Monday'], 'startTime' => '00:00', 'endTime' => '23:59']),
         ];
         yield 'missing end time' => [
-            self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'startTime' => '08:00']),
+            self::mapConfigurationWithTimeRule(['days' => ['Monday'], 'startTime' => '08:00']),
             ['Carte « my_car » (1re du fichier), time_ranges[0].endTime : valeur absente, la valeur par défaut 23:59 est appliquée.'],
-            self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '23:59']),
+            self::mapConfigurationWithTimeRule(['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '23:59']),
         ];
         yield 'missing start time' => [
-            self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'endTime' => '18:00']),
+            self::mapConfigurationWithTimeRule(['days' => ['Monday'], 'endTime' => '18:00']),
             ['Carte « my_car » (1re du fichier), time_ranges[0].startTime : valeur absente, la valeur par défaut 00:00 est appliquée.'],
-            self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'endTime' => '18:00', 'startTime' => '00:00']),
+            self::mapConfigurationWithTimeRule(['days' => ['Monday'], 'endTime' => '18:00', 'startTime' => '00:00']),
         ];
         yield 'unknown key of a map' => [
             self::validMapConfiguration(['color' => 'red']),
@@ -514,17 +514,17 @@ class PivotMapConfigurationValidatorTest extends TestCase
             self::validMapConfiguration(),
         ];
         yield 'unknown key of a time range' => [
-            self::mapConfigurationWithTimeRange([...$timeRange, 'label' => 'Semaine']),
+            self::mapConfigurationWithTimeRule([...$timeRule, 'label' => 'Semaine']),
             ['Carte « my_car » (1re du fichier), time_ranges[0] : la clé « label » est inconnue et sera ignorée.'],
-            self::mapConfigurationWithTimeRange($timeRange),
+            self::mapConfigurationWithTimeRule($timeRule),
         ];
         yield 'unknown key of a time slot' => [
-            self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'timeSlots' => [
+            self::mapConfigurationWithTimeRule(['days' => ['Monday'], 'timeSlots' => [
                 ['startTime' => '08:00', 'endTime' => '12:00', 'note' => 'matin'],
                 ['startTime' => '14:00', 'endTime' => '18:00'],
             ]]),
             ['Carte « my_car » (1re du fichier), time_ranges[0].timeSlots[0] : la clé « note » est inconnue et sera ignorée.'],
-            self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'timeSlots' => [
+            self::mapConfigurationWithTimeRule(['days' => ['Monday'], 'timeSlots' => [
                 ['startTime' => '08:00', 'endTime' => '12:00'],
                 ['startTime' => '14:00', 'endTime' => '18:00'],
             ]]),
@@ -535,18 +535,18 @@ class PivotMapConfigurationValidatorTest extends TestCase
             self::validMapConfiguration(),
         ];
         yield 'time slots next to startTime and endTime' => [
-            self::mapConfigurationWithTimeRange([
+            self::mapConfigurationWithTimeRule([
                 'days' => ['Monday'],
                 'startTime' => 'closed',
                 'timeSlots' => [['startTime' => '08:00', 'endTime' => '12:00']],
             ]),
             ['Carte « my_car » (1re du fichier), time_ranges[0] : les clés « startTime » et « endTime » sont ignorées à côté de « timeSlots ».'],
-            self::mapConfigurationWithTimeRange(['days' => ['Monday'], 'timeSlots' => [['startTime' => '08:00', 'endTime' => '12:00']]]),
+            self::mapConfigurationWithTimeRule(['days' => ['Monday'], 'timeSlots' => [['startTime' => '08:00', 'endTime' => '12:00']]]),
         ];
         yield 'end time next to a keyword' => [
-            self::mapConfigurationWithTimeRange(['days' => ['Saturday'], 'startTime' => 'closed', 'endTime' => '18:00']),
+            self::mapConfigurationWithTimeRule(['days' => ['Saturday'], 'startTime' => 'closed', 'endTime' => '18:00']),
             ['Carte « my_car » (1re du fichier), time_ranges[0].endTime : la clé « endTime » est ignorée pour une règle « closed ».'],
-            self::mapConfigurationWithTimeRange(['days' => ['Saturday'], 'startTime' => 'closed']),
+            self::mapConfigurationWithTimeRule(['days' => ['Saturday'], 'startTime' => 'closed']),
         ];
     }
 
@@ -956,9 +956,9 @@ class PivotMapConfigurationValidatorTest extends TestCase
         }
     }
 
-    public function testTimeRangesAreReadTolerantlyByRuleIndex(): void
+    public function testTimeRulesAreReadTolerantlyByRuleIndex(): void
     {
-        $reading = $this->validator->readTimeRangesTolerantly([
+        $reading = $this->validator->readTimeRulesTolerantly([
             ['days' => ['Mondy'], 'startTime' => 'closed'],
             ['days' => ['Tuesday'], 'startTime' => 'open'],
         ], 'my_car');
@@ -968,9 +968,9 @@ class PivotMapConfigurationValidatorTest extends TestCase
         $this->assertStringStartsWith('Carte « my_car », time_ranges[0].days[0] : ', $reading->warnings[0]);
     }
 
-    public function testAbsentTimeRangesAreReadWithoutWarning(): void
+    public function testAbsentTimeRulesAreReadWithoutWarning(): void
     {
-        $reading = $this->validator->readTimeRangesTolerantly(null, 'my_car');
+        $reading = $this->validator->readTimeRulesTolerantly(null, 'my_car');
 
         $this->assertSame([], $reading->normalizedValue);
         $this->assertSame([], $reading->warnings);

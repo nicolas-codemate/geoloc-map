@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Model;
 
-final class GeolocatableObjectDefinitionFingerprint
+final class GeolocatedObjectDefinitionFingerprint
 {
     /**
      * @param array<string, mixed> $definitionArguments the named arguments that define the object, without the HTTP client and the fingerprint itself

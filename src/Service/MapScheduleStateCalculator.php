@@ -13,8 +13,8 @@ use App\Model\ManualClosure;
 use App\Model\MapScheduleChange;
 use App\Model\MapScheduleState;
 use App\Model\OpeningPeriod;
-use App\Model\TimeRange;
-use App\Model\TimeRangeContainer;
+use App\Model\TimeRule;
+use App\Model\TimeRuleContainer;
 use App\Model\WallClockInterval;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -61,44 +61,44 @@ final readonly class MapScheduleStateCalculator
             return MapOpeningState::ClosedManually;
         }
 
-        $timeRanges = $this->buildTimeRangesOfMapDefinition($mapDefinition);
+        $timeRules = $this->buildTimeRulesOfMapDefinition($mapDefinition);
 
-        return $this->isOpen($this->buildTimeRangeContainer($timeRanges), $now)
+        return $this->isOpen($this->buildTimeRuleContainer($timeRules), $now)
             ? MapOpeningState::OpenByTimeRules
             : MapOpeningState::ClosedByTimeRules;
     }
 
-    public function isOpen(TimeRangeContainer $timeRangeContainer, DateTimeImmutable $now): bool
+    public function isOpen(TimeRuleContainer $timeRuleContainer, DateTimeImmutable $now): bool
     {
-        return $timeRangeContainer->matches(DatePoint::createFromInterface($this->moveToNamedTimeZone($now)));
+        return $timeRuleContainer->matches(DatePoint::createFromInterface($this->moveToNamedTimeZone($now)));
     }
 
     /**
      * The next change is searched within one year after $now.
      *
-     * @param mixed $pivotTimeRanges the "time_ranges" value of one map in pivot format
+     * @param mixed $pivotTimeRules the "time_ranges" value of one map in pivot format
      */
-    public function calculate(mixed $pivotTimeRanges, string $mapName, DateTimeImmutable $now): MapScheduleState
+    public function calculate(mixed $pivotTimeRules, string $mapName, DateTimeImmutable $now): MapScheduleState
     {
         $now = $this->moveToNamedTimeZone($now);
-        $timeRanges = $this->mapConfigBuilder->buildTimeRanges($pivotTimeRanges, $mapName);
-        $timeRangeContainer = $this->buildTimeRangeContainer($timeRanges);
+        $timeRules = $this->mapConfigBuilder->buildTimeRules($pivotTimeRules, $mapName);
+        $timeRuleContainer = $this->buildTimeRuleContainer($timeRules);
 
         $nowPoint = DatePoint::createFromInterface($now);
-        $isOpen = $timeRangeContainer->matches($nowPoint);
+        $isOpen = $timeRuleContainer->matches($nowPoint);
 
-        if ([] === $timeRanges) {
+        if ([] === $timeRules) {
             return MapScheduleState::withoutTimeRule($isOpen);
         }
 
-        $decidingTimeRange = $timeRangeContainer->findDecidingTimeRange($nowPoint);
-        $nextChange = $this->findRememberedNextChange($mapName, array_values($timeRanges), $timeRangeContainer, $isOpen, $now);
+        $decidingTimeRule = $timeRuleContainer->findDecidingTimeRule($nowPoint);
+        $nextChange = $this->findRememberedNextChange($mapName, array_values($timeRules), $timeRuleContainer, $isOpen, $now);
 
-        if (null === $decidingTimeRange) {
+        if (null === $decidingTimeRule) {
             return MapScheduleState::withoutApplicableTimeRule($isOpen, $nextChange);
         }
 
-        $decidingRulePosition = array_search($decidingTimeRange, $timeRanges, true);
+        $decidingRulePosition = array_search($decidingTimeRule, $timeRules, true);
 
         return MapScheduleState::decidedByTimeRule($isOpen, (int) $decidingRulePosition, $nextChange);
     }
@@ -106,34 +106,34 @@ final readonly class MapScheduleStateCalculator
     /**
      * The next change is searched within one year after $now.
      */
-    public function calculateNextChange(string $mapName, TimeRangeContainer $timeRangeContainer, DateTimeImmutable $now): ?MapScheduleChange
+    public function calculateNextChange(string $mapName, TimeRuleContainer $timeRuleContainer, DateTimeImmutable $now): ?MapScheduleChange
     {
         $now = $this->moveToNamedTimeZone($now);
 
-        return $this->findRememberedNextChange($mapName, $timeRangeContainer->getTimeRanges(), $timeRangeContainer, $this->isOpen($timeRangeContainer, $now), $now);
+        return $this->findRememberedNextChange($mapName, $timeRuleContainer->getTimeRules(), $timeRuleContainer, $this->isOpen($timeRuleContainer, $now), $now);
     }
 
     /**
      * The search walks up to a year of days, so its result is shared by every call until it may change. Each map has
      * its own entry: two maps with the same rules may be asked at different instants, a closed map at its reopening.
      *
-     * @param list<TimeRange> $timeRanges
+     * @param list<TimeRule> $timeRules
      */
     private function findRememberedNextChange(
         string $mapName,
-        array $timeRanges,
-        TimeRangeContainer $timeRangeContainer,
+        array $timeRules,
+        TimeRuleContainer $timeRuleContainer,
         bool $isOpen,
         DateTimeImmutable $now,
     ): ?MapScheduleChange {
-        $timeRulesFingerprint = hash('xxh128', serialize([$mapName, $now->getTimezone()->getName(), $timeRanges]));
+        $timeRulesFingerprint = hash('xxh128', serialize([$mapName, $now->getTimezone()->getName(), $timeRules]));
         $nextChangeItem = $this->geolocatedObjectsCache->getItem(self::NEXT_SCHEDULE_CHANGE_CACHE_KEY_PREFIX . $timeRulesFingerprint);
         $earlierSearch = $nextChangeItem->isHit() ? $nextChangeItem->get() : null;
         if ($this->isEarlierSearchValidAt($earlierSearch, $isOpen, $now)) {
             return $this->rebuildRememberedNextChange($earlierSearch, $now->getTimezone());
         }
 
-        $nextChange = $this->findNextChange($timeRanges, $timeRangeContainer, $isOpen, $now);
+        $nextChange = $this->findNextChange($timeRules, $timeRuleContainer, $isOpen, $now);
         // The state stays the same until the change found; without one, the year searched moves on with time.
         $validUntil = $nextChange->changeAt ?? $now->modify(sprintf('+%d seconds', self::NEXT_SCHEDULE_CHANGE_SEARCH_RETRY_IN_SECONDS));
         // Timestamps, not dates: the pool would read back 02:16+02:00 on 25/10/2026 as 02:16+01:00, one hour later.
@@ -202,11 +202,11 @@ final readonly class MapScheduleStateCalculator
     }
 
     /**
-     * @param array<int, TimeRange> $timeRanges
+     * @param array<int, TimeRule> $timeRules
      */
-    private function buildTimeRangeContainer(array $timeRanges): TimeRangeContainer
+    private function buildTimeRuleContainer(array $timeRules): TimeRuleContainer
     {
-        return new TimeRangeContainer($this->frenchHolidayCalculator, ...array_values($timeRanges));
+        return new TimeRuleContainer($this->frenchHolidayCalculator, ...array_values($timeRules));
     }
 
     /**
@@ -234,7 +234,7 @@ final readonly class MapScheduleStateCalculator
         $daySchedules = [];
         for ($dayOffset = 0; $dayOffset < $numberOfDays; ++$dayOffset) {
             $startOfDay = $this->findStartOfDay($context, $context->firstCalendarDay->modify("+{$dayOffset} days"));
-            $daySchedules[] = $this->calculateDaySchedule($context, $startOfDay, $this->findParticularDayName($context->timeRanges, $startOfDay));
+            $daySchedules[] = $this->calculateDaySchedule($context, $startOfDay, $this->findParticularDayName($context->timeRules, $startOfDay));
         }
 
         return $daySchedules;
@@ -249,7 +249,7 @@ final readonly class MapScheduleStateCalculator
     public function calculateParticularDaySchedules(MapDefinition $mapDefinition, DateTimeImmutable $now, int $maximumCount): array
     {
         $context = $this->prepareDayScheduleCalculation($mapDefinition, $now, '+1 year');
-        if (!$this->citesAParticularDay($context->timeRanges)) {
+        if (!$this->citesAParticularDay($context->timeRules)) {
             return [];
         }
 
@@ -262,7 +262,7 @@ final readonly class MapScheduleStateCalculator
             }
 
             $startOfDay = $this->findStartOfDay($context, $calendarDay);
-            $particularDayName = $this->findParticularDayName($context->timeRanges, $startOfDay);
+            $particularDayName = $this->findParticularDayName($context->timeRules, $startOfDay);
             if (null === $particularDayName) {
                 continue;
             }
@@ -276,14 +276,14 @@ final readonly class MapScheduleStateCalculator
     private function prepareDayScheduleCalculation(MapDefinition $mapDefinition, DateTimeImmutable $now, string $calculatedPeriodLength): DayScheduleCalculationContext
     {
         $now = $this->moveToNamedTimeZone($now);
-        $timeRanges = $this->buildTimeRangesOfMapDefinition($mapDefinition);
+        $timeRules = $this->buildTimeRulesOfMapDefinition($mapDefinition);
         $timeZone = $now->getTimezone();
         [$utcOffsets, $clockChanges] = WallClockTimeResolver::collectUtcOffsetsAndClockChanges($timeZone, $now->getTimestamp(), $now->modify($calculatedPeriodLength)->getTimestamp());
 
         return new DayScheduleCalculationContext(
-            $timeRanges,
-            $this->buildTimeRangeContainer($timeRanges),
-            $this->collectCandidateTimesOfDay($timeRanges),
+            $timeRules,
+            $this->buildTimeRuleContainer($timeRules),
+            $this->collectCandidateTimesOfDay($timeRules),
             $utcOffsets,
             $clockChanges,
             $timeZone,
@@ -292,12 +292,12 @@ final readonly class MapScheduleStateCalculator
     }
 
     /**
-     * @param array<int, TimeRange> $timeRanges
+     * @param array<int, TimeRule> $timeRules
      */
-    private function citesAParticularDay(array $timeRanges): bool
+    private function citesAParticularDay(array $timeRules): bool
     {
-        foreach ($timeRanges as $timeRange) {
-            foreach ($timeRange->getDayMatchers() as $dayMatcher) {
+        foreach ($timeRules as $timeRule) {
+            foreach ($timeRule->getDayMatchers() as $dayMatcher) {
                 if (null !== $dayMatcher->getType()->getParticularDayNamingRank()) {
                     return true;
                 }
@@ -308,13 +308,13 @@ final readonly class MapScheduleStateCalculator
     }
 
     /**
-     * @return array<int, TimeRange>
+     * @return array<int, TimeRule>
      */
-    private function buildTimeRangesOfMapDefinition(MapDefinition $mapDefinition): array
+    private function buildTimeRulesOfMapDefinition(MapDefinition $mapDefinition): array
     {
         $pivotMapConfiguration = $this->mapDefinitionConverter->toPivot($mapDefinition, []);
 
-        return $this->mapConfigBuilder->buildTimeRanges($pivotMapConfiguration['time_ranges'], $mapDefinition->getName());
+        return $this->mapConfigBuilder->buildTimeRules($pivotMapConfiguration['time_ranges'], $mapDefinition->getName());
     }
 
     /**
@@ -334,7 +334,7 @@ final readonly class MapScheduleStateCalculator
         $openingPeriods = [];
         $opensAt = null;
         foreach ($candidates as $candidate) {
-            $isOpenAtCandidate = $context->timeRangeContainer->matches(DatePoint::createFromInterface($candidate));
+            $isOpenAtCandidate = $context->timeRuleContainer->matches(DatePoint::createFromInterface($candidate));
 
             if ($isOpenAtCandidate && null === $opensAt) {
                 $opensAt = $candidate;
@@ -348,13 +348,13 @@ final readonly class MapScheduleStateCalculator
             $openingPeriods[] = new OpeningPeriod($opensAt, $startOfNextDay);
         }
 
-        $decidingTimeRange = $context->timeRangeContainer->findDecidingTimeRange(DatePoint::createFromInterface($startOfDay));
-        $decidingRulePosition = null === $decidingTimeRange ? null : (int) array_search($decidingTimeRange, $context->timeRanges, true);
+        $decidingTimeRule = $context->timeRuleContainer->findDecidingTimeRule(DatePoint::createFromInterface($startOfDay));
+        $decidingRulePosition = null === $decidingTimeRule ? null : (int) array_search($decidingTimeRule, $context->timeRules, true);
 
         return new DaySchedule(
             $startOfDay,
             $openingPeriods,
-            $this->calculateWallClockIntervals($context, $calendarDay->format('Y-m-d'), $decidingTimeRange),
+            $this->calculateWallClockIntervals($context, $calendarDay->format('Y-m-d'), $decidingTimeRule),
             $decidingRulePosition,
             $particularDayName,
         );
@@ -363,13 +363,13 @@ final readonly class MapScheduleStateCalculator
     /**
      * @return list<WallClockInterval>
      */
-    private function calculateWallClockIntervals(DayScheduleCalculationContext $context, string $calendarDate, ?TimeRange $decidingTimeRange): array
+    private function calculateWallClockIntervals(DayScheduleCalculationContext $context, string $calendarDate, ?TimeRule $decidingTimeRule): array
     {
-        if ([] !== $context->timeRanges && null === $decidingTimeRange) {
+        if ([] !== $context->timeRules && null === $decidingTimeRule) {
             return [];
         }
 
-        $wallClockIntervals = null === $decidingTimeRange ? [WallClockInterval::wholeDay()] : $decidingTimeRange->listOpenWallClockIntervals();
+        $wallClockIntervals = null === $decidingTimeRule ? [WallClockInterval::wholeDay()] : $decidingTimeRule->listOpenWallClockIntervals();
         foreach ($context->clockChanges as $clockChange) {
             $skippedMinutes = $this->findSkippedMinutesOnCalendarDate($clockChange, $calendarDate);
             if (null !== $skippedMinutes) {
@@ -493,25 +493,25 @@ final readonly class MapScheduleStateCalculator
     }
 
     /**
-     * @param array<int, TimeRange> $timeRanges
+     * @param array<int, TimeRule> $timeRules
      */
-    private function findParticularDayName(array $timeRanges, DateTimeImmutable $startOfDay): ?string
+    private function findParticularDayName(array $timeRules, DateTimeImmutable $startOfDay): ?string
     {
         $dayPoint = DatePoint::createFromInterface($startOfDay);
 
-        return $this->findParticularDayMatcher($timeRanges, $dayPoint)?->nameParticularDay($dayPoint, $this->frenchHolidayCalculator);
+        return $this->findParticularDayMatcher($timeRules, $dayPoint)?->nameParticularDay($dayPoint, $this->frenchHolidayCalculator);
     }
 
     /**
-     * @param array<int, TimeRange> $timeRanges
+     * @param array<int, TimeRule> $timeRules
      */
-    private function findParticularDayMatcher(array $timeRanges, DatePoint $startOfDay): ?DayMatcher
+    private function findParticularDayMatcher(array $timeRules, DatePoint $startOfDay): ?DayMatcher
     {
         $particularDayMatcher = null;
         $lowestNamingRank = null;
 
-        foreach ($timeRanges as $timeRange) {
-            foreach ($timeRange->getDayMatchers() as $dayMatcher) {
+        foreach ($timeRules as $timeRule) {
+            foreach ($timeRule->getDayMatchers() as $dayMatcher) {
                 $namingRank = $dayMatcher->getType()->getParticularDayNamingRank();
                 if (null === $namingRank || !$dayMatcher->matches($startOfDay, $this->frenchHolidayCalculator)) {
                     continue;
@@ -528,15 +528,15 @@ final readonly class MapScheduleStateCalculator
     }
 
     /**
-     * @param array<int|string, TimeRange> $timeRanges
+     * @param array<int|string, TimeRule> $timeRules
      */
     private function findNextChange(
-        array $timeRanges,
-        TimeRangeContainer $timeRangeContainer,
+        array $timeRules,
+        TimeRuleContainer $timeRuleContainer,
         bool $isOpen,
         DateTimeImmutable $now,
     ): ?MapScheduleChange {
-        $candidateTimesOfDay = $this->collectCandidateTimesOfDay($timeRanges);
+        $candidateTimesOfDay = $this->collectCandidateTimesOfDay($timeRules);
         $searchEnd = $now->modify('+1 year');
         $timeZone = $now->getTimezone();
         [$utcOffsets, $clockChanges] = WallClockTimeResolver::collectUtcOffsetsAndClockChanges($timeZone, $now->getTimestamp(), $searchEnd->getTimestamp());
@@ -555,7 +555,7 @@ final readonly class MapScheduleStateCalculator
                     return null;
                 }
 
-                if ($timeRangeContainer->matches(DatePoint::createFromInterface($candidate)) !== $isOpen) {
+                if ($timeRuleContainer->matches(DatePoint::createFromInterface($candidate)) !== $isOpen) {
                     return new MapScheduleChange($candidate, $this->findDirectionOfTheNextChange($isOpen));
                 }
             }
@@ -565,15 +565,15 @@ final readonly class MapScheduleStateCalculator
     }
 
     /**
-     * @param array<int|string, TimeRange> $timeRanges
+     * @param array<int|string, TimeRule> $timeRules
      * @return list<string> times of day (H:i)
      */
-    private function collectCandidateTimesOfDay(array $timeRanges): array
+    private function collectCandidateTimesOfDay(array $timeRules): array
     {
         $candidateTimesOfDay = [self::START_OF_DAY];
 
-        foreach ($timeRanges as $timeRange) {
-            foreach ($timeRange->getStateChangeTimesOfDay() as $stateChangeTimeOfDay) {
+        foreach ($timeRules as $timeRule) {
+            foreach ($timeRule->getStateChangeTimesOfDay() as $stateChangeTimeOfDay) {
                 $candidateTimesOfDay[] = $stateChangeTimeOfDay;
             }
         }

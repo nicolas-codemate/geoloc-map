@@ -8,7 +8,7 @@ namespace App\Model;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
-interface GeolocatableObjectInterface
+interface GeolocatedObjectInterface
 {
     public string $name {
         get;

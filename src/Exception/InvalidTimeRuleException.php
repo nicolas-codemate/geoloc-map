@@ -6,6 +6,6 @@ namespace App\Exception;
 
 use InvalidArgumentException;
 
-class InvalidTimeRangeException extends InvalidArgumentException
+class InvalidTimeRuleException extends InvalidArgumentException
 {
 }

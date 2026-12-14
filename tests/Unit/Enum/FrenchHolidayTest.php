@@ -90,30 +90,15 @@ class FrenchHolidayTest extends TestCase
         $this->assertNull(FrenchHoliday::fromKeyword('saint_patrick'));
     }
 
-    public function testGetNameReturnsReadableName(): void
-    {
-        $this->assertEquals("New Year's Day", FrenchHoliday::NewYear->getName());
-        $this->assertEquals('Easter Monday', FrenchHoliday::EasterMonday->getName());
-        $this->assertEquals('Labor Day', FrenchHoliday::LaborDay->getName());
-        $this->assertEquals('Bastille Day', FrenchHoliday::BastilleDay->getName());
-    }
-
-    public function testAllReturnsExactly11Holidays(): void
-    {
-        $holidays = FrenchHoliday::all();
-        $this->assertCount(11, $holidays);
-        $this->assertContainsOnlyInstancesOf(FrenchHoliday::class, $holidays);
-    }
-
     public function testEveryHolidayHasADistinctNonEmptyFrenchName(): void
     {
-        $frenchNames = array_map(static fn (FrenchHoliday $holiday): string => $holiday->getFrenchName(), FrenchHoliday::cases());
+        $frenchNames = array_map(static fn (FrenchHoliday $holiday): string => $holiday->getFrenchLabel(), FrenchHoliday::cases());
 
         $this->assertCount(11, array_unique($frenchNames));
         foreach ($frenchNames as $frenchName) {
             $this->assertNotSame('', $frenchName);
         }
-        $this->assertSame('Lundi de Pâques', FrenchHoliday::EasterMonday->getFrenchName());
-        $this->assertSame('Noël', FrenchHoliday::Christmas->getFrenchName());
+        $this->assertSame('Lundi de Pâques', FrenchHoliday::EasterMonday->getFrenchLabel());
+        $this->assertSame('Noël', FrenchHoliday::Christmas->getFrenchLabel());
     }
 }

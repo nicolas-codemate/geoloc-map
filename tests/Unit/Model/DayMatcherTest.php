@@ -7,7 +7,7 @@ namespace App\Tests\Unit\Model;
 use App\Enum\FrenchHoliday;
 use App\Exception\InvalidDayMatcherException;
 use App\Model\DayMatcher;
-use App\Model\DayMatcherType;
+use App\Enum\DayMatcherType;
 use PHPUnit\Framework\Attributes\DataProvider;
 use App\Service\FrenchHolidayCalculator;
 use PHPUnit\Framework\TestCase;

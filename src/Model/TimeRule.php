@@ -6,12 +6,12 @@ declare(strict_types=1);
 namespace App\Model;
 
 use App\Enum\TimeRuleMode;
-use App\Exception\InvalidTimeRangeException;
+use App\Exception\InvalidTimeRuleException;
 use App\Service\FrenchHolidayCalculator;
 use Stringable;
 use Symfony\Component\Clock\DatePoint;
 
-class TimeRange implements Stringable
+final readonly class TimeRule implements Stringable
 {
     public const string DEFAULT_START_TIME = '00:00';
     public const string DEFAULT_END_TIME = '23:59';
@@ -25,9 +25,9 @@ class TimeRange implements Stringable
      * @param list<TimeSlot> $timeSlots   Empty for an open or closed all day rule
      */
     private function __construct(
-        private readonly array $dayMatchers,
-        private readonly TimeRuleMode $mode,
-        private readonly array $timeSlots,
+        private array $dayMatchers,
+        private TimeRuleMode $mode,
+        private array $timeSlots,
     ) {
     }
 
@@ -58,7 +58,7 @@ class TimeRange implements Stringable
     public static function fromTimeSlots(array $dayMatchers, array $timeSlots): self
     {
         if ([] === $timeSlots) {
-            throw new InvalidTimeRangeException('A time rule needs at least one time slot');
+            throw new InvalidTimeRuleException('A time rule needs at least one time slot');
         }
 
         $acceptedTimeSlots = [];
@@ -100,7 +100,7 @@ class TimeRange implements Stringable
     }
 
     /**
-     * @return list<string> times of day (H:i) at which this range may switch between open and closed
+     * @return list<string> times of day (H:i) at which this rule may switch between open and closed
      */
     public function getStateChangeTimesOfDay(): array
     {
@@ -122,7 +122,7 @@ class TimeRange implements Stringable
     }
 
     /**
-     * @return list<WallClockInterval> the minutes of a day this range keeps open, in the order of its slots
+     * @return list<WallClockInterval> the minutes of a day this rule keeps open, in the order of its slots
      */
     public function listOpenWallClockIntervals(): array
     {
@@ -149,7 +149,7 @@ class TimeRange implements Stringable
             TimeRuleMode::TimeSlots => implode(', ', array_map(fn(TimeSlot $timeSlot) => (string) $timeSlot, $this->timeSlots)),
         };
 
-        return sprintf('TimeRange: %s, %s', implode(', ', $days), $schedule);
+        return sprintf('TimeRule: %s, %s', implode(', ', $days), $schedule);
     }
 
     /**

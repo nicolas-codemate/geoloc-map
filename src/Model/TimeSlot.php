@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Model;
 
-use App\Exception\InvalidTimeRangeException;
+use App\Exception\InvalidTimeRuleException;
 use Stringable;
 
 final readonly class TimeSlot implements Stringable
@@ -17,12 +17,12 @@ final readonly class TimeSlot implements Stringable
     ) {
         foreach ([$startTime, $endTime] as $time) {
             if (!self::isValidTime($time)) {
-                throw new InvalidTimeRangeException(sprintf('Invalid time "%s" in time slot, expected HH:MM', $time));
+                throw new InvalidTimeRuleException(sprintf('Invalid time "%s" in time slot, expected HH:MM', $time));
             }
         }
 
         if ($startTime >= $endTime) {
-            throw new InvalidTimeRangeException(sprintf(
+            throw new InvalidTimeRuleException(sprintf(
                 'Time slot start "%s" must be strictly before its end "%s"',
                 $startTime,
                 $endTime,
@@ -42,7 +42,7 @@ final readonly class TimeSlot implements Stringable
     {
         foreach ($acceptedTimeSlots as $acceptedTimeSlot) {
             if ($acceptedTimeSlot->overlaps($this)) {
-                throw new InvalidTimeRangeException(sprintf(
+                throw new InvalidTimeRuleException(sprintf(
                     'Time slots "%s" and "%s" overlap',
                     $acceptedTimeSlot,
                     $this,

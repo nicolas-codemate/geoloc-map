@@ -44,7 +44,7 @@ class CustomMessageTest extends WebTestCase
         self::assertSelectorTextNotContains('.map-overlay', 'Chargement en cours');
     }
 
-    public function testCustomMessageWhenOutsideTimeRangesOnWeekend(): void
+    public function testCustomMessageWhenOutsideTimeRulesOnWeekend(): void
     {
         // Mock time to be on a Saturday (outside weekday hours)
         static::mockTime(new DateTimeImmutable('2025-06-14 10:00:00'));

@@ -6,7 +6,7 @@ namespace App\Form\DataTransformer;
 
 use App\Enum\FrenchDateFormat;
 use App\Model\DayMatcher;
-use App\Model\DayMatcherType;
+use App\Enum\DayMatcherType;
 use LogicException;
 use Symfony\Component\Form\DataTransformerInterface;
 use Symfony\Component\Form\Exception\TransformationFailedException;
