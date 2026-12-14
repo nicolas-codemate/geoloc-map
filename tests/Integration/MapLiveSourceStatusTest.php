@@ -8,6 +8,7 @@ use App\Enum\GeolocationSourceFailure;
 use App\Model\GeolocationSourceStatus;
 use App\Service\GeolocationSourceStatusStore;
 use App\Service\JsonMapConfigurationSource;
+use App\Tests\Support\MapConfigBuilderFactory;
 use App\Tests\Support\MapLiveBuildingTrait;
 use App\Tests\Support\MutableMapConfigurationSource;
 use App\Twig\Components\MapLive;
@@ -187,7 +188,7 @@ class MapLiveSourceStatusTest extends KernelTestCase
 
     private function findStatus(): GeolocationSourceStatus
     {
-        $sourceStatusKey = $this->buildMapConfigBuilder($this->mutableSource, new MockHttpClient(), new NullLogger())
+        $sourceStatusKey = MapConfigBuilderFactory::build($this->mutableSource)
             ->buildMapConfig(self::MAP_NAME)
             ->geolocatableObjects[0]
             ->sourceStatusKey;

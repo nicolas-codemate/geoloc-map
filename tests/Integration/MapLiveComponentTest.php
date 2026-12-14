@@ -13,11 +13,10 @@ use App\Model\TimeRangeContainer;
 use App\Service\FrenchHolidayCalculator;
 use App\Service\GeolocationSourceStatusStore;
 use App\Service\JsonMapConfigurationSource;
-use App\Service\MapConfigBuilder;
 use App\Service\MapDefinitionConverter;
 use App\Service\MapScheduleStateCalculator;
 use App\Service\MapScheduleStateDescriber;
-use App\Service\PivotMapConfigurationValidator;
+use App\Tests\Support\MapConfigBuilderFactory;
 use App\Twig\Components\MapLive;
 use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
@@ -28,8 +27,6 @@ use Symfony\Component\Clock\Clock;
 use Symfony\Component\Clock\DatePoint;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
-use Symfony\Component\HttpClient\MockHttpClient;
-use Symfony\Component\Validator\Validation;
 
 /**
  * Integration tests for MapLive component time range behavior.
@@ -151,19 +148,12 @@ class MapLiveComponentTest extends TestCase
 
     public function testInfoWindowEscapesTheNameOfTheObject(): void
     {
-        $mapConfigBuilder = new MapConfigBuilder(
-            new JsonMapConfigurationSource([
-                [
-                    'mapName' => 'fleet',
-                    'objects' => [['name' => '<img src=x onerror=alert(1)>', 'enable_sandbox' => true]],
-                ],
-            ]),
-            new MockHttpClient(),
-            $this->holidayCalculator,
-            new NullLogger(),
-            new PivotMapConfigurationValidator(Validation::createValidator()),
-            new Clock(),
-        );
+        $mapConfigBuilder = MapConfigBuilderFactory::build(new JsonMapConfigurationSource([
+            [
+                'mapName' => 'fleet',
+                'objects' => [['name' => '<img src=x onerror=alert(1)>', 'enable_sandbox' => true]],
+            ],
+        ]));
         $geolocatedObjectsPool = new ArrayAdapter();
         $mapLive = new MapLive(
             $mapConfigBuilder,

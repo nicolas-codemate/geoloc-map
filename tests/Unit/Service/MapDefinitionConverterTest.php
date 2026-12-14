@@ -5,30 +5,20 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service;
 
 use App\Model\MapConfigInterface;
-use App\Service\FrenchHolidayCalculator;
 use App\Service\JsonMapConfigurationSource;
-use App\Service\MapConfigBuilder;
 use App\Service\MapDefinitionConverter;
-use App\Service\PivotMapConfigurationValidator;
+use App\Tests\Support\MapConfigBuilderFactory;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
-use Symfony\Component\Clock\Clock;
-use Symfony\Component\Validator\Validation;
-use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 class MapDefinitionConverterTest extends TestCase
 {
     private MapDefinitionConverter $converter;
-    private FrenchHolidayCalculator $holidayCalculator;
-    private HttpClientInterface $httpClient;
 
     protected function setUp(): void
     {
         $this->converter = new MapDefinitionConverter();
-        $this->holidayCalculator = new FrenchHolidayCalculator();
-        $this->httpClient = $this->createStub(HttpClientInterface::class);
     }
 
     /**
@@ -315,14 +305,7 @@ class MapDefinitionConverterTest extends TestCase
      */
     private function buildMapConfig(array $pivotMapConfiguration): MapConfigInterface
     {
-        $builder = new MapConfigBuilder(
-            new JsonMapConfigurationSource([$pivotMapConfiguration]),
-            $this->httpClient,
-            $this->holidayCalculator,
-            new NullLogger(),
-            new PivotMapConfigurationValidator(Validation::createValidator()),
-            new Clock(),
-        );
+        $builder = MapConfigBuilderFactory::build(new JsonMapConfigurationSource([$pivotMapConfiguration]));
 
         return $builder->buildMapConfig($pivotMapConfiguration['mapName']);
     }

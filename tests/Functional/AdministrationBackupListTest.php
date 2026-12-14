@@ -16,6 +16,7 @@ use App\Service\ConfigurationBackupStore;
 use App\Service\MapConfigurationExporter;
 use App\Service\ScheduledConfigurationBackupRun;
 use App\Service\ScheduledConfigurationBackupRunStore;
+use App\Tests\Support\AdministrationPageAssertionsTrait;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
 use App\Tests\Support\BackupsDirectoryLockHolderTrait;
 use App\Tests\Support\DeliveryVanMapTrait;
@@ -32,6 +33,7 @@ use Symfony\Component\DomCrawler\Crawler;
 
 class AdministrationBackupListTest extends WebTestCase
 {
+    use AdministrationPageAssertionsTrait;
     use AdministrationSecurityHeadersAssertionsTrait;
     use BackupsDirectoryLockHolderTrait;
     use ClockSensitiveTrait;
@@ -754,12 +756,8 @@ class AdministrationBackupListTest extends WebTestCase
         self::assertSelectorTextSame('h1', 'Supprimer la sauvegarde du 06/12/2026 10:00:00 ?');
         $this->assertSame('Supprimer définitivement', $crawler->filter('form button.danger')->text());
         $this->assertSame('/admin/backups', $crawler->selectLink('Annuler')->attr('href'));
-        $this->assertSame('Annuler', $crawler->filter('.button-row.align-end')->children('a, button, form')->first()->text());
-        $breadcrumbLinks = $crawler->filter('ol.breadcrumb[aria-label="Fil d\'Ariane"] a');
-        $this->assertCount(1, $breadcrumbLinks);
-        $this->assertSame('Sauvegardes', $breadcrumbLinks->text());
-        $this->assertSame('/admin/backups', $breadcrumbLinks->attr('href'));
-        self::assertSelectorTextSame('ol.breadcrumb li:last-child', 'Suppression');
+        $this->assertCancelIsTheFirstControlOfTheEndAlignedButtonRow($crawler);
+        $this->assertBreadcrumbLeadsBackTo($crawler, 'Sauvegardes', '/admin/backups', 'Suppression');
         $this->assertCount(1, $this->findBackupFileNames());
     }
 
@@ -779,8 +777,7 @@ class AdministrationBackupListTest extends WebTestCase
         $this->assertSame($dialog->attr('id') . '-title', $dialog->attr('aria-labelledby'));
         $this->assertSame('Supprimer la sauvegarde du 06/12/2026 10:00:00 ?', $dialog->filter('h2')->text());
         $this->assertSame('Modification, 1 carte.', $dialog->filter('p')->text());
-        $firstControl = $dialog->filter('.button-row.align-end')->children('a, button, form')->first();
-        $this->assertSame('Annuler', $firstControl->text());
+        $firstControl = $this->assertCancelIsTheFirstControlOfTheEndAlignedButtonRow($dialog);
         $this->assertSame('button', $firstControl->nodeName());
         $this->assertTrue($firstControl->matches('[autofocus][data-confirmation-dialog-close]'));
         $this->assertCount(1, $this->findBackupFileNames());

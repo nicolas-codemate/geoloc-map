@@ -11,13 +11,11 @@ use App\Service\MapConfigurationSourceInterface;
 use App\Service\MapDefinitionConverter;
 use App\Service\MapScheduleStateCalculator;
 use App\Service\MapScheduleStateDescriber;
-use App\Service\PivotMapConfigurationValidator;
 use App\Twig\Components\MapLive;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\Clock;
 use Symfony\Component\HttpClient\Response\MockResponse;
-use Symfony\Component\Validator\Validation;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
@@ -59,24 +57,12 @@ trait MapLiveBuildingTrait
 
     protected function buildMapLive(MapConfigurationSourceInterface $mapConfigurationSource, HttpClientInterface $sourceHttpClient, LoggerInterface $logger, string $mapName): MapLive
     {
-        $mapConfigBuilder = $this->buildMapConfigBuilder($mapConfigurationSource, $sourceHttpClient, $logger);
+        $mapConfigBuilder = MapConfigBuilderFactory::build($mapConfigurationSource, $sourceHttpClient, $logger);
 
         $mapLive = new MapLive($mapConfigBuilder, $this->buildMapScheduleStateCalculator($mapConfigBuilder), new MapScheduleStateDescriber(), $logger, $this->geolocatedObjectsPool, new GeolocationSourceStatusStore($this->geolocatedObjectsPool, $logger, new Clock()));
         $mapLive->mapName = $mapName;
 
         return $mapLive;
-    }
-
-    protected function buildMapConfigBuilder(MapConfigurationSourceInterface $mapConfigurationSource, HttpClientInterface $sourceHttpClient, LoggerInterface $logger): MapConfigBuilder
-    {
-        return new MapConfigBuilder(
-            $mapConfigurationSource,
-            $sourceHttpClient,
-            new FrenchHolidayCalculator(),
-            $logger,
-            new PivotMapConfigurationValidator(Validation::createValidator()),
-            new Clock(),
-        );
     }
 
     /**

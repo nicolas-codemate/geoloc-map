@@ -142,7 +142,8 @@ class AdministrationBackupEmailTest extends WebTestCase
     #[Group('slow')]
     public function testASlowMailServerStopsTheSendWithinItsTimeLimitAndShowsTheFailure(): void
     {
-        $slowServerPort = $this->startSlowSmtpServer(secondsBeforeEachReply: 3.0);
+        $secondsBeforeEachReply = 3.0;
+        $slowServerPort = $this->startSlowSmtpServer(secondsBeforeEachReply: $secondsBeforeEachReply);
         $slowServerAddress = '127.0.0.1:' . $slowServerPort;
         $client = $this->createLoggedInAdministrationClientWithEmailRecipients(mailerDsn: 'smtp://' . $slowServerAddress);
 
@@ -151,8 +152,10 @@ class AdministrationBackupEmailTest extends WebTestCase
         $secondsTheSaveTook = (hrtime(true) - $startedAtInNanoseconds) / 1_000_000_000;
 
         self::assertResponseStatusCodeSame(303);
+        // Six replies before QUIT: greeting, EHLO, MAIL, RCPT, DATA and end of data.
+        $secondsTheServerNeedsToFinish = 6 * $secondsBeforeEachReply;
         $this->assertGreaterThan(7.5, $secondsTheSaveTook);
-        $this->assertLessThan(10.0, $secondsTheSaveTook);
+        $this->assertLessThan($secondsTheServerNeedsToFinish, $secondsTheSaveTook);
         $this->assertCount(1, $this->findBackupFileNames());
         $this->assertSame([], $this->getMailerTransport($client)->listSentEmails());
         $this->assertTheOnlyDestinationWarningIsAnUnreachableMailServer($client);

@@ -10,6 +10,7 @@ use App\Form\ExpiredFormMessage;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\MapConfigurationExporter;
 use App\Service\PendingConfigurationImportStore;
+use App\Tests\Support\AdministrationPageAssertionsTrait;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
 use App\Tests\Support\ErrorSummaryAssertionsTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
@@ -27,6 +28,7 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 class AdministrationConfigurationImportTest extends WebTestCase
 {
+    use AdministrationPageAssertionsTrait;
     use AdministrationSecurityHeadersAssertionsTrait;
     use ClockSensitiveTrait;
     use ErrorSummaryAssertionsTrait;
@@ -84,12 +86,8 @@ class AdministrationConfigurationImportTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         self::assertSelectorTextSame('h1', "Aperçu de l'import");
-        $breadcrumbLinks = $previewCrawler->filter('ol.breadcrumb[aria-label="Fil d\'Ariane"] a');
-        $this->assertCount(1, $breadcrumbLinks);
-        $this->assertSame('Export et import', $breadcrumbLinks->text());
-        $this->assertSame('/admin/configuration', $breadcrumbLinks->attr('href'));
-        self::assertSelectorTextSame('ol.breadcrumb li:last-child', 'Aperçu');
-        $this->assertSame('Annuler', $previewCrawler->filter('.button-row.align-end')->children('a, button, form')->first()->text());
+        $this->assertBreadcrumbLeadsBackTo($previewCrawler, 'Export et import', '/admin/configuration', 'Aperçu');
+        $this->assertCancelIsTheFirstControlOfTheEndAlignedButtonRow($previewCrawler);
         self::assertSelectorTextSame(
             'p[role="note"]',
             "La configuration importée remplacera toute la configuration actuelle. La configuration actuelle est d'abord sauvegardée, sauf si des objets ne peuvent pas être déchiffrés : pour annuler l'import, restaurez cette sauvegarde depuis Sauvegardes.",
