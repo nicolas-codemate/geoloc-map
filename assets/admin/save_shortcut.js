@@ -1,4 +1,4 @@
-const SAVE_BUTTON_SELECTOR = 'form .save-bar button.primary[type="submit"]';
+export const SAVE_BAR_SUBMIT_BUTTON_SELECTOR = '.save-bar button.primary[type="submit"]';
 
 document.addEventListener('keydown', (keyboardEvent) => {
     const isSaveCombination =
@@ -10,7 +10,7 @@ document.addEventListener('keydown', (keyboardEvent) => {
         return;
     }
 
-    const saveButtons = document.querySelectorAll(SAVE_BUTTON_SELECTOR);
+    const saveButtons = document.querySelectorAll(`form ${SAVE_BAR_SUBMIT_BUTTON_SELECTOR}`);
     if (saveButtons.length !== 1) {
         return;
     }

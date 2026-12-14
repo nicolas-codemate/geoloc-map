@@ -18,8 +18,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Élargir la fenêtre de temps du test d'envoi lent depuis l'administration](elargir-la-fenetre-de-temps-du-test-d-envoi-lent-depuis-l-ad.md) | test_gap | #83 |
 | [Factoriser les assertions de fil d'Ariane et d'ordre des boutons dans les tests](factoriser-les-assertions-de-fil-d-ariane-et-d-ordre-des-bou.md) | technical_debt | #103 |
 | [Faire du mode tolérant une réaction du parcours strict plutôt qu'un second parcours](faire-du-mode-tolerant-une-reaction-du-parcours-strict-pluto.md) | technical_debt | #59 |
-| [Griser « Enregistrer » pendant un renvoi lancé par « Réessayer »](griser-enregistrer-pendant-un-renvoi-lance-par-reessayer.md) | technical_debt | #129 |
-| [Laisser le widget replié se déplier lui-même](laisser-le-widget-replie-se-deplier-lui-meme.md) | technical_debt | #94 |
 | [Lire GEOLOC_CONFIG_STORAGE en un seul endroit plutôt que dans chaque service](lire-geoloc-config-storage-en-un-seul-endroit-plutot-que-dans.md) | technical_debt | #91 |
 | [Lire la révision de source avec les objets plutôt que par une requête à part](lire-la-revision-de-source-avec-les-objets-plutot-que-par-un.md) | technical_debt | #148 |
 | [Lire et normaliser les cartes du mode json dans la source json plutôt que dans MapConfigBuilder](lire-les-cartes-du-mode-json-dans-la-source-json-plutot-que.md) | technical_debt | #149 |

@@ -1,12 +1,10 @@
-import { setEditorExpanded } from './time_rules_editor.js';
+// A folded block that hides the target listens to this event and unfolds itself.
+export const FORM_ERROR_SUMMARY_REVEAL_EVENT = 'form-error-summary:reveal';
 
 const FIELD_SELECTOR = 'input:not([type="hidden"]):not(:disabled), select:not(:disabled), textarea:not(:disabled)';
 
 function revealTarget(target) {
-    const foldedRuleEditor = target.closest('[data-time-rule-editor][hidden]');
-    if (foldedRuleEditor) {
-        setEditorExpanded(foldedRuleEditor.closest('[data-time-rule]'), true);
-    }
+    target.dispatchEvent(new CustomEvent(FORM_ERROR_SUMMARY_REVEAL_EVENT, { bubbles: true }));
 
     let closedAncestor = target.closest('details:not([open])');
     while (closedAncestor) {
