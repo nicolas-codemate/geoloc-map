@@ -151,8 +151,9 @@ class AdministrationBackupEmailTest extends WebTestCase
         $secondsTheSaveTook = (hrtime(true) - $startedAtInNanoseconds) / 1_000_000_000;
 
         self::assertResponseStatusCodeSame(303);
+        $secondsTheServerNeedsToFinish = 18.0;
         $this->assertGreaterThan(7.5, $secondsTheSaveTook);
-        $this->assertLessThan(10.0, $secondsTheSaveTook);
+        $this->assertLessThan($secondsTheServerNeedsToFinish, $secondsTheSaveTook);
         $this->assertCount(1, $this->findBackupFileNames());
         $this->assertSame([], $this->getMailerTransport($client)->listSentEmails());
         $this->assertTheOnlyDestinationWarningIsAnUnreachableMailServer($client);

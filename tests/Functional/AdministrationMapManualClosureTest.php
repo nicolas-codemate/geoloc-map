@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Form\ExpiredFormMessage;
+use App\Tests\Support\AdministrationPageAssertionsTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\PublicMapPageAfterManualClosureTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
@@ -19,6 +20,7 @@ use Symfony\Component\DomCrawler\Crawler;
 
 class AdministrationMapManualClosureTest extends WebTestCase
 {
+    use AdministrationPageAssertionsTrait;
     use ClockSensitiveTrait;
     use LoggedInAdministrationClientTrait;
     use PublicMapPageAfterManualClosureTrait;
@@ -112,8 +114,7 @@ class AdministrationMapManualClosureTest extends WebTestCase
         $this->assertSame('Réouverture automatique (facultatif)', $dialog->filter('fieldset legend')->text());
         $this->assertCount(1, $dialog->filter('input[name="reopensOnDate"]'));
         $this->assertCount(1, $dialog->filter('input[name="reopensAtTime"]'));
-        $firstControl = $dialog->filter('.button-row.align-end')->children('a, button, form')->first();
-        $this->assertSame('Annuler', $firstControl->text());
+        $firstControl = $this->assertCancelIsTheFirstControlOfTheEndAlignedButtonRow($dialog);
         $this->assertTrue($firstControl->matches('button[autofocus][data-confirmation-dialog-close]'));
         $this->assertSame('/admin/maps/fleet/close?returnTab=settings', $dialog->filter('form')->attr('action'));
     }
@@ -138,7 +139,7 @@ class AdministrationMapManualClosureTest extends WebTestCase
         $dialog = $client->request('GET', '/admin/maps/fleet/objects')->filter('dialog#reopen-map-dialog');
         $this->assertSame('Rouvrir la carte « fleet » ?', $dialog->filter('h2')->text());
         $this->assertSame('La carte suit de nouveau ses règles horaires dès maintenant.', $dialog->filter('p')->text());
-        $this->assertTrue($dialog->filter('.button-row.align-end')->children('a, button, form')->first()->matches('button[autofocus][data-confirmation-dialog-close]'));
+        $this->assertTrue($this->findFirstControlOfTheEndAlignedButtonRow($dialog)->matches('button[autofocus][data-confirmation-dialog-close]'));
         $this->assertSame('primary', $dialog->filter('form button[type="submit"]')->attr('class'));
     }
 

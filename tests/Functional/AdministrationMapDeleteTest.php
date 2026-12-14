@@ -7,6 +7,7 @@ namespace App\Tests\Functional;
 use App\Enum\ConfigurationBackupReason;
 use App\Form\ExpiredFormMessage;
 use App\Service\ConfigurationBackupRecorder;
+use App\Tests\Support\AdministrationPageAssertionsTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
@@ -17,6 +18,7 @@ use Symfony\Component\DomCrawler\Crawler;
 
 class AdministrationMapDeleteTest extends WebTestCase
 {
+    use AdministrationPageAssertionsTrait;
     use ClockSensitiveTrait;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
@@ -47,7 +49,7 @@ class AdministrationMapDeleteTest extends WebTestCase
         $this->assertSame('/admin/backups', $crawler->filter('main section p')->eq(1)->filter('a')->attr('href'));
         $this->assertSame('Supprimer la carte', $crawler->filter('form button.danger')->text());
         $this->assertSame('/admin/maps/fleet/edit', $crawler->selectLink('Annuler')->attr('href'));
-        $this->assertSame('Annuler', $crawler->filter('.button-row.align-end')->children('a, button, form')->first()->text());
+        $this->assertCancelIsTheFirstControlOfTheEndAlignedButtonRow($crawler);
         $this->assertSame(2, $this->countRows('map_definition'));
     }
 
@@ -284,8 +286,7 @@ class AdministrationMapDeleteTest extends WebTestCase
             "La configuration actuelle est d'abord sauvegardée, sauf si des objets ne peuvent pas être déchiffrés : pour récupérer la carte, restaurez cette sauvegarde depuis Sauvegardes.",
             $dialog->filter('p')->eq(1)->text(),
         );
-        $firstControl = $dialog->filter('.button-row.align-end')->children('a, button, form')->first();
-        $this->assertSame('Annuler', $firstControl->text());
+        $firstControl = $this->assertCancelIsTheFirstControlOfTheEndAlignedButtonRow($dialog);
         $this->assertTrue($firstControl->matches('button[autofocus][data-confirmation-dialog-close]'));
         $this->assertSame(2, $this->countRows('map_definition'));
 

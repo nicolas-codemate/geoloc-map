@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Form\ExpiredFormMessage;
+use App\Tests\Support\AdministrationPageAssertionsTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Psr\Cache\CacheItemPoolInterface;
@@ -14,6 +15,7 @@ use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
 class AdministrationGeolocatedObjectDeleteTest extends WebTestCase
 {
+    use AdministrationPageAssertionsTrait;
     use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
@@ -51,7 +53,7 @@ class AdministrationGeolocatedObjectDeleteTest extends WebTestCase
         self::assertSelectorTextContains('main p', 'Son marqueur disparaît des pages publiques ouvertes à leur prochain rafraîchissement.');
         $this->assertSame(self::DELETE_BUTTON_LABEL, $crawler->filter('form button.danger')->text());
         $this->assertSame('/admin/maps/fleet/objects', $crawler->selectLink('Annuler')->attr('href'));
-        $this->assertSame('Annuler', $crawler->filter('.button-row.align-end')->children('a, button, form')->first()->text());
+        $this->assertCancelIsTheFirstControlOfTheEndAlignedButtonRow($crawler);
         $this->assertSame(3, $this->countRows('geolocated_object_definition'));
     }
 
@@ -80,8 +82,7 @@ class AdministrationGeolocatedObjectDeleteTest extends WebTestCase
         $this->assertSame('delete-geolocated-object-dialog-' . $vanId . '-title', $dialog->attr('aria-labelledby'));
         $this->assertSame('Supprimer l\'objet « Van » de la carte « fleet » ?', $dialog->filter('h2')->text());
         $this->assertSame('Son marqueur disparaît des pages publiques ouvertes à leur prochain rafraîchissement.', $dialog->filter('p')->text());
-        $firstControl = $dialog->filter('.button-row.align-end')->children('a, button, form')->first();
-        $this->assertSame('Annuler', $firstControl->text());
+        $firstControl = $this->assertCancelIsTheFirstControlOfTheEndAlignedButtonRow($dialog);
         $this->assertTrue($firstControl->matches('button[autofocus][data-confirmation-dialog-close]'));
         $this->assertSame(3, $this->countRows('geolocated_object_definition'));
 
