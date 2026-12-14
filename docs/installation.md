@@ -314,7 +314,7 @@ The initial import copies the maps of `GEOLOC_OBJECTS` into the base, once:
 - When `GEOLOC_OBJECTS` cannot be read (variable missing, file missing, invalid JSON), no map is written and the base stays empty.
 - The container starts in every case. A map that is not in the base answers 404. While the base is empty, every start runs the import again. To fill the base, correct `GEOLOC_OBJECTS` and recreate the container (`docker compose up -d` after a change in `.env`, `docker compose restart` after a change of `config/geoloc.json`), or import a corrected file from the administration or the console (see [Export and import](administration.md#export-and-import)).
 
-The import writes one of these lines in the container logs. Before it, each warning and each error is logged on its own line, starting with `Initial import: ` (see [Messages of the import](configuration.md#messages-of-the-import)).
+The import writes one of these lines in the container logs. Before it, each warning and each error is logged on its own line: `Initial import: configuration warning: ` or `Initial import: configuration error: `, then the French message (see [Messages of the import](configuration.md#messages-of-the-import)).
 
 | Log line | Base after the import |
 |----------|-----------------------|
@@ -389,7 +389,7 @@ A deployment that still runs from a clone of the repository with `compose.prod.y
    docker compose run --rm --no-deps -e GEOLOC_DATA_DIR=/tmp/geoloc-check -e GEOLOC_BACKUP_DESTINATIONS= -e GEOLOC_BACKUP_EMAIL_RECIPIENTS= --entrypoint sh php -c 'SHELL_VERBOSITY=0 bin/console app:configuration:prepare-source > /dev/null && bin/console doctrine:migrations:migrate --no-interaction > /dev/null && bin/console app:configuration:import-initial'
    ```
 
-   Expect `Initial import done: the maps of GEOLOC_OBJECTS are now stored in the database.`, then `Initial backup written: ...`. An `Initial import aborted` line comes after the errors that explain it: correct `GEOLOC_OBJECTS` first (see [Messages of the import](configuration.md#messages-of-the-import)). The command exits with code 0 in every case: read its lines.
+   Expect `Initial import done: the maps of GEOLOC_OBJECTS are now stored in the database.`, then `Initial backup written: ...`. An `Initial import aborted` line comes after the `Initial import: configuration error: ` lines that explain it: correct `GEOLOC_OBJECTS` first (see [Messages of the import](configuration.md#messages-of-the-import)). The command exits with code 0 in every case: read its lines.
 
 5. Start the new image. Recreate the container (`restart` keeps the old image and environment), then read the import lines:
 

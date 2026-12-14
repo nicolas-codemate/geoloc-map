@@ -138,7 +138,7 @@ class MapConfigBuilder
     private function logWarnings(array $warnings, string $mapName): void
     {
         foreach ($warnings as $warning) {
-            $this->logger->warning($warning, ['map_name' => $mapName]);
+            $this->logger->warning(sprintf('Map "%s": configuration warning: %s', $mapName, $warning), ['map_name' => $mapName]);
         }
     }
 
@@ -154,12 +154,7 @@ class MapConfigBuilder
                 $timeRules[(int) $index] = $this->buildTimeRule($normalizedRule);
             } catch (InvalidTimeRuleException|InvalidDayMatcherException $exception) {
                 $this->logger->warning(
-                    sprintf(
-                        '%s, time_ranges[%s] : %s La règle est ignorée.',
-                        PivotMapConfigurationValidator::describeMapByName($mapName),
-                        $index,
-                        $exception->getMessage(),
-                    ),
+                    sprintf('Map "%s": time rule time_ranges[%s] is ignored: %s', $mapName, $index, $exception->getMessage()),
                     ['map_name' => $mapName],
                 );
             }

@@ -223,7 +223,7 @@ The skipped slots and rules above describe the `json` mode. The import into the 
 
 ### Warnings of the `json` mode
 
-In `json` mode, the map is read with the rules of the import, and a map is always served. Each deviation is one warning in the logs, in French, that starts with the place of the value: `Carte « <mapName> », refresh_interval`, `Carte « <mapName> », time_ranges[0].days[1]`, `Carte « <mapName> », objects[0].name`. The warning ends with what is done:
+In `json` mode, the map is read with the rules of the import, and a map is always served. Each deviation is one warning line in the logs. The line starts with `Map "<mapName>": configuration warning: `, then gives the French message of the import, which starts with the place of the value: `Carte « <mapName> », refresh_interval`, `Carte « <mapName> », time_ranges[0].days[1]`, `Carte « <mapName> », objects[0].name`. The warning ends with what is done:
 
 | Deviation | What the `json` mode does |
 |-----------|---------------------------|
@@ -257,6 +257,8 @@ fichier : Le fichier ne contient aucune carte.
 
 The messages name maps, objects, keys, days and times. They never show a URL or the value of a query parameter.
 
+In the container logs, the initial import writes each message on its own line, after an English prefix: `Initial import: configuration error: ` or `Initial import: configuration warning: `.
+
 ### Values that refuse the import
 
 The import refuses the whole file when one value breaks the rules of the [Configuration Parameters](#configuration-parameters). It lists every refused value, one message each, and writes no map. Among them:
@@ -289,7 +291,7 @@ Without a warning: an empty `query_params` (`{}`) is stored as no parameter, and
 
 ### A `GEOLOC_OBJECTS` that the `json` mode accepts can be refused
 
-The `json` mode skips or tolerates some of the values above, with a warning in the logs: it accepts a `refresh_interval` that is not a whole number of seconds (`1500`), a `last_known_position_max_age` that is not a whole number of minutes (`90`) and a URL that is not an absolute address, it skips a time rule without day, a slot that breaks the rules, an object that breaks a rule, and it opens a slot that ends at `24:00` until midnight. It also serves a map without name, or a second map with the same name, that the import refuses. The import refuses them. A `GEOLOC_OBJECTS` that works in `json` mode, or that an earlier version imported, can then leave the base empty at the first start in `database` mode: every map answers 404 until a corrected file is imported. Read the `Initial import: ` lines of the container logs, correct the values they name (for example `23:59` instead of `24:00`, two slots instead of one that crosses midnight), then start the import again as described in [Initial import](installation.md#initial-import), or import the corrected file. A base that already holds maps is not affected.
+The `json` mode skips or tolerates some of the values above, with a warning in the logs: it accepts a `refresh_interval` that is not a whole number of seconds (`1500`), a `last_known_position_max_age` that is not a whole number of minutes (`90`) and a URL that is not an absolute address, it skips a time rule without day, a slot that breaks the rules, an object that breaks a rule, and it opens a slot that ends at `24:00` until midnight. It also serves a map without name, or a second map with the same name, that the import refuses. The import refuses them. A `GEOLOC_OBJECTS` that works in `json` mode, or that an earlier version imported, can then leave the base empty at the first start in `database` mode: every map answers 404 until a corrected file is imported. Read the `Initial import: configuration error: ` lines of the container logs, correct the values they name (for example `23:59` instead of `24:00`, two slots instead of one that crosses midnight), then start the import again as described in [Initial import](installation.md#initial-import), or import the corrected file. A base that already holds maps is not affected.
 
 ## Modifying Configuration at Runtime
 
