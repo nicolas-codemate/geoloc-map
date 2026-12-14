@@ -1,0 +1,277 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service;
+
+use App\Enum\PivotReadingMode;
+use App\Model\MapConfig;
+use App\Model\PivotMessages;
+use App\Model\PivotNameRegistry;
+use App\Validator\CustomMessageRequirements;
+use App\Validator\DefaultLatitudeRequirements;
+use App\Validator\DefaultLongitudeRequirements;
+use App\Validator\DefaultZoomLevelRequirements;
+use App\Validator\LastKnownPositionMaxAgeRequirements;
+use App\Validator\MapNameRequirements;
+use App\Validator\RefreshIntervalRequirements;
+use Symfony\Component\Validator\Constraint;
+
+/**
+ * Reads one map of GEOLOC_OBJECTS. The tolerant reading applies the default of an invalid value and drops an invalid
+ * custom message.
+ */
+final readonly class PivotMapSectionValidator
+{
+    private const array MAP_KEYS = [
+        'mapName',
+        'default_latitude',
+        'default_longitude',
+        'default_zoom_level',
+        'refresh_interval',
+        'last_known_position_max_age',
+        'custom_message',
+        'time_ranges',
+        'objects',
+    ];
+
+    private const array MAP_DEFAULT_VALUES = [
+        'default_latitude' => [MapConfig::DEFAULT_COORDINATE, ''],
+        'default_longitude' => [MapConfig::DEFAULT_COORDINATE, ''],
+        'default_zoom_level' => [MapConfig::DEFAULT_ZOOM_LEVEL, ''],
+        'refresh_interval' => [MapConfig::DEFAULT_REFRESH_INTERVAL, ' ms'],
+        'last_known_position_max_age' => [MapConfig::DEFAULT_LAST_KNOWN_POSITION_MAX_AGE, ' s'],
+    ];
+
+    private const string DEFAULT_VALUE_APPLIED_MESSAGE = 'La valeur par défaut %s%s est appliquée.';
+
+    private const string DEFAULT_CUSTOM_MESSAGE_APPLIED_MESSAGE = 'Le message par défaut est appliqué.';
+
+    public function __construct(
+        private PivotValueChecker $valueChecker,
+        private PivotTimeRulesValidator $timeRulesValidator,
+        private PivotObjectsValidator $objectsValidator,
+    ) {
+    }
+
+    /**
+     * @return array<string, mixed>|null null when the map is not a JSON object
+     */
+    public function validateMapInFile(mixed $mapConfiguration, string $mapLabel, string $mapPositionInFile, PivotNameRegistry $mapNameRegistry, PivotMessages $messages): ?array
+    {
+        if (!PivotValueChecker::isJsonObject($mapConfiguration)) {
+            $messages->addError($mapLabel, 'la carte doit être un objet JSON.');
+
+            return null;
+        }
+
+        $mapName = $mapConfiguration['mapName'] ?? null;
+        $mapNamePath = self::mapKeyPath($mapLabel, 'mapName');
+        $mapNameIsValid = $this->valueChecker->reportViolations($mapName, new MapNameRequirements(), $mapNamePath, $messages);
+        if ($mapNameIsValid && is_string($mapName)) {
+            $mapNameRegistry->reportDuplicate($mapName, $mapNamePath, 'la ' . $mapPositionInFile, $messages);
+        }
+
+        return $this->readMap($mapConfiguration, $mapLabel, $messages, PivotReadingMode::Strict);
+    }
+
+    /**
+     * @param array<mixed> $mapConfiguration
+     *
+     * @return array<string, mixed>
+     */
+    public function readMapByName(array $mapConfiguration, string $mapName, PivotMessages $messages): array
+    {
+        $mapLabel = PivotMapConfigurationValidator::describeMapByName($mapName);
+
+        return ['mapName' => $mapName, ...$this->readMap($mapConfiguration, $mapLabel, $messages, PivotReadingMode::Tolerant)];
+    }
+
+    public static function mapKeyPath(string $mapLabel, string $mapKey): string
+    {
+        return sprintf('%s, %s', $mapLabel, $mapKey);
+    }
+
+    /**
+     * The import refuses the whole file on any error, so the values it returns for an invalid map are never used.
+     *
+     * @param array<mixed> $mapConfiguration
+     *
+     * @return array<string, mixed>
+     */
+    private function readMap(array $mapConfiguration, string $mapLabel, PivotMessages $messages, PivotReadingMode $readingMode): array
+    {
+        $this->valueChecker->warnAboutUnknownKeys($mapConfiguration, self::MAP_KEYS, $mapLabel, $messages);
+        $knownValues = PivotValueChecker::keepKnownKeysWithAValue($mapConfiguration, self::MAP_KEYS);
+
+        $normalizedMapConfiguration = match ($readingMode) {
+            // The import keeps the keys in the order of the file, the tolerant reading builds the map in its own order.
+            PivotReadingMode::Strict => $knownValues,
+            PivotReadingMode::Tolerant => [],
+        };
+
+        $normalizedMapConfiguration['default_latitude'] = $this->readNumber($knownValues, 'default_latitude', new DefaultLatitudeRequirements(), $mapLabel, $messages, $readingMode);
+        $normalizedMapConfiguration['default_longitude'] = $this->readNumber($knownValues, 'default_longitude', new DefaultLongitudeRequirements(), $mapLabel, $messages, $readingMode);
+        $normalizedMapConfiguration['default_zoom_level'] = $this->readNumber($knownValues, 'default_zoom_level', new DefaultZoomLevelRequirements(), $mapLabel, $messages, $readingMode);
+        $normalizedMapConfiguration['refresh_interval'] = $this->readWholeNumber(
+            $knownValues,
+            'refresh_interval',
+            new RefreshIntervalRequirements(),
+            RefreshIntervalRequirements::MINIMUM_IN_MILLISECONDS,
+            RefreshIntervalRequirements::MAXIMUM_IN_MILLISECONDS,
+            $mapLabel,
+            $messages,
+            $readingMode,
+        );
+        $normalizedMapConfiguration['last_known_position_max_age'] = $this->readWholeNumber(
+            $knownValues,
+            'last_known_position_max_age',
+            new LastKnownPositionMaxAgeRequirements(),
+            LastKnownPositionMaxAgeRequirements::MINIMUM_IN_SECONDS,
+            LastKnownPositionMaxAgeRequirements::MAXIMUM_IN_SECONDS,
+            $mapLabel,
+            $messages,
+            $readingMode,
+        );
+
+        if (array_key_exists('custom_message', $knownValues)) {
+            $customMessageIsValid = $this->valueChecker->reportViolationsAsErrorsOrWarning(
+                $readingMode,
+                $knownValues['custom_message'],
+                new CustomMessageRequirements(),
+                self::mapKeyPath($mapLabel, 'custom_message'),
+                $messages,
+                self::DEFAULT_CUSTOM_MESSAGE_APPLIED_MESSAGE,
+            );
+            if ($customMessageIsValid) {
+                $normalizedMapConfiguration['custom_message'] = $knownValues['custom_message'];
+            }
+        }
+
+        if (!array_key_exists('objects', $knownValues)) {
+            self::warnAboutAbsentValue($readingMode, self::mapKeyPath($mapLabel, 'objects'), 'valeur absente, la carte est importée sans objet.', $messages);
+        }
+
+        if (array_key_exists('time_ranges', $knownValues)) {
+            $normalizedMapConfiguration['time_ranges'] = $this->timeRulesValidator->readTimeRules(
+                $knownValues['time_ranges'],
+                self::mapKeyPath($mapLabel, 'time_ranges'),
+                $messages,
+                $readingMode,
+            );
+        }
+
+        $normalizedMapConfiguration['objects'] = $this->objectsValidator->readObjects(
+            $knownValues['objects'] ?? [],
+            self::mapKeyPath($mapLabel, 'objects'),
+            $messages,
+            $readingMode,
+        );
+
+        return $normalizedMapConfiguration;
+    }
+
+    /**
+     * @param array<string, mixed> $knownValues
+     */
+    private function readNumber(array $knownValues, string $mapKey, Constraint $constraint, string $mapLabel, PivotMessages $messages, PivotReadingMode $readingMode): int|float
+    {
+        [$defaultValue, $defaultValueUnit] = self::MAP_DEFAULT_VALUES[$mapKey];
+        $mapKeyPath = self::mapKeyPath($mapLabel, $mapKey);
+        if (!array_key_exists($mapKey, $knownValues)) {
+            self::warnAboutAbsentValue($readingMode, $mapKeyPath, sprintf('valeur absente, la valeur par défaut %s%s est appliquée.', $defaultValue, $defaultValueUnit), $messages);
+
+            return $defaultValue;
+        }
+
+        $valueIsValid = $this->valueChecker->reportViolationsAsErrorsOrWarning(
+            $readingMode,
+            $knownValues[$mapKey],
+            $constraint,
+            $mapKeyPath,
+            $messages,
+            sprintf(self::DEFAULT_VALUE_APPLIED_MESSAGE, $defaultValue, $defaultValueUnit),
+        );
+
+        return $valueIsValid ? $knownValues[$mapKey] : $defaultValue;
+    }
+
+    /**
+     * The tolerant reading keeps a whole number inside the range of the constraint but not a multiple of its unit: json
+     * mode has always served it.
+     *
+     * @param array<string, mixed> $knownValues
+     */
+    private function readWholeNumber(
+        array $knownValues,
+        string $mapKey,
+        Constraint $constraint,
+        int $minimum,
+        int $maximum,
+        string $mapLabel,
+        PivotMessages $messages,
+        PivotReadingMode $readingMode,
+    ): int {
+        [$defaultValue, $defaultValueUnit] = self::MAP_DEFAULT_VALUES[$mapKey];
+        $defaultWholeNumber = (int) $defaultValue;
+        $mapKeyPath = self::mapKeyPath($mapLabel, $mapKey);
+        if (!array_key_exists($mapKey, $knownValues)) {
+            self::warnAboutAbsentValue($readingMode, $mapKeyPath, sprintf('valeur absente, la valeur par défaut %s%s est appliquée.', $defaultValue, $defaultValueUnit), $messages);
+
+            return $defaultWholeNumber;
+        }
+
+        $value = $knownValues[$mapKey];
+        $violationMessages = $this->valueChecker->listViolationMessages($value, $constraint);
+        if ([] === $violationMessages) {
+            return $value;
+        }
+
+        $valueIsKeptInJsonMode = is_int($value) && $value >= $minimum && $value <= $maximum;
+        $consequenceWhenTolerant = $valueIsKeptInJsonMode
+            ? PivotMessages::VALUE_KEPT_IN_JSON_MODE_MESSAGE
+            : sprintf(self::DEFAULT_VALUE_APPLIED_MESSAGE, $defaultValue, $defaultValueUnit);
+        self::reportViolationsWithValueRead($readingMode, $violationMessages, self::describeValueRead($value, $defaultValueUnit), $mapKeyPath, $messages, $consequenceWhenTolerant);
+
+        return $valueIsKeptInJsonMode ? $value : $defaultWholeNumber;
+    }
+
+    /**
+     * The constraint speaks in the unit of the form, while the file holds a smaller unit: the message adds the value read.
+     *
+     * @param list<string> $violationMessages
+     */
+    private static function reportViolationsWithValueRead(
+        PivotReadingMode $readingMode,
+        array $violationMessages,
+        string $valueReadSuffix,
+        string $path,
+        PivotMessages $messages,
+        string $consequenceWhenTolerant,
+    ): void {
+        $messagesWithValueRead = match ($readingMode) {
+            PivotReadingMode::Strict => array_map(static fn(string $violationMessage): string => $violationMessage . $valueReadSuffix, $violationMessages),
+            PivotReadingMode::Tolerant => [implode(' ', $violationMessages) . $valueReadSuffix],
+        };
+
+        foreach ($messagesWithValueRead as $messageWithValueRead) {
+            $messages->addErrorOrWarning($readingMode, $path, $messageWithValueRead, $consequenceWhenTolerant);
+        }
+    }
+
+    private static function describeValueRead(mixed $value, string $unit): string
+    {
+        return is_int($value) ? sprintf(' (valeur lue : %d%s)', $value, $unit) : '';
+    }
+
+    /**
+     * json mode has always applied the default of an absent value without a warning.
+     */
+    private static function warnAboutAbsentValue(PivotReadingMode $readingMode, string $path, string $message, PivotMessages $messages): void
+    {
+        match ($readingMode) {
+            PivotReadingMode::Strict => $messages->addWarning($path, $message),
+            PivotReadingMode::Tolerant => null,
+        };
+    }
+}
