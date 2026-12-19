@@ -57,7 +57,7 @@ final readonly class RestoreConfigurationBackupCommand
         try {
             $backupContents = ($this->configurationBackupStoreProvider)()->readDecryptedContents($backupId);
         } catch (UnreadableConfigurationBackupException $exception) {
-            $io->error(sprintf('%s Nothing was restored.', OutputFormatter::escape($exception->getMessage())));
+            $io->error(sprintf('%s Nothing was restored.', $exception->getMessage()));
 
             return Command::FAILURE;
         }
@@ -77,7 +77,7 @@ final readonly class RestoreConfigurationBackupCommand
             case ConfigurationReplacementStatus::RefusedByValidation:
                 $io->section('Errors');
                 $io->listing($this->escapeLines($restoreResult->analysisResult->errors));
-                $io->error(sprintf('Backup %s is refused: nothing was restored.', OutputFormatter::escape($backupId)));
+                $io->error(sprintf('Backup %s is refused: nothing was restored.', $backupId));
 
                 return Command::FAILURE;
             case ConfigurationReplacementStatus::RefusedUnreadableCurrentConfiguration:
@@ -126,7 +126,7 @@ final readonly class RestoreConfigurationBackupCommand
             sprintf(
                 '%d map(s) restored from backup %s: the stored configuration is replaced.',
                 count($restoreResult->analysisResult->normalizedMapConfigurations),
-                OutputFormatter::escape($backupId),
+                $backupId,
             ),
             $beforeRestoreLine,
         ]);

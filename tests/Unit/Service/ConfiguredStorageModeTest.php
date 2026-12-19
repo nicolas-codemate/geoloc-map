@@ -29,12 +29,23 @@ class ConfiguredStorageModeTest extends TestCase
         $this->assertSame($expectedConfigurationStorageMode, $configuredStorageMode->resolve());
     }
 
-    public function testInvalidValueIsRefusedWithTheAcceptedValuesWhenResolved(): void
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function refusedValueProvider(): iterable
     {
-        $configuredStorageMode = new ConfiguredStorageMode('sqlite');
+        yield 'unknown mode' => ['sqlite'];
+        yield 'accepted mode in upper case' => ['JSON'];
+        yield 'accepted mode with a capital letter' => ['Database'];
+    }
+
+    #[DataProvider('refusedValueProvider')]
+    public function testInvalidValueIsRefusedWithTheAcceptedValuesWhenResolved(string $refusedValue): void
+    {
+        $configuredStorageMode = new ConfiguredStorageMode($refusedValue);
 
         $this->expectException(InvalidConfigurationStorageModeException::class);
-        $this->expectExceptionMessage('Invalid value "sqlite" for GEOLOC_CONFIG_STORAGE. Accepted values: json, database.');
+        $this->expectExceptionMessage(sprintf('Invalid value "%s" for GEOLOC_CONFIG_STORAGE. Accepted values: json, database.', $refusedValue));
 
         $configuredStorageMode->resolve();
     }

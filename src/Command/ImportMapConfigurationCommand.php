@@ -60,7 +60,7 @@ final readonly class ImportMapConfigurationCommand
         try {
             $fileContents = $this->filesystem->readFile($filePath);
         } catch (IOException $ioException) {
-            $io->error(sprintf('Cannot read the file %s. %s', OutputFormatter::escape($filePath), OutputFormatter::escape($ioException->getMessage())));
+            $io->error(sprintf('Cannot read the file %s. %s', $filePath, $ioException->getMessage()));
 
             return Command::FAILURE;
         }
@@ -131,7 +131,7 @@ final readonly class ImportMapConfigurationCommand
         ]);
 
         if ([] !== $preview->notes) {
-            $io->note($this->escapeLines($preview->notes));
+            $io->note($preview->notes);
         }
     }
 

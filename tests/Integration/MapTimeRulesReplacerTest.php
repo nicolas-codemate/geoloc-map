@@ -78,6 +78,42 @@ class MapTimeRulesReplacerTest extends KernelTestCase
         $this->assertSame('2026-12-08 09:00:00', $this->getDatabaseConnection()->fetchOne('SELECT updated_at FROM map_definition'));
     }
 
+    public function testSaveExpectingAVersionAboveTheStoredOneIsRefused(): void
+    {
+        $mapId = $this->fetchMapId('delivery_van');
+
+        $isApplied = $this->createReplacerOn($this->firstEntityManager)->replaceTimeRulesIfUnchanged(
+            $mapId,
+            2,
+            [['days' => ['Sunday'], 'mode' => TimeRuleMode::OpenAllDay, 'timeSlots' => []]],
+            new DateTimeImmutable('2026-12-08 09:00:00'),
+        );
+
+        $this->assertFalse($isApplied);
+        $this->assertSame(['["Monday"]', '["Tuesday"]'], $this->getDatabaseConnection()->fetchFirstColumn('SELECT days FROM time_rule_definition ORDER BY position'));
+        $this->assertSame(1, (int) $this->getDatabaseConnection()->fetchOne('SELECT time_rules_version FROM map_definition'));
+    }
+
+    public function testSaveLeavesTheTimeRulesAndTheVersionOfAnotherMapUnchanged(): void
+    {
+        $this->storeMapConfigurations([[
+            'mapName' => 'bike_fleet',
+            'time_ranges' => [['days' => ['Wednesday'], 'startTime' => 'open']],
+        ]]);
+        $bikeFleetMapId = $this->fetchMapId('bike_fleet');
+
+        $isApplied = $this->createReplacerOn($this->firstEntityManager)->replaceTimeRulesIfUnchanged(
+            $this->fetchMapId('delivery_van'),
+            1,
+            [['days' => ['Sunday'], 'mode' => TimeRuleMode::OpenAllDay, 'timeSlots' => []]],
+            new DateTimeImmutable('2026-12-08 09:00:00'),
+        );
+
+        $this->assertTrue($isApplied);
+        $this->assertSame(['["Wednesday"]'], $this->getDatabaseConnection()->fetchFirstColumn('SELECT days FROM time_rule_definition WHERE map_definition_id = ?', [$bikeFleetMapId]));
+        $this->assertSame(1, (int) $this->getDatabaseConnection()->fetchOne('SELECT time_rules_version FROM map_definition WHERE id = ?', [$bikeFleetMapId]));
+    }
+
     public function testSaveReplacesTheRulesStoredInTheBaseEvenWhenTheLoadedRulesAreStale(): void
     {
         $mapId = $this->fetchMapId('delivery_van');

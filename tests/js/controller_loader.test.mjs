@@ -42,6 +42,23 @@ test('a controller whose download failed is downloaded again the next time its i
     assert.equal(pendingControllers.hasPendingControllers(), false);
 });
 
+test('a controller used twice before its download ends is downloaded and registered once', async (testContext) => {
+    const application = createApplicationRecordingRegistrations();
+    const registerController = testContext.mock.method(application, 'register');
+    const downloadTimeRulesEditor = testContext.mock.fn(async () => ({ default: TimeRulesEditorController }));
+    const pendingControllers = createPendingControllers(application, { 'time-rules-editor': downloadTimeRulesEditor });
+
+    await Promise.all([
+        pendingControllers.loadController('time-rules-editor'),
+        pendingControllers.loadController('time-rules-editor'),
+    ]);
+
+    assert.equal(downloadTimeRulesEditor.mock.callCount(), 1);
+    assert.equal(registerController.mock.callCount(), 1);
+    assert.equal(application.registeredControllers.get('time-rules-editor'), TimeRulesEditorController);
+    assert.equal(pendingControllers.hasPendingControllers(), false);
+});
+
 test('a controller whose download failed stays pending and its failure is reported', async (testContext) => {
     const reportError = testContext.mock.method(console, 'error', () => {});
     const application = createApplicationRecordingRegistrations();

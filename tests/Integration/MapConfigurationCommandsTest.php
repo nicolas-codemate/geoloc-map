@@ -25,6 +25,10 @@ class MapConfigurationCommandsTest extends KernelTestCase
 
     private const string QUERY_PARAMETER_HOLDING_TAGS = 'ab</>cd<fg=red>ef';
 
+    private const string FILE_NAME_HOLDING_A_TAG = '<fg=red>configuration.json';
+
+    private const string OBJECT_NAME_HOLDING_A_TAG = 'Van <fg=red>A';
+
     private string $dataDirectory;
 
     protected function tearDown(): void
@@ -124,6 +128,31 @@ class MapConfigurationCommandsTest extends KernelTestCase
             trim($this->flattenText($executionResult->getErrorOutput())),
         );
         $this->assertSame(['existing_directory', 'geoloc-map.sqlite'], $this->listDataDirectoryEntriesOtherThanSqliteJournals());
+    }
+
+    public function testExportPrintsAFilePathHoldingAConsoleTagAsGiven(): void
+    {
+        $this->useDatabaseMode();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
+        $exportFilePath = $this->dataDirectory . '/' . self::FILE_NAME_HOLDING_A_TAG;
+
+        $executionResult = self::runCommand('app:configuration:export', ['file-path' => $exportFilePath]);
+
+        $this->assertCommandIsSuccessful($executionResult);
+        $this->assertStringContainsString(sprintf('Configuration exported to %s.', $exportFilePath), $this->flattenText($executionResult->getDisplay()));
+    }
+
+    public function testExportRefusalPrintsADirectoryPathHoldingAConsoleTagAsGiven(): void
+    {
+        $this->useDatabaseMode();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
+        $directoryPath = $this->dataDirectory . '/' . self::FILE_NAME_HOLDING_A_TAG;
+        mkdir($directoryPath);
+
+        $executionResult = self::runCommand('app:configuration:export', ['file-path' => $directoryPath]);
+
+        $this->assertCommandFailed($executionResult);
+        $this->assertStringContainsString(sprintf('%s is a directory', $directoryPath), $this->flattenText($executionResult->getErrorOutput()));
     }
 
     public function testExportIsRefusedWhenAnObjectCannotBeDecrypted(): void
@@ -231,6 +260,32 @@ class MapConfigurationCommandsTest extends KernelTestCase
 
         $this->assertCommandFailed($executionResult);
         $this->assertStringContainsString(sprintf('Cannot read the file %s.', $missingFilePath), $this->flattenText($executionResult->getDisplay()));
+    }
+
+    public function testMissingFileIsRefusedWithItsPathHoldingAConsoleTagPrintedAsGiven(): void
+    {
+        $this->useDatabaseMode();
+        $missingFilePath = $this->dataDirectory . '/' . self::FILE_NAME_HOLDING_A_TAG;
+
+        $executionResult = self::runCommand('app:configuration:import', ['file-path' => $missingFilePath]);
+
+        $this->assertCommandFailed($executionResult);
+        $this->assertStringContainsString(sprintf('Cannot read the file %s.', $missingFilePath), $this->flattenText($executionResult->getDisplay()));
+    }
+
+    public function testDryRunNotePrintsAnObjectNameHoldingAConsoleTagAsStored(): void
+    {
+        $this->useDatabaseMode();
+        $deliveryVanMap = $this->buildDeliveryVanMap(self::SECRET_API_KEY);
+        $deliveryVanMap['objects'][0]['name'] = self::OBJECT_NAME_HOLDING_A_TAG;
+        $this->storeMapConfigurations([$deliveryVanMap]);
+        $this->alterStoredQueryParameters(self::OBJECT_NAME_HOLDING_A_TAG);
+        $importFilePath = $this->writeImportFile([$deliveryVanMap]);
+
+        $executionResult = self::runCommand('app:configuration:import', ['file-path' => $importFilePath, '--dry-run' => true]);
+
+        $this->assertCommandIsSuccessful($executionResult);
+        $this->assertStringContainsString(sprintf("l'objet «\u{202F}%s\u{202F}»", self::OBJECT_NAME_HOLDING_A_TAG), $this->flattenText($executionResult->getDisplay()));
     }
 
     public function testFileLargerThanTheUploadLimitIsImported(): void

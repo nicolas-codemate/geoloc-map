@@ -106,6 +106,25 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
     }
 
     /**
+     * @return iterable<string, array{string}>
+     */
+    public static function storageModeHoldingAngleBracketsProvider(): iterable
+    {
+        yield 'angle brackets' => ['<sqlite>'];
+        yield 'console tag' => ['<error>x</error>'];
+    }
+
+    #[DataProvider('storageModeHoldingAngleBracketsProvider')]
+    public function testUnknownStorageModeHoldingAngleBracketsIsPrintedAsTyped(string $storageModeHoldingAngleBrackets): void
+    {
+        $this->useMissingDataDirectory($storageModeHoldingAngleBrackets);
+
+        $errorOutput = $this->runPrepareCommandExpectingAFailure();
+
+        $this->assertErrorOutputContains(sprintf('Invalid value "%s" for GEOLOC_CONFIG_STORAGE.', $storageModeHoldingAngleBrackets), $errorOutput);
+    }
+
+    /**
      * A null key means the variable is not set at all.
      *
      * @return iterable<string, array{?string}>

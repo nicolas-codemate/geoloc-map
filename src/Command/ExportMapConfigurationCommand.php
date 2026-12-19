@@ -75,12 +75,12 @@ final readonly class ExportMapConfigurationCommand
         try {
             $this->ownerOnlyFileWriter->write($filePath, $exportedJson);
         } catch (IOException $ioException) {
-            $errorIo->error(OutputFormatter::escape($ioException->getMessage()));
+            $errorIo->error($ioException->getMessage());
 
             return Command::FAILURE;
         }
 
-        $io->success(sprintf('Configuration exported to %s.', OutputFormatter::escape($filePath)));
+        $io->success(sprintf('Configuration exported to %s.', $filePath));
         $errorIo->warning(self::PLAINTEXT_WARNING);
 
         return Command::SUCCESS;

@@ -468,6 +468,16 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $this->assertSame([], $this->getStore()->list());
     }
 
+    public function testUnknownBackupIdHoldingAConsoleTagIsPrintedAsGiven(): void
+    {
+        $this->useDatabaseMode();
+
+        $executionResult = self::runCommand('app:backup:restore', ['backup-id' => '<fg=red>backup']);
+
+        $this->assertCommandFailed($executionResult);
+        $this->assertStringContainsString('Configuration backup "<fg=red>backup" does not exist. Nothing was restored.', $this->flattenText($executionResult->getDisplay()));
+    }
+
     public function testAlteredBackupIsRefusedAndChangesNothing(): void
     {
         $this->useDatabaseMode();

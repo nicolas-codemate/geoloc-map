@@ -31,6 +31,21 @@ for (const rule of fixture.summaries) {
     });
 }
 
+test('a rule with a checked day and no checked mode has no summary yet', () => {
+    const weekdays = fixture.weekdayLabels.map((label) => ({ label, isChecked: label === 'Lundi' }));
+
+    const summary = summarizeRule({
+        weekdays,
+        includesAllFrenchHolidays: false,
+        holidayNames: [],
+        dates: [],
+        mode: null,
+        timeSlots: [],
+    }, fixture.timeRuleModes);
+
+    assert.equal(summary, null);
+});
+
 for (const timeInput of fixture.timeInputs) {
     test(`time typed as "${timeInput.typed}"`, () => {
         assert.equal(normalizeTimeInput(timeInput.typed), timeInput.normalized);

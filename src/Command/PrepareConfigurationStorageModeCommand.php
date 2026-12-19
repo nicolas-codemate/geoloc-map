@@ -21,7 +21,6 @@ use App\Service\GeolocEncryptionKeyChecker;
 use Closure;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
@@ -82,7 +81,7 @@ final readonly class PrepareConfigurationStorageModeCommand
             |InvalidBackupEmailConfigurationException
             |RuntimeException $configurationException
         ) {
-            $errorIo->error(OutputFormatter::escape($configurationException->getMessage()));
+            $errorIo->error($configurationException->getMessage());
 
             return Command::FAILURE;
         } catch (IOException) {
