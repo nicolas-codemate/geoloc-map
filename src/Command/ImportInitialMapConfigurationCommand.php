@@ -9,6 +9,7 @@ use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Enum\InitialImportStatus;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\ConfigurationBackupStore;
+use App\Service\ConfiguredStorageMode;
 use App\Service\InitialMapConfigurationImporter;
 use Closure;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -17,17 +18,20 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 
 /**
- * Always exits with success: a refused or unreadable GEOLOC_OBJECTS leaves the base empty and must not stop the container.
+ * In database mode, always exits with success whatever GEOLOC_OBJECTS holds: a refused or unreadable GEOLOC_OBJECTS leaves the base empty and must not stop the container.
  */
 #[AsCommand(name: 'app:configuration:import-initial', description: 'Imports GEOLOC_OBJECTS into an empty configuration database')]
 final readonly class ImportInitialMapConfigurationCommand
 {
     /**
+     * @param Closure(): InitialMapConfigurationImporter $initialMapConfigurationImporterProvider
      * @param Closure(): ConfigurationBackupRecorder $configurationBackupRecorderProvider
      * @param Closure(): ConfigurationBackupStore $configurationBackupStoreProvider
      */
     public function __construct(
-        private InitialMapConfigurationImporter $initialMapConfigurationImporter,
+        private ConfiguredStorageMode $configuredStorageMode,
+        #[AutowireServiceClosure(InitialMapConfigurationImporter::class)]
+        private Closure $initialMapConfigurationImporterProvider,
         #[AutowireServiceClosure(ConfigurationBackupRecorder::class)]
         private Closure $configurationBackupRecorderProvider,
         #[AutowireServiceClosure(ConfigurationBackupStore::class)]
@@ -37,7 +41,14 @@ final readonly class ImportInitialMapConfigurationCommand
 
     public function __invoke(SymfonyStyle $io): int
     {
-        $importStatus = $this->initialMapConfigurationImporter->importWhenDatabaseIsEmpty();
+        $configurationStorageMode = $this->configuredStorageMode->resolve();
+        if (!$configurationStorageMode->storesConfigurationInDatabase()) {
+            $io->error('json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to import into.');
+
+            return Command::FAILURE;
+        }
+
+        $importStatus = ($this->initialMapConfigurationImporterProvider)()->importWhenDatabaseIsEmpty();
 
         $importStatusLine = match ($importStatus) {
             InitialImportStatus::Imported => 'Initial import done: the maps of GEOLOC_OBJECTS are now stored in the database.',
@@ -57,6 +68,7 @@ final readonly class ImportInitialMapConfigurationCommand
             InitialImportStatus::UnreadableConfiguration => false,
         };
         if (!$recordsInitialBackup) {
+            // A refused or unreadable GEOLOC_OBJECTS must not stop the container: the app starts with an empty base.
             return Command::SUCCESS;
         }
 
@@ -72,6 +84,7 @@ final readonly class ImportInitialMapConfigurationCommand
         };
         $io->writeln($backupLine);
 
+        // A failed initial backup must not stop the container: the import itself succeeded.
         return Command::SUCCESS;
     }
 }

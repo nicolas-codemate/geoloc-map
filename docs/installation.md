@@ -389,7 +389,7 @@ A deployment that still runs from a clone of the repository with `compose.prod.y
    docker compose run --rm --no-deps -e GEOLOC_DATA_DIR=/tmp/geoloc-check -e GEOLOC_BACKUP_DESTINATIONS= -e GEOLOC_BACKUP_EMAIL_RECIPIENTS= --entrypoint sh php -c 'SHELL_VERBOSITY=0 bin/console app:configuration:prepare-source > /dev/null && bin/console doctrine:migrations:migrate --no-interaction > /dev/null && bin/console app:configuration:import-initial'
    ```
 
-   Expect `Initial import done: the maps of GEOLOC_OBJECTS are now stored in the database.`, then `Initial backup written: ...`. An `Initial import aborted` line comes after the `Initial import: configuration error: ` lines that explain it: correct `GEOLOC_OBJECTS` first (see [Messages of the import](configuration.md#messages-of-the-import)). The command exits with code 0 in every case: read its lines.
+   Expect `Initial import done: the maps of GEOLOC_OBJECTS are now stored in the database.`, then `Initial backup written: ...`. An `Initial import aborted` line comes after the `Initial import: configuration error: ` lines that explain it: correct `GEOLOC_OBJECTS` first (see [Messages of the import](configuration.md#messages-of-the-import)). In `database` mode the command exits with code 0 whatever `GEOLOC_OBJECTS` holds: read its lines. In `json` mode it imports nothing and exits with code 1.
 
 5. Start the new image. Recreate the container (`restart` keeps the old image and environment), then read the import lines:
 

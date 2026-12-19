@@ -57,6 +57,7 @@ final readonly class SendConfigurationBackupsToDestinationsCommand
     {
         $io->note('GEOLOC_BACKUP_DESTINATIONS and GEOLOC_BACKUP_EMAIL_RECIPIENTS are empty: there is no destination to send the backups to.');
 
+        // No destination is a valid setup: nothing was asked, so nothing failed.
         return Command::SUCCESS;
     }
 

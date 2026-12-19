@@ -30,6 +30,7 @@ use Psr\Log\LogLevel;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\ErrorHandler\BufferingLogger;
 
@@ -305,6 +306,19 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
         $this->assertSame(ConfigurationBackupReason::Initial, $backups[0]->reason);
         $this->assertStringContainsString('-initial-6maps', $backups[0]->id);
         $this->assertStringContainsString(sprintf('Initial backup written: %s.', $backups[0]->id), $commandTester->getDisplay());
+    }
+
+    public function testCommandRefusesJsonModeAndCreatesNoDatabase(): void
+    {
+        $this->setTestEnvironmentVariable('GEOLOC_CONFIG_STORAGE', 'json');
+        rmdir($this->dataDirectory);
+        self::bootKernel();
+
+        $commandTester = $this->runImportCommand();
+
+        $this->assertSame(Command::FAILURE, $commandTester->getStatusCode());
+        $this->assertStringContainsString('json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to import into.', preg_replace('/\s+/', ' ', $commandTester->getDisplay()) ?? '');
+        $this->assertDirectoryDoesNotExist($this->dataDirectory);
     }
 
     public function testCommandBacksUpAPopulatedBaseThatHasNoBackupYet(): void

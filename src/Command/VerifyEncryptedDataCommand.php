@@ -72,6 +72,7 @@ final readonly class VerifyEncryptedDataCommand
         }
 
         $mapDefinitions = match ($configurationStorageMode) {
+            // json mode is not refused here, unlike the other database commands: its encrypted files are still checked below.
             ConfigurationStorageMode::Json => $this->noteThatJsonModeStoresNoValue($io),
             ConfigurationStorageMode::Database => ($this->mapDefinitionRepositoryProvider)()->findAllWithTimeRules(),
         };

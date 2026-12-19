@@ -116,6 +116,7 @@ final readonly class ImportMapConfigurationCommand
             $io->warning('The configuration is imported, but the backup failed: the error is logged.');
         }
 
+        // The import is committed: a failed backup only warns, a retry would import the same file again.
         return Command::SUCCESS;
     }
 
