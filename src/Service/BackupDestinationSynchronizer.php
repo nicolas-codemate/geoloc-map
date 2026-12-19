@@ -236,8 +236,7 @@ final readonly class BackupDestinationSynchronizer
 
         $newestEarlierBackupId = array_key_first($earlierLocalBackupsById);
 
-        // The id starts with a fixed-width UTC timestamp, so the id order is the creation order.
-        return null === $newestEarlierBackupId || strcmp($newestLaterBackupId, $newestEarlierBackupId) > 0;
+        return null === $newestEarlierBackupId || ConfigurationBackup::compareIdsInCreationOrder($newestLaterBackupId, $newestEarlierBackupId) > 0;
     }
 
     /**

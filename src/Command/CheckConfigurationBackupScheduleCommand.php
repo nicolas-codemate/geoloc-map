@@ -6,6 +6,7 @@ namespace App\Command;
 
 use App\Exception\InvalidBackupScheduleException;
 use App\Exception\ScheduledConfigurationBackupUnavailableException;
+use App\Model\DisplayedDateTime;
 use App\Model\ScheduledConfigurationBackupRun;
 use App\Scheduler\ConfigurationBackupScheduleProvider;
 use App\Security\ThrowableLogDescriber;
@@ -27,8 +28,6 @@ use Throwable;
 #[AsCommand(name: 'app:backup:check-schedule', description: 'Checks GEOLOC_CONFIG_STORAGE and GEOLOC_BACKUP_SCHEDULE for the scheduler service and prints the next scheduled backup')]
 final readonly class CheckConfigurationBackupScheduleCommand
 {
-    private const string DISPLAYED_DATE_FORMAT = 'd/m/Y H:i:s';
-
     /**
      * @param Closure(): ScheduledConfigurationBackupRunStore $scheduledConfigurationBackupRunStoreProvider
      */
@@ -60,7 +59,7 @@ final readonly class CheckConfigurationBackupScheduleCommand
         $io->writeln(OutputFormatter::escape(sprintf(
             'Scheduled backups: "%s", next run on %s (%s).',
             $scheduleExpression,
-            $nextRunAt->format(self::DISPLAYED_DATE_FORMAT),
+            $nextRunAt->format(DisplayedDateTime::FORMAT),
             $nextRunAt->getTimezone()->getName(),
         )));
 

@@ -8,6 +8,7 @@ use App\Enum\BackupDestinationFailureScope;
 use App\Exception\BackupDestinationTimeBudgetSpentException;
 use App\Model\BackupDestination;
 use App\Model\BackupDestinationSynchronizationResult;
+use App\Model\ConfigurationBackup;
 use Monolog\Attribute\WithMonologChannel;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\ClockInterface;
@@ -144,8 +145,7 @@ final readonly class BackupDestinationRemoteDirectorySynchronizer implements Bac
     {
         $knownBackupIds = array_values(array_unique([...$remoteBackupIds, ...$localBackupIds]));
 
-        // The id starts with a fixed-width UTC timestamp, so the id order is the creation order.
-        usort($knownBackupIds, static fn (string $firstBackupId, string $secondBackupId): int => strcmp($secondBackupId, $firstBackupId));
+        usort($knownBackupIds, static fn (string $firstBackupId, string $secondBackupId): int => ConfigurationBackup::compareIdsInCreationOrder($secondBackupId, $firstBackupId));
 
         return array_slice($knownBackupIds, 0, $retentionCount);
     }

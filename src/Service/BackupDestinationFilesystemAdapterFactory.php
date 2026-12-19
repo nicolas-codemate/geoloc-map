@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Enum\BackupDestinationType;
 use App\Model\BackupDestination;
 use App\Model\BackupTimeLimits;
-use App\Model\EmailConnectionSettings;
 use App\Model\S3ConnectionSettings;
 use App\Model\SftpConnectionSettings;
 use AsyncAws\Core\Credentials\Credentials;
@@ -23,12 +23,10 @@ final readonly class BackupDestinationFilesystemAdapterFactory implements Backup
 {
     public function createFilesystemAdapter(BackupDestination $backupDestination): FilesystemAdapter
     {
-        $connectionSettings = $backupDestination->connectionSettings;
-
-        return match (true) {
-            $connectionSettings instanceof SftpConnectionSettings => $this->createSftpAdapter($connectionSettings),
-            $connectionSettings instanceof S3ConnectionSettings => $this->createS3Adapter($connectionSettings),
-            $connectionSettings instanceof EmailConnectionSettings => throw new LogicException('An e-mail destination has no filesystem.'),
+        return match ($backupDestination->type) {
+            BackupDestinationType::Sftp => $this->createSftpAdapter($backupDestination->getSftpConnectionSettings()),
+            BackupDestinationType::S3 => $this->createS3Adapter($backupDestination->getS3ConnectionSettings()),
+            BackupDestinationType::Email => throw new LogicException('An e-mail destination has no filesystem.'),
         };
     }
 

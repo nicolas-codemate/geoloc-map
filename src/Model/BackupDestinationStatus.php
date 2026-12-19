@@ -13,8 +13,6 @@ use LogicException;
 
 final readonly class BackupDestinationStatus
 {
-    private const string DISPLAYED_DATE_FORMAT = 'd/m/Y H:i:s';
-
     /**
      * @param DateTimeImmutable|null $lastFailedAt null when $lastFailure is null, set otherwise
      * @param array<string, EmailRecipientDeliveryStatus> $emailRecipientStatuses keyed by recipient address; empty for any other destination and before the first send
@@ -150,14 +148,14 @@ final readonly class BackupDestinationStatus
     {
         $lastSucceededAt = $this->lastSucceededAt ?? throw new LogicException('A backup destination that never received a backup has no success date.');
 
-        return $lastSucceededAt->setTimezone($timeZone)->format(self::DISPLAYED_DATE_FORMAT);
+        return DisplayedDateTime::formatInTimeZone($lastSucceededAt, $timeZone);
     }
 
     public function formatLastFailedAt(DateTimeZone $timeZone): string
     {
         $lastFailedAt = $this->lastFailedAt ?? throw new LogicException('A backup destination that never failed has no failure date.');
 
-        return $lastFailedAt->setTimezone($timeZone)->format(self::DISPLAYED_DATE_FORMAT);
+        return DisplayedDateTime::formatInTimeZone($lastFailedAt, $timeZone);
     }
 
     /**

@@ -25,6 +25,12 @@ final readonly class ConfigurationBackup
 
     public function formatCreatedAt(DateTimeZone $timeZone): string
     {
-        return $this->createdAt->setTimezone($timeZone)->format('d/m/Y H:i:s');
+        return DisplayedDateTime::formatInTimeZone($this->createdAt, $timeZone);
+    }
+
+    public static function compareIdsInCreationOrder(string $firstBackupId, string $secondBackupId): int
+    {
+        // The id starts with a fixed-width UTC timestamp, so the id order is the creation order.
+        return strcmp($firstBackupId, $secondBackupId);
     }
 }

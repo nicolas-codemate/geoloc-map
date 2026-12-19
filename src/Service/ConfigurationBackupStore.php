@@ -123,10 +123,9 @@ final readonly class ConfigurationBackupStore
             }
         }
 
-        // The id starts with a fixed-width UTC timestamp, so the id order is the creation order.
         usort(
             $backups,
-            static fn (ConfigurationBackup $firstBackup, ConfigurationBackup $secondBackup): int => strcmp($secondBackup->id, $firstBackup->id),
+            static fn (ConfigurationBackup $firstBackup, ConfigurationBackup $secondBackup): int => ConfigurationBackup::compareIdsInCreationOrder($secondBackup->id, $firstBackup->id),
         );
 
         return $backups;

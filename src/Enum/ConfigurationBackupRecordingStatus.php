@@ -11,4 +11,15 @@ enum ConfigurationBackupRecordingStatus: string
     case EmptyConfiguration = 'empty-configuration';
     case UnreadableConfiguration = 'unreadable-configuration';
     case Failed = 'failed';
+
+    public function getFrenchLabel(): string
+    {
+        return match ($this) {
+            self::Created => 'sauvegarde créée',
+            self::IdenticalToNewest => 'configuration identique à la dernière sauvegarde, aucun fichier créé',
+            self::EmptyConfiguration => 'aucune carte, aucun fichier créé',
+            self::UnreadableConfiguration => 'échec, des objets ne peuvent pas être déchiffrés',
+            self::Failed => "échec, l'erreur est journalisée",
+        };
+    }
 }

@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Enum\BackupDestinationType;
 use App\Exception\BackupDestinationCheckFailedException;
 use App\Model\BackupDestination;
-use App\Model\EmailConnectionSettings;
-use App\Model\S3ConnectionSettings;
-use App\Model\SftpConnectionSettings;
 use League\Flysystem\FileAttributes;
 use League\Flysystem\Filesystem;
 use LogicException;
@@ -140,13 +138,11 @@ final class BackupDestinationRemoteDirectory
      */
     private function assertRootDirectoryExists(Filesystem $filesystem): void
     {
-        $connectionSettings = $this->destination->connectionSettings;
-
         // A bucket has no directory: a prefix without any file simply lists nothing.
-        $rootDirectoryExists = match (true) {
-            $connectionSettings instanceof SftpConnectionSettings => $filesystem->directoryExists(''),
-            $connectionSettings instanceof S3ConnectionSettings => true,
-            $connectionSettings instanceof EmailConnectionSettings => throw new LogicException('An e-mail destination has no filesystem.'),
+        $rootDirectoryExists = match ($this->destination->type) {
+            BackupDestinationType::Sftp => $filesystem->directoryExists(''),
+            BackupDestinationType::S3 => true,
+            BackupDestinationType::Email => throw new LogicException('An e-mail destination has no filesystem.'),
         };
 
         if (!$rootDirectoryExists) {
