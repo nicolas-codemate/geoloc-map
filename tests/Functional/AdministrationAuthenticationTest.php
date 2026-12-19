@@ -305,6 +305,12 @@ class AdministrationAuthenticationTest extends WebTestCase
         $this->assertCount(1, $crawler->filter('link[rel="modulepreload"][href^="/assets/admin-"]'));
         $this->assertCount(0, $crawler->filter('link[rel="stylesheet"][href^="/assets/styles/app-"]'));
         $this->assertStringContainsString("import 'admin';", $crawler->filter('script[type="module"]')->text());
+        $this->assertCount(0, $crawler->filter('link[rel="modulepreload"][href*="_controller"]'));
+        $importmap = json_decode($crawler->filter('script[type="importmap"]')->text(null, false), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertIsArray($importmap);
+        $this->assertIsArray($importmap['imports']);
+        $this->assertArrayHasKey('@hotwired/stimulus', $importmap['imports']);
+        $this->assertNotEmpty(array_filter(array_keys($importmap['imports']), static fn (string $name): bool => str_ends_with($name, 'admin/form_error_summary_controller.js')));
     }
 
     public function testLoginPageTellsWhoCanResetALostPassword(): void

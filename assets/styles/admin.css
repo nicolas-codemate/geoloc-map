@@ -136,6 +136,11 @@ code {
     border: 0 !important;
 }
 
+/* Important, so that a layout rule on the child divs of a container, like .form-stack > div, cannot turn the wrapper into a box. */
+.controller-scope {
+    display: contents !important;
+}
+
 @media (width <= 64rem) {
     .visually-hidden-on-narrow-screens {
         position: absolute !important;
@@ -994,6 +999,8 @@ tbody tr:last-child > * {
 
 .table-actions > .button,
 .table-actions > button,
+.table-actions > .controller-scope > .button,
+.table-actions > .controller-scope > button,
 .table-actions > form > button {
     white-space: nowrap;
 }

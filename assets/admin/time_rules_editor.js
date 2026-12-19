@@ -17,8 +17,8 @@ import {
 } from './time_rule_day_choices.js';
 import { addTypedDate, DATES_FIELD_SELECTOR, hasDateLeftInEntry, initializeDateTags } from './time_rule_dates.js';
 import { formatPivotTimeInFrench, normalizeTimeInput, splitTypedDates, summarizeRule } from './time_rule_summary.js';
-import { FORM_ERROR_SUMMARY_REVEAL_EVENT } from './form_error_summary.js';
-import { markFormAsChanged } from './unsaved_changes.js';
+import { FORM_ERROR_SUMMARY_REVEAL_EVENT } from './form_error_summary_reveal_event.js';
+import { announceFormEdited } from './form_edited_event.js';
 
 const TIME_SLOTS_MODE_VALUE = 'time_slots';
 const RULE_INDEX_PATTERN = /(\[timeRules\]\[|_timeRules_)(\d+|__rule__)(?=\]|_|$)/g;
@@ -360,7 +360,7 @@ function runRuleAction(actionButton) {
     }
 
     hideOutdatedSavedFeedback();
-    markFormAsChanged(actionButton.form ?? findRuleList().closest('form'));
+    announceFormEdited(actionButton.form ?? findRuleList().closest('form'));
 }
 
 document.addEventListener('click', (clickEvent) => {
@@ -368,7 +368,7 @@ document.addEventListener('click', (clickEvent) => {
     if (presetButton) {
         addRuleFromPreset(presetButton.dataset.timeRulePreset);
         hideOutdatedSavedFeedback();
-        markFormAsChanged(presetButton.form);
+        announceFormEdited(presetButton.form);
 
         return;
     }

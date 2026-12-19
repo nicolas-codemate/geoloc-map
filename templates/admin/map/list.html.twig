@@ -1,6 +1,8 @@
 {% extends 'admin/layout.html.twig' %}
 {% from 'admin/_macros.html.twig' import count_with_noun %}
 
+{% set sourceStatesUrl = mapListEntries is not empty ? path('admin_source_states') : null %}
+
 {% block title %}Cartes{% endblock %}
 
 {% block body %}
@@ -24,7 +26,7 @@
             <a class="button primary" href="{{ path('admin_map_create') }}">Créer la première carte</a>
         </section>
     {% else %}
-        <div class="table-card" data-source-states-url="{{ path('admin_source_states') }}">
+        <div class="table-card">
             <table class="map-list">
                 <caption class="visually-hidden">Cartes configurées</caption>
                 <thead>

@@ -1,5 +1,5 @@
 import { normalizeTypedDates, parseTypedDate, splitTypedDates } from './time_rule_summary.js';
-import { markFormAsChanged } from './unsaved_changes.js';
+import { announceFormEdited } from './form_edited_event.js';
 
 export const DATES_FIELD_SELECTOR = 'input[name$="[dates]"]';
 const DATE_LIST_ROW_SELECTOR = '[data-date-list-field]';
@@ -192,7 +192,7 @@ for (const eventName of ['input', 'change']) {
             showEntryError(findTagsArea(entryInput.closest('[data-time-rule]')), '');
         }
         if (entryInput.value.trim() !== '') {
-            markFormAsChanged(entryInput.form);
+            announceFormEdited(entryInput.form);
         }
     }, true);
 }

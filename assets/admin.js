@@ -1,16 +1,23 @@
 import '@hotwired/turbo';
+import { Application } from '@hotwired/stimulus';
 import './styles/admin.css';
-import './admin/copy_text.js';
-import './admin/confirmation_dialog.js';
-import './admin/embed_code_size.js';
-import './admin/password_visibility_toggle.js';
-import './admin/save_shortcut.js';
-import './admin/unsaved_changes.js';
-import './admin/form_submission_feedback.js';
-import './admin/map_rename_confirmation.js';
-import './admin/map_center_picker.js';
+import { loadControllersWhenUsed } from './admin/controller_loader.js';
 import './admin/time_rules_editor.js';
-import './admin/form_error_summary.js';
 import './admin/geolocated_object_editor.js';
 import './admin/geolocation_source_tester.js';
-import './admin/source_states.js';
+
+loadControllersWhenUsed(Application.start(), {
+    'confirmation-dialog': () => import('./admin/confirmation_dialog_controller.js'),
+    'copy-announcement': () => import('./admin/copy_announcement_controller.js'),
+    'copy-text': () => import('./admin/copy_text_controller.js'),
+    'embed-code-size': () => import('./admin/embed_code_size_controller.js'),
+    'flash-message': () => import('./admin/flash_message_controller.js'),
+    'form-error-summary': () => import('./admin/form_error_summary_controller.js'),
+    'form-submission-feedback': () => import('./admin/form_submission_feedback_controller.js'),
+    'map-center-picker': () => import('./admin/map_center_picker_controller.js'),
+    'map-rename-confirmation': () => import('./admin/map_rename_confirmation_controller.js'),
+    'password-visibility-toggle': () => import('./admin/password_visibility_toggle_controller.js'),
+    'save-shortcut': () => import('./admin/save_shortcut_controller.js'),
+    'source-states': () => import('./admin/source_states_controller.js'),
+    'unsaved-changes': () => import('./admin/unsaved_changes_controller.js'),
+});

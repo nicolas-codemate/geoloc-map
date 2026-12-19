@@ -1,9 +1,13 @@
 {% extends 'admin/layout.html.twig' %}
+{% from 'admin/_macros.html.twig' import edited_form_start %}
+
+{% set currentTab = constant('App\\Enum\\MapSheetTab::TimeRules') %}
+{% set sourceStatesUrl = path(currentTab.sourceStatesRouteName, {mapName: mapSheetHeader.name}) %}
 
 {% block title %}Règles horaires de la carte « {{ mapSheetHeader.name }} »{% endblock %}
 
 {% block body %}
-    {{ include('admin/map/_sheet_header.html.twig', {mapSheetHeader: mapSheetHeader, currentTab: constant('App\\Enum\\MapSheetTab::TimeRules')}, with_context = false) }}
+    {{ include('admin/map/_sheet_header.html.twig', {mapSheetHeader: mapSheetHeader, currentTab: currentTab}, with_context = false) }}
 
     <div class="time-rules-layout">
         <div>
@@ -18,7 +22,7 @@
                 {% endif %}
             {% endif %}
 
-            {{ form_start(form, {attr: {'data-unsaved-changes-form': ''}}) }}
+            {{ edited_form_start(form) }}
                 {{ form_errors(form) }}
 
                 <p class="card-section" data-empty-time-rules{% if form.timeRules|length > 0 %} hidden{% endif %}>Aucune règle : la carte est toujours ouverte</p>
@@ -68,7 +72,7 @@
                 <div class="save-bar">
                     <div>
                         {{ include('admin/_save_bar_status.html.twig', {form: form}, with_context = false) }}
-                        <a class="button" data-discard-changes href="{{ path('admin_map_time_rules', {mapName: mapSheetHeader.name}) }}"{% if not (form.vars.submitted and not form.vars.valid) %} hidden{% endif %}>Annuler les modifications</a>
+                        <a class="button" data-discard-changes data-unsaved-changes-target="discardLink" data-action="click->unsaved-changes#discard" href="{{ path('admin_map_time_rules', {mapName: mapSheetHeader.name}) }}"{% if not (form.vars.submitted and not form.vars.valid) %} hidden{% endif %}>Annuler les modifications</a>
                         <button type="submit" class="primary">Enregistrer les règles horaires</button>
                     </div>
                 </div>

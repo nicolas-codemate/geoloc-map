@@ -12,13 +12,13 @@
         {% endif %}
 
         {# form_login answers with a redirect, not with the 422 or 303 status Turbo expects from a form. #}
-        <form method="post" data-turbo="false" class="form-stack">
+        <form method="post" data-turbo="false" class="form-stack" data-controller="password-visibility-toggle" data-action="submit->password-visibility-toggle#hidePassword">
             <input type="hidden" name="_username" value="admin">
             <div>
                 <label for="password">Mot de passe</label>
                 <div class="password-field">
-                    <input type="password" id="password" name="_password" autocomplete="current-password" aria-describedby="password-help" required autofocus>
-                    <button type="button" class="quiet small" aria-pressed="false" aria-controls="password" data-password-visibility-toggle>Afficher<span class="visually-hidden"> le mot de passe</span></button>
+                    <input type="password" id="password" name="_password" autocomplete="current-password" aria-describedby="password-help" required autofocus data-password-visibility-toggle-target="password">
+                    <button type="button" class="quiet small" aria-pressed="false" aria-controls="password" data-password-visibility-toggle data-password-visibility-toggle-target="toggleButton" data-action="click->password-visibility-toggle#toggle">Afficher<span class="visually-hidden"> le mot de passe</span></button>
                 </div>
                 <p class="help-text" id="password-help">Mot de passe perdu ? La personne qui a installé l'application peut le redéfinir.</p>
             </div>

@@ -1,5 +1,7 @@
-<a class="{{ linkClass }}" href="{{ confirmationPageUrl }}" data-confirmation-dialog="{{ dialogId }}">{% block link_label %}{% endblock %}</a>
-<dialog class="confirmation-dialog" id="{{ dialogId }}" aria-labelledby="{{ dialogId }}-title">
-    <h2 id="{{ dialogId }}-title">{% block dialog_title %}{% endblock %}</h2>
-    {% block confirmation %}{% endblock %}
-</dialog>
+<div class="controller-scope" data-controller="confirmation-dialog" data-action="turbo:before-cache@document->confirmation-dialog#closeWhenOpen">
+    <a class="{{ linkClass }}" href="{{ confirmationPageUrl }}" data-confirmation-dialog="{{ dialogId }}" data-action="click->confirmation-dialog#open">{% block link_label %}{% endblock %}</a>
+    <dialog class="confirmation-dialog" id="{{ dialogId }}" aria-labelledby="{{ dialogId }}-title" data-confirmation-dialog-target="dialog" data-action="close->confirmation-dialog#restoreFocus">
+        <h2 id="{{ dialogId }}-title">{% block dialog_title %}{% endblock %}</h2>
+        {% block confirmation %}{% endblock %}
+    </dialog>
+</div>

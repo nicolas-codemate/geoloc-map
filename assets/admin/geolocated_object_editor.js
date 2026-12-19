@@ -4,7 +4,7 @@ import {
     removeItemAndFocusNeighbour,
     rewriteIndexedAttributes,
 } from './indexed_collection.js';
-import { markFormAsChanged } from './unsaved_changes.js';
+import { announceFormEdited } from './form_edited_event.js';
 
 const SANDBOX_SOURCE_TYPE_VALUE = 'sandbox';
 const PARAMETER_INDEX_PATTERN = /(\[queryParameters\]\[|_queryParameters_)(\d+|__parameter__)(?=\]|_|$)/g;
@@ -58,7 +58,7 @@ document.addEventListener('click', (clickEvent) => {
             break;
     }
 
-    markFormAsChanged(form);
+    announceFormEdited(form);
 });
 
 document.addEventListener('change', (changeEvent) => {

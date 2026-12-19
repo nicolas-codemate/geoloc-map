@@ -1,4 +1,5 @@
 {% extends 'admin/layout.html.twig' %}
+{% from 'admin/_macros.html.twig' import edited_form_start %}
 
 {% set isEdit = originalObjectName is not null %}
 {% set pageTitle = isEdit ? "Modifier l'objet « " ~ originalObjectName ~ ' » de la carte « ' ~ mapName ~ ' »' : 'Nouvel objet de la carte « ' ~ mapName ~ ' »' %}
@@ -17,7 +18,7 @@
 
     {{ include('admin/_form_error_summary.html.twig', {form: form, refusalTitle: 'Non enregistré'}, with_context = false) }}
 
-    {{ form_start(form, {attr: {'data-unsaved-changes-form': ''}}) }}
+    {{ edited_form_start(form) }}
         {{ form_errors(form) }}
 
         <div class="object-form-layout">

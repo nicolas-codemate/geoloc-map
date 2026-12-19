@@ -456,7 +456,7 @@ class AdministrationMapFormTest extends WebTestCase
         $token = $crawler->filter('input[type="hidden"][name="map_settings[_token]"]');
         $this->assertCount(1, $token);
         $this->assertGreaterThan(20, strlen((string) $token->attr('value')));
-        $this->assertCount(0, $crawler->filter('main form[data-controller], main form[data-turbo="false"]'));
+        $this->assertCount(0, $crawler->filter('main form[data-controller~="csrf-protection"], main form[data-turbo="false"]'));
     }
 
     public function testEditShowsTheStoredSettingsAndSavesTheChanges(): void
