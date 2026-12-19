@@ -13,13 +13,17 @@ use Symfony\Component\Validator\Constraints\Type;
 #[\Attribute(\Attribute::TARGET_PROPERTY | \Attribute::TARGET_METHOD)]
 final class DefaultZoomLevelRequirements extends Compound
 {
+    public const int MINIMUM = 0;
+
+    public const int MAXIMUM = 19;
+
     protected function getConstraints(array $options): array
     {
         return [
             new Sequentially([
                 new NotNull(message: 'Le niveau de zoom est obligatoire.'),
                 new Type(type: 'int', message: 'Le niveau de zoom doit être un nombre entier.'),
-                new Range(notInRangeMessage: 'Le niveau de zoom doit être compris entre {{ min }} et {{ max }}.', min: 0, max: 19),
+                new Range(notInRangeMessage: 'Le niveau de zoom doit être compris entre {{ min }} et {{ max }}.', min: self::MINIMUM, max: self::MAXIMUM),
             ]),
         ];
     }

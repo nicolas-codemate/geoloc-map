@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Enum\ConfigurationBackupReason;
-use App\Form\ExpiredFormMessage;
 use App\Repository\MapDefinitionRepository;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\MapAdministrationUrlGenerator;
@@ -17,6 +16,7 @@ use Symfony\Component\Routing\Attribute\Route;
 class AdministrationGeolocatedObjectDeleteController extends AbstractController
 {
     use RecordsConfigurationBackupAfterSaveTrait;
+    use RedirectsExpiredFormTrait;
     use RendersUnknownMapPageTrait;
 
     public function __construct(
@@ -47,9 +47,7 @@ class AdministrationGeolocatedObjectDeleteController extends AbstractController
 
         $submittedToken = $request->getPayload()->getString('_token');
         if (!$this->isCsrfTokenValid('delete-geolocated-object-' . $objectId, $submittedToken)) {
-            $this->addFlash('error', ExpiredFormMessage::TEXT);
-
-            return $this->redirectToRoute('admin_map_geolocated_object_delete', ['mapName' => $mapName, 'objectId' => $objectId], Response::HTTP_SEE_OTHER);
+            return $this->redirectToRouteWithExpiredFormMessage('admin_map_geolocated_object_delete', ['mapName' => $mapName, 'objectId' => $objectId]);
         }
 
         $this->mapDefinitionRepository->deleteGeolocatedObjectOfMap($mapSummary['id'], $objectId);

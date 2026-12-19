@@ -63,7 +63,7 @@ final class MapSettings
         $mapSettings->defaultLatitude = $mapDefinition->getDefaultLatitude();
         $mapSettings->defaultLongitude = $mapDefinition->getDefaultLongitude();
         $mapSettings->defaultZoomLevel = $mapDefinition->getDefaultZoomLevel();
-        $mapSettings->refreshIntervalInSeconds = (int) ceil($mapDefinition->getRefreshInterval() / RefreshIntervalRequirements::MILLISECONDS_PER_SECOND);
+        $mapSettings->refreshIntervalInSeconds = $mapSettings->getStoredRefreshIntervalInSecondsRoundedUp();
         $mapSettings->lastKnownPositionMaxAgeInMinutes = intdiv($mapDefinition->getLastKnownPositionMaxAge(), LastKnownPositionMaxAgeRequirements::SECONDS_PER_MINUTE);
         $mapSettings->customMessage = $mapDefinition->getCustomMessage();
 
@@ -121,6 +121,15 @@ final class MapSettings
         }
 
         return $this->customMessage;
+    }
+
+    public function getStoredRefreshIntervalInSecondsRoundedUp(): ?int
+    {
+        if (null === $this->storedRefreshIntervalInMilliseconds) {
+            return null;
+        }
+
+        return (int) ceil($this->storedRefreshIntervalInMilliseconds / RefreshIntervalRequirements::MILLISECONDS_PER_SECOND);
     }
 
     public function isStoredRefreshIntervalRounded(): bool

@@ -7,6 +7,8 @@ namespace App\Form;
 use App\Enum\GeolocationSourceType;
 use App\Form\Model\GeolocatedObjectSettings;
 use App\Form\Model\QueryParameterSettings;
+use App\Validator\CoordinateJsonPathRequirements;
+use App\Validator\GeolocatedObjectNameRequirements;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\CollectionType;
 use Symfony\Component\Form\Extension\Core\Type\EnumType;
@@ -27,7 +29,7 @@ final class GeolocatedObjectType extends AbstractType
             ->add('name', TextType::class, [
                 'label' => 'Nom',
                 'help' => "Il identifie le marqueur et s'affiche dans son infobulle.",
-                'attr' => ['maxlength' => 255],
+                'attr' => ['maxlength' => GeolocatedObjectNameRequirements::MAXIMUM_LENGTH],
             ])
             ->add('sourceType', EnumType::class, [
                 'class' => GeolocationSourceType::class,
@@ -61,13 +63,13 @@ final class GeolocatedObjectType extends AbstractType
                 'label' => 'Chemin de la latitude',
                 'required' => false,
                 'help' => 'Une clé de premier niveau : lat pour la réponse {"lat": 48.85, "lng": 2.35}. Ou un chemin imbriqué : position.lat pour la réponse {"position": {"lat": 48.85}}.',
-                'attr' => ['maxlength' => 255],
+                'attr' => ['maxlength' => CoordinateJsonPathRequirements::MAXIMUM_LENGTH],
             ])
             ->add('longitudeJsonPath', TextType::class, [
                 'label' => 'Chemin de la longitude',
                 'required' => false,
                 'help' => 'Une clé de premier niveau : lng pour la réponse {"lat": 48.85, "lng": 2.35}. Ou un chemin imbriqué : position.lng pour la réponse {"position": {"lng": 2.35}}.',
-                'attr' => ['maxlength' => 255],
+                'attr' => ['maxlength' => CoordinateJsonPathRequirements::MAXIMUM_LENGTH],
             ]);
     }
 
@@ -75,7 +77,6 @@ final class GeolocatedObjectType extends AbstractType
     {
         $resolver->setDefaults([
             'data_class' => GeolocatedObjectSettings::class,
-            'csrf_message' => ExpiredFormMessage::TEXT,
         ]);
     }
 }

@@ -6,7 +6,6 @@ namespace App\Controller\Admin;
 
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
-use App\Form\ExpiredFormMessage;
 use App\Model\ConfigurationBackupRecordingResult;
 use App\Service\ConfigurationBackupRecorder;
 use LogicException;
@@ -18,6 +17,8 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationBackupCreateController extends AbstractController
 {
+    use RedirectsExpiredFormTrait;
+
     public function __construct(
         private readonly ConfigurationBackupRecorder $configurationBackupRecorder,
         private readonly ClockInterface $clock,
@@ -29,9 +30,7 @@ class AdministrationBackupCreateController extends AbstractController
     {
         $submittedToken = $request->getPayload()->getString('_token');
         if (!$this->isCsrfTokenValid('create-backup', $submittedToken)) {
-            $this->addFlash('error', ExpiredFormMessage::TEXT);
-
-            return $this->redirectToRoute('admin_backups', [], Response::HTTP_SEE_OTHER);
+            return $this->redirectToRouteWithExpiredFormMessage('admin_backups');
         }
 
         $recordingResult = $this->configurationBackupRecorder->record(ConfigurationBackupReason::Manual);

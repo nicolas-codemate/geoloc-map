@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Enum\PendingConfigurationPurpose;
-use App\Form\ExpiredFormMessage;
 use App\Service\PendingConfigurationImportSession;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -14,6 +13,8 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationConfigurationImportCancelController extends AbstractController
 {
+    use RedirectsExpiredFormTrait;
+
     public function __construct(private readonly PendingConfigurationImportSession $pendingConfigurationImportSession)
     {
     }
@@ -23,9 +24,7 @@ class AdministrationConfigurationImportCancelController extends AbstractControll
     {
         $submittedToken = $request->getPayload()->getString('_token');
         if (!$this->isCsrfTokenValid('cancel-configuration-import', $submittedToken)) {
-            $this->addFlash('error', ExpiredFormMessage::TEXT);
-
-            return $this->redirectToRoute('admin_configuration_import_preview', [], Response::HTTP_SEE_OTHER);
+            return $this->redirectToRouteWithExpiredFormMessage('admin_configuration_import_preview');
         }
 
         $this->pendingConfigurationImportSession->discard(PendingConfigurationPurpose::Import);

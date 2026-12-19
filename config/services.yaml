@@ -49,6 +49,10 @@ services:
     App\Service\BackupEmailInstanceName:
         factory: [null, 'fromProcessEnvironment']
 
+    App\Form\Extension\ExpiredFormMessageTypeExtension:
+        tags:
+            - { name: form.type_extension, priority: -1 }
+
 when@test:
     services:
         test.client:

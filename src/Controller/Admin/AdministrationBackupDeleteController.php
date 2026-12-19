@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Controller\Admin;
 
-use App\Form\ExpiredFormMessage;
 use App\Service\ConfigurationBackupStore;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Clock\ClockInterface;
@@ -15,6 +14,8 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationBackupDeleteController extends AbstractController
 {
+    use RedirectsExpiredFormTrait;
+
     public function __construct(
         private readonly ConfigurationBackupStore $configurationBackupStore,
         private readonly ClockInterface $clock,
@@ -43,9 +44,7 @@ class AdministrationBackupDeleteController extends AbstractController
 
         $submittedToken = $request->getPayload()->getString('_token');
         if (!$this->isCsrfTokenValid('delete-backup-' . $backup->id, $submittedToken)) {
-            $this->addFlash('error', ExpiredFormMessage::TEXT);
-
-            return $this->redirectToRoute('admin_backup_delete', ['backupId' => $backup->id], Response::HTTP_SEE_OTHER);
+            return $this->redirectToRouteWithExpiredFormMessage('admin_backup_delete', ['backupId' => $backup->id]);
         }
 
         try {

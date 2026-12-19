@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Exception\UnreadableConfigurationBackupException;
-use App\Form\ExpiredFormMessage;
 use App\Service\ConfigurationBackupStore;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\HeaderUtils;
@@ -15,6 +14,8 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationBackupDownloadController extends AbstractController
 {
+    use RedirectsExpiredFormTrait;
+
     public function __construct(private readonly ConfigurationBackupStore $configurationBackupStore)
     {
     }
@@ -35,9 +36,7 @@ class AdministrationBackupDownloadController extends AbstractController
 
         $submittedToken = $request->getPayload()->getString('_token');
         if (!$this->isCsrfTokenValid('download-backup-' . $backup->id, $submittedToken)) {
-            $this->addFlash('error', ExpiredFormMessage::TEXT);
-
-            return $this->redirectToRoute('admin_backups', [], Response::HTTP_SEE_OTHER);
+            return $this->redirectToRouteWithExpiredFormMessage('admin_backups');
         }
 
         try {

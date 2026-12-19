@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Enum\MapSheetTab;
-use App\Form\ExpiredFormMessage;
 use App\Model\ManualClosureReopeningResult;
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
@@ -20,6 +19,7 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationMapCloseController extends AbstractController
 {
+    use RedirectsExpiredFormTrait;
     use RendersUnknownMapPageTrait;
 
     public function __construct(
@@ -48,9 +48,7 @@ class AdministrationMapCloseController extends AbstractController
 
         $payload = $request->getPayload();
         if (!$this->isCsrfTokenValid('close-map-' . $mapId, $payload->getString('_token'))) {
-            $this->addFlash('error', ExpiredFormMessage::TEXT);
-
-            return $this->redirectToRoute('admin_map_close', ['mapName' => $mapName, 'returnTab' => $returnTab->value], Response::HTTP_SEE_OTHER);
+            return $this->redirectToRouteWithExpiredFormMessage('admin_map_close', ['mapName' => $mapName, 'returnTab' => $returnTab->value]);
         }
 
         $typedDate = $payload->getString(ManualClosureReopeningResult::DATE_FIELD_NAME);

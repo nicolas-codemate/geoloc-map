@@ -85,7 +85,7 @@
             <div class="form-stack">
                 {{ _self.fieldWithUnit(form.refreshIntervalInSeconds, 'secondes') }}
                 {% if mapSettings.isStoredRefreshIntervalRounded %}
-                    {% set roundedSeconds = (mapSettings.storedRefreshIntervalInMilliseconds / 1000)|round(0, 'ceil') %}
+                    {% set roundedSeconds = mapSettings.storedRefreshIntervalInSecondsRoundedUp %}
                     <p class="field-help">Valeur enregistrée : {{ mapSettings.storedRefreshIntervalInMilliseconds }} ms, affichée arrondie à {{ roundedSeconds }} s. Elle sera enregistrée à {{ roundedSeconds }} s si vous validez.</p>
                 {% endif %}
                 {{ _self.fieldWithUnit(form.lastKnownPositionMaxAgeInMinutes, 'minutes') }}
