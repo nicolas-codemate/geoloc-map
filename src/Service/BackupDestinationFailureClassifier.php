@@ -55,20 +55,6 @@ final readonly class BackupDestinationFailureClassifier
         return BackupDestinationFailure::Unexpected;
     }
 
-    /**
-     * For example "recipient "a-typo@example.org" refused: recipient_rejected (...; smtp code 550)",
-     * or null when the failure is not limited to this recipient and so stops the whole destination.
-     */
-    public function describeRecipientRefusalForLog(Throwable $throwable, string $recipientAddress): ?string
-    {
-        $failure = $this->classify($throwable);
-        if (!$failure->concernsOneEmailRecipientOnly()) {
-            return null;
-        }
-
-        return sprintf('recipient "%s" refused: %s (%s)', $recipientAddress, $failure->value, ThrowableLogDescriber::describe($throwable));
-    }
-
     private function recogniseFailure(Throwable $exception): ?BackupDestinationFailure
     {
         if ($exception instanceof BackupDestinationCheckFailedException) {

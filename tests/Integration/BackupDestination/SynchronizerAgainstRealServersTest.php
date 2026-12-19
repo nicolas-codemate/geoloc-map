@@ -20,6 +20,7 @@ use App\Service\DataDirectoryJsonFile;
 use App\Service\FileEncrypter;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
+use App\Tests\Support\BackupDestinationSynchronizerBuilder;
 use App\Tests\Support\BackupEmailSenderBuilder;
 use App\Tests\Support\BufferedLogMessagesTrait;
 use App\Tests\Support\ConfiguredBackupEmailDestinationBuilder;
@@ -166,12 +167,11 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
 
     private function createSynchronizer(string $configuredDestinations, int $retentionCount = 30): BackupDestinationSynchronizer
     {
-        return new BackupDestinationSynchronizer(
+        return BackupDestinationSynchronizerBuilder::build(
             static fn (): ConfiguredBackupDestinations => new ConfiguredBackupDestinations($configuredDestinations, ConfiguredBackupEmailDestinationBuilder::buildInactive()),
             $this->backupStore,
-            new ConfigurationBackupRetentionCount((string) $retentionCount),
+            $retentionCount,
             new BackupDestinationFilesystemAdapterFactory(),
-            new BackupDestinationFailureClassifier(),
             $this->statusStore,
             BackupEmailSenderBuilder::build($this->backupStore, new NativeClock()),
             new NativeClock(),

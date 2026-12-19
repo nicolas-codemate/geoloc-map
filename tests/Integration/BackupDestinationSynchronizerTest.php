@@ -21,6 +21,7 @@ use App\Service\DataDirectoryJsonFile;
 use App\Service\FileEncrypter;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
+use App\Tests\Support\BackupDestinationSynchronizerBuilder;
 use App\Tests\Support\BackupEmailSenderBuilder;
 use App\Tests\Support\BackupsDirectoryLockHolderTrait;
 use App\Tests\Support\BufferedLogMessagesTrait;
@@ -1198,12 +1199,11 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
     {
         $configuredBackupEmailDestination = ConfiguredBackupEmailDestinationBuilder::build($emailRecipients, '' === $emailRecipients ? '' : self::EMAIL_SENDER);
 
-        return new BackupDestinationSynchronizer(
+        return BackupDestinationSynchronizerBuilder::build(
             static fn (): ConfiguredBackupDestinations => new ConfiguredBackupDestinations($configuredDestinations, $configuredBackupEmailDestination),
             $this->backupStore,
-            new ConfigurationBackupRetentionCount((string) $retentionCount),
+            $retentionCount,
             $this->adapterFactory,
-            new BackupDestinationFailureClassifier(),
             $this->statusStore,
             BackupEmailSenderBuilder::build($this->backupStore, $this->clock, $this->mailerTransport),
             $this->clock,

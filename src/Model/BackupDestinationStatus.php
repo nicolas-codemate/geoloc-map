@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Model;
 
 use App\Enum\BackupDestinationFailure;
+use App\Enum\BackupDestinationFailureScope;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
@@ -107,7 +108,12 @@ final readonly class BackupDestinationStatus
             static fn (EmailRecipientDeliveryStatus $recipientStatus): bool => $recipientStatus->isRefused(),
         );
 
-        $failureConcernsOnlyRemovedRecipients = true === $this->lastFailure?->concernsOneEmailRecipientOnly() && [] === $refusedRecipientStatusesOfTheList;
+        $lastFailureLimitedToOneRecipient = null !== $this->lastFailure && match ($this->lastFailure->scope()) {
+            BackupDestinationFailureScope::Recipient => true,
+            BackupDestinationFailureScope::Backup,
+            BackupDestinationFailureScope::Destination => false,
+        };
+        $failureConcernsOnlyRemovedRecipients = $lastFailureLimitedToOneRecipient && [] === $refusedRecipientStatusesOfTheList;
         $keepsFailure = !$failureConcernsOnlyRemovedRecipients;
 
         return new self(

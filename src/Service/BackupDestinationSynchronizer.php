@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Enum\BackupDestinationFailure;
+use App\Enum\BackupDestinationFailureScope;
 use App\Enum\BackupDestinationSynchronizationStatus;
 use App\Enum\BackupDestinationSynchronizationTrigger;
 use App\Enum\BackupDestinationType;
@@ -48,6 +50,7 @@ final readonly class BackupDestinationSynchronizer
         private ConfigurationBackupRetentionCount $configurationBackupRetentionCount,
         private BackupDestinationFilesystemAdapterFactoryInterface $backupDestinationFilesystemAdapterFactory,
         private BackupDestinationFailureClassifier $backupDestinationFailureClassifier,
+        private BackupEmailRecipientLoop $backupEmailRecipientLoop,
         private BackupDestinationStatusStore $backupDestinationStatusStore,
         private BackupEmailSender $backupEmailSender,
         private ClockInterface $clock,
@@ -289,12 +292,12 @@ final readonly class BackupDestinationSynchronizer
                         $sentFileSizesByName[$targetFileName] = strlen($encryptedContents);
                     }
                 } catch (Throwable $exception) {
-                    if ($this->backupDestinationFailureClassifier->classify($exception)->concernsTheWholeDestination()) {
-                        throw $exception;
-                    }
-
                     // One backup that cannot be read or written keeps neither the other ones from being sent nor the rotation from running.
-                    $firstFailure ??= $exception;
+                    match ($this->backupDestinationFailureClassifier->classify($exception)->scope()) {
+                        BackupDestinationFailureScope::Backup => $firstFailure ??= $exception,
+                        BackupDestinationFailureScope::Recipient,
+                        BackupDestinationFailureScope::Destination => throw $exception,
+                    };
                 }
             }
 
@@ -360,46 +363,49 @@ final readonly class BackupDestinationSynchronizer
         $localBackupsOldestFirst = array_reverse($localBackupsById);
         $encryptedContentsByBackupId = [];
         $firstRefusal = null;
+        $backupBeingSentId = '';
         $sentCount = 0;
 
         try {
-            foreach ($this->orderRecipientAddressesLeastBehindFirst($destination, $statusesOfRun) as $recipientAddress) {
-                foreach ($localBackupsOldestFirst as $backupToSend) {
-                    $recipientStatus = $this->findRecipientStatus($statusesOfRun, $describedDestination, $recipientAddress);
-                    if (!$recipientStatus->isDueBackup($backupToSend->id, $newestBackupId)) {
-                        continue;
-                    }
-
-                    $this->assertTimeBudgetLeft($timeBudget);
-
-                    if (!array_key_exists($backupToSend->id, $encryptedContentsByBackupId)) {
-                        $encryptedContentsByBackupId[$backupToSend->id] = $this->readLocalEncryptedContents($backupToSend->id);
-                    }
-                    $encryptedContents = $encryptedContentsByBackupId[$backupToSend->id];
-                    if (null === $encryptedContents) {
-                        continue;
-                    }
-
-                    try {
-                        $this->backupEmailSender->sendBackup($destination, $recipientAddress, $backupToSend, $encryptedContents, $timeBudget);
-                    } catch (Throwable $exception) {
-                        $recipientRefusalDescription = $this->backupDestinationFailureClassifier->describeRecipientRefusalForLog($exception, $recipientAddress);
-                        if (null === $recipientRefusalDescription) {
-                            throw $exception;
+            $this->backupEmailRecipientLoop->sendToEachRecipient(
+                $this->orderRecipientAddressesLeastBehindFirst($destination, $statusesOfRun),
+                function (string $recipientAddress) use ($destination, $statusesOfRun, $describedDestination, $newestBackupId, $localBackupsOldestFirst, $timeBudget, &$encryptedContentsByBackupId, &$backupBeingSentId, &$sentCount): void {
+                    foreach ($localBackupsOldestFirst as $backupToSend) {
+                        $recipientStatus = $this->findRecipientStatus($statusesOfRun, $describedDestination, $recipientAddress);
+                        if (!$recipientStatus->isDueBackup($backupToSend->id, $newestBackupId)) {
+                            continue;
                         }
 
-                        $this->logger->error(sprintf('Backup destination "%s": %s', $describedDestination, $recipientRefusalDescription));
-                        $this->saveRecipientStatus($statusesOfRun, $describedDestination, $recipientAddress, $recipientStatus->withRefusal($this->clock->now(), $backupToSend->id));
-                        $firstRefusal ??= $exception;
+                        $this->assertTimeBudgetLeft($timeBudget);
 
-                        break;
+                        if (!array_key_exists($backupToSend->id, $encryptedContentsByBackupId)) {
+                            $encryptedContentsByBackupId[$backupToSend->id] = $this->readLocalEncryptedContents($backupToSend->id);
+                        }
+                        $encryptedContents = $encryptedContentsByBackupId[$backupToSend->id];
+                        if (null === $encryptedContents) {
+                            continue;
+                        }
+
+                        $backupBeingSentId = $backupToSend->id;
+                        $this->backupEmailSender->sendBackup($destination, $recipientAddress, $backupToSend, $encryptedContents, $timeBudget);
+
+                        ++$sentCount;
+
+                        $this->saveRecipientStatus($statusesOfRun, $describedDestination, $recipientAddress, $recipientStatus->withDeliveredBackup($backupToSend->id));
                     }
+                },
+                function (string $recipientAddress, Throwable $refusal, BackupDestinationFailure $failure) use ($statusesOfRun, $describedDestination, &$backupBeingSentId, &$firstRefusal): void {
+                    $this->logger->error(sprintf(
+                        'Backup destination "%s": %s',
+                        $describedDestination,
+                        BackupEmailRecipientLoop::describeRecipientRefusalForLog($recipientAddress, $failure, $refusal),
+                    ));
 
-                    ++$sentCount;
-
-                    $this->saveRecipientStatus($statusesOfRun, $describedDestination, $recipientAddress, $recipientStatus->withDeliveredBackup($backupToSend->id));
-                }
-            }
+                    $recipientStatus = $this->findRecipientStatus($statusesOfRun, $describedDestination, $recipientAddress);
+                    $this->saveRecipientStatus($statusesOfRun, $describedDestination, $recipientAddress, $recipientStatus->withRefusal($this->clock->now(), $backupBeingSentId));
+                    $firstRefusal ??= $refusal;
+                },
+            );
         } catch (BackupDestinationTimeBudgetSpentException $exception) {
             $this->logTimeBudgetSpent($describedDestination, $exception->timeBudget);
 

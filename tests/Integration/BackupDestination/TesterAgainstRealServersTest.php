@@ -9,6 +9,7 @@ use App\Model\BackupDestination;
 use App\Service\BackupDestinationFailureClassifier;
 use App\Service\BackupDestinationFilesystemAdapterFactory;
 use App\Service\BackupDestinationTester;
+use App\Service\BackupEmailRecipientLoop;
 use App\Service\ConfigurationBackupStore;
 use App\Service\ContentEncrypter;
 use App\Service\FileEncrypter;
@@ -50,6 +51,7 @@ class TesterAgainstRealServersTest extends TestCase
         $this->tester = new BackupDestinationTester(
             new BackupDestinationFilesystemAdapterFactory(),
             new BackupDestinationFailureClassifier(),
+            new BackupEmailRecipientLoop(new BackupDestinationFailureClassifier()),
             BackupEmailSenderBuilder::build($unusedConfigurationBackupStore, new MockClock()),
             $this->logger,
         );
