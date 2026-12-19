@@ -38,6 +38,7 @@ services:
             - '../src/Form/Model/'
             - '../src/Model/'
             - '../src/Kernel.php'
+            - '../src/Migrations/'
 
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones
@@ -50,6 +51,12 @@ services:
 
 when@test:
     services:
+        test.client:
+            class: App\Tests\Support\HttpsByDefaultKernelBrowser
+            public: true
+            shared: false
+            arguments: ['@kernel', '%test.client.parameters%', '@test.client.history', '@test.client.cookiejar']
+
         App\Tests\Support\MutableMapConfigurationSource:
             decorates: App\Service\JsonMapConfigurationSource
             arguments: ['@.inner']

@@ -451,7 +451,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMap('kept_map')], keepKernelBetweenRequests: true);
         $logger = new BufferingLogger();
-        static::getContainer()->set('monolog.logger', $logger);
+        static::getContainer()->set('monolog.logger.configuration_backup', $logger);
         $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('new_map')]));
         $previewCrawler = $client->followRedirect();
         $this->makeEveryFlushFailWithALostConnection(sprintf(

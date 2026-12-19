@@ -11,12 +11,14 @@ use App\Exception\UnreadableConfigurationExportException;
 use App\Model\ConfigurationBackup;
 use App\Model\ConfigurationBackupRecordingResult;
 use App\Security\ThrowableLogDescriber;
+use Monolog\Attribute\WithMonologChannel;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
 /**
  * Writes one encrypted backup of the current configuration, unless it holds no map or the same configuration as the newest backup. Written or skipped as identical, it then deletes the backups beyond the retention, except for the reasons recorded before an import, a deletion or a restore: the recording after the change rotates.
  */
+#[WithMonologChannel('configuration_backup')]
 final readonly class ConfigurationBackupRecorder
 {
     public function __construct(
