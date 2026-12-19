@@ -14,6 +14,7 @@ use DateTimeImmutable;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 class MapTimeRulesReplacerTest extends KernelTestCase
@@ -66,8 +67,8 @@ class MapTimeRulesReplacerTest extends KernelTestCase
             ['days' => ['Friday'], 'mode' => TimeRuleMode::ClosedAllDay, 'timeSlots' => []],
         ];
 
-        $isFirstSaveApplied = (new MapTimeRulesReplacer($this->firstEntityManager))->replaceTimeRulesIfUnchanged($mapId, 1, $firstSaveRules, new DateTimeImmutable('2026-12-08 09:00:00'));
-        $isSecondSaveApplied = (new MapTimeRulesReplacer($this->secondEntityManager))->replaceTimeRulesIfUnchanged($mapId, 1, $secondSaveRules, new DateTimeImmutable('2026-12-08 09:00:01'));
+        $isFirstSaveApplied = $this->createReplacerOn($this->firstEntityManager)->replaceTimeRulesIfUnchanged($mapId, 1, $firstSaveRules, new DateTimeImmutable('2026-12-08 09:00:00'));
+        $isSecondSaveApplied = $this->createReplacerOn($this->secondEntityManager)->replaceTimeRulesIfUnchanged($mapId, 1, $secondSaveRules, new DateTimeImmutable('2026-12-08 09:00:01'));
 
         $this->assertTrue($isFirstSaveApplied);
         $this->assertFalse($isSecondSaveApplied);
@@ -86,7 +87,7 @@ class MapTimeRulesReplacerTest extends KernelTestCase
             [$mapId],
         );
 
-        $isApplied = (new MapTimeRulesReplacer($this->firstEntityManager))->replaceTimeRulesIfUnchanged(
+        $isApplied = $this->createReplacerOn($this->firstEntityManager)->replaceTimeRulesIfUnchanged(
             $mapId,
             1,
             [['days' => ['Sunday'], 'mode' => TimeRuleMode::OpenAllDay, 'timeSlots' => []]],
@@ -103,7 +104,7 @@ class MapTimeRulesReplacerTest extends KernelTestCase
         $mapId = $this->fetchMapId('delivery_van');
         $mapDefinition = $this->loadMapWithItsTimeRules($this->firstEntityManager, $mapId);
 
-        $isApplied = (new MapTimeRulesReplacer($this->firstEntityManager))->replaceTimeRulesIfUnchanged(
+        $isApplied = $this->createReplacerOn($this->firstEntityManager)->replaceTimeRulesIfUnchanged(
             $mapId,
             1,
             [
@@ -126,7 +127,7 @@ class MapTimeRulesReplacerTest extends KernelTestCase
 
     public function testUnknownMapIsRefused(): void
     {
-        $isApplied = (new MapTimeRulesReplacer($this->firstEntityManager))->replaceTimeRulesIfUnchanged(
+        $isApplied = $this->createReplacerOn($this->firstEntityManager)->replaceTimeRulesIfUnchanged(
             9999,
             1,
             [['days' => ['Sunday'], 'mode' => TimeRuleMode::OpenAllDay, 'timeSlots' => []]],
@@ -135,6 +136,14 @@ class MapTimeRulesReplacerTest extends KernelTestCase
 
         $this->assertFalse($isApplied);
         $this->assertSame(2, $this->countRows('time_rule_definition'));
+    }
+
+    private function createReplacerOn(EntityManagerInterface $entityManager): MapTimeRulesReplacer
+    {
+        $managerRegistry = $this->createStub(ManagerRegistry::class);
+        $managerRegistry->method('getManagerForClass')->willReturn($entityManager);
+
+        return new MapTimeRulesReplacer($entityManager, new MapDefinitionRepository($managerRegistry));
     }
 
     /**

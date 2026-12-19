@@ -218,7 +218,8 @@ class MapDefinitionPersistenceTest extends KernelTestCase
         $this->entityManager->clear();
         $this->getDatabaseConnection()->executeStatement('UPDATE time_rule_definition SET position = position + 10');
         $this->getDatabaseConnection()->executeStatement('UPDATE time_rule_definition SET position = 11 - position');
-        $this->getDatabaseConnection()->executeStatement('UPDATE geolocated_object_definition SET position = 1 - position');
+        $this->getDatabaseConnection()->executeStatement('UPDATE geolocated_object_definition SET position = position + 10');
+        $this->getDatabaseConnection()->executeStatement('UPDATE geolocated_object_definition SET position = 11 - position');
 
         $reloadedMapDefinition = $this->mapDefinitionRepository->findOneWithTimeRulesAndGeolocatedObjectsByName('delivery_van');
 
@@ -303,6 +304,19 @@ class MapDefinitionPersistenceTest extends KernelTestCase
 
         $this->getDatabaseConnection()->executeStatement(
             "INSERT INTO time_rule_definition (map_definition_id, position, days, mode, time_slots) VALUES (?, 0, '[]', 'open_all_day', '[]')",
+            [$mapId],
+        );
+    }
+
+    public function testTwoGeolocatedObjectsOfOneMapCannotShareTheSamePosition(): void
+    {
+        $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
+        $mapId = $this->fetchMapId('delivery_van');
+
+        $this->expectException(UniqueConstraintViolationException::class);
+
+        $this->getDatabaseConnection()->executeStatement(
+            "INSERT INTO geolocated_object_definition (map_definition_id, position, name, sandbox_enabled, source_revision) VALUES (?, 0, 'Duplicate', 0, 'revision')",
             [$mapId],
         );
     }

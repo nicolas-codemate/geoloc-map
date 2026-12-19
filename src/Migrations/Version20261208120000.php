@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Migrations;
 
-use App\Model\Coordinates;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
@@ -28,8 +27,8 @@ final class Version20261208120000 extends AbstractMigration
         foreach ($rows as $row) {
             $storedLatitude = (float) $row['default_latitude'];
             $storedLongitude = (float) $row['default_longitude'];
-            $roundedLatitude = Coordinates::roundDefaultCoordinate($storedLatitude);
-            $roundedLongitude = Coordinates::roundDefaultCoordinate($storedLongitude);
+            $roundedLatitude = $this->roundCoordinate($storedLatitude);
+            $roundedLongitude = $this->roundCoordinate($storedLongitude);
 
             if ($roundedLatitude === $storedLatitude && $roundedLongitude === $storedLongitude) {
                 continue;
@@ -45,5 +44,14 @@ final class Version20261208120000 extends AbstractMigration
 
     public function down(Schema $schema): void
     {
+        $this->throwIrreversibleMigrationException('The coordinates before rounding are not kept.');
+    }
+
+    private function roundCoordinate(float $coordinate): float
+    {
+        $roundedCoordinate = round($coordinate, 7);
+
+        // SQLite reads -0.0 back as 0.0.
+        return 0.0 === $roundedCoordinate ? 0.0 : $roundedCoordinate;
     }
 }

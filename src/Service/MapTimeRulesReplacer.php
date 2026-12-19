@@ -7,8 +7,8 @@ namespace App\Service;
 use App\Entity\MapDefinition;
 use App\Entity\TimeRuleDefinition;
 use App\Enum\TimeRuleMode;
+use App\Repository\MapDefinitionRepository;
 use DateTimeImmutable;
-use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\PersistentCollection;
 
@@ -16,6 +16,7 @@ final readonly class MapTimeRulesReplacer
 {
     public function __construct(
         private EntityManagerInterface $entityManager,
+        private MapDefinitionRepository $mapDefinitionRepository,
     ) {
     }
 
@@ -29,28 +30,12 @@ final readonly class MapTimeRulesReplacer
     public function replaceTimeRulesIfUnchanged(int $mapDefinitionId, int $expectedTimeRulesVersion, array $timeRuleValues, DateTimeImmutable $updatedAt): bool
     {
         return $this->entityManager->wrapInTransaction(function () use ($mapDefinitionId, $expectedTimeRulesVersion, $timeRuleValues, $updatedAt): bool {
-            $updatedMapCount = $this->entityManager->createQueryBuilder()
-                ->update(MapDefinition::class, 'mapDefinition')
-                ->set('mapDefinition.timeRulesVersion', 'mapDefinition.timeRulesVersion + 1')
-                ->set('mapDefinition.updatedAt', ':updatedAt')
-                ->where('mapDefinition.id = :mapDefinitionId')
-                ->andWhere('mapDefinition.timeRulesVersion = :expectedTimeRulesVersion')
-                ->setParameter('updatedAt', $updatedAt, Types::DATETIME_IMMUTABLE)
-                ->setParameter('mapDefinitionId', $mapDefinitionId)
-                ->setParameter('expectedTimeRulesVersion', $expectedTimeRulesVersion)
-                ->getQuery()
-                ->execute();
-
-            if (1 !== $updatedMapCount) {
+            $isVersionUnchanged = $this->mapDefinitionRepository->incrementTimeRulesVersionIfUnchanged($mapDefinitionId, $expectedTimeRulesVersion, $updatedAt);
+            if (!$isVersionUnchanged) {
                 return false;
             }
 
-            $this->entityManager->createQueryBuilder()
-                ->delete(TimeRuleDefinition::class, 'timeRule')
-                ->where('timeRule.mapDefinition = :mapDefinitionId')
-                ->setParameter('mapDefinitionId', $mapDefinitionId)
-                ->getQuery()
-                ->execute();
+            $this->mapDefinitionRepository->deleteTimeRulesOfMap($mapDefinitionId);
 
             $this->detachOldTimeRulesAndRefreshLoadedMap($mapDefinitionId);
 

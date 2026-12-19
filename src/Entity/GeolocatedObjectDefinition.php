@@ -11,7 +11,7 @@ use Symfony\Component\KeyManagement\Bridge\DoctrineOrm\Attribute\Encrypted;
 
 #[ORM\Entity]
 #[ORM\Table(name: 'geolocated_object_definition')]
-#[ORM\Index(columns: ['map_definition_id', 'position'])]
+#[ORM\UniqueConstraint(columns: ['map_definition_id', 'position'])]
 class GeolocatedObjectDefinition
 {
     #[ORM\Id]
