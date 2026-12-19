@@ -32,16 +32,7 @@ final readonly class BackupDestinationSynchronizationLock
     public function runWhileHeld(Closure $operation, int $maximumWaitInSeconds): bool
     {
         $lock = $this->configurationBackupStore->createLockInBackupsDirectory(self::LOCK_NAME);
-        if (!BoundedLockWait::tryAcquire($lock, $this->clock, $maximumWaitInSeconds)) {
-            return false;
-        }
 
-        try {
-            $operation();
-        } finally {
-            $lock->release();
-        }
-
-        return true;
+        return BoundedLockWait::runWhileHeld($lock, $this->clock, $maximumWaitInSeconds, $operation);
     }
 }

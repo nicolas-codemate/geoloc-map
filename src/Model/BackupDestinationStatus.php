@@ -64,7 +64,7 @@ final readonly class BackupDestinationStatus
      */
     public function withMissedBackupRecordedDuringAttempt(DateTimeImmutable $attemptedAt): self
     {
-        return new self($attemptedAt, $this->lastSucceededAt, $this->lastFailedAt, $this->lastFailure, $this->emailRecipientStatuses);
+        return $this->withInterruptedAttempt($attemptedAt);
     }
 
     /**

@@ -17,7 +17,6 @@ use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\KeyManagement\Exception\ExceptionInterface as KeyManagementExceptionInterface;
 use Symfony\Component\Lock\Exception\ExceptionInterface as LockExceptionInterface;
-use Symfony\Component\Lock\Exception\LockConflictedException;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\SharedLockInterface;
 use Symfony\Component\Lock\Store\FlockStore;
@@ -75,16 +74,8 @@ final readonly class ConfigurationBackupStore
     public function runExclusively(Closure $operation): mixed
     {
         $lock = $this->createLockInBackupsDirectory(self::CONFIGURATION_BACKUP_LOCK_NAME);
-        $lockWasAcquired = BoundedLockWait::tryAcquire($lock, $this->clock, BackupTimeLimits::CONFIGURATION_BACKUP_LOCK_MAXIMUM_WAIT_IN_SECONDS);
-        if (!$lockWasAcquired) {
-            throw new LockConflictedException(sprintf('The configuration backup lock is still held by another process after %d seconds.', BackupTimeLimits::CONFIGURATION_BACKUP_LOCK_MAXIMUM_WAIT_IN_SECONDS));
-        }
 
-        try {
-            return $operation();
-        } finally {
-            $lock->release();
-        }
+        return BoundedLockWait::runWhileHeldOrThrow($lock, $this->clock, BackupTimeLimits::CONFIGURATION_BACKUP_LOCK_MAXIMUM_WAIT_IN_SECONDS, 'configuration backup', $operation);
     }
 
     /**

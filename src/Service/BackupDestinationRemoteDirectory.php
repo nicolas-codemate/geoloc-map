@@ -23,7 +23,7 @@ final class BackupDestinationRemoteDirectory
     private ?Throwable $openingFailure = null;
 
     public function __construct(
-        public readonly BackupDestination $destination,
+        private readonly BackupDestination $destination,
         private readonly BackupDestinationFilesystemAdapterFactoryInterface $backupDestinationFilesystemAdapterFactory,
     ) {
     }

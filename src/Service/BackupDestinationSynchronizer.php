@@ -58,14 +58,7 @@ final readonly class BackupDestinationSynchronizer
         $timeLimitBeforeTheRun = null;
 
         try {
-            try {
-                $destinations = ($this->configuredBackupDestinationsProvider)()->resolve();
-            } catch (InvalidBackupDestinationException $exception) {
-                $this->logSynchronizationFailed($exception);
-
-                return BackupDestinationSynchronizationRunResult::invalidConfiguration($exception->getMessage());
-            }
-
+            $destinations = ($this->configuredBackupDestinationsProvider)()->resolve();
             if ([] === $destinations) {
                 return BackupDestinationSynchronizationRunResult::noDestination();
             }
@@ -96,6 +89,10 @@ final readonly class BackupDestinationSynchronizer
             }
 
             return BackupDestinationSynchronizationRunResult::ran($synchronizationResults);
+        } catch (InvalidBackupDestinationException $exception) {
+            $this->logSynchronizationFailed($exception);
+
+            return BackupDestinationSynchronizationRunResult::invalidConfiguration($exception->getMessage());
         } catch (Throwable $exception) {
             $this->logSynchronizationFailed($exception);
 

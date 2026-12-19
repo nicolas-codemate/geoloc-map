@@ -199,12 +199,7 @@ class ScheduledConfigurationBackupRunStoreTest extends KernelTestCase
     public function testSaveGivesUpAfterFiveSecondsWhileAnotherProcessHoldsTheLock(): void
     {
         $clock = new MockClock('2026-12-07 09:00:00', 'UTC');
-        $dataDirectory = $this->dataDirectory;
-        $store = new ScheduledConfigurationBackupRunStore(
-            new DataDirectoryJsonFile(new Filesystem(), new OwnerOnlyFileWriter(new Filesystem())),
-            $clock,
-            static fn (): GeolocDataDirectory => new GeolocDataDirectory($dataDirectory),
-        );
+        $store = $this->createStoreOnDataDirectory($this->dataDirectory, $clock);
         $lockHolderProcess = $this->startBackupsDirectoryLockHolderProcess($this->dataDirectory, self::LOCK_NAME);
         $startedAt = $clock->now();
 

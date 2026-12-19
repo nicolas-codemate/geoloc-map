@@ -12,7 +12,6 @@ use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Lock\Exception\ExceptionInterface as LockExceptionInterface;
-use Symfony\Component\Lock\Exception\LockConflictedException;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\FlockStore;
 
@@ -93,15 +92,8 @@ final readonly class ScheduledConfigurationBackupRunStore
         }
 
         $lock = (new LockFactory(new FlockStore($dataDirectoryPath)))->createLock(self::LOCK_NAME);
-        if (!BoundedLockWait::tryAcquire($lock, $this->clock, BackupTimeLimits::SCHEDULED_RUN_LOCK_MAXIMUM_WAIT_IN_SECONDS)) {
-            throw new LockConflictedException(sprintf('The scheduled backup run lock is still held by another process after %d seconds.', BackupTimeLimits::SCHEDULED_RUN_LOCK_MAXIMUM_WAIT_IN_SECONDS));
-        }
 
-        try {
-            $operation();
-        } finally {
-            $lock->release();
-        }
+        BoundedLockWait::runWhileHeldOrThrow($lock, $this->clock, BackupTimeLimits::SCHEDULED_RUN_LOCK_MAXIMUM_WAIT_IN_SECONDS, 'scheduled backup run', $operation);
     }
 
     /**
