@@ -9,13 +9,13 @@ use App\Security\AdministratorPasswordHash;
 use App\Service\ConfigurationBackupRetentionCount;
 use App\Service\ConfiguredBackupDestinations;
 use App\Service\ConfiguredBackupEmailDestination;
+use App\Service\ConfiguredStorageMode;
 use App\Service\GeolocDataDirectory;
 use App\Service\GeolocEncryptionKeyChecker;
 use Closure;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Output\OutputInterface;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\Filesystem\Filesystem;
 
@@ -34,8 +34,7 @@ final readonly class PrepareConfigurationStorageModeCommand
      * @param Closure(): ConfiguredBackupEmailDestination $configuredBackupEmailDestinationProvider
      */
     public function __construct(
-        #[Autowire(env: 'GEOLOC_CONFIG_STORAGE')]
-        private string $configuredStorageModeValue,
+        private ConfiguredStorageMode $configuredStorageMode,
         #[AutowireServiceClosure(GeolocDataDirectory::class)]
         private Closure $geolocDataDirectoryProvider,
         #[AutowireServiceClosure(GeolocEncryptionKeyChecker::class)]
@@ -54,7 +53,7 @@ final readonly class PrepareConfigurationStorageModeCommand
 
     public function __invoke(OutputInterface $output): int
     {
-        $configurationStorageMode = ConfigurationStorageMode::fromEnvironmentValue($this->configuredStorageModeValue);
+        $configurationStorageMode = $this->configuredStorageMode->resolve();
 
         match ($configurationStorageMode) {
             ConfigurationStorageMode::Json => null,

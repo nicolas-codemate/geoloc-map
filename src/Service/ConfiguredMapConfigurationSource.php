@@ -8,18 +8,16 @@ use App\Enum\ConfigurationStorageMode;
 use App\Model\ManualClosure;
 use Psr\Container\ContainerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
 
 /**
- * Reads GEOLOC_CONFIG_STORAGE at runtime: the locator leaves the database source unbuilt in json mode, so no SQLite file is opened.
+ * Resolves the configured storage mode at runtime: the locator leaves the database source unbuilt in json mode, so no SQLite file is opened.
  */
 #[AsAlias(MapConfigurationSourceInterface::class)]
 final readonly class ConfiguredMapConfigurationSource implements MapConfigurationSourceInterface
 {
     public function __construct(
-        #[Autowire(env: 'GEOLOC_CONFIG_STORAGE')]
-        private string $configuredStorageModeValue,
+        private ConfiguredStorageMode $configuredStorageMode,
         #[AutowireLocator([JsonMapConfigurationSource::class, DatabaseMapConfigurationSource::class])]
         private ContainerInterface $mapConfigurationSources,
     ) {
@@ -52,7 +50,7 @@ final readonly class ConfiguredMapConfigurationSource implements MapConfiguratio
 
     private function activeSource(): MapConfigurationSourceInterface
     {
-        $activeSourceServiceId = match (ConfigurationStorageMode::fromEnvironmentValue($this->configuredStorageModeValue)) {
+        $activeSourceServiceId = match ($this->configuredStorageMode->resolve()) {
             ConfigurationStorageMode::Json => JsonMapConfigurationSource::class,
             ConfigurationStorageMode::Database => DatabaseMapConfigurationSource::class,
         };
