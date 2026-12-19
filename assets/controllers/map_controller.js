@@ -1,5 +1,3 @@
-// assets/controllers/mymap_controller.js
-
 import {Controller} from '@hotwired/stimulus';
 import {getComponent} from '@symfony/ux-live-component';
 import {OffViewportIndicators} from '../map/off_viewport_indicators.js';
@@ -9,19 +7,17 @@ import {applyKeptPopupPlacement, computeFitPaddingForPopups, observePopupSizeCha
 // Persists across Live Component re-renders, cleared on page refresh
 const userClosedPopups = new Set();
 
-const getMarkersFromMap = (map) => {
+const getMarkersFromMap = (L, map) => {
   const markers = [];
 
-  // Iterate over each layer on the map
-  map.eachLayer(function (layer) {
-    // Check if the layer is a marker
+  map.eachLayer((layer) => {
     if (layer instanceof L.Marker) {
       markers.push(layer);
     }
   });
 
   return markers;
-}
+};
 
 // Fallback padding for map bounds, used when no popup is open: [horizontal, vertical]
 const MAP_BOUNDS_PADDING = [120, 80];
@@ -32,8 +28,6 @@ const USER_GESTURE_TO_MOVE_START_MAX_DELAY_MS = 250;
 const USER_GESTURE_EVENT_TYPES = ['wheel', 'keydown', 'click', 'dblclick', 'touchstart', 'touchmove'];
 
 export default class extends Controller {
-
-  // define the properties you want to use
   map = null;
   L = null;
   isAutoFollowEnabled = true;
@@ -53,7 +47,7 @@ export default class extends Controller {
   // Bound event handlers (arrow functions preserve 'this' context)
   _boundOnConnect = (event) => this._onConnect(event);
   _boundOnMarkerAfterCreate = (event) => this._onMarkerAfterCreate(event);
-  _boundOnInfoWindowAfterCreate = (event) => this._onInfoWindowAfterCreate(event);
+  _boundOnInfoWindowBeforeCreate = (event) => this._onInfoWindowBeforeCreate(event);
   _boundOnMapZoomAnimationStart = () => this._onMapZoomAnimationStart();
   _boundOnMapZoomEnd = () => this._onMapZoomEnd();
   _boundOnMapMoveEnd = () => this._onMapMoveEnd();
@@ -63,32 +57,17 @@ export default class extends Controller {
   _boundOnMapMoveStart = () => this._onMapMoveStart();
 
   connect() {
-    // this.element.addEventListener('ux:map:pre-connect', this._onPreConnect);
     this.element.addEventListener('ux:map:connect', this._boundOnConnect);
-    // this.element.addEventListener('ux:map:marker:before-create', this._onMarkerBeforeCreate);
     this.element.addEventListener('ux:map:marker:after-create', this._boundOnMarkerAfterCreate);
-    // this.element.addEventListener('ux:map:info-window:before-create', this._onInfoWindowBeforeCreate);
-    this.element.addEventListener('ux:map:info-window:after-create', this._boundOnInfoWindowAfterCreate);
-    // this.element.addEventListener('ux:map:polygon:before-create', this._onPolygonBeforeCreate);
-    // this.element.addEventListener('ux:map:polygon:after-create', this._onPolygonAfterCreate);
-    // this.element.addEventListener('ux:map:polyline:before-create', this._onPolylineBeforeCreate);
-    // this.element.addEventListener('ux:map:polyline:after-create', this._onPolylineAfterCreate);
+    this.element.addEventListener('ux:map:info-window:before-create', this._boundOnInfoWindowBeforeCreate);
 
     this._listenToLiveRenders();
   }
 
   disconnect() {
-    // You should always remove listeners when the controller is disconnected to avoid side effects
-    // this.element.removeEventListener('ux:map:pre-connect', this._onPreConnect);
     this.element.removeEventListener('ux:map:connect', this._boundOnConnect);
-    // this.element.removeEventListener('ux:map:marker:before-create', this._onMarkerBeforeCreate);
     this.element.removeEventListener('ux:map:marker:after-create', this._boundOnMarkerAfterCreate);
-    // this.element.removeEventListener('ux:map:info-window:before-create', this._onInfoWindowBeforeCreate);
-    this.element.removeEventListener('ux:map:info-window:after-create', this._boundOnInfoWindowAfterCreate);
-    // this.element.removeEventListener('ux:map:polygon:before-create', this._onPolygonBeforeCreate);
-    // this.element.removeEventListener('ux:map:polygon:after-create', this._onPolygonAfterCreate);
-    // this.element.removeEventListener('ux:map:polyline:before-create', this._onPolylineBeforeCreate);
-    // this.element.removeEventListener('ux:map:polyline:after-create', this._onPolylineAfterCreate);
+    this.element.removeEventListener('ux:map:info-window:before-create', this._boundOnInfoWindowBeforeCreate);
 
     if (this.positionsRefreshAbortController) {
       this.positionsRefreshAbortController.abort();
@@ -210,7 +189,7 @@ export default class extends Controller {
       return;
     }
 
-    this.offViewportIndicators.update(getMarkersFromMap(this.map));
+    this.offViewportIndicators.update(getMarkersFromMap(this.L, this.map));
   }
 
   centerMapOnMarker(marker) {
@@ -234,7 +213,7 @@ export default class extends Controller {
       return;
     }
 
-    const markers = getMarkersFromMap(this.map);
+    const markers = getMarkersFromMap(this.L, this.map);
     if (markers.length === 0) {
       return;
     }
@@ -243,6 +222,7 @@ export default class extends Controller {
 
     const bounds = this.L.latLngBounds(markers.map((marker) => marker.getLatLng()));
     const { paddingTopLeft, paddingBottomRight } = computeFitPaddingForPopups(
+      this.L,
       this.map,
       markers,
       bounds,
@@ -273,7 +253,7 @@ export default class extends Controller {
   }
 
   placePopups() {
-    placePopupsWithoutOverlap(this.map, getMarkersFromMap(this.map));
+    placePopupsWithoutOverlap(this.L, this.map, getMarkersFromMap(this.L, this.map));
   }
 
   _recordUserGesture() {
@@ -366,7 +346,7 @@ export default class extends Controller {
       this.recenterButton.removeAttribute('aria-disabled');
     }
 
-    const shouldBeHidden = getMarkersFromMap(this.map).length === 0;
+    const shouldBeHidden = getMarkersFromMap(this.L, this.map).length === 0;
     if (this.recenterButton.hidden === shouldBeHidden) {
       return;
     }
@@ -396,18 +376,6 @@ export default class extends Controller {
     new RecenterControl({ position: 'bottomright' }).addTo(this.map);
   }
 
-  /**
-   * This event is triggered when the map is not created yet
-   * You can use this event to configure the map before it is created
-   */
-  _onPreConnect(event) {
-    // console.log(event.detail.options);
-  }
-
-  /**
-   * This event is triggered when the map and all its elements (markers, info windows, ...) are created.
-   * The instances depend on the renderer you are using.
-   */
   _onConnect(event) {
     this.map = event.detail.map;
     this.L = event.detail.L;
@@ -427,30 +395,13 @@ export default class extends Controller {
       mapContainer.addEventListener(eventType, () => this._recordUserGesture(), { capture: true, passive: true, signal });
     });
 
-    this.offViewportIndicators = new OffViewportIndicators(this.map, (marker) => this.centerMapOnMarker(marker));
+    this.offViewportIndicators = new OffViewportIndicators(this.L, this.map, (marker) => this.centerMapOnMarker(marker));
     this.addRecenterControl();
     this.followMarkers({ animate: false });
     this.updateRecenterButtonState();
     this.updateOffViewportIndicators();
   }
 
-  /**
-   * This event is triggered before creating a marker.
-   * You can use this event to fine-tune it before its creation.
-   */
-  _onMarkerBeforeCreate(event) {
-    // console.log(event.detail.definition);
-
-    // { title: 'Paris', position: { lat: 48.8566, lng: 2.3522 }, ... }
-
-    // Example: uppercase the marker title
-    // event.detail.definition.title = event.detail.definition.title.toUpperCase();
-  }
-
-  /**
-   * This event is triggered after creating a marker.
-   * You can access the created marker instance, which depends on the renderer you are using.
-   */
   _onMarkerAfterCreate(event) {
     const marker = event.detail.marker;
     const markerId = marker.options.title;
@@ -472,6 +423,7 @@ export default class extends Controller {
       const closeButton = marker.getPopup()?.getElement()?.querySelector('.leaflet-popup-close-button');
       if (closeButton) {
         closeButton.setAttribute('aria-label', 'Fermer');
+        // Leaflet fires the same popupclose for a click and for code: only the button click tells a user closure
         closeButton.onclick = () => {
           userClosedPopups.add(markerId);
         };
@@ -489,68 +441,17 @@ export default class extends Controller {
     }
 
     this.openPopupsNotClosedByUser([marker]);
-    applyKeptPopupPlacement(marker);
+    applyKeptPopupPlacement(this.L, marker);
   }
 
-  /**
-   * This event is triggered before creating an info window.
-   * You can use this event to fine-tune the info window before its creation.
-   */
+  // Popups of a live map stay open: only the close button of a popup closes it
   _onInfoWindowBeforeCreate(event) {
-    // console.log(event.detail.definition);
-    // { headerContent: 'Paris', content: 'The capital of France', ... }
-  }
-
-  /**
-   * This event is triggered after creating an info window.
-   * You can access the created info window instance, which depends on the renderer you are using.
-   */
-  _onInfoWindowAfterCreate(event) {
-    const popup = event.detail.infoWindow;
-    // Set options to prevent auto-closing
-    if (popup) {
-      popup.options.autoClose = false;
-      popup.options.closeOnClick = false;
-      popup.options.autoPan = false;
-    }
-
-  }
-
-  /**
-   * This event is triggered before creating a polygon.
-   * You can use this event to fine-tune it before its creation.
-   */
-  _onPolygonBeforeCreate(event) {
-    // console.log(event.detail.definition);
-    // { title: 'My polygon', points: [ { lat: 48.8566, lng: 2.3522 }, { lat: 45.7640, lng: 4.8357 }, { lat: 43.2965, lng: 5.3698 }, ... ], ... }
-  }
-
-  /**
-   * This event is triggered after creating a polygon.
-   * You can access the created polygon instance, which depends on the renderer you are using.
-   */
-  _onPolygonAfterCreate(event) {
-    // The polygon instance
-    // console.log(event.detail.polygon);
-  }
-
-  /**
-   * This event is triggered before creating a polyline.
-   * You can use this event to fine-tune it before its creation.
-   */
-  _onPolylineBeforeCreate(event) {
-    // console.log(event.detail.definition);
-    // { title: 'My polyline', points: [ { lat: 48.8566, lng: 2.3522 }, { lat: 45.7640, lng: 4.8357 }, { lat: 43.2965, lng: 5.3698 }, ... ], ... }
-  }
-
-  /**
-   * This event is triggered after creating a polyline.
-   * You can access the created polyline instance, which depends on the renderer you are using.
-   */
-  _onPolylineAfterCreate(event) {
-    // The polyline instance
-    // console.log(event.detail.polyline);
+    const definition = event.detail.definition;
+    definition.bridgeOptions = {
+      ...definition.bridgeOptions,
+      autoClose: false,
+      closeOnClick: false,
+      autoPan: false,
+    };
   }
 }
-
-

@@ -99,7 +99,7 @@ final class MapLive
                 )
             )
             ->zoom($mapConfig->defaultZoomLevel)
-            ->fitBoundsToMarkers(false) // will handle this manually in javascript. See assets/controllers/map_controller.js
+            ->fitBoundsToMarkers(false) // map_controller.js fits the view itself, to leave room for the popups
             ->options(
                 new LeafletOptions()
                     ->zoomControlOptions(new ZoomControlOptions(zoomInTitle: 'Zoomer', zoomOutTitle: 'Dézoomer'))
