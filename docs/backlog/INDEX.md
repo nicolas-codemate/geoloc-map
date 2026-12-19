@@ -9,6 +9,8 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Annoncer l'échec réseau de la restauration depuis un fichier et de l'aperçu d'import](annoncer-l-echec-reseau-de-la-restauration-depuis-un-fichier.md) | product | #94 |
 | [Annoncer la réouverture suivante quand une fermeture manuelle se termine à la dernière minute d'une plage](annoncer-la-reouverture-suivante-quand-une-fermeture-manuell.md) | product | #120 |
 | [Arbitrer le diagnostic TLS des handshakes refusés sans certificat et des redirections](arbitrer-le-diagnostic-tls-des-handshakes-refuses-sans-certi.md) | product | #148 |
+| [Borner chaque opération SFTP par une échéance, comme l'envoi d'e-mail](borner-chaque-operation-sftp-par-une-echeance-comme-l-envoi.md) | technical_debt | #86 |
+| [Conclure une tentative de synchronisation au même endroit pour SFTP/S3 et pour l'e-mail](conclure-une-tentative-de-synchronisation-au-meme-endroit-po.md) | technical_debt | #86 |
 | [Construire les champs du formulaire du test de parité avec TimeRuleSettings](construire-les-champs-du-formulaire-du-test-de-parite-avec-t.md) | technical_debt | #145 |
 | [Couper le suivi sur tout déplacement non programmatique, sans fenêtre de temps](couper-le-suivi-sur-tout-deplacement-non-programmatique-sans.md) | technical_debt | #147 |
 | [Dates et dernière erreur de la destination e-mail partagées entre conteneurs](dates-et-derniere-erreur-de-la-destination-e-mail-partagees.md) | technical_debt | #82 |
@@ -16,6 +18,7 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Donner à DayMatcher le format français de ses dates](donner-a-daymatcher-le-format-francais-de-ses-dates.md) | technical_debt | #85 |
 | [Écrire dans le glossaire la règle des suffixes Result et Status, énumérations comprises](ecrire-dans-le-glossaire-la-regle-des-suffixes-result-et-sta.md) | technical_debt | #84 |
 | [Griser tous les boutons d'envoi d'un formulaire occupé, pas seulement « Enregistrer »](griser-tous-les-boutons-d-envoi-d-un-formulaire-occupe-pas-se.md) | technical_debt | #150 |
+| [Le budget de 10 s de l'envoi après une sauvegarde dure une heure de plus au passage à l'heure d'hiver](le-budget-de-10-s-de-l-envoi-apres-une-sauvegarde-dure-une-h.md) | bug | #86 |
 | [Lire GEOLOC_CONFIG_STORAGE en un seul endroit plutôt que dans chaque service](lire-geoloc-config-storage-en-un-seul-endroit-plutot-que-dans.md) | technical_debt | #91 |
 | [Lire la révision de source avec les objets plutôt que par une requête à part](lire-la-revision-de-source-avec-les-objets-plutot-que-par-un.md) | technical_debt | #148 |
 | [Lire et normaliser les cartes du mode json dans la source json plutôt que dans MapConfigBuilder](lire-les-cartes-du-mode-json-dans-la-source-json-plutot-que.md) | technical_debt | #149 |
