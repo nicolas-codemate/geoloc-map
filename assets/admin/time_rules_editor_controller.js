@@ -28,6 +28,7 @@ import {
 } from './time_rule_dates.js';
 import { formatPivotTimeInFrench, normalizeTimeInput, splitTypedDates, summarizeRule } from './time_rule_summary.js';
 import { announceFormEdited } from './form_edited_event.js';
+import { listFieldsRestoredWithAnotherValue } from './restored_fields.js';
 
 const RULE_INDEX_PATTERN = /(\[timeRules\]\[|_timeRules_)(\d+|__rule__)(?=\]|_|$)/g;
 const SLOT_INDEX_PATTERN = /(\[timeSlots\]\[|_timeSlots_)(\d+|__slot__)(?=\]|_|$)/g;
@@ -113,6 +114,7 @@ export default class extends Controller {
 
     connect() {
         this.refreshRulesAfterPageDisplay();
+        this.refreshRulesOfRestoredFields();
     }
 
     get ruleList() {
@@ -199,6 +201,10 @@ export default class extends Controller {
         rules
             .filter((ruleItem) => ruleItem.querySelector('[data-time-rule-summary]').textContent.trim() === '')
             .forEach((ruleItem) => this.refreshRuleSummary(ruleItem));
+    }
+
+    refreshRulesOfRestoredFields() {
+        listFieldsRestoredWithAnotherValue(this.formElement).forEach((restoredField) => this.refreshRuleOfChangedField(restoredField));
     }
 
     showTimeSlotsSectionForMode(ruleItem, modeValue) {
@@ -407,7 +413,10 @@ export default class extends Controller {
     }
 
     refreshRuleAfterChange(changeEvent) {
-        const changedField = changeEvent.target;
+        this.refreshRuleOfChangedField(changeEvent.target);
+    }
+
+    refreshRuleOfChangedField(changedField) {
         const ruleItem = findRuleItem(changedField);
         if (!ruleItem) {
             return;

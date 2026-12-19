@@ -12,6 +12,11 @@ function readPositiveWholeNumber(inputValue, fallbackValue) {
 export default class extends Controller {
     static targets = ['widthMode', 'widthInPixels', 'height', 'output'];
 
+    // The browser can put back the size chosen before leaving the page, without firing input or change.
+    connect() {
+        this.rebuild();
+    }
+
     readWidth(widthMode) {
         switch (widthMode) {
             case WIDTH_MODES.percent:

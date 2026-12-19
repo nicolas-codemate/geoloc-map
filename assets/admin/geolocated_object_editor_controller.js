@@ -8,11 +8,20 @@ import {
 import { announceFormEdited } from './form_edited_event.js';
 
 const PARAMETER_INDEX_PATTERN = /(\[queryParameters\]\[|_queryParameters_)(\d+|__parameter__)(?=\]|_|$)/g;
+const CHECKED_SOURCE_TYPE_SELECTOR = 'input[type="radio"][name$="[sourceType]"]:checked';
 
 export default class extends Controller {
     static values = {
         sandboxSourceType: String,
     };
+
+    // The browser can put back the source type chosen before leaving the page, without firing change.
+    connect() {
+        const checkedSourceTypeRadioButton = this.element.querySelector(CHECKED_SOURCE_TYPE_SELECTOR);
+        if (checkedSourceTypeRadioButton) {
+            this.showFieldsOfSourceType(checkedSourceTypeRadioButton.value);
+        }
+    }
 
     get parameterList() {
         return this.element.querySelector('[data-query-parameter-list]');
@@ -55,7 +64,11 @@ export default class extends Controller {
     }
 
     showSourceFields(changeEvent) {
-        const isSandboxSelected = changeEvent.target.value === this.sandboxSourceTypeValue;
+        this.showFieldsOfSourceType(changeEvent.target.value);
+    }
+
+    showFieldsOfSourceType(sourceType) {
+        const isSandboxSelected = sourceType === this.sandboxSourceTypeValue;
 
         this.element.querySelectorAll('[data-http-source-fields]').forEach((httpSourceSection) => {
             httpSourceSection.hidden = isSandboxSelected;

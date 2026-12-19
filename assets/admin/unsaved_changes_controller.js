@@ -1,22 +1,8 @@
 import { Controller } from '@hotwired/stimulus';
 import { isPlainLeftClick } from './plain_left_click.js';
+import { listFieldsRestoredWithAnotherValue } from './restored_fields.js';
 
 const LEAVE_CONFIRMATION_QUESTION = 'Quitter sans enregistrer ?';
-
-function isRestoredWithAnotherValue(field) {
-    switch (field.type) {
-        case 'checkbox':
-            return field.checked !== field.defaultChecked;
-        case 'radio':
-            // A browser never fires change on the radio that gets unchecked: only the newly checked one counts.
-            return field.checked && !field.defaultChecked;
-        case 'select-one':
-        case 'select-multiple':
-            return Array.from(field.options).some((option) => option.selected !== option.defaultSelected);
-    }
-
-    return field.value !== field.defaultValue;
-}
 
 export default class extends Controller {
     static targets = ['message', 'discardLink'];
@@ -65,12 +51,10 @@ export default class extends Controller {
     // The browser puts back the values typed before leaving the page without firing input or change. The script can load after
     // the page was shown, hence the call from connect() as well as from pageshow.
     replayRestoredValues() {
-        Array.from(this.element.elements)
-            .filter((field) => field.name !== '' && isRestoredWithAnotherValue(field))
-            .forEach((restoredField) => {
-                restoredField.dispatchEvent(new Event('input', { bubbles: true }));
-                restoredField.dispatchEvent(new Event('change', { bubbles: true }));
-            });
+        listFieldsRestoredWithAnotherValue(this.element).forEach((restoredField) => {
+            restoredField.dispatchEvent(new Event('input', { bubbles: true }));
+            restoredField.dispatchEvent(new Event('change', { bubbles: true }));
+        });
     }
 
     hasUnsavedChanges() {

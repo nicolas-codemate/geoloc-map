@@ -5,23 +5,40 @@ function readControllerIdentifiers(element) {
 }
 
 /**
+ * Downloads and registers a controller the first time its identifier is used. A controller whose download failed
+ * stays pending, so the next use of its identifier downloads it again.
+ */
+export function createPendingControllers(application, controllerLoaders) {
+    const pendingLoaders = new Map(Object.entries(controllerLoaders));
+    const identifiersBeingLoaded = new Set();
+
+    const loadController = async (identifier) => {
+        const controllerLoader = pendingLoaders.get(identifier);
+        if (!controllerLoader || identifiersBeingLoaded.has(identifier)) {
+            return;
+        }
+
+        identifiersBeingLoaded.add(identifier);
+        try {
+            const controllerModule = await controllerLoader();
+            application.register(identifier, controllerModule.default);
+            pendingLoaders.delete(identifier);
+        } catch (error) {
+            console.error(`Error loading the controller "${identifier}":`, error);
+        } finally {
+            identifiersBeingLoaded.delete(identifier);
+        }
+    };
+
+    return { loadController, hasPendingControllers: () => pendingLoaders.size > 0 };
+}
+
+/**
  * Registers each controller the first time its identifier appears in the page, at start and when Turbo
  * swaps the body, so a page only downloads the controllers it uses.
  */
 export function loadControllersWhenUsed(application, controllerLoaders) {
-    const pendingLoaders = new Map(Object.entries(controllerLoaders));
-
-    const loadController = (identifier) => {
-        const controllerLoader = pendingLoaders.get(identifier);
-        if (!controllerLoader) {
-            return;
-        }
-
-        pendingLoaders.delete(identifier);
-        controllerLoader()
-            .then((controllerModule) => application.register(identifier, controllerModule.default))
-            .catch((error) => console.error(`Error loading the controller "${identifier}":`, error));
-    };
+    const { loadController, hasPendingControllers } = createPendingControllers(application, controllerLoaders);
 
     const loadControllersUsedIn = (rootElement) => {
         const elementsWithController = [rootElement, ...rootElement.querySelectorAll(`[${CONTROLLER_ATTRIBUTE}]`)];
@@ -44,7 +61,7 @@ export function loadControllersWhenUsed(application, controllerLoaders) {
             });
         }
 
-        if (pendingLoaders.size === 0) {
+        if (!hasPendingControllers()) {
             observer.disconnect();
         }
     });
