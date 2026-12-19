@@ -1,4 +1,5 @@
 {% extends 'admin/layout.html.twig' %}
+{% from 'admin/_macros.html.twig' import count_with_noun %}
 
 {% block title %}Aperçu de l'import{% endblock %}
 
@@ -19,7 +20,7 @@
             <strong>La configuration importée remplacera toute la configuration actuelle.</strong>
             La configuration actuelle est d'abord sauvegardée, sauf si des objets ne peuvent pas être déchiffrés : pour annuler l'import, restaurez cette sauvegarde depuis <a href="{{ path('admin_backups') }}">Sauvegardes</a>.
         </p>
-        <p>Le fichier contient {{ importedMapCount }} {{ importedMapCount > 1 ? 'cartes' : 'carte' }}.</p>
+        <p>Le fichier contient {{ count_with_noun(importedMapCount, 'carte', 'cartes') }}.</p>
 
         {{ include('admin/configuration/_preview_maps.html.twig', {preview: importPreview, warnings: importWarnings}, with_context = false) }}
     {% endif %}

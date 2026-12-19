@@ -2,13 +2,13 @@
 
 {% set isEdit = originalObjectName is not null %}
 {% set pageTitle = isEdit ? "Modifier l'objet « " ~ originalObjectName ~ ' » de la carte « ' ~ mapName ~ ' »' : 'Nouvel objet de la carte « ' ~ mapName ~ ' »' %}
-{% set isHttpSourceHidden = form.sourceType.vars.value == 'sandbox' %}
+{% set isHttpSourceHidden = form.sourceType.vars.value == constant('App\\Enum\\GeolocationSourceType::Sandbox').value %}
 
 {% block title %}{{ pageTitle }}{% endblock %}
 
 {% block body %}
     <ol class="breadcrumb" aria-label="Fil d'Ariane">
-        <li><a href="{{ path('admin_home') }}">Cartes</a></li>
+        <li><a href="{{ path('admin_map_list') }}">Cartes</a></li>
         <li><a href="{{ path('admin_map_edit', {mapName: mapName}) }}">{{ mapName }}</a></li>
         <li><a href="{{ path('admin_map_geolocated_objects', {mapName: mapName}) }}">Objets géolocalisés</a></li>
         <li>{{ isEdit ? originalObjectName : 'Nouvel objet' }}</li>

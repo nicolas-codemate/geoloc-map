@@ -22,7 +22,7 @@
         {{ include('admin/map/_sheet_header.html.twig', {mapSheetHeader: mapSheetHeader, currentTab: constant('App\\Enum\\MapSheetTab::Settings')}, with_context = false) }}
     {% else %}
         <ol class="breadcrumb" aria-label="Fil d'Ariane">
-            <li><a href="{{ path('admin_home') }}">Cartes</a></li>
+            <li><a href="{{ path('admin_map_list') }}">Cartes</a></li>
             <li>Nouvelle carte</li>
         </ol>
         <h1>Nouvelle carte</h1>
@@ -105,7 +105,7 @@
                 {% if isEdit %}
                     <a class="button" data-discard-changes href="{{ path('admin_map_edit', {mapName: mapSheetHeader.name}) }}"{% if not (form.vars.submitted and not form.vars.valid) %} hidden{% endif %}>Annuler les modifications</a>
                 {% else %}
-                    <a class="button" href="{{ path('admin_home') }}">Annuler</a>
+                    <a class="button" href="{{ path('admin_map_list') }}">Annuler</a>
                 {% endif %}
                 <button type="submit" class="primary">{{ isEdit ? 'Enregistrer' : 'Créer la carte' }}</button>
             </div>

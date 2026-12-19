@@ -78,7 +78,7 @@ class AdministrationConfigurationImportConfirmController extends AbstractControl
         );
         $this->warnWhenConfigurationBackupFailed($replacementResult->getAfterReplacementRecordingResult());
 
-        return $this->redirectToRoute('admin_home', [], Response::HTTP_SEE_OTHER);
+        return $this->redirectToRoute('admin_map_list', [], Response::HTTP_SEE_OTHER);
     }
 
     private function redirectToPreviewAfterFailedImport(): Response

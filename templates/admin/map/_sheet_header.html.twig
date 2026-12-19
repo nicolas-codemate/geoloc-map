@@ -3,7 +3,7 @@
     time_rules: mapSheetHeader.timeRuleCount,
 } %}
 <ol class="breadcrumb" aria-label="Fil d'Ariane">
-    <li><a href="{{ path('admin_home') }}">Cartes</a></li>
+    <li><a href="{{ path('admin_map_list') }}">Cartes</a></li>
     <li>{{ mapSheetHeader.name }}</li>
 </ol>
 <div class="map-sheet-heading" data-source-states-url="{{ path(currentTab.sourceStatesRouteName, {mapName: mapSheetHeader.name}) }}">

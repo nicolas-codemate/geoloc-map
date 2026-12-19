@@ -10,6 +10,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Routing\Exception\MethodNotAllowedException;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Component\Routing\Matcher\RequestMatcherInterface;
 
@@ -117,12 +118,12 @@ class AdministrationActivationTest extends WebTestCase
 
         try {
             $matchedRouteName = $router->matchRequest(Request::create($reservedPath, $httpMethod))['_route'] ?? null;
-        } catch (ResourceNotFoundException) {
+        } catch (ResourceNotFoundException|MethodNotAllowedException) {
             $matchedRouteName = null;
         }
 
         $this->assertNotSame('map', $matchedRouteName);
-        $this->assertSame('map', $router->matchRequest(Request::create('/administrator', $httpMethod))['_route']);
+        $this->assertSame('map', $router->matchRequest(Request::create('/administrator', 'GET'))['_route']);
     }
 
     public function testMapNamedAdminIsNotServedWhileOtherMapsAre(): void

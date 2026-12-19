@@ -7,7 +7,7 @@
 
     <div class="page-heading">
         <p class="muted small">Un nouvel objet s'ajoute à la fin de la liste. L'état des sources vient des visites de la page publique : sans visite, il n'évolue pas.</p>
-        <a class="button primary" href="{{ path('admin_map_geolocated_object_new', {mapName: mapSheetHeader.name}) }}">Ajouter un objet</a>
+        <a class="button primary" href="{{ path('admin_map_geolocated_object_create', {mapName: mapSheetHeader.name}) }}">Ajouter un objet</a>
     </div>
 
     {% if geolocatedObjectRows is empty %}

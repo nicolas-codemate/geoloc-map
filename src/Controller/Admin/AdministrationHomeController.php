@@ -30,7 +30,7 @@ class AdministrationHomeController extends AbstractController
     ) {
     }
 
-    #[Route('/admin', name: 'admin_home', priority: 1)]
+    #[Route('/admin', name: 'admin_map_list', methods: ['GET'], priority: 1)]
     public function __invoke(): Response
     {
         $now = $this->clock->now();

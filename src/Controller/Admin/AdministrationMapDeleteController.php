@@ -60,6 +60,6 @@ class AdministrationMapDeleteController extends AbstractController
         );
         $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
 
-        return $this->redirectToRoute('admin_home', [], Response::HTTP_SEE_OTHER);
+        return $this->redirectToRoute('admin_map_list', [], Response::HTTP_SEE_OTHER);
     }
 }

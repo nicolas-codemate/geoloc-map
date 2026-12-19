@@ -1,3 +1,4 @@
+{% from 'admin/_macros.html.twig' import count_with_noun %}
 <section>
     <h2>Cartes supprimées ({{ preview.deletedMapNames|length }})</h2>
     {% if preview.deletedMapNames|length > 1 %}
@@ -35,7 +36,7 @@
     {% endif %}
 </section>
 
-<p data-unchanged-map-count>{{ preview.unchangedMapNames|length }} {{ preview.unchangedMapNames|length > 1 ? 'cartes inchangées' : 'carte inchangée' }}.</p>
+<p data-unchanged-map-count>{{ count_with_noun(preview.unchangedMapNames|length, 'carte inchangée', 'cartes inchangées') }}.</p>
 
 {{ include('admin/configuration/_import_warnings.html.twig', {warnings: warnings}, with_context = false) }}
 

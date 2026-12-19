@@ -77,7 +77,7 @@
                 </details>
             </fieldset>
 
-            <div data-time-slots-section{% if rule.mode.vars.value != 'time_slots' %} hidden{% endif %}>
+            <div data-time-slots-section{% if rule.mode.vars.value != constant('App\\Enum\\TimeRuleMode::TimeSlots').value %} hidden{% endif %}>
                 {{ form_label(rule.timeSlots) }}
                 {{ form_help(rule.timeSlots) }}
                 {{ form_errors(rule.timeSlots) }}

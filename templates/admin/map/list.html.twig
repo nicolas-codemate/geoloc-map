@@ -1,4 +1,5 @@
 {% extends 'admin/layout.html.twig' %}
+{% from 'admin/_macros.html.twig' import count_with_noun %}
 
 {% block title %}Cartes{% endblock %}
 
@@ -7,12 +8,12 @@
         <div>
             <h1>Cartes</h1>
             {% if mapListEntries is not empty %}
-                <p class="muted small">{{ mapListEntries|length }} {{ mapListEntries|length > 1 ? 'cartes' : 'carte' }}. Horaires à {{ scheduleComputedAt|french_hour }} : rechargez la page pour les actualiser. L'état des sources vient des visites de la page publique : sans visite, il n'évolue pas.</p>
+                <p class="muted small">{{ count_with_noun(mapListEntries|length, 'carte', 'cartes') }}. Horaires à {{ scheduleComputedAt|french_hour }} : rechargez la page pour les actualiser. L'état des sources vient des visites de la page publique : sans visite, il n'évolue pas.</p>
                 <p class="muted small" data-schedule-state-legend>« Ouverte » : la page publique montre les objets géolocalisés. « Fermée » : elle affiche « Carte fermée », avec la prochaine réouverture quand elle est connue. « Fermée manuellement » : fermée depuis l'administration, quelles que soient ses règles horaires.</p>
             {% endif %}
         </div>
         {% if mapListEntries is not empty %}
-            <a class="button primary" href="{{ path('admin_map_new') }}">Créer une carte</a>
+            <a class="button primary" href="{{ path('admin_map_create') }}">Créer une carte</a>
         {% endif %}
     </div>
 
@@ -20,7 +21,7 @@
         <section>
             <h2>Aucune carte pour l'instant.</h2>
             <p>Une carte affiche ses objets géolocalisés à une adresse publique, que vous intégrez dans un site avec son code d'intégration.</p>
-            <a class="button primary" href="{{ path('admin_map_new') }}">Créer la première carte</a>
+            <a class="button primary" href="{{ path('admin_map_create') }}">Créer la première carte</a>
         </section>
     {% else %}
         <div class="table-card" data-source-states-url="{{ path('admin_source_states') }}">
@@ -56,8 +57,8 @@
                                 {{ include('admin/map/_sources_state_badge.html.twig', {mapId: summary.id, sourcesSummary: mapListEntry.sourcesSummary, isPrefixed: false}, with_context = false) }}
                             </td>
                             <td class="small">
-                                {{ summary.geolocatedObjectCount }} {{ summary.geolocatedObjectCount > 1 ? 'objets géolocalisés' : 'objet géolocalisé' }},
-                                {{ summary.timeRuleCount }} {{ summary.timeRuleCount > 1 ? 'règles horaires' : 'règle horaire' }}
+                                {{ count_with_noun(summary.geolocatedObjectCount, 'objet géolocalisé', 'objets géolocalisés') }},
+                                {{ count_with_noun(summary.timeRuleCount, 'règle horaire', 'règles horaires') }}
                             </td>
                             <td>
                                 <div class="table-actions">

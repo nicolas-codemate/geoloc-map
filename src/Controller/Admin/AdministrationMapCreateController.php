@@ -35,7 +35,7 @@ class AdministrationMapCreateController extends AbstractController
     ) {
     }
 
-    #[Route('/admin/maps/new', name: 'admin_map_new', methods: ['GET', 'POST'], priority: 1)]
+    #[Route('/admin/maps/new', name: 'admin_map_create', methods: ['GET', 'POST'], priority: 1)]
     public function __invoke(Request $request): Response
     {
         $mapSettings = new MapSettings();
