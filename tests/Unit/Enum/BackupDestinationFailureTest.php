@@ -71,4 +71,17 @@ class BackupDestinationFailureTest extends TestCase
 
         $this->assertSame([BackupDestinationFailure::RecipientRejected], array_values($failuresWithTheRecipientScope));
     }
+
+    public function testOnlyAPermissionDeniedOrAnUnexpectedFailureIsLimitedToOneBackup(): void
+    {
+        $failuresWithTheBackupScope = array_filter(
+            BackupDestinationFailure::cases(),
+            static fn (BackupDestinationFailure $failure): bool => BackupDestinationFailureScope::Backup === $failure->scope(),
+        );
+
+        $this->assertSame(
+            [BackupDestinationFailure::PermissionDenied, BackupDestinationFailure::Unexpected],
+            array_values($failuresWithTheBackupScope),
+        );
+    }
 }

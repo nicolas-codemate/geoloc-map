@@ -532,6 +532,7 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
     {
         $this->writeLocalBackup();
         $lockHolderProcess = $this->startBackupsDirectoryLockHolderProcess($this->dataDirectory . '/backups', BackupDestinationSynchronizationLock::LOCK_NAME);
+        $startedAt = $this->clock->now();
 
         try {
             $runResult = $this->createSynchronizer(self::SFTP_DESTINATION_DSN)->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
@@ -543,6 +544,7 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->assertSame([], $runResult->destinationResults);
         $this->assertSame([], $this->readRemoteFileContentsByPath(self::SFTP_DESTINATION));
         $this->assertSame(['Backup destinations: a synchronization is already running'], $this->cleanLogMessages(LogLevel::INFO));
+        $this->assertSame($startedAt->format('U.u'), $this->clock->now()->format('U.u'));
     }
 
     #[DataProvider('triggersThatWaitProvider')]
@@ -721,6 +723,23 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
             ['Backup destination "sftp://backup.example.com:22/srv/geoloc": a backup recorded during this run was not sent, the next run sends it'],
             $this->cleanLogMessages(LogLevel::WARNING),
         );
+    }
+
+    public function testAnInvalidDestinationConfigurationIsLoggedWithoutThrowingNorSendingAnything(): void
+    {
+        $this->writeLocalBackup();
+
+        $runResult = $this->createSynchronizer(self::SFTP_DESTINATION_DSN . '?unknown_option=1')->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
+
+        $this->assertSame(BackupDestinationSynchronizationRunStatus::InvalidConfiguration, $runResult->status);
+        $this->assertSame([], $runResult->destinationResults);
+        $this->assertStringStartsWith('GEOLOC_BACKUP_DESTINATIONS entry 1:', (string) $runResult->invalidConfigurationMessage);
+        $this->assertSame(
+            ['Backup destinations: the synchronization failed (App\Exception\InvalidBackupDestinationException)'],
+            $this->cleanLogMessages(LogLevel::ERROR),
+        );
+        $this->assertSame([], $this->readRemoteFileContentsByPath(self::SFTP_DESTINATION));
+        $this->assertFileDoesNotExist($this->dataDirectory . '/backup-destination-status.json');
     }
 
     public function testALockThatCannotBeTakenIsLoggedWithoutThrowing(): void

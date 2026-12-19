@@ -14,8 +14,12 @@ use App\Service\OwnerOnlyFileWriter;
 use App\Tests\Support\BackupsDirectoryLockHolderTrait;
 use App\Tests\Support\ConfigurationBackupIdsTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use Closure;
+use DateTimeImmutable;
+use DateTimeZone;
 use PHPUnit\Framework\Attributes\Group;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Lock\LockFactory;
@@ -113,6 +117,59 @@ class BackupDestinationSynchronizationLockTest extends KernelTestCase
         $this->assertTrue($operationRanOnceReleased);
         $this->assertSame(1, $operationRunCount);
         $this->assertSame($startedAt->format('U.u'), $this->clock->now()->format('U.u'));
+    }
+
+    public function testSynchronizationThatWaitsRunsAtTheFirstPollAfterAnotherProcessReleasesTheLock(): void
+    {
+        mkdir($this->backupsDirectory, 0o700);
+        $competingLock = (new LockFactory(new FlockStore($this->backupsDirectory)))->createLock(BackupDestinationSynchronizationLock::LOCK_NAME);
+        $this->assertTrue($competingLock->acquire(false));
+        $startedAt = $this->clock->now();
+        $releaseAt = $startedAt->modify('+250 milliseconds');
+        $clockThatReleasesTheCompetingLock = new class ($this->clock, static function (DateTimeImmutable $now) use ($competingLock, $releaseAt): void {
+            if ($now >= $releaseAt && $competingLock->isAcquired()) {
+                $competingLock->release();
+            }
+        }) implements ClockInterface {
+            /**
+             * @param Closure(DateTimeImmutable): void $runAfterEachSleep
+             */
+            public function __construct(private ClockInterface $mockedClock, private readonly Closure $runAfterEachSleep)
+            {
+            }
+
+            public function now(): DateTimeImmutable
+            {
+                return $this->mockedClock->now();
+            }
+
+            public function sleep(float|int $seconds): void
+            {
+                $this->mockedClock->sleep($seconds);
+                ($this->runAfterEachSleep)($this->mockedClock->now());
+            }
+
+            public function withTimeZone(DateTimeZone|string $timezone): static
+            {
+                $clockInTheTimeZone = clone $this;
+                $clockInTheTimeZone->mockedClock = $this->mockedClock->withTimeZone($timezone);
+
+                return $clockInTheTimeZone;
+            }
+        };
+        $operationRunCount = 0;
+
+        try {
+            $operationRan = (new BackupDestinationSynchronizationLock($this->store, $clockThatReleasesTheCompetingLock))->runWhileHeld(static function () use (&$operationRunCount): void {
+                ++$operationRunCount;
+            }, 60);
+        } finally {
+            $competingLock->release();
+        }
+
+        $this->assertTrue($operationRan);
+        $this->assertSame(1, $operationRunCount);
+        $this->assertSame($startedAt->modify('+300 milliseconds')->format('U.u'), $this->clock->now()->format('U.u'));
     }
 
     public function testSynchronizationGivesUpAfterItsMaximumWaitWhenTheClocksGoBackDuringTheWait(): void

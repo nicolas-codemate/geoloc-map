@@ -310,6 +310,56 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
         );
     }
 
+    public function testScheduleChangeKeepsTheExpectedRunThatAnotherStartOfTheSameScheduleStoredMeanwhile(): void
+    {
+        $this->useDatabaseMode();
+        $runFilePath = $this->dataDirectory . '/' . self::RUN_FILE_NAME;
+        file_put_contents($runFilePath, '{"ranAt":"2026-12-03T02:00:00.000000Z","status":"created","nextRunAt":"2026-12-06T02:00:00.000000Z","scheduleExpression":"0 3 * * 0"}');
+        $storeOfAnotherStartOfTheSameSchedule = $this->buildRunStore(new Filesystem());
+        $expectedRunStoredByTheOtherStart = new ScheduledConfigurationBackupRun(
+            new DateTimeImmutable('2026-12-03 02:00:00', new DateTimeZone('UTC')),
+            ConfigurationBackupRecordingStatus::Created,
+            new DateTimeImmutable('2026-12-08 02:00:00', new DateTimeZone('UTC')),
+            '0 3 * * *',
+        );
+        $outcomesOfTheSavesTriedAfterEachRead = [];
+        $saveExpectedRunOfTheOtherStart = static function () use ($storeOfAnotherStartOfTheSameSchedule, $expectedRunStoredByTheOtherStart, &$outcomesOfTheSavesTriedAfterEachRead): void {
+            try {
+                $storeOfAnotherStartOfTheSameSchedule->save($expectedRunStoredByTheOtherStart);
+                $outcomesOfTheSavesTriedAfterEachRead[] = 'stored';
+            } catch (LockConflictedException) {
+                $outcomesOfTheSavesTriedAfterEachRead[] = 'refused';
+            }
+        };
+        $filesystemThatLetsAnotherWriterSaveAfterEachRead = new class ($saveExpectedRunOfTheOtherStart) extends Filesystem {
+            /**
+             * @param Closure(): void $runAfterEachRead
+             */
+            public function __construct(private readonly Closure $runAfterEachRead)
+            {
+            }
+
+            public function readFile(string $filename): string
+            {
+                $fileContents = parent::readFile($filename);
+                ($this->runAfterEachRead)();
+
+                return $fileContents;
+            }
+        };
+        static::getContainer()->set(ScheduledConfigurationBackupRunStore::class, $this->buildRunStore($filesystemThatLetsAnotherWriterSaveAfterEachRead));
+        // The run of 08/12/2026 03:00 was missed: the expected run of the other start keeps it overdue.
+        static::mockTime(new DateTimeImmutable('2026-12-08 10:15:00'));
+
+        $this->assertCommandIsSuccessful(self::runCommand('app:backup:check-schedule', ['--record-worker-start' => true]));
+
+        $this->assertSame(['stored', 'refused'], $outcomesOfTheSavesTriedAfterEachRead);
+        $this->assertSame(
+            '{"ranAt":"2026-12-03T02:00:00.000000Z","status":"created","nextRunAt":"2026-12-08T02:00:00.000000Z","scheduleExpression":"0 3 * * *"}',
+            file_get_contents($runFilePath),
+        );
+    }
+
     private function assertDisplayNamesNeitherTheDataDirectoryNorAnExceptionMessage(string $display): void
     {
         $displayWithoutWhitespace = (string) preg_replace('/\s+/', '', $display);
