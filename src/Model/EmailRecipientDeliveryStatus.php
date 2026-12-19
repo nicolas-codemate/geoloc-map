@@ -60,8 +60,7 @@ final readonly class EmailRecipientDeliveryStatus
             return $backupId === $newestBackupId;
         }
 
-        // The id starts with a fixed-width UTC timestamp, so the id order is the creation order.
-        return strcmp($backupId, $startKey) >= 0;
+        return ConfigurationBackup::compareIdsInCreationOrder($backupId, $startKey) >= 0;
     }
 
     /**
@@ -85,7 +84,7 @@ final readonly class EmailRecipientDeliveryStatus
             return -1;
         }
 
-        return strcmp($ownStartKey, $otherStartKey);
+        return ConfigurationBackup::compareIdsInCreationOrder($ownStartKey, $otherStartKey);
     }
 
     /**

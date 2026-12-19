@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Enum\BackupDestinationFailure;
 use App\Enum\BackupDestinationType;
 use App\Exception\BackupDestinationCheckFailedException;
 use App\Model\BackupDestination;
@@ -28,6 +29,7 @@ final readonly class BackupDestinationTester
     public function __construct(
         private BackupDestinationFilesystemAdapterFactoryInterface $backupDestinationFilesystemAdapterFactory,
         private BackupDestinationFailureClassifier $backupDestinationFailureClassifier,
+        private BackupEmailRecipientLoop $backupEmailRecipientLoop,
         private BackupEmailSender $backupEmailSender,
         private LoggerInterface $logger,
     ) {
@@ -88,19 +90,19 @@ final readonly class BackupDestinationTester
     private function sendTestEmailToEachRecipient(BackupDestination $destination): array
     {
         $refusedRecipientAddresses = [];
-        foreach ($destination->getEmailRecipientAddresses() as $recipientAddress) {
-            try {
-                $this->backupEmailSender->sendTestEmail($destination, $recipientAddress);
-            } catch (Throwable $exception) {
-                $recipientRefusalDescription = $this->backupDestinationFailureClassifier->describeRecipientRefusalForLog($exception, $recipientAddress);
-                if (null === $recipientRefusalDescription) {
-                    throw $exception;
-                }
 
-                $this->logger->info(sprintf('Backup destination "%s" test: %s', $destination->describe(), $recipientRefusalDescription));
+        $this->backupEmailRecipientLoop->sendToEachRecipient(
+            $destination->getEmailRecipientAddresses(),
+            fn (string $recipientAddress) => $this->backupEmailSender->sendTestEmail($destination, $recipientAddress),
+            function (string $recipientAddress, Throwable $refusal, BackupDestinationFailure $failure) use ($destination, &$refusedRecipientAddresses): void {
+                $this->logger->info(sprintf(
+                    'Backup destination "%s" test: %s',
+                    $destination->describe(),
+                    BackupEmailRecipientLoop::describeRecipientRefusalForLog($recipientAddress, $failure, $refusal),
+                ));
                 $refusedRecipientAddresses[] = $recipientAddress;
-            }
-        }
+            },
+        );
 
         return $refusedRecipientAddresses;
     }

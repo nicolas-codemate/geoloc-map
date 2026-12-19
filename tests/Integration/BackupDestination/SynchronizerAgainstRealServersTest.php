@@ -9,17 +9,16 @@ use App\Enum\BackupDestinationSynchronizationTrigger;
 use App\Enum\ConfigurationBackupReason;
 use App\Model\BackupDestinationSynchronizationResult;
 use App\Model\ConfigurationBackup;
-use App\Service\BackupDestinationFailureClassifier;
 use App\Service\BackupDestinationFilesystemAdapterFactory;
 use App\Service\BackupDestinationStatusStore;
 use App\Service\BackupDestinationSynchronizer;
-use App\Service\ConfigurationBackupRetentionCount;
 use App\Service\ConfigurationBackupStore;
 use App\Service\ConfiguredBackupDestinations;
 use App\Service\DataDirectoryJsonFile;
 use App\Service\FileEncrypter;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
+use App\Tests\Support\BackupDestinationSynchronizerBuilder;
 use App\Tests\Support\BackupEmailSenderBuilder;
 use App\Tests\Support\BufferedLogMessagesTrait;
 use App\Tests\Support\ConfiguredBackupEmailDestinationBuilder;
@@ -112,7 +111,7 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
         $thirdLocalBackup = $this->writeLocalBackup();
         $synchronizer = $this->createSynchronizer($sftpTestDirectoryDsn . ' ' . $s3TestPrefixDsn, retentionCount: 2);
 
-        $firstRunResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $firstRunResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual)->destinationResults;
 
         $this->assertSame([[2, 0, null], [2, 0, null]], $this->summarizeResults($firstRunResults));
         foreach ($testDestinationFilesystems as $testDestinationFilesystem) {
@@ -123,7 +122,7 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
         }
 
         $fourthLocalBackup = $this->writeLocalBackup();
-        $secondRunResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $secondRunResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual)->destinationResults;
 
         $this->assertSame([[1, 1, null], [1, 1, null]], $this->summarizeResults($secondRunResults));
         foreach ($testDestinationFilesystems as $testDestinationFilesystem) {
@@ -139,7 +138,7 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
     {
         $readOnlyDirectoryDsn = $this->replaceDsnPath($this->sftpDestinationDsn, self::SFTP_READ_ONLY_DIRECTORY);
 
-        $synchronizationResults = $this->createSynchronizer($readOnlyDirectoryDsn, retentionCount: 2)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $synchronizationResults = $this->createSynchronizer($readOnlyDirectoryDsn, retentionCount: 2)->synchronize(BackupDestinationSynchronizationTrigger::Manual)->destinationResults;
 
         $this->assertSame([[0, 1, BackupDestinationFailure::PermissionDenied]], $this->summarizeResults($synchronizationResults));
         $readOnlyDirectoryFilesystem = $this->createRealFilesystem($this->resolveRealDestination($readOnlyDirectoryDsn));
@@ -155,7 +154,7 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
         $this->writeLocalBackup();
         $readOnlyDirectoryDsn = $this->replaceDsnPath($this->sftpDestinationDsn, self::SFTP_READ_ONLY_DIRECTORY);
 
-        $synchronizationResults = $this->createSynchronizer($readOnlyDirectoryDsn)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $synchronizationResults = $this->createSynchronizer($readOnlyDirectoryDsn)->synchronize(BackupDestinationSynchronizationTrigger::Manual)->destinationResults;
 
         $this->assertSame([[0, 0, BackupDestinationFailure::PermissionDenied]], $this->summarizeResults($synchronizationResults));
         $this->assertSame(
@@ -166,12 +165,11 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
 
     private function createSynchronizer(string $configuredDestinations, int $retentionCount = 30): BackupDestinationSynchronizer
     {
-        return new BackupDestinationSynchronizer(
+        return BackupDestinationSynchronizerBuilder::build(
             static fn (): ConfiguredBackupDestinations => new ConfiguredBackupDestinations($configuredDestinations, ConfiguredBackupEmailDestinationBuilder::buildInactive()),
             $this->backupStore,
-            new ConfigurationBackupRetentionCount((string) $retentionCount),
+            $retentionCount,
             new BackupDestinationFilesystemAdapterFactory(),
-            new BackupDestinationFailureClassifier(),
             $this->statusStore,
             BackupEmailSenderBuilder::build($this->backupStore, new NativeClock()),
             new NativeClock(),

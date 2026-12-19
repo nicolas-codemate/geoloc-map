@@ -12,8 +12,6 @@ use LogicException;
 
 final readonly class ScheduledConfigurationBackupRun
 {
-    private const string DISPLAYED_DATE_FORMAT = 'd/m/Y H:i:s';
-
     // A run starts on time give or take the worker's polling, so a short delay is not reported as overdue.
     private const string OVERDUE_TOLERANCE = '-1 hour';
 
@@ -45,23 +43,18 @@ final readonly class ScheduledConfigurationBackupRun
     {
         $ranAt = $this->ranAt ?? throw new LogicException('A scheduled backup that has not run yet has no run date.');
 
-        return $ranAt->setTimezone($timeZone)->format(self::DISPLAYED_DATE_FORMAT);
+        return DisplayedDateTime::formatInTimeZone($ranAt, $timeZone);
     }
 
     public function formatNextRunAt(DateTimeZone $timeZone): string
     {
-        return $this->nextRunAt->setTimezone($timeZone)->format(self::DISPLAYED_DATE_FORMAT);
+        return DisplayedDateTime::formatInTimeZone($this->nextRunAt, $timeZone);
     }
 
     public function getFrenchResultLabel(): string
     {
-        return match ($this->status) {
-            null => throw new LogicException('A scheduled backup that has not run yet has no result.'),
-            ConfigurationBackupRecordingStatus::Created => 'sauvegarde créée',
-            ConfigurationBackupRecordingStatus::IdenticalToNewest => 'configuration identique à la dernière sauvegarde, aucun fichier créé',
-            ConfigurationBackupRecordingStatus::EmptyConfiguration => 'aucune carte, aucun fichier créé',
-            ConfigurationBackupRecordingStatus::UnreadableConfiguration => 'échec, des objets ne peuvent pas être déchiffrés',
-            ConfigurationBackupRecordingStatus::Failed => "échec, l'erreur est journalisée",
-        };
+        $status = $this->status ?? throw new LogicException('A scheduled backup that has not run yet has no result.');
+
+        return $status->getFrenchLabel();
     }
 }

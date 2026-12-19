@@ -6,6 +6,7 @@ namespace App\Command;
 
 use App\Exception\InvalidBackupScheduleException;
 use App\Exception\ScheduledConfigurationBackupUnavailableException;
+use App\Model\DisplayedDateTime;
 use App\Model\ScheduledConfigurationBackupRun;
 use App\Scheduler\ConfigurationBackupScheduleProvider;
 use App\Security\ThrowableLogDescriber;
@@ -27,8 +28,6 @@ use Throwable;
 #[AsCommand(name: 'app:backup:check-schedule', description: 'Checks GEOLOC_CONFIG_STORAGE and GEOLOC_BACKUP_SCHEDULE for the scheduler service and prints the next scheduled backup')]
 final readonly class CheckConfigurationBackupScheduleCommand
 {
-    private const string DISPLAYED_DATE_FORMAT = 'd/m/Y H:i:s';
-
     /**
      * @param Closure(): ScheduledConfigurationBackupRunStore $scheduledConfigurationBackupRunStoreProvider
      */
@@ -60,7 +59,7 @@ final readonly class CheckConfigurationBackupScheduleCommand
         $io->writeln(OutputFormatter::escape(sprintf(
             'Scheduled backups: "%s", next run on %s (%s).',
             $scheduleExpression,
-            $nextRunAt->format(self::DISPLAYED_DATE_FORMAT),
+            $nextRunAt->format(DisplayedDateTime::FORMAT),
             $nextRunAt->getTimezone()->getName(),
         )));
 
@@ -70,17 +69,26 @@ final readonly class CheckConfigurationBackupScheduleCommand
     /**
      * Same schedule: the stored date stays, moving it would hide a run missed while the service was stopped.
      * Another schedule: the stored date belongs to the old one and is replaced.
+     * The first read takes no lock, so a restart with the same schedule never waits; the replacement is built from a second read under the lock.
      */
     private function storeExpectedRunUnlessStoredForTheSameSchedule(SymfonyStyle $io, string $scheduleExpression, DateTimeImmutable $nextRunAt): void
     {
         $scheduledConfigurationBackupRunStore = ($this->scheduledConfigurationBackupRunStoreProvider)();
         $lastRun = $scheduledConfigurationBackupRunStore->findLast();
-        if (null !== $lastRun && $lastRun->scheduleExpression === $scheduleExpression) {
+        if (self::isStoredForTheSameSchedule($lastRun, $scheduleExpression)) {
             return;
         }
 
         try {
-            $scheduledConfigurationBackupRunStore->save(new ScheduledConfigurationBackupRun($lastRun?->ranAt, $lastRun?->status, $nextRunAt, $scheduleExpression));
+            $scheduledConfigurationBackupRunStore->replaceLastRun(
+                static function (?ScheduledConfigurationBackupRun $lastRunReadUnderTheLock) use ($scheduleExpression, $nextRunAt): ?ScheduledConfigurationBackupRun {
+                    if (self::isStoredForTheSameSchedule($lastRunReadUnderTheLock, $scheduleExpression)) {
+                        return null;
+                    }
+
+                    return new ScheduledConfigurationBackupRun($lastRunReadUnderTheLock?->ranAt, $lastRunReadUnderTheLock?->status, $nextRunAt, $scheduleExpression);
+                },
+            );
         } catch (Throwable $exception) {
             $warningPrefix = null === $lastRun
                 ? 'The first expected run could not be stored, the "Sauvegardes" page shows the scheduled backups as not configured until the first run'
@@ -88,5 +96,10 @@ final readonly class CheckConfigurationBackupScheduleCommand
 
             $io->warning(sprintf('%s: %s', $warningPrefix, ThrowableLogDescriber::describe($exception)));
         }
+    }
+
+    private static function isStoredForTheSameSchedule(?ScheduledConfigurationBackupRun $lastRun, string $scheduleExpression): bool
+    {
+        return null !== $lastRun && $lastRun->scheduleExpression === $scheduleExpression;
     }
 }

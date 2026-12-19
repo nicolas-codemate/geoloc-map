@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace App\Command;
 
+use App\Enum\BackupDestinationSynchronizationRunStatus;
 use App\Enum\BackupDestinationSynchronizationStatus;
 use App\Enum\BackupDestinationSynchronizationTrigger;
 use App\Enum\ConfigurationStorageMode;
-use App\Exception\InvalidBackupDestinationException;
 use App\Model\BackupDestinationSynchronizationResult;
 use App\Service\BackupDestinationSynchronizer;
-use App\Service\ConfiguredBackupDestinations;
 use Closure;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -26,14 +25,11 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 final readonly class SendConfigurationBackupsToDestinationsCommand
 {
     /**
-     * @param Closure(): ConfiguredBackupDestinations $configuredBackupDestinationsProvider
      * @param Closure(): BackupDestinationSynchronizer $backupDestinationSynchronizerProvider
      */
     public function __construct(
         #[Autowire(env: 'GEOLOC_CONFIG_STORAGE')]
         private string $configuredStorageModeValue,
-        #[AutowireServiceClosure(ConfiguredBackupDestinations::class)]
-        private Closure $configuredBackupDestinationsProvider,
         #[AutowireServiceClosure(BackupDestinationSynchronizer::class)]
         private Closure $backupDestinationSynchronizerProvider,
     ) {
@@ -48,27 +44,36 @@ final readonly class SendConfigurationBackupsToDestinationsCommand
             return Command::FAILURE;
         }
 
-        try {
-            $destinations = ($this->configuredBackupDestinationsProvider)()->resolve();
-        } catch (InvalidBackupDestinationException $exception) {
-            $io->error($exception->getMessage());
+        $runResult = ($this->backupDestinationSynchronizerProvider)()->synchronize(BackupDestinationSynchronizationTrigger::Manual);
 
-            return Command::FAILURE;
-        }
+        return match ($runResult->status) {
+            BackupDestinationSynchronizationRunStatus::NoDestination => $this->reportNoDestination($io),
+            BackupDestinationSynchronizationRunStatus::InvalidConfiguration => $this->reportFailure($io, (string) $runResult->invalidConfigurationMessage),
+            BackupDestinationSynchronizationRunStatus::AlreadyRunning => $this->reportFailure($io, 'Another send to the destinations is running: the backups were not sent. Run the command again once it has ended.'),
+            BackupDestinationSynchronizationRunStatus::Failed => $this->reportFailure($io, 'The backups were not sent: the error is logged.'),
+            BackupDestinationSynchronizationRunStatus::Ran => $this->reportDestinationResults($io, $runResult->destinationResults),
+        };
+    }
 
-        if ([] === $destinations) {
-            $io->note('GEOLOC_BACKUP_DESTINATIONS and GEOLOC_BACKUP_EMAIL_RECIPIENTS are empty: there is no destination to send the backups to.');
+    private function reportNoDestination(SymfonyStyle $io): int
+    {
+        $io->note('GEOLOC_BACKUP_DESTINATIONS and GEOLOC_BACKUP_EMAIL_RECIPIENTS are empty: there is no destination to send the backups to.');
 
-            return Command::SUCCESS;
-        }
+        return Command::SUCCESS;
+    }
 
-        $synchronizationResults = ($this->backupDestinationSynchronizerProvider)()->synchronize(BackupDestinationSynchronizationTrigger::Manual);
-        if ([] === $synchronizationResults) {
-            $io->error('The backups were not sent: the error is logged.');
+    private function reportFailure(SymfonyStyle $io, string $message): int
+    {
+        $io->error($message);
 
-            return Command::FAILURE;
-        }
+        return Command::FAILURE;
+    }
 
+    /**
+     * @param list<BackupDestinationSynchronizationResult> $synchronizationResults
+     */
+    private function reportDestinationResults(SymfonyStyle $io, array $synchronizationResults): int
+    {
         $incompleteResultCount = 0;
         foreach ($synchronizationResults as $synchronizationResult) {
             $io->text(OutputFormatter::escape($this->describeResult($synchronizationResult)));
@@ -78,9 +83,7 @@ final readonly class SendConfigurationBackupsToDestinationsCommand
         }
 
         if ($incompleteResultCount > 0) {
-            $io->error(sprintf('%d destination(s) did not receive every backup: the errors are logged.', $incompleteResultCount));
-
-            return Command::FAILURE;
+            return $this->reportFailure($io, sprintf('%d destination(s) did not receive every backup: the errors are logged.', $incompleteResultCount));
         }
 
         $io->success('Every destination holds the backups.');

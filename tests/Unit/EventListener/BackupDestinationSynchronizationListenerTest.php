@@ -5,12 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Unit\EventListener;
 
 use App\EventListener\BackupDestinationSynchronizationListener;
-use App\Service\BackupDestinationFailureClassifier;
 use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
 use App\Service\BackupDestinationStatusStore;
 use App\Service\BackupDestinationSynchronizationRequest;
 use App\Service\BackupDestinationSynchronizer;
-use App\Service\ConfigurationBackupRetentionCount;
 use App\Service\ConfigurationBackupStore;
 use App\Service\ConfiguredBackupDestinations;
 use App\Service\ContentEncrypter;
@@ -18,6 +16,7 @@ use App\Service\DataDirectoryJsonFile;
 use App\Service\FileEncrypter;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
+use App\Tests\Support\BackupDestinationSynchronizerBuilder;
 use App\Tests\Support\BackupEmailSenderBuilder;
 use App\Tests\Support\ConfiguredBackupEmailDestinationBuilder;
 use Closure;
@@ -111,12 +110,11 @@ class BackupDestinationSynchronizationListenerTest extends TestCase
             new MockClock(),
             $unusedGeolocDataDirectoryProvider,
         );
-        $synchronizerWithoutDestination = new BackupDestinationSynchronizer(
+        $synchronizerWithoutDestination = BackupDestinationSynchronizerBuilder::build(
             static fn (): ConfiguredBackupDestinations => new ConfiguredBackupDestinations('', ConfiguredBackupEmailDestinationBuilder::buildInactive()),
             $unusedConfigurationBackupStore,
-            new ConfigurationBackupRetentionCount('30'),
+            30,
             $this->createStub(BackupDestinationFilesystemAdapterFactoryInterface::class),
-            new BackupDestinationFailureClassifier(),
             new BackupDestinationStatusStore(new DataDirectoryJsonFile(new Filesystem(), new OwnerOnlyFileWriter(new Filesystem())), $unusedGeolocDataDirectoryProvider, $unusedConfigurationBackupStore),
             BackupEmailSenderBuilder::build($unusedConfigurationBackupStore, new MockClock()),
             new MockClock(),

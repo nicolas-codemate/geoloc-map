@@ -70,4 +70,22 @@ final readonly class BackupDestination
 
         return $this->connectionSettings->recipientAddresses;
     }
+
+    public function getSftpConnectionSettings(): SftpConnectionSettings
+    {
+        if (!$this->connectionSettings instanceof SftpConnectionSettings) {
+            throw new LogicException('An SFTP destination holds SFTP connection settings.');
+        }
+
+        return $this->connectionSettings;
+    }
+
+    public function getS3ConnectionSettings(): S3ConnectionSettings
+    {
+        if (!$this->connectionSettings instanceof S3ConnectionSettings) {
+            throw new LogicException('An S3 destination holds S3 connection settings.');
+        }
+
+        return $this->connectionSettings;
+    }
 }

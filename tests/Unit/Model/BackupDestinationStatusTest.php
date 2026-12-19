@@ -72,6 +72,7 @@ class BackupDestinationStatusTest extends TestCase
         $this->assertSame(['ops@example.com' => $recipientStatus], $status->withFailure($this->createUtcDate('2026-12-07 03:00:00'), BackupDestinationFailure::MailRejected)->emailRecipientStatuses);
         $this->assertSame(['ops@example.com' => $recipientStatus], $status->withSuccess($this->createUtcDate('2026-12-07 03:00:00'))->emailRecipientStatuses);
         $this->assertSame(['ops@example.com' => $recipientStatus], $status->withInterruptedAttempt($this->createUtcDate('2026-12-07 03:00:00'))->emailRecipientStatuses);
+        $this->assertSame(['ops@example.com' => $recipientStatus], $status->withMissedBackupRecordedDuringAttempt($this->createUtcDate('2026-12-07 03:00:00'))->emailRecipientStatuses);
     }
 
     public function testRefusedRecipientAddressesAreListedInOrder(): void
@@ -143,6 +144,30 @@ class BackupDestinationStatusTest extends TestCase
         $this->assertSame(BackupDestinationFailure::MailServerUnreachable, $statusOfTheList->lastFailure);
     }
 
+    /**
+     * @return iterable<string, array{BackupDestinationFailure}>
+     */
+    public static function failureLimitedToOneBackupProvider(): iterable
+    {
+        yield 'unexpected' => [BackupDestinationFailure::Unexpected];
+        yield 'permission denied' => [BackupDestinationFailure::PermissionDenied];
+    }
+
+    #[DataProvider('failureLimitedToOneBackupProvider')]
+    public function testAFailureLimitedToOneBackupStaysWhenNoRecipientOfTheListIsRefused(BackupDestinationFailure $failureLimitedToOneBackup): void
+    {
+        $failedAt = $this->createUtcDate('2026-12-07 03:00:00');
+        $status = BackupDestinationStatus::neverAttempted()
+            ->withFailure($failedAt, $failureLimitedToOneBackup)
+            ->withRecipientStatus('ops@example.com', new EmailRecipientDeliveryStatus(self::FIRST_BACKUP_ID, null, null))
+            ->withRecipientStatus('gone@example.com', new EmailRecipientDeliveryStatus(self::FIRST_BACKUP_ID, null, $failedAt));
+
+        $statusOfTheList = $status->withOnlyRecipients(['ops@example.com']);
+
+        $this->assertSame($failedAt, $statusOfTheList->lastFailedAt);
+        $this->assertSame($failureLimitedToOneBackup, $statusOfTheList->lastFailure);
+    }
+
     public function testInterruptedAttemptMovesOnlyTheLastAttempt(): void
     {
         $succeededAt = $this->createUtcDate('2026-12-07 02:00:00');
@@ -155,6 +180,23 @@ class BackupDestinationStatusTest extends TestCase
             ->withInterruptedAttempt($interruptedAt);
 
         $this->assertSame($interruptedAt, $status->lastAttemptedAt);
+        $this->assertSame($succeededAt, $status->lastSucceededAt);
+        $this->assertSame($failedAt, $status->lastFailedAt);
+        $this->assertSame(BackupDestinationFailure::Unreachable, $status->lastFailure);
+    }
+
+    public function testAMissedBackupRecordedDuringAnAttemptMovesOnlyTheAttemptDate(): void
+    {
+        $succeededAt = $this->createUtcDate('2026-12-07 02:00:00');
+        $failedAt = $this->createUtcDate('2026-12-07 03:00:00');
+        $attemptedAt = $this->createUtcDate('2026-12-07 04:00:00');
+
+        $status = BackupDestinationStatus::neverAttempted()
+            ->withSuccess($succeededAt)
+            ->withFailure($failedAt, BackupDestinationFailure::Unreachable)
+            ->withMissedBackupRecordedDuringAttempt($attemptedAt);
+
+        $this->assertSame($attemptedAt, $status->lastAttemptedAt);
         $this->assertSame($succeededAt, $status->lastSucceededAt);
         $this->assertSame($failedAt, $status->lastFailedAt);
         $this->assertSame(BackupDestinationFailure::Unreachable, $status->lastFailure);

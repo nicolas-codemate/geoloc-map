@@ -19,12 +19,12 @@ enum BackupDestinationFailure: string
     case RecipientRejected = 'recipient_rejected';
     case Unexpected = 'unexpected';
 
-    /**
-     * False when the failure may come from one backup only, such as a file that cannot be read or a refused write.
-     */
-    public function concernsTheWholeDestination(): bool
+    public function scope(): BackupDestinationFailureScope
     {
         return match ($this) {
+            self::PermissionDenied,
+            self::Unexpected => BackupDestinationFailureScope::Backup,
+            self::RecipientRejected => BackupDestinationFailureScope::Recipient,
             self::Unreachable,
             self::AuthenticationRefused,
             self::PrivateKeyUnreadable,
@@ -33,31 +33,7 @@ enum BackupDestinationFailure: string
             self::BucketNotFound,
             self::MailServerUnreachable,
             self::MailAuthenticationRefused,
-            self::MailRejected,
-            self::RecipientRejected => true,
-            self::PermissionDenied,
-            self::Unexpected => false,
-        };
-    }
-
-    /**
-     * True when the sending server refused the address of one recipient: the e-mails of the other recipients can still be sent.
-     */
-    public function concernsOneEmailRecipientOnly(): bool
-    {
-        return match ($this) {
-            self::RecipientRejected => true,
-            self::Unreachable,
-            self::AuthenticationRefused,
-            self::PrivateKeyUnreadable,
-            self::HostFingerprintMismatch,
-            self::DirectoryNotFound,
-            self::PermissionDenied,
-            self::BucketNotFound,
-            self::MailServerUnreachable,
-            self::MailAuthenticationRefused,
-            self::MailRejected,
-            self::Unexpected => false,
+            self::MailRejected => BackupDestinationFailureScope::Destination,
         };
     }
 

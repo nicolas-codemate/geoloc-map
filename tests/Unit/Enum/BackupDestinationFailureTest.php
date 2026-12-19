@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Enum;
 
 use App\Enum\BackupDestinationFailure;
+use App\Enum\BackupDestinationFailureScope;
 use PHPUnit\Framework\TestCase;
 
 class BackupDestinationFailureTest extends TestCase
@@ -53,21 +54,34 @@ class BackupDestinationFailureTest extends TestCase
         );
     }
 
-    public function testMailFailuresConcernTheWholeDestination(): void
+    public function testMailFailuresAreNotLimitedToOneBackup(): void
     {
-        $this->assertTrue(BackupDestinationFailure::MailServerUnreachable->concernsTheWholeDestination());
-        $this->assertTrue(BackupDestinationFailure::MailAuthenticationRefused->concernsTheWholeDestination());
-        $this->assertTrue(BackupDestinationFailure::MailRejected->concernsTheWholeDestination());
-        $this->assertTrue(BackupDestinationFailure::RecipientRejected->concernsTheWholeDestination());
+        $this->assertNotSame(BackupDestinationFailureScope::Backup, BackupDestinationFailure::MailServerUnreachable->scope());
+        $this->assertNotSame(BackupDestinationFailureScope::Backup, BackupDestinationFailure::MailAuthenticationRefused->scope());
+        $this->assertNotSame(BackupDestinationFailureScope::Backup, BackupDestinationFailure::MailRejected->scope());
+        $this->assertNotSame(BackupDestinationFailureScope::Backup, BackupDestinationFailure::RecipientRejected->scope());
     }
 
-    public function testOnlyARejectedRecipientConcernsOneRecipientOnly(): void
+    public function testOnlyARejectedRecipientHasTheRecipientScope(): void
     {
-        $failuresThatConcernOneRecipientOnly = array_filter(
+        $failuresWithTheRecipientScope = array_filter(
             BackupDestinationFailure::cases(),
-            static fn (BackupDestinationFailure $failure): bool => $failure->concernsOneEmailRecipientOnly(),
+            static fn (BackupDestinationFailure $failure): bool => BackupDestinationFailureScope::Recipient === $failure->scope(),
         );
 
-        $this->assertSame([BackupDestinationFailure::RecipientRejected], array_values($failuresThatConcernOneRecipientOnly));
+        $this->assertSame([BackupDestinationFailure::RecipientRejected], array_values($failuresWithTheRecipientScope));
+    }
+
+    public function testOnlyAPermissionDeniedOrAnUnexpectedFailureIsLimitedToOneBackup(): void
+    {
+        $failuresWithTheBackupScope = array_filter(
+            BackupDestinationFailure::cases(),
+            static fn (BackupDestinationFailure $failure): bool => BackupDestinationFailureScope::Backup === $failure->scope(),
+        );
+
+        $this->assertSame(
+            [BackupDestinationFailure::PermissionDenied, BackupDestinationFailure::Unexpected],
+            array_values($failuresWithTheBackupScope),
+        );
     }
 }

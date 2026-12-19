@@ -7,6 +7,7 @@ namespace App\Service;
 use App\Mailer\SmtpSendDeadline;
 use App\Model\BackupDestination;
 use App\Model\BackupDestinationTimeBudget;
+use App\Model\BackupTimeLimits;
 use App\Model\ConfigurationBackup;
 use App\Model\EmailConnectionSettings;
 use Closure;
@@ -24,9 +25,6 @@ use Symfony\Component\Mime\Email;
  */
 final readonly class BackupEmailSender
 {
-    // Applies to every e-mail, from the connection to QUIT, and stays under the 10 s budget of the send after a save.
-    private const int SEND_TIME_LIMIT_IN_SECONDS = 8;
-
     /**
      * @param Closure(): TransportInterface $mailerTransportProvider called at each send, so an invalid MAILER_DSN fails the e-mail destination only
      */
@@ -74,8 +72,8 @@ final readonly class BackupEmailSender
 
         $secondsLeftInTimeBudget = $timeBudget->findSecondsLeftAt($this->clock->now());
         $sendTimeLimitInSeconds = null === $secondsLeftInTimeBudget
-            ? self::SEND_TIME_LIMIT_IN_SECONDS
-            : min(self::SEND_TIME_LIMIT_IN_SECONDS, $secondsLeftInTimeBudget);
+            ? BackupTimeLimits::LONGEST_OPERATION_IN_SECONDS
+            : min(BackupTimeLimits::LONGEST_OPERATION_IN_SECONDS, $secondsLeftInTimeBudget);
 
         $this->send($email, $sendTimeLimitInSeconds);
     }
@@ -99,7 +97,7 @@ final readonly class BackupEmailSender
             ->subject(sprintf('Test de l\'envoi des sauvegardes geoloc-map – %s', $instanceName))
             ->text(implode("\n", $bodyLines) . "\n");
 
-        $this->send($email, self::SEND_TIME_LIMIT_IN_SECONDS);
+        $this->send($email, BackupTimeLimits::LONGEST_OPERATION_IN_SECONDS);
     }
 
     private function createEmailTo(BackupDestination $destination, string $recipientAddress): Email

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Model;
 
 use App\Enum\BackupDestinationFailure;
+use App\Enum\BackupDestinationFailureScope;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
@@ -12,8 +13,6 @@ use LogicException;
 
 final readonly class BackupDestinationStatus
 {
-    private const string DISPLAYED_DATE_FORMAT = 'd/m/Y H:i:s';
-
     /**
      * @param DateTimeImmutable|null $lastFailedAt null when $lastFailure is null, set otherwise
      * @param array<string, EmailRecipientDeliveryStatus> $emailRecipientStatuses keyed by recipient address; empty for any other destination and before the first send
@@ -58,6 +57,14 @@ final readonly class BackupDestinationStatus
     public function withInterruptedAttempt(DateTimeImmutable $attemptedAt): self
     {
         return new self($attemptedAt, $this->lastSucceededAt, $this->lastFailedAt, $this->lastFailure, $this->emailRecipientStatuses);
+    }
+
+    /**
+     * A backup was recorded during the pass: only the attempt date moves, so a success never covers a backup the destination lacks.
+     */
+    public function withMissedBackupRecordedDuringAttempt(DateTimeImmutable $attemptedAt): self
+    {
+        return $this->withInterruptedAttempt($attemptedAt);
     }
 
     /**
@@ -107,7 +114,12 @@ final readonly class BackupDestinationStatus
             static fn (EmailRecipientDeliveryStatus $recipientStatus): bool => $recipientStatus->isRefused(),
         );
 
-        $failureConcernsOnlyRemovedRecipients = true === $this->lastFailure?->concernsOneEmailRecipientOnly() && [] === $refusedRecipientStatusesOfTheList;
+        $lastFailureLimitedToOneRecipient = null !== $this->lastFailure && match ($this->lastFailure->scope()) {
+            BackupDestinationFailureScope::Recipient => true,
+            BackupDestinationFailureScope::Backup,
+            BackupDestinationFailureScope::Destination => false,
+        };
+        $failureConcernsOnlyRemovedRecipients = $lastFailureLimitedToOneRecipient && [] === $refusedRecipientStatusesOfTheList;
         $keepsFailure = !$failureConcernsOnlyRemovedRecipients;
 
         return new self(
@@ -136,14 +148,14 @@ final readonly class BackupDestinationStatus
     {
         $lastSucceededAt = $this->lastSucceededAt ?? throw new LogicException('A backup destination that never received a backup has no success date.');
 
-        return $lastSucceededAt->setTimezone($timeZone)->format(self::DISPLAYED_DATE_FORMAT);
+        return DisplayedDateTime::formatInTimeZone($lastSucceededAt, $timeZone);
     }
 
     public function formatLastFailedAt(DateTimeZone $timeZone): string
     {
         $lastFailedAt = $this->lastFailedAt ?? throw new LogicException('A backup destination that never failed has no failure date.');
 
-        return $lastFailedAt->setTimezone($timeZone)->format(self::DISPLAYED_DATE_FORMAT);
+        return DisplayedDateTime::formatInTimeZone($lastFailedAt, $timeZone);
     }
 
     /**
