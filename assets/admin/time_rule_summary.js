@@ -15,12 +15,6 @@ const DAY_LIST_SEPARATOR_PATTERN = new RegExp(`[${SPACE_CHARACTERS},]+`);
 
 const PIVOT_TIME_PATTERN = /^(\d{2}):(\d{2})$/;
 
-const MODE_DESCRIPTIONS = {
-    time_slots: (timeSlots) => joinWithCommasAndAnd(timeSlots.map((timeSlot) => `${formatPivotTimeInFrench(timeSlot.startTime)} à ${formatPivotTimeInFrench(timeSlot.endTime)}`)),
-    open_all_day: () => 'ouvert toute la journée',
-    closed_all_day: () => 'fermé',
-};
-
 export function normalizeTimeInput(time) {
     const matches = time.match(HOURS_WITH_SEPARATOR_PATTERN) ?? time.match(HOURS_AND_MINUTES_WITHOUT_SEPARATOR_PATTERN);
     if (matches === null) {
@@ -61,6 +55,19 @@ function joinWithCommasAndAnd(parts) {
     const lastPart = parts[parts.length - 1];
 
     return `${allPartsButLast.join(', ')} et ${lastPart}`;
+}
+
+function describeMode(mode, timeRuleModes, completeTimeSlots) {
+    switch (mode) {
+        case timeRuleModes.timeSlots:
+            return joinWithCommasAndAnd(completeTimeSlots.map((timeSlot) => `${formatPivotTimeInFrench(timeSlot.startTime)} à ${formatPivotTimeInFrench(timeSlot.endTime)}`));
+        case timeRuleModes.openAllDay:
+            return 'ouvert toute la journée';
+        case timeRuleModes.closedAllDay:
+            return 'fermé';
+        default:
+            throw new Error(`Unknown time rule mode "${mode}"`);
+    }
 }
 
 function groupConsecutiveCheckedWeekdays(weekdays) {
@@ -190,24 +197,25 @@ function describeDates(typedDates) {
  * `weekdays` lists the seven weekdays in week order, `{ label, isChecked }`.
  * `dates` are the typed tokens of the one dates field. `mode` is the checked mode value or null.
  * `timeSlots` lists `{ startTime, endTime }`.
+ * `timeRuleModes` gives the value of each mode, `{ timeSlots, openAllDay, closedAllDay }`, as the server defines them.
  */
-export function summarizeRule({ weekdays, includesAllFrenchHolidays, holidayNames, dates, mode, timeSlots }) {
+export function summarizeRule({ weekdays, includesAllFrenchHolidays, holidayNames, dates, mode, timeSlots }, timeRuleModes) {
     const dayDescriptions = [
         ...describeWeekdays(weekdays),
         ...(includesAllFrenchHolidays ? ['jours fériés'] : []),
         ...holidayNames,
         ...describeDates(dates),
     ];
-    if (dayDescriptions.length === 0 || !Object.hasOwn(MODE_DESCRIPTIONS, mode)) {
+    if (dayDescriptions.length === 0 || mode === null) {
         return null;
     }
 
     const completeTimeSlots = timeSlots.filter((timeSlot) => timeSlot.startTime !== '' && timeSlot.endTime !== '');
-    if (mode === 'time_slots' && completeTimeSlots.length === 0) {
+    if (mode === timeRuleModes.timeSlots && completeTimeSlots.length === 0) {
         return null;
     }
 
-    const summary = `${joinWithCommasAndAnd(dayDescriptions)} : ${MODE_DESCRIPTIONS[mode](completeTimeSlots)}`;
+    const summary = `${joinWithCommasAndAnd(dayDescriptions)} : ${describeMode(mode, timeRuleModes, completeTimeSlots)}`;
 
     return summary.charAt(0).toUpperCase() + summary.slice(1);
 }

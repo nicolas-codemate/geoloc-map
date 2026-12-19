@@ -34,8 +34,9 @@ export default class extends Controller {
 
     connect() {
         this.element.querySelectorAll('a[href^="#"]').forEach((summaryLink) => {
-            // The summary sits outside the form: the element a link names is found by its id in the whole page.
-            const target = document.getElementById(decodeURIComponent(summaryLink.hash.slice(1)));
+            // The summary sits outside the form: the element a link names is found by its id in the whole page content.
+            const targetId = decodeURIComponent(summaryLink.hash.slice(1));
+            const target = this.element.closest('main').querySelector(`#${CSS.escape(targetId)}`);
             if (target) {
                 this.targetsBySummaryLink.set(summaryLink, target);
             }

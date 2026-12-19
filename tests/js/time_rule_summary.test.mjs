@@ -24,7 +24,7 @@ for (const rule of fixture.summaries) {
             dates: rule.form.dates,
             mode: rule.mode,
             timeSlots,
-        });
+        }, fixture.timeRuleModes);
 
         assert.equal(summary, rule.summary);
         assert.deepEqual(timeSlots, rule.timeSlots);

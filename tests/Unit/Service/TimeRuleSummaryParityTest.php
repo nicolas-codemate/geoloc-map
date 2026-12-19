@@ -23,7 +23,7 @@ use PHPUnit\Framework\TestCase;
  * @phpstan-type TimeSlots list<array{startTime: string, endTime: string}>
  * @phpstan-type Form array{checkedWeekdays: list<string>, includesAllFrenchHolidays: bool, holidayNames: list<string>, dates: list<string>, timeSlots: TimeSlots}
  * @phpstan-type SummaryCase array{name: string, pivotDays: list<string>, mode: string, timeSlots: TimeSlots, form: Form, summary: string}
- * @phpstan-type Fixture array{weekdayLabels: list<string>, summaries: list<SummaryCase>, timeInputs: list<array{typed: string, normalized: string}>}
+ * @phpstan-type Fixture array{weekdayLabels: list<string>, timeRuleModes: array<string, string>, summaries: list<SummaryCase>, timeInputs: list<array{typed: string, normalized: string}>}
  */
 class TimeRuleSummaryParityTest extends TestCase
 {
@@ -60,6 +60,16 @@ class TimeRuleSummaryParityTest extends TestCase
         $frenchLabels = array_map(static fn (Weekday $weekday): string => $weekday->getFrenchLabel(), Weekday::cases());
 
         $this->assertSame($frenchLabels, self::readFixture()['weekdayLabels']);
+    }
+
+    public function testTimeRuleModesAreTheValuesOfTheModeCases(): void
+    {
+        $modeValuesByCaseName = [];
+        foreach (TimeRuleMode::cases() as $mode) {
+            $modeValuesByCaseName[lcfirst($mode->name)] = $mode->value;
+        }
+
+        $this->assertSame($modeValuesByCaseName, self::readFixture()['timeRuleModes']);
     }
 
     /**

@@ -1,5 +1,6 @@
 {
     "weekdayLabels": ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"],
+    "timeRuleModes": {"timeSlots": "time_slots", "openAllDay": "open_all_day", "closedAllDay": "closed_all_day"},
     "summaries": [
         {
             "name": "ticket example with slots",
