@@ -1,6 +1,7 @@
 {% extends 'admin/layout.html.twig' %}
 {% from 'admin/_macros.html.twig' import edited_form_start %}
 
+{% set hasEditedForm = true %}
 {% set isEdit = mapSettings.originalName is not null %}
 {% set currentTab = constant('App\\Enum\\MapSheetTab::Settings') %}
 {% set sourceStatesUrl = isEdit ? path(currentTab.sourceStatesRouteName, {mapName: mapSheetHeader.name}) : null %}
@@ -41,7 +42,7 @@
                 {{ form_row(form.name, {attr: {'data-map-rename-confirmation-target': 'nameField', 'data-action': 'input->map-rename-confirmation#toggle'}}) }}
                 {% if isEdit %}
                     {% set isRenameConfirmationShown = form.name.vars.value != mapSettings.originalName or form.renameConfirmed.vars.errors|length > 0 %}
-                    <div class="warning" data-rename-confirmation data-map-rename-confirmation-target="confirmation"{% if not isRenameConfirmationShown %} hidden{% endif %}>
+                    <div class="warning" data-map-rename-confirmation-target="confirmation"{% if not isRenameConfirmationShown %} hidden{% endif %}>
                         <p>{{ mapSettings.describeRenameWarning(mapSettings.originalName) }}</p>
                         <div class="checkbox-row">
                             {{ form_widget(form.renameConfirmed) }}

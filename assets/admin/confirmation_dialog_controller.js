@@ -23,12 +23,6 @@ export default class extends Controller {
         this.dialogTarget.close();
     }
 
-    closeWhenOpen() {
-        if (this.dialogTarget.open) {
-            this.dialogTarget.close();
-        }
-    }
-
     restoreFocus() {
         this.linkThatOpenedTheDialog?.focus();
         this.linkThatOpenedTheDialog = null;

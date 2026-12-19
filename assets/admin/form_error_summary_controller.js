@@ -1,11 +1,8 @@
 import { Controller } from '@hotwired/stimulus';
-import { FORM_ERROR_SUMMARY_REVEAL_EVENT } from './form_error_summary_reveal_event.js';
 
 const FIELD_SELECTOR = 'input:not([type="hidden"]):not(:disabled), select:not(:disabled), textarea:not(:disabled)';
 
-function revealTarget(target) {
-    target.dispatchEvent(new CustomEvent(FORM_ERROR_SUMMARY_REVEAL_EVENT, { bubbles: true }));
-
+function openClosedAncestors(target) {
     let closedAncestor = target.closest('details:not([open])');
     while (closedAncestor) {
         closedAncestor.open = true;
@@ -54,7 +51,9 @@ export default class extends Controller {
             return;
         }
 
-        revealTarget(target);
+        // A folded block that hides the target listens to this event and unfolds itself.
+        this.dispatch('reveal', { target });
+        openClosedAncestors(target);
         focusTarget(target).scrollIntoView({ block: 'center' });
     }
 }

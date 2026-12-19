@@ -49,11 +49,4 @@ class ConfiguredStorageModeTest extends TestCase
 
         $configuredStorageMode->resolve();
     }
-
-    public function testInvalidValueIsNotRefusedBeforeItIsResolved(): void
-    {
-        $configuredStorageMode = new ConfiguredStorageMode('sqlite');
-
-        $this->assertInstanceOf(ConfiguredStorageMode::class, $configuredStorageMode);
-    }
 }

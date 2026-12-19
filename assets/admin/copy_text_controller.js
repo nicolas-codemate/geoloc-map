@@ -3,20 +3,23 @@ import { Controller } from '@hotwired/stimulus';
 const COPIED_LABEL = 'Code copié';
 const SELECTED_LABEL = 'Sélectionné : copiez avec Ctrl+C';
 const LABEL_RESET_DELAY_IN_MILLISECONDS = 2000;
+const COPY_ANNOUNCEMENT = "Code d'intégration copié";
+const ANNOUNCEMENT_DURATION_IN_MILLISECONDS = 2000;
 
 export default class extends Controller {
-    static targets = ['source', 'button', 'label', 'field'];
+    static targets = ['source', 'button', 'label', 'field', 'announcement'];
 
     originalLabel = null;
     pendingLabelResetTimeout = null;
+    pendingAnnouncementResetTimeout = null;
 
     disconnect() {
         window.clearTimeout(this.pendingLabelResetTimeout);
+        window.clearTimeout(this.pendingAnnouncementResetTimeout);
     }
 
     async copy() {
-        const labelElement = this.hasLabelTarget ? this.labelTarget : this.buttonTarget;
-        this.originalLabel ??= labelElement.textContent;
+        this.originalLabel ??= this.labelTarget.textContent;
 
         let hasCopied = false;
         try {
@@ -39,18 +42,26 @@ export default class extends Controller {
         if (!hasCopied) {
             this.buttonTarget.style.minWidth = '';
         } else if (!this.buttonTarget.style.minWidth) {
-            labelElement.textContent = this.originalLabel;
+            this.labelTarget.textContent = this.originalLabel;
             this.buttonTarget.style.minWidth = `${this.buttonTarget.offsetWidth}px`;
         }
-        labelElement.textContent = hasCopied ? COPIED_LABEL : SELECTED_LABEL;
+        this.labelTarget.textContent = hasCopied ? COPIED_LABEL : SELECTED_LABEL;
 
         if (hasCopied) {
-            this.dispatch('copied');
+            this.announceCopy();
         }
 
         this.pendingLabelResetTimeout = window.setTimeout(() => {
-            labelElement.textContent = this.originalLabel;
+            this.labelTarget.textContent = this.originalLabel;
             this.buttonTarget.style.minWidth = '';
         }, LABEL_RESET_DELAY_IN_MILLISECONDS);
+    }
+
+    announceCopy() {
+        window.clearTimeout(this.pendingAnnouncementResetTimeout);
+        this.announcementTarget.textContent = COPY_ANNOUNCEMENT;
+        this.pendingAnnouncementResetTimeout = window.setTimeout(() => {
+            this.announcementTarget.textContent = '';
+        }, ANNOUNCEMENT_DURATION_IN_MILLISECONDS);
     }
 }

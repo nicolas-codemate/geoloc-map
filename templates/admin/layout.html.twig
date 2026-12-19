@@ -31,12 +31,11 @@
 {% set flashRoleByType = {success: 'status', info: 'status', warning: 'alert', error: 'alert'} %}
 {% for flashType, flashMessages in app.flashes(flashRoleByType|keys) %}
     {% for flashMessage in flashMessages %}
-        <p role="{{ flashRoleByType[flashType] }}" class="flash-message" data-flash-type="{{ flashType }}"{% if flashType == 'success' %} data-controller="flash-message" data-action="unsaved-changes:changed@window->flash-message#hide"{% endif %}>{{ flashMessage }}</p>
+        <p role="{{ flashRoleByType[flashType] }}" class="flash-message" data-flash-type="{{ flashType }}"{% if flashType == 'success' and hasEditedForm|default(false) %} data-controller="flash-message" data-action="unsaved-changes:changed@window->flash-message#hide"{% endif %}>{{ flashMessage }}</p>
     {% endfor %}
 {% endfor %}
 <main{% if sourceStatesUrl|default is not empty %} data-controller="source-states" data-source-states-url="{{ sourceStatesUrl }}" data-action="visibilitychange@document->source-states#refreshWhenPageBecomesVisible"{% endif %}>
     {% block body %}{% endblock %}
 </main>
-<div class="visually-hidden" role="status" data-copy-announcement data-controller="copy-announcement" data-action="copy-text:copied@window->copy-announcement#announce"></div>
 </body>
 </html>

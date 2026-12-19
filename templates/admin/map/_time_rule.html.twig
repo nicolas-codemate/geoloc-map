@@ -1,6 +1,5 @@
 {% set isEditorExpanded = summary is null %}
 {% set editorId = rule.vars.id ~ '_editor' %}
-{% set weekdayValues = enum_cases('App\\Enum\\Weekday')|map(weekday => weekday.value) %}
 {% set weekdayShortcuts = [
     {label: 'Du lundi au vendredi', days: weekdayValues|slice(0, 5)},
     {label: 'Week-end', days: weekdayValues|slice(5)},
@@ -23,8 +22,8 @@
                 <span class="tag" data-time-rule-modified{% if summary is not null %} hidden{% endif %}>Non enregistrée</span>
             </div>
             <div class="time-rule-actions">
-                <button type="button" class="quiet icon" data-time-rule-action="move-up" data-action="click->time-rules-editor#moveRuleUp"{% if isFirst %} disabled{% endif %}><span aria-hidden="true">▲</span><span class="visually-hidden">Monter la règle de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
-                <button type="button" class="quiet icon" data-time-rule-action="move-down" data-action="click->time-rules-editor#moveRuleDown"{% if isLast %} disabled{% endif %}><span aria-hidden="true">▼</span><span class="visually-hidden">Descendre la règle de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
+                <button type="button" class="quiet icon" data-time-rule-action="move-up" data-action="click->time-rules-editor#moveRule" data-time-rules-editor-direction-param="up"{% if isFirst %} disabled{% endif %}><span aria-hidden="true">▲</span><span class="visually-hidden">Monter la règle de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
+                <button type="button" class="quiet icon" data-time-rule-action="move-down" data-action="click->time-rules-editor#moveRule" data-time-rules-editor-direction-param="down"{% if isLast %} disabled{% endif %}><span aria-hidden="true">▼</span><span class="visually-hidden">Descendre la règle de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
                 <button type="button" class="small" data-time-rule-action="toggle-editor" data-action="click->time-rules-editor#toggleEditor" aria-controls="{{ editorId }}" aria-expanded="{{ isEditorExpanded ? 'true' : 'false' }}"><span data-toggle-editor-label>{{ isEditorExpanded ? 'Replier' : 'Modifier' }}</span><span class="visually-hidden"> la règle de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
             </div>
         </div>
@@ -68,7 +67,7 @@
                                 <label for="{{ dateEntryId }}">Date</label>
                                 <div class="date-entry-controls">
                                     <input type="text" id="{{ dateEntryId }}" data-date-entry-input data-action="keydown->time-rules-editor#handleDateEntryKeydown" autocomplete="off" aria-describedby="{{ dateEntryId }}_help {{ dateEntryId }}_refusal">
-                                    <button type="button" class="small" data-date-entry-confirm data-action="click->time-rules-editor#confirmDateEntry">Ajouter</button>
+                                    <button type="button" class="small" data-action="click->time-rules-editor#confirmDateEntry">Ajouter</button>
                                 </div>
                                 <p id="{{ dateEntryId }}_help" class="field-help">Sans année, la date revient chaque année.</p>
                                 <p id="{{ dateEntryId }}_refusal" class="field-error" data-date-entry-error aria-live="polite"></p>
@@ -94,8 +93,8 @@
             </div>
 
             <div class="time-rule-editor-footer">
-                <button type="button" class="danger-quiet small" data-time-rule-action="remove-rule" data-action="click->time-rules-editor#removeRule">Supprimer la règle<span class="visually-hidden"> de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
-                <button type="button" class="small" data-time-rule-action="collapse-editor" data-action="click->time-rules-editor#collapseEditor">Terminé</button>
+                <button type="button" class="danger-quiet small" data-action="click->time-rules-editor#removeRule">Supprimer la règle<span class="visually-hidden"> de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
+                <button type="button" class="small" data-action="click->time-rules-editor#collapseEditor">Terminé</button>
             </div>
         </div>
     </fieldset>

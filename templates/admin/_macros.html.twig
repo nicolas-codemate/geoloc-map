@@ -15,7 +15,6 @@
         'submit->form-submission-feedback#refuseSubmitWhileBusy:capture',
     ] -%}
     {{- form_start(form, {attr: {
-        'data-unsaved-changes-form': '',
         'data-controller': 'unsaved-changes save-shortcut form-submission-feedback',
         'data-action': formActions|join(' '),
     }}) -}}

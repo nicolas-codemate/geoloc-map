@@ -35,35 +35,26 @@ const measureOpenPopupSize = (marker) => {
   return measurePopupElementSize(marker.getPopup());
 };
 
-// Leaflet icon options give a size, an anchor or an offset as a number, an [x, y] array or a point
-const toCoordinatePair = (value) => {
-  if (typeof value === 'number') {
-    return { x: value, y: value };
-  }
-
-  if (Array.isArray(value)) {
-    return { x: value[0], y: value[1] };
-  }
-
-  return { x: value.x, y: value.y };
-};
+// Leaflet icon options give a size, an anchor or an offset as a number, an [x, y] array or a point;
+// L.point() reads a single number as x only
+const toPoint = (L, value) => (typeof value === 'number' ? L.point(value, value) : L.point(value));
 
 // Icon box and popup anchor are relative to the marker point, which is the icon anchor
 const readMarkerIconGeometry = (L, marker) => {
   const iconOptions = marker.options.icon.options;
   const markerElement = marker.getElement();
   const iconSize = iconOptions.iconSize !== undefined
-    ? toCoordinatePair(iconOptions.iconSize)
+    ? toPoint(L, iconOptions.iconSize)
     : { x: markerElement?.offsetWidth ?? 0, y: markerElement?.offsetHeight ?? 0 };
 
   let iconAnchor = { x: 0, y: 0 };
   if (iconOptions.iconAnchor !== undefined) {
-    iconAnchor = toCoordinatePair(iconOptions.iconAnchor);
+    iconAnchor = toPoint(L, iconOptions.iconAnchor);
   } else if (iconOptions.iconSize !== undefined) {
     iconAnchor = { x: iconSize.x / 2, y: iconSize.y / 2 };
   }
 
-  const popupAnchor = iconOptions.popupAnchor !== undefined ? toCoordinatePair(iconOptions.popupAnchor) : { x: 0, y: 0 };
+  const popupAnchor = iconOptions.popupAnchor !== undefined ? toPoint(L, iconOptions.popupAnchor) : { x: 0, y: 0 };
 
   return {
     iconBox: {
@@ -73,7 +64,7 @@ const readMarkerIconGeometry = (L, marker) => {
       bottom: iconSize.y - iconAnchor.y,
     },
     popupAnchor,
-    defaultPopupOffsetY: toCoordinatePair(L.Popup.prototype.options.offset).y,
+    defaultPopupOffsetY: toPoint(L, L.Popup.prototype.options.offset).y,
   };
 };
 
@@ -134,7 +125,7 @@ const boxesIntersect = (firstBox, secondBox) => (
 
 const getKeptPlacement = (marker) => popupPlacementByObjectName.get(marker.options.title) ?? PopupPlacement.Above;
 
-const applyPopupPlacement = (popup, placement, popupSize, iconGeometry) => {
+const applyPopupPlacement = (L, popup, placement, popupSize, iconGeometry) => {
   const placementClass = `${POPUP_PLACEMENT_CLASS_PREFIX}${placement}`;
   const popupClassList = popup.getElement().classList;
   if (!popupClassList.contains(placementClass)) {
@@ -143,7 +134,7 @@ const applyPopupPlacement = (popup, placement, popupSize, iconGeometry) => {
   }
 
   const [offsetX, offsetY] = computePopupOffset(placement, popupSize, iconGeometry);
-  const currentOffset = toCoordinatePair(popup.options.offset);
+  const currentOffset = toPoint(L, popup.options.offset);
   const isOffsetUnchanged = currentOffset.x === offsetX && currentOffset.y === offsetY;
   if (isOffsetUnchanged) {
     return;
@@ -175,7 +166,7 @@ export const applyKeptPopupPlacement = (L, marker) => {
     return;
   }
 
-  applyPopupPlacement(marker.getPopup(), keptPlacement, popupSize, readMarkerIconGeometry(L, marker));
+  applyPopupPlacement(L, marker.getPopup(), keptPlacement, popupSize, readMarkerIconGeometry(L, marker));
 };
 
 const isBoxInsideMap = (box, mapSize) => (
@@ -239,7 +230,7 @@ export const placePopupsWithoutOverlap = (L, map, markers) => {
   markersWithOpenPopup.forEach(({ marker, popupSize, iconGeometry }) => {
     const placement = placementByMarker.get(marker);
     popupPlacementByObjectName.set(marker.options.title, placement);
-    applyPopupPlacement(marker.getPopup(), placement, popupSize, iconGeometry);
+    applyPopupPlacement(L, marker.getPopup(), placement, popupSize, iconGeometry);
   });
 };
 

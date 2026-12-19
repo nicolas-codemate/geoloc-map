@@ -345,29 +345,33 @@ export default class extends Controller {
         this.finishEdit();
     }
 
-    moveRuleUp(clickEvent) {
-        const moveUpButton = clickEvent.currentTarget;
-        const ruleItem = findRuleItem(moveUpButton);
-        const previousRule = this.listRules()[this.listRules().indexOf(ruleItem) - 1];
+    moveRule(clickEvent) {
+        const moveButton = clickEvent.currentTarget;
+        const ruleItem = findRuleItem(moveButton);
+        const rules = this.listRules();
+        const ruleIndex = rules.indexOf(ruleItem);
 
-        if (previousRule) {
-            previousRule.before(ruleItem);
+        let neighbourRule;
+        let oppositeAction;
+        switch (clickEvent.params.direction) {
+            case 'up':
+                neighbourRule = rules[ruleIndex - 1];
+                neighbourRule?.before(ruleItem);
+                oppositeAction = 'move-down';
+                break;
+            case 'down':
+                neighbourRule = rules[ruleIndex + 1];
+                neighbourRule?.after(ruleItem);
+                oppositeAction = 'move-up';
+                break;
+            default:
+                throw new Error(`Unknown time rule move direction "${clickEvent.params.direction}"`);
+        }
+
+        if (neighbourRule) {
             this.renumberRulesAndSlots();
         }
-        focusMovedRuleButton(moveUpButton, 'move-down');
-        this.finishEdit();
-    }
-
-    moveRuleDown(clickEvent) {
-        const moveDownButton = clickEvent.currentTarget;
-        const ruleItem = findRuleItem(moveDownButton);
-        const nextRule = this.listRules()[this.listRules().indexOf(ruleItem) + 1];
-
-        if (nextRule) {
-            nextRule.after(ruleItem);
-            this.renumberRulesAndSlots();
-        }
-        focusMovedRuleButton(moveDownButton, 'move-up');
+        focusMovedRuleButton(moveButton, oppositeAction);
         this.finishEdit();
     }
 

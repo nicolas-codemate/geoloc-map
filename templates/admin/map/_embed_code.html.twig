@@ -1,7 +1,7 @@
 {% set isSettingsVariant = variant|default('button') == 'settings' %}
 {% set embedCodeInputId = (isSettingsVariant ? 'embed-code-settings-' : 'embed-code-') ~ mapId %}
 {% set embedCode = '<iframe src="' ~ publicUrl ~ '" width="100%" height="400" style="border:0" loading="lazy" title="Carte ' ~ mapName|e('html_attr') ~ '"></iframe>' %}
-{% set copyButton %}<button type="button" class="small" data-copy-target="{{ embedCodeInputId }}" data-copy-text-target="button" data-action="click->copy-text#copy"><span data-copy-label data-copy-text-target="label">Copier le code d'intégration</span><span class="visually-hidden"> de la carte {{ mapName }}</span></button>{% endset %}
+{% set copyButton %}<button type="button" class="small" data-copy-target="{{ embedCodeInputId }}" data-copy-text-target="button" data-action="click->copy-text#copy"><span data-copy-text-target="label">Copier le code d'intégration</span><span class="visually-hidden"> de la carte {{ mapName }}</span></button>{% endset %}
 <div class="controller-scope" data-controller="copy-text">
     {% if isSettingsVariant %}
         <div class="field">
@@ -18,4 +18,5 @@
         </span>
         {{ copyButton }}
     {% endif %}
+    <div class="visually-hidden" role="status" data-copy-text-target="announcement"></div>
 </div>

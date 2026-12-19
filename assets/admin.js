@@ -5,7 +5,6 @@ import { loadControllersWhenUsed } from './admin/controller_loader.js';
 
 loadControllersWhenUsed(Application.start(), {
     'confirmation-dialog': () => import('./admin/confirmation_dialog_controller.js'),
-    'copy-announcement': () => import('./admin/copy_announcement_controller.js'),
     'copy-text': () => import('./admin/copy_text_controller.js'),
     'embed-code-size': () => import('./admin/embed_code_size_controller.js'),
     'flash-message': () => import('./admin/flash_message_controller.js'),

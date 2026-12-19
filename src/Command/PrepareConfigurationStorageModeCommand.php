@@ -7,7 +7,6 @@ namespace App\Command;
 use App\Enum\ConfigurationStorageMode;
 use App\Exception\InvalidAdministratorPasswordHashException;
 use App\Exception\InvalidBackupDestinationException;
-use App\Exception\InvalidBackupEmailConfigurationException;
 use App\Exception\InvalidBackupRetentionCountException;
 use App\Exception\InvalidConfigurationStorageModeException;
 use App\Exception\InvalidEncryptionKeyException;
@@ -21,7 +20,6 @@ use App\Service\GeolocEncryptionKeyChecker;
 use Closure;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\DependencyInjection\Exception\RuntimeException;
@@ -61,7 +59,7 @@ final readonly class PrepareConfigurationStorageModeCommand
     ) {
     }
 
-    public function __invoke(SymfonyStyle $io, OutputInterface $output): int
+    public function __invoke(SymfonyStyle $io): int
     {
         $errorIo = $io->getErrorStyle();
 
@@ -78,7 +76,6 @@ final readonly class PrepareConfigurationStorageModeCommand
             |InvalidAdministratorPasswordHashException
             |InvalidBackupRetentionCountException
             |InvalidBackupDestinationException
-            |InvalidBackupEmailConfigurationException
             |RuntimeException $configurationException
         ) {
             $errorIo->error($configurationException->getMessage());
@@ -90,7 +87,7 @@ final readonly class PrepareConfigurationStorageModeCommand
             return Command::FAILURE;
         }
 
-        $output->writeln($configurationStorageMode->value);
+        $io->writeln($configurationStorageMode->value);
 
         return Command::SUCCESS;
     }

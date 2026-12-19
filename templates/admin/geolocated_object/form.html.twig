@@ -1,6 +1,7 @@
 {% extends 'admin/layout.html.twig' %}
 {% from 'admin/_macros.html.twig' import edited_form_start %}
 
+{% set hasEditedForm = true %}
 {% set isEdit = originalObjectName is not null %}
 {% set pageTitle = isEdit ? "Modifier l'objet « " ~ originalObjectName ~ ' » de la carte « ' ~ mapName ~ ' »' : 'Nouvel objet de la carte « ' ~ mapName ~ ' »' %}
 {% set sandboxSourceType = constant('App\\Enum\\GeolocationSourceType::Sandbox').value %}

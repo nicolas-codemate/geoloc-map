@@ -154,11 +154,6 @@ html, body {
     max-width: 90%;
 }
 
-.text-animation {
-    opacity: 0;
-    animation: fadeIn 1s forwards;
-}
-
 @keyframes fadeIn {
     to {
         opacity: 1;
