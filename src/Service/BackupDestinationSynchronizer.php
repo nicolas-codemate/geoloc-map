@@ -12,6 +12,7 @@ use App\Model\BackupDestination;
 use App\Model\BackupDestinationSynchronizationResult;
 use App\Model\BackupDestinationSynchronizationRunResult;
 use App\Model\BackupDestinationTimeBudget;
+use App\Model\BackupTimeLimits;
 use App\Model\ConfigurationBackup;
 use App\Security\ThrowableLogDescriber;
 use Closure;
@@ -31,9 +32,6 @@ final readonly class BackupDestinationSynchronizer
 {
     private const int MAXIMUM_PASS_COUNT = 3;
 
-    // The budget, one operation of up to 8 s started just before it ends, and a private key protected by a passphrase, which phpseclib takes up to 17 s to decrypt.
-    private const int TIME_LIMIT_OF_A_RUN_WITH_A_BUDGET_IN_SECONDS = 60;
-
     /**
      * @param Closure(): ConfiguredBackupDestinations $configuredBackupDestinationsProvider
      */
@@ -41,6 +39,7 @@ final readonly class BackupDestinationSynchronizer
         #[AutowireServiceClosure(ConfiguredBackupDestinations::class)]
         private Closure $configuredBackupDestinationsProvider,
         private ConfigurationBackupStore $configurationBackupStore,
+        private BackupDestinationSynchronizationLock $backupDestinationSynchronizationLock,
         private ConfigurationBackupRetentionCount $configurationBackupRetentionCount,
         private BackupDestinationStatusStore $backupDestinationStatusStore,
         private BackupDestinationRemoteDirectorySynchronizer $backupDestinationRemoteDirectorySynchronizer,
@@ -78,16 +77,16 @@ final readonly class BackupDestinationSynchronizer
             if (null !== $timeBudgetInSeconds) {
                 $timeLimitBeforeTheRun = (int) ini_get('max_execution_time');
                 // In the FrankenPHP worker, the time limit of the request goes on after the response: set_time_limit() restarts it.
-                set_time_limit(self::TIME_LIMIT_OF_A_RUN_WITH_A_BUDGET_IN_SECONDS);
+                set_time_limit(BackupTimeLimits::TIME_LIMIT_OF_A_RUN_WITH_A_BUDGET_IN_SECONDS);
                 $timeBudget = BackupDestinationTimeBudget::startingAt($this->clock->now(), $timeBudgetInSeconds);
             }
 
             $synchronizationResults = [];
-            $synchronizationRan = $this->configurationBackupStore->runWhileSynchronizingDestinations(
+            $synchronizationRan = $this->backupDestinationSynchronizationLock->runWhileHeld(
                 function () use ($destinations, $retentionCount, $timeBudget, &$synchronizationResults): void {
                     $synchronizationResults = $this->runPasses($destinations, $retentionCount, $timeBudget);
                 },
-                $trigger->waitsForTheLock(),
+                $trigger->getLockMaximumWaitInSeconds(),
             );
 
             if (!$synchronizationRan) {

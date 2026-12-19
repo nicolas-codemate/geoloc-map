@@ -9,10 +9,12 @@ use App\Enum\ConfigurationBackupReason;
 use App\Model\ConfigurationBackup;
 use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
 use App\Service\BackupDestinationStatusStore;
+use App\Service\BackupDestinationSynchronizationLock;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\ConfigurationBackupStore;
 use App\Service\MapConfigurationExporter;
 use App\Service\MapDefinitionConverter;
+use App\Tests\Support\BackupsDirectoryLockHolderTrait;
 use App\Tests\Support\DeliveryVanMapTrait;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
 use App\Tests\Support\PivotMapConfigurationCompleter;
@@ -22,13 +24,18 @@ use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use League\Flysystem\PhpseclibV3\UnableToConnectToSftpHost;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Clock\Clock;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 
 class ConfigurationBackupCommandsTest extends KernelTestCase
 {
+    use BackupsDirectoryLockHolderTrait;
+    use ClockSensitiveTrait;
     use DeliveryVanMapTrait;
     use TemporarySqliteDatabaseTrait;
 
@@ -239,6 +246,30 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
 
         $this->assertCommandFailed($executionResult);
         $this->assertStringContainsString('The backups were not sent: the error is logged.', $this->flattenText($executionResult->getDisplay()));
+    }
+
+    #[Group('slow')]
+    public function testSendToDestinationsFailsAfterTheMaximumWaitWhileAnotherSendRuns(): void
+    {
+        $this->useDatabaseModeWithOneDestination();
+        static::mockTime('2026-12-07 10:00:00');
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
+        self::runCommand('app:backup:create');
+        $lockHolderProcess = $this->startBackupsDirectoryLockHolderProcess($this->dataDirectory . '/backups', BackupDestinationSynchronizationLock::LOCK_NAME);
+
+        try {
+            $executionResult = self::runCommand('app:backup:send-to-destinations');
+        } finally {
+            $lockHolderProcess->stop(0);
+        }
+
+        $this->assertCommandFailed($executionResult);
+        $this->assertStringContainsString(
+            'Another send to the destinations is running: the backups were not sent. Run the command again once it has ended.',
+            $this->flattenText($executionResult->getDisplay()),
+        );
+        $this->assertSame([], $this->getAdapterFactory()->listStoredFileNames(self::SFTP_DESTINATION));
+        $this->assertSame('2026-12-07 10:01:00', Clock::get()->now()->format('Y-m-d H:i:s'));
     }
 
     public function testJsonModeRefusesSendToDestinationsWithoutReadingTheDestinations(): void

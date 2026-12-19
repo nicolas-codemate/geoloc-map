@@ -80,7 +80,7 @@ final readonly class BackupDestinationStatusStore
 
     /**
      * Replaces the whole file.
-     * Call it while holding the destination synchronization lock: two runs saving at once would lose one status.
+     * Call it inside BackupDestinationSynchronizationLock::runWhileHeld(): two runs saving at once would lose one status.
      *
      * @param array<string, BackupDestinationStatus> $statusesByStatusFileKey keyed by BackupDestination::getStatusFileKey()
      *

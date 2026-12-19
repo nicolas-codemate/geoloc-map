@@ -13,6 +13,7 @@ use App\Service\ScheduledConfigurationBackupRunStore;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem;
@@ -242,6 +243,7 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
 
         return new ScheduledConfigurationBackupRunStore(
             new DataDirectoryJsonFile(new Filesystem(), new OwnerOnlyFileWriter($filesystemWhoseWritesFail)),
+            new MockClock(),
             static fn (): GeolocDataDirectory => new GeolocDataDirectory($dataDirectory),
         );
     }

@@ -10,6 +10,7 @@ use App\Service\BackupDestinationFailureClassifier;
 use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
 use App\Service\BackupDestinationRemoteDirectorySynchronizer;
 use App\Service\BackupDestinationStatusStore;
+use App\Service\BackupDestinationSynchronizationLock;
 use App\Service\BackupDestinationSynchronizer;
 use App\Service\BackupEmailRecipientLoop;
 use App\Service\BackupEmailSender;
@@ -41,6 +42,7 @@ final class BackupDestinationSynchronizerBuilder
         return new BackupDestinationSynchronizer(
             $configuredBackupDestinationsProvider,
             $configurationBackupStore,
+            new BackupDestinationSynchronizationLock($configurationBackupStore, $clock),
             new ConfigurationBackupRetentionCount((string) $retentionCount),
             $statusStore,
             new BackupDestinationRemoteDirectorySynchronizer(

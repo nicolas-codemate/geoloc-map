@@ -7,6 +7,7 @@ namespace App\Tests\Integration;
 use App\Enum\ConfigurationBackupReason;
 use App\Exception\UnreadableConfigurationBackupException;
 use App\Model\ConfigurationBackup;
+use App\Service\BackupDestinationSynchronizationLock;
 use App\Service\ConfigurationBackupStore;
 use App\Service\FileEncrypter;
 use App\Service\GeolocDataDirectory;
@@ -419,8 +420,8 @@ class ConfigurationBackupStoreTest extends KernelTestCase
     {
         $store = $this->createStore();
         $this->writeBackup($store, '[1]', ConfigurationBackupReason::Manual, 1);
-        $store->runWhileSynchronizingDestinations(static function (): void {
-        }, true);
+        (new BackupDestinationSynchronizationLock($store, $this->clock))->runWhileHeld(static function (): void {
+        }, 0);
         $lockFilePaths = glob($this->backupsDirectory . '/sf.*.lock');
         $this->assertIsArray($lockFilePaths);
         $this->assertCount(2, $lockFilePaths);
@@ -456,53 +457,6 @@ class ConfigurationBackupStoreTest extends KernelTestCase
         $this->expectExceptionMessage(sprintf('Configuration backup "%s" does not exist.', self::BACKUP_ID_AT_MOCKED_NOW));
 
         $this->createStore()->readEncryptedContents(self::BACKUP_ID_AT_MOCKED_NOW);
-    }
-
-    public function testDestinationSynchronizationHoldsItsOwnLockWithoutBlockingSaves(): void
-    {
-        $store = $this->createStore();
-
-        $operationRan = $store->runWhileSynchronizingDestinations(function () use ($store): void {
-            $lockFactory = new LockFactory(new FlockStore($this->backupsDirectory));
-            $competingSynchronizationLock = $lockFactory->createLock(ConfigurationBackupStore::DESTINATION_SYNCHRONIZATION_LOCK_NAME);
-            $this->assertFalse($competingSynchronizationLock->acquire(false), 'The synchronization lock is free during the operation.');
-            // Checked without waiting first: a save sharing the synchronization lock would wait forever.
-            $saveLock = $lockFactory->createLock(ConfigurationBackupStore::CONFIGURATION_BACKUP_LOCK_NAME);
-            $this->assertTrue($saveLock->acquire(false), 'The synchronization holds the save lock.');
-            $saveLock->release();
-
-            $this->writeBackup($store, '[1]', ConfigurationBackupReason::Manual, 1);
-        }, true);
-
-        $this->assertTrue($operationRan);
-        $this->assertSame([self::BACKUP_ID_AT_MOCKED_NOW], $this->listBackupIds($store));
-        $this->assertSame(0o700, fileperms($this->backupsDirectory) & 0o777);
-        $lockAfterOperation = (new LockFactory(new FlockStore($this->backupsDirectory)))->createLock(ConfigurationBackupStore::DESTINATION_SYNCHRONIZATION_LOCK_NAME);
-        $this->assertTrue($lockAfterOperation->acquire(false));
-        $lockAfterOperation->release();
-    }
-
-    #[Group('slow')]
-    public function testDestinationSynchronizationThatDoesNotWaitIsSkippedWhileAnotherProcessHoldsTheLock(): void
-    {
-        $store = $this->createStore();
-        mkdir($this->backupsDirectory, 0o700);
-        $lockHolderProcess = $this->startBackupsDirectoryLockHolderProcess($this->backupsDirectory, ConfigurationBackupStore::DESTINATION_SYNCHRONIZATION_LOCK_NAME);
-        $operationRunCount = 0;
-        $countOperationRun = static function () use (&$operationRunCount): void {
-            ++$operationRunCount;
-        };
-
-        try {
-            $operationRanWhileHeld = $store->runWhileSynchronizingDestinations($countOperationRun, false);
-        } finally {
-            $lockHolderProcess->stop(0);
-        }
-        $operationRanOnceReleased = $store->runWhileSynchronizingDestinations($countOperationRun, false);
-
-        $this->assertFalse($operationRanWhileHeld);
-        $this->assertTrue($operationRanOnceReleased);
-        $this->assertSame(1, $operationRunCount);
     }
 
     /**

@@ -74,14 +74,21 @@ final readonly class CheckConfigurationBackupScheduleCommand
     private function storeExpectedRunUnlessStoredForTheSameSchedule(SymfonyStyle $io, string $scheduleExpression, DateTimeImmutable $nextRunAt): void
     {
         $scheduledConfigurationBackupRunStore = ($this->scheduledConfigurationBackupRunStoreProvider)();
-        $lastRun = $scheduledConfigurationBackupRunStore->findLast();
-        if (null !== $lastRun && $lastRun->scheduleExpression === $scheduleExpression) {
-            return;
-        }
+        $lastRunRead = null;
 
         try {
-            $scheduledConfigurationBackupRunStore->save(new ScheduledConfigurationBackupRun($lastRun?->ranAt, $lastRun?->status, $nextRunAt, $scheduleExpression));
+            $scheduledConfigurationBackupRunStore->replaceLastRun(
+                static function (?ScheduledConfigurationBackupRun $lastRun) use ($scheduleExpression, $nextRunAt, &$lastRunRead): ?ScheduledConfigurationBackupRun {
+                    $lastRunRead = $lastRun;
+                    if (null !== $lastRun && $lastRun->scheduleExpression === $scheduleExpression) {
+                        return null;
+                    }
+
+                    return new ScheduledConfigurationBackupRun($lastRun?->ranAt, $lastRun?->status, $nextRunAt, $scheduleExpression);
+                },
+            );
         } catch (Throwable $exception) {
+            $lastRun = $lastRunRead ?? $scheduledConfigurationBackupRunStore->findLast();
             $warningPrefix = null === $lastRun
                 ? 'The first expected run could not be stored, the "Sauvegardes" page shows the scheduled backups as not configured until the first run'
                 : 'The expected run of the new schedule could not be stored, the "Sauvegardes" page keeps the date of the previous schedule until the next run';

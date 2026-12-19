@@ -6,6 +6,7 @@ namespace App\Service;
 
 use App\Enum\ConfigurationBackupReason;
 use App\Exception\UnreadableConfigurationBackupException;
+use App\Model\BackupTimeLimits;
 use App\Model\ConfigurationBackup;
 use Closure;
 use DateTimeImmutable;
@@ -43,13 +44,7 @@ final readonly class ConfigurationBackupStore
 
     private const int BACKUPS_DIRECTORY_PERMISSIONS = 0o700;
 
-    private const int LOCK_MAXIMUM_WAIT_IN_SECONDS = 5;
-
-    private const float LOCK_POLLING_INTERVAL_IN_SECONDS = 0.1;
-
     public const string CONFIGURATION_BACKUP_LOCK_NAME = 'configuration-backup';
-
-    public const string DESTINATION_SYNCHRONIZATION_LOCK_NAME = 'backup-destination-sync';
 
     /**
      * @param Closure(): GeolocDataDirectory $geolocDataDirectoryProvider
@@ -66,7 +61,7 @@ final readonly class ConfigurationBackupStore
 
     /**
      * Runs the operation while holding a lock file in the backups directory, so every container sharing the volume waits for it,
-     * up to LOCK_MAXIMUM_WAIT_IN_SECONDS.
+     * up to BackupTimeLimits::CONFIGURATION_BACKUP_LOCK_MAXIMUM_WAIT_IN_SECONDS.
      * Never call it from inside an operation it runs.
      *
      * @template T
@@ -80,7 +75,10 @@ final readonly class ConfigurationBackupStore
     public function runExclusively(Closure $operation): mixed
     {
         $lock = $this->createLockInBackupsDirectory(self::CONFIGURATION_BACKUP_LOCK_NAME);
-        $this->acquireWithinMaximumWait($lock);
+        $lockWasAcquired = BoundedLockWait::tryAcquire($lock, $this->clock, BackupTimeLimits::CONFIGURATION_BACKUP_LOCK_MAXIMUM_WAIT_IN_SECONDS);
+        if (!$lockWasAcquired) {
+            throw new LockConflictedException(sprintf('The configuration backup lock is still held by another process after %d seconds.', BackupTimeLimits::CONFIGURATION_BACKUP_LOCK_MAXIMUM_WAIT_IN_SECONDS));
+        }
 
         try {
             return $operation();
@@ -90,27 +88,18 @@ final readonly class ConfigurationBackupStore
     }
 
     /**
-     * Holds another lock than runExclusively(), so sending backups to the destinations never delays a save.
-     * Returns false without running the operation when another process holds the lock and $waitsForTheLock is false.
-     *
-     * @param Closure(): void $operation
-     *
-     * @throws LockExceptionInterface|IOException
+     * @throws IOException
      */
-    public function runWhileSynchronizingDestinations(Closure $operation, bool $waitsForTheLock): bool
+    public function createLockInBackupsDirectory(string $lockName): SharedLockInterface
     {
-        $lock = $this->createLockInBackupsDirectory(self::DESTINATION_SYNCHRONIZATION_LOCK_NAME);
-        if (!$lock->acquire($waitsForTheLock)) {
-            return false;
-        }
+        $backupsDirectoryPath = $this->getBackupsDirectoryPath();
 
-        try {
-            $operation();
-        } finally {
-            $lock->release();
-        }
+        // FlockStore would create the directory readable by everyone.
+        $this->filesystem->mkdir($backupsDirectoryPath, self::BACKUPS_DIRECTORY_PERMISSIONS);
 
-        return true;
+        $lockFactory = new LockFactory(new FlockStore($backupsDirectoryPath));
+
+        return $lockFactory->createLock($lockName);
     }
 
     /**
@@ -352,22 +341,6 @@ final readonly class ConfigurationBackupStore
     }
 
     /**
-     * @throws LockConflictedException
-     */
-    private function acquireWithinMaximumWait(SharedLockInterface $lock): void
-    {
-        $giveUpAt = $this->clock->now()->modify(sprintf('+%d seconds', self::LOCK_MAXIMUM_WAIT_IN_SECONDS));
-
-        while (!$lock->acquire(false)) {
-            if ($this->clock->now() >= $giveUpAt) {
-                throw new LockConflictedException(sprintf('The configuration backup lock is still held by another process after %d seconds.', self::LOCK_MAXIMUM_WAIT_IN_SECONDS));
-            }
-
-            $this->clock->sleep(self::LOCK_POLLING_INTERVAL_IN_SECONDS);
-        }
-    }
-
-    /**
      * @return array{createdAt: DateTimeImmutable, reason: ConfigurationBackupReason, mapCount: int}|null
      */
     private function parseBackupId(string $backupId): ?array
@@ -392,21 +365,6 @@ final readonly class ConfigurationBackupStore
             'reason' => $reason,
             'mapCount' => (int) $backupIdMatches['mapCount'],
         ];
-    }
-
-    /**
-     * @throws IOException
-     */
-    private function createLockInBackupsDirectory(string $lockName): SharedLockInterface
-    {
-        $backupsDirectoryPath = $this->getBackupsDirectoryPath();
-
-        // FlockStore would create the directory readable by everyone.
-        $this->filesystem->mkdir($backupsDirectoryPath, self::BACKUPS_DIRECTORY_PERMISSIONS);
-
-        $lockFactory = new LockFactory(new FlockStore($backupsDirectoryPath));
-
-        return $lockFactory->createLock($lockName);
     }
 
     private function getBackupFilePath(string $backupId): string

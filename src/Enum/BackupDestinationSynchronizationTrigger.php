@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Enum;
 
+use App\Model\BackupTimeLimits;
+
 enum BackupDestinationSynchronizationTrigger: string
 {
     case AfterRecording = 'after-recording';
@@ -13,11 +15,11 @@ enum BackupDestinationSynchronizationTrigger: string
     /**
      * After a recording, the synchronization runs at the end of a web request or a command: it never waits for another run.
      */
-    public function waitsForTheLock(): bool
+    public function getLockMaximumWaitInSeconds(): int
     {
         return match ($this) {
-            self::AfterRecording => false,
-            self::Scheduled, self::Manual => true,
+            self::AfterRecording => 0,
+            self::Scheduled, self::Manual => BackupTimeLimits::DESTINATION_SYNCHRONIZATION_LOCK_MAXIMUM_WAIT_IN_SECONDS,
         };
     }
 
@@ -27,7 +29,7 @@ enum BackupDestinationSynchronizationTrigger: string
     public function getTimeBudgetInSeconds(): ?int
     {
         return match ($this) {
-            self::AfterRecording => 10,
+            self::AfterRecording => BackupTimeLimits::TIME_BUDGET_AFTER_RECORDING_IN_SECONDS,
             self::Scheduled, self::Manual => null,
         };
     }

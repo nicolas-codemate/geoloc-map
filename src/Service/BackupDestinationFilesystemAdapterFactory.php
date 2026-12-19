@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Model\BackupDestination;
+use App\Model\BackupTimeLimits;
 use App\Model\EmailConnectionSettings;
 use App\Model\S3ConnectionSettings;
 use App\Model\SftpConnectionSettings;
@@ -20,10 +21,6 @@ use Symfony\Component\HttpClient\HttpClient;
 
 final readonly class BackupDestinationFilesystemAdapterFactory implements BackupDestinationFilesystemAdapterFactoryInterface
 {
-    public const int LONGEST_OPERATION_IN_SECONDS = 8;
-
-    private const int CONNECTION_TIMEOUT_IN_SECONDS = 5;
-
     public function createFilesystemAdapter(BackupDestination $backupDestination): FilesystemAdapter
     {
         $connectionSettings = $backupDestination->connectionSettings;
@@ -51,7 +48,7 @@ final readonly class BackupDestinationFilesystemAdapterFactory implements Backup
             privateKey: $privateKeyPath,
             passphrase: $connectionSettings->privateKeyPassphrase,
             port: $connectionSettings->port,
-            timeout: self::CONNECTION_TIMEOUT_IN_SECONDS,
+            timeout: BackupTimeLimits::CONNECTION_TIMEOUT_IN_SECONDS,
             // The provider retries every failure, a wrong password included: 0 means one attempt.
             maxTries: 0,
             hostFingerprint: $connectionSettings->hostFingerprint,
@@ -77,8 +74,8 @@ final readonly class BackupDestinationFilesystemAdapterFactory implements Backup
             new Credentials($connectionSettings->accessKeyId, $connectionSettings->secretAccessKey),
             // Without a client of its own, AsyncAws retries 3 times with no timeout.
             HttpClient::create([
-                'timeout' => self::CONNECTION_TIMEOUT_IN_SECONDS,
-                'max_duration' => self::LONGEST_OPERATION_IN_SECONDS,
+                'timeout' => BackupTimeLimits::CONNECTION_TIMEOUT_IN_SECONDS,
+                'max_duration' => BackupTimeLimits::LONGEST_OPERATION_IN_SECONDS,
             ]),
         );
 

@@ -14,6 +14,7 @@ use App\Model\ConfigurationBackup;
 use App\Service\BackupDestinationFailureClassifier;
 use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
 use App\Service\BackupDestinationStatusStore;
+use App\Service\BackupDestinationSynchronizationLock;
 use App\Service\BackupDestinationSynchronizer;
 use App\Service\ConfigurationBackupRetentionCount;
 use App\Service\ConfigurationBackupStore;
@@ -530,7 +531,7 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
     public function testARunAfterARecordingIsSkippedWhileAnotherProcessHoldsTheLock(): void
     {
         $this->writeLocalBackup();
-        $lockHolderProcess = $this->startBackupsDirectoryLockHolderProcess($this->dataDirectory . '/backups', ConfigurationBackupStore::DESTINATION_SYNCHRONIZATION_LOCK_NAME);
+        $lockHolderProcess = $this->startBackupsDirectoryLockHolderProcess($this->dataDirectory . '/backups', BackupDestinationSynchronizationLock::LOCK_NAME);
 
         try {
             $runResult = $this->createSynchronizer(self::SFTP_DESTINATION_DSN)->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
@@ -542,6 +543,36 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->assertSame([], $runResult->destinationResults);
         $this->assertSame([], $this->readRemoteFileContentsByPath(self::SFTP_DESTINATION));
         $this->assertSame(['Backup destinations: a synchronization is already running'], $this->cleanLogMessages(LogLevel::INFO));
+    }
+
+    #[DataProvider('triggersThatWaitProvider')]
+    #[Group('slow')]
+    public function testARunThatWaitsGivesUpAfterTheMaximumWaitWhileAnotherProcessHoldsTheLock(BackupDestinationSynchronizationTrigger $trigger): void
+    {
+        $this->writeLocalBackup();
+        $lockHolderProcess = $this->startBackupsDirectoryLockHolderProcess($this->dataDirectory . '/backups', BackupDestinationSynchronizationLock::LOCK_NAME);
+        $startedAt = $this->clock->now();
+
+        try {
+            $runResult = $this->createSynchronizer(self::SFTP_DESTINATION_DSN)->synchronize($trigger);
+        } finally {
+            $lockHolderProcess->stop(0);
+        }
+
+        $this->assertSame(BackupDestinationSynchronizationRunStatus::AlreadyRunning, $runResult->status);
+        $this->assertSame([], $runResult->destinationResults);
+        $this->assertSame([], $this->readRemoteFileContentsByPath(self::SFTP_DESTINATION));
+        $this->assertSame(['Backup destinations: a synchronization is already running'], $this->cleanLogMessages(LogLevel::INFO));
+        $this->assertSame(60, $this->clock->now()->getTimestamp() - $startedAt->getTimestamp());
+    }
+
+    /**
+     * @return iterable<string, array{BackupDestinationSynchronizationTrigger}>
+     */
+    public static function triggersThatWaitProvider(): iterable
+    {
+        yield 'scheduled' => [BackupDestinationSynchronizationTrigger::Scheduled];
+        yield 'manual' => [BackupDestinationSynchronizationTrigger::Manual];
     }
 
     public function testABackupWrittenDuringAPassIsSentByTheNextPass(): void

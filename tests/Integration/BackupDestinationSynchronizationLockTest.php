@@ -1,0 +1,117 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Integration;
+
+use App\Enum\ConfigurationBackupReason;
+use App\Model\ConfigurationBackup;
+use App\Service\BackupDestinationSynchronizationLock;
+use App\Service\ConfigurationBackupStore;
+use App\Service\FileEncrypter;
+use App\Service\GeolocDataDirectory;
+use App\Service\OwnerOnlyFileWriter;
+use App\Tests\Support\BackupsDirectoryLockHolderTrait;
+use App\Tests\Support\ConfigurationBackupIdsTrait;
+use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use PHPUnit\Framework\Attributes\Group;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\Store\FlockStore;
+
+class BackupDestinationSynchronizationLockTest extends KernelTestCase
+{
+    use BackupsDirectoryLockHolderTrait;
+    use ConfigurationBackupIdsTrait;
+    use TemporarySqliteDatabaseTrait;
+
+    private const string MOCKED_NOW_IN_UTC = '2026-12-07 09:00:00';
+
+    private const string BACKUP_ID_AT_MOCKED_NOW = '20261207T090000.000000Z-manual-1maps';
+
+    private string $backupsDirectory;
+
+    private MockClock $clock;
+
+    private ConfigurationBackupStore $store;
+
+    private BackupDestinationSynchronizationLock $synchronizationLock;
+
+    protected function setUp(): void
+    {
+        $dataDirectory = $this->useTemporarySqliteDatabase('database');
+        $this->backupsDirectory = $dataDirectory . '/backups';
+        $this->clock = new MockClock(self::MOCKED_NOW_IN_UTC, 'UTC');
+        self::bootKernel();
+
+        $container = static::getContainer();
+        $fileEncrypter = $container->get(FileEncrypter::class);
+        $this->assertInstanceOf(FileEncrypter::class, $fileEncrypter);
+        $geolocDataDirectory = $container->get(GeolocDataDirectory::class);
+        $this->assertInstanceOf(GeolocDataDirectory::class, $geolocDataDirectory);
+
+        $this->store = new ConfigurationBackupStore(
+            $fileEncrypter,
+            new Filesystem(),
+            new OwnerOnlyFileWriter(new Filesystem()),
+            $this->clock,
+            static fn (): GeolocDataDirectory => $geolocDataDirectory,
+        );
+        $this->synchronizationLock = new BackupDestinationSynchronizationLock($this->store, $this->clock);
+    }
+
+    protected function tearDown(): void
+    {
+        parent::tearDown();
+
+        $this->removeTemporarySqliteDatabase();
+    }
+
+    public function testSynchronizationHoldsItsOwnLockWithoutBlockingSaves(): void
+    {
+        $operationRan = $this->synchronizationLock->runWhileHeld(function (): void {
+            $lockFactory = new LockFactory(new FlockStore($this->backupsDirectory));
+            $competingSynchronizationLock = $lockFactory->createLock(BackupDestinationSynchronizationLock::LOCK_NAME);
+            $this->assertFalse($competingSynchronizationLock->acquire(false), 'The synchronization lock is free during the operation.');
+            // Checked without waiting first: a save sharing the synchronization lock would wait for the whole synchronization.
+            $saveLock = $lockFactory->createLock(ConfigurationBackupStore::CONFIGURATION_BACKUP_LOCK_NAME);
+            $this->assertTrue($saveLock->acquire(false), 'The synchronization holds the save lock.');
+            $saveLock->release();
+
+            $this->store->runExclusively(fn (): ConfigurationBackup => $this->store->write('[1]', ConfigurationBackupReason::Manual, 1));
+        }, 60);
+
+        $this->assertTrue($operationRan);
+        $this->assertSame([self::BACKUP_ID_AT_MOCKED_NOW], $this->listBackupIds($this->store));
+        $this->assertSame(0o700, fileperms($this->backupsDirectory) & 0o777);
+        $lockAfterOperation = (new LockFactory(new FlockStore($this->backupsDirectory)))->createLock(BackupDestinationSynchronizationLock::LOCK_NAME);
+        $this->assertTrue($lockAfterOperation->acquire(false));
+        $lockAfterOperation->release();
+    }
+
+    #[Group('slow')]
+    public function testSynchronizationThatDoesNotWaitIsSkippedWhileAnotherProcessHoldsTheLock(): void
+    {
+        mkdir($this->backupsDirectory, 0o700);
+        $lockHolderProcess = $this->startBackupsDirectoryLockHolderProcess($this->backupsDirectory, BackupDestinationSynchronizationLock::LOCK_NAME);
+        $operationRunCount = 0;
+        $countOperationRun = static function () use (&$operationRunCount): void {
+            ++$operationRunCount;
+        };
+        $startedAt = $this->clock->now();
+
+        try {
+            $operationRanWhileHeld = $this->synchronizationLock->runWhileHeld($countOperationRun, 0);
+        } finally {
+            $lockHolderProcess->stop(0);
+        }
+        $operationRanOnceReleased = $this->synchronizationLock->runWhileHeld($countOperationRun, 0);
+
+        $this->assertFalse($operationRanWhileHeld);
+        $this->assertTrue($operationRanOnceReleased);
+        $this->assertSame(1, $operationRunCount);
+        $this->assertSame($startedAt->format('U.u'), $this->clock->now()->format('U.u'));
+    }
+}

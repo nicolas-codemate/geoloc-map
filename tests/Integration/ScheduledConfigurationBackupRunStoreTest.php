@@ -6,19 +6,30 @@ namespace App\Tests\Integration;
 
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Model\ScheduledConfigurationBackupRun;
+use App\Service\DataDirectoryJsonFile;
+use App\Service\GeolocDataDirectory;
+use App\Service\OwnerOnlyFileWriter;
 use App\Service\ScheduledConfigurationBackupRunStore;
+use App\Tests\Support\BackupsDirectoryLockHolderTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use DateTimeZone;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Filesystem\Exception\IOException;
+use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\Lock\Exception\LockConflictedException;
 
 class ScheduledConfigurationBackupRunStoreTest extends KernelTestCase
 {
+    use BackupsDirectoryLockHolderTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string RUN_FILE_NAME = 'scheduled-backup-run.json';
+
+    private const string LOCK_NAME = 'scheduled-backup-run';
 
     private string $dataDirectory;
 
@@ -153,6 +164,58 @@ class ScheduledConfigurationBackupRunStoreTest extends KernelTestCase
         $this->assertDirectoryExists($this->runFilePath());
         $this->assertSame([], glob($this->dataDirectory . '/.scheduled-backup-run.json.tmp-*'));
         $this->assertNull($this->createStore()->findLast());
+    }
+
+    public function testReplacementIsBuiltFromTheStoredRunAndWritten(): void
+    {
+        $store = $this->createStore();
+        $store->save($this->buildRun(ConfigurationBackupRecordingStatus::Created));
+        $runGivenToTheClosure = null;
+
+        $store->replaceLastRun(function (?ScheduledConfigurationBackupRun $lastRun) use (&$runGivenToTheClosure): ScheduledConfigurationBackupRun {
+            $runGivenToTheClosure = $lastRun;
+
+            return $this->buildRun(ConfigurationBackupRecordingStatus::Failed);
+        });
+
+        $this->assertEquals($this->buildRun(ConfigurationBackupRecordingStatus::Created), $runGivenToTheClosure);
+        $this->assertEquals($this->buildRun(ConfigurationBackupRecordingStatus::Failed), $store->findLast());
+    }
+
+    public function testStoredRunStaysWhenTheClosureReplacesNothing(): void
+    {
+        $store = $this->createStore();
+        $store->save($this->buildRun(ConfigurationBackupRecordingStatus::Created));
+
+        $store->replaceLastRun(static fn (?ScheduledConfigurationBackupRun $lastRun): ?ScheduledConfigurationBackupRun => null);
+
+        $this->assertEquals($this->buildRun(ConfigurationBackupRecordingStatus::Created), $store->findLast());
+    }
+
+    #[Group('slow')]
+    public function testSaveGivesUpAfterFiveSecondsWhileAnotherProcessHoldsTheLock(): void
+    {
+        $clock = new MockClock('2026-12-07 09:00:00', 'UTC');
+        $dataDirectory = $this->dataDirectory;
+        $store = new ScheduledConfigurationBackupRunStore(
+            new DataDirectoryJsonFile(new Filesystem(), new OwnerOnlyFileWriter(new Filesystem())),
+            $clock,
+            static fn (): GeolocDataDirectory => new GeolocDataDirectory($dataDirectory),
+        );
+        $lockHolderProcess = $this->startBackupsDirectoryLockHolderProcess($this->dataDirectory, self::LOCK_NAME);
+        $startedAt = $clock->now();
+
+        try {
+            $store->save($this->buildRun(ConfigurationBackupRecordingStatus::Created));
+            $this->fail('The lock held by another process was not reported.');
+        } catch (LockConflictedException $exception) {
+            $this->assertStringNotContainsString($this->dataDirectory, $exception->getMessage());
+        } finally {
+            $lockHolderProcess->stop(0);
+        }
+
+        $this->assertFileDoesNotExist($this->runFilePath());
+        $this->assertSame(5, $clock->now()->getTimestamp() - $startedAt->getTimestamp());
     }
 
     #[DataProvider('unreadableRunFileContentsProvider')]
