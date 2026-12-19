@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Enum\ConfigurationBackupReason;
-use App\Form\ExpiredFormMessage;
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
 use App\Service\ConfigurationBackupRecorder;
@@ -21,6 +20,7 @@ class AdministrationMapDeleteController extends AbstractController
 {
     use NamesThePreviousStateBackupTrait;
     use RecordsConfigurationBackupAfterSaveTrait;
+    use RedirectsExpiredFormTrait;
     use RendersUnknownMapPageTrait;
 
     public function __construct(
@@ -46,9 +46,7 @@ class AdministrationMapDeleteController extends AbstractController
 
         $submittedToken = $request->getPayload()->getString('_token');
         if (!$this->isCsrfTokenValid('delete-map-' . $mapSummary['id'], $submittedToken)) {
-            $this->addFlash('error', ExpiredFormMessage::TEXT);
-
-            return $this->redirectToRoute('admin_map_delete', ['mapName' => $mapName], Response::HTTP_SEE_OTHER);
+            return $this->redirectToRouteWithExpiredFormMessage('admin_map_delete', ['mapName' => $mapName]);
         }
 
         $beforeDeletionRecordingResult = $this->configurationBackupRecorder->record(ConfigurationBackupReason::BeforeDeletion);
@@ -62,6 +60,6 @@ class AdministrationMapDeleteController extends AbstractController
         );
         $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
 
-        return $this->redirectToRoute('admin_home', [], Response::HTTP_SEE_OTHER);
+        return $this->redirectToRoute('admin_map_list', [], Response::HTTP_SEE_OTHER);
     }
 }

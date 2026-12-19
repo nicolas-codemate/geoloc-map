@@ -5,12 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Enum\DocumentationSection;
-use App\Exception\InvalidAdministratorPasswordHashException;
-use App\Exception\InvalidBackupDestinationException;
-use App\Exception\InvalidBackupEmailConfigurationException;
-use App\Exception\InvalidBackupRetentionCountException;
-use App\Exception\InvalidConfigurationStorageModeException;
-use App\Exception\InvalidEncryptionKeyException;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use App\Tests\Unit\Security\AdministratorPasswordHashTest;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -19,7 +13,6 @@ use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
-use Symfony\Component\DependencyInjection\Exception\RuntimeException;
 
 class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
 {
@@ -84,20 +77,51 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
         $this->useMissingDataDirectory('database');
         $this->setTestEnvironmentVariable('GEOLOC_DATA_DIR', '');
 
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Environment variable "GEOLOC_DATA_DIR" must be a path, got an empty value.');
+        $errorOutput = $this->runPrepareCommandExpectingAFailure();
 
-        $this->runPrepareCommand();
+        $this->assertErrorOutputContains('Environment variable "GEOLOC_DATA_DIR" must be a path, got an empty value.', $errorOutput);
+    }
+
+    public function testDatabaseModeReportsADataDirectoryThatCannotBeCreatedWithoutQuotingTheFilesystemError(): void
+    {
+        $dataDirectory = $this->useMissingDataDirectory('database');
+        mkdir($dataDirectory);
+        $fileInPlaceOfAParentDirectory = $dataDirectory . '/not-a-directory';
+        touch($fileInPlaceOfAParentDirectory);
+        $this->setTestEnvironmentVariable('GEOLOC_DATA_DIR', $fileInPlaceOfAParentDirectory . '/data');
+
+        $errorOutput = $this->runPrepareCommandExpectingAFailure();
+
+        $this->assertErrorOutputContains('GEOLOC_DATA_DIR cannot be created', $errorOutput);
+        $this->assertErrorOutputDoesNotContain('not-a-directory', $errorOutput);
     }
 
     public function testUnknownStorageModeFailsWithTheAcceptedValues(): void
     {
         $this->useMissingDataDirectory('sqlite');
 
-        $this->expectException(InvalidConfigurationStorageModeException::class);
-        $this->expectExceptionMessage('Invalid value "sqlite" for GEOLOC_CONFIG_STORAGE. Accepted values: json, database.');
+        $errorOutput = $this->runPrepareCommandExpectingAFailure();
 
-        $this->runPrepareCommand();
+        $this->assertErrorOutputContains('Invalid value "sqlite" for GEOLOC_CONFIG_STORAGE. Accepted values: json, database.', $errorOutput);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function storageModeHoldingAngleBracketsProvider(): iterable
+    {
+        yield 'angle brackets' => ['<sqlite>'];
+        yield 'console tag' => ['<error>x</error>'];
+    }
+
+    #[DataProvider('storageModeHoldingAngleBracketsProvider')]
+    public function testUnknownStorageModeHoldingAngleBracketsIsPrintedAsTyped(string $storageModeHoldingAngleBrackets): void
+    {
+        $this->useMissingDataDirectory($storageModeHoldingAngleBrackets);
+
+        $errorOutput = $this->runPrepareCommandExpectingAFailure();
+
+        $this->assertErrorOutputContains(sprintf('Invalid value "%s" for GEOLOC_CONFIG_STORAGE.', $storageModeHoldingAngleBrackets), $errorOutput);
     }
 
     /**
@@ -130,11 +154,11 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
         $dataDirectory = $this->useMissingDataDirectory('database');
         $this->useEncryptionKey($missingEncryptionKey);
 
-        $exceptionMessage = $this->runPrepareCommandExpectingAnInvalidEncryptionKey();
+        $errorOutput = $this->runPrepareCommandExpectingAFailure();
 
-        $this->assertStringStartsWith('GEOLOC_ENCRYPTION_KEY is empty.', $exceptionMessage);
-        $this->assertStringContainsString('php bin/console app:encryption:generate-key', $exceptionMessage);
-        $this->assertStringContainsString(DocumentationSection::EncryptionKey->pointer(), $exceptionMessage);
+        $this->assertErrorOutputContains('GEOLOC_ENCRYPTION_KEY is empty.', $errorOutput);
+        $this->assertErrorOutputContains('php bin/console app:encryption:generate-key', $errorOutput);
+        $this->assertErrorOutputContains(DocumentationSection::EncryptionKey->pointer(), $errorOutput);
         $this->assertDirectoryDoesNotExist($dataDirectory);
     }
 
@@ -144,12 +168,12 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
         $dataDirectory = $this->useMissingDataDirectory('database');
         $this->useEncryptionKey($malformedEncryptionKey);
 
-        $exceptionMessage = $this->runPrepareCommandExpectingAnInvalidEncryptionKey();
+        $errorOutput = $this->runPrepareCommandExpectingAFailure();
 
-        $this->assertStringStartsWith('GEOLOC_ENCRYPTION_KEY is not a valid key:', $exceptionMessage);
-        $this->assertStringContainsString('php bin/console app:encryption:generate-key', $exceptionMessage);
-        $this->assertStringContainsString(DocumentationSection::EncryptionKey->pointer(), $exceptionMessage);
-        $this->assertStringNotContainsString(trim($malformedEncryptionKey), $exceptionMessage);
+        $this->assertErrorOutputContains('GEOLOC_ENCRYPTION_KEY is not a valid key:', $errorOutput);
+        $this->assertErrorOutputContains('php bin/console app:encryption:generate-key', $errorOutput);
+        $this->assertErrorOutputContains(DocumentationSection::EncryptionKey->pointer(), $errorOutput);
+        $this->assertErrorOutputDoesNotContain(trim($malformedEncryptionKey), $errorOutput);
         $this->assertDirectoryDoesNotExist($dataDirectory);
     }
 
@@ -195,14 +219,14 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
         $dataDirectory = $this->useMissingDataDirectory('database');
         $this->replaceAdminPasswordHashEnvironmentValue($malformedHash);
 
-        $exceptionMessage = $this->runPrepareCommandExpectingAMalformedAdministratorPasswordHash();
+        $errorOutput = $this->runPrepareCommandExpectingAFailure();
 
-        $this->assertStringStartsWith('ADMIN_PASSWORD_HASH is not a password hash:', $exceptionMessage);
-        $this->assertStringContainsString('security:hash-password', $exceptionMessage);
-        $this->assertStringContainsString('single quotes', $exceptionMessage);
-        $this->assertStringContainsString('"$$"', $exceptionMessage);
-        $this->assertStringContainsString(DocumentationSection::PasswordHashDollarSign->pointer(), $exceptionMessage);
-        $this->assertStringNotContainsString(trim($malformedHash), $exceptionMessage);
+        $this->assertErrorOutputContains('ADMIN_PASSWORD_HASH is not a password hash:', $errorOutput);
+        $this->assertErrorOutputContains('security:hash-password', $errorOutput);
+        $this->assertErrorOutputContains('single quotes', $errorOutput);
+        $this->assertErrorOutputContains('"$$"', $errorOutput);
+        $this->assertErrorOutputContains(DocumentationSection::PasswordHashDollarSign->pointer(), $errorOutput);
+        $this->assertErrorOutputDoesNotContain(trim($malformedHash), $errorOutput);
         $this->assertDirectoryDoesNotExist($dataDirectory);
     }
 
@@ -223,15 +247,9 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
         $dataDirectory = $this->useMissingDataDirectory('database');
         $this->replaceBackupRetentionCountEnvironmentValue('1');
 
-        try {
-            $this->runPrepareCommand();
-            $this->fail('The prepare command accepted a backup retention count of 1.');
-        } catch (InvalidBackupRetentionCountException $invalidBackupRetentionCountException) {
-            $this->assertStringStartsWith(
-                'GEOLOC_BACKUP_RETENTION_COUNT is "1": a whole number of 2 or more is expected (default 30).',
-                $invalidBackupRetentionCountException->getMessage(),
-            );
-        }
+        $errorOutput = $this->runPrepareCommandExpectingAFailure();
+
+        $this->assertErrorOutputContains('GEOLOC_BACKUP_RETENTION_COUNT is "1": a whole number of 2 or more is expected (default 30).', $errorOutput);
 
         $this->assertDirectoryDoesNotExist($dataDirectory);
     }
@@ -252,10 +270,10 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
         $dataDirectory = $this->useMissingDataDirectory('database');
         $this->replaceBackupDestinationsEnvironmentValue('ftp://backup-user:' . self::BACKUP_DESTINATION_PASSWORD . '@backup.example.com/backups');
 
-        $exceptionMessage = $this->runPrepareCommandExpectingAnInvalidBackupDestination();
+        $errorOutput = $this->runPrepareCommandExpectingAFailure();
 
-        $this->assertStringStartsWith('GEOLOC_BACKUP_DESTINATIONS entry 1: unknown scheme "ftp", accepted: sftp, s3.', $exceptionMessage);
-        $this->assertStringNotContainsString(self::BACKUP_DESTINATION_PASSWORD, $exceptionMessage);
+        $this->assertErrorOutputContains('GEOLOC_BACKUP_DESTINATIONS entry 1: unknown scheme "ftp", accepted: sftp, s3.', $errorOutput);
+        $this->assertErrorOutputDoesNotContain(self::BACKUP_DESTINATION_PASSWORD, $errorOutput);
         $this->assertDirectoryDoesNotExist($dataDirectory);
     }
 
@@ -265,11 +283,11 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
         $malformedBackupDestination = 'sftp://backup-user:' . self::BACKUP_DESTINATION_PASSWORD . '/with-slash@backup.example.com/backups';
         $this->replaceBackupDestinationsEnvironmentValue($malformedBackupDestination);
 
-        $exceptionMessage = $this->runPrepareCommandExpectingAnInvalidBackupDestination();
+        $errorOutput = $this->runPrepareCommandExpectingAFailure();
 
-        $this->assertStringStartsWith('GEOLOC_BACKUP_DESTINATIONS entry 1: it is not a valid URL.', $exceptionMessage);
-        $this->assertStringNotContainsString(self::BACKUP_DESTINATION_PASSWORD, $exceptionMessage);
-        $this->assertStringNotContainsString('backup-user', $exceptionMessage);
+        $this->assertErrorOutputContains('GEOLOC_BACKUP_DESTINATIONS entry 1: it is not a valid URL.', $errorOutput);
+        $this->assertErrorOutputDoesNotContain(self::BACKUP_DESTINATION_PASSWORD, $errorOutput);
+        $this->assertErrorOutputDoesNotContain('backup-user', $errorOutput);
         $this->assertDirectoryDoesNotExist($dataDirectory);
     }
 
@@ -282,14 +300,11 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
             . 'sftp://other-user:' . self::BACKUP_DESTINATION_PASSWORD . '@archive.example.com/backups',
         );
 
-        $exceptionMessage = $this->runPrepareCommandExpectingAnInvalidBackupDestination();
+        $errorOutput = $this->runPrepareCommandExpectingAFailure();
 
-        $this->assertStringStartsWith(
-            'GEOLOC_BACKUP_DESTINATIONS entry 1: it holds no "@", or more than one. An entry holds exactly one, between the credentials and the host. Separate two destinations with a space or a line break, not with a comma or a semicolon.',
-            $exceptionMessage,
-        );
-        $this->assertStringNotContainsString(self::BACKUP_DESTINATION_PASSWORD, $exceptionMessage);
-        $this->assertStringNotContainsString('archive.example.com', $exceptionMessage);
+        $this->assertErrorOutputContains('GEOLOC_BACKUP_DESTINATIONS entry 1: it holds no "@", or more than one. An entry holds exactly one, between the credentials and the host. Separate two destinations with a space or a line break, not with a comma or a semicolon.', $errorOutput);
+        $this->assertErrorOutputDoesNotContain(self::BACKUP_DESTINATION_PASSWORD, $errorOutput);
+        $this->assertErrorOutputDoesNotContain('archive.example.com', $errorOutput);
         $this->assertDirectoryDoesNotExist($dataDirectory);
     }
 
@@ -302,13 +317,10 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
             . 'sftp://other-user:' . self::BACKUP_DESTINATION_PASSWORD . '@backup.example.com:22/backups/',
         );
 
-        $exceptionMessage = $this->runPrepareCommandExpectingAnInvalidBackupDestination();
+        $errorOutput = $this->runPrepareCommandExpectingAFailure();
 
-        $this->assertStringStartsWith(
-            'GEOLOC_BACKUP_DESTINATIONS entries 1 and 2 point to the same place (sftp://backup.example.com:22/backups).',
-            $exceptionMessage,
-        );
-        $this->assertStringNotContainsString(self::BACKUP_DESTINATION_PASSWORD, $exceptionMessage);
+        $this->assertErrorOutputContains('GEOLOC_BACKUP_DESTINATIONS entries 1 and 2 point to the same place (sftp://backup.example.com:22/backups).', $errorOutput);
+        $this->assertErrorOutputDoesNotContain(self::BACKUP_DESTINATION_PASSWORD, $errorOutput);
     }
 
     public function testDatabaseModeAcceptsAPrivateKeyPathToAMissingFile(): void
@@ -363,10 +375,10 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
         $this->replaceBackupEmailRecipientsEnvironmentValue('admin@example.com');
         $this->replaceMailerDsnEnvironmentValue('smtp://mail-user:' . self::MAILER_PASSWORD . '@smtp.example.com:587');
 
-        $exceptionMessage = $this->runPrepareCommandExpectingAnInvalidBackupEmailConfiguration();
+        $errorOutput = $this->runPrepareCommandExpectingAFailure();
 
-        $this->assertStringStartsWith('GEOLOC_BACKUP_EMAIL_SENDER: it is empty while GEOLOC_BACKUP_EMAIL_RECIPIENTS is set.', $exceptionMessage);
-        $this->assertStringContainsString(DocumentationSection::BackupByEmail->pointer(), $exceptionMessage);
+        $this->assertErrorOutputContains('GEOLOC_BACKUP_EMAIL_SENDER: it is empty while GEOLOC_BACKUP_EMAIL_RECIPIENTS is set.', $errorOutput);
+        $this->assertErrorOutputContains(DocumentationSection::BackupByEmail->pointer(), $errorOutput);
         $this->assertDirectoryDoesNotExist($dataDirectory);
     }
 
@@ -377,10 +389,10 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
         $this->replaceBackupEmailSenderEnvironmentValue('geoloc-map@example.com');
         $this->replaceMailerDsnEnvironmentValue('smtp://mail-user:' . self::MAILER_PASSWORD . '@smtp.example.com:587');
 
-        $exceptionMessage = $this->runPrepareCommandExpectingAnInvalidBackupEmailConfiguration();
+        $errorOutput = $this->runPrepareCommandExpectingAFailure();
 
-        $this->assertStringStartsWith('GEOLOC_BACKUP_EMAIL_RECIPIENTS: recipient 2 is not a valid e-mail address.', $exceptionMessage);
-        $this->assertStringNotContainsString('not-an-address-value', $exceptionMessage);
+        $this->assertErrorOutputContains('GEOLOC_BACKUP_EMAIL_RECIPIENTS: recipient 2 is not a valid e-mail address.', $errorOutput);
+        $this->assertErrorOutputDoesNotContain('not-an-address-value', $errorOutput);
     }
 
     public function testDatabaseModeRefusesTheDefaultMailerDsnWhenBackupEmailRecipientsAreSet(): void
@@ -390,9 +402,9 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
         $this->replaceBackupEmailSenderEnvironmentValue('geoloc-map@example.com');
         $this->replaceMailerDsnEnvironmentValue('null://null');
 
-        $exceptionMessage = $this->runPrepareCommandExpectingAnInvalidBackupEmailConfiguration();
+        $errorOutput = $this->runPrepareCommandExpectingAFailure();
 
-        $this->assertStringStartsWith('MAILER_DSN: it sends no mail', $exceptionMessage);
+        $this->assertErrorOutputContains('MAILER_DSN: it sends no mail', $errorOutput);
     }
 
     public function testDatabaseModeRefusesAnInvalidMailerDsnWithoutPrintingThePassword(): void
@@ -402,11 +414,11 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
         $this->replaceBackupEmailSenderEnvironmentValue('geoloc-map@example.com');
         $this->replaceMailerDsnEnvironmentValue('unknownscheme://mail-user:' . self::MAILER_PASSWORD . '@leaky-smtp.invalid:587');
 
-        $exceptionMessage = $this->runPrepareCommandExpectingAnInvalidBackupEmailConfiguration();
+        $errorOutput = $this->runPrepareCommandExpectingAFailure();
 
-        $this->assertStringStartsWith('MAILER_DSN: it is not a valid mailer DSN.', $exceptionMessage);
-        $this->assertStringNotContainsString(self::MAILER_PASSWORD, $exceptionMessage);
-        $this->assertStringNotContainsString('leaky-smtp', $exceptionMessage);
+        $this->assertErrorOutputContains('MAILER_DSN: it is not a valid mailer DSN.', $errorOutput);
+        $this->assertErrorOutputDoesNotContain(self::MAILER_PASSWORD, $errorOutput);
+        $this->assertErrorOutputDoesNotContain('leaky-smtp', $errorOutput);
     }
 
     public function testDatabaseModeAcceptsBackupEmailRecipientsWithASenderAndASmtpMailerDsn(): void
@@ -468,55 +480,40 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
         return $dataDirectory;
     }
 
-    private function runPrepareCommandExpectingAnInvalidEncryptionKey(): string
+    private function runPrepareCommandExpectingAFailure(): string
     {
-        try {
-            $this->runPrepareCommand();
-        } catch (InvalidEncryptionKeyException $invalidEncryptionKeyException) {
-            return $invalidEncryptionKeyException->getMessage();
-        }
+        $commandTester = $this->runPrepareCommand();
 
-        $this->fail('The prepare command accepted an invalid encryption key.');
+        $this->assertSame(Command::FAILURE, $commandTester->getStatusCode());
+        $this->assertSame('', $commandTester->getDisplay());
+
+        return $commandTester->getErrorOutput();
     }
 
-    private function runPrepareCommandExpectingAMalformedAdministratorPasswordHash(): string
+    /**
+     * The error block wraps its lines and may cut a long word, so whitespace is ignored on both sides.
+     */
+    private function assertErrorOutputContains(string $expectedText, string $errorOutput): void
     {
-        try {
-            $this->runPrepareCommand();
-        } catch (InvalidAdministratorPasswordHashException $invalidAdministratorPasswordHashException) {
-            return $invalidAdministratorPasswordHashException->getMessage();
-        }
-
-        $this->fail('The prepare command accepted a malformed administrator password hash.');
+        $this->assertStringContainsString(
+            preg_replace('/\s+/', '', $expectedText) ?? '',
+            preg_replace('/\s+/', '', $errorOutput) ?? '',
+        );
     }
 
-    private function runPrepareCommandExpectingAnInvalidBackupDestination(): string
+    private function assertErrorOutputDoesNotContain(string $unexpectedText, string $errorOutput): void
     {
-        try {
-            $this->runPrepareCommand();
-        } catch (InvalidBackupDestinationException $invalidBackupDestinationException) {
-            return $invalidBackupDestinationException->getMessage();
-        }
-
-        $this->fail('The prepare command accepted an invalid backup destination.');
-    }
-
-    private function runPrepareCommandExpectingAnInvalidBackupEmailConfiguration(): string
-    {
-        try {
-            $this->runPrepareCommand();
-        } catch (InvalidBackupEmailConfigurationException $invalidBackupEmailConfigurationException) {
-            return $invalidBackupEmailConfigurationException->getMessage();
-        }
-
-        $this->fail('The prepare command accepted an invalid backup e-mail configuration.');
+        $this->assertStringNotContainsString(
+            preg_replace('/\s+/', '', $unexpectedText) ?? '',
+            preg_replace('/\s+/', '', $errorOutput) ?? '',
+        );
     }
 
     private function runPrepareCommand(): CommandTester
     {
         $kernel = self::bootKernel();
         $commandTester = new CommandTester((new Application($kernel))->find('app:configuration:prepare-source'));
-        $commandTester->execute([]);
+        $commandTester->execute([], ['capture_stderr_separately' => true]);
 
         return $commandTester;
     }

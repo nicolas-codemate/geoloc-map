@@ -4,16 +4,15 @@ declare(strict_types=1);
 
 namespace App\Scheduler;
 
-use App\Enum\ConfigurationStorageMode;
 use App\Exception\InvalidBackupScheduleException;
 use App\Exception\ScheduledConfigurationBackupUnavailableException;
 use App\Scheduler\Message\RunScheduledConfigurationBackup;
 use App\Service\ConfigurationBackupScheduleExpression;
+use App\Service\ConfiguredStorageMode;
 use Closure;
 use DateTimeImmutable;
 use LogicException;
 use Symfony\Component\Clock\ClockInterface;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\Scheduler\Attribute\AsSchedule;
 use Symfony\Component\Scheduler\RecurringMessage;
@@ -28,8 +27,7 @@ final readonly class ConfigurationBackupScheduleProvider implements ScheduleProv
      * @param Closure(): ConfigurationBackupScheduleExpression $configurationBackupScheduleExpressionProvider
      */
     public function __construct(
-        #[Autowire(env: 'GEOLOC_CONFIG_STORAGE')]
-        private string $configuredStorageModeValue,
+        private ConfiguredStorageMode $configuredStorageMode,
         #[AutowireServiceClosure(ConfigurationBackupScheduleExpression::class)]
         private Closure $configurationBackupScheduleExpressionProvider,
         private ClockInterface $clock,
@@ -92,6 +90,6 @@ final readonly class ConfigurationBackupScheduleProvider implements ScheduleProv
 
     private function storesConfigurationInDatabase(): bool
     {
-        return ConfigurationStorageMode::fromEnvironmentValue($this->configuredStorageModeValue)->storesConfigurationInDatabase();
+        return $this->configuredStorageMode->resolve()->storesConfigurationInDatabase();
     }
 }

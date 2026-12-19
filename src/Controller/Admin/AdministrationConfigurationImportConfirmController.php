@@ -6,7 +6,6 @@ namespace App\Controller\Admin;
 
 use App\Enum\ConfigurationReplacementStatus;
 use App\Enum\PendingConfigurationPurpose;
-use App\Form\ExpiredFormMessage;
 use App\Model\ConfigurationReplacementResult;
 use App\Service\ConfigurationReplacer;
 use App\Service\PendingConfigurationImportSession;
@@ -21,6 +20,7 @@ class AdministrationConfigurationImportConfirmController extends AbstractControl
 {
     use DiscardsPendingConfigurationTrait;
     use NamesThePreviousStateBackupTrait;
+    use RedirectsExpiredFormTrait;
     use WarnsWhenConfigurationBackupFailedTrait;
 
     private const string CONFIGURATION_CHANGED_SINCE_PREVIEW_MESSAGE = "La configuration a changé depuis l'aperçu : déposez à nouveau le fichier.";
@@ -37,9 +37,7 @@ class AdministrationConfigurationImportConfirmController extends AbstractControl
     {
         $payload = $request->getPayload();
         if (!$this->isCsrfTokenValid('confirm-configuration-import', $payload->getString('_token'))) {
-            $this->addFlash('error', ExpiredFormMessage::TEXT);
-
-            return $this->redirectToRoute('admin_configuration_import_preview', [], Response::HTTP_SEE_OTHER);
+            return $this->redirectToRouteWithExpiredFormMessage('admin_configuration_import_preview');
         }
 
         $pendingImport = $this->pendingConfigurationImportSession->findReadable(PendingConfigurationPurpose::Import);
@@ -80,7 +78,7 @@ class AdministrationConfigurationImportConfirmController extends AbstractControl
         );
         $this->warnWhenConfigurationBackupFailed($replacementResult->getAfterReplacementRecordingResult());
 
-        return $this->redirectToRoute('admin_home', [], Response::HTTP_SEE_OTHER);
+        return $this->redirectToRoute('admin_map_list', [], Response::HTTP_SEE_OTHER);
     }
 
     private function redirectToPreviewAfterFailedImport(): Response

@@ -6,11 +6,11 @@ namespace App\Command;
 
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Enum\ConfigurationReplacementStatus;
-use App\Enum\ConfigurationStorageMode;
 use App\Exception\UnreadableConfigurationBackupException;
 use App\Model\ConfigurationReplacementResult;
 use App\Service\ConfigurationBackupStore;
 use App\Service\ConfigurationReplacer;
+use App\Service\ConfiguredStorageMode;
 use Closure;
 use LogicException;
 use Symfony\Component\Console\Attribute\Argument;
@@ -19,7 +19,6 @@ use Symfony\Component\Console\Attribute\Option;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Style\SymfonyStyle;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 
 /**
@@ -33,8 +32,7 @@ final readonly class RestoreConfigurationBackupCommand
      * @param Closure(): ConfigurationReplacer $configurationReplacerProvider
      */
     public function __construct(
-        #[Autowire(env: 'GEOLOC_CONFIG_STORAGE')]
-        private string $configuredStorageModeValue,
+        private ConfiguredStorageMode $configuredStorageMode,
         #[AutowireServiceClosure(ConfigurationBackupStore::class)]
         private Closure $configurationBackupStoreProvider,
         #[AutowireServiceClosure(ConfigurationReplacer::class)]
@@ -49,7 +47,7 @@ final readonly class RestoreConfigurationBackupCommand
         #[Option(description: 'Restores even when the current configuration cannot be backed up because an object cannot be decrypted: that object is lost')]
         bool $withoutPriorBackup = false,
     ): int {
-        $configurationStorageMode = ConfigurationStorageMode::fromEnvironmentValue($this->configuredStorageModeValue);
+        $configurationStorageMode = $this->configuredStorageMode->resolve();
         if (!$configurationStorageMode->storesConfigurationInDatabase()) {
             $io->error('json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to restore into.');
 
@@ -59,7 +57,7 @@ final readonly class RestoreConfigurationBackupCommand
         try {
             $backupContents = ($this->configurationBackupStoreProvider)()->readDecryptedContents($backupId);
         } catch (UnreadableConfigurationBackupException $exception) {
-            $io->error(sprintf('%s Nothing was restored.', OutputFormatter::escape($exception->getMessage())));
+            $io->error(sprintf('%s Nothing was restored.', $exception->getMessage()));
 
             return Command::FAILURE;
         }
@@ -79,7 +77,7 @@ final readonly class RestoreConfigurationBackupCommand
             case ConfigurationReplacementStatus::RefusedByValidation:
                 $io->section('Errors');
                 $io->listing($this->escapeLines($restoreResult->analysisResult->errors));
-                $io->error(sprintf('Backup %s is refused: nothing was restored.', OutputFormatter::escape($backupId)));
+                $io->error(sprintf('Backup %s is refused: nothing was restored.', $backupId));
 
                 return Command::FAILURE;
             case ConfigurationReplacementStatus::RefusedUnreadableCurrentConfiguration:
@@ -128,7 +126,7 @@ final readonly class RestoreConfigurationBackupCommand
             sprintf(
                 '%d map(s) restored from backup %s: the stored configuration is replaced.',
                 count($restoreResult->analysisResult->normalizedMapConfigurations),
-                OutputFormatter::escape($backupId),
+                $backupId,
             ),
             $beforeRestoreLine,
         ]);

@@ -1,79 +1,9 @@
 {% set mapHeight = height ? height ~ 'px' : '100vh' %}
 <div{{ attributes }}>
-    <style>
-        .map-overlay {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: {{ mapHeight }};
-            backdrop-filter: blur(5px);
-            transition: backdrop-filter 0.5s ease;
-            z-index: 1000;
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-            justify-content: center;
-            align-items: center;
-        }
+    <div class="map-loading {{ false == this.isLoading and this.hasMarkers ? 'map-loaded' : '' }}">
+        {{ ux_map(map, {'data-controller': 'map', style: 'height: ' ~ mapHeight}) }}
 
-        .map-overlay.deblur {
-            backdrop-filter: blur(0px);
-            transition: backdrop-filter 0.5s ease, z-index 0s 0.5s;
-            z-index: 0;
-        }
-
-        .map-loading {
-            overflow: hidden;
-        }
-
-        /* Hide markers, tooltips, edge arrows and the Recentrer button while loading or without data (closed map) */
-        .map-loading .leaflet-marker-pane,
-        .map-loading .leaflet-tooltip-pane,
-        .map-loading .leaflet-popup-pane,
-        .map-loading .leaflet-shadow-pane,
-        .map-loading .map-off-viewport-indicators,
-        .map-loading .map-recenter-button {
-            visibility: hidden;
-        }
-
-        .map-loading.map-loaded .leaflet-marker-pane,
-        .map-loading.map-loaded .leaflet-tooltip-pane,
-        .map-loading.map-loaded .leaflet-popup-pane,
-        .map-loading.map-loaded .leaflet-shadow-pane,
-        .map-loading.map-loaded .map-off-viewport-indicators,
-        .map-loading.map-loaded .map-recenter-button {
-            visibility: visible;
-        }
-
-        .overlay-text {
-            background-color: rgba(255, 255, 255, 0.9);
-            padding: 10px;
-            border-radius: 5px;
-            font-family: Arial, sans-serif;
-            font-size: 18px;
-            font-weight: bold;
-            animation: fadeIn 1s forwards;
-            text-align: center;
-            max-width: 90%;
-        }
-
-        .text-animation {
-            opacity: 0;
-            animation: fadeIn 1s forwards;
-        }
-
-        @keyframes fadeIn {
-            to {
-                opacity: 1;
-            }
-        }
-
-    </style>
-    <div style="position: relative;" class="map-loading {{ false == this.isLoading and this.hasMarkers ? 'map-loaded' : '' }}">
-        {{ ux_map(map, {'data-controller': 'map', style: 'height: ' ~ mapHeight ~ ';z-index:10'}) }}
-
-        <div class="map-overlay {{ false == this.isLoading and this.hasMarkers ? 'deblur' : '' }}">
+        <div style="height: {{ mapHeight }}" class="map-overlay {{ false == this.isLoading and this.hasMarkers ? 'deblur' : '' }}">
             {% if this.isLoading %}
                 <div class="overlay-text">Chargement en cours…</div>
             {% elseif this.closingNotice is not null %}

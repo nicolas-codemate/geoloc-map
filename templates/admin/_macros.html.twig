@@ -1,0 +1,21 @@
+{% macro count_with_noun(count, singularNoun, pluralNoun) %}{{ count }} {{ count > 1 ? pluralNoun : singularNoun }}{% endmacro %}
+
+{% macro edited_form_start(form) %}
+    {%- set formActions = [
+        'input->unsaved-changes#markEdited',
+        'change->unsaved-changes#markEdited',
+        'admin:form-edited->unsaved-changes#markEdited',
+        'turbo:submit-end@document->unsaved-changes#clearAfterSubmit',
+        'turbo:before-visit@document->unsaved-changes#confirmLeaving',
+        'beforeunload@window->unsaved-changes#warnBeforeUnload',
+        'pageshow@window->unsaved-changes#replayRestoredValues',
+        'keydown@window->save-shortcut#save',
+        'turbo:submit-start->form-submission-feedback#prepareSubmission',
+        'turbo:submit-end->form-submission-feedback#showNetworkFailure',
+        'submit->form-submission-feedback#refuseSubmitWhileBusy:capture',
+    ] -%}
+    {{- form_start(form, {attr: {
+        'data-controller': 'unsaved-changes save-shortcut form-submission-feedback',
+        'data-action': formActions|join(' '),
+    }}) -}}
+{% endmacro %}

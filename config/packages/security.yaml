@@ -20,7 +20,7 @@ security:
             form_login:
                 login_path: admin_login
                 check_path: admin_login
-                default_target_path: admin_home
+                default_target_path: admin_map_list
                 enable_csrf: true
             logout:
                 path: /admin/logout

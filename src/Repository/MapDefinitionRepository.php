@@ -7,7 +7,9 @@ namespace App\Repository;
 use App\Entity\GeolocatedObjectDefinition;
 use App\Entity\MapDefinition;
 use App\Entity\TimeRuleDefinition;
+use DateTimeImmutable;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\AbstractQuery;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
@@ -249,6 +251,36 @@ class MapDefinitionRepository extends ServiceEntityRepository
             ->delete(GeolocatedObjectDefinition::class, 'geolocatedObject');
 
         $this->restrictToGeolocatedObjectOfMap($queryBuilder, $mapDefinitionId, $geolocatedObjectId)
+            ->getQuery()
+            ->execute();
+    }
+
+    /**
+     * @return bool false when the time rules version of the map is not the expected one
+     */
+    public function incrementTimeRulesVersionIfUnchanged(int $mapDefinitionId, int $expectedTimeRulesVersion, DateTimeImmutable $updatedAt): bool
+    {
+        $updatedMapCount = $this->getEntityManager()->createQueryBuilder()
+            ->update(MapDefinition::class, 'mapDefinition')
+            ->set('mapDefinition.timeRulesVersion', 'mapDefinition.timeRulesVersion + 1')
+            ->set('mapDefinition.updatedAt', ':updatedAt')
+            ->where('mapDefinition.id = :mapDefinitionId')
+            ->andWhere('mapDefinition.timeRulesVersion = :expectedTimeRulesVersion')
+            ->setParameter('updatedAt', $updatedAt, Types::DATETIME_IMMUTABLE)
+            ->setParameter('mapDefinitionId', $mapDefinitionId)
+            ->setParameter('expectedTimeRulesVersion', $expectedTimeRulesVersion)
+            ->getQuery()
+            ->execute();
+
+        return 1 === $updatedMapCount;
+    }
+
+    public function deleteTimeRulesOfMap(int $mapDefinitionId): void
+    {
+        $this->getEntityManager()->createQueryBuilder()
+            ->delete(TimeRuleDefinition::class, 'timeRule')
+            ->where('timeRule.mapDefinition = :mapDefinitionId')
+            ->setParameter('mapDefinitionId', $mapDefinitionId)
             ->getQuery()
             ->execute();
     }

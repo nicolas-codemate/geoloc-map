@@ -4,14 +4,13 @@ declare(strict_types=1);
 
 namespace App\Command;
 
-use App\Enum\ConfigurationStorageMode;
 use App\Model\ConfigurationBackup;
 use App\Service\ConfigurationBackupStore;
+use App\Service\ConfiguredStorageMode;
 use Closure;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 
 #[AsCommand(name: 'app:backup:list', description: 'Lists the backups of the configuration, newest first')]
@@ -21,8 +20,7 @@ final readonly class ListConfigurationBackupsCommand
      * @param Closure(): ConfigurationBackupStore $configurationBackupStoreProvider
      */
     public function __construct(
-        #[Autowire(env: 'GEOLOC_CONFIG_STORAGE')]
-        private string $configuredStorageModeValue,
+        private ConfiguredStorageMode $configuredStorageMode,
         #[AutowireServiceClosure(ConfigurationBackupStore::class)]
         private Closure $configurationBackupStoreProvider,
     ) {
@@ -30,7 +28,7 @@ final readonly class ListConfigurationBackupsCommand
 
     public function __invoke(SymfonyStyle $io): int
     {
-        $configurationStorageMode = ConfigurationStorageMode::fromEnvironmentValue($this->configuredStorageModeValue);
+        $configurationStorageMode = $this->configuredStorageMode->resolve();
         if (!$configurationStorageMode->storesConfigurationInDatabase()) {
             $io->error('json mode: the configuration is GEOLOC_OBJECTS itself, there is no backup.');
 

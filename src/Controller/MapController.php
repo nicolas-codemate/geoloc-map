@@ -23,7 +23,7 @@ class MapController extends AbstractController
      * "/admin" and "/admin/" are reserved for the administration, whatever the HTTP method: the compiled route
      * accepts a final "/", so excluding only "admin" would still route "/admin/" here.
      */
-    #[Route('/{mapName}', name: 'map', requirements: ['mapName' => self::MAP_NAME_ROUTE_REQUIREMENT], stateless: true)]
+    #[Route('/{mapName}', name: 'map', requirements: ['mapName' => self::MAP_NAME_ROUTE_REQUIREMENT], methods: ['GET'], stateless: true)]
     public function __invoke(
         MapConfigBuilder $configBuilder,
         string $mapName,

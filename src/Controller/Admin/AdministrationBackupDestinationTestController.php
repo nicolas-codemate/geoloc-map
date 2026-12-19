@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Controller\Admin;
 
-use App\Form\ExpiredFormMessage;
 use App\Model\BackupDestination;
 use App\Service\BackupDestinationTester;
 use App\Service\ConfiguredBackupDestinations;
@@ -23,6 +22,7 @@ use Symfony\Component\Routing\Attribute\Route;
 class AdministrationBackupDestinationTestController extends AbstractController
 {
     use DescribesTestRateLimitRefusalTrait;
+    use RedirectsExpiredFormTrait;
 
     /**
      * @param Closure(): ConfiguredBackupDestinations $configuredBackupDestinationsProvider
@@ -43,9 +43,7 @@ class AdministrationBackupDestinationTestController extends AbstractController
     {
         $submittedToken = $request->getPayload()->getString('_token');
         if (!$this->isCsrfTokenValid('test-backup-destination-' . $position, $submittedToken)) {
-            $this->addFlash('error', ExpiredFormMessage::TEXT);
-
-            return $this->redirectToRoute('admin_backups', [], Response::HTTP_SEE_OTHER);
+            return $this->redirectToRouteWithExpiredFormMessage('admin_backups');
         }
 
         $destination = $this->findDestinationAtPosition($position) ?? throw $this->createNotFoundException();

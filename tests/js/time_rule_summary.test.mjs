@@ -24,12 +24,27 @@ for (const rule of fixture.summaries) {
             dates: rule.form.dates,
             mode: rule.mode,
             timeSlots,
-        });
+        }, fixture.timeRuleModes);
 
         assert.equal(summary, rule.summary);
         assert.deepEqual(timeSlots, rule.timeSlots);
     });
 }
+
+test('a rule with a checked day and no checked mode has no summary yet', () => {
+    const weekdays = fixture.weekdayLabels.map((label) => ({ label, isChecked: label === 'Lundi' }));
+
+    const summary = summarizeRule({
+        weekdays,
+        includesAllFrenchHolidays: false,
+        holidayNames: [],
+        dates: [],
+        mode: null,
+        timeSlots: [],
+    }, fixture.timeRuleModes);
+
+    assert.equal(summary, null);
+});
 
 for (const timeInput of fixture.timeInputs) {
     test(`time typed as "${timeInput.typed}"`, () => {

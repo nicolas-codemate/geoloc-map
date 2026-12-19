@@ -1,9 +1,9 @@
 {% set isEditorExpanded = summary is null %}
 {% set editorId = rule.vars.id ~ '_editor' %}
 {% set weekdayShortcuts = [
-    {label: 'Du lundi au vendredi', days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']},
-    {label: 'Week-end', days: ['Saturday', 'Sunday']},
-    {label: 'Tous les jours', days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']},
+    {label: 'Du lundi au vendredi', days: weekdayValues|slice(0, 5)},
+    {label: 'Week-end', days: weekdayValues|slice(5)},
+    {label: 'Tous les jours', days: weekdayValues},
 ] %}
 {% set particularDayFields = [rule.allFrenchHolidays, rule.holidays, rule.dates] %}
 {% set hasParticularDays = rule.allFrenchHolidays.vars.checked or rule.holidays.vars.value is not empty or rule.dates.vars.value is not empty %}
@@ -22,9 +22,9 @@
                 <span class="tag" data-time-rule-modified{% if summary is not null %} hidden{% endif %}>Non enregistrée</span>
             </div>
             <div class="time-rule-actions">
-                <button type="button" class="quiet icon" data-time-rule-action="move-up"{% if isFirst %} disabled{% endif %}><span aria-hidden="true">▲</span><span class="visually-hidden">Monter la règle de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
-                <button type="button" class="quiet icon" data-time-rule-action="move-down"{% if isLast %} disabled{% endif %}><span aria-hidden="true">▼</span><span class="visually-hidden">Descendre la règle de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
-                <button type="button" class="small" data-time-rule-action="toggle-editor" aria-controls="{{ editorId }}" aria-expanded="{{ isEditorExpanded ? 'true' : 'false' }}"><span data-toggle-editor-label>{{ isEditorExpanded ? 'Replier' : 'Modifier' }}</span><span class="visually-hidden"> la règle de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
+                <button type="button" class="quiet icon" data-time-rule-action="move-up" data-action="click->time-rules-editor#moveRule" data-time-rules-editor-direction-param="up"{% if isFirst %} disabled{% endif %}><span aria-hidden="true">▲</span><span class="visually-hidden">Monter la règle de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
+                <button type="button" class="quiet icon" data-time-rule-action="move-down" data-action="click->time-rules-editor#moveRule" data-time-rules-editor-direction-param="down"{% if isLast %} disabled{% endif %}><span aria-hidden="true">▼</span><span class="visually-hidden">Descendre la règle de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
+                <button type="button" class="small" data-time-rule-action="toggle-editor" data-action="click->time-rules-editor#toggleEditor" aria-controls="{{ editorId }}" aria-expanded="{{ isEditorExpanded ? 'true' : 'false' }}"><span data-toggle-editor-label>{{ isEditorExpanded ? 'Replier' : 'Modifier' }}</span><span class="visually-hidden"> la règle de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
             </div>
         </div>
 
@@ -41,7 +41,7 @@
                 <legend>Jours</legend>
                 <div class="weekday-shortcuts">
                     {% for shortcut in weekdayShortcuts %}
-                        <button type="button" class="quiet small" data-time-rule-action="apply-weekday-shortcut" data-weekday-shortcut-days="{{ shortcut.days|join(',') }}" aria-pressed="false">{{ shortcut.label }}</button>
+                        <button type="button" class="quiet small" data-time-rule-action="apply-weekday-shortcut" data-action="click->time-rules-editor#applyWeekdayShortcut" data-weekday-shortcut-days="{{ shortcut.days|join(',') }}" aria-pressed="false">{{ shortcut.label }}</button>
                     {% endfor %}
                 </div>
                 {{ form_row(rule.weekdays, {label_attr: {class: 'visually-hidden'}, attr: {class: 'choice-pills'}}) }}
@@ -59,15 +59,15 @@
                         {{ form_row(rule.dates, {row_attr: {'data-date-list-field': ''}}) }}
                         <fieldset data-date-tags-area hidden>
                             <legend>Dates</legend>
-                            <ul class="date-tags" data-date-tags></ul>
+                            <ul class="date-tags" data-date-tags data-action="click->time-rules-editor#removeDateTag"></ul>
                             <div>
-                                <button type="button" class="quiet small" data-date-entry-toggle aria-expanded="false" aria-controls="{{ dateEntryId }}_area">Ajouter une date</button>
+                                <button type="button" class="quiet small" data-date-entry-toggle data-action="click->time-rules-editor#toggleDateEntry" aria-expanded="false" aria-controls="{{ dateEntryId }}_area">Ajouter une date</button>
                             </div>
                             <div id="{{ dateEntryId }}_area" class="date-entry" data-date-entry hidden>
                                 <label for="{{ dateEntryId }}">Date</label>
                                 <div class="date-entry-controls">
-                                    <input type="text" id="{{ dateEntryId }}" data-date-entry-input autocomplete="off" aria-describedby="{{ dateEntryId }}_help {{ dateEntryId }}_refusal">
-                                    <button type="button" class="small" data-date-entry-confirm>Ajouter</button>
+                                    <input type="text" id="{{ dateEntryId }}" data-date-entry-input data-action="keydown->time-rules-editor#handleDateEntryKeydown" autocomplete="off" aria-describedby="{{ dateEntryId }}_help {{ dateEntryId }}_refusal">
+                                    <button type="button" class="small" data-action="click->time-rules-editor#confirmDateEntry">Ajouter</button>
                                 </div>
                                 <p id="{{ dateEntryId }}_help" class="field-help">Sans année, la date revient chaque année.</p>
                                 <p id="{{ dateEntryId }}_refusal" class="field-error" data-date-entry-error aria-live="polite"></p>
@@ -77,7 +77,7 @@
                 </details>
             </fieldset>
 
-            <div data-time-slots-section{% if rule.mode.vars.value != 'time_slots' %} hidden{% endif %}>
+            <div data-time-slots-section{% if rule.mode.vars.value != constant('App\\Enum\\TimeRuleMode::TimeSlots').value %} hidden{% endif %}>
                 {{ form_label(rule.timeSlots) }}
                 {{ form_help(rule.timeSlots) }}
                 {{ form_errors(rule.timeSlots) }}
@@ -89,12 +89,12 @@
                 <template data-time-slot-prototype>
                     {{ include('admin/map/_time_slot.html.twig', {slot: rule.timeSlots.vars.prototype}, with_context = false) }}
                 </template>
-                <button type="button" class="quiet small" data-time-rule-action="add-slot">+ Ajouter un créneau</button>
+                <button type="button" class="quiet small" data-time-rule-action="add-slot" data-action="click->time-rules-editor#addTimeSlot">+ Ajouter un créneau</button>
             </div>
 
             <div class="time-rule-editor-footer">
-                <button type="button" class="danger-quiet small" data-time-rule-action="remove-rule">Supprimer la règle<span class="visually-hidden"> de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
-                <button type="button" class="small" data-time-rule-action="collapse-editor">Terminé</button>
+                <button type="button" class="danger-quiet small" data-action="click->time-rules-editor#removeRule">Supprimer la règle<span class="visually-hidden"> de priorité <span data-time-rule-priority>{{ priority }}</span></span></button>
+                <button type="button" class="small" data-action="click->time-rules-editor#collapseEditor">Terminé</button>
             </div>
         </div>
     </fieldset>

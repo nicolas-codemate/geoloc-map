@@ -28,7 +28,7 @@ class AdministrationGeolocatedObjectCreateController extends AbstractController
     ) {
     }
 
-    #[Route('/admin/maps/{mapName}/objects/new', name: 'admin_map_geolocated_object_new', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], methods: ['GET', 'POST'], priority: 1)]
+    #[Route('/admin/maps/{mapName}/objects/new', name: 'admin_map_geolocated_object_create', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], methods: ['GET', 'POST'], priority: 1)]
     public function __invoke(string $mapName, Request $request): Response
     {
         $mapDefinition = $this->mapDefinitionRepository->findOneBy(['name' => $mapName]);
@@ -59,7 +59,7 @@ class AdministrationGeolocatedObjectCreateController extends AbstractController
             'form' => $form,
             'mapName' => $mapDefinition->getName(),
             'originalObjectName' => null,
-            'sourceTestUrl' => $this->generateUrl('admin_map_geolocated_object_source_test_new', ['mapName' => $mapName]),
+            'sourceTestUrl' => $this->generateUrl('admin_map_geolocated_object_source_test_create', ['mapName' => $mapName]),
         ]);
     }
 }

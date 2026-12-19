@@ -14,10 +14,10 @@
 {% if app.user %}
     <header class="app-header">
         <nav aria-label="Administration">
-            <a class="app-name" href="{{ path('admin_home') }}">geoloc-map <span>Administration</span></a>
+            <a class="app-name" href="{{ path('admin_map_list') }}">geoloc-map <span>Administration</span></a>
             <ul>
                 {% set currentRoute = app.current_route|default('') %}
-                <li><a href="{{ path('admin_home') }}"{% if currentRoute == 'admin_home' or currentRoute starts with 'admin_map_' %} aria-current="page"{% endif %}>Cartes</a></li>
+                <li><a href="{{ path('admin_map_list') }}"{% if currentRoute starts with 'admin_map_' %} aria-current="page"{% endif %}>Cartes</a></li>
                 <li><a href="{{ path('admin_configuration') }}"{% if currentRoute starts with 'admin_configuration' %} aria-current="page"{% endif %}>Export et import</a></li>
                 <li><a href="{{ path('admin_backups') }}"{% if currentRoute starts with 'admin_backup' %} aria-current="page"{% endif %}>Sauvegardes</a></li>
             </ul>
@@ -31,12 +31,11 @@
 {% set flashRoleByType = {success: 'status', info: 'status', warning: 'alert', error: 'alert'} %}
 {% for flashType, flashMessages in app.flashes(flashRoleByType|keys) %}
     {% for flashMessage in flashMessages %}
-        <p role="{{ flashRoleByType[flashType] }}" class="flash-message" data-flash-type="{{ flashType }}">{{ flashMessage }}</p>
+        <p role="{{ flashRoleByType[flashType] }}" class="flash-message" data-flash-type="{{ flashType }}"{% if flashType == 'success' and hasEditedForm|default(false) %} data-controller="flash-message" data-action="unsaved-changes:changed@window->flash-message#hide"{% endif %}>{{ flashMessage }}</p>
     {% endfor %}
 {% endfor %}
-<main>
+<main{% if sourceStatesUrl|default is not empty %} data-controller="source-states" data-source-states-url="{{ sourceStatesUrl }}" data-action="visibilitychange@document->source-states#refreshWhenPageBecomesVisible"{% endif %}>
     {% block body %}{% endblock %}
 </main>
-<div class="visually-hidden" role="status" data-copy-announcement></div>
 </body>
 </html>

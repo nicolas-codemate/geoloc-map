@@ -63,6 +63,7 @@ final readonly class CheckConfigurationBackupScheduleCommand
             $nextRunAt->getTimezone()->getName(),
         )));
 
+        // A failure to store the expected run only warns: the scheduler service must still start.
         return Command::SUCCESS;
     }
 

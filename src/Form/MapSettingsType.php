@@ -7,7 +7,11 @@ namespace App\Form;
 use App\Form\Model\MapSettings;
 use App\Model\Coordinates;
 use App\Model\MapConfig;
+use App\Validator\CustomMessageRequirements;
+use App\Validator\DefaultZoomLevelRequirements;
 use App\Validator\LastKnownPositionMaxAgeRequirements;
+use App\Validator\MapNameRequirements;
+use App\Validator\RefreshIntervalRequirements;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
 use Symfony\Component\Form\Extension\Core\Type\IntegerType;
@@ -25,7 +29,7 @@ final class MapSettingsType extends AbstractType
             ->add('name', TextType::class, [
                 'label' => 'Nom de la carte',
                 'help' => "Lettres, chiffres, « _ » et « - ». Le nom fait partie de l'adresse publique.",
-                'attr' => ['maxlength' => 255],
+                'attr' => ['maxlength' => MapNameRequirements::MAXIMUM_LENGTH],
             ])
             ->add('defaultLatitude', NumberType::class, [
                 'label' => 'Latitude du centre par défaut',
@@ -33,25 +37,25 @@ final class MapSettingsType extends AbstractType
                 'html5' => true,
                 'scale' => Coordinates::DEFAULT_COORDINATE_DECIMALS,
                 'invalid_message' => 'La latitude doit être un nombre.',
-                'attr' => ['step' => 'any', 'min' => -90, 'max' => 90],
+                'attr' => ['step' => 'any', 'min' => Coordinates::MINIMUM_LATITUDE, 'max' => Coordinates::MAXIMUM_LATITUDE],
             ])
             ->add('defaultLongitude', NumberType::class, [
                 'label' => 'Longitude du centre par défaut',
                 'html5' => true,
                 'scale' => Coordinates::DEFAULT_COORDINATE_DECIMALS,
                 'invalid_message' => 'La longitude doit être un nombre.',
-                'attr' => ['step' => 'any', 'min' => -180, 'max' => 180],
+                'attr' => ['step' => 'any', 'min' => Coordinates::MINIMUM_LONGITUDE, 'max' => Coordinates::MAXIMUM_LONGITUDE],
             ])
             ->add('defaultZoomLevel', IntegerType::class, [
                 'label' => 'Niveau de zoom par défaut',
-                'help' => 'De 0 (monde entier) à 19 (rue).',
+                'help' => sprintf('De %d (monde entier) à %d (rue).', DefaultZoomLevelRequirements::MINIMUM, DefaultZoomLevelRequirements::MAXIMUM),
                 'invalid_message' => 'Le niveau de zoom doit être un nombre entier.',
-                'attr' => ['min' => 0, 'max' => 19],
+                'attr' => ['min' => DefaultZoomLevelRequirements::MINIMUM, 'max' => DefaultZoomLevelRequirements::MAXIMUM],
             ])
             ->add('refreshIntervalInSeconds', IntegerType::class, [
                 'label' => 'Intervalle de rafraîchissement',
                 'invalid_message' => "L'intervalle de rafraîchissement doit être un nombre entier de secondes.",
-                'attr' => ['min' => 1],
+                'attr' => ['min' => intdiv(RefreshIntervalRequirements::MINIMUM_IN_MILLISECONDS, RefreshIntervalRequirements::MILLISECONDS_PER_SECOND)],
             ])
             ->add('lastKnownPositionMaxAgeInMinutes', IntegerType::class, [
                 'label' => 'Afficher la dernière position connue pendant',
@@ -67,7 +71,7 @@ final class MapSettingsType extends AbstractType
                     htmlspecialchars(MapConfig::DEFAULT_CUSTOM_MESSAGE),
                 ),
                 'help_html' => true,
-                'attr' => ['maxlength' => 500, 'rows' => 3],
+                'attr' => ['maxlength' => CustomMessageRequirements::MAXIMUM_LENGTH, 'rows' => 3],
             ]);
 
         if ($options['is_edit']) {
@@ -83,7 +87,6 @@ final class MapSettingsType extends AbstractType
         $resolver->setDefaults([
             'data_class' => MapSettings::class,
             'is_edit' => false,
-            'csrf_message' => ExpiredFormMessage::TEXT,
             'error_mapping' => [
                 'refreshInterval' => 'refreshIntervalInSeconds',
                 'lastKnownPositionMaxAge' => 'lastKnownPositionMaxAgeInMinutes',

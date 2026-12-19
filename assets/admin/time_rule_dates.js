@@ -1,5 +1,4 @@
 import { normalizeTypedDates, parseTypedDate, splitTypedDates } from './time_rule_summary.js';
-import { markFormAsChanged } from './unsaved_changes.js';
 
 export const DATES_FIELD_SELECTOR = 'input[name$="[dates]"]';
 const DATE_LIST_ROW_SELECTOR = '[data-date-list-field]';
@@ -97,6 +96,19 @@ function showEntryError(tagsArea, message) {
     entryInput.setAttribute('aria-invalid', 'true');
 }
 
+export function clearDateEntryError(ruleItem) {
+    showEntryError(findTagsArea(ruleItem), '');
+}
+
+export function toggleDateEntry(ruleItem, toggleButton) {
+    const isExpanded = toggleButton.getAttribute('aria-expanded') === 'true';
+    setEntryExpanded(findTagsArea(ruleItem), !isExpanded);
+}
+
+export function collapseDateEntry(ruleItem) {
+    setEntryExpanded(findTagsArea(ruleItem), false);
+}
+
 function setEntryExpanded(tagsArea, isExpanded) {
     const entryInput = tagsArea.querySelector('[data-date-entry-input]');
     tagsArea.querySelector('[data-date-entry]').hidden = !isExpanded;
@@ -154,7 +166,7 @@ export function hasDateLeftInEntry(ruleItem) {
     return ruleItem.querySelector('[data-date-entry-input]').value.trim() !== '';
 }
 
-function removeDate(ruleItem, removeButton) {
+export function removeDate(ruleItem, removeButton) {
     const removedDateText = removeButton.dataset.dateTagRemove;
     const dateTexts = readDatesOfRule(ruleItem).readableDates;
     const removedIndex = dateTexts.indexOf(removedDateText);
@@ -178,64 +190,3 @@ export function initializeDateTags(ruleItem) {
     tagsArea.hidden = false;
     renderTags(ruleItem);
 }
-
-// What is typed in the entry field does not change the rule until it is added, but saving would add it, so it is a change of the form.
-for (const eventName of ['input', 'change']) {
-    document.addEventListener(eventName, (event) => {
-        const entryInput = event.target.closest('[data-date-entry-input]');
-        if (!entryInput) {
-            return;
-        }
-
-        event.stopPropagation();
-        if (event.type === 'input') {
-            showEntryError(findTagsArea(entryInput.closest('[data-time-rule]')), '');
-        }
-        if (entryInput.value.trim() !== '') {
-            markFormAsChanged(entryInput.form);
-        }
-    }, true);
-}
-
-document.addEventListener('click', (clickEvent) => {
-    const ruleItem = clickEvent.target.closest('[data-time-rule]');
-    if (!ruleItem) {
-        return;
-    }
-
-    const removeButton = clickEvent.target.closest('[data-date-tag-remove]');
-    if (removeButton) {
-        removeDate(ruleItem, removeButton);
-        return;
-    }
-
-    const toggleButton = clickEvent.target.closest('[data-date-entry-toggle]');
-    if (toggleButton) {
-        const isExpanded = toggleButton.getAttribute('aria-expanded') === 'true';
-        setEntryExpanded(findTagsArea(ruleItem), !isExpanded);
-        return;
-    }
-
-    if (clickEvent.target.closest('[data-date-entry-confirm]')) {
-        addTypedDate(ruleItem);
-    }
-});
-
-document.addEventListener('keydown', (keydownEvent) => {
-    const entryInput = keydownEvent.target.closest('[data-date-entry-input]');
-    if (!entryInput) {
-        return;
-    }
-
-    const ruleItem = entryInput.closest('[data-time-rule]');
-    if (keydownEvent.key === 'Enter') {
-        keydownEvent.preventDefault();
-        addTypedDate(ruleItem);
-        return;
-    }
-
-    if (keydownEvent.key === 'Escape') {
-        keydownEvent.preventDefault();
-        setEntryExpanded(findTagsArea(ruleItem), false);
-    }
-});

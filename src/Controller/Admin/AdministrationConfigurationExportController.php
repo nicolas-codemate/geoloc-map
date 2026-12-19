@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Exception\UnreadableConfigurationExportException;
-use App\Form\ExpiredFormMessage;
 use App\Service\MapConfigurationExporter;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\HeaderUtils;
@@ -15,6 +14,8 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationConfigurationExportController extends AbstractController
 {
+    use RedirectsExpiredFormTrait;
+
     public function __construct(private readonly MapConfigurationExporter $mapConfigurationExporter)
     {
     }
@@ -24,9 +25,7 @@ class AdministrationConfigurationExportController extends AbstractController
     {
         $submittedToken = $request->getPayload()->getString('_token');
         if (!$this->isCsrfTokenValid('export-configuration', $submittedToken)) {
-            $this->addFlash('error', ExpiredFormMessage::TEXT);
-
-            return $this->redirectToRoute('admin_configuration', [], Response::HTTP_SEE_OTHER);
+            return $this->redirectToRouteWithExpiredFormMessage('admin_configuration');
         }
 
         try {

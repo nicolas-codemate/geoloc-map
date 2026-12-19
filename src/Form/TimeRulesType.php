@@ -40,7 +40,6 @@ final class TimeRulesType extends AbstractType
     {
         $resolver->setDefaults([
             'data_class' => TimeRulesSettings::class,
-            'csrf_message' => ExpiredFormMessage::TEXT,
         ]);
     }
 }

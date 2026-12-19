@@ -45,7 +45,7 @@ class AdministrationGeolocationSourceTestController extends AbstractController
     ) {
     }
 
-    #[Route('/admin/maps/{mapName}/objects/source-test', name: 'admin_map_geolocated_object_source_test_new', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], defaults: ['objectId' => null], methods: ['POST'], priority: 1)]
+    #[Route('/admin/maps/{mapName}/objects/source-test', name: 'admin_map_geolocated_object_source_test_create', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], defaults: ['objectId' => null], methods: ['POST'], priority: 1)]
     #[Route('/admin/maps/{mapName}/objects/{objectId}/source-test', name: 'admin_map_geolocated_object_source_test_edit', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT, 'objectId' => '\d+'], methods: ['POST'], priority: 1)]
     public function __invoke(string $mapName, ?int $objectId, Request $request): Response
     {

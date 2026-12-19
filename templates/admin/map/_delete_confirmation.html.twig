@@ -1,7 +1,8 @@
+{% from 'admin/_macros.html.twig' import count_with_noun %}
 <p>
     {% if mapSummary.geolocatedObjectCount > 0 or mapSummary.timeRuleCount > 0 %}
-        La suppression efface aussi son contenu : {{ mapSummary.geolocatedObjectCount }} {{ mapSummary.geolocatedObjectCount > 1 ? 'objets géolocalisés' : 'objet géolocalisé' }}
-        et {{ mapSummary.timeRuleCount }} {{ mapSummary.timeRuleCount > 1 ? 'règles horaires' : 'règle horaire' }}.
+        La suppression efface aussi son contenu : {{ count_with_noun(mapSummary.geolocatedObjectCount, 'objet géolocalisé', 'objets géolocalisés') }}
+        et {{ count_with_noun(mapSummary.timeRuleCount, 'règle horaire', 'règles horaires') }}.
     {% endif %}
     Son adresse publique /{{ mapSummary.name }} ne fonctionnera plus, y compris sur les sites où la carte est intégrée.
 </p>

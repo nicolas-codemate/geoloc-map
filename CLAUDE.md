@@ -22,6 +22,7 @@ Symfony app that shows geolocated objects on Leaflet maps, served by FrankenPHP 
 - Every successful save calls `ConfigurationBackupRecorder::record()` once, after the commit; an import from `/admin`, a map deletion and a restore also call it once before the change. It never throws. A path under `backups/` comes only from an id that `ConfigurationBackupStore` parsed, never from a browser value.
 - The e-mail and remote destinations, the synchronizer and the scheduler handler never throw. `GEOLOC_BACKUP_DESTINATIONS` and the mailer transport are reached through service closures only.
 - No query parameter value, URL query string, DSN, credential or third-party exception message in a log, message or view. Object pages decrypt only the edited object.
+- A command exits 1 when it refuses or fails and 0 when it did its job or had nothing to do. At container start a configuration error stops the start (`prepare-source`) and a data error does not (`import-initial`). A `SUCCESS` returned after a failure carries a comment saying why.
 - The entrypoint reads the storage mode from the stdout of `app:configuration:prepare-source`: nothing else may print there.
 
 ## Pitfalls

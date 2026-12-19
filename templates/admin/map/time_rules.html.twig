@@ -1,11 +1,30 @@
 {% extends 'admin/layout.html.twig' %}
+{% from 'admin/_macros.html.twig' import edited_form_start %}
+
+{% set hasEditedForm = true %}
+{% set currentTab = constant('App\\Enum\\MapSheetTab::TimeRules') %}
+{% set sourceStatesUrl = path(currentTab.sourceStatesRouteName, {mapName: mapSheetHeader.name}) %}
+{# The editor script reads each mode by its case name starting in lower case, e.g. timeSlots. #}
+{% set timeRuleModeValues = enum_cases('App\\Enum\\TimeRuleMode')|reduce(
+    (modeValuesByKey, mode) => modeValuesByKey|merge({(mode.name|first|lower ~ mode.name|slice(1)): mode.value}),
+    {}
+) %}
+{% set weekdayValues = enum_cases('App\\Enum\\Weekday')|map(weekday => weekday.value) %}
+{% set timeRulesEditorActions = [
+    'input->time-rules-editor#keepDateEntryEditsAside:capture',
+    'change->time-rules-editor#keepDateEntryEditsAside:capture',
+    'input->time-rules-editor#refreshRuleAfterInput',
+    'change->time-rules-editor#refreshRuleAfterChange',
+    'submit->time-rules-editor#addDatesLeftInEntryBeforeSubmit',
+    'form-error-summary:reveal->time-rules-editor#revealFoldedEditor',
+] %}
 
 {% block title %}Règles horaires de la carte « {{ mapSheetHeader.name }} »{% endblock %}
 
 {% block body %}
-    {{ include('admin/map/_sheet_header.html.twig', {mapSheetHeader: mapSheetHeader, currentTab: constant('App\\Enum\\MapSheetTab::TimeRules')}, with_context = false) }}
+    {{ include('admin/map/_sheet_header.html.twig', {mapSheetHeader: mapSheetHeader, currentTab: currentTab}, with_context = false) }}
 
-    <div class="time-rules-layout">
+    <div class="time-rules-layout" data-controller="time-rules-editor" data-time-rules-editor-modes-value="{{ timeRuleModeValues|json_encode }}" data-time-rules-editor-weekdays-value="{{ weekdayValues|json_encode }}" data-action="{{ timeRulesEditorActions|join(' ') }}">
         <div>
             {{ include('admin/_form_error_summary.html.twig', {form: form, refusalTitle: 'Non enregistré'}, with_context = false) }}
             {% if scheduleStateDescription is not null %}
@@ -18,7 +37,7 @@
                 {% endif %}
             {% endif %}
 
-            {{ form_start(form, {attr: {'data-unsaved-changes-form': ''}}) }}
+            {{ edited_form_start(form) }}
                 {{ form_errors(form) }}
 
                 <p class="card-section" data-empty-time-rules{% if form.timeRules|length > 0 %} hidden{% endif %}>Aucune règle : la carte est toujours ouverte</p>
@@ -32,6 +51,7 @@
                             isLast: loop.last,
                             summary: ruleSummaries[ruleKey] ?? null,
                             isShadowed: ruleKey in shadowedRuleKeys,
+                            weekdayValues: weekdayValues,
                         }, with_context = false) }}
                     {% endfor %}
                 </ol>
@@ -44,22 +64,23 @@
                         isLast: false,
                         summary: null,
                         isShadowed: false,
+                        weekdayValues: weekdayValues,
                     }, with_context = false) }}
                 </template>
 
                 <template data-removed-time-rule-prototype>
                     <li data-removed-time-rule>
                         <span>Règle supprimée</span>
-                        <button type="button" class="small" data-time-rule-action="restore-rule">Rétablir<span class="visually-hidden"> la règle supprimée</span></button>
+                        <button type="button" class="small" data-time-rule-action="restore-rule" data-action="click->time-rules-editor#restoreRule">Rétablir<span class="visually-hidden"> la règle supprimée</span></button>
                     </li>
                 </template>
 
                 <div class="time-rule-presets">
-                    <button type="button" data-time-rule-action="add-rule">Ajouter une règle</button>
+                    <button type="button" data-action="click->time-rules-editor#addRule">Ajouter une règle</button>
                     <span class="muted small">ou partir d'un modèle :</span>
-                    <button type="button" class="quiet small" data-time-rule-preset="closed-on-french-holidays">Jours fériés fermés</button>
-                    <button type="button" class="quiet small" data-time-rule-preset="office-hours">Heures de bureau</button>
-                    <button type="button" class="quiet small" data-time-rule-preset="open-every-day">Ouvert tous les jours</button>
+                    <button type="button" class="quiet small" data-action="click->time-rules-editor#addRuleFromPreset" data-time-rules-editor-preset-param="closed-on-french-holidays">Jours fériés fermés</button>
+                    <button type="button" class="quiet small" data-action="click->time-rules-editor#addRuleFromPreset" data-time-rules-editor-preset-param="office-hours">Heures de bureau</button>
+                    <button type="button" class="quiet small" data-action="click->time-rules-editor#addRuleFromPreset" data-time-rules-editor-preset-param="open-every-day">Ouvert tous les jours</button>
                 </div>
                 <p class="field-help">Un modèle ajoute une règle déjà remplie, à vérifier avant d'enregistrer. « Jours fériés fermés » se place en priorité 1, les autres à la fin.</p>
 
@@ -68,7 +89,7 @@
                 <div class="save-bar">
                     <div>
                         {{ include('admin/_save_bar_status.html.twig', {form: form}, with_context = false) }}
-                        <a class="button" data-discard-changes href="{{ path('admin_map_time_rules', {mapName: mapSheetHeader.name}) }}"{% if not (form.vars.submitted and not form.vars.valid) %} hidden{% endif %}>Annuler les modifications</a>
+                        <a class="button" data-discard-changes data-unsaved-changes-target="discardLink" data-action="click->unsaved-changes#discard" href="{{ path('admin_map_time_rules', {mapName: mapSheetHeader.name}) }}"{% if not (form.vars.submitted and not form.vars.valid) %} hidden{% endif %}>Annuler les modifications</a>
                         <button type="submit" class="primary">Enregistrer les règles horaires</button>
                     </div>
                 </div>

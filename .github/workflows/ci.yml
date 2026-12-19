@@ -57,7 +57,7 @@ jobs:
           node-version: '24'
 
       - name: Run JavaScript tests
-        run: node --test tests/js/time_rule_summary.test.mjs
+        run: node --test tests/js/*.test.mjs
 
       - name: Check Symfony container
         run: php bin/console lint:container

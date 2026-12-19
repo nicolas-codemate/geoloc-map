@@ -159,7 +159,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->submitRules($client, $crawler, [['weekdays' => ['Monday'], 'mode' => 'open_all_day']]);
         $reopenedCrawler = $client->followRedirect();
 
-        $this->assertCount(1, $reopenedCrawler->filter('.flash-message[data-flash-type="success"][role="status"]'));
+        $this->assertCount(1, $reopenedCrawler->filter('.flash-message[data-flash-type="success"][role="status"][data-controller="flash-message"]'));
     }
 
     public function testPageHoldsTheTemplateOfTheLineThatReplacesADeletedRule(): void

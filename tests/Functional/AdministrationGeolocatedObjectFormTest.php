@@ -80,6 +80,7 @@ class AdministrationGeolocatedObjectFormTest extends WebTestCase
         self::assertResponseRedirects('/admin/maps/fleet/objects', 303);
         $mapPageCrawler = $client->followRedirect();
         $this->assertStringContainsString("L'objet « Van » a été ajouté à la carte « fleet ».", $mapPageCrawler->filter('[role="status"]')->text());
+        $this->assertCount(0, $mapPageCrawler->filter('.flash-message[data-controller]'));
         $listedNames = $mapPageCrawler->filter('ol[data-geolocated-object-list] [data-geolocated-object-name]')->each(
             static fn (Crawler $nameElement): string => $nameElement->text(),
         );

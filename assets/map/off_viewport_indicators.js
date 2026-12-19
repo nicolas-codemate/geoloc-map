@@ -5,7 +5,8 @@ const INDICATOR_CLASS = 'map-off-viewport-indicator';
 const BOTTOM_RIGHT_CONTROLS_SELECTOR = '.leaflet-bottom.leaflet-right';
 
 export class OffViewportIndicators {
-  constructor(map, onIndicatorClick) {
+  constructor(L, map, onIndicatorClick) {
+    this.L = L;
     this.map = map;
     this.onIndicatorClick = onIndicatorClick;
     this.indicatorsByObjectName = new Map();
@@ -128,7 +129,7 @@ export class OffViewportIndicators {
     button.setAttribute('aria-label', `Centrer la carte sur ${objectName}`);
 
     const indicator = { button, marker: null };
-    L.DomEvent.disableClickPropagation(button);
+    this.L.DomEvent.disableClickPropagation(button);
     button.addEventListener('click', () => this.onIndicatorClick(indicator.marker));
 
     this.container.appendChild(button);

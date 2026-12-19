@@ -1,4 +1,5 @@
-<p>{{ backup.reason.frenchLabel }}, {{ backup.mapCount }} {{ backup.mapCount > 1 ? 'cartes' : 'carte' }}.</p>
+{% from 'admin/_macros.html.twig' import count_with_noun %}
+<p>{{ backup.reason.frenchLabel }}, {{ count_with_noun(backup.mapCount, 'carte', 'cartes') }}.</p>
 
 {{ include('admin/_confirmation_form.html.twig', {
     action: path('admin_backup_delete', {backupId: backup.id}),

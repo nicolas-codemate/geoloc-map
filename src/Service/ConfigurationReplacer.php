@@ -11,6 +11,7 @@ use App\Exception\StaleConfigurationImportException;
 use App\Model\ConfigurationReplacementResult;
 use App\Repository\MapDefinitionRepository;
 use App\Security\ThrowableLogDescriber;
+use Monolog\Attribute\WithMonologChannel;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -19,6 +20,7 @@ use Throwable;
  * The caller reads the whole source into memory first. The rotation of the backups runs only after a successful replacement, so a failed replacement deletes nothing.
  * An import is never refused because of its backup (docs/operations.md), a restore is: it may read the very backup it replaces.
  */
+#[WithMonologChannel('configuration_backup')]
 final readonly class ConfigurationReplacer
 {
     public function __construct(

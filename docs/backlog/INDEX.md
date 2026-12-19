@@ -11,15 +11,17 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Arbitrer le diagnostic TLS des handshakes refusés sans certificat et des redirections](arbitrer-le-diagnostic-tls-des-handshakes-refuses-sans-certi.md) | product | #148 |
 | [Borner chaque opération SFTP par une échéance, comme l'envoi d'e-mail](borner-chaque-operation-sftp-par-une-echeance-comme-l-envoi.md) | technical_debt | #86 |
 | [Conclure une tentative de synchronisation au même endroit pour SFTP/S3 et pour l'e-mail](conclure-une-tentative-de-synchronisation-au-meme-endroit-po.md) | technical_debt | #86 |
+| [Confier la relecture des champs restaurés à chaque contrôleur plutôt qu'à des événements rejoués](confier-la-relecture-des-champs-restaures-a-chaque-controleu.md) | technical_debt | #87 |
 | [Construire les champs du formulaire du test de parité avec TimeRuleSettings](construire-les-champs-du-formulaire-du-test-de-parite-avec-t.md) | technical_debt | #145 |
 | [Couper le suivi sur tout déplacement non programmatique, sans fenêtre de temps](couper-le-suivi-sur-tout-deplacement-non-programmatique-sans.md) | technical_debt | #147 |
 | [Dates et dernière erreur de la destination e-mail partagées entre conteneurs](dates-et-derniere-erreur-de-la-destination-e-mail-partagees.md) | technical_debt | #82 |
+| [Déclarer `sourceStatesUrl` dans un gabarit de base de la fiche d'une carte](declarer-sourcestatesurl-dans-un-gabarit-de-base-de-la-fiche.md) | technical_debt | #87 |
 | [Dire l'âge des positions dans le badge « Sources » de la liste des cartes](dire-l-age-des-positions-dans-le-badge-sources-de-la-liste-d.md) | product | #98 |
 | [Donner à DayMatcher le format français de ses dates](donner-a-daymatcher-le-format-francais-de-ses-dates.md) | technical_debt | #85 |
+| [Échapper les noms affichés par `app:encryption:verify`](echapper-les-noms-affiches-par-app-encryption-verify.md) | bug | #87 |
 | [Écrire dans le glossaire la règle des suffixes Result et Status, énumérations comprises](ecrire-dans-le-glossaire-la-regle-des-suffixes-result-et-sta.md) | technical_debt | #84 |
 | [Griser tous les boutons d'envoi d'un formulaire occupé, pas seulement « Enregistrer »](griser-tous-les-boutons-d-envoi-d-un-formulaire-occupe-pas-se.md) | technical_debt | #150 |
 | [Le budget de 10 s de l'envoi après une sauvegarde dure une heure de plus au passage à l'heure d'hiver](le-budget-de-10-s-de-l-envoi-apres-une-sauvegarde-dure-une-h.md) | bug | #86 |
-| [Lire GEOLOC_CONFIG_STORAGE en un seul endroit plutôt que dans chaque service](lire-geoloc-config-storage-en-un-seul-endroit-plutot-que-dans.md) | technical_debt | #91 |
 | [Lire la révision de source avec les objets plutôt que par une requête à part](lire-la-revision-de-source-avec-les-objets-plutot-que-par-un.md) | technical_debt | #148 |
 | [Lire et normaliser les cartes du mode json dans la source json plutôt que dans MapConfigBuilder](lire-les-cartes-du-mode-json-dans-la-source-json-plutot-que.md) | technical_debt | #149 |
 | [Marquer le champ d'heure refusé dans « Règles horaires »](marquer-le-champ-d-heure-refuse-dans-regles-horaires.md) | product | #94 |
@@ -27,10 +29,14 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Ne plus journaliser le message d'exception tiers d'un objet indéchiffrable](ne-plus-journaliser-le-message-d-exception-tiers-d-un-objet.md) | bug | #85 |
 | [Nommer le paramètre refusé dans « Tester la source »](nommer-le-parametre-refuse-dans-tester-la-source.md) | product | #94 |
 | [Partager l'accès au prochain changement mémorisé entre les tests de MapLive](partager-l-acces-au-prochain-changement-memorise-entre-les-t.md) | technical_debt | #145 |
+| [Porter les contrôleurs de l'administration sur des éléments existants plutôt que sur des `div` en `display: contents`](porter-les-controleurs-de-l-administration-sur-des-elements.md) | technical_debt | #87 |
+| [Précharger les contrôleurs de l'administration utilisés par la page](precharger-les-controleurs-de-l-administration-utilises-par.md) | technical_debt | #87 |
 | [Préciser le sens de « depuis » quand la source n'a pas été appelée pendant une période](preciser-le-sens-de-depuis-quand-la-source-n-a-pas-ete-appel.md) | product | #98 |
 | [Proposer de ne pas restaurer une sauvegarde identique à la configuration actuelle](proposer-de-ne-pas-restaurer-une-sauvegarde-identique-a-la-c.md) | product | #103 |
 | [Ramener un message personnalisé vide à null dans MapConfigBuilder](ramener-un-message-personnalise-vide-a-null-dans-mapconfigbu.md) | technical_debt | #147 |
 | [Ranger les noms des champs du formulaire de fermeture hors de ManualClosureReopeningResult](ranger-les-noms-des-champs-du-formulaire-de-fermeture-hors-d.md) | technical_debt | #84 |
+| [Reconnaître une erreur de configuration par une interface commune dans `prepare-source`](reconnaitre-une-erreur-de-configuration-par-une-interface-co.md) | technical_debt | #87 |
+| [Refuser le mode `json` en un seul endroit pour toutes les commandes de la base](refuser-le-mode-json-en-un-seul-endroit-pour-toutes-les-comm.md) | technical_debt | #87 |
 | [Remplacer l'icône Symfony par défaut de la page publique](remplacer-l-icone-symfony-par-defaut-de-la-page-publique.md) | product | #103 |
 | [Renommer les dates annuelles et précises du JavaScript de l'administration](renommer-les-dates-annuelles-et-precises-du-javascript-de-l.md) | technical_debt | #85 |
 | [Résumé d'erreurs sur la confirmation de restauration d'une sauvegarde stockée](resume-d-erreurs-sur-la-confirmation-de-restauration-d-une-s.md) | product | #94 |

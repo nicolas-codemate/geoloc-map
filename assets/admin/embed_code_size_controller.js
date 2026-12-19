@@ -1,0 +1,53 @@
+import { Controller } from '@hotwired/stimulus';
+
+const SIZE_ATTRIBUTES_PATTERN = / width="[^"]*" height="[^"]*"/;
+const DEFAULT_WIDTH = '100%';
+const WIDTH_MODES = Object.freeze({ percent: 'percent', pixels: 'pixels' });
+
+function readPositiveWholeNumber(inputValue, fallbackValue) {
+    const parsedNumber = Number(inputValue);
+    return Number.isInteger(parsedNumber) && parsedNumber > 0 ? parsedNumber : fallbackValue;
+}
+
+export default class extends Controller {
+    static targets = ['widthMode', 'widthInPixels', 'height', 'output'];
+
+    // The browser can put back the size chosen before leaving the page, without firing input or change.
+    connect() {
+        this.rebuild();
+    }
+
+    readWidth(widthMode) {
+        switch (widthMode) {
+            case WIDTH_MODES.percent:
+                return DEFAULT_WIDTH;
+            case WIDTH_MODES.pixels:
+                return readPositiveWholeNumber(this.widthInPixelsTarget.value, DEFAULT_WIDTH);
+            default:
+                throw new Error(`Unknown embed width mode "${widthMode}"`);
+        }
+    }
+
+    rebuild() {
+        const widthMode = this.chosenWidthMode();
+        this.widthInPixelsTarget.disabled = widthMode !== WIDTH_MODES.pixels;
+
+        const width = this.readWidth(widthMode);
+        const height = readPositiveWholeNumber(this.heightTarget.value, this.heightTarget.defaultValue);
+
+        this.outputTarget.value = this.outputTarget.defaultValue.replace(SIZE_ATTRIBUTES_PATTERN, ` width="${width}" height="${height}"`);
+    }
+
+    rebuildAfterChange(changeEvent) {
+        this.rebuild();
+
+        const isPixelsWidthModeChoice = changeEvent.target.matches('input[name="embed-width-mode"]') && changeEvent.target.value === WIDTH_MODES.pixels;
+        if (isPixelsWidthModeChoice) {
+            this.widthInPixelsTarget.focus();
+        }
+    }
+
+    chosenWidthMode() {
+        return this.widthModeTargets.find((widthModeChoice) => widthModeChoice.checked)?.value;
+    }
+}

@@ -9,6 +9,7 @@ use App\Enum\ConfigurationStorageMode;
 use App\Exception\InvalidEncryptionKeyException;
 use App\Exception\UnreadableEncryptedFileException;
 use App\Repository\MapDefinitionRepository;
+use App\Service\ConfiguredStorageMode;
 use App\Service\FileEncrypter;
 use App\Service\GeolocatedObjectDefinitionLoader;
 use App\Service\GeolocEncryptionKeyChecker;
@@ -17,7 +18,6 @@ use Symfony\Component\Console\Attribute\Argument;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 
 /**
@@ -34,8 +34,7 @@ final readonly class VerifyEncryptedDataCommand
      * @param Closure(): FileEncrypter                    $fileEncrypterProvider
      */
     public function __construct(
-        #[Autowire(env: 'GEOLOC_CONFIG_STORAGE')]
-        private string $configuredStorageModeValue,
+        private ConfiguredStorageMode $configuredStorageMode,
         #[AutowireServiceClosure(GeolocEncryptionKeyChecker::class)]
         private Closure $geolocEncryptionKeyCheckerProvider,
         #[AutowireServiceClosure(MapDefinitionRepository::class)]
@@ -55,7 +54,7 @@ final readonly class VerifyEncryptedDataCommand
         #[Argument(description: 'Paths of encrypted files to check, such as backups')]
         array $encryptedFilePaths = [],
     ): int {
-        $configurationStorageMode = ConfigurationStorageMode::fromEnvironmentValue($this->configuredStorageModeValue);
+        $configurationStorageMode = $this->configuredStorageMode->resolve();
 
         $encryptionKeyIsNeeded = match ($configurationStorageMode) {
             ConfigurationStorageMode::Json => [] !== $encryptedFilePaths,
@@ -73,6 +72,7 @@ final readonly class VerifyEncryptedDataCommand
         }
 
         $mapDefinitions = match ($configurationStorageMode) {
+            // json mode is not refused here, unlike the other database commands: its encrypted files are still checked below.
             ConfigurationStorageMode::Json => $this->noteThatJsonModeStoresNoValue($io),
             ConfigurationStorageMode::Database => ($this->mapDefinitionRepositoryProvider)()->findAllWithTimeRules(),
         };

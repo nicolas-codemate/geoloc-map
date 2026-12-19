@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Command;
 
-use App\Enum\ConfigurationStorageMode;
 use App\Exception\UnreadableConfigurationExportException;
+use App\Service\ConfiguredStorageMode;
 use App\Service\MapConfigurationExporter;
 use App\Service\OwnerOnlyFileWriter;
 use Closure;
@@ -15,7 +15,6 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\Filesystem\Exception\IOException;
 
@@ -31,8 +30,7 @@ final readonly class ExportMapConfigurationCommand
      * @param Closure(): MapConfigurationExporter $mapConfigurationExporterProvider
      */
     public function __construct(
-        #[Autowire(env: 'GEOLOC_CONFIG_STORAGE')]
-        private string $configuredStorageModeValue,
+        private ConfiguredStorageMode $configuredStorageMode,
         #[AutowireServiceClosure(MapConfigurationExporter::class)]
         private Closure $mapConfigurationExporterProvider,
         private OwnerOnlyFileWriter $ownerOnlyFileWriter,
@@ -47,7 +45,7 @@ final readonly class ExportMapConfigurationCommand
     ): int {
         $errorIo = $io->getErrorStyle();
 
-        $configurationStorageMode = ConfigurationStorageMode::fromEnvironmentValue($this->configuredStorageModeValue);
+        $configurationStorageMode = $this->configuredStorageMode->resolve();
         if (!$configurationStorageMode->storesConfigurationInDatabase()) {
             $errorIo->error('json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to export.');
 
@@ -77,12 +75,12 @@ final readonly class ExportMapConfigurationCommand
         try {
             $this->ownerOnlyFileWriter->write($filePath, $exportedJson);
         } catch (IOException $ioException) {
-            $errorIo->error(OutputFormatter::escape($ioException->getMessage()));
+            $errorIo->error($ioException->getMessage());
 
             return Command::FAILURE;
         }
 
-        $io->success(sprintf('Configuration exported to %s.', OutputFormatter::escape($filePath)));
+        $io->success(sprintf('Configuration exported to %s.', $filePath));
         $errorIo->warning(self::PLAINTEXT_WARNING);
 
         return Command::SUCCESS;

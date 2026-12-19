@@ -1,3 +1,12 @@
+:root {
+    --color-surface: #ffffff;
+    --color-text: #1f2933;
+    --color-text-muted: #616e7c;
+    --color-surface-hover: #f1f5f9;
+    --color-action: #126fc6;
+    --color-overlay-surface: rgba(255, 255, 255, 0.9);
+}
+
 html, body {
     margin: 0;
     padding: 0;
@@ -9,9 +18,9 @@ html, body {
     padding: 0 16px;
     border: 2px solid rgba(0, 0, 0, 0.2);
     border-radius: 8px;
-    background-color: #fff;
+    background-color: var(--color-surface);
     box-shadow: 0 1px 5px rgba(0, 0, 0, 0.4);
-    color: #1f2933;
+    color: var(--color-text);
     font-family: Arial, sans-serif;
     font-size: 14px;
     font-weight: bold;
@@ -19,20 +28,20 @@ html, body {
 }
 
 .map-recenter-button:hover {
-    background-color: #f1f5f9;
+    background-color: var(--color-surface-hover);
 }
 
 .map-recenter-button[aria-disabled="true"] {
-    color: #616e7c;
+    color: var(--color-text-muted);
     cursor: default;
 }
 
 .map-recenter-button[aria-disabled="true"]:hover {
-    background-color: #fff;
+    background-color: var(--color-surface);
 }
 
 .map-recenter-button:focus-visible {
-    outline: 3px solid #126fc6;
+    outline: 3px solid var(--color-action);
     outline-offset: 2px;
 }
 
@@ -60,9 +69,9 @@ html, body {
     width: 32px;
     height: 32px;
     padding: 0;
-    border: 2px solid #fff;
+    border: 2px solid var(--color-surface);
     border-radius: 50%;
-    background-color: #126fc6;
+    background-color: var(--color-action);
     box-shadow: 0 1px 5px rgba(0, 0, 0, 0.4);
     cursor: pointer;
     pointer-events: auto;
@@ -75,11 +84,78 @@ html, body {
     left: 50%;
     border-style: solid;
     border-width: 6px 0 6px 10px;
-    border-color: transparent transparent transparent #fff;
+    border-color: transparent transparent transparent var(--color-surface);
     transform: translate(-40%, -50%);
 }
 
 .map-off-viewport-indicator:focus-visible {
-    outline: 3px solid #1f2933;
+    outline: 3px solid var(--color-text);
     outline-offset: 2px;
+}
+
+.map-loading {
+    position: relative;
+    overflow: hidden;
+}
+
+.map-loading > [data-controller~="map"] {
+    z-index: 10;
+}
+
+/* Hide markers, tooltips, edge arrows and the Recentrer button while loading or without data (closed map) */
+.map-loading .leaflet-marker-pane,
+.map-loading .leaflet-tooltip-pane,
+.map-loading .leaflet-popup-pane,
+.map-loading .leaflet-shadow-pane,
+.map-loading .map-off-viewport-indicators,
+.map-loading .map-recenter-button {
+    visibility: hidden;
+}
+
+.map-loading.map-loaded .leaflet-marker-pane,
+.map-loading.map-loaded .leaflet-tooltip-pane,
+.map-loading.map-loaded .leaflet-popup-pane,
+.map-loading.map-loaded .leaflet-shadow-pane,
+.map-loading.map-loaded .map-off-viewport-indicators,
+.map-loading.map-loaded .map-recenter-button {
+    visibility: visible;
+}
+
+.map-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    backdrop-filter: blur(5px);
+    transition: backdrop-filter 0.5s ease;
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    justify-content: center;
+    align-items: center;
+}
+
+.map-overlay.deblur {
+    backdrop-filter: blur(0px);
+    transition: backdrop-filter 0.5s ease, z-index 0s 0.5s;
+    z-index: 0;
+}
+
+.overlay-text {
+    background-color: var(--color-overlay-surface);
+    padding: 10px;
+    border-radius: 5px;
+    font-family: Arial, sans-serif;
+    font-size: 18px;
+    font-weight: bold;
+    animation: fadeIn 1s forwards;
+    text-align: center;
+    max-width: 90%;
+}
+
+@keyframes fadeIn {
+    to {
+        opacity: 1;
+    }
 }

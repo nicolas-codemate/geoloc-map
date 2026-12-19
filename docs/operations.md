@@ -23,6 +23,8 @@ docker compose logs --tail=100 php
 docker compose logs scheduler
 ```
 
+In production, five channels write every line from the info level up, as JSON lines: `admin_authentication`, `admin_source_test`, `scheduled_backup`, `backup_destination` and `configuration_backup` (the automatic backups, the imports and the restores). The other channels write only when an error happens.
+
 `docker compose ps` shows the state of each service. The image has a health check: the `php` service shows `healthy` once Caddy and the application answer. A public map answers 200 at its address:
 
 ```bash

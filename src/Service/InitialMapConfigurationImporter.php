@@ -9,6 +9,7 @@ use App\Exception\StaleConfigurationImportException;
 use App\Repository\MapDefinitionRepository;
 use App\Security\ThrowableLogDescriber;
 use Closure;
+use Monolog\Attribute\WithMonologChannel;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\DependencyInjection\Exception\EnvNotFoundException;
@@ -17,6 +18,7 @@ use Symfony\Component\DependencyInjection\Exception\RuntimeException;
 /**
  * The import runs only on an empty base: once maps are stored, the base is the reference and GEOLOC_OBJECTS is ignored.
  */
+#[WithMonologChannel('configuration_backup')]
 final readonly class InitialMapConfigurationImporter
 {
     /**

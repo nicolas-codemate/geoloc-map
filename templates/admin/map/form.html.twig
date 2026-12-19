@@ -1,6 +1,10 @@
 {% extends 'admin/layout.html.twig' %}
+{% from 'admin/_macros.html.twig' import edited_form_start %}
 
+{% set hasEditedForm = true %}
 {% set isEdit = mapSettings.originalName is not null %}
+{% set currentTab = constant('App\\Enum\\MapSheetTab::Settings') %}
+{% set sourceStatesUrl = isEdit ? path(currentTab.sourceStatesRouteName, {mapName: mapSheetHeader.name}) : null %}
 {% set pageTitle = isEdit ? 'Réglages de la carte « ' ~ mapSheetHeader.name ~ ' »' : 'Nouvelle carte' %}
 
 {% block title %}{{ pageTitle }}{% endblock %}
@@ -19,10 +23,10 @@
 
 {% block body %}
     {% if isEdit %}
-        {{ include('admin/map/_sheet_header.html.twig', {mapSheetHeader: mapSheetHeader, currentTab: constant('App\\Enum\\MapSheetTab::Settings')}, with_context = false) }}
+        {{ include('admin/map/_sheet_header.html.twig', {mapSheetHeader: mapSheetHeader, currentTab: currentTab}, with_context = false) }}
     {% else %}
         <ol class="breadcrumb" aria-label="Fil d'Ariane">
-            <li><a href="{{ path('admin_home') }}">Cartes</a></li>
+            <li><a href="{{ path('admin_map_list') }}">Cartes</a></li>
             <li>Nouvelle carte</li>
         </ol>
         <h1>Nouvelle carte</h1>
@@ -30,15 +34,15 @@
 
     {{ include('admin/_form_error_summary.html.twig', {form: form, refusalTitle: 'Non enregistré'}, with_context = false) }}
 
-    {{ form_start(form, {attr: {'data-unsaved-changes-form': ''}}) }}
+    {{ edited_form_start(form) }}
         {{ form_errors(form) }}
 
         <section class="card-section">
-            <div class="form-stack">
-                {{ form_row(form.name, {attr: {'data-original-map-name': mapSettings.originalName}}) }}
+            <div class="form-stack" data-controller="map-rename-confirmation" data-map-rename-confirmation-original-name-value="{{ mapSettings.originalName }}">
+                {{ form_row(form.name, {attr: {'data-map-rename-confirmation-target': 'nameField', 'data-action': 'input->map-rename-confirmation#toggle'}}) }}
                 {% if isEdit %}
                     {% set isRenameConfirmationShown = form.name.vars.value != mapSettings.originalName or form.renameConfirmed.vars.errors|length > 0 %}
-                    <div class="warning" data-rename-confirmation{% if not isRenameConfirmationShown %} hidden{% endif %}>
+                    <div class="warning" data-map-rename-confirmation-target="confirmation"{% if not isRenameConfirmationShown %} hidden{% endif %}>
                         <p>{{ mapSettings.describeRenameWarning(mapSettings.originalName) }}</p>
                         <div class="checkbox-row">
                             {{ form_widget(form.renameConfirmed) }}
@@ -54,27 +58,24 @@
             <h2>Vue de départ</h2>
             <div class="form-stack">
                 <p class="field-help">Ce que montre la carte publique à l'ouverture, et tant qu'aucun objet n'a de position (carte fermée, source indisponible). Dès qu'un objet est localisé, la carte se recadre sur lui, sans zoomer plus près que ce zoom.</p>
-                <div class="start-view-layout">
+                <div class="start-view-layout" data-controller="map-center-picker">
                     <div class="field">
-                        <div class="center-picker" data-map-center-picker
-                            data-latitude-field-id="{{ form.defaultLatitude.vars.id }}"
-                            data-longitude-field-id="{{ form.defaultLongitude.vars.id }}"
-                            data-zoom-level-field-id="{{ form.defaultZoomLevel.vars.id }}"
+                        <div class="center-picker" data-map-center-picker data-map-center-picker-target="picker"
                             data-fallback-latitude="{{ constant('App\\Model\\NewMapStartView::LATITUDE') }}"
                             data-fallback-longitude="{{ constant('App\\Model\\NewMapStartView::LONGITUDE') }}"
                             data-fallback-zoom-level="{{ constant('App\\Model\\NewMapStartView::PICKER_FALLBACK_ZOOM_LEVEL') }}">
-                            <p class="center-picker-status" data-map-center-picker-status>Chargement de la carte…</p>
-                            <div class="center-picker-map"></div>
+                            <p class="center-picker-status" data-map-center-picker-status data-map-center-picker-target="status">Chargement de la carte…</p>
+                            <div class="center-picker-map" data-map-center-picker-target="map"></div>
                             <span class="center-picker-target" aria-hidden="true"></span>
                         </div>
                         <p class="field-help">Déplacez et zoomez la carte : son centre et son zoom remplissent la latitude, la longitude et le zoom.</p>
                     </div>
                     <div class="form-stack">
                         <div class="field-grid">
-                            {{ form_row(form.defaultLatitude) }}
-                            {{ form_row(form.defaultLongitude) }}
+                            {{ form_row(form.defaultLatitude, {attr: {'data-map-center-picker-target': 'latitudeField', 'data-action': 'paste->map-center-picker#fillBothFieldsFromPaste change->map-center-picker#followFields'}}) }}
+                            {{ form_row(form.defaultLongitude, {attr: {'data-map-center-picker-target': 'longitudeField', 'data-action': 'paste->map-center-picker#fillBothFieldsFromPaste change->map-center-picker#followFields'}}) }}
                         </div>
-                        {{ form_row(form.defaultZoomLevel) }}
+                        {{ form_row(form.defaultZoomLevel, {attr: {'data-map-center-picker-target': 'zoomLevelField', 'data-action': 'change->map-center-picker#followFields'}}) }}
                     </div>
                 </div>
             </div>
@@ -85,7 +86,7 @@
             <div class="form-stack">
                 {{ _self.fieldWithUnit(form.refreshIntervalInSeconds, 'secondes') }}
                 {% if mapSettings.isStoredRefreshIntervalRounded %}
-                    {% set roundedSeconds = (mapSettings.storedRefreshIntervalInMilliseconds / 1000)|round(0, 'ceil') %}
+                    {% set roundedSeconds = mapSettings.storedRefreshIntervalInSecondsRoundedUp %}
                     <p class="field-help">Valeur enregistrée : {{ mapSettings.storedRefreshIntervalInMilliseconds }} ms, affichée arrondie à {{ roundedSeconds }} s. Elle sera enregistrée à {{ roundedSeconds }} s si vous validez.</p>
                 {% endif %}
                 {{ _self.fieldWithUnit(form.lastKnownPositionMaxAgeInMinutes, 'minutes') }}
@@ -103,9 +104,9 @@
             <div>
                 {{ include('admin/_save_bar_status.html.twig', {form: form}, with_context = false) }}
                 {% if isEdit %}
-                    <a class="button" data-discard-changes href="{{ path('admin_map_edit', {mapName: mapSheetHeader.name}) }}"{% if not (form.vars.submitted and not form.vars.valid) %} hidden{% endif %}>Annuler les modifications</a>
+                    <a class="button" data-discard-changes data-unsaved-changes-target="discardLink" data-action="click->unsaved-changes#discard" href="{{ path('admin_map_edit', {mapName: mapSheetHeader.name}) }}"{% if not (form.vars.submitted and not form.vars.valid) %} hidden{% endif %}>Annuler les modifications</a>
                 {% else %}
-                    <a class="button" href="{{ path('admin_home') }}">Annuler</a>
+                    <a class="button" href="{{ path('admin_map_list') }}">Annuler</a>
                 {% endif %}
                 <button type="submit" class="primary">{{ isEdit ? 'Enregistrer' : 'Créer la carte' }}</button>
             </div>
@@ -113,17 +114,17 @@
     {{ form_end(form) }}
 
     {% if isEdit and mapSheetHeader.publicUrl is not null %}
-        <section class="card-section" data-embed-code-settings>
+        <section class="card-section" data-embed-code-settings data-controller="embed-code-size" data-action="input->embed-code-size#rebuild change->embed-code-size#rebuildAfterChange">
             <h2>Intégration</h2>
             <div class="form-stack">
                 <p class="field-help">Sur un site, la taille de la carte est celle du cadre (iframe) : choisissez-la, puis copiez le code.</p>
                 <fieldset class="embed-size-field">
                     <legend>Largeur</legend>
                     <div class="embed-size-choices">
-                        <label class="embed-size-choice"><input type="radio" name="embed-width-mode" value="percent" checked> 100 %</label>
-                        <label class="embed-size-choice"><input type="radio" name="embed-width-mode" value="pixels"> En pixels</label>
+                        <label class="embed-size-choice"><input type="radio" name="embed-width-mode" value="percent" data-embed-code-size-target="widthMode" checked> 100 %</label>
+                        <label class="embed-size-choice"><input type="radio" name="embed-width-mode" value="pixels" data-embed-code-size-target="widthMode"> En pixels</label>
                         <span class="input-with-unit">
-                            <input type="number" min="100" step="1" value="600" data-embed-width-pixels aria-label="Largeur en pixels" disabled>
+                            <input type="number" min="100" step="1" value="600" data-embed-width-pixels data-embed-code-size-target="widthInPixels" aria-label="Largeur en pixels" disabled>
                             <span class="input-unit">px</span>
                         </span>
                     </div>
@@ -131,7 +132,7 @@
                 <div class="field">
                     <label for="embed-height">Hauteur</label>
                     <span class="input-with-unit">
-                        <input type="number" id="embed-height" min="100" step="1" value="400" data-embed-height>
+                        <input type="number" id="embed-height" min="100" step="1" value="400" data-embed-height data-embed-code-size-target="height">
                         <span class="input-unit">px</span>
                     </span>
                 </div>

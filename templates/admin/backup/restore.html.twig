@@ -1,4 +1,5 @@
 {% extends 'admin/layout.html.twig' %}
+{% from 'admin/_macros.html.twig' import count_with_noun %}
 
 {% block title %}{{ restoreHeading }}{% endblock %}
 
@@ -9,7 +10,7 @@
     </ol>
     <h1>{{ restoreHeading }}</h1>
 
-    <p>Toute la configuration actuelle sera remplacée par celle {{ restoreSource }} ({{ restoredMapCount }} {{ restoredMapCount > 1 ? 'cartes' : 'carte' }}). La configuration actuelle est d'abord sauvegardée (« Avant restauration ») quand elle contient des cartes ; si elle ne peut pas l'être, la restauration est refusée.</p>
+    <p>Toute la configuration actuelle sera remplacée par celle {{ restoreSource }} ({{ count_with_noun(restoredMapCount, 'carte', 'cartes') }}). La configuration actuelle est d'abord sauvegardée (« Avant restauration ») quand elle contient des cartes ; si elle ne peut pas l'être, la restauration est refusée.</p>
 
     {% if refusedBackupErrors is not empty %}
         <div role="alert" data-refused-file-errors>

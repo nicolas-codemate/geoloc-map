@@ -26,6 +26,8 @@ class QueryParametersEncryptionTest extends KernelTestCase
 
     private const string MIGRATION_BEFORE_ENCRYPTION = 'App\Migrations\Version20261206145957';
 
+    private const string ENCRYPTION_MIGRATION = 'App\Migrations\Version20261206164158';
+
     private const string ANOTHER_VALID_ENCRYPTION_KEY = 'dTgcnM0BFjqNDkk24tOKjVdqGC3b7PHXqxdsakH_Vbs';
 
     private string $dataDirectory;
@@ -97,7 +99,7 @@ class QueryParametersEncryptionTest extends KernelTestCase
         $this->findStoredMap();
     }
 
-    public function testMigrationEncryptsQueryParametersStoredBeforeAndCannotBeReverted(): void
+    public function testMigrationEncryptsQueryParametersStoredBefore(): void
     {
         $kernel = self::bootKernel();
         $this->migrateDatabaseSuccessfully($kernel, self::MIGRATION_BEFORE_ENCRYPTION);
@@ -113,6 +115,14 @@ class QueryParametersEncryptionTest extends KernelTestCase
         foreach ($geolocatedObjects as $geolocatedObject) {
             $this->assertSame(self::QUERY_PARAMETERS_WITH_SECRETS, $geolocatedObject->getQueryParameters());
         }
+    }
+
+    public function testEncryptionMigrationCannotBeReverted(): void
+    {
+        $kernel = self::bootKernel();
+        $this->migrateDatabaseSuccessfully($kernel, self::MIGRATION_BEFORE_ENCRYPTION);
+        $this->insertPlaintextMapWithThreeGeolocatedObjects();
+        $this->migrateDatabaseSuccessfully($kernel, self::ENCRYPTION_MIGRATION);
 
         $appliedMigrationCount = $this->countRows('doctrine_migration_versions');
         self::ensureKernelShutdown();
