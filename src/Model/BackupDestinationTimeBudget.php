@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Model;
 
+use App\Exception\BackupDestinationTimeBudgetSpentException;
 use DateTimeImmutable;
 
 final readonly class BackupDestinationTimeBudget
@@ -45,5 +46,15 @@ final readonly class BackupDestinationTimeBudget
         $secondsLeft = $this->findSecondsLeftAt($now);
 
         return null !== $secondsLeft && $secondsLeft <= 0;
+    }
+
+    /**
+     * @throws BackupDestinationTimeBudgetSpentException
+     */
+    public function assertLeftAt(DateTimeImmutable $now): void
+    {
+        if ($this->isSpentAt($now)) {
+            throw new BackupDestinationTimeBudgetSpentException($this);
+        }
     }
 }

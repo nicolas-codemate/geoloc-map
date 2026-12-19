@@ -113,7 +113,7 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
         $thirdLocalBackup = $this->writeLocalBackup();
         $synchronizer = $this->createSynchronizer($sftpTestDirectoryDsn . ' ' . $s3TestPrefixDsn, retentionCount: 2);
 
-        $firstRunResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $firstRunResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual)->destinationResults;
 
         $this->assertSame([[2, 0, null], [2, 0, null]], $this->summarizeResults($firstRunResults));
         foreach ($testDestinationFilesystems as $testDestinationFilesystem) {
@@ -124,7 +124,7 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
         }
 
         $fourthLocalBackup = $this->writeLocalBackup();
-        $secondRunResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $secondRunResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual)->destinationResults;
 
         $this->assertSame([[1, 1, null], [1, 1, null]], $this->summarizeResults($secondRunResults));
         foreach ($testDestinationFilesystems as $testDestinationFilesystem) {
@@ -140,7 +140,7 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
     {
         $readOnlyDirectoryDsn = $this->replaceDsnPath($this->sftpDestinationDsn, self::SFTP_READ_ONLY_DIRECTORY);
 
-        $synchronizationResults = $this->createSynchronizer($readOnlyDirectoryDsn, retentionCount: 2)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $synchronizationResults = $this->createSynchronizer($readOnlyDirectoryDsn, retentionCount: 2)->synchronize(BackupDestinationSynchronizationTrigger::Manual)->destinationResults;
 
         $this->assertSame([[0, 1, BackupDestinationFailure::PermissionDenied]], $this->summarizeResults($synchronizationResults));
         $readOnlyDirectoryFilesystem = $this->createRealFilesystem($this->resolveRealDestination($readOnlyDirectoryDsn));
@@ -156,7 +156,7 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
         $this->writeLocalBackup();
         $readOnlyDirectoryDsn = $this->replaceDsnPath($this->sftpDestinationDsn, self::SFTP_READ_ONLY_DIRECTORY);
 
-        $synchronizationResults = $this->createSynchronizer($readOnlyDirectoryDsn)->synchronize(BackupDestinationSynchronizationTrigger::Manual);
+        $synchronizationResults = $this->createSynchronizer($readOnlyDirectoryDsn)->synchronize(BackupDestinationSynchronizationTrigger::Manual)->destinationResults;
 
         $this->assertSame([[0, 0, BackupDestinationFailure::PermissionDenied]], $this->summarizeResults($synchronizationResults));
         $this->assertSame(

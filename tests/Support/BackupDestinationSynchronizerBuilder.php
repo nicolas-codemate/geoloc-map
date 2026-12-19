@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Support;
 
+use App\Service\BackupDestinationAttemptRecorder;
+use App\Service\BackupDestinationEmailSynchronizer;
 use App\Service\BackupDestinationFailureClassifier;
 use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
+use App\Service\BackupDestinationRemoteDirectorySynchronizer;
 use App\Service\BackupDestinationStatusStore;
 use App\Service\BackupDestinationSynchronizer;
 use App\Service\BackupEmailRecipientLoop;
@@ -33,16 +36,30 @@ final class BackupDestinationSynchronizerBuilder
         LoggerInterface $logger,
     ): BackupDestinationSynchronizer {
         $failureClassifier = new BackupDestinationFailureClassifier();
+        $attemptRecorder = new BackupDestinationAttemptRecorder($failureClassifier, $clock, $logger);
 
         return new BackupDestinationSynchronizer(
             $configuredBackupDestinationsProvider,
             $configurationBackupStore,
             new ConfigurationBackupRetentionCount((string) $retentionCount),
-            $adapterFactory,
-            $failureClassifier,
-            new BackupEmailRecipientLoop($failureClassifier),
             $statusStore,
-            $backupEmailSender,
+            new BackupDestinationRemoteDirectorySynchronizer(
+                $configurationBackupStore,
+                $adapterFactory,
+                $failureClassifier,
+                $attemptRecorder,
+                $clock,
+                $logger,
+            ),
+            new BackupDestinationEmailSynchronizer(
+                $configurationBackupStore,
+                new BackupEmailRecipientLoop($failureClassifier),
+                $attemptRecorder,
+                $backupEmailSender,
+                $clock,
+                $logger,
+            ),
+            $attemptRecorder,
             $clock,
             $logger,
         );

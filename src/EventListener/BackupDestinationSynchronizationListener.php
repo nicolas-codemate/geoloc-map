@@ -45,9 +45,13 @@ final readonly class BackupDestinationSynchronizationListener
         }
 
         try {
-            ($this->backupDestinationSynchronizerProvider)()->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
+            $backupDestinationSynchronizer = ($this->backupDestinationSynchronizerProvider)();
         } catch (Throwable $exception) {
             $this->logger->error(sprintf('Backup destinations: the synchronization after the recording failed (%s)', $exception::class));
+
+            return;
         }
+
+        $backupDestinationSynchronizer->synchronize(BackupDestinationSynchronizationTrigger::AfterRecording);
     }
 }

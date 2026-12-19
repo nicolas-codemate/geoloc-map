@@ -217,6 +217,24 @@ final readonly class ConfigurationBackupStore
     }
 
     /**
+     * Returns null when the backup was deleted since the listing, by the local rotation or by hand.
+     *
+     * @throws UnreadableConfigurationBackupException when the backup exists but cannot be read
+     */
+    public function readEncryptedContentsUnlessDeleted(string $backupId): ?string
+    {
+        try {
+            return $this->readEncryptedContents($backupId);
+        } catch (UnreadableConfigurationBackupException $exception) {
+            if ($exception->backupWasNotFound) {
+                return null;
+            }
+
+            throw $exception;
+        }
+    }
+
+    /**
      * @throws UnreadableConfigurationBackupException
      */
     public function readDecryptedContents(string $backupId): string

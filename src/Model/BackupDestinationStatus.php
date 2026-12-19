@@ -62,6 +62,14 @@ final readonly class BackupDestinationStatus
     }
 
     /**
+     * A backup was recorded during the pass: only the attempt date moves, so a success never covers a backup the destination lacks.
+     */
+    public function withMissedBackupRecordedDuringAttempt(DateTimeImmutable $attemptedAt): self
+    {
+        return new self($attemptedAt, $this->lastSucceededAt, $this->lastFailedAt, $this->lastFailure, $this->emailRecipientStatuses);
+    }
+
+    /**
      * Only the recipient moves: the result of the attempt is saved once the whole attempt has ended.
      */
     public function withRecipientStatus(string $recipientAddress, EmailRecipientDeliveryStatus $recipientStatus): self
