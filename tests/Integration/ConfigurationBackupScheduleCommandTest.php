@@ -10,20 +10,28 @@ use App\Service\DataDirectoryJsonFile;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
 use App\Service\ScheduledConfigurationBackupRunStore;
+use App\Tests\Support\BackupsDirectoryLockHolderTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use Closure;
 use DateTimeImmutable;
+use DateTimeZone;
+use PHPUnit\Framework\Attributes\Group;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\Lock\Exception\LockConflictedException;
 
 class ConfigurationBackupScheduleCommandTest extends KernelTestCase
 {
+    use BackupsDirectoryLockHolderTrait;
     use ClockSensitiveTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string RUN_FILE_NAME = 'scheduled-backup-run.json';
+
+    private const string LOCK_NAME = 'scheduled-backup-run';
 
     private string $dataDirectory;
 
@@ -209,6 +217,99 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
         $this->assertSame($storedRunFileContents, file_get_contents($runFilePath));
     }
 
+    public function testWorkerStartOnAMissingDataDirectoryOnlyWarnsAndCreatesNothing(): void
+    {
+        $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
+        rmdir($this->dataDirectory);
+        self::bootKernel();
+
+        $executionResult = self::runCommand('app:backup:check-schedule', ['--record-worker-start' => true]);
+
+        $this->assertCommandIsSuccessful($executionResult);
+        $this->assertStringContainsString(
+            'The first expected run could not be stored, the "Sauvegardes" page shows the scheduled backups as not configured until the first run: Symfony\Component\Filesystem\Exception\IOException',
+            $this->flattenText($executionResult->getDisplay()),
+        );
+        $this->assertDisplayNamesNeitherTheDataDirectoryNorAnExceptionMessage($executionResult->getDisplay());
+        $this->assertDirectoryDoesNotExist($this->dataDirectory);
+    }
+
+    #[Group('slow')]
+    public function testRestartWithTheSameScheduleWhileAnotherProcessHoldsTheRunLockNeitherWaitsNorWarns(): void
+    {
+        $this->useDatabaseMode();
+        static::mockTime(new DateTimeImmutable('2026-12-07 10:15:00'));
+        $this->assertCommandIsSuccessful(self::runCommand('app:backup:check-schedule', ['--record-worker-start' => true]));
+        $runFileContentsAfterFirstStart = file_get_contents($this->dataDirectory . '/' . self::RUN_FILE_NAME);
+        $restartTime = new DateTimeImmutable('2026-12-10 08:00:00');
+        $clock = static::mockTime($restartTime);
+        $lockHolderProcess = $this->startBackupsDirectoryLockHolderProcess($this->dataDirectory, self::LOCK_NAME);
+
+        try {
+            $restartExecutionResult = self::runCommand('app:backup:check-schedule', ['--record-worker-start' => true]);
+        } finally {
+            $lockHolderProcess->stop(0);
+        }
+
+        $this->assertCommandIsSuccessful($restartExecutionResult);
+        $this->assertSame(
+            'Scheduled backups: "0 3 * * *", next run on 11/12/2026 03:00:00 (Europe/Paris).',
+            trim($this->flattenText($restartExecutionResult->getDisplay())),
+        );
+        $this->assertSame($runFileContentsAfterFirstStart, file_get_contents($this->dataDirectory . '/' . self::RUN_FILE_NAME));
+        $this->assertEquals($restartTime, $clock->now());
+    }
+
+    public function testScheduleChangeReadsAndReplacesTheStoredRunUnderTheLockSoARunStoredMeanwhileIsKept(): void
+    {
+        $this->useDatabaseMode();
+        $runFilePath = $this->dataDirectory . '/' . self::RUN_FILE_NAME;
+        file_put_contents($runFilePath, '{"ranAt":"2026-12-03T02:00:00.000000Z","status":"created","nextRunAt":"2026-12-06T02:00:00.000000Z","scheduleExpression":"0 3 * * 0"}');
+        $storeOfTheSchedulerOfThePreviousSchedule = $this->buildRunStore(new Filesystem());
+        $runOfTheSchedulerOfThePreviousSchedule = new ScheduledConfigurationBackupRun(
+            new DateTimeImmutable('2026-12-07 02:00:00', new DateTimeZone('UTC')),
+            ConfigurationBackupRecordingStatus::Failed,
+            new DateTimeImmutable('2026-12-13 02:00:00', new DateTimeZone('UTC')),
+            '0 3 * * 0',
+        );
+        $outcomesOfTheSavesTriedAfterEachRead = [];
+        $saveRunOfThePreviousSchedule = static function () use ($storeOfTheSchedulerOfThePreviousSchedule, $runOfTheSchedulerOfThePreviousSchedule, &$outcomesOfTheSavesTriedAfterEachRead): void {
+            try {
+                $storeOfTheSchedulerOfThePreviousSchedule->save($runOfTheSchedulerOfThePreviousSchedule);
+                $outcomesOfTheSavesTriedAfterEachRead[] = 'stored';
+            } catch (LockConflictedException) {
+                $outcomesOfTheSavesTriedAfterEachRead[] = 'refused';
+            }
+        };
+        $filesystemThatLetsAnotherWriterSaveAfterEachRead = new class ($saveRunOfThePreviousSchedule) extends Filesystem {
+            /**
+             * @param Closure(): void $runAfterEachRead
+             */
+            public function __construct(private readonly Closure $runAfterEachRead)
+            {
+            }
+
+            public function readFile(string $filename): string
+            {
+                $fileContents = parent::readFile($filename);
+                ($this->runAfterEachRead)();
+
+                return $fileContents;
+            }
+        };
+        static::getContainer()->set(ScheduledConfigurationBackupRunStore::class, $this->buildRunStore($filesystemThatLetsAnotherWriterSaveAfterEachRead));
+        static::mockTime(new DateTimeImmutable('2026-12-07 10:15:00'));
+
+        $this->assertCommandIsSuccessful(self::runCommand('app:backup:check-schedule', ['--record-worker-start' => true]));
+
+        // The first read, without the lock, only tells that the schedule changed: the read that builds the replacement holds the lock.
+        $this->assertSame(['stored', 'refused'], $outcomesOfTheSavesTriedAfterEachRead);
+        $this->assertSame(
+            '{"ranAt":"2026-12-07T02:00:00.000000Z","status":"failed","nextRunAt":"2026-12-08T02:00:00.000000Z","scheduleExpression":"0 3 * * *"}',
+            file_get_contents($runFilePath),
+        );
+    }
+
     private function assertDisplayNamesNeitherTheDataDirectoryNorAnExceptionMessage(string $display): void
     {
         $displayWithoutWhitespace = (string) preg_replace('/\s+/', '', $display);
@@ -229,6 +330,17 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
         $this->assertInstanceOf(ScheduledConfigurationBackupRunStore::class, $runStore);
 
         return $runStore;
+    }
+
+    private function buildRunStore(Filesystem $filesystemUsedToRead): ScheduledConfigurationBackupRunStore
+    {
+        $dataDirectory = $this->dataDirectory;
+
+        return new ScheduledConfigurationBackupRunStore(
+            new DataDirectoryJsonFile($filesystemUsedToRead, new OwnerOnlyFileWriter(new Filesystem())),
+            new MockClock('2026-12-07 09:15:00', 'UTC'),
+            static fn (): GeolocDataDirectory => new GeolocDataDirectory($dataDirectory),
+        );
     }
 
     private function buildRunStoreWhoseWritesFail(): ScheduledConfigurationBackupRunStore

@@ -86,7 +86,13 @@ final readonly class ScheduledConfigurationBackupRunStore
      */
     private function runWhileHoldingTheLock(Closure $operation): void
     {
-        $lock = (new LockFactory(new FlockStore($this->getDataDirectoryPath())))->createLock(self::LOCK_NAME);
+        $dataDirectoryPath = $this->getDataDirectoryPath();
+        // FlockStore would create a missing data directory, readable by everyone, where the run file cannot be written either.
+        if (!is_dir($dataDirectoryPath)) {
+            throw new IOException('The data directory does not exist: the scheduled backup run cannot be stored.', path: $dataDirectoryPath);
+        }
+
+        $lock = (new LockFactory(new FlockStore($dataDirectoryPath)))->createLock(self::LOCK_NAME);
         if (!BoundedLockWait::tryAcquire($lock, $this->clock, BackupTimeLimits::SCHEDULED_RUN_LOCK_MAXIMUM_WAIT_IN_SECONDS)) {
             throw new LockConflictedException(sprintf('The scheduled backup run lock is still held by another process after %d seconds.', BackupTimeLimits::SCHEDULED_RUN_LOCK_MAXIMUM_WAIT_IN_SECONDS));
         }

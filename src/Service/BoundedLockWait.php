@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Model\BackupTimeLimits;
+use DateTimeZone;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Lock\SharedLockInterface;
 
@@ -15,7 +16,8 @@ final class BoundedLockWait
      */
     public static function tryAcquire(SharedLockInterface $lock, ClockInterface $clock, int $maximumWaitInSeconds): bool
     {
-        $giveUpAt = $clock->now()->modify(sprintf('+%d seconds', $maximumWaitInSeconds));
+        // In the zone of the clock, adding seconds moves the wall clock time: when the clocks go back during the wait, it would last one hour longer.
+        $giveUpAt = $clock->now()->setTimezone(new DateTimeZone('UTC'))->modify(sprintf('+%d seconds', $maximumWaitInSeconds));
 
         while (!$lock->acquire(false)) {
             if ($clock->now() >= $giveUpAt) {

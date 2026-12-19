@@ -114,4 +114,28 @@ class BackupDestinationSynchronizationLockTest extends KernelTestCase
         $this->assertSame(1, $operationRunCount);
         $this->assertSame($startedAt->format('U.u'), $this->clock->now()->format('U.u'));
     }
+
+    public function testSynchronizationGivesUpAfterItsMaximumWaitWhenTheClocksGoBackDuringTheWait(): void
+    {
+        $clockInParisThirtySecondsBeforeTheClocksGoBack = new MockClock('2026-10-25 00:59:30', 'UTC')->withTimeZone('Europe/Paris');
+        $this->assertSame('2026-10-25 02:59:30 +02:00', $clockInParisThirtySecondsBeforeTheClocksGoBack->now()->format('Y-m-d H:i:s P'));
+        $synchronizationLock = new BackupDestinationSynchronizationLock($this->store, $clockInParisThirtySecondsBeforeTheClocksGoBack);
+        mkdir($this->backupsDirectory, 0o700);
+        $competingLock = (new LockFactory(new FlockStore($this->backupsDirectory)))->createLock(BackupDestinationSynchronizationLock::LOCK_NAME);
+        $this->assertTrue($competingLock->acquire(false));
+        $operationRunCount = 0;
+        $startedAt = $clockInParisThirtySecondsBeforeTheClocksGoBack->now();
+
+        try {
+            $operationRan = $synchronizationLock->runWhileHeld(static function () use (&$operationRunCount): void {
+                ++$operationRunCount;
+            }, 60);
+        } finally {
+            $competingLock->release();
+        }
+
+        $this->assertFalse($operationRan);
+        $this->assertSame(0, $operationRunCount);
+        $this->assertSame(60, $clockInParisThirtySecondsBeforeTheClocksGoBack->now()->getTimestamp() - $startedAt->getTimestamp());
+    }
 }

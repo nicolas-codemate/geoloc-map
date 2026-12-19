@@ -214,6 +214,27 @@ class ConfigurationBackupStoreTest extends KernelTestCase
         $this->assertSame(5_000_000, $waitedMicroseconds);
     }
 
+    public function testExclusiveOperationGivesUpAfterFiveSecondsWhenTheClocksGoBackDuringTheWait(): void
+    {
+        $this->clock = new MockClock('2026-10-25 00:59:55', 'UTC')->withTimeZone('Europe/Paris');
+        $this->assertSame('2026-10-25 02:59:55 +02:00', $this->clock->now()->format('Y-m-d H:i:s P'));
+        $store = $this->createStore();
+        mkdir($this->backupsDirectory, 0o700);
+        $competingLock = (new LockFactory(new FlockStore($this->backupsDirectory)))->createLock(ConfigurationBackupStore::CONFIGURATION_BACKUP_LOCK_NAME);
+        $this->assertTrue($competingLock->acquire(false));
+        $startedAt = $this->clock->now();
+
+        try {
+            $store->runExclusively(static fn (): null => null);
+            $this->fail('The lock held elsewhere was not reported.');
+        } catch (LockConflictedException) {
+        } finally {
+            $competingLock->release();
+        }
+
+        $this->assertSame(5, $this->clock->now()->getTimestamp() - $startedAt->getTimestamp());
+    }
+
     public function testFailedWriteLeavesNoTemporaryFile(): void
     {
         $store = $this->createStore();
