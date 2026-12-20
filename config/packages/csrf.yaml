@@ -1,6 +1,0 @@
-# yaml-language-server: $schema=../schema.json
-framework:
-    csrf_protection:
-        # A logout form left open in a tab while the administrator logged out and in again from another tab still logs out:
-        # its token is checked against the origin of the request (Sec-Fetch-Site, Origin or Referer), not against the session.
-        stateless_token_ids: [logout]

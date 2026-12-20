@@ -46,8 +46,6 @@ class AdministrationAuthenticationTest extends WebTestCase
         'HTTP_REFERER' => 'https://localhost/admin/maps/fleet/objects/1/edit',
     ];
 
-    private const array SAME_ORIGIN_FORM_SERVER_PARAMETERS = ['HTTP_SEC_FETCH_SITE' => 'same-origin'];
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -492,22 +490,15 @@ class AdministrationAuthenticationTest extends WebTestCase
     }
 
     /**
-     * @return iterable<string, array{string}>
+     * The logout token is a secret of the session. A token checked against the origin of the request instead has a public value,
+     * and any link of the same site could log the administrator out, for example as the page to return to after the login.
      */
-    public static function foreignFetchSiteProvider(): iterable
-    {
-        yield 'another site' => ['cross-site'];
-        yield 'another subdomain of the same site' => ['same-site'];
-    }
-
-    #[DataProvider('foreignFetchSiteProvider')]
-    public function testLogoutFormSentFromAnotherOriginKeepsTheSession(string $fetchSite): void
+    public function testLogoutLinkOfTheSameSiteWithAPublicTokenValueKeepsTheSession(): void
     {
         $client = $this->createAdministrationClient();
         $this->submitLoginForm($client, self::ADMIN_PASSWORD);
-        $logoutForm = $client->request('GET', '/admin')->selectButton('Déconnexion')->form();
 
-        $client->submit($logoutForm, serverParameters: ['HTTP_SEC_FETCH_SITE' => $fetchSite]);
+        $client->request('GET', '/admin/logout?_csrf_token=csrf-token', server: ['HTTP_SEC_FETCH_SITE' => 'same-origin']);
 
         $this->assertRefusedLogoutLeadsToTheMapsWithTheExpiredFormMessage($client);
     }
@@ -526,15 +517,20 @@ class AdministrationAuthenticationTest extends WebTestCase
         $this->assertSame([ExpiredFormMessage::TEXT], $mapsPage->filter('[role="alert"][data-flash-type="error"]')->each(static fn (Crawler $alert): string => $alert->text()));
     }
 
-    public function testLogoutFormOfATabOpenedBeforeTheLastLoginClosesTheSession(): void
+    /**
+     * Logging out then in again from a second tab invalidates the token of the logout form of a tab opened before.
+     */
+    public function testLogoutFormOfATabOpenedBeforeTheLastLoginKeepsTheSessionAndShowsTheExpiredFormMessage(): void
     {
         $client = $this->createAdministrationClient();
         $this->submitLoginForm($client, self::ADMIN_PASSWORD);
         $olderTabLogoutForm = $this->openLogoutFormThenLogOutFromAnotherTab($client);
         $this->submitLoginForm($client, self::ADMIN_PASSWORD);
 
-        $client->submit($olderTabLogoutForm, serverParameters: self::SAME_ORIGIN_FORM_SERVER_PARAMETERS);
+        $client->submit($olderTabLogoutForm);
 
+        $this->assertRefusedLogoutLeadsToTheMapsWithTheExpiredFormMessage($client);
+        $client->submitForm('Déconnexion');
         self::assertResponseRedirects('/admin/login');
         $this->assertAdministrationIsClosed($client);
     }
@@ -548,7 +544,7 @@ class AdministrationAuthenticationTest extends WebTestCase
         $this->submitLoginForm($client, self::ADMIN_PASSWORD);
         $olderTabLogoutForm = $this->openLogoutFormThenLogOutFromAnotherTab($client);
 
-        $client->submit($olderTabLogoutForm, serverParameters: self::SAME_ORIGIN_FORM_SERVER_PARAMETERS);
+        $client->submit($olderTabLogoutForm);
 
         self::assertResponseRedirects('/admin/login');
         $client->followRedirect();
@@ -672,7 +668,7 @@ class AdministrationAuthenticationTest extends WebTestCase
     private function openLogoutFormThenLogOutFromAnotherTab(KernelBrowser $client): Form
     {
         $olderTabLogoutForm = $client->request('GET', '/admin/backups')->selectButton('Déconnexion')->form();
-        $client->submitForm('Déconnexion', serverParameters: self::SAME_ORIGIN_FORM_SERVER_PARAMETERS);
+        $client->submitForm('Déconnexion');
         self::assertResponseRedirects('/admin/login');
 
         return $olderTabLogoutForm;

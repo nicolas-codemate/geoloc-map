@@ -16,8 +16,9 @@ use Symfony\Component\Security\Core\Exception\LogoutException;
 
 /**
  * Runs before the firewall (1), which answers a refused logout with the generic 403 error page.
- * A logout sent from another site, with a forged token or through GET keeps the session open, so that no third-party page
- * can log the administrator out, and leads back to the administration with the expired-form message.
+ * A logout whose token is refused keeps the session open, so that no third-party page can log the administrator out, and leads
+ * back to the administration with the expired-form message. The form of a tab opened before the last login carries the token
+ * of a previous session and is refused too: the administrator clicks again from the page shown.
  * Only the admin firewall has a logout.
  */
 #[AsEventListener(KernelEvents::EXCEPTION, priority: 2)]
