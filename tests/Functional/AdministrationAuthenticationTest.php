@@ -549,7 +549,29 @@ class AdministrationAuthenticationTest extends WebTestCase
         self::assertResponseRedirects('/admin/login');
         $client->followRedirect();
         self::assertSelectorTextSame('h1', 'Connexion à l\'administration');
+        self::assertSelectorNotExists('[role="alert"]');
         $this->assertAdministrationIsClosed($client);
+    }
+
+    /**
+     * Clearing the cookies of the site, or recreating the container, loses the session of a page still open.
+     * Logging out sends nothing to save, so neither the message about unsaved changes nor the page to return to applies.
+     */
+    public function testLogoutAfterTheSessionWasLostLeadsToTheLoginPageWithoutMessage(): void
+    {
+        $client = $this->createAdministrationClient();
+        $this->submitLoginForm($client, self::ADMIN_PASSWORD);
+        $client->request('GET', '/admin/backups');
+        $client->getCookieJar()->clear();
+
+        $client->submitForm('Déconnexion');
+        self::assertResponseRedirects('/admin/login');
+
+        $client->followRedirect();
+        self::assertSelectorNotExists('[role="alert"]');
+
+        $client->submitForm('Se connecter', ['_password' => self::ADMIN_PASSWORD]);
+        self::assertResponseRedirects('/admin');
     }
 
     public function testLogoutFormOfTheLayoutClosesTheSession(): void

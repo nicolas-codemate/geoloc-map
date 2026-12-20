@@ -17,6 +17,7 @@ use Symfony\Component\Security\Http\Util\TargetPathTrait;
  * Symfony remembers the page to return to after the login for safe requests only: a POST without session
  * (a form saved after the session was lost) would land on the home page and the administrator would not
  * learn that nothing was saved. Here the page the form was on, read from the Referer, becomes the target.
+ * A logout sends nothing to save: it leads to the login page like an anonymous visit.
  */
 final readonly class AdministrationLoginEntryPoint implements AuthenticationEntryPointInterface
 {
@@ -28,6 +29,8 @@ final readonly class AdministrationLoginEntryPoint implements AuthenticationEntr
 
     private const string ADMINISTRATION_PATH_PREFIX = '/admin/';
 
+    private const string LOGOUT_ROUTE_NAME = '_logout_admin';
+
     public function __construct(
         private UrlGeneratorInterface $urlGenerator,
     ) {
@@ -35,7 +38,7 @@ final readonly class AdministrationLoginEntryPoint implements AuthenticationEntr
 
     public function start(Request $request, ?AuthenticationException $authException = null): Response
     {
-        if (!$request->isMethodSafe() && $request->hasSession() && $this->asksForAPage($request)) {
+        if (!$request->isMethodSafe() && $request->hasSession() && $this->asksForAPage($request) && !$this->isLogout($request)) {
             $session = $request->getSession();
 
             $pageOfOrigin = $this->findPageOfOriginFromReferer($request);
@@ -57,6 +60,11 @@ final readonly class AdministrationLoginEntryPoint implements AuthenticationEntr
     private function asksForAPage(Request $request): bool
     {
         return in_array('text/html', $request->getAcceptableContentTypes(), true);
+    }
+
+    private function isLogout(Request $request): bool
+    {
+        return self::LOGOUT_ROUTE_NAME === $request->attributes->get('_route');
     }
 
     private function addExpiredSessionMessageOnce(FlashBagAwareSessionInterface $session): void
