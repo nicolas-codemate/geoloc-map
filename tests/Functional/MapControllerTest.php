@@ -203,6 +203,16 @@ class MapControllerTest extends WebTestCase
         $this->assertStringContainsString('height: 800px', $style);
     }
 
+    public function testMaximumHeightIsKept(): void
+    {
+        $client = static::createClient();
+        $crawler = $client->request('GET', '/test_map_always_open?height=10000');
+
+        self::assertResponseIsSuccessful();
+        $mapStyle = (string) $crawler->filter('[data-controller~="symfony--ux-leaflet-map--map"]')->attr('style');
+        $this->assertStringContainsString('height: 10000px', $mapStyle);
+    }
+
     #[DataProvider('invalidHeightQueryStringProvider')]
     public function testInvalidHeightFallsBackToViewportHeight(string $invalidHeightQueryString): void
     {
@@ -227,6 +237,8 @@ class MapControllerTest extends WebTestCase
         yield 'not a number' => ['height=abc'];
         yield 'decimal' => ['height=500.5'];
         yield 'array' => ['height[]=1'];
+        yield 'above the maximum' => ['height=10001'];
+        yield 'beyond the exact integers of JavaScript' => ['height=9007199254740993'];
         yield 'beyond the integer range' => ['height=99999999999999999999'];
     }
 }
