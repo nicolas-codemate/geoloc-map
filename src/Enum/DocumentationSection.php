@@ -10,6 +10,8 @@ enum DocumentationSection
     case PasswordHashDollarSign;
     case CopiesOutsideTheServer;
     case BackupByEmail;
+    case DatabaseModeStartup;
+    case DataDirectory;
 
     private const string OPERATIONS_GUIDE = 'docs/operations.md';
 
@@ -19,7 +21,7 @@ enum DocumentationSection
     {
         return match ($this) {
             self::EncryptionKey, self::CopiesOutsideTheServer, self::BackupByEmail => self::OPERATIONS_GUIDE,
-            self::PasswordHashDollarSign => self::INSTALLATION_GUIDE,
+            self::PasswordHashDollarSign, self::DatabaseModeStartup, self::DataDirectory => self::INSTALLATION_GUIDE,
         };
     }
 
@@ -30,6 +32,8 @@ enum DocumentationSection
             self::PasswordHashDollarSign => 'The "$" in the hash',
             self::CopiesOutsideTheServer => 'Copies outside the server',
             self::BackupByEmail => 'By e-mail',
+            self::DatabaseModeStartup => 'Startup in `database` mode',
+            self::DataDirectory => 'Data directory',
         };
     }
 

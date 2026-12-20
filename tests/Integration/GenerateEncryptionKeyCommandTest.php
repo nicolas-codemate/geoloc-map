@@ -46,6 +46,8 @@ class GenerateEncryptionKeyCommandTest extends KernelTestCase
 
         $this->assertCommandIsSuccessful($executionResult);
         $this->assertSame("database\n", $executionResult->getOutput());
+        $this->assertStringContainsString('Administration disabled: no password hash', $executionResult->getErrorOutput());
+        $this->assertStringNotContainsString('no encryption key', $executionResult->getErrorOutput());
     }
 
     private function generateEncryptionKey(): string

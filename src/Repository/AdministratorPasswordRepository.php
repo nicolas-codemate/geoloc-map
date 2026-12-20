@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\Entity\AdministratorPassword;
+use App\Exception\UnreadableDatabaseException;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\Exception as DatabaseException;
 use Doctrine\DBAL\Exception\TableNotFoundException;
 use Doctrine\ORM\AbstractQuery;
 use Doctrine\Persistence\ManagerRegistry;
@@ -42,6 +44,8 @@ class AdministratorPasswordRepository extends ServiceEntityRepository
                 ->getOneOrNullResult(AbstractQuery::HYDRATE_ARRAY);
         } catch (TableNotFoundException) {
             return null;
+        } catch (DatabaseException $databaseException) {
+            throw UnreadableDatabaseException::cannotBeQueried($databaseFilePath, $databaseException);
         }
 
         return $passwordRow['passwordHash'] ?? null;

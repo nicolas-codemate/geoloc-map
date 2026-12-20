@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Enum\DocumentationSection;
+use App\Service\DataDirectoryMountCheck;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use App\Tests\Unit\Security\AdministratorPasswordHashTest;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -13,6 +14,7 @@ use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Filesystem\Filesystem;
 
 class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
 {
@@ -22,10 +24,17 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
 
     private const string MAILER_PASSWORD = 'Mailer-Pa55word';
 
+    private const string VALID_ENCRYPTION_KEY = 'dTgcnM0BFjqNDkk24tOKjVdqGC3b7PHXqxdsakH_Vbs';
+
+    /** @var list<string> */
+    private array $mountInfoFilePaths = [];
+
     protected function tearDown(): void
     {
         parent::tearDown();
 
+        (new Filesystem())->remove($this->mountInfoFilePaths);
+        $this->mountInfoFilePaths = [];
         $this->removeTemporarySqliteDatabase();
     }
 
@@ -149,17 +158,231 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
     }
 
     #[DataProvider('missingEncryptionKeyProvider')]
-    public function testDatabaseModeRefusesAMissingEncryptionKeyBeforeCreatingTheDataDirectory(?string $missingEncryptionKey): void
+    public function testDatabaseModeWithoutKeyNorPasswordHashStartsNotConfiguredYet(?string $missingEncryptionKey): void
     {
         $dataDirectory = $this->useMissingDataDirectory('database');
         $this->useEncryptionKey($missingEncryptionKey);
 
+        $commandTester = $this->runPrepareCommand($this->writeMountInfoListing([$dataDirectory]));
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
+        $this->assertSame("database\n", $commandTester->getDisplay());
+        $this->assertDirectoryExists($dataDirectory);
+        $this->assertSame(
+            'Not configured yet: no encryption key in GEOLOC_ENCRYPTION_KEY nor in the key file "' . $this->getEncryptionKeyFilePath() . '", and no password hash in ADMIN_PASSWORD_HASH nor in the "administrator_password" table of the base. No map is served and every /admin path answers 404 until both are set (see ' . DocumentationSection::DatabaseModeStartup->pointer() . ').' . "\n",
+            $commandTester->getErrorOutput(),
+        );
+    }
+
+    public function testDatabaseModeWithAValidKeyFileAndNoPasswordHashOnlyReportsTheDisabledAdministration(): void
+    {
+        $dataDirectory = $this->useTemporarySqliteDatabase('database');
+        $this->removeEncryptionKeyEnvironmentValue();
+        $this->writeEncryptionKeyFile(self::VALID_ENCRYPTION_KEY . "\n");
+
+        $commandTester = $this->runPrepareCommand($this->writeMountInfoListing([$dataDirectory]));
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
+        $this->assertSame("database\n", $commandTester->getDisplay());
+        $this->assertSame(
+            'Administration disabled: no password hash in ADMIN_PASSWORD_HASH nor in the "administrator_password" table of the base. The maps are served and every /admin path answers 404 (see ' . DocumentationSection::DatabaseModeStartup->pointer() . ').' . "\n",
+            $commandTester->getErrorOutput(),
+        );
+    }
+
+    public function testDatabaseModeWithAStoredPasswordHashAndNoKeyReportsTheMissingKeyOnly(): void
+    {
+        $dataDirectory = $this->useTemporarySqliteDatabase('database');
+        $this->removeEncryptionKeyEnvironmentValue();
+        $this->storeAdministratorPasswordHashInFreshBase(self::hashAdminPassword());
+
+        $commandTester = $this->runPrepareCommand($this->writeMountInfoListing([$dataDirectory]));
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
+        $this->assertSame("database\n", $commandTester->getDisplay());
+        $errorOutput = $commandTester->getErrorOutput();
+        $this->assertMatchesRegularExpression('/\A[^\n]+\n\z/', $errorOutput);
+        $this->assertStringStartsWith('Not configured yet: no encryption key in GEOLOC_ENCRYPTION_KEY nor in the key file "' . $this->getEncryptionKeyFilePath() . '".', $errorOutput);
+        $this->assertStringNotContainsString('ADMIN_PASSWORD_HASH', $errorOutput);
+    }
+
+    public function testDatabaseModeWithAKeyFileAndAStoredPasswordHashIsConfiguredAndQuiet(): void
+    {
+        $dataDirectory = $this->useTemporarySqliteDatabase('database');
+        $this->removeEncryptionKeyEnvironmentValue();
+        $this->writeEncryptionKeyFile(self::VALID_ENCRYPTION_KEY);
+        $this->storeAdministratorPasswordHashInFreshBase(self::hashAdminPassword());
+
+        $commandTester = $this->runPrepareCommand($this->writeMountInfoListing([$dataDirectory]));
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
+        $this->assertSame("database\n", $commandTester->getDisplay());
+        $this->assertSame('', $commandTester->getErrorOutput());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function malformedKeyFileContentsProvider(): iterable
+    {
+        yield '42 characters decoding to 31 bytes' => ['EIrQWNt_V4gzuzXBE2Z-GddNCD9oxmiuOwl1fyMpbA'];
+        yield 'two line breaks' => [self::VALID_ENCRYPTION_KEY . "\n\n"];
+        yield 'empty' => [''];
+    }
+
+    #[DataProvider('malformedKeyFileContentsProvider')]
+    public function testDatabaseModeRefusesAMalformedKeyFileWithoutPrintingIt(string $malformedKeyFileContents): void
+    {
+        $this->useTemporarySqliteDatabase('database');
+        $this->removeEncryptionKeyEnvironmentValue();
+        $keyFilePath = $this->writeEncryptionKeyFile($malformedKeyFileContents);
+
         $errorOutput = $this->runPrepareCommandExpectingAFailure();
 
-        $this->assertStringContainsString('GEOLOC_ENCRYPTION_KEY is empty.', $errorOutput);
-        $this->assertStringContainsString('php bin/console app:encryption:generate-key', $errorOutput);
-        $this->assertStringContainsString(DocumentationSection::EncryptionKey->pointer(), $errorOutput);
-        $this->assertDirectoryDoesNotExist($dataDirectory);
+        $this->assertStringContainsString(sprintf('The key file "%s" does not hold a valid key', $keyFilePath), $errorOutput);
+        $trimmedKeyFileContents = trim($malformedKeyFileContents);
+        if ('' !== $trimmedKeyFileContents) {
+            $this->assertStringNotContainsString($trimmedKeyFileContents, $errorOutput);
+        }
+    }
+
+    public function testDatabaseModeRefusesAnUnreadableKeyFile(): void
+    {
+        $this->useTemporarySqliteDatabase('database');
+        $this->removeEncryptionKeyEnvironmentValue();
+        mkdir($this->getEncryptionKeyFilePath());
+
+        $errorOutput = $this->runPrepareCommandExpectingAFailure();
+
+        $this->assertStringContainsString(sprintf('The key file "%s" cannot be read', $this->getEncryptionKeyFilePath()), $errorOutput);
+    }
+
+    #[DataProviderExternal(AdministratorPasswordHashTest::class, 'malformedHashProvider')]
+    public function testDatabaseModeRefusesAMalformedStoredPasswordHashWithoutPrintingIt(string $malformedHash): void
+    {
+        $this->useTemporarySqliteDatabase('database');
+        $this->storeAdministratorPasswordHashInFreshBase($malformedHash);
+
+        $errorOutput = $this->runPrepareCommandExpectingAFailure();
+
+        $this->assertStringContainsString('The administrator password hash stored in the "administrator_password" table', $errorOutput);
+        $this->assertStringNotContainsString(trim($malformedHash), $errorOutput);
+    }
+
+    public function testDatabaseModeRefusesABaseFileThatIsNotASqliteBaseWithoutTheDriverMessage(): void
+    {
+        $dataDirectory = $this->useTemporarySqliteDatabase('database');
+        $databaseFilePath = $dataDirectory . '/geoloc-map.sqlite';
+        file_put_contents($databaseFilePath, str_repeat('not a SQLite base ', 300));
+
+        $errorOutput = $this->runPrepareCommandExpectingAFailure();
+
+        $this->assertStringContainsString(sprintf('The database "%s" cannot be read:', $databaseFilePath), $errorOutput);
+        $this->assertStringNotContainsString('SQLSTATE', $errorOutput);
+    }
+
+    public function testDatabaseModeVariablesWinOverAMalformedKeyFileAndAMalformedStoredPasswordHash(): void
+    {
+        $dataDirectory = $this->useTemporarySqliteDatabase('database');
+        $this->replaceEncryptionKeyEnvironmentValue(self::VALID_ENCRYPTION_KEY);
+        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
+        $this->writeEncryptionKeyFile('not a key');
+        $this->storeAdministratorPasswordHashInFreshBase('plain-password');
+
+        $commandTester = $this->runPrepareCommand($this->writeMountInfoListing([$dataDirectory]));
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
+        $this->assertSame("database\n", $commandTester->getDisplay());
+        $this->assertSame('', $commandTester->getErrorOutput());
+    }
+
+    public function testJsonModeReadsNeitherTheKeyFileNorTheStoredPasswordHash(): void
+    {
+        $this->useTemporarySqliteDatabase('database');
+        $this->storeAdministratorPasswordHashInFreshBase('plain-password');
+        $this->setTestEnvironmentVariable('GEOLOC_CONFIG_STORAGE', 'json');
+        $this->removeEncryptionKeyEnvironmentValue();
+        $this->writeEncryptionKeyFile('not a key');
+
+        $commandTester = $this->runPrepareCommand();
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
+        $this->assertSame("json\n", $commandTester->getDisplay());
+        $this->assertSame('', $commandTester->getErrorOutput());
+    }
+
+    public function testDatabaseModeWarnsWhenTheDataDirectoryIsNotAMountPoint(): void
+    {
+        $dataDirectory = $this->useMissingDataDirectory('database');
+
+        $commandTester = $this->runPrepareCommand($this->writeMountInfoListing(['/', dirname($dataDirectory)]));
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
+        $this->assertSame("database\n", $commandTester->getDisplay());
+        $this->assertStringContainsString(
+            sprintf('The data directory "%s" is not a mount point: replacing the container, as an update does, loses the base, the administrator password and the encryption key it holds.', $dataDirectory),
+            $commandTester->getErrorOutput(),
+        );
+        $this->assertStringContainsString(DocumentationSection::DataDirectory->pointer(), $commandTester->getErrorOutput());
+    }
+
+    public function testDatabaseModeDoesNotWarnWhenTheDataDirectoryIsAMountPoint(): void
+    {
+        $dataDirectory = $this->useMissingDataDirectory('database');
+
+        $commandTester = $this->runPrepareCommand($this->writeMountInfoListing(['/', $dataDirectory]));
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
+        $this->assertStringNotContainsString('mount point', $commandTester->getErrorOutput());
+    }
+
+    public function testDatabaseModeDoesNotWarnWhenTheMountTableCannotBeRead(): void
+    {
+        $dataDirectory = $this->useMissingDataDirectory('database');
+
+        $commandTester = $this->runPrepareCommand($dataDirectory . '-missing-mountinfo');
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
+        $this->assertStringNotContainsString('mount point', $commandTester->getErrorOutput());
+    }
+
+    public function testDatabaseModeWarnsWhenTheKeyFileIsReadableByOtherUsers(): void
+    {
+        $dataDirectory = $this->useTemporarySqliteDatabase('database');
+        $keyFilePath = $this->writeEncryptionKeyFile(self::VALID_ENCRYPTION_KEY);
+        chmod($keyFilePath, 0o644);
+
+        $commandTester = $this->runPrepareCommand($this->writeMountInfoListing([$dataDirectory]));
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
+        $this->assertSame("database\n", $commandTester->getDisplay());
+        $this->assertStringContainsString(
+            sprintf('The key file "%s" is open to other users of the server: run "chmod 600" on it', $keyFilePath),
+            $commandTester->getErrorOutput(),
+        );
+        $this->assertStringNotContainsString(self::VALID_ENCRYPTION_KEY, $commandTester->getErrorOutput());
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function keyFilePermissionsClosedToOtherUsersProvider(): iterable
+    {
+        yield 'owner only' => [0o600];
+        yield 'owner and group, as the ACL mask of the entrypoint shows it' => [0o660];
+    }
+
+    #[DataProvider('keyFilePermissionsClosedToOtherUsersProvider')]
+    public function testDatabaseModeDoesNotWarnWhenTheKeyFileIsClosedToOtherUsers(int $keyFilePermissions): void
+    {
+        $dataDirectory = $this->useTemporarySqliteDatabase('database');
+        $keyFilePath = $this->writeEncryptionKeyFile(self::VALID_ENCRYPTION_KEY);
+        chmod($keyFilePath, $keyFilePermissions);
+
+        $commandTester = $this->runPrepareCommand($this->writeMountInfoListing([$dataDirectory]));
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
+        $this->assertStringNotContainsString('The key file', $commandTester->getErrorOutput());
     }
 
     #[DataProvider('malformedEncryptionKeyProvider')]
@@ -496,9 +719,44 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
         return $errorOutput;
     }
 
-    private function runPrepareCommand(): CommandTester
+    /**
+     * Stores the hash through a kernel of its own, shut down before the command boots another one.
+     */
+    private function storeAdministratorPasswordHashInFreshBase(string $passwordHash): void
+    {
+        $this->createDatabaseSchema(self::bootKernel());
+        $this->storeAdministratorPasswordHash($passwordHash);
+        self::ensureKernelShutdown();
+    }
+
+    /**
+     * Writes a mount table, in the format of /proc/self/mountinfo, that lists the given mount points, and returns its path.
+     *
+     * @param list<string> $mountPoints
+     */
+    private function writeMountInfoListing(array $mountPoints): string
+    {
+        $mountInfoLines = [];
+        foreach ($mountPoints as $mountIndex => $mountPoint) {
+            $mountInfoLines[] = sprintf('%d 1 8:1 /var/lib/docker/volumes/data/_data %s rw,relatime - ext4 /dev/sda1 rw', 100 + $mountIndex, $mountPoint);
+        }
+
+        $mountInfoFilePath = $this->getTemporarySqliteDirectory() . '-mountinfo';
+        file_put_contents($mountInfoFilePath, implode("\n", $mountInfoLines) . "\n");
+        $this->mountInfoFilePaths[] = $mountInfoFilePath;
+
+        return $mountInfoFilePath;
+    }
+
+    /**
+     * Without a mount table, the command reads the one of the process: the temporary data directory is not a mount point there.
+     */
+    private function runPrepareCommand(?string $mountInfoFilePath = null): CommandTester
     {
         $kernel = self::bootKernel();
+        if (null !== $mountInfoFilePath) {
+            static::getContainer()->set(DataDirectoryMountCheck::class, new DataDirectoryMountCheck($mountInfoFilePath, new Filesystem()));
+        }
         $commandTester = new CommandTester((new Application($kernel))->find('app:configuration:prepare-source'));
         $commandTester->execute([], ['capture_stderr_separately' => true]);
 
