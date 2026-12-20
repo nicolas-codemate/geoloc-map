@@ -6,9 +6,7 @@ security:
 
     providers:
         administrator:
-            memory:
-                users:
-                    admin: { password: '%env(ADMIN_PASSWORD_HASH)%', roles: [ROLE_ADMIN] }
+            id: App\Security\AdministratorUserProvider
 
     firewalls:
         admin:

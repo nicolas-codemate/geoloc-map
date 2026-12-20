@@ -4,9 +4,14 @@ declare(strict_types=1);
 
 namespace App\Security;
 
+use App\Enum\ConfigurationStorageMode;
 use App\Exception\InvalidAdministratorPasswordHashException;
+use App\Repository\AdministratorPasswordRepository;
+use App\Service\ConfiguredStorageMode;
+use Closure;
 use SensitiveParameter;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 
 final readonly class AdministratorPasswordHash
 {
@@ -26,42 +31,98 @@ final readonly class AdministratorPasswordHash
 
     private const int ARGON2_MINIMUM_HASH_BYTES = 16;
 
+    /**
+     * @param Closure(): AdministratorPasswordRepository $administratorPasswordRepositoryProvider
+     */
     public function __construct(
         #[Autowire(env: 'ADMIN_PASSWORD_HASH')]
         #[SensitiveParameter]
-        private string $configuredHash,
+        private string $environmentHash,
+        private ConfiguredStorageMode $configuredStorageMode,
+        #[AutowireServiceClosure(AdministratorPasswordRepository::class)]
+        private Closure $administratorPasswordRepositoryProvider,
     ) {
+    }
+
+    /**
+     * A non-blank ADMIN_PASSWORD_HASH wins. In database mode only, the hash stored in the base comes next.
+     * Read at each call, so a hash stored while the workers run is used without a restart.
+     */
+    public function findHash(): ?string
+    {
+        if ($this->isEnvironmentHashSet()) {
+            return $this->environmentHash;
+        }
+
+        return $this->findStoredHash();
+    }
+
+    public function findRecognizedHash(): ?string
+    {
+        $hash = $this->findHash();
+        if (null === $hash || !self::isRecognizedHash($hash)) {
+            return null;
+        }
+
+        return $hash;
     }
 
     public function isConfigured(): bool
     {
-        return '' !== trim($this->configuredHash);
+        return null !== $this->findHash();
     }
 
     public function isRecognized(): bool
     {
-        return $this->isBcryptHash() || $this->isArgon2Hash();
+        return null !== $this->findRecognizedHash();
     }
 
     public function assertIsAbsentOrRecognized(): void
     {
-        if ($this->isConfigured() && !$this->isRecognized()) {
-            throw InvalidAdministratorPasswordHashException::malformed();
+        if ($this->isEnvironmentHashSet()) {
+            if (!self::isRecognizedHash($this->environmentHash)) {
+                throw InvalidAdministratorPasswordHashException::malformed();
+            }
+
+            return;
+        }
+
+        $storedHash = $this->findStoredHash();
+        if (null !== $storedHash && !self::isRecognizedHash($storedHash)) {
+            throw InvalidAdministratorPasswordHashException::malformedInDatabase();
         }
     }
 
-    private function isBcryptHash(): bool
+    private function isEnvironmentHashSet(): bool
     {
-        return 1 === preg_match(self::BCRYPT_HASH_PATTERN, $this->configuredHash);
+        return '' !== trim($this->environmentHash);
+    }
+
+    private function findStoredHash(): ?string
+    {
+        return match ($this->configuredStorageMode->resolve()) {
+            ConfigurationStorageMode::Json => null,
+            ConfigurationStorageMode::Database => ($this->administratorPasswordRepositoryProvider)()->findStoredPasswordHash(),
+        };
+    }
+
+    private static function isRecognizedHash(string $hash): bool
+    {
+        return self::isBcryptHash($hash) || self::isArgon2Hash($hash);
+    }
+
+    private static function isBcryptHash(string $hash): bool
+    {
+        return 1 === preg_match(self::BCRYPT_HASH_PATTERN, $hash);
     }
 
     /**
      * The length of an argon2 hash is free, so only a part of the cut tails is refused: a salt or a hash that
      * is not complete base64, or under the minimum libsodium accepts.
      */
-    private function isArgon2Hash(): bool
+    private static function isArgon2Hash(string $hash): bool
     {
-        if (1 !== preg_match(self::ARGON2_HASH_PATTERN, $this->configuredHash, $hashSegments)) {
+        if (1 !== preg_match(self::ARGON2_HASH_PATTERN, $hash, $hashSegments)) {
             return false;
         }
 

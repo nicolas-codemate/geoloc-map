@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Security;
 
 use App\Exception\InvalidAdministratorPasswordHashException;
+use App\Repository\AdministratorPasswordRepository;
 use App\Security\AdministratorPasswordHash;
+use App\Service\ConfiguredStorageMode;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\PasswordHasher\Hasher\SodiumPasswordHasher;
@@ -79,7 +82,7 @@ class AdministratorPasswordHashTest extends TestCase
     #[DataProvider('recognizedHashProvider')]
     public function testRecognizedHashIsConfiguredAndAccepted(string $recognizedHash): void
     {
-        $administratorPasswordHash = new AdministratorPasswordHash($recognizedHash);
+        $administratorPasswordHash = $this->createAdministratorPasswordHash($recognizedHash);
 
         $this->assertTrue($administratorPasswordHash->isConfigured());
         $this->assertTrue($administratorPasswordHash->isRecognized());
@@ -90,12 +93,12 @@ class AdministratorPasswordHashTest extends TestCase
     #[DataProvider('malformedHashProvider')]
     public function testMalformedHashIsConfiguredButRefused(string $malformedHash): void
     {
-        $administratorPasswordHash = new AdministratorPasswordHash($malformedHash);
+        $administratorPasswordHash = $this->createAdministratorPasswordHash($malformedHash);
 
         $this->assertTrue($administratorPasswordHash->isConfigured());
         $this->assertFalse($administratorPasswordHash->isRecognized());
 
-        $this->expectException(InvalidAdministratorPasswordHashException::class);
+        $this->expectExceptionObject(InvalidAdministratorPasswordHashException::malformed());
 
         $administratorPasswordHash->assertIsAbsentOrRecognized();
     }
@@ -103,11 +106,101 @@ class AdministratorPasswordHashTest extends TestCase
     #[DataProvider('blankHashProvider')]
     public function testBlankHashIsNotConfiguredAndAccepted(string $blankHash): void
     {
-        $administratorPasswordHash = new AdministratorPasswordHash($blankHash);
+        $administratorPasswordHash = $this->createAdministratorPasswordHash($blankHash);
 
+        $this->assertNull($administratorPasswordHash->findHash());
         $this->assertFalse($administratorPasswordHash->isConfigured());
         $this->assertFalse($administratorPasswordHash->isRecognized());
 
         $administratorPasswordHash->assertIsAbsentOrRecognized();
+    }
+
+    #[DataProvider('recognizedHashProvider')]
+    public function testRecognizedStoredHashIsUsedWhenTheVariableIsBlank(string $recognizedHash): void
+    {
+        $administratorPasswordHash = $this->createAdministratorPasswordHash('  ', $recognizedHash);
+
+        $this->assertSame($recognizedHash, $administratorPasswordHash->findHash());
+        $this->assertSame($recognizedHash, $administratorPasswordHash->findRecognizedHash());
+        $this->assertTrue($administratorPasswordHash->isConfigured());
+        $this->assertTrue($administratorPasswordHash->isRecognized());
+
+        $administratorPasswordHash->assertIsAbsentOrRecognized();
+    }
+
+    #[DataProvider('malformedHashProvider')]
+    public function testMalformedStoredHashIsRefusedWithTheTableNameAndWithoutQuotingIt(string $malformedHash): void
+    {
+        $administratorPasswordHash = $this->createAdministratorPasswordHash('', $malformedHash);
+
+        $this->assertTrue($administratorPasswordHash->isConfigured());
+        $this->assertFalse($administratorPasswordHash->isRecognized());
+        $this->assertNull($administratorPasswordHash->findRecognizedHash());
+
+        try {
+            $administratorPasswordHash->assertIsAbsentOrRecognized();
+            $this->fail('A malformed stored hash must be refused.');
+        } catch (InvalidAdministratorPasswordHashException $invalidHashException) {
+            $this->assertStringContainsString('"administrator_password" table', $invalidHashException->getMessage());
+            $this->assertStringNotContainsString('single quotes', $invalidHashException->getMessage());
+            $this->assertStringNotContainsString(trim($malformedHash), $invalidHashException->getMessage());
+        }
+    }
+
+    public function testNonBlankVariableWinsWithoutReadingTheStoredHash(): void
+    {
+        $environmentHash = password_hash('environment password', PASSWORD_BCRYPT, ['cost' => 4]);
+        $administratorPasswordHash = new AdministratorPasswordHash(
+            $environmentHash,
+            new ConfiguredStorageMode('database'),
+            self::failWhenTheStoredHashIsRead(...),
+        );
+
+        $this->assertSame($environmentHash, $administratorPasswordHash->findHash());
+        $this->assertTrue($administratorPasswordHash->isRecognized());
+        $administratorPasswordHash->assertIsAbsentOrRecognized();
+    }
+
+    public function testMalformedVariableIsRefusedEvenWithARecognizedStoredHash(): void
+    {
+        $storedHash = password_hash('stored password', PASSWORD_BCRYPT, ['cost' => 4]);
+        $administratorPasswordHash = $this->createAdministratorPasswordHash('plain-password', $storedHash);
+
+        $this->assertFalse($administratorPasswordHash->isRecognized());
+
+        $this->expectExceptionObject(InvalidAdministratorPasswordHashException::malformed());
+
+        $administratorPasswordHash->assertIsAbsentOrRecognized();
+    }
+
+    public function testJsonModeNeverReadsTheStoredHash(): void
+    {
+        $administratorPasswordHash = new AdministratorPasswordHash(
+            '',
+            new ConfiguredStorageMode('json'),
+            self::failWhenTheStoredHashIsRead(...),
+        );
+
+        $this->assertNull($administratorPasswordHash->findHash());
+        $this->assertFalse($administratorPasswordHash->isConfigured());
+        $this->assertFalse($administratorPasswordHash->isRecognized());
+        $administratorPasswordHash->assertIsAbsentOrRecognized();
+    }
+
+    private function createAdministratorPasswordHash(string $environmentHash, ?string $storedHash = null): AdministratorPasswordHash
+    {
+        $administratorPasswordRepository = $this->createStub(AdministratorPasswordRepository::class);
+        $administratorPasswordRepository->method('findStoredPasswordHash')->willReturn($storedHash);
+
+        return new AdministratorPasswordHash(
+            $environmentHash,
+            new ConfiguredStorageMode('database'),
+            static fn(): AdministratorPasswordRepository => $administratorPasswordRepository,
+        );
+    }
+
+    private static function failWhenTheStoredHashIsRead(): never
+    {
+        throw new LogicException('The stored hash must not be read.');
     }
 }

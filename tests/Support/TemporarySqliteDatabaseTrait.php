@@ -213,6 +213,17 @@ trait TemporarySqliteDatabaseTrait
         return $this->getTemporarySqliteDirectory() . '/' . GeolocEncryptionKeySource::KEY_FILE_NAME;
     }
 
+    /**
+     * Call it once the schema is created.
+     */
+    protected function storeAdministratorPasswordHash(string $passwordHash): void
+    {
+        $this->getDatabaseConnection()->executeStatement(
+            'INSERT OR REPLACE INTO administrator_password (id, password_hash) VALUES (1, ?)',
+            [$passwordHash],
+        );
+    }
+
     protected static function hashAdminPassword(): string
     {
         return password_hash(self::ADMIN_PASSWORD, PASSWORD_BCRYPT, ['cost' => 4]);
