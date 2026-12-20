@@ -19,7 +19,7 @@ The administration is enabled when both conditions are true:
 
 Otherwise, every path under `/admin` answers 404. In `json` mode, `ADMIN_PASSWORD_HASH` is ignored.
 
-Once the administrator is logged in, an address under `/admin` that matches no page shows the page `Page introuvable` (status 404) with a link `Voir la liste des cartes`: an object or a backup that no longer exists, or a mistyped address. The address of an unknown map shows `Carte introuvable` instead (see [Manage maps](#manage-maps)). A disabled administration answers with the generic 404 page, which tells nothing about it.
+When the administration is enabled, an address under `/admin` that matches no page shows the page `Page introuvable` (status 404) with a link `Voir la liste des cartes`: an object or a backup that no longer exists, or a mistyped address. A visitor who is not logged in sees the login page first. A confirmation or error message waiting to be shown is not shown on this page: it stays for the next page. The address of an unknown map shows `Carte introuvable` instead (see [Manage maps](#manage-maps)). A disabled administration answers with the generic 404 page, which tells nothing about it.
 
 `/admin` and every path under it never show a map, in both modes. A map named `admin` cannot be reached: rename it. Maps named `administrator` or `admin-fleet` are not affected.
 
