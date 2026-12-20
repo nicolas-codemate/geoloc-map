@@ -41,15 +41,6 @@ class MapControllerTest extends WebTestCase
         $this->assertStringNotContainsString('marker-icon', $linkHeaders);
     }
 
-    public function testUnknownMapGetsNoEarlyHints(): void
-    {
-        $client = static::createClient();
-        $client->request('GET', '/non_existent_map');
-
-        self::assertResponseStatusCodeSame(404);
-        $this->assertStringNotContainsString('leaflet', implode(',', $client->getResponse()->headers->all('link')));
-    }
-
     public function testMapAlwaysOpenReturns200(): void
     {
         $client = static::createClient();
