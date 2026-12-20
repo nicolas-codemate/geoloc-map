@@ -565,13 +565,7 @@ class AdministrationAuthenticationTest extends WebTestCase
         $client->getCookieJar()->clear();
 
         $client->submitForm('Déconnexion');
-        self::assertResponseRedirects('/admin/login');
-
-        $client->followRedirect();
-        self::assertSelectorNotExists('[role="alert"]');
-
-        $client->submitForm('Se connecter', ['_password' => self::ADMIN_PASSWORD]);
-        self::assertResponseRedirects('/admin');
+        $this->assertLoginPageWithoutMessageLeadsToTheMapsAfterTheLogin($client);
     }
 
     public function testLogoutAddressOpenedWithoutSessionIsNoPageToReturnToAfterTheLogin(): void
@@ -579,13 +573,7 @@ class AdministrationAuthenticationTest extends WebTestCase
         $client = $this->createAdministrationClient();
 
         $client->request('GET', '/admin/logout');
-        self::assertResponseRedirects('/admin/login');
-
-        $client->followRedirect();
-        self::assertSelectorNotExists('[role="alert"]');
-
-        $client->submitForm('Se connecter', ['_password' => self::ADMIN_PASSWORD]);
-        self::assertResponseRedirects('/admin');
+        $this->assertLoginPageWithoutMessageLeadsToTheMapsAfterTheLogin($client);
     }
 
     public function testLogoutFormSentAfterTheLogoutAddressWasOpenedWithoutSessionLeadsToTheMapsAfterTheLogin(): void
@@ -597,13 +585,7 @@ class AdministrationAuthenticationTest extends WebTestCase
         $client->request('GET', '/admin/logout');
 
         $client->submit($openPageLogoutForm);
-        self::assertResponseRedirects('/admin/login');
-
-        $client->followRedirect();
-        self::assertSelectorNotExists('[role="alert"]');
-
-        $client->submitForm('Se connecter', ['_password' => self::ADMIN_PASSWORD]);
-        self::assertResponseRedirects('/admin');
+        $this->assertLoginPageWithoutMessageLeadsToTheMapsAfterTheLogin($client);
     }
 
     /**
@@ -752,6 +734,17 @@ class AdministrationAuthenticationTest extends WebTestCase
         $client->followRedirect();
         self::assertResponseIsSuccessful();
         self::assertSelectorTextSame('[role="alert"][data-flash-type="error"]', ExpiredFormMessage::TEXT);
+    }
+
+    private function assertLoginPageWithoutMessageLeadsToTheMapsAfterTheLogin(KernelBrowser $client): void
+    {
+        self::assertResponseRedirects('/admin/login');
+
+        $client->followRedirect();
+        self::assertSelectorNotExists('[role="alert"]');
+
+        $client->submitForm('Se connecter', ['_password' => self::ADMIN_PASSWORD]);
+        self::assertResponseRedirects('/admin');
     }
 
     private function assertAdministrationIsClosed(KernelBrowser $client): void

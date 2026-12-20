@@ -29,7 +29,7 @@ final readonly class AdministrationLoginEntryPoint implements AuthenticationEntr
 
     private const string ADMINISTRATION_PATH_PREFIX = '/admin/';
 
-    private const string LOGOUT_ROUTE_NAME = '_logout_admin';
+    private const string LOGOUT_ROUTE_NAME = '_logout_'.self::FIREWALL_NAME;
 
     public function __construct(
         private UrlGeneratorInterface $urlGenerator,
@@ -76,13 +76,8 @@ final readonly class AdministrationLoginEntryPoint implements AuthenticationEntr
      */
     private function forgetPageToReturnTo(Request $request): void
     {
-        if (!$request->hasSession()) {
-            return;
-        }
-
-        $session = $request->getSession();
-        if ($session->isStarted() || $request->hasPreviousSession()) {
-            $this->removeTargetPath($session, self::FIREWALL_NAME);
+        if ($request->hasSession() && ($request->getSession()->isStarted() || $request->hasPreviousSession())) {
+            $this->removeTargetPath($request->getSession(), self::FIREWALL_NAME);
         }
     }
 
