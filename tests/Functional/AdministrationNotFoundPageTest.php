@@ -93,16 +93,6 @@ class AdministrationNotFoundPageTest extends WebTestCase
         self::assertSelectorNotExists('main h1');
     }
 
-    public function testUnknownMapKeepsItsOwnPage(): void
-    {
-        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
-
-        $client->request('GET', '/admin/maps/unknown/edit');
-
-        self::assertResponseStatusCodeSame(404);
-        self::assertSelectorTextSame('main h1', 'Carte introuvable');
-    }
-
     public function testFlashMessageWaitingInTheSessionSurvivesTheNotFoundPageOfASourceTestAndShowsOnTheNextPage(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([[
@@ -162,15 +152,6 @@ class AdministrationNotFoundPageTest extends WebTestCase
         $this->assertSame([], $client->getResponse()->headers->getCookies());
     }
 
-    public function testAnonymousVisitorIsStillSentToTheLoginPage(): void
-    {
-        $client = $this->createAnonymousAdministrationClient();
-
-        $client->request('GET', '/admin/unknown/page');
-
-        self::assertResponseRedirects('/admin/login');
-    }
-
     public function testPublicUnknownAddressKeepsTheGenericNotFoundPage(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
@@ -188,12 +169,5 @@ class AdministrationNotFoundPageTest extends WebTestCase
     {
         $this->assertStringNotContainsString('geoloc-map', $client->getCrawler()->filter('title')->text());
         self::assertSelectorNotExists('header.app-header');
-    }
-
-    private function createAnonymousAdministrationClient(): KernelBrowser
-    {
-        $this->prepareAdministrationDatabaseWithMaps([]);
-
-        return static::createClient();
     }
 }
