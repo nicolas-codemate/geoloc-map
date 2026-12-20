@@ -35,6 +35,11 @@ final readonly class DatabaseMapConfigurationSource implements MapConfigurationS
         return array_map($this->readAndLogUnreadableObjects(...), $this->storedMapPivotReader->readAll());
     }
 
+    public function hasMapNamed(string $mapName): bool
+    {
+        return $this->mapDefinitionRepository->count(['name' => $mapName]) > 0;
+    }
+
     public function findManualClosureByMapName(string $mapName): ?ManualClosure
     {
         return $this->mapManualClosureRepository->findManualClosureByMapName($mapName);

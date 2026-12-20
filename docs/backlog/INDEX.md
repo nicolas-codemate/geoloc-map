@@ -15,6 +15,7 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Confier la relecture des champs restaurés à chaque contrôleur plutôt qu'à des événements rejoués](confier-la-relecture-des-champs-restaures-a-chaque-controleu.md) | technical_debt | #87 |
 | [Construire les champs du formulaire du test de parité avec TimeRuleSettings](construire-les-champs-du-formulaire-du-test-de-parite-avec-t.md) | technical_debt | #145 |
 | [Couper le suivi sur tout déplacement non programmatique, sans fenêtre de temps](couper-le-suivi-sur-tout-deplacement-non-programmatique-sans.md) | technical_debt | #147 |
+| [Couvrir le retrait des en-têtes des Early Hints par un test sur un vrai serveur](couvrir-le-retrait-des-en-tetes-des-early-hints-par-un-test.md) | test_gap | #172 |
 | [Dates et dernière erreur de la destination e-mail partagées entre conteneurs](dates-et-derniere-erreur-de-la-destination-e-mail-partagees.md) | technical_debt | #82 |
 | [Déclarer `sourceStatesUrl` dans un gabarit de base de la fiche d'une carte](declarer-sourcestatesurl-dans-un-gabarit-de-base-de-la-fiche.md) | technical_debt | #87 |
 | [Dire l'âge des positions dans le badge « Sources » de la liste des cartes](dire-l-age-des-positions-dans-le-badge-sources-de-la-liste-d.md) | product | #98 |

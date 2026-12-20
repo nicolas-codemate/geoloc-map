@@ -6,11 +6,13 @@ namespace App\Controller;
 
 use App\Exception\MapConfigNotFoundException;
 use App\Service\MapConfigBuilder;
+use App\Service\MapConfigurationSourceInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Asset\Packages;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\WebLink\Link;
 use Twig\Error\RuntimeError;
@@ -36,12 +38,13 @@ class MapController extends AbstractController
         LoggerInterface $logger,
         Request $request,
         Packages $assetPackages,
+        MapConfigurationSourceInterface $mapConfigurationSource,
     ): Response {
-        // Send Early Hints (HTTP 103) to preload critical Leaflet assets
-        $this->sendEarlyHints([
-            (new Link('preload', $assetPackages->getUrl('vendor/leaflet/dist/leaflet.min.css')))->withAttribute('as', 'style'),
-            (new Link('preload', $assetPackages->getUrl('vendor/leaflet/dist/images/marker-icon.png')))->withAttribute('as', 'image'),
-        ]);
+        if (!$mapConfigurationSource->hasMapNamed($mapName)) {
+            throw $this->createMapNotFoundException($mapName, $logger);
+        }
+
+        $this->sendEarlyHintsOfTheMapPage($assetPackages);
 
         try {
             return $this->render('map.html.twig', [
@@ -51,11 +54,40 @@ class MapController extends AbstractController
 
         } catch (RuntimeError $exception) {
             if ($exception->getPrevious() instanceof MapConfigNotFoundException) {
-                $logger->info(sprintf('Map config "%s" not found.', $mapName));
-                throw $this->createNotFoundException();
+                throw $this->createMapNotFoundException($mapName, $logger);
             }
-            throw $exception; // rethrow other runtime errors
+            throw $exception;
         }
+    }
+
+    /**
+     * Only what the page uses at once, since the browser warns about a preload left unused: the Leaflet marker icon
+     * never is, the markers are drawn as inline SVG.
+     *
+     * PHP copies the headers of the early hints into the final response, next to the ones that response sets itself:
+     * withdrawing them once sent leaves each header once in the page as in an error page.
+     */
+    private function sendEarlyHintsOfTheMapPage(Packages $assetPackages): void
+    {
+        $earlyHintsResponse = $this->sendEarlyHints([
+            (new Link('preload', $assetPackages->getUrl('vendor/leaflet/dist/leaflet.min.css')))->withAttribute('as', 'style'),
+        ]);
+
+        // Under the CLI the output has already started, so no early hints went out and header_remove() would warn.
+        if (headers_sent()) {
+            return;
+        }
+
+        foreach ($earlyHintsResponse->headers->keys() as $headerName) {
+            header_remove($headerName);
+        }
+    }
+
+    private function createMapNotFoundException(string $mapName, LoggerInterface $logger): NotFoundHttpException
+    {
+        $logger->info(sprintf('Map config "%s" not found.', $mapName));
+
+        return $this->createNotFoundException();
     }
 
     /**

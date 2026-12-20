@@ -42,6 +42,18 @@ class JsonMapConfigurationSourceTest extends TestCase
         $this->assertNull($source->findByMapName(''));
     }
 
+    public function testHasMapNamedTellsWhetherAMapOfThatNameExists(): void
+    {
+        $source = new JsonMapConfigurationSource([
+            ['default_zoom_level' => 10],
+            ['mapName' => 'first_map'],
+        ]);
+
+        $this->assertTrue($source->hasMapNamed('first_map'));
+        $this->assertFalse($source->hasMapNamed('unknown_map'));
+        $this->assertFalse($source->hasMapNamed(''));
+    }
+
     public function testFindAllReturnsEveryMapConfigurationInOrder(): void
     {
         $source = new JsonMapConfigurationSource([

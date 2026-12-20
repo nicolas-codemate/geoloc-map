@@ -77,6 +77,14 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
         $this->assertNull($this->databaseSource->findByMapName('unknown_map'));
     }
 
+    public function testHasMapNamedTellsWhetherAMapOfThatNameIsStored(): void
+    {
+        $this->storeMapConfigurations([['mapName' => 'first_map']]);
+
+        $this->assertTrue($this->databaseSource->hasMapNamed('first_map'));
+        $this->assertFalse($this->databaseSource->hasMapNamed('unknown_map'));
+    }
+
     public function testFindManualClosureByMapNameReturnsTheStoredClosureOfThatMapOnly(): void
     {
         $this->storeMapConfigurations([['mapName' => 'closed_map'], ['mapName' => 'open_map']]);
