@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { normalizeTimeInput, summarizeRule } from '../../assets/admin/time_rule_summary.js';
+import { doesDateExist } from '../../assets/admin/time_rule_dates.js';
+import { normalizeTimeInput, parseTypedDate, summarizeRule } from '../../assets/admin/time_rule_summary.js';
 
 const fixture = JSON.parse(readFileSync(new URL('../Fixtures/time_rule_summaries.json', import.meta.url), 'utf8'));
 
@@ -51,3 +52,23 @@ for (const timeInput of fixture.timeInputs) {
         assert.equal(normalizeTimeInput(timeInput.typed), timeInput.normalized);
     });
 }
+
+for (const typedDate of fixture.typedDates) {
+    test(`date typed as "${typedDate.typed}" ${typedDate.exists ? 'exists' : 'does not exist'}`, () => {
+        assert.equal(doesDateExist(parseTypedDate(typedDate.typed)), typedDate.exists);
+    });
+}
+
+test('a day skipped by the time zone of the browser still exists, as on the server', () => {
+    const timeZoneBeforeTest = process.env.TZ;
+    process.env.TZ = 'Pacific/Apia';
+    try {
+        assert.equal(doesDateExist(parseTypedDate('30/12/2011')), true);
+    } finally {
+        if (timeZoneBeforeTest === undefined) {
+            delete process.env.TZ;
+        } else {
+            process.env.TZ = timeZoneBeforeTest;
+        }
+    }
+});

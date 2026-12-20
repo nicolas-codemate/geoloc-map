@@ -43,4 +43,5 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Résumé d'erreurs sur la confirmation de restauration d'une sauvegarde stockée](resume-d-erreurs-sur-la-confirmation-de-restauration-d-une-s.md) | product | #94 |
 | [Retirer les périodes d'ouverture calculées pour rien dans DaySchedule](retirer-les-periodes-d-ouverture-calculees-pour-rien-dans-da.md) | technical_debt | #145 |
 | [Réutiliser une seule session SMTP pour tous les destinataires d'un envoi](reutiliser-une-seule-session-smtp-pour-tous-les-destinataire.md) | technical_debt | #79 |
+| [Signaler une date inexistante déjà présente dans le champ Dates d'une règle horaire](signaler-une-date-inexistante-deja-presente-dans-le-champ-da.md) | bug | #165 |
 | [Sortir le calcul des minutes sautées et des intervalles de MapScheduleStateCalculator](sortir-le-calcul-des-minutes-sautees-et-des-intervalles-de-m.md) | technical_debt | #145 |

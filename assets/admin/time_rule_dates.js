@@ -3,6 +3,7 @@ import { normalizeTypedDates, parseTypedDate, splitTypedDates } from './time_rul
 export const DATES_FIELD_SELECTOR = 'input[name$="[dates]"]';
 const DATE_LIST_ROW_SELECTOR = '[data-date-list-field]';
 const LEAP_YEAR = 2000;
+const DAYS_IN_MONTHS_OF_A_COMMON_YEAR = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const ANNUAL_TAG_SUFFIX = ' · chaque année';
 const PAST_TAG_SUFFIX = ' · passée';
 
@@ -20,15 +21,26 @@ function readDatesOfRule(ruleItem) {
     return normalizeTypedDates(splitTypedDates(findDatesField(ruleItem).value));
 }
 
-function doesDateExist({ day, month, year }) {
+function isLeapYear(year) {
+    return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+}
+
+/**
+ * Same rule as PHP's checkdate() on the server: a calendar day of year 1 or later, whatever the time zone of the browser.
+ */
+export function doesDateExist({ day, month, year }) {
     const yearToCheck = year === null ? LEAP_YEAR : Number(year);
+    const monthNumber = Number(month);
     const dayNumber = Number(day);
-    const monthIndex = Number(month) - 1;
 
-    const candidate = new Date(0);
-    candidate.setFullYear(yearToCheck, monthIndex, dayNumber);
+    if (yearToCheck < 1 || monthNumber < 1 || monthNumber > 12 || dayNumber < 1) {
+        return false;
+    }
 
-    return candidate.getFullYear() === yearToCheck && candidate.getMonth() === monthIndex && candidate.getDate() === dayNumber;
+    const isFebruaryOfALeapYear = monthNumber === 2 && isLeapYear(yearToCheck);
+    const daysInMonth = isFebruaryOfALeapYear ? 29 : DAYS_IN_MONTHS_OF_A_COMMON_YEAR[monthNumber - 1];
+
+    return dayNumber <= daysInMonth;
 }
 
 function isPreciseDateInThePast(date) {
