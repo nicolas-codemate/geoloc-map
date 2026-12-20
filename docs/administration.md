@@ -19,6 +19,8 @@ The administration is enabled when both conditions are true:
 
 Otherwise, every path under `/admin` answers 404. In `json` mode, `ADMIN_PASSWORD_HASH` is ignored.
 
+When the administration is enabled, an address under `/admin` that matches no page shows the page `Page introuvable` (status 404) with a link `Voir la liste des cartes`: an object or a backup that no longer exists, or a mistyped address. A visitor who is not logged in sees the login page first. A confirmation or error message waiting to be shown is not shown on this page: it stays for the next page. The address of an unknown map shows `Carte introuvable` instead (see [Manage maps](#manage-maps)). A disabled administration answers with the generic 404 page, which tells nothing about it.
+
 `/admin` and every path under it never show a map, in both modes. A map named `admin` cannot be reached: rename it. Maps named `administrator` or `admin-fleet` are not affected.
 
 In `database` mode, a value of `ADMIN_PASSWORD_HASH` that is not a complete hash stops the container at startup (see [The "$" in the hash](installation.md#the--in-the-hash)). An empty value does not stop the container: the administration is disabled.
@@ -203,7 +205,7 @@ A rule imported with a slot that crosses midnight (for example `22:00` to `06:00
 
 The `Objets géolocalisés` tab of a map, `/admin/maps/{mapName}/objects`, lists its geolocated objects, in order. `Ajouter un objet` opens the creation page; `Modifier` next to an object opens its edit page, and `Supprimer` opens a confirmation window (the page `/admin/maps/{mapName}/objects/{objectId}/delete` shows the same content and still answers). Saving or deleting an object comes back to this list. It is the same data as `objects` of `GEOLOC_OBJECTS`. A new object goes last. The order of the list is kept in the export, but it has no effect on the public page, and it cannot be changed in the administration. Under the name of each object, the list shows its source type (`Source HTTP` or `Simulation`) and its source state, described in [Source state](#source-state).
 
-The pages of an object carry its identifier after the name of the map, for example `/admin/maps/fleet/objects/12/edit`, since the name of an object can hold any character. This identifier changes at each import and restore: an address of an object page saved before then answers 404. Open the object again from the list.
+The pages of an object carry its identifier after the name of the map, for example `/admin/maps/fleet/objects/12/edit`, since the name of an object can hold any character. This identifier changes at each import and restore: an address of an object page saved before then shows `Page introuvable`. Open the object again from the list.
 
 Each page reads only the object it works on. An object whose parameters cannot be decrypted (see [Wrong key](operations.md#wrong-key)) stays listed: its edit page redirects to the list of objects with an error, and it can still be deleted.
 
@@ -320,7 +322,7 @@ The value of a URL or of a query parameter is never shown, only the key of the p
 After the import:
 
 - The public address of a map kept in the file does not change. A deleted map answers 404 at once. Open map pages follow the new configuration at their next refresh.
-- Every map, time rule and object gets a new identifier, and the creation dates start again. The pages of a map keep their address, which carries its name: reload a page left open on a map of the file before you save it, since its form still shows the values from before the import. A page left open on a deleted map shows `Carte introuvable`, and a page left open on an object answers 404, since the address of an object carries its identifier: go back to the list.
+- Every map, time rule and object gets a new identifier, and the creation dates start again. The pages of a map keep their address, which carries its name: reload a page left open on a map of the file before you save it, since its form still shows the values from before the import. A page left open on a deleted map shows `Carte introuvable`, and a page left open on an object shows `Page introuvable`, since the address of an object carries its identifier: go back to the list.
 - The message names the backup that holds the configuration before the import: `La configuration importée a remplacé la configuration précédente : 2 cartes. L'état précédent est dans la sauvegarde « Avant import » du …`. When the newest backup already holds it, no file is written and the message names that backup, for example `« Modification »`. To undo the import, restore that backup on the page `Sauvegardes` (see [Restore](operations.md#restore)).
 - The import is never refused because of this backup. When an object of the current configuration cannot be decrypted, no backup is written, and the page shows `Aucune sauvegarde de l'état précédent : des objets ne peuvent pas être déchiffrés (…).` When the backup cannot be written, it shows `Aucune sauvegarde de l'état précédent : elle n'a pas pu être écrite.` An import refused or failed after this backup keeps it.
 - The manual closure of a map (see [Close a map](#close-a-map)) is kept for the map of the file with the same name: an import neither closes nor reopens a map.

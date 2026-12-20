@@ -27,6 +27,7 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Lire et normaliser les cartes du mode json dans la source json plutôt que dans MapConfigBuilder](lire-les-cartes-du-mode-json-dans-la-source-json-plutot-que.md) | technical_debt | #149 |
 | [Marquer le champ d'heure refusé dans « Règles horaires »](marquer-le-champ-d-heure-refuse-dans-regles-horaires.md) | product | #94 |
 | [Ne lire que l'identifiant de la carte pour le badge des sources](ne-lire-que-l-identifiant-de-la-carte-pour-le-badge-des-sour.md) | technical_debt | #148 |
+| [Ne plus consommer les messages en attente avec la page « Carte introuvable » d'un rafraîchissement en arrière-plan](ne-plus-consommer-les-messages-en-attente-avec-la-page-carte.md) | bug | #168 |
 | [Ne plus journaliser le message d'exception tiers d'un objet indéchiffrable](ne-plus-journaliser-le-message-d-exception-tiers-d-un-objet.md) | bug | #85 |
 | [Nommer le paramètre refusé dans « Tester la source »](nommer-le-parametre-refuse-dans-tester-la-source.md) | product | #94 |
 | [Partager l'accès au prochain changement mémorisé entre les tests de MapLive](partager-l-acces-au-prochain-changement-memorise-entre-les-t.md) | technical_debt | #145 |
