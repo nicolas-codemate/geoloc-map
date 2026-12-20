@@ -137,9 +137,7 @@ class TimeRuleSummaryParityTest extends TestCase
     #[DataProvider('typedDateProvider')]
     public function testTypedDateExistsOnlyWhenTheBrowserAcceptsIt(string $typedDate, bool $expectedExistence): void
     {
-        $pivotDate = FrenchDateFormat::DayMonthAndYear->parseFrenchDate($typedDate)
-            ?? FrenchDateFormat::DayAndMonth->parseFrenchDate($typedDate);
-        $this->assertNotNull($pivotDate);
+        [$pivotDate] = (new DayListTransformer())->reverseTransform($typedDate);
 
         $this->assertSame($expectedExistence, DayMatcher::fromString($pivotDate)->designatesAnExistingDate());
     }
