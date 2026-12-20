@@ -18,12 +18,12 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The same fixture is read by tests/js/time_rule_summary.test.mjs: a summary or a time that changes on one side only breaks that side's test.
+ * The same fixture is read by tests/js/time_rule_summary.test.mjs: a summary, a time or a date check that changes on one side only breaks that side's test.
  *
  * @phpstan-type TimeSlots list<array{startTime: string, endTime: string}>
  * @phpstan-type Form array{checkedWeekdays: list<string>, includesAllFrenchHolidays: bool, holidayNames: list<string>, dates: list<string>, timeSlots: TimeSlots}
  * @phpstan-type SummaryCase array{name: string, pivotDays: list<string>, mode: string, timeSlots: TimeSlots, form: Form, summary: string}
- * @phpstan-type Fixture array{weekdayLabels: list<string>, timeRuleModes: array<string, string>, summaries: list<SummaryCase>, timeInputs: list<array{typed: string, normalized: string}>}
+ * @phpstan-type Fixture array{weekdayLabels: list<string>, timeRuleModes: array<string, string>, summaries: list<SummaryCase>, timeInputs: list<array{typed: string, normalized: string}>, typedDates: list<array{typed: string, exists: bool}>}
  */
 class TimeRuleSummaryParityTest extends TestCase
 {
@@ -52,6 +52,16 @@ class TimeRuleSummaryParityTest extends TestCase
     {
         foreach (self::readFixture()['timeInputs'] as $timeInput) {
             yield sprintf('typed "%s"', $timeInput['typed']) => [$timeInput['typed'], $timeInput['normalized']];
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function typedDateProvider(): iterable
+    {
+        foreach (self::readFixture()['typedDates'] as $typedDate) {
+            yield sprintf('typed "%s"', $typedDate['typed']) => [$typedDate['typed'], $typedDate['exists']];
         }
     }
 
@@ -122,6 +132,16 @@ class TimeRuleSummaryParityTest extends TestCase
     public function testTypedTimeIsNormalized(string $typed, string $expectedNormalizedTime): void
     {
         $this->assertSame($expectedNormalizedTime, (new FrenchTimeTransformer())->reverseTransform($typed));
+    }
+
+    #[DataProvider('typedDateProvider')]
+    public function testTypedDateExistsOnlyWhenTheBrowserAcceptsIt(string $typedDate, bool $expectedExistence): void
+    {
+        $pivotDate = FrenchDateFormat::DayMonthAndYear->parseFrenchDate($typedDate)
+            ?? FrenchDateFormat::DayAndMonth->parseFrenchDate($typedDate);
+        $this->assertNotNull($pivotDate);
+
+        $this->assertSame($expectedExistence, DayMatcher::fromString($pivotDate)->designatesAnExistingDate());
     }
 
     /**

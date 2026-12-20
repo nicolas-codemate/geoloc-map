@@ -268,5 +268,22 @@
         {"typed": "24h", "normalized": "24h"},
         {"typed": "8h60", "normalized": "8h60"},
         {"typed": "abc", "normalized": "abc"}
+    ],
+    "typedDates": [
+        {"typed": "24/12", "exists": true},
+        {"typed": "29/02", "exists": true},
+        {"typed": "30/02", "exists": false},
+        {"typed": "31/04", "exists": false},
+        {"typed": "00/05", "exists": false},
+        {"typed": "01/13", "exists": false},
+        {"typed": "24/12/2025", "exists": true},
+        {"typed": "29/02/2024", "exists": true},
+        {"typed": "29/02/2025", "exists": false},
+        {"typed": "01/01/0001", "exists": true},
+        {"typed": "31/12/9999", "exists": true},
+        {"typed": "01/01/0000", "exists": false},
+        {"typed": "29/02/0000", "exists": false},
+        {"typed": "00/01/2026", "exists": false},
+        {"typed": "01/00/2026", "exists": false}
     ]
 }

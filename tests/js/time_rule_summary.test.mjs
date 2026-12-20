@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { normalizeTimeInput, summarizeRule } from '../../assets/admin/time_rule_summary.js';
+import { doesDateExist } from '../../assets/admin/time_rule_dates.js';
+import { normalizeTimeInput, parseTypedDate, summarizeRule } from '../../assets/admin/time_rule_summary.js';
 
 const fixture = JSON.parse(readFileSync(new URL('../Fixtures/time_rule_summaries.json', import.meta.url), 'utf8'));
 
@@ -49,5 +50,11 @@ test('a rule with a checked day and no checked mode has no summary yet', () => {
 for (const timeInput of fixture.timeInputs) {
     test(`time typed as "${timeInput.typed}"`, () => {
         assert.equal(normalizeTimeInput(timeInput.typed), timeInput.normalized);
+    });
+}
+
+for (const typedDate of fixture.typedDates) {
+    test(`date typed as "${typedDate.typed}" ${typedDate.exists ? 'exists' : 'does not exist'}`, () => {
+        assert.equal(doesDateExist(parseTypedDate(typedDate.typed)), typedDate.exists);
     });
 }

@@ -3,6 +3,8 @@ import { normalizeTypedDates, parseTypedDate, splitTypedDates } from './time_rul
 export const DATES_FIELD_SELECTOR = 'input[name$="[dates]"]';
 const DATE_LIST_ROW_SELECTOR = '[data-date-list-field]';
 const LEAP_YEAR = 2000;
+// The server checks a date with PHP's checkdate(), whose calendar starts at year 1.
+const FIRST_EXISTING_YEAR = 1;
 const ANNUAL_TAG_SUFFIX = ' · chaque année';
 const PAST_TAG_SUFFIX = ' · passée';
 
@@ -20,8 +22,12 @@ function readDatesOfRule(ruleItem) {
     return normalizeTypedDates(splitTypedDates(findDatesField(ruleItem).value));
 }
 
-function doesDateExist({ day, month, year }) {
+export function doesDateExist({ day, month, year }) {
     const yearToCheck = year === null ? LEAP_YEAR : Number(year);
+    if (yearToCheck < FIRST_EXISTING_YEAR) {
+        return false;
+    }
+
     const dayNumber = Number(day);
     const monthIndex = Number(month) - 1;
 
