@@ -14,6 +14,7 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\BrowserKit\Cookie as BrowserKitCookie;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\DomCrawler\Form;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Session\Session;
 use Symfony\Component\Security\Http\SecurityRequestAttributes;
@@ -465,24 +466,90 @@ class AdministrationAuthenticationTest extends WebTestCase
         $this->assertAdministrationIsClosed($client);
     }
 
-    public function testLogoutWithAnInvalidCsrfTokenKeepsTheSession(): void
+    /**
+     * @return iterable<string, array{string, array<string, string>}>
+     */
+    public static function refusedLogoutRequestProvider(): iterable
+    {
+        yield 'POST with a forged token' => ['POST', ['_csrf_token' => 'invalid']];
+        yield 'GET' => ['GET', []];
+    }
+
+    /**
+     * @param array<string, string> $requestParameters
+     */
+    #[DataProvider('refusedLogoutRequestProvider')]
+    public function testRefusedLogoutKeepsTheSessionAndShowsTheExpiredFormMessage(string $httpMethod, array $requestParameters): void
+    {
+        $client = $this->createAdministrationClient();
+        $this->submitLoginForm($client, self::ADMIN_PASSWORD);
+
+        $client->request($httpMethod, '/admin/logout', $requestParameters);
+
+        $this->assertRefusedLogoutLeadsToTheMapsWithTheExpiredFormMessage($client);
+    }
+
+    /**
+     * The logout token is a secret of the session. A token checked against the origin of the request instead has a public value,
+     * and any link of the same site could log the administrator out, for example as the page to return to after the login.
+     */
+    public function testLogoutLinkOfTheSameSiteWithAPublicTokenValueKeepsTheSession(): void
+    {
+        $client = $this->createAdministrationClient();
+        $this->submitLoginForm($client, self::ADMIN_PASSWORD);
+
+        $client->request('GET', '/admin/logout?_csrf_token=csrf-token', server: ['HTTP_SEC_FETCH_SITE' => 'same-origin']);
+
+        $this->assertRefusedLogoutLeadsToTheMapsWithTheExpiredFormMessage($client);
+    }
+
+    public function testTwoRefusedLogoutsInARowShowTheExpiredFormMessageOnce(): void
     {
         $client = $this->createAdministrationClient();
         $this->submitLoginForm($client, self::ADMIN_PASSWORD);
 
         $client->request('POST', '/admin/logout', ['_csrf_token' => 'invalid']);
+        self::assertResponseRedirects('/admin', 303);
+        $client->request('POST', '/admin/logout', ['_csrf_token' => 'invalid']);
+        self::assertResponseRedirects('/admin', 303);
 
-        $this->assertAdministrationIsOpen($client);
+        $mapsPage = $client->followRedirect();
+        $this->assertSame([ExpiredFormMessage::TEXT], $mapsPage->filter('[role="alert"][data-flash-type="error"]')->each(static fn (Crawler $alert): string => $alert->text()));
     }
 
-    public function testLogoutThroughGetKeepsTheSession(): void
+    /**
+     * Logging out then in again from a second tab invalidates the token of the logout form of a tab opened before.
+     */
+    public function testLogoutFormOfATabOpenedBeforeTheLastLoginKeepsTheSessionAndShowsTheExpiredFormMessage(): void
     {
         $client = $this->createAdministrationClient();
         $this->submitLoginForm($client, self::ADMIN_PASSWORD);
+        $olderTabLogoutForm = $this->openLogoutFormThenLogOutFromAnotherTab($client);
+        $this->submitLoginForm($client, self::ADMIN_PASSWORD);
 
-        $client->request('GET', '/admin/logout');
+        $client->submit($olderTabLogoutForm);
 
-        $this->assertAdministrationIsOpen($client);
+        $this->assertRefusedLogoutLeadsToTheMapsWithTheExpiredFormMessage($client);
+        $client->submitForm('Déconnexion');
+        self::assertResponseRedirects('/admin/login');
+        $this->assertAdministrationIsClosed($client);
+    }
+
+    /**
+     * Once the session is closed, the access control refuses the logout before its token is checked.
+     */
+    public function testLogoutFormOfATabOpenedBeforeALogoutFromAnotherTabLeadsToTheLoginPage(): void
+    {
+        $client = $this->createAdministrationClient();
+        $this->submitLoginForm($client, self::ADMIN_PASSWORD);
+        $olderTabLogoutForm = $this->openLogoutFormThenLogOutFromAnotherTab($client);
+
+        $client->submit($olderTabLogoutForm);
+
+        self::assertResponseRedirects('/admin/login');
+        $client->followRedirect();
+        self::assertSelectorTextSame('h1', 'Connexion à l\'administration');
+        $this->assertAdministrationIsClosed($client);
     }
 
     public function testLogoutFormOfTheLayoutClosesTheSession(): void
@@ -596,6 +663,24 @@ class AdministrationAuthenticationTest extends WebTestCase
         $client->request('GET', '/admin');
 
         self::assertResponseIsSuccessful();
+    }
+
+    private function openLogoutFormThenLogOutFromAnotherTab(KernelBrowser $client): Form
+    {
+        $olderTabLogoutForm = $client->request('GET', '/admin/backups')->selectButton('Déconnexion')->form();
+        $client->submitForm('Déconnexion');
+        self::assertResponseRedirects('/admin/login');
+
+        return $olderTabLogoutForm;
+    }
+
+    private function assertRefusedLogoutLeadsToTheMapsWithTheExpiredFormMessage(KernelBrowser $client): void
+    {
+        self::assertResponseRedirects('/admin', 303);
+
+        $client->followRedirect();
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextSame('[role="alert"][data-flash-type="error"]', ExpiredFormMessage::TEXT);
     }
 
     private function assertAdministrationIsClosed(KernelBrowser $client): void

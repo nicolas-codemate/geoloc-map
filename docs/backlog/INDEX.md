@@ -20,6 +20,7 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Donner à DayMatcher le format français de ses dates](donner-a-daymatcher-le-format-francais-de-ses-dates.md) | technical_debt | #85 |
 | [Échapper les noms affichés par `app:encryption:verify`](echapper-les-noms-affiches-par-app-encryption-verify.md) | bug | #87 |
 | [Écrire dans le glossaire la règle des suffixes Result et Status, énumérations comprises](ecrire-dans-le-glossaire-la-regle-des-suffixes-result-et-sta.md) | technical_debt | #84 |
+| [Empêcher un POST d'un autre site de remplacer le cookie de session de l'administration](empecher-un-post-d-un-autre-site-de-remplacer-le-cookie-de-se.md) | bug | #163 |
 | [Griser tous les boutons d'envoi d'un formulaire occupé, pas seulement « Enregistrer »](griser-tous-les-boutons-d-envoi-d-un-formulaire-occupe-pas-se.md) | technical_debt | #150 |
 | [Le budget de 10 s de l'envoi après une sauvegarde dure une heure de plus au passage à l'heure d'hiver](le-budget-de-10-s-de-l-envoi-apres-une-sauvegarde-dure-une-h.md) | bug | #86 |
 | [Lire la révision de source avec les objets plutôt que par une requête à part](lire-la-revision-de-source-avec-les-objets-plutot-que-par-un.md) | technical_debt | #148 |

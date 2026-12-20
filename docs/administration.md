@@ -25,7 +25,7 @@ In `database` mode, a value of `ADMIN_PASSWORD_HASH` that is not a complete hash
 
 ## Login
 
-The login page is `/admin/login`. It asks for the password only. Every other path under `/admin` redirects to the login page until the administrator is logged in. The `Déconnexion` button of the administration pages logs the administrator out. Opening the login page with an open session redirects to `Cartes`.
+The login page is `/admin/login`. It asks for the password only. Every other path under `/admin` redirects to the login page until the administrator is logged in. The `Déconnexion` button of the administration pages logs the administrator out. A page opened before the last login (logged out and in again from another tab) carries an expired logout form: its `Déconnexion` button keeps the session open and leads to `Cartes` with `Le formulaire a expiré. Rechargez la page et recommencez.`, where `Déconnexion` works. Opening the login page with an open session redirects to `Cartes`.
 
 The `Afficher le mot de passe` button of the form shows the typed password as plain text, and shows it hidden again when pressed once more. The field goes back to hidden when the form is sent.
 
