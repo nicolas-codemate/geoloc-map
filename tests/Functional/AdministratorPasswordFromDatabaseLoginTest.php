@@ -84,6 +84,26 @@ class AdministratorPasswordFromDatabaseLoginTest extends WebTestCase
         self::assertResponseRedirects('/admin');
     }
 
+    public function testStoredHashAndKeyFileOpenTheAdministrationWithBothVariablesEmpty(): void
+    {
+        $this->useTemporarySqliteDatabase('database');
+        $this->replaceAdminPasswordHashEnvironmentValue('');
+        $testSuiteEncryptionKey = $_SERVER['GEOLOC_ENCRYPTION_KEY'] ?? null;
+        $this->assertIsString($testSuiteEncryptionKey);
+        $this->removeEncryptionKeyEnvironmentValue();
+        $this->writeEncryptionKeyFile($testSuiteEncryptionKey . "\n");
+        $this->createDatabaseSchema(self::bootKernel());
+        $this->storeAdministratorPasswordHash(self::hashAdminPassword());
+        self::ensureKernelShutdown();
+        $client = static::createClient();
+
+        $this->submitLoginForm($client, self::ADMIN_PASSWORD);
+
+        self::assertResponseRedirects('/admin');
+        $client->followRedirect();
+        self::assertResponseIsSuccessful();
+    }
+
     private function createClientWithStoredHash(string $variableHash, string $storedHash): KernelBrowser
     {
         $this->useTemporarySqliteDatabase('database');

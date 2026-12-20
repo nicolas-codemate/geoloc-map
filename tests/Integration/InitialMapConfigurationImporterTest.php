@@ -308,6 +308,23 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
         $this->assertStringContainsString(sprintf('Initial backup written: %s.', $backups[0]->id), $commandTester->getDisplay());
     }
 
+    public function testCommandWithoutEncryptionKeyImportsNothingWritesNoBackupAndSucceeds(): void
+    {
+        $this->replaceGeolocObjectsEnvironmentValue('./tests/Fixtures/geoloc_test.json');
+        $this->removeEncryptionKeyEnvironmentValue();
+        $this->bootKernelWithEmptyDatabase();
+
+        $commandTester = $this->runImportCommand();
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
+        $this->assertStringContainsString(
+            sprintf('Initial import skipped: no usable encryption key in GEOLOC_ENCRYPTION_KEY nor in the key file "%s"', $this->getEncryptionKeyFilePath()),
+            $commandTester->getDisplay(),
+        );
+        $this->assertSame([], $this->findAllStoredMaps());
+        $this->assertSame([], $this->getConfigurationBackupStore()->list());
+    }
+
     public function testCommandRefusesJsonModeAndCreatesNoDatabase(): void
     {
         $this->setTestEnvironmentVariable('GEOLOC_CONFIG_STORAGE', 'json');

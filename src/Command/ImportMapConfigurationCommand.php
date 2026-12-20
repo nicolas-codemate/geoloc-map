@@ -6,10 +6,12 @@ namespace App\Command;
 
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
+use App\Exception\InvalidEncryptionKeyException;
 use App\Exception\StaleConfigurationImportException;
 use App\Model\MapConfigurationImportPreview;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\ConfiguredStorageMode;
+use App\Service\GeolocEncryptionKeyChecker;
 use App\Service\MapConfigurationImporter;
 use Closure;
 use Symfony\Component\Console\Attribute\Argument;
@@ -31,6 +33,7 @@ final readonly class ImportMapConfigurationCommand
     /**
      * @param Closure(): MapConfigurationImporter $mapConfigurationImporterProvider
      * @param Closure(): ConfigurationBackupRecorder $configurationBackupRecorderProvider
+     * @param Closure(): GeolocEncryptionKeyChecker $geolocEncryptionKeyCheckerProvider
      */
     public function __construct(
         private ConfiguredStorageMode $configuredStorageMode,
@@ -38,6 +41,8 @@ final readonly class ImportMapConfigurationCommand
         private Closure $mapConfigurationImporterProvider,
         #[AutowireServiceClosure(ConfigurationBackupRecorder::class)]
         private Closure $configurationBackupRecorderProvider,
+        #[AutowireServiceClosure(GeolocEncryptionKeyChecker::class)]
+        private Closure $geolocEncryptionKeyCheckerProvider,
         private Filesystem $filesystem,
     ) {
     }
@@ -52,6 +57,15 @@ final readonly class ImportMapConfigurationCommand
         $configurationStorageMode = $this->configuredStorageMode->resolve();
         if (!$configurationStorageMode->storesConfigurationInDatabase()) {
             $io->error('json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to import into.');
+
+            return Command::FAILURE;
+        }
+
+        // Without a key, the import would fail at the first query parameter it encrypts.
+        try {
+            ($this->geolocEncryptionKeyCheckerProvider)()->assertKeyIsValid();
+        } catch (InvalidEncryptionKeyException $invalidEncryptionKeyException) {
+            $io->error(sprintf('%s No map was imported.', $invalidEncryptionKeyException->getMessage()));
 
             return Command::FAILURE;
         }
