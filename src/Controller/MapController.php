@@ -14,6 +14,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\WebLink\Link;
+use Throwable;
 use Twig\Error\RuntimeError;
 
 class MapController extends AbstractController
@@ -51,7 +52,7 @@ class MapController extends AbstractController
                 'height' => $this->readMapHeightInPixels($request),
             ], $earlyHintsResponse);
 
-        } catch (\Throwable $exception) {
+        } catch (Throwable $exception) {
             if (null !== $earlyHintsResponse) {
                 $this->withdrawHeadersSentWithEarlyHints($earlyHintsResponse);
             }
@@ -81,7 +82,7 @@ class MapController extends AbstractController
      */
     private function withdrawHeadersSentWithEarlyHints(Response $earlyHintsResponse): void
     {
-        // Outside a web server no early hints left, and PHP warns when a header is removed after the first output.
+        // Under the CLI the output has already started, so no early hints went out and header_remove() would warn.
         if (headers_sent()) {
             return;
         }
