@@ -40,7 +40,7 @@ class MapController extends AbstractController
         try {
             return $this->render('map.html.twig', [
                 'mapName' => $mapName,
-                'height' => $request->query->has('height') ? $request->query->getInt('height') : null,
+                'height' => $this->readMapHeightInPixels($request),
             ]);
 
         } catch (RuntimeError $exception) {
@@ -50,5 +50,19 @@ class MapController extends AbstractController
             }
             throw $exception; // rethrow other runtime errors
         }
+    }
+
+    /**
+     * The height comes from the address of an embedded map: a value that is not a positive whole number falls back to
+     * the default height instead of rejecting the page.
+     */
+    private function readMapHeightInPixels(Request $request): ?int
+    {
+        $requestedHeight = $request->query->all()['height'] ?? null;
+        if (!is_string($requestedHeight)) {
+            return null;
+        }
+
+        return filter_var($requestedHeight, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1], 'flags' => FILTER_NULL_ON_FAILURE]);
     }
 }

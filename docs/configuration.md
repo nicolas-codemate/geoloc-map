@@ -60,7 +60,7 @@ The rest of this guide shows the maps as a file:
 ]
 ```
 
-The map answers at `https://carte.example.com/my_car`. Add `?height=<pixels>` to the address to set the height of the map when the public page is opened directly. In an iframe, the `width` and `height` of the iframe decide the size of the map; the administration offers to choose them in the section `Intégration` of the `Réglages` tab.
+The map answers at `https://carte.example.com/my_car`. Add `?height=<pixels>` to the address to set the height of the map when the public page is opened directly. A value that is not a positive whole number keeps the default height, the height of the window. In an iframe, the `width` and `height` of the iframe decide the size of the map; the administration offers to choose them in the section `Intégration` of the `Réglages` tab.
 
 ## Configuration Parameters
 

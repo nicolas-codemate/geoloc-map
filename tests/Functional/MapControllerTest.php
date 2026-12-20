@@ -6,6 +6,7 @@ namespace App\Tests\Functional;
 
 use App\Tests\Support\MutableMapConfigurationSource;
 use App\Tests\Support\ProgrammableHttpClient;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
@@ -200,6 +201,33 @@ class MapControllerTest extends WebTestCase
         $mapElement = $crawler->filter('[data-controller~="symfony--ux-leaflet-map--map"]');
         $style = $mapElement->attr('style');
         $this->assertStringContainsString('height: 800px', $style);
+    }
+
+    #[DataProvider('invalidHeightQueryStringProvider')]
+    public function testInvalidHeightFallsBackToViewportHeight(string $invalidHeightQueryString): void
+    {
+        $client = static::createClient();
+        $crawler = $client->request('GET', '/test_map_always_open?'.$invalidHeightQueryString);
+
+        self::assertResponseIsSuccessful();
+        $mapStyle = (string) $crawler->filter('[data-controller~="symfony--ux-leaflet-map--map"]')->attr('style');
+        $this->assertStringContainsString('height: 100vh', $mapStyle);
+        $overlayStyle = (string) $crawler->filter('.map-overlay')->attr('style');
+        $this->assertStringContainsString('height: 100vh', $overlayStyle);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function invalidHeightQueryStringProvider(): iterable
+    {
+        yield 'zero' => ['height=0'];
+        yield 'negative' => ['height=-50'];
+        yield 'empty' => ['height='];
+        yield 'not a number' => ['height=abc'];
+        yield 'decimal' => ['height=500.5'];
+        yield 'array' => ['height[]=1'];
+        yield 'beyond the integer range' => ['height=99999999999999999999'];
     }
 }
 
