@@ -12,9 +12,21 @@ function readPositiveWholeNumber(inputValue, fallbackValue) {
 export default class extends Controller {
     static targets = ['widthMode', 'widthInPixels', 'height', 'output'];
 
-    // The browser can put back the size chosen before leaving the page, without firing input or change.
+    // Back on the page, Chrome puts back the size chosen before leaving it, without firing input or change,
+    // after the load event and only into fields that are not disabled: the width in pixels stays enabled
+    // until then, so its value comes back with the width mode.
     connect() {
-        this.rebuild();
+        if (document.readyState === 'complete') {
+            this.rebuild();
+            return;
+        }
+
+        this.rebuildOnceBrowserRestoredFields = () => this.rebuild();
+        window.addEventListener('pageshow', this.rebuildOnceBrowserRestoredFields, { once: true });
+    }
+
+    disconnect() {
+        window.removeEventListener('pageshow', this.rebuildOnceBrowserRestoredFields);
     }
 
     readWidth(widthMode) {
