@@ -28,12 +28,14 @@
         </nav>
     </header>
 {% endif %}
-{% set flashRoleByType = {success: 'status', info: 'status', warning: 'alert', error: 'alert'} %}
-{% for flashType, flashMessages in app.flashes(flashRoleByType|keys) %}
-    {% for flashMessage in flashMessages %}
-        <p role="{{ flashRoleByType[flashType] }}" class="flash-message" data-flash-type="{{ flashType }}"{% if flashType == 'success' and hasEditedForm|default(false) %} data-controller="flash-message" data-action="unsaved-changes:changed@window->flash-message#hide"{% endif %}>{{ flashMessage }}</p>
+{% if not hidePendingFlashMessages|default(false) %}
+    {% set flashRoleByType = {success: 'status', info: 'status', warning: 'alert', error: 'alert'} %}
+    {% for flashType, flashMessages in app.flashes(flashRoleByType|keys) %}
+        {% for flashMessage in flashMessages %}
+            <p role="{{ flashRoleByType[flashType] }}" class="flash-message" data-flash-type="{{ flashType }}"{% if flashType == 'success' and hasEditedForm|default(false) %} data-controller="flash-message" data-action="unsaved-changes:changed@window->flash-message#hide"{% endif %}>{{ flashMessage }}</p>
+        {% endfor %}
     {% endfor %}
-{% endfor %}
+{% endif %}
 <main{% if sourceStatesUrl|default is not empty %} data-controller="source-states" data-source-states-url="{{ sourceStatesUrl }}" data-action="visibilitychange@document->source-states#refreshWhenPageBecomesVisible"{% endif %}>
     {% block body %}{% endblock %}
 </main>

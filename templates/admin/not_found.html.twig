@@ -1,5 +1,8 @@
 {% extends 'admin/layout.html.twig' %}
 
+{# A background request can land here: the flash messages must wait for the next page the administrator opens. #}
+{% set hidePendingFlashMessages = true %}
+
 {% block title %}Page introuvable{% endblock %}
 
 {% block body %}

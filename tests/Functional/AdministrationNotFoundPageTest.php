@@ -66,6 +66,42 @@ class AdministrationNotFoundPageTest extends WebTestCase
         self::assertSelectorTextSame('main h1', 'Carte introuvable');
     }
 
+    public function testFlashMessageWaitingInTheSessionSurvivesTheNotFoundPageOfASourceTestAndShowsOnTheNextPage(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([[
+            'mapName' => 'fleet',
+            'objects' => [
+                [
+                    'name' => 'Truck',
+                    'url' => 'https://api.example.com/truck',
+                    'query_params' => ['device_id' => 'truck-42'],
+                    'latitude_json_path' => 'lat',
+                    'longitude_json_path' => 'lng',
+                ],
+                ['name' => 'Van', 'enable_sandbox' => true],
+            ],
+        ]]);
+        $truckId = (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM geolocated_object_definition WHERE name = ?', ['Truck']);
+
+        $editPageOfFirstTab = $client->request('GET', '/admin/maps/fleet/objects/' . $truckId . '/edit');
+        $sourceTestUrl = (string) $editPageOfFirstTab->filter('button[data-geolocation-source-test-url]')->attr('data-geolocation-source-test-url');
+        $editFormValuesOfFirstTab = $editPageOfFirstTab->selectButton("Enregistrer l'objet")->form()->getPhpValues();
+
+        $deletionPageOfSecondTab = $client->request('GET', '/admin/maps/fleet/objects/' . $truckId . '/delete');
+        $client->submit($deletionPageOfSecondTab->selectButton('Supprimer définitivement')->form());
+        self::assertResponseRedirects('/admin/maps/fleet/objects', 303);
+
+        $client->request('POST', $sourceTestUrl, $editFormValuesOfFirstTab);
+        self::assertResponseStatusCodeSame(404);
+        self::assertSelectorTextSame('main h1', 'Page introuvable');
+        self::assertSelectorNotExists('.flash-message');
+
+        $objectListPage = $client->request('GET', '/admin/maps/fleet/objects');
+        self::assertResponseIsSuccessful();
+        $flashMessageTexts = $objectListPage->filter('.flash-message')->each(static fn ($flashMessageParagraph): string => $flashMessageParagraph->text());
+        $this->assertSame(["L'objet «\u{202F}Truck\u{202F}» a été supprimé de la carte «\u{202F}fleet\u{202F}»."], $flashMessageTexts);
+    }
+
     /**
      * @return iterable<string, array{string}>
      */
