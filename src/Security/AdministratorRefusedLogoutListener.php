@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Security;
 
 use App\Form\ExpiredFormMessage;
-use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -17,16 +16,14 @@ use Symfony\Component\Security\Core\Exception\LogoutException;
 
 /**
  * Runs before the firewall (1), which answers a refused logout with the generic 403 error page.
- * The logout form of a tab opened before the last login carries the token of a previous session: the session stays open,
- * so that no third-party page can log the administrator out, and the administrator is told to start again.
+ * A logout sent from another site, with a forged token or through GET keeps the session open, so that no third-party page
+ * can log the administrator out, and leads back to the administration with the expired-form message.
+ * Only the admin firewall has a logout.
  */
 #[AsEventListener(KernelEvents::EXCEPTION, priority: 2)]
 final readonly class AdministratorRefusedLogoutListener
 {
-    private const string FIREWALL_NAME = 'admin';
-
     public function __construct(
-        private Security $security,
         private UrlGeneratorInterface $urlGenerator,
     ) {
     }
@@ -37,12 +34,7 @@ final readonly class AdministratorRefusedLogoutListener
             return;
         }
 
-        $request = $event->getRequest();
-        if (self::FIREWALL_NAME !== $this->security->getFirewallConfig($request)?->getName()) {
-            return;
-        }
-
-        $session = $request->getSession();
+        $session = $event->getRequest()->getSession();
         if ($session instanceof FlashBagAwareSessionInterface) {
             $this->addExpiredFormMessageOnce($session);
         }
