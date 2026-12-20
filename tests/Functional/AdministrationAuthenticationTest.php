@@ -549,7 +549,60 @@ class AdministrationAuthenticationTest extends WebTestCase
         self::assertResponseRedirects('/admin/login');
         $client->followRedirect();
         self::assertSelectorTextSame('h1', 'Connexion à l\'administration');
+        self::assertSelectorNotExists('[role="alert"]');
         $this->assertAdministrationIsClosed($client);
+    }
+
+    /**
+     * Clearing the cookies of the site, or recreating the container, loses the session of a page still open.
+     * Logging out sends nothing to save, so neither the message about unsaved changes nor the page to return to applies.
+     */
+    public function testLogoutAfterTheSessionWasLostLeadsToTheLoginPageWithoutMessage(): void
+    {
+        $client = $this->createAdministrationClient();
+        $this->submitLoginForm($client, self::ADMIN_PASSWORD);
+        $client->request('GET', '/admin/backups');
+        $client->getCookieJar()->clear();
+
+        $client->submitForm('Déconnexion');
+        $this->assertLoginPageWithoutMessageLeadsToTheMapsAfterTheLogin($client);
+    }
+
+    public function testLogoutAddressOpenedWithoutSessionIsNoPageToReturnToAfterTheLogin(): void
+    {
+        $client = $this->createAdministrationClient();
+
+        $client->request('GET', '/admin/logout');
+        $this->assertLoginPageWithoutMessageLeadsToTheMapsAfterTheLogin($client);
+    }
+
+    public function testLogoutFormSentAfterTheLogoutAddressWasOpenedWithoutSessionLeadsToTheMapsAfterTheLogin(): void
+    {
+        $client = $this->createAdministrationClient();
+        $this->submitLoginForm($client, self::ADMIN_PASSWORD);
+        $openPageLogoutForm = $client->request('GET', '/admin/backups')->selectButton('Déconnexion')->form();
+        $client->getCookieJar()->clear();
+        $client->request('GET', '/admin/logout');
+
+        $client->submit($openPageLogoutForm);
+        $this->assertLoginPageWithoutMessageLeadsToTheMapsAfterTheLogin($client);
+    }
+
+    /**
+     * Another site can make the browser send this request without the session cookie: a new cookie in the answer would replace
+     * the one of the administrator and log them out. The session storage of the tests sends no cookie for a session started
+     * and left empty, the one of production can: the session must not even be started. A session gets its identifier
+     * when it starts.
+     */
+    public function testLogoutSentWithoutSessionCookieStartsNoSessionAndAnswersWithoutCookie(): void
+    {
+        $client = $this->createAdministrationClient();
+
+        $client->request('POST', '/admin/logout', ['_csrf_token' => 'invalid'], server: ['HTTP_REFERER' => 'https://localhost/admin/backups']);
+
+        self::assertResponseRedirects('/admin/login');
+        $this->assertSame([], $client->getResponse()->headers->getCookies());
+        $this->assertSame('', $client->getRequest()->getSession()->getId());
     }
 
     public function testLogoutFormOfTheLayoutClosesTheSession(): void
@@ -681,6 +734,17 @@ class AdministrationAuthenticationTest extends WebTestCase
         $client->followRedirect();
         self::assertResponseIsSuccessful();
         self::assertSelectorTextSame('[role="alert"][data-flash-type="error"]', ExpiredFormMessage::TEXT);
+    }
+
+    private function assertLoginPageWithoutMessageLeadsToTheMapsAfterTheLogin(KernelBrowser $client): void
+    {
+        self::assertResponseRedirects('/admin/login');
+
+        $client->followRedirect();
+        self::assertSelectorNotExists('[role="alert"]');
+
+        $client->submitForm('Se connecter', ['_password' => self::ADMIN_PASSWORD]);
+        self::assertResponseRedirects('/admin');
     }
 
     private function assertAdministrationIsClosed(KernelBrowser $client): void
