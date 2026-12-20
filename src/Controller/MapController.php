@@ -12,9 +12,9 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Asset\Packages;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\WebLink\Link;
-use Throwable;
 use Twig\Error\RuntimeError;
 
 class MapController extends AbstractController
@@ -40,26 +40,21 @@ class MapController extends AbstractController
         Packages $assetPackages,
         MapConfigurationSourceInterface $mapConfigurationSource,
     ): Response {
-        $earlyHintsResponse = $mapConfigurationSource->hasMapNamed($mapName)
-            ? $this->sendEarlyHintsOfTheMapPage($assetPackages)
-            : null;
+        if (!$mapConfigurationSource->hasMapNamed($mapName)) {
+            throw $this->createMapNotFoundException($mapName, $logger);
+        }
+
+        $this->sendEarlyHintsOfTheMapPage($assetPackages);
 
         try {
-            // PHP copies the headers of the early hints into the final response: rendering into the response that sent
-            // them keeps it from sending them a second time.
             return $this->render('map.html.twig', [
                 'mapName' => $mapName,
                 'height' => $this->readMapHeightInPixels($request),
-            ], $earlyHintsResponse);
+            ]);
 
-        } catch (Throwable $exception) {
-            if (null !== $earlyHintsResponse) {
-                $this->withdrawHeadersSentWithEarlyHints($earlyHintsResponse);
-            }
-
-            if ($exception instanceof RuntimeError && $exception->getPrevious() instanceof MapConfigNotFoundException) {
-                $logger->info(sprintf('Map config "%s" not found.', $mapName));
-                throw $this->createNotFoundException();
+        } catch (RuntimeError $exception) {
+            if ($exception->getPrevious() instanceof MapConfigNotFoundException) {
+                throw $this->createMapNotFoundException($mapName, $logger);
             }
             throw $exception;
         }
@@ -68,20 +63,16 @@ class MapController extends AbstractController
     /**
      * Only what the page uses at once, since the browser warns about a preload left unused: the Leaflet marker icon
      * never is, the markers are drawn as inline SVG.
+     *
+     * PHP copies the headers of the early hints into the final response, next to the ones that response sets itself:
+     * withdrawing them once sent leaves each header once in the page as in an error page.
      */
-    private function sendEarlyHintsOfTheMapPage(Packages $assetPackages): Response
+    private function sendEarlyHintsOfTheMapPage(Packages $assetPackages): void
     {
-        return $this->sendEarlyHints([
+        $earlyHintsResponse = $this->sendEarlyHints([
             (new Link('preload', $assetPackages->getUrl('vendor/leaflet/dist/leaflet.min.css')))->withAttribute('as', 'style'),
         ]);
-    }
 
-    /**
-     * The error page is another response: PHP would copy the headers of the early hints into it, next to the ones
-     * that page sets itself.
-     */
-    private function withdrawHeadersSentWithEarlyHints(Response $earlyHintsResponse): void
-    {
         // Under the CLI the output has already started, so no early hints went out and header_remove() would warn.
         if (headers_sent()) {
             return;
@@ -90,6 +81,13 @@ class MapController extends AbstractController
         foreach ($earlyHintsResponse->headers->keys() as $headerName) {
             header_remove($headerName);
         }
+    }
+
+    private function createMapNotFoundException(string $mapName, LoggerInterface $logger): NotFoundHttpException
+    {
+        $logger->info(sprintf('Map config "%s" not found.', $mapName));
+
+        return $this->createNotFoundException();
     }
 
     /**

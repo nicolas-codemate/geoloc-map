@@ -13,12 +13,13 @@ use Symfony\Component\Asset\Package;
 use Symfony\Component\Asset\Packages;
 use Symfony\Component\Asset\VersionStrategy\EmptyVersionStrategy;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 class MapControllerEarlyHintsTest extends TestCase
 {
     private const string KNOWN_MAP_NAME = 'known_map';
 
-    public function testKnownMapSendsOnlyTheLeafletStylesheetAsEarlyHintsAndRendersIntoTheirResponse(): void
+    public function testKnownMapSendsOnlyTheLeafletStylesheetAsEarlyHints(): void
     {
         $mapController = new EarlyHintsRecordingMapController();
 
@@ -30,17 +31,19 @@ class MapControllerEarlyHintsTest extends TestCase
         $this->assertSame('vendor/leaflet/dist/leaflet.min.css', $linksOfTheEarlyHints[0]->getHref());
         $this->assertSame(['preload'], $linksOfTheEarlyHints[0]->getRels());
         $this->assertSame(['as' => 'style'], $linksOfTheEarlyHints[0]->getAttributes());
-        $this->assertSame($mapController->responsesThatSentEarlyHints, $mapController->responsesGivenToRender);
     }
 
     public function testUnknownMapSendsNoEarlyHints(): void
     {
         $mapController = new EarlyHintsRecordingMapController();
 
-        $this->openMapPage($mapController, 'unknown_map');
+        try {
+            $this->openMapPage($mapController, 'unknown_map');
+            $this->fail('An unknown map must answer 404.');
+        } catch (NotFoundHttpException) {
+        }
 
         $this->assertSame([], $mapController->linksOfEachEarlyHintsSent);
-        $this->assertSame([null], $mapController->responsesGivenToRender);
     }
 
     private function openMapPage(EarlyHintsRecordingMapController $mapController, string $mapName): void
