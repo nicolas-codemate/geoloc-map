@@ -31,10 +31,11 @@ export function doesDateExist({ day, month, year }) {
     const dayNumber = Number(day);
     const monthIndex = Number(month) - 1;
 
+    // In UTC, as a calendar day: a time zone that skipped a day (Pacific/Apia, 30/12/2011) must not refuse it.
     const candidate = new Date(0);
-    candidate.setFullYear(yearToCheck, monthIndex, dayNumber);
+    candidate.setUTCFullYear(yearToCheck, monthIndex, dayNumber);
 
-    return candidate.getFullYear() === yearToCheck && candidate.getMonth() === monthIndex && candidate.getDate() === dayNumber;
+    return candidate.getUTCFullYear() === yearToCheck && candidate.getUTCMonth() === monthIndex && candidate.getUTCDate() === dayNumber;
 }
 
 function isPreciseDateInThePast(date) {

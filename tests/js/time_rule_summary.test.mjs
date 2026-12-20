@@ -58,3 +58,17 @@ for (const typedDate of fixture.typedDates) {
         assert.equal(doesDateExist(parseTypedDate(typedDate.typed)), typedDate.exists);
     });
 }
+
+test('a day skipped by the time zone of the browser still exists, as on the server', () => {
+    const timeZoneBeforeTest = process.env.TZ;
+    process.env.TZ = 'Pacific/Apia';
+    try {
+        assert.equal(doesDateExist(parseTypedDate('30/12/2011')), true);
+    } finally {
+        if (timeZoneBeforeTest === undefined) {
+            delete process.env.TZ;
+        } else {
+            process.env.TZ = timeZoneBeforeTest;
+        }
+    }
+});
