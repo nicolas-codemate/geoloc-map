@@ -4,40 +4,73 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Enum\ConfigurationStorageMode;
+use App\Enum\EncryptionKeyOrigin;
 use App\Exception\InvalidEncryptionKeyException;
-use SensitiveParameter;
+use App\Model\GeolocEncryptionKey;
 use SodiumException;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
-/**
- * Inject it through a service closure: GEOLOC_ENCRYPTION_KEY is then resolved, and checked, in database mode only.
- */
 final readonly class GeolocEncryptionKeyChecker
 {
     public function __construct(
-        #[Autowire(env: 'GEOLOC_ENCRYPTION_KEY')]
-        #[SensitiveParameter]
-        private string $encodedEncryptionKey,
+        private GeolocEncryptionKeySource $geolocEncryptionKeySource,
+        private ConfiguredStorageMode $configuredStorageMode,
     ) {
     }
 
-    public function assertKeyIsValid(): void
+    /**
+     * @throws InvalidEncryptionKeyException
+     */
+    public function assertIsAbsentOrValid(): void
     {
-        if ('' === trim($this->encodedEncryptionKey)) {
-            throw InvalidEncryptionKeyException::missing();
+        $geolocEncryptionKey = $this->geolocEncryptionKeySource->find();
+
+        if (null === $geolocEncryptionKey) {
+            return;
         }
 
+        $this->assertEncodedKeyIsValid($geolocEncryptionKey);
+    }
+
+    /**
+     * @throws InvalidEncryptionKeyException
+     */
+    public function assertKeyIsValid(): void
+    {
+        $geolocEncryptionKey = $this->geolocEncryptionKeySource->find() ?? throw $this->createMissingKeyException();
+
+        $this->assertEncodedKeyIsValid($geolocEncryptionKey);
+    }
+
+    private function assertEncodedKeyIsValid(GeolocEncryptionKey $geolocEncryptionKey): void
+    {
         try {
-            $decodedEncryptionKey = sodium_base642bin($this->encodedEncryptionKey, SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
+            $decodedEncryptionKey = sodium_base642bin($geolocEncryptionKey->encodedKey, SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
         } catch (SodiumException) {
-            throw InvalidEncryptionKeyException::malformed();
+            throw $this->createMalformedKeyException($geolocEncryptionKey->origin);
         }
 
         $decodedKeyHasExpectedLength = SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_KEYBYTES === strlen($decodedEncryptionKey);
         sodium_memzero($decodedEncryptionKey);
 
         if (!$decodedKeyHasExpectedLength) {
-            throw InvalidEncryptionKeyException::malformed();
+            throw $this->createMalformedKeyException($geolocEncryptionKey->origin);
         }
+    }
+
+    private function createMissingKeyException(): InvalidEncryptionKeyException
+    {
+        return match ($this->configuredStorageMode->resolve()) {
+            ConfigurationStorageMode::Json => InvalidEncryptionKeyException::missing(),
+            ConfigurationStorageMode::Database => InvalidEncryptionKeyException::missingFromVariableAndFile($this->geolocEncryptionKeySource->keyFilePath()),
+        };
+    }
+
+    private function createMalformedKeyException(EncryptionKeyOrigin $encryptionKeyOrigin): InvalidEncryptionKeyException
+    {
+        return match ($encryptionKeyOrigin) {
+            EncryptionKeyOrigin::EnvironmentVariable => InvalidEncryptionKeyException::malformed(),
+            EncryptionKeyOrigin::DataDirectoryFile => InvalidEncryptionKeyException::malformedFile($this->geolocEncryptionKeySource->keyFilePath()),
+        };
     }
 }

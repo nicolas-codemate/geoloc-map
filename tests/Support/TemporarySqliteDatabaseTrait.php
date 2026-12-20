@@ -6,6 +6,7 @@ namespace App\Tests\Support;
 
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
+use App\Service\GeolocEncryptionKeySource;
 use App\Service\MapDefinitionConverter;
 use Closure;
 use DateTimeImmutable;
@@ -188,6 +189,28 @@ trait TemporarySqliteDatabaseTrait
     {
         unset($_ENV['GEOLOC_ENCRYPTION_KEY'], $_SERVER['GEOLOC_ENCRYPTION_KEY']);
         putenv('GEOLOC_ENCRYPTION_KEY');
+    }
+
+    /**
+     * Writes the key file of the temporary data directory, readable by its owner only, and returns its path.
+     */
+    protected function writeEncryptionKeyFile(string $keyFileContents): string
+    {
+        $keyFilePath = $this->getEncryptionKeyFilePath();
+        (new Filesystem())->dumpFile($keyFilePath, $keyFileContents);
+        chmod($keyFilePath, 0o600);
+
+        return $keyFilePath;
+    }
+
+    protected function removeEncryptionKeyFile(): void
+    {
+        (new Filesystem())->remove($this->getEncryptionKeyFilePath());
+    }
+
+    protected function getEncryptionKeyFilePath(): string
+    {
+        return $this->getTemporarySqliteDirectory() . '/' . GeolocEncryptionKeySource::KEY_FILE_NAME;
     }
 
     protected static function hashAdminPassword(): string
