@@ -18,7 +18,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Déclarer `sourceStatesUrl` dans un gabarit de base de la fiche d'une carte](declarer-sourcestatesurl-dans-un-gabarit-de-base-de-la-fiche.md) | technical_debt | #87 |
 | [Dire l'âge des positions dans le badge « Sources » de la liste des cartes](dire-l-age-des-positions-dans-le-badge-sources-de-la-liste-d.md) | product | #98 |
 | [Donner à DayMatcher le format français de ses dates](donner-a-daymatcher-le-format-francais-de-ses-dates.md) | technical_debt | #85 |
-| [Échapper les noms affichés par `app:encryption:verify`](echapper-les-noms-affiches-par-app-encryption-verify.md) | bug | #87 |
 | [Écrire dans le glossaire la règle des suffixes Result et Status, énumérations comprises](ecrire-dans-le-glossaire-la-regle-des-suffixes-result-et-sta.md) | technical_debt | #84 |
 | [Empêcher un POST d'un autre site de remplacer le cookie de session de l'administration](empecher-un-post-d-un-autre-site-de-remplacer-le-cookie-de-se.md) | bug | #163 |
 | [Griser tous les boutons d'envoi d'un formulaire occupé, pas seulement « Enregistrer »](griser-tous-les-boutons-d-envoi-d-un-formulaire-occupe-pas-se.md) | technical_debt | #150 |
@@ -31,6 +30,7 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Ne plus journaliser le message d'exception tiers d'un objet indéchiffrable](ne-plus-journaliser-le-message-d-exception-tiers-d-un-objet.md) | bug | #85 |
 | [Nommer le paramètre refusé dans « Tester la source »](nommer-le-parametre-refuse-dans-tester-la-source.md) | product | #94 |
 | [Partager l'accès au prochain changement mémorisé entre les tests de MapLive](partager-l-acces-au-prochain-changement-memorise-entre-les-t.md) | technical_debt | #145 |
+| [Partager l'échappement des listes affichées par les commandes console](partager-l-echappement-des-listes-affichees-par-les-commande.md) | technical_debt | #169 |
 | [Porter les contrôleurs de l'administration sur des éléments existants plutôt que sur des `div` en `display: contents`](porter-les-controleurs-de-l-administration-sur-des-elements.md) | technical_debt | #87 |
 | [Précharger les contrôleurs de l'administration utilisés par la page](precharger-les-controleurs-de-l-administration-utilises-par.md) | technical_debt | #87 |
 | [Préciser le sens de « depuis » quand la source n'a pas été appelée pendant une période](preciser-le-sens-de-depuis-quand-la-source-n-a-pas-ete-appel.md) | product | #98 |
