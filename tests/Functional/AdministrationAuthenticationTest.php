@@ -498,7 +498,7 @@ class AdministrationAuthenticationTest extends WebTestCase
         self::assertResponseRedirects('/admin', 303);
 
         $mapsPage = $client->followRedirect();
-        $this->assertSame([ExpiredFormMessage::TEXT], $mapsPage->filter('[role="alert"]')->each(static fn (Crawler $alert): string => $alert->text()));
+        $this->assertSame([ExpiredFormMessage::TEXT], $mapsPage->filter('[role="alert"][data-flash-type="error"]')->each(static fn (Crawler $alert): string => $alert->text()));
     }
 
     /**
@@ -659,7 +659,7 @@ class AdministrationAuthenticationTest extends WebTestCase
 
         $client->followRedirect();
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextSame('[role="alert"]', ExpiredFormMessage::TEXT);
+        self::assertSelectorTextSame('[role="alert"][data-flash-type="error"]', ExpiredFormMessage::TEXT);
     }
 
     private function assertAdministrationIsClosed(KernelBrowser $client): void
