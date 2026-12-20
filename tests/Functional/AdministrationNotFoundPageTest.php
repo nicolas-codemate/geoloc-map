@@ -7,6 +7,9 @@ namespace App\Tests\Functional;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use Monolog\Handler\TestHandler;
+use Monolog\Level;
+use Monolog\Logger;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -52,8 +55,42 @@ class AdministrationNotFoundPageTest extends WebTestCase
         $backLink = $crawler->filter('main a.button');
         $this->assertSame('Voir la liste des cartes', $backLink->text());
         $this->assertSame('/admin', $backLink->attr('href'));
+        self::assertSelectorTextSame('main section p', "Aucune page de l'administration ne répond à cette adresse. Elle désigne peut-être un objet ou une sauvegarde qui n'existe plus\u{202F}: l'adresse d'un objet change à chaque import et à chaque restauration.");
         self::assertSelectorExists('header.app-header nav[aria-label="Administration"]');
         self::assertResponseHasAdministrationSecurityHeaders($client);
+    }
+
+    public function testUnknownAddressIsStillLoggedByTheErrorListenerWithoutItsQueryString(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']], keepKernelBetweenRequests: true);
+        $requestLogger = static::getContainer()->get('monolog.logger.request');
+        $this->assertInstanceOf(Logger::class, $requestLogger);
+        $requestLogHandler = new TestHandler();
+        $requestLogger->pushHandler($requestLogHandler);
+
+        $client->request('GET', '/admin/unknown/page?access_token=secret-query-value');
+
+        self::assertResponseStatusCodeSame(404);
+        self::assertSelectorTextSame('main h1', 'Page introuvable');
+        $warningRecords = array_values(array_filter(
+            $requestLogHandler->getRecords(),
+            static fn ($loggedRecord): bool => Level::Warning === $loggedRecord->level,
+        ));
+        $this->assertCount(1, $warningRecords);
+        $this->assertStringContainsString('NotFoundHttpException', $warningRecords[0]->message);
+        $warningRecordsText = json_encode($warningRecords, JSON_THROW_ON_ERROR);
+        $this->assertStringNotContainsString('secret-query-value', $warningRecordsText);
+        $this->assertStringNotContainsString('access_token', $warningRecordsText);
+    }
+
+    public function testBadRequestUnderTheAdministrationKeepsItsOwnAnswer(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+
+        $client->request('POST', '/admin/backups/create', ['_token' => ['not-a-scalar-value']]);
+
+        self::assertResponseStatusCodeSame(400);
+        self::assertSelectorNotExists('main h1');
     }
 
     public function testUnknownMapKeepsItsOwnPage(): void
