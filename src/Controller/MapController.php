@@ -66,8 +66,8 @@ class MapController extends AbstractController
     }
 
     /**
-     * Only what the page uses at once: the marker icon would wait for the first refresh of the positions, and the
-     * browser warns about a preload left unused.
+     * Only what the page uses at once, since the browser warns about a preload left unused: the Leaflet marker icon
+     * never is, the markers are drawn as inline SVG.
      */
     private function sendEarlyHintsOfTheMapPage(Packages $assetPackages): Response
     {
