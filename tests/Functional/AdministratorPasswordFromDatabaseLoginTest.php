@@ -15,6 +15,8 @@ class AdministratorPasswordFromDatabaseLoginTest extends WebTestCase
 
     private const string VARIABLE_PASSWORD = 'password of the environment variable';
 
+    private const string REPLACEMENT_PASSWORD = 'password that replaces the stored one';
+
     private const string WRONG_PASSWORD_MESSAGE = 'Mot de passe incorrect.';
 
     protected function setUp(): void
@@ -82,6 +84,29 @@ class AdministratorPasswordFromDatabaseLoginTest extends WebTestCase
 
         $this->submitLoginForm($client, self::ADMIN_PASSWORD);
         self::assertResponseRedirects('/admin');
+    }
+
+    public function testSessionIsLoggedOutAtTheNextRequestOnceTheStoredHashIsReplaced(): void
+    {
+        $client = $this->createClientWithStoredHash('', self::hashAdminPassword());
+        $this->submitLoginForm($client, self::ADMIN_PASSWORD);
+        $client->request('GET', '/admin');
+        self::assertResponseIsSuccessful();
+
+        $this->storeAdministratorPasswordHash(password_hash(self::REPLACEMENT_PASSWORD, PASSWORD_BCRYPT, ['cost' => 4]));
+
+        $client->request('GET', '/admin');
+        self::assertResponseRedirects('/admin/login');
+    }
+
+    public function testUserNameOtherThanAdminIsRefusedWithTheRightPassword(): void
+    {
+        $client = $this->createClientWithStoredHash('', self::hashAdminPassword());
+
+        $client->request('GET', '/admin/login');
+        $client->submitForm('Se connecter', ['_username' => 'root', '_password' => self::ADMIN_PASSWORD]);
+
+        $this->assertLoginIsRefused($client);
     }
 
     public function testStoredHashAndKeyFileOpenTheAdministrationWithBothVariablesEmpty(): void

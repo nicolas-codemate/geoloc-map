@@ -346,11 +346,22 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
         $this->assertStringNotContainsString('mount point', $commandTester->getErrorOutput());
     }
 
-    public function testDatabaseModeWarnsWhenTheKeyFileIsReadableByOtherUsers(): void
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function keyFilePermissionsOpenToOtherUsersProvider(): iterable
+    {
+        yield 'readable by the other users' => [0o644];
+        yield 'writable by the other users only' => [0o602];
+        yield 'executable by the other users only' => [0o601];
+    }
+
+    #[DataProvider('keyFilePermissionsOpenToOtherUsersProvider')]
+    public function testDatabaseModeWarnsWhenTheKeyFileIsOpenToOtherUsers(int $keyFilePermissions): void
     {
         $dataDirectory = $this->useTemporarySqliteDatabase('database');
         $keyFilePath = $this->writeEncryptionKeyFile(self::VALID_ENCRYPTION_KEY);
-        chmod($keyFilePath, 0o644);
+        chmod($keyFilePath, $keyFilePermissions);
 
         $commandTester = $this->runPrepareCommand($this->writeMountInfoListing([$dataDirectory]));
 
@@ -623,7 +634,7 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
 
     public function testDatabaseModeRefusesTheDefaultMailerDsnWhenBackupEmailRecipientsAreSet(): void
     {
-        $this->useMissingDataDirectory('database');
+        $dataDirectory = $this->useMissingDataDirectory('database');
         $this->replaceBackupEmailRecipientsEnvironmentValue('admin@example.com');
         $this->replaceBackupEmailSenderEnvironmentValue('geoloc-map@example.com');
         $this->replaceMailerDsnEnvironmentValue('null://null');
@@ -631,11 +642,12 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
         $errorOutput = $this->runPrepareCommandExpectingAFailure();
 
         $this->assertStringContainsString('MAILER_DSN: it sends no mail', $errorOutput);
+        $this->assertDirectoryDoesNotExist($dataDirectory);
     }
 
     public function testDatabaseModeRefusesAnInvalidMailerDsnWithoutPrintingThePassword(): void
     {
-        $this->useMissingDataDirectory('database');
+        $dataDirectory = $this->useMissingDataDirectory('database');
         $this->replaceBackupEmailRecipientsEnvironmentValue('admin@example.com');
         $this->replaceBackupEmailSenderEnvironmentValue('geoloc-map@example.com');
         $this->replaceMailerDsnEnvironmentValue('unknownscheme://mail-user:' . self::MAILER_PASSWORD . '@leaky-smtp.invalid:587');
@@ -645,6 +657,7 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
         $this->assertStringContainsString('MAILER_DSN: it is not a valid mailer DSN.', $errorOutput);
         $this->assertStringNotContainsString(self::MAILER_PASSWORD, $errorOutput);
         $this->assertStringNotContainsString('leaky-smtp', $errorOutput);
+        $this->assertDirectoryDoesNotExist($dataDirectory);
     }
 
     public function testDatabaseModeAcceptsBackupEmailRecipientsWithASenderAndASmtpMailerDsn(): void

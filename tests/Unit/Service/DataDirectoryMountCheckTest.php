@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service;
 
 use App\Service\DataDirectoryMountCheck;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 
@@ -39,10 +40,40 @@ class DataDirectoryMountCheckTest extends TestCase
         $this->assertFalse($this->createMountCheck($mountInfoFilePath)->isMountPoint($dataDirectory));
     }
 
-    public function testMountPointHoldingASpaceIsReadFromItsEscapedForm(): void
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function mountPointSuffixAfterTheDataDirectoryPathProvider(): iterable
     {
-        $dataDirectory = $this->createDirectory('geoloc data');
-        $mountInfoFilePath = $this->writeMountInfo(['/', str_replace(' ', '\040', $dataDirectory)]);
+        yield 'a directory below the data directory' => ['/backups'];
+        yield 'a sibling whose name starts with the name of the data directory' => ['-old'];
+    }
+
+    #[DataProvider('mountPointSuffixAfterTheDataDirectoryPathProvider')]
+    public function testDirectoryIsNotAMountPointWhenOnlyAPathStartingWithItsOwnIsOne(string $mountPointSuffix): void
+    {
+        $dataDirectory = $this->createDirectory('data');
+        $mountInfoFilePath = $this->writeMountInfo(['/', $dataDirectory . $mountPointSuffix]);
+
+        $this->assertFalse($this->createMountCheck($mountInfoFilePath)->isMountPoint($dataDirectory));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function directoryNameEscapedInTheMountTableProvider(): iterable
+    {
+        yield 'space' => ['geoloc data'];
+        yield 'tab' => ["geoloc\tdata"];
+        yield 'line break' => ["geoloc\ndata"];
+        yield 'backslash' => ['geoloc\data'];
+    }
+
+    #[DataProvider('directoryNameEscapedInTheMountTableProvider')]
+    public function testMountPointHoldingAnEscapedCharacterIsReadFromItsEscapedForm(string $directoryName): void
+    {
+        $dataDirectory = $this->createDirectory($directoryName);
+        $mountInfoFilePath = $this->writeMountInfo(['/', $this->escapeAsTheMountTableDoes($dataDirectory)]);
 
         $this->assertTrue($this->createMountCheck($mountInfoFilePath)->isMountPoint($dataDirectory));
     }
@@ -75,6 +106,14 @@ class DataDirectoryMountCheckTest extends TestCase
         mkdir($directoryPath);
 
         return $directoryPath;
+    }
+
+    /**
+     * The mount table writes a space, a tab, a line break and a backslash as a backslash followed by their three-digit octal code.
+     */
+    private function escapeAsTheMountTableDoes(string $mountPoint): string
+    {
+        return strtr($mountPoint, ['\\' => '\134', ' ' => '\040', "\t" => '\011', "\n" => '\012']);
     }
 
     /**
