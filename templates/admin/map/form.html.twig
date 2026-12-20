@@ -114,7 +114,7 @@
     {{ form_end(form) }}
 
     {% if isEdit and mapSheetHeader.publicUrl is not null %}
-        <section class="card-section" data-embed-code-settings data-controller="embed-code-size" data-action="input->embed-code-size#rebuild change->embed-code-size#rebuildAfterChange">
+        <section class="card-section" data-embed-code-settings data-controller="embed-code-size" data-action="input->embed-code-size#rebuild change->embed-code-size#rebuildAfterChange pageshow@window->embed-code-size#rebuild">
             <h2>Intégration</h2>
             <div class="form-stack">
                 <p class="field-help">Sur un site, la taille de la carte est celle du cadre (iframe) : choisissez-la, puis copiez le code.</p>
