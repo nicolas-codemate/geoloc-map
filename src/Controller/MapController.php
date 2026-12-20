@@ -51,12 +51,16 @@ class MapController extends AbstractController
                 'height' => $this->readMapHeightInPixels($request),
             ], $earlyHintsResponse);
 
-        } catch (RuntimeError $exception) {
-            if ($exception->getPrevious() instanceof MapConfigNotFoundException) {
+        } catch (\Throwable $exception) {
+            if (null !== $earlyHintsResponse) {
+                $this->withdrawHeadersSentWithEarlyHints($earlyHintsResponse);
+            }
+
+            if ($exception instanceof RuntimeError && $exception->getPrevious() instanceof MapConfigNotFoundException) {
                 $logger->info(sprintf('Map config "%s" not found.', $mapName));
                 throw $this->createNotFoundException();
             }
-            throw $exception; // rethrow other runtime errors
+            throw $exception;
         }
     }
 
@@ -69,6 +73,22 @@ class MapController extends AbstractController
         return $this->sendEarlyHints([
             (new Link('preload', $assetPackages->getUrl('vendor/leaflet/dist/leaflet.min.css')))->withAttribute('as', 'style'),
         ]);
+    }
+
+    /**
+     * The error page is another response: PHP would copy the headers of the early hints into it, next to the ones
+     * that page sets itself.
+     */
+    private function withdrawHeadersSentWithEarlyHints(Response $earlyHintsResponse): void
+    {
+        // Outside a web server no early hints left, and PHP warns when a header is removed after the first output.
+        if (headers_sent()) {
+            return;
+        }
+
+        foreach ($earlyHintsResponse->headers->keys() as $headerName) {
+            header_remove($headerName);
+        }
     }
 
     /**
