@@ -1,0 +1,12 @@
+{% extends 'admin/layout.html.twig' %}
+
+{% block title %}Page introuvable{% endblock %}
+
+{% block body %}
+    <h1>Page introuvable</h1>
+
+    <section>
+        <p>Aucune page de l'administration ne répond à cette adresse. Elle désigne peut-être un objet ou une sauvegarde qui n'existe plus : l'adresse d'un objet change à chaque import et à chaque restauration.</p>
+        <a class="button" href="{{ path('admin_map_list') }}">Voir la liste des cartes</a>
+    </section>
+{% endblock %}

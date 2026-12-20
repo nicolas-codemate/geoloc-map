@@ -1,0 +1,126 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional;
+
+use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
+use App\Tests\Support\LoggedInAdministrationClientTrait;
+use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+
+class AdministrationNotFoundPageTest extends WebTestCase
+{
+    use AdministrationSecurityHeadersAssertionsTrait;
+    use LoggedInAdministrationClientTrait;
+    use TemporarySqliteDatabaseTrait;
+
+    private const string UNKNOWN_BACKUP_ID = '20261206T090000.000000Z-manual-1maps';
+
+    protected function tearDown(): void
+    {
+        parent::tearDown();
+
+        $this->removeTemporarySqliteDatabase();
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function unknownAdministrationAddressProvider(): iterable
+    {
+        yield 'unknown object' => ['GET', '/admin/maps/fleet/objects/999/edit'];
+        yield 'deletion page of an unknown object' => ['GET', '/admin/maps/fleet/objects/999/delete'];
+        yield 'deletion page of an unknown backup' => ['GET', '/admin/backups/' . self::UNKNOWN_BACKUP_ID . '/delete'];
+        yield 'download of an unknown backup' => ['POST', '/admin/backups/' . self::UNKNOWN_BACKUP_ID . '/download'];
+        yield 'refused method on the maps page' => ['POST', '/admin'];
+        yield 'unknown path' => ['GET', '/admin/unknown/page'];
+    }
+
+    #[DataProvider('unknownAdministrationAddressProvider')]
+    public function testUnknownAddressShowsTheAdministrationNotFoundPageInFrench(string $httpMethod, string $path): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet', 'objects' => [['name' => 'Truck', 'enable_sandbox' => true]]]]);
+
+        $crawler = $client->request($httpMethod, $path);
+
+        self::assertResponseStatusCodeSame(404);
+        self::assertSelectorTextSame('main h1', 'Page introuvable');
+        self::assertPageTitleSame('Page introuvable — geoloc-map');
+        $backLink = $crawler->filter('main a.button');
+        $this->assertSame('Voir la liste des cartes', $backLink->text());
+        $this->assertSame('/admin', $backLink->attr('href'));
+        self::assertSelectorExists('header.app-header nav[aria-label="Administration"]');
+        self::assertResponseHasAdministrationSecurityHeaders($client);
+    }
+
+    public function testUnknownMapKeepsItsOwnPage(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+
+        $client->request('GET', '/admin/maps/unknown/edit');
+
+        self::assertResponseStatusCodeSame(404);
+        self::assertSelectorTextSame('main h1', 'Carte introuvable');
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function disabledAdministrationStorageModeProvider(): iterable
+    {
+        yield 'json mode' => ['json'];
+        yield 'database mode without password hash' => ['database'];
+    }
+
+    #[DataProvider('disabledAdministrationStorageModeProvider')]
+    public function testDisabledAdministrationKeepsTheGenericNotFoundPageWithoutSession(string $storageMode): void
+    {
+        $this->useTemporarySqliteDatabase($storageMode);
+        $this->replaceAdminPasswordHashEnvironmentValue('');
+        $client = static::createClient();
+
+        $client->request('GET', '/admin/maps/fleet/objects/999/edit');
+
+        self::assertResponseStatusCodeSame(404);
+        $this->assertGenericNotFoundPage($client);
+        $this->assertSame([], $client->getResponse()->headers->getCookies());
+    }
+
+    public function testAnonymousVisitorIsStillSentToTheLoginPage(): void
+    {
+        $client = $this->createAnonymousAdministrationClient();
+
+        $client->request('GET', '/admin/unknown/page');
+
+        self::assertResponseRedirects('/admin/login');
+    }
+
+    public function testPublicUnknownAddressKeepsTheGenericNotFoundPage(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+
+        $client->request('GET', '/unknown_map');
+
+        self::assertResponseStatusCodeSame(404);
+        $this->assertGenericNotFoundPage($client);
+    }
+
+    /**
+     * The generic page of the test environment shows the source of this test, so only its title and structure tell it apart.
+     */
+    private function assertGenericNotFoundPage(KernelBrowser $client): void
+    {
+        $this->assertStringNotContainsString('geoloc-map', $client->getCrawler()->filter('title')->text());
+        self::assertSelectorNotExists('header.app-header');
+    }
+
+    private function createAnonymousAdministrationClient(): KernelBrowser
+    {
+        $this->prepareAdministrationDatabaseWithMaps([]);
+
+        return static::createClient();
+    }
+}
