@@ -44,8 +44,8 @@ class AdministratorPasswordRepository extends ServiceEntityRepository
                 ->getOneOrNullResult(AbstractQuery::HYDRATE_ARRAY);
         } catch (TableNotFoundException) {
             return null;
-        } catch (DatabaseException $databaseException) {
-            throw UnreadableDatabaseException::cannotBeQueried($databaseFilePath, $databaseException);
+        } catch (DatabaseException) {
+            throw UnreadableDatabaseException::cannotBeQueried($databaseFilePath);
         }
 
         return $passwordRow['passwordHash'] ?? null;
