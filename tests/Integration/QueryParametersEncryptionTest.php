@@ -117,6 +117,31 @@ class QueryParametersEncryptionTest extends KernelTestCase
         }
     }
 
+    public function testMigrationWithoutKeyStopsWithAReadableMessageAndLeavesThePlaintextRows(): void
+    {
+        $kernel = self::bootKernel();
+        $this->migrateDatabaseSuccessfully($kernel, self::MIGRATION_BEFORE_ENCRYPTION);
+        $this->insertPlaintextMapWithThreeGeolocatedObjects();
+        $appliedMigrationCount = $this->countRows('doctrine_migration_versions');
+        self::ensureKernelShutdown();
+        $this->removeEncryptionKeyEnvironmentValue();
+        $kernelWithoutKey = self::bootKernel();
+
+        $migrationOutput = new BufferedOutput();
+        $exitCode = $this->runDoctrineMigrations($kernelWithoutKey, output: $migrationOutput);
+
+        $this->assertNotSame(0, $exitCode);
+        $flattenedMigrationOutput = (string) preg_replace('/\s+/', ' ', $migrationOutput->fetch());
+        $this->assertStringContainsString(
+            'The query parameters stored before encryption cannot be encrypted: the encryption key is missing or invalid. Set GEOLOC_ENCRYPTION_KEY, or write the key to the file "encryption.key" of the data directory, then start again.',
+            $flattenedMigrationOutput,
+        );
+        $this->assertStringNotContainsString('geoloc_master', $flattenedMigrationOutput);
+        $this->assertStringNotContainsString($this->dataDirectory, $flattenedMigrationOutput);
+        $this->assertSame($appliedMigrationCount, $this->countRows('doctrine_migration_versions'));
+        $this->assertSame(json_encode(self::QUERY_PARAMETERS_WITH_SECRETS, JSON_THROW_ON_ERROR), $this->fetchRawQueryParameters('Van'));
+    }
+
     public function testEncryptionMigrationCannotBeReverted(): void
     {
         $kernel = self::bootKernel();

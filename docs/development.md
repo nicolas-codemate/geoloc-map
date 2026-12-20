@@ -28,14 +28,14 @@ make start
 
 The ports are variables of the `Makefile`. When another project already uses one of them, give another value on the command line, such as `make up HTTP3_PORT=8444`.
 
-The application reads the Symfony files `.env` and `.env.local` of the clone. `.env` is committed and holds the default values only: put your own values, such as `GEOLOC_OBJECTS` or the variables of the `database` mode, in `.env.local`, which git ignores. The variables are described in [Environment variables](installation.md#environment-variables). In `database` mode, the container refuses to start without a key: generate it, and the password hash, with the entrypoint turned off:
+The application reads the Symfony files `.env` and `.env.local` of the clone. `.env` is committed and holds the default values only: put your own values, such as `GEOLOC_OBJECTS` or the variables of the `database` mode, in `.env.local`, which git ignores. The variables are described in [Environment variables](installation.md#environment-variables). In `database` mode, the container starts without a key or a hash, but serves no map and answers 404 under `/admin` until both are set (see [Not configured yet](installation.md#not-configured-yet)). Generate them with the entrypoint turned off:
 
 ```bash
 docker compose run --rm --no-deps --entrypoint php php bin/console app:encryption:generate-key
 docker compose run --rm --no-deps --entrypoint php php bin/console security:hash-password
 ```
 
-`/app/var` is an anonymous volume: the base survives `docker compose restart`, but not `docker compose down` followed by `up`.
+`/app/var` is an anonymous volume: the base survives `docker compose restart`, but not `docker compose down` followed by `up`. The data directory is therefore not a mount point, and each start in `database` mode logs `The data directory "/app/var/data" is not a mount point`: expected in development.
 
 On Linux, the files created by the container belong to `root`. If you cannot edit some files of the clone after the first start, take them back:
 

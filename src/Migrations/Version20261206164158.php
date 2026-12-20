@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Migrations;
 
+use App\Service\GeolocEncryptionKeySource;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
+use Doctrine\Migrations\Exception\AbortMigration;
+use Symfony\Component\KeyManagement\Exception\ExceptionInterface as KeyManagementExceptionInterface;
 
 final class Version20261206164158 extends AbstractMigration
 {
@@ -30,7 +33,7 @@ final class Version20261206164158 extends AbstractMigration
         // Encrypted here rather than in postUp(), which also runs during a dry run and would then write to the base.
         foreach ($plaintextQueryParametersByObjectId as $objectId => $plaintextQueryParameters) {
             $queryParameters = json_decode($plaintextQueryParameters, true, flags: JSON_THROW_ON_ERROR);
-            $encryptedQueryParameters = $this->connection->convertToDatabaseValue($queryParameters, 'geoloc_encrypted_json');
+            $encryptedQueryParameters = $this->encryptQueryParameters($queryParameters);
 
             $this->addSql(
                 'UPDATE geolocated_object_definition SET query_parameters = ? WHERE id = ?',
@@ -43,6 +46,21 @@ final class Version20261206164158 extends AbstractMigration
     public function down(Schema $schema): void
     {
         $this->throwIrreversibleMigrationException('Decrypting would write the API keys of the sources back in clear.');
+    }
+
+    /**
+     * The message of the key management component would name its DSN option, not the setting the operator can change.
+     */
+    private function encryptQueryParameters(mixed $queryParameters): mixed
+    {
+        try {
+            return $this->connection->convertToDatabaseValue($queryParameters, 'geoloc_encrypted_json');
+        } catch (KeyManagementExceptionInterface) {
+            throw new AbortMigration(sprintf(
+                'The query parameters stored before encryption cannot be encrypted: the encryption key is missing or invalid. Set GEOLOC_ENCRYPTION_KEY, or write the key to the file "%s" of the data directory, then start again.',
+                GeolocEncryptionKeySource::KEY_FILE_NAME,
+            ));
+        }
     }
 
     /**

@@ -1,6 +1,6 @@
 key_management:
     clients:
-        geoloc: 'sodium://?keys[geoloc_master]=%env(GEOLOC_ENCRYPTION_KEY)%'
+        geoloc: 'sodium://?keys[geoloc_master]=%env(geoloc_encryption_key:GEOLOC_ENCRYPTION_KEY)%'
     # The key and the parent type are authenticated with every stored value: changing either makes existing values unreadable.
     doctrine_dbal:
         types:

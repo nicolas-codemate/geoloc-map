@@ -6,6 +6,7 @@ namespace App\Command;
 
 use App\Entity\MapDefinition;
 use App\Enum\ConfigurationStorageMode;
+use App\Enum\EncryptionKeyOrigin;
 use App\Exception\InvalidEncryptionKeyException;
 use App\Exception\UnreadableEncryptedFileException;
 use App\Repository\MapDefinitionRepository;
@@ -13,6 +14,7 @@ use App\Service\ConfiguredStorageMode;
 use App\Service\FileEncrypter;
 use App\Service\GeolocatedObjectDefinitionLoader;
 use App\Service\GeolocEncryptionKeyChecker;
+use App\Service\GeolocEncryptionKeySource;
 use Closure;
 use Symfony\Component\Console\Attribute\Argument;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -30,6 +32,7 @@ final readonly class VerifyEncryptedDataCommand
 {
     /**
      * @param Closure(): GeolocEncryptionKeyChecker       $geolocEncryptionKeyCheckerProvider
+     * @param Closure(): GeolocEncryptionKeySource        $geolocEncryptionKeySourceProvider
      * @param Closure(): MapDefinitionRepository          $mapDefinitionRepositoryProvider
      * @param Closure(): GeolocatedObjectDefinitionLoader $geolocatedObjectDefinitionLoaderProvider
      * @param Closure(): FileEncrypter                    $fileEncrypterProvider
@@ -38,6 +41,8 @@ final readonly class VerifyEncryptedDataCommand
         private ConfiguredStorageMode $configuredStorageMode,
         #[AutowireServiceClosure(GeolocEncryptionKeyChecker::class)]
         private Closure $geolocEncryptionKeyCheckerProvider,
+        #[AutowireServiceClosure(GeolocEncryptionKeySource::class)]
+        private Closure $geolocEncryptionKeySourceProvider,
         #[AutowireServiceClosure(MapDefinitionRepository::class)]
         private Closure $mapDefinitionRepositoryProvider,
         #[AutowireServiceClosure(GeolocatedObjectDefinitionLoader::class)]
@@ -118,7 +123,12 @@ final readonly class VerifyEncryptedDataCommand
         }
 
         $io->listing(array_map(OutputFormatter::escape(...), $unreadableValueLines));
-        $io->error(sprintf('%s %d cannot be read. Check GEOLOC_ENCRYPTION_KEY.', $checkedSummary, count($unreadableValueLines)));
+        $io->error(sprintf(
+            '%s %d cannot be read. Check %s.',
+            $checkedSummary,
+            count($unreadableValueLines),
+            OutputFormatter::escape($this->describeEncryptionKeyInUse()),
+        ));
 
         return Command::FAILURE;
     }
@@ -131,6 +141,19 @@ final readonly class VerifyEncryptedDataCommand
         $io->note('json mode: no database to check.');
 
         return [];
+    }
+
+    /**
+     * Only called after a value failed to decrypt, so the key was found and checked before.
+     */
+    private function describeEncryptionKeyInUse(): string
+    {
+        $geolocEncryptionKeySource = ($this->geolocEncryptionKeySourceProvider)();
+
+        return match ($geolocEncryptionKeySource->find()?->origin) {
+            EncryptionKeyOrigin::EnvironmentVariable, null => 'GEOLOC_ENCRYPTION_KEY',
+            EncryptionKeyOrigin::DataDirectoryFile => sprintf('the key file "%s"', $geolocEncryptionKeySource->keyFilePath()),
+        };
     }
 
     private function checkEncryptedFile(string $encryptedFilePath): ?string

@@ -7,6 +7,7 @@ namespace App\Scheduler\Handler;
 use App\Enum\BackupDestinationSynchronizationTrigger;
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
+use App\Exception\InvalidEncryptionKeyException;
 use App\Model\ConfigurationBackupRecordingResult;
 use App\Model\ScheduledConfigurationBackupRun;
 use App\Scheduler\ConfigurationBackupScheduleProvider;
@@ -15,12 +16,15 @@ use App\Security\ThrowableLogDescriber;
 use App\Service\BackupDestinationSynchronizationRequest;
 use App\Service\BackupDestinationSynchronizer;
 use App\Service\ConfigurationBackupRecorder;
+use App\Service\GeolocEncryptionKeyChecker;
 use App\Service\ScheduledConfigurationBackupRunStore;
+use Closure;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Monolog\Attribute\WithMonologChannel;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\ClockInterface;
+use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Throwable;
 
@@ -28,12 +32,24 @@ use Throwable;
 #[WithMonologChannel('scheduled_backup')]
 final readonly class RunScheduledConfigurationBackupHandler
 {
+    /**
+     * The recorder and the synchronizer are built at the first run that has a key: an encryption client built without a key would keep
+     * that empty key until the worker restarts.
+     *
+     * @param Closure(): ConfigurationBackupRecorder $configurationBackupRecorderProvider
+     * @param Closure(): BackupDestinationSynchronizer $backupDestinationSynchronizerProvider
+     * @param Closure(): GeolocEncryptionKeyChecker $geolocEncryptionKeyCheckerProvider
+     */
     public function __construct(
-        private ConfigurationBackupRecorder $configurationBackupRecorder,
+        #[AutowireServiceClosure(ConfigurationBackupRecorder::class)]
+        private Closure $configurationBackupRecorderProvider,
         private ScheduledConfigurationBackupRunStore $scheduledConfigurationBackupRunStore,
         private ConfigurationBackupScheduleProvider $configurationBackupScheduleProvider,
         private BackupDestinationSynchronizationRequest $backupDestinationSynchronizationRequest,
-        private BackupDestinationSynchronizer $backupDestinationSynchronizer,
+        #[AutowireServiceClosure(BackupDestinationSynchronizer::class)]
+        private Closure $backupDestinationSynchronizerProvider,
+        #[AutowireServiceClosure(GeolocEncryptionKeyChecker::class)]
+        private Closure $geolocEncryptionKeyCheckerProvider,
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
         private LoggerInterface $logger,
@@ -45,11 +61,19 @@ final readonly class RunScheduledConfigurationBackupHandler
      */
     public function __invoke(RunScheduledConfigurationBackup $message): void
     {
+        try {
+            ($this->geolocEncryptionKeyCheckerProvider)()->assertKeyIsValid();
+        } catch (InvalidEncryptionKeyException $invalidEncryptionKeyException) {
+            $this->logger->info(sprintf('Scheduled configuration backup skipped: %s', $invalidEncryptionKeyException->getMessage()));
+
+            return;
+        }
+
         // The worker keeps one EntityManager for every run: an object read by an earlier run would be exported with its old values.
         $this->entityManager->clear();
 
         $ranAt = $this->clock->now();
-        $recordingResult = $this->configurationBackupRecorder->record(ConfigurationBackupReason::Scheduled);
+        $recordingResult = ($this->configurationBackupRecorderProvider)()->record(ConfigurationBackupReason::Scheduled);
 
         $this->storeRun($ranAt, $recordingResult->status);
         $this->logger->info($this->describeRecordingResult($recordingResult));
@@ -58,7 +82,7 @@ final readonly class RunScheduledConfigurationBackupHandler
         $this->backupDestinationSynchronizationRequest->takeRequest();
 
         // Runs whatever the recording gave, so a destination that failed at an earlier run gets the backups it missed.
-        $this->backupDestinationSynchronizer->synchronize(BackupDestinationSynchronizationTrigger::Scheduled);
+        ($this->backupDestinationSynchronizerProvider)()->synchronize(BackupDestinationSynchronizationTrigger::Scheduled);
     }
 
     private function storeRun(DateTimeImmutable $ranAt, ConfigurationBackupRecordingStatus $status): void

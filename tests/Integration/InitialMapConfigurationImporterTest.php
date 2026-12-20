@@ -6,6 +6,7 @@ namespace App\Tests\Integration;
 
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\InitialImportStatus;
+use App\Exception\InvalidEncryptionKeyException;
 use App\Model\ConfigurationBackup;
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
@@ -306,6 +307,23 @@ class InitialMapConfigurationImporterTest extends KernelTestCase
         $this->assertSame(ConfigurationBackupReason::Initial, $backups[0]->reason);
         $this->assertStringContainsString('-initial-6maps', $backups[0]->id);
         $this->assertStringContainsString(sprintf('Initial backup written: %s.', $backups[0]->id), $commandTester->getDisplay());
+    }
+
+    public function testCommandWithoutEncryptionKeyImportsNothingWritesNoBackupAndSucceeds(): void
+    {
+        $this->replaceGeolocObjectsEnvironmentValue('./tests/Fixtures/geoloc_test.json');
+        $this->removeEncryptionKeyEnvironmentValue();
+        $this->bootKernelWithEmptyDatabase();
+
+        $commandTester = $this->runImportCommand();
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
+        $this->assertStringContainsString(
+            sprintf('Initial import skipped until a start with a usable encryption key: %s', InvalidEncryptionKeyException::missingFromVariableAndFile($this->getEncryptionKeyFilePath())->getMessage()),
+            $commandTester->getDisplay(),
+        );
+        $this->assertSame([], $this->findAllStoredMaps());
+        $this->assertSame([], $this->getConfigurationBackupStore()->list());
     }
 
     public function testCommandRefusesJsonModeAndCreatesNoDatabase(): void

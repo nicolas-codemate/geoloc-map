@@ -69,7 +69,18 @@ class WrongEncryptionKeyTest extends WebTestCase
     public static function encryptionKeyOtherThanTheStoringOneProvider(): iterable
     {
         yield 'another valid key' => ['dTgcnM0BFjqNDkk24tOKjVdqGC3b7PHXqxdsakH_Vbs'];
-        yield 'malformed key' => ['short'];
+    }
+
+    public function testMalformedKeyServesNoMap(): void
+    {
+        $this->replaceEncryptionKeyEnvironmentValue('short');
+        $client = static::createClient();
+
+        foreach ([self::MIXED_FLEET_MAP_NAME, self::ENCRYPTED_ONLY_MAP_NAME] as $mapName) {
+            $client->request('GET', '/' . $mapName);
+
+            self::assertResponseStatusCodeSame(404, $mapName);
+        }
     }
 
     #[DataProvider('encryptionKeyOtherThanTheStoringOneProvider')]

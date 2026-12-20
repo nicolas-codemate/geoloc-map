@@ -3,7 +3,7 @@
 This guide covers a running installation: its logs, the encryption key, the backups of the configuration and of the server files, and the security settings. Every command runs in the folder of `compose.yaml` (see the [Installation guide](installation.md)). The screens under `/admin` are described in the [Administration guide](administration.md).
 
 - [Logs and health](#logs-and-health): the logs of the containers and the certificate.
-- [Encryption key](#encryption-key): generate it, keep it, check the encrypted values.
+- [Encryption key](#encryption-key): generate it, the [key file](#key-file), keep it, check the encrypted values.
 - [Backups](#backups): the backups of the configuration, their [retention](#retention), the optional [scheduled backups](#scheduled-backups), [Restore](#restore), and the [Copies outside the server](#copies-outside-the-server), on SFTP, S3 or [by e-mail](#by-e-mail).
 - [Back up the server files](#back-up-the-server-files): `.env`, the `config` folder, the base and the certificates.
 - [Security](#security): reverse proxy, restriction of `/admin`, the secrets of `.env`, change of the encryption key.
@@ -39,12 +39,14 @@ docker compose exec php sh -c 'find /data/caddy/certificates -name "*.crt" -exec
 
 ## Encryption key
 
-In `database` mode, the base stores the `query_params` of every object encrypted with the key of `GEOLOC_ENCRYPTION_KEY`. The `json` mode stores nothing and needs no key.
+In `database` mode, the base stores the `query_params` of every object encrypted with the encryption key. The key is read from `GEOLOC_ENCRYPTION_KEY`, or, when the variable is empty, from the key file `encryption.key` of the data directory (see [Key file](#key-file)). This guide names the key `GEOLOC_ENCRYPTION_KEY` wherever it is read from. The `json` mode stores nothing, needs no key and never reads the key file.
+
+Without a key, the container starts but serves no map (see [Not configured yet](installation.md#not-configured-yet)).
 
 What the encryption covers:
 
-- Covered: a copy of the volume, of the base file or of a backup that leaks without the configuration of the container. Without the key, the query parameters in the copy cannot be read.
-- Not covered: someone who controls the running container. The key is in its environment and in its memory.
+- Covered: a copy of the base file or of a backup that leaks without the key. Without the key, the query parameters in the copy cannot be read. A copy of the whole volume is covered when the key is in `.env`, not when it is in the key file: the volume then holds the key next to the base.
+- Not covered: someone who controls the running container. The key is in its environment or its data directory, and in its memory.
 - Not covered: the other fields. The `url`, the names and the coordinate paths of the objects, and the fields of the maps, are stored in clear. Put the API keys and tokens in `query_params`, never in `url`.
 
 The query parameters and the query strings of the source URLs are never written in the logs. An error about a source logs its URL without the query string.
@@ -59,32 +61,71 @@ When the container runs:
 docker compose exec php bin/console app:encryption:generate-key
 ```
 
-When the container does not run, for example before the first start or because it refuses to start without a key, run the command without the container entrypoint. The entrypoint checks the key before any command, so it would stop the generation command too. `<version>` is the value of `GEOLOC_MAP_VERSION` in `.env`:
+When the container does not run, for example before the first start or because it refuses to start with a malformed key, run the command without the container entrypoint. The entrypoint checks the key before any command, so it would stop the generation command too. `<version>` is the value of `GEOLOC_MAP_VERSION` in `.env`:
 
 ```bash
 docker run --rm --entrypoint php nicolascodemate/geoloc-map:<version> bin/console app:encryption:generate-key
 ```
 
-Set the key in `.env`, then recreate the container with `docker compose up -d` (see [Environment variables](installation.md#environment-variables)):
+Set the key in `.env`, then recreate the container with `docker compose up -d` (see [Environment variables](installation.md#environment-variables)), or write it to the key file (see [Key file](#key-file)):
 
 ```bash
 GEOLOC_ENCRYPTION_KEY=the-43-characters-of-the-generated-key
 ```
 
-In `database` mode, the start stops when the key is missing or malformed. The container logs one of these messages:
+In `database` mode, the start stops when the key is malformed, in the variable or in the key file, or when the key file cannot be read. The container logs one of these messages:
 
 ```
-GEOLOC_ENCRYPTION_KEY is empty. Database mode stores the API keys of the sources encrypted with this key. Generate one with "php bin/console app:encryption:generate-key", run without the container entrypoint (see docs/operations.md, section "Encryption key"), and set it in GEOLOC_ENCRYPTION_KEY.
 GEOLOC_ENCRYPTION_KEY is not a valid key: 43 base64url characters encoding 32 bytes are expected. Generate one with "php bin/console app:encryption:generate-key", run without the container entrypoint (see docs/operations.md, section "Encryption key").
+The key file "/app/var/data/encryption.key" does not hold a valid key: 43 base64url characters encoding 32 bytes are expected, followed by at most one line break. Generate one with "php bin/console app:encryption:generate-key", run without the container entrypoint (see docs/operations.md, section "Encryption key").
+The key file "/app/var/data/encryption.key" cannot be read: check that it is a regular file and that the user running the application can read it.
+```
+
+A missing key does not stop the start: the container starts not configured yet (see [Not configured yet](installation.md#not-configured-yet)). The commands that need a key, such as `app:configuration:import` and `app:encryption:verify`, then stop with this message:
+
+```
+GEOLOC_ENCRYPTION_KEY is empty. The key file "/app/var/data/encryption.key" does not exist either. Database mode stores the API keys of the sources encrypted with this key. Generate one with "php bin/console app:encryption:generate-key", run without the container entrypoint (see docs/operations.md, section "Encryption key"), and set it in GEOLOC_ENCRYPTION_KEY or write it to "/app/var/data/encryption.key".
 ```
 
 A key with a `+`, a `/`, a final `=` or a space is refused: generate it with the command above, not with another tool.
+
+### Key file
+
+In `database` mode, when `GEOLOC_ENCRYPTION_KEY` is empty, the application reads the key from the file `encryption.key` at the root of the data directory: `/app/var/data/encryption.key` in the image, on the volume `geoloc_data` (see [Data directory](installation.md#data-directory)). A `GEOLOC_ENCRYPTION_KEY` that is not empty always wins, and the file is then not read.
+
+- The file holds the key alone, the same 43 characters as the variable, followed by at most one line break. `app:encryption:generate-key` writes exactly this when its output goes to the file. Any other content stops the start, with a message that names the file and never quotes it.
+- The file is read at each request: a key file written while the container runs is used without a restart. Restart the container anyway, so that the initial import skipped without a key runs (see [Not configured yet](installation.md#not-configured-yet)).
+- `app:encryption:verify` names the key in use: `Check the key file "/app/var/data/encryption.key".` when the values cannot be read with the key of the file.
+
+Write a new key to the file with this command. `set -C` refuses to overwrite a key file that already exists, and `chmod 600` closes the file to the other users of the server:
+
+```bash
+docker compose run --rm --no-deps --entrypoint sh php -c 'set -C && php bin/console app:encryption:generate-key > /app/var/data/encryption.key && chmod 600 /app/var/data/encryption.key'
+docker compose restart
+```
+
+The terminal shows only the reminder of `app:encryption:generate-key`: the key goes to the file. Then keep a copy of the key outside the server (see [Keep the key](#keep-the-key)). `docker compose exec php cat /app/var/data/encryption.key` prints it.
+
+To move a key from `.env` to the file, write the value the container received, then remove the `GEOLOC_ENCRYPTION_KEY` line from `.env` and recreate the container:
+
+```bash
+docker compose exec -T php sh -c 'set -C && printenv GEOLOC_ENCRYPTION_KEY > /app/var/data/encryption.key && chmod 600 /app/var/data/encryption.key'
+docker compose up -d
+```
+
+At each start, the container entrypoint gives the web server user access to the files of `/app/var` through an ACL, also for the files created later in the directory. This ACL overrides a `umask`, which is why the commands above run `chmod 600`. After the next start, `ls -l` shows the key file with group permissions and a `+`, such as `-rw-rwx---+`: the group columns show the ACL of the web server user, and the key stays readable by its owner and the web server user only. When the other users of the server can read the file, the start goes on and logs this warning:
+
+```
+The key file "/app/var/data/encryption.key" is open to other users of the server: run "chmod 600" on it so that only its owner can read it (see docs/operations.md, section "Encryption key").
+```
+
+The file is convenient, since nothing has to be set in `.env`, but a copy of the whole volume then holds the key next to the base and the backups that it opens. Keep a copy of the key outside the server either way, apart from the copies of the volume (see [Back up the server files](#back-up-the-server-files)). The sends to the destinations of the backups never include the key file: they send the files of `backups/` only.
 
 ### Keep the key
 
 - Keep a copy of the key outside the server, in a password manager for example. If the key is lost, the stored query parameters are lost too. To recover, set a new key, then import the last export of the configuration (see [Export and import](administration.md#export-and-import)): the import replaces every map, even the maps whose objects cannot be decrypted, and the changes made since that export are lost. Without an export, [redo the initial import](installation.md#redo-the-initial-import) from `GEOLOC_OBJECTS`: every change made in the base is lost.
 - Keep the key apart from the copies of the base. A copy of the base stored with its key is not protected. See [Back up the server files](#back-up-the-server-files).
-- Never store the key in the volume `geoloc_data` or in a file of the data directory, which hold the base and the backups that the key opens, nor on a destination of the backups or in the e-mails that carry them. Keep it in `.env` (readable by you only, `chmod 600`) or in the secrets of your orchestrator, and keep a copy outside the server.
+- Choose where the key lives. In `.env` (readable by you only, `chmod 600`) or in the secrets of your orchestrator, it stays apart from the volume. In the key file, it is simpler to set, but it sits in the volume `geoloc_data` with the base and the backups that it opens: a copy of the whole volume is then not protected (see [Key file](#key-file)). Never put the key on a destination of the backups or in the e-mails that carry them, and keep a copy outside the server in both cases.
 - To restore a base that comes from another instance, use the key of that instance.
 - The backups of `backups/` are encrypted with the key too (see [Backups](#backups)). A backup can only be read with the key it was written with: after a lost or changed key, the older backups stay listed, but they cannot be downloaded or restored. A downloaded backup or an export does not depend on the key.
 - The application cannot change the key of a base that holds maps: with another key, the stored query parameters cannot be read. To change the key, follow [Change the encryption key](#change-the-encryption-key): export the configuration, set the new key and recreate the container, then import the exported file. The import encrypts the query parameters with the new key.
@@ -127,7 +168,7 @@ When a value or a file cannot be read, it lists each one and exits with code 1:
 [ERROR] Checked 4 stored geolocated object(s) and 0 file(s). 1 cannot be read. Check GEOLOC_ENCRYPTION_KEY.
 ```
 
-It also exits with code 1 when the key is missing or malformed, with the startup message above. In `json` mode, there is no base to check: without file arguments, the command prints `json mode: no database to check.` and needs no key. With file arguments, it needs the key in both modes.
+With the key file, the last line reads `Check the key file "/app/var/data/encryption.key".` instead. It also exits with code 1 when the key is missing or malformed, with the messages of [Generate a key](#generate-a-key). In `json` mode, there is no base to check: without file arguments, the command prints `json mode: no database to check.` and needs no key. With file arguments, it needs the key in both modes.
 
 The encryption uses the Symfony KeyManagement component. This component is experimental in Symfony 8.2, so the format of the encrypted values may change in a later version. Run `app:encryption:verify` before and after every update of the image. If values are readable before the update and not after, go back to the previous image. The JSON export is the way out: before the update, export the configuration (see [Export and import](administration.md#export-and-import)). If the values are not readable after the update, import that file: the import replaces every map and encrypts the query parameters again with the new image.
 
@@ -251,7 +292,7 @@ A run does what `Créer une sauvegarde` does: it writes a backup only when the c
 docker compose logs scheduler
 ```
 
-A run missed while the service was stopped is not caught up: the next run is at the next scheduled time.
+A run missed while the service was stopped is not caught up: the next run is at the next scheduled time. Without a usable key, a run writes no backup, sends nothing, stores no result and logs `Scheduled configuration backup skipped: ` followed by the reason, such as the message of a missing key (see [Generate a key](#generate-a-key) and [Not configured yet](installation.md#not-configured-yet)).
 
 With `GEOLOC_BACKUP_DESTINATIONS` or `GEOLOC_BACKUP_EMAIL_RECIPIENTS`, each run then sends to every destination the backups it lacks, whatever the result of the run, even when it wrote nothing: a destination that missed backups, because it was unreachable or because a send stopped on its time budget, gets them at the next daily run (see [Copies outside the server](#copies-outside-the-server)). The lines of this send are in the logs of the `scheduler` service.
 
@@ -713,14 +754,14 @@ The backups hold the maps only. To rebuild the server, keep a copy of these file
 
 | What | Where | Holds |
 |------|-------|-------|
-| `.env` | The folder of `compose.yaml` | Every setting, the encryption key and the hash of the password. |
+| `.env` | The folder of `compose.yaml` | Every setting, and the encryption key and the hash of the password when they are set there. |
 | `config/` | The folder of `compose.yaml` | `geoloc.json`, `site.caddy`, the certificates and the SFTP key, when you use them. |
-| The base | The volume `geoloc_data` | The SQLite base and the backups of `backups/`. |
+| The base | The volume `geoloc_data` | The SQLite base, with the password hash stored in it, the backups of `backups/`, and the key file `encryption.key` when you use it. |
 | The certificates | The volume `caddy_data` | The certificates that Caddy obtained. Without them, Caddy asks for new ones, within the limits of Let's Encrypt (see [HTTPS](installation.md#https)). |
 
 Compose puts the name of the folder in front of the volume names: in a folder named `geoloc-map`, the volumes are `geoloc-map_geoloc_data` and `geoloc-map_caddy_data` (`docker volume ls` shows them). `compose.yaml` itself can be downloaded again.
 
-`docker compose down` keeps the volumes. `docker compose down -v` deletes them: the base, the backups and the certificates are lost.
+`docker compose down` keeps the volumes. `docker compose down -v` deletes them: the base, the stored password hash, the backups, the key file and the certificates are lost.
 
 ### Back up
 
@@ -749,6 +790,14 @@ docker compose exec php rm /app/var/data/geoloc-map-backup.sqlite
 
 `VACUUM INTO` fails when the target file already exists, so delete the copy after each backup.
 
+The copy of the base holds the password hash stored in it, when there is one: restoring the copy restores that password too.
+
+With the key file, copy the key too, readable by you only, and store it apart from the copies of the base (see [Key file](#key-file)):
+
+```bash
+(umask 077 && docker compose exec -T php cat /app/var/data/encryption.key > geoloc-map-encryption-key-$(date +%Y%m%d).txt)
+```
+
 Without a destination of the backups, copy the backups too:
 
 ```bash
@@ -757,7 +806,7 @@ docker compose cp php:/app/var/data/backups ./geoloc-backups-$(date +%Y%m%d)
 
 The copy may also hold a lock file and `.tmp-` files, which you can ignore.
 
-The copy of the base and the backups hold the query parameters encrypted with `GEOLOC_ENCRYPTION_KEY`, and the settings archive holds `.env`, so it holds the key. Store them in different places: a copy of the base stored next to its key is not protected (see [Keep the key](#keep-the-key)).
+The copy of the base and the backups hold the query parameters encrypted with `GEOLOC_ENCRYPTION_KEY`. The settings archive holds `.env`, so it holds the key when the key is set there, and the copy of the key file holds it otherwise. Store them in different places: a copy of the base stored next to its key is not protected (see [Keep the key](#keep-the-key)). A copy of the whole volume holds the key file next to the base.
 
 A JSON export is a readable copy of the configuration: it can be read and edited, and imported again, even with another key or another version of the image (see [Export and import](administration.md#export-and-import)). It holds the query parameters in clear, so keep it readable by you only, in a place as safe as the key:
 
@@ -786,7 +835,7 @@ docker run --rm -v geoloc-map_geoloc_data:/target -v "$PWD":/backup alpine \
 docker compose up -d
 ```
 
-The restored base needs the key it was encrypted with. A base that comes from another instance needs the `GEOLOC_ENCRYPTION_KEY` of that instance. After the restore, check that every value is readable:
+The restored base needs the key it was encrypted with. A base that comes from another instance needs the key of that instance, in `GEOLOC_ENCRYPTION_KEY` or in the key file. After the loss of the volume, write the key file again before the start (see [Key file](#key-file)). The restored base also brings back the password hash stored in it: with `ADMIN_PASSWORD_HASH` empty, it is the password of `/admin`. After the restore, check that every value is readable:
 
 ```bash
 docker compose exec php bin/console app:encryption:verify
@@ -874,9 +923,10 @@ The value stays in `.env`: every later `docker compose up -d` keeps the restrict
 
 ### Secrets in `.env`
 
-`.env` holds `APP_SECRET`, the encryption key, the hash of the password, and the passwords of `GEOLOC_BACKUP_DESTINATIONS` and `MAILER_DSN`:
+`.env` holds `APP_SECRET`, the encryption key and the hash of the password when they are set there, and the passwords of `GEOLOC_BACKUP_DESTINATIONS` and `MAILER_DSN`:
 
 - Keep `.env` readable by you only (`chmod 600`), and the SFTP key file `config/sftp-key` likewise.
+- With the key file, the key is in the volume `geoloc_data`, not in `.env`: anyone who can read the volume, or open a shell in the container, can read it (see [Key file](#key-file)).
 - Never store `.env` on a destination of the backups, and never send it by e-mail: it holds the key that opens the backups.
 - The application never shows and never logs the credentials of the destinations or `MAILER_DSN`: the `Sauvegardes` page, the messages and the logs show the type, the host and the path only. The recipients of the e-mails are not secrets: they appear on the `Sauvegardes` page, in the logs and in the status file.
 - Like any environment variable, the values show in the output of `bin/console debug:container --env-vars`, to anyone with a shell in the container.
@@ -895,10 +945,17 @@ The application cannot re-encrypt a base with a new key, so the change goes thro
 
 2. Generate the new key (see [Generate a key](#generate-a-key)) and keep a copy of both keys.
 3. Keep the old key as long as you keep the backups and their copies: a backup opens with the key it was written with only (see [Keep the key](#keep-the-key)).
-4. Replace `GEOLOC_ENCRYPTION_KEY` in `.env`, then recreate the container:
+4. Replace the key where it is set, then recreate the container. In `.env`, replace `GEOLOC_ENCRYPTION_KEY`, then run:
 
    ```bash
    docker compose up -d
+   ```
+
+   With the key file, replace its content with the new key, then restart. The new key is read from the terminal, so it stays out of the shell history:
+
+   ```bash
+   docker compose exec php sh -c 'read -r new_key && printf "%s\n" "$new_key" > /app/var/data/encryption.key && chmod 600 /app/var/data/encryption.key'
+   docker compose restart
    ```
 
 5. Check the file, import it and delete the copy in the container (see [From the console](administration.md#from-the-console)). The check shows the map with an object it cannot decrypt as modified: that is expected.

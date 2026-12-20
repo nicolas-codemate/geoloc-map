@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Enum\ConfigurationBackupRecordingStatus;
+use App\Exception\InvalidEncryptionKeyException;
 use App\Model\ScheduledConfigurationBackupRun;
 use App\Scheduler\ConfigurationBackupScheduleProvider;
 use App\Scheduler\Handler\RunScheduledConfigurationBackupHandler;
@@ -14,6 +15,7 @@ use App\Service\BackupDestinationSynchronizationRequest;
 use App\Service\BackupDestinationSynchronizer;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\ConfigurationBackupStore;
+use App\Service\GeolocEncryptionKeyChecker;
 use App\Service\ScheduledConfigurationBackupRunStore;
 use App\Tests\Support\BufferedLogMessagesTrait;
 use App\Tests\Support\DeliveryVanMapTrait;
@@ -258,6 +260,45 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
         $this->assertStoredRun('2026-12-07 03:00:01', ConfigurationBackupRecordingStatus::Created, '2026-12-08 03:00:00');
     }
 
+    public function testRunWithoutKeyIsSkippedWithoutBackupNorStoredRun(): void
+    {
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
+        self::ensureKernelShutdown();
+        $this->removeEncryptionKeyEnvironmentValue();
+        self::bootKernel();
+        $clock = $this->mockParisTime('2026-12-07 03:00:00');
+
+        $this->createHandler($clock)(new RunScheduledConfigurationBackup());
+
+        $this->assertSame([], $this->listScheduledBackupFilePaths());
+        $this->assertNull($this->getRunStore()->findLast());
+        $this->assertSame(
+            [sprintf('Scheduled configuration backup skipped: %s', InvalidEncryptionKeyException::missingFromVariableAndFile($this->getEncryptionKeyFilePath())->getMessage())],
+            $this->cleanLogMessages(LogLevel::INFO),
+        );
+    }
+
+    public function testKeyFileWrittenAfterASkippedRunIsUsedByTheNextRunOfTheSameWorker(): void
+    {
+        $testSuiteEncryptionKey = $_SERVER['GEOLOC_ENCRYPTION_KEY'] ?? null;
+        $this->assertIsString($testSuiteEncryptionKey);
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
+        self::ensureKernelShutdown();
+        $this->removeEncryptionKeyEnvironmentValue();
+        self::bootKernel();
+        $clock = $this->mockParisTime('2026-12-07 03:00:00');
+
+        $this->getMessageBus()->dispatch(new RunScheduledConfigurationBackup());
+        $this->assertSame([], $this->listScheduledBackupFilePaths());
+
+        $this->writeEncryptionKeyFile($testSuiteEncryptionKey . "\n");
+        $clock->modify('2026-12-08 03:00:00');
+        $this->getMessageBus()->dispatch(new RunScheduledConfigurationBackup());
+
+        $this->assertCount(1, $this->listScheduledBackupFilePaths());
+        $this->assertStoredRun('2026-12-08 03:00:00', ConfigurationBackupRecordingStatus::Created, '2026-12-09 03:00:00');
+    }
+
     private function mockParisTime(string $parisDateTime): MockClock
     {
         $clock = static::mockTime(new DateTimeImmutable($parisDateTime));
@@ -271,11 +312,12 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
         $container = static::getContainer();
 
         return new RunScheduledConfigurationBackupHandler(
-            $container->get(ConfigurationBackupRecorder::class),
+            static fn (): ConfigurationBackupRecorder => $container->get(ConfigurationBackupRecorder::class),
             $this->getRunStore(),
             $container->get(ConfigurationBackupScheduleProvider::class),
             $this->getSynchronizationRequest(),
-            $container->get(BackupDestinationSynchronizer::class),
+            static fn (): BackupDestinationSynchronizer => $container->get(BackupDestinationSynchronizer::class),
+            static fn (): GeolocEncryptionKeyChecker => $container->get(GeolocEncryptionKeyChecker::class),
             $container->get(EntityManagerInterface::class),
             $clock,
             $this->logger,

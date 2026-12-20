@@ -247,12 +247,99 @@ class VerifyEncryptedDataCommandTest extends KernelTestCase
         $this->assertStringContainsString('GEOLOC_ENCRYPTION_KEY is empty.', $this->flattenDisplay($executionResult));
     }
 
+    public function testDatabaseModePassesWithTheKeyFileAndNeverPrintsIt(): void
+    {
+        $this->storeFleetMapsInDatabaseMode($this->testSuiteEncryptionKey . "\n");
+        $encryptedFilePath = $this->writeEncryptedFile('backup.enc');
+
+        $executionResult = $this->runVerifyCommand([$encryptedFilePath]);
+
+        $this->assertCommandIsSuccessful($executionResult);
+        $this->assertStringContainsString('Checked 4 stored geolocated object(s) and 1 file(s). Every value is readable.', $this->flattenDisplay($executionResult));
+        $this->assertDisplayHoldsNoSecretAndNoKey($executionResult);
+    }
+
+    public function testBaseWrittenWithAnotherKeyNamesTheKeyFileInUse(): void
+    {
+        $this->storeFleetMapsInDatabaseMode($this->testSuiteEncryptionKey);
+
+        self::ensureKernelShutdown();
+        $keyFilePath = $this->writeEncryptionKeyFile(self::ANOTHER_VALID_ENCRYPTION_KEY);
+        self::bootKernel();
+
+        $executionResult = $this->runVerifyCommand();
+
+        $this->assertCommandFailed($executionResult);
+        $this->assertStringContainsString(
+            sprintf('Checked 4 stored geolocated object(s) and 0 file(s). 3 cannot be read. Check the key file "%s".', $keyFilePath),
+            $this->flattenDisplay($executionResult),
+        );
+        $this->assertDisplayHoldsNoSecretAndNoKey($executionResult);
+    }
+
+    public function testBaseWrittenWithAnotherKeyNamesTheVariableInUse(): void
+    {
+        $this->storeFleetMapsInDatabaseMode();
+
+        self::ensureKernelShutdown();
+        $this->replaceEncryptionKeyEnvironmentValue(self::ANOTHER_VALID_ENCRYPTION_KEY);
+        self::bootKernel();
+
+        $executionResult = $this->runVerifyCommand();
+
+        $this->assertCommandFailed($executionResult);
+        $this->assertStringContainsString('3 cannot be read. Check GEOLOC_ENCRYPTION_KEY.', $this->flattenDisplay($executionResult));
+    }
+
+    public function testDatabaseModeRefusesAMalformedKeyFileWithoutPrintingIt(): void
+    {
+        $this->storeFleetMapsInDatabaseMode($this->testSuiteEncryptionKey);
+
+        self::ensureKernelShutdown();
+        $keyFilePath = $this->writeEncryptionKeyFile(self::MALFORMED_ENCRYPTION_KEY);
+        self::bootKernel();
+
+        $executionResult = $this->runVerifyCommand();
+
+        $this->assertCommandFailed($executionResult);
+        $this->assertStringContainsString(sprintf('The key file "%s" does not hold a valid key:', $keyFilePath), $this->flattenDisplay($executionResult));
+        $this->assertSame([], $this->extractListedLineStarts($executionResult));
+        $this->assertDisplayHoldsNoSecretAndNoKey($executionResult);
+    }
+
+    public function testJsonModeWithFilesNeverReadsTheKeyFile(): void
+    {
+        $this->dataDirectory = $this->useTemporarySqliteDatabase('json');
+        self::bootKernel();
+        $readableFilePath = $this->writeEncryptedFile('readable.enc');
+
+        self::ensureKernelShutdown();
+        $this->removeEncryptionKeyEnvironmentValue();
+        $this->writeEncryptionKeyFile($this->testSuiteEncryptionKey);
+        self::bootKernel();
+
+        $executionResult = $this->runVerifyCommand([$readableFilePath]);
+
+        $this->assertCommandFailed($executionResult);
+        $this->assertStringContainsString('GEOLOC_ENCRYPTION_KEY is empty.', $this->flattenDisplay($executionResult));
+        $this->assertStringNotContainsString('key file', $this->flattenDisplay($executionResult));
+        $this->assertDisplayHoldsNoSecretAndNoKey($executionResult);
+    }
+
     /**
      * delivery_fleet holds Van (0), Truck (1) and Bike (2, no query parameters); parked_map holds Scooter (0).
+     *
+     * @param string|null $keyFileContents written to the key file, the variable then removed; null keeps the variable
      */
-    private function storeFleetMapsInDatabaseMode(): void
+    private function storeFleetMapsInDatabaseMode(?string $keyFileContents = null): void
     {
         $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
+
+        if (null !== $keyFileContents) {
+            $this->removeEncryptionKeyEnvironmentValue();
+            $this->writeEncryptionKeyFile($keyFileContents);
+        }
+
         $this->createDatabaseSchema(self::bootKernel());
 
         $this->storeMapConfigurations([

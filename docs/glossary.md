@@ -23,6 +23,8 @@ One term per concept. The interface speaks French, the code and the documentatio
 | destination de sauvegarde | backup destination | |
 | format pivot | pivot format | |
 | fermeture manuelle (`Fermer la carte`, `Fermée manuellement`) | manual closure | `fermeture forcée`, `forced closure` |
+| à configurer | not configured yet: the `database` mode started without a usable key or without a password hash (`DatabaseConfigurationState`) | |
+| fichier de clé | key file: `encryption.key` of the data directory, read when `GEOLOC_ENCRYPTION_KEY` is empty (`EncryptionKeyOrigin::DataDirectoryFile`) | |
 
 The words in the last column are not used in a visible text: template, validation message, flash, administration JavaScript, backup e-mail, console output meant for the operator, documentation.
 

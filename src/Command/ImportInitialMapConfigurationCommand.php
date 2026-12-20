@@ -7,9 +7,11 @@ namespace App\Command;
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Enum\InitialImportStatus;
+use App\Exception\InvalidEncryptionKeyException;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\ConfigurationBackupStore;
 use App\Service\ConfiguredStorageMode;
+use App\Service\GeolocEncryptionKeyChecker;
 use App\Service\InitialMapConfigurationImporter;
 use Closure;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -19,6 +21,7 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 
 /**
  * In database mode, always exits with success whatever GEOLOC_OBJECTS holds: a refused or unreadable GEOLOC_OBJECTS leaves the base empty and must not stop the container.
+ * Without a usable encryption key it imports nothing, so GEOLOC_OBJECTS is imported at the first start with a key.
  */
 #[AsCommand(name: 'app:configuration:import-initial', description: 'Imports GEOLOC_OBJECTS into an empty configuration database')]
 final readonly class ImportInitialMapConfigurationCommand
@@ -27,6 +30,7 @@ final readonly class ImportInitialMapConfigurationCommand
      * @param Closure(): InitialMapConfigurationImporter $initialMapConfigurationImporterProvider
      * @param Closure(): ConfigurationBackupRecorder $configurationBackupRecorderProvider
      * @param Closure(): ConfigurationBackupStore $configurationBackupStoreProvider
+     * @param Closure(): GeolocEncryptionKeyChecker $geolocEncryptionKeyCheckerProvider
      */
     public function __construct(
         private ConfiguredStorageMode $configuredStorageMode,
@@ -36,6 +40,8 @@ final readonly class ImportInitialMapConfigurationCommand
         private Closure $configurationBackupRecorderProvider,
         #[AutowireServiceClosure(ConfigurationBackupStore::class)]
         private Closure $configurationBackupStoreProvider,
+        #[AutowireServiceClosure(GeolocEncryptionKeyChecker::class)]
+        private Closure $geolocEncryptionKeyCheckerProvider,
     ) {
     }
 
@@ -46,6 +52,15 @@ final readonly class ImportInitialMapConfigurationCommand
             $io->error('json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to import into.');
 
             return Command::FAILURE;
+        }
+
+        try {
+            ($this->geolocEncryptionKeyCheckerProvider)()->assertKeyIsValid();
+        } catch (InvalidEncryptionKeyException $invalidEncryptionKeyException) {
+            $io->writeln(sprintf('Initial import skipped until a start with a usable encryption key: %s', $invalidEncryptionKeyException->getMessage()));
+
+            // The container starts not configured yet: a missing key must not stop it.
+            return Command::SUCCESS;
         }
 
         $importStatus = ($this->initialMapConfigurationImporterProvider)()->importWhenDatabaseIsEmpty();

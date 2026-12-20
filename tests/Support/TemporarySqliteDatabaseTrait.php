@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Support;
 
+use App\Entity\AdministratorPassword;
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
+use App\Service\GeolocEncryptionKeySource;
 use App\Service\MapDefinitionConverter;
+use App\Service\OwnerOnlyFileWriter;
 use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
@@ -188,6 +191,38 @@ trait TemporarySqliteDatabaseTrait
     {
         unset($_ENV['GEOLOC_ENCRYPTION_KEY'], $_SERVER['GEOLOC_ENCRYPTION_KEY']);
         putenv('GEOLOC_ENCRYPTION_KEY');
+    }
+
+    /**
+     * Writes the key file of the temporary data directory, readable by its owner only, and returns its path.
+     */
+    protected function writeEncryptionKeyFile(string $keyFileContents): string
+    {
+        $keyFilePath = $this->getEncryptionKeyFilePath();
+        (new OwnerOnlyFileWriter(new Filesystem()))->write($keyFilePath, $keyFileContents);
+
+        return $keyFilePath;
+    }
+
+    protected function removeEncryptionKeyFile(): void
+    {
+        (new Filesystem())->remove($this->getEncryptionKeyFilePath());
+    }
+
+    protected function getEncryptionKeyFilePath(): string
+    {
+        return $this->getTemporarySqliteDirectory() . '/' . GeolocEncryptionKeySource::KEY_FILE_NAME;
+    }
+
+    /**
+     * Call it once the schema is created.
+     */
+    protected function storeAdministratorPasswordHash(string $passwordHash): void
+    {
+        $this->getDatabaseConnection()->executeStatement(
+            sprintf('INSERT OR REPLACE INTO %s (id, password_hash) VALUES (?, ?)', AdministratorPassword::TABLE_NAME),
+            [AdministratorPassword::SINGLE_ROW_ID, $passwordHash],
+        );
     }
 
     protected static function hashAdminPassword(): string
