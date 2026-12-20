@@ -12,18 +12,19 @@ This guide describes the pages under `/admin`, where the maps of the `database` 
 
 The administration pages are under `/admin`. They are protected by one password, the password of the administrator.
 
-The administration is enabled when both conditions are true:
+The administration is enabled when the three conditions are true:
 
 - `GEOLOC_CONFIG_STORAGE` is `database`.
-- `ADMIN_PASSWORD_HASH` holds a bcrypt or argon2 hash (see [Generate the password hash](installation.md#generate-the-password-hash)).
+- An encryption key is usable, in `GEOLOC_ENCRYPTION_KEY` or in the key file of the data directory (see [Encryption key](operations.md#encryption-key)).
+- `ADMIN_PASSWORD_HASH` holds a bcrypt or argon2 hash (see [Generate the password hash](installation.md#generate-the-password-hash)), or, when it is empty, the base holds one in its table `administrator_password`.
 
-Otherwise, every path under `/admin` answers 404. In `json` mode, `ADMIN_PASSWORD_HASH` is ignored.
+Otherwise, every path under `/admin` answers 404, and the start logs what is missing (see [Not configured yet](installation.md#not-configured-yet)). In `json` mode, `ADMIN_PASSWORD_HASH` is ignored.
 
 When the administration is enabled, an address under `/admin` that matches no page shows the page `Page introuvable` (status 404) with a link `Voir la liste des cartes`: an object or a backup that no longer exists, or a mistyped address. A visitor who is not logged in sees the login page first. A confirmation or error message waiting to be shown is not shown on this page: it stays for the next page. The address of an unknown map shows `Carte introuvable` instead (see [Manage maps](#manage-maps)). A disabled administration answers with the generic 404 page, which tells nothing about it.
 
 `/admin` and every path under it never show a map, in both modes. A map named `admin` cannot be reached: rename it. Maps named `administrator` or `admin-fleet` are not affected.
 
-In `database` mode, a value of `ADMIN_PASSWORD_HASH` that is not a complete hash stops the container at startup (see [The "$" in the hash](installation.md#the--in-the-hash)). An empty value does not stop the container: the administration is disabled.
+In `database` mode, a value of `ADMIN_PASSWORD_HASH` that is not a complete hash stops the container at startup (see [The "$" in the hash](installation.md#the--in-the-hash)), and so does a hash of the base that is not one. An empty value does not stop the container: the hash of the base is used, and without one the administration is disabled.
 
 ## Login
 
@@ -33,7 +34,7 @@ The `Afficher le mot de passe` button of the form shows the typed password as pl
 
 Every administration page has a title ending with `— geoloc-map` and a site icon. The product name at the left of the header links to `Cartes`.
 
-The page shows the hint `Mot de passe perdu ? La personne qui a installé l'application peut le redéfinir.` There is no reset page: the password is the hash in `ADMIN_PASSWORD_HASH`, and a new one is set with the steps of [Generate the password hash](installation.md#generate-the-password-hash).
+The page shows the hint `Mot de passe perdu ? La personne qui a installé l'application peut le redéfinir.` There is no reset page: the password is the hash in `ADMIN_PASSWORD_HASH`, or the hash stored in the base when the variable is empty. A new one is set in `ADMIN_PASSWORD_HASH` with the steps of [Generate the password hash](installation.md#generate-the-password-hash): it is used instead of the stored hash.
 
 - After 5 failed attempts from the same client IP address, the login page refuses that address until 15 minutes have passed since its first attempt. The page then shows `Trop de tentatives de connexion. Réessayez dans quelques minutes.` The limit applies per IP address, not to the account: attempts from another address cannot lock the administrator out. IPv6 addresses of the same /64 network count as one address.
 - A request that does not come from the login page (no valid CSRF token) is refused and does not count as an attempt: another website cannot use up the attempts of the administrator through their browser.

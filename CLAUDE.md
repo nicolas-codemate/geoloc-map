@@ -8,21 +8,21 @@ Symfony app that shows geolocated objects on Leaflet maps, served by FrankenPHP 
 - `make test-backup-destinations` runs the real SFTP and S3 tests (group `backup-destinations`), which `make test` skips.
 - `make test-js` runs the JavaScript tests with the host's node (the php image has none); CI runs them too.
 - Console commands: `app:configuration:prepare-source`, `app:configuration:import-initial|import|export`, `app:backup:create|list|restore|send-to-destinations|check-schedule`, `app:encryption:generate-key`, `app:encryption:verify`.
-- The entrypoint refuses to start without a key or a valid hash, so run `app:encryption:generate-key` and `security:hash-password` with `--entrypoint php` (`docs/installation.md#install`).
+- In `database` mode the container starts without a key or a hash (not configured yet) but refuses a malformed one, so run `app:encryption:generate-key` and `security:hash-password` with `--entrypoint php` (`docs/installation.md#install`).
 - KeyManagement is experimental: run `app:encryption:verify` before and after any upgrade of `symfony/*`.
 
 ## Constraints
 
-- Worker mode keeps state between requests, and the `json` storage mode is frozen until restart. `json` mode never builds the EntityManager nor reads a database-only variable (`GEOLOC_DATA_DIR`, `GEOLOC_BACKUP_DESTINATIONS`).
+- Worker mode keeps state between requests, and the `json` storage mode is frozen until restart. `json` mode never builds the EntityManager, opens the base, reads the key file nor reads a database-only variable (`GEOLOC_DATA_DIR`, `GEOLOC_BACKUP_DESTINATIONS`). The key (variable, else `encryption.key` of the data directory) and the hash (variable, else the `administrator_password` table) are read at each call, never cached, and no KMS client is built without a usable key.
 - Public routes are `stateless: true`: a session only exists under `/admin`, and an admin Live component is routed under `/admin` (`#[AsLiveComponent(route: ...)]`).
-- `/admin` answers 404 unless the mode is `database` and `ADMIN_PASSWORD_HASH` is valid: an admin test sets both. Tests get their encryption key from `phpunit.dist.xml`.
+- `/admin` answers 404 unless the mode is `database`, a key is usable and a hash is recognized; without a key no map is served either. An admin test sets the mode and `ADMIN_PASSWORD_HASH`. Tests get their encryption key from `phpunit.dist.xml`.
 - `/admin` over HTTP answers 403 before any session starts, and the session cookie is always `Secure`. Test clients speak HTTPS (`HttpsByDefaultKernelBrowser`): request an absolute `http://` URI to test HTTP.
 - The `GEOLOC_OBJECTS` pivot format is the exchange format of every import and export. `PivotMapConfigurationValidator` checks it strictly and must never throw on bad data.
-- Every import replaces all maps in one transaction. A map is deleted with a DQL `DELETE` relying on `ON DELETE CASCADE`, never `remove()`, which would decrypt its objects.
+- Every import replaces all maps in one transaction. A map is deleted with a DQL `DELETE` relying on `ON DELETE CASCADE`, never `remove()`, which would decrypt its objects. The `administrator_password` table is never exported, imported, backed up, restored nor touched by a map deletion.
 - Every successful save calls `ConfigurationBackupRecorder::record()` once, after the commit; an import from `/admin`, a map deletion and a restore also call it once before the change. It never throws. A path under `backups/` comes only from an id that `ConfigurationBackupStore` parsed, never from a browser value.
 - The e-mail and remote destinations, the synchronizer and the scheduler handler never throw. `GEOLOC_BACKUP_DESTINATIONS` and the mailer transport are reached through service closures only.
 - No query parameter value, URL query string, DSN, credential or third-party exception message in a log, message or view. Object pages decrypt only the edited object.
-- A command exits 1 when it refuses or fails and 0 when it did its job or had nothing to do. At container start a configuration error stops the start (`prepare-source`) and a data error does not (`import-initial`). A `SUCCESS` returned after a failure carries a comment saying why.
+- A command exits 1 when it refuses or fails and 0 when it did its job or had nothing to do. At container start a configuration error stops the start (`prepare-source`), while a missing key or hash and a data error do not (`import-initial`). A `SUCCESS` returned after a failure carries a comment saying why.
 - The entrypoint reads the storage mode from the stdout of `app:configuration:prepare-source`: nothing else may print there.
 
 ## Pitfalls
