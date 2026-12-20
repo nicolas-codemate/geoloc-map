@@ -7,6 +7,7 @@ namespace App\Scheduler\Handler;
 use App\Enum\BackupDestinationSynchronizationTrigger;
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
+use App\Exception\InvalidEncryptionKeyException;
 use App\Model\ConfigurationBackupRecordingResult;
 use App\Model\ScheduledConfigurationBackupRun;
 use App\Scheduler\ConfigurationBackupScheduleProvider;
@@ -15,7 +16,7 @@ use App\Security\ThrowableLogDescriber;
 use App\Service\BackupDestinationSynchronizationRequest;
 use App\Service\BackupDestinationSynchronizer;
 use App\Service\ConfigurationBackupRecorder;
-use App\Service\DatabaseConfigurationStateResolver;
+use App\Service\GeolocEncryptionKeyChecker;
 use App\Service\ScheduledConfigurationBackupRunStore;
 use Closure;
 use DateTimeImmutable;
@@ -37,7 +38,7 @@ final readonly class RunScheduledConfigurationBackupHandler
      *
      * @param Closure(): ConfigurationBackupRecorder $configurationBackupRecorderProvider
      * @param Closure(): BackupDestinationSynchronizer $backupDestinationSynchronizerProvider
-     * @param Closure(): DatabaseConfigurationStateResolver $databaseConfigurationStateResolverProvider
+     * @param Closure(): GeolocEncryptionKeyChecker $geolocEncryptionKeyCheckerProvider
      */
     public function __construct(
         #[AutowireServiceClosure(ConfigurationBackupRecorder::class)]
@@ -47,8 +48,8 @@ final readonly class RunScheduledConfigurationBackupHandler
         private BackupDestinationSynchronizationRequest $backupDestinationSynchronizationRequest,
         #[AutowireServiceClosure(BackupDestinationSynchronizer::class)]
         private Closure $backupDestinationSynchronizerProvider,
-        #[AutowireServiceClosure(DatabaseConfigurationStateResolver::class)]
-        private Closure $databaseConfigurationStateResolverProvider,
+        #[AutowireServiceClosure(GeolocEncryptionKeyChecker::class)]
+        private Closure $geolocEncryptionKeyCheckerProvider,
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
         private LoggerInterface $logger,
@@ -60,8 +61,10 @@ final readonly class RunScheduledConfigurationBackupHandler
      */
     public function __invoke(RunScheduledConfigurationBackup $message): void
     {
-        if (!($this->databaseConfigurationStateResolverProvider)()->hasUsableEncryptionKey()) {
-            $this->logger->info('Scheduled configuration backup skipped: no usable encryption key in GEOLOC_ENCRYPTION_KEY nor in the key file of the data directory.');
+        try {
+            ($this->geolocEncryptionKeyCheckerProvider)()->assertKeyIsValid();
+        } catch (InvalidEncryptionKeyException $invalidEncryptionKeyException) {
+            $this->logger->info(sprintf('Scheduled configuration backup skipped: %s', $invalidEncryptionKeyException->getMessage()));
 
             return;
         }

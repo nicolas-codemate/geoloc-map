@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Security;
 
+use App\Enum\AdministratorPasswordHashOrigin;
 use App\Enum\ConfigurationStorageMode;
 use App\Exception\InvalidAdministratorPasswordHashException;
+use App\Model\AdministratorPasswordHashValue;
 use App\Repository\AdministratorPasswordRepository;
 use App\Service\ConfiguredStorageMode;
 use Closure;
@@ -48,62 +50,49 @@ final readonly class AdministratorPasswordHash
      * A non-blank ADMIN_PASSWORD_HASH wins. In database mode only, the hash stored in the base comes next.
      * Read at each call, so a hash stored while the workers run is used without a restart.
      */
-    public function findHash(): ?string
+    public function findHash(): ?AdministratorPasswordHashValue
     {
-        if ($this->isEnvironmentHashSet()) {
-            return $this->environmentHash;
+        if ('' !== trim($this->environmentHash)) {
+            return new AdministratorPasswordHashValue($this->environmentHash, AdministratorPasswordHashOrigin::EnvironmentVariable);
         }
 
-        return $this->findStoredHash();
+        return match ($this->configuredStorageMode->resolve()) {
+            ConfigurationStorageMode::Json => null,
+            ConfigurationStorageMode::Database => $this->findStoredHash(),
+        };
     }
 
     public function findRecognizedHash(): ?string
     {
-        $hash = $this->findHash();
-        if (null === $hash || !self::isRecognizedHash($hash)) {
+        $passwordHash = $this->findHash();
+        if (null === $passwordHash || !self::isRecognizedHash($passwordHash->hash)) {
             return null;
         }
 
-        return $hash;
-    }
-
-    public function isConfigured(): bool
-    {
-        return null !== $this->findHash();
-    }
-
-    public function isRecognized(): bool
-    {
-        return null !== $this->findRecognizedHash();
+        return $passwordHash->hash;
     }
 
     public function assertIsAbsentOrRecognized(): void
     {
-        if ($this->isEnvironmentHashSet()) {
-            if (!self::isRecognizedHash($this->environmentHash)) {
-                throw InvalidAdministratorPasswordHashException::malformed();
-            }
-
+        $passwordHash = $this->findHash();
+        if (null === $passwordHash || self::isRecognizedHash($passwordHash->hash)) {
             return;
         }
 
-        $storedHash = $this->findStoredHash();
-        if (null !== $storedHash && !self::isRecognizedHash($storedHash)) {
-            throw InvalidAdministratorPasswordHashException::malformedInDatabase();
-        }
-    }
-
-    private function isEnvironmentHashSet(): bool
-    {
-        return '' !== trim($this->environmentHash);
-    }
-
-    private function findStoredHash(): ?string
-    {
-        return match ($this->configuredStorageMode->resolve()) {
-            ConfigurationStorageMode::Json => null,
-            ConfigurationStorageMode::Database => ($this->administratorPasswordRepositoryProvider)()->findStoredPasswordHash(),
+        throw match ($passwordHash->origin) {
+            AdministratorPasswordHashOrigin::EnvironmentVariable => InvalidAdministratorPasswordHashException::malformed(),
+            AdministratorPasswordHashOrigin::Database => InvalidAdministratorPasswordHashException::malformedInDatabase(),
         };
+    }
+
+    private function findStoredHash(): ?AdministratorPasswordHashValue
+    {
+        $storedHash = ($this->administratorPasswordRepositoryProvider)()->findStoredPasswordHash();
+        if (null === $storedHash) {
+            return null;
+        }
+
+        return new AdministratorPasswordHashValue($storedHash, AdministratorPasswordHashOrigin::Database);
     }
 
     private static function isRecognizedHash(string $hash): bool

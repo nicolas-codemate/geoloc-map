@@ -6,13 +6,12 @@ namespace App\Command;
 
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
-use App\Enum\DocumentationSection;
 use App\Enum\InitialImportStatus;
+use App\Exception\InvalidEncryptionKeyException;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\ConfigurationBackupStore;
 use App\Service\ConfiguredStorageMode;
-use App\Service\DatabaseConfigurationStateResolver;
-use App\Service\GeolocEncryptionKeySource;
+use App\Service\GeolocEncryptionKeyChecker;
 use App\Service\InitialMapConfigurationImporter;
 use Closure;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -31,8 +30,7 @@ final readonly class ImportInitialMapConfigurationCommand
      * @param Closure(): InitialMapConfigurationImporter $initialMapConfigurationImporterProvider
      * @param Closure(): ConfigurationBackupRecorder $configurationBackupRecorderProvider
      * @param Closure(): ConfigurationBackupStore $configurationBackupStoreProvider
-     * @param Closure(): DatabaseConfigurationStateResolver $databaseConfigurationStateResolverProvider
-     * @param Closure(): GeolocEncryptionKeySource $geolocEncryptionKeySourceProvider
+     * @param Closure(): GeolocEncryptionKeyChecker $geolocEncryptionKeyCheckerProvider
      */
     public function __construct(
         private ConfiguredStorageMode $configuredStorageMode,
@@ -42,10 +40,8 @@ final readonly class ImportInitialMapConfigurationCommand
         private Closure $configurationBackupRecorderProvider,
         #[AutowireServiceClosure(ConfigurationBackupStore::class)]
         private Closure $configurationBackupStoreProvider,
-        #[AutowireServiceClosure(DatabaseConfigurationStateResolver::class)]
-        private Closure $databaseConfigurationStateResolverProvider,
-        #[AutowireServiceClosure(GeolocEncryptionKeySource::class)]
-        private Closure $geolocEncryptionKeySourceProvider,
+        #[AutowireServiceClosure(GeolocEncryptionKeyChecker::class)]
+        private Closure $geolocEncryptionKeyCheckerProvider,
     ) {
     }
 
@@ -58,12 +54,10 @@ final readonly class ImportInitialMapConfigurationCommand
             return Command::FAILURE;
         }
 
-        if (!($this->databaseConfigurationStateResolverProvider)()->hasUsableEncryptionKey()) {
-            $io->writeln(sprintf(
-                'Initial import skipped: no usable encryption key in GEOLOC_ENCRYPTION_KEY nor in the key file "%s", so the maps of GEOLOC_OBJECTS cannot be stored. They are imported at the first start with a key (see %s).',
-                ($this->geolocEncryptionKeySourceProvider)()->keyFilePath(),
-                DocumentationSection::DatabaseModeStartup->pointer(),
-            ));
+        try {
+            ($this->geolocEncryptionKeyCheckerProvider)()->assertKeyIsValid();
+        } catch (InvalidEncryptionKeyException $invalidEncryptionKeyException) {
+            $io->writeln(sprintf('Initial import skipped until a start with a usable encryption key: %s', $invalidEncryptionKeyException->getMessage()));
 
             // The container starts not configured yet: a missing key must not stop it.
             return Command::SUCCESS;

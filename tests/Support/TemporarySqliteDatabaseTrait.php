@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Support;
 
+use App\Entity\AdministratorPassword;
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
 use App\Service\GeolocEncryptionKeySource;
 use App\Service\MapDefinitionConverter;
+use App\Service\OwnerOnlyFileWriter;
 use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
@@ -197,8 +199,7 @@ trait TemporarySqliteDatabaseTrait
     protected function writeEncryptionKeyFile(string $keyFileContents): string
     {
         $keyFilePath = $this->getEncryptionKeyFilePath();
-        (new Filesystem())->dumpFile($keyFilePath, $keyFileContents);
-        chmod($keyFilePath, 0o600);
+        (new OwnerOnlyFileWriter(new Filesystem()))->write($keyFilePath, $keyFileContents);
 
         return $keyFilePath;
     }
@@ -219,8 +220,8 @@ trait TemporarySqliteDatabaseTrait
     protected function storeAdministratorPasswordHash(string $passwordHash): void
     {
         $this->getDatabaseConnection()->executeStatement(
-            'INSERT OR REPLACE INTO administrator_password (id, password_hash) VALUES (1, ?)',
-            [$passwordHash],
+            sprintf('INSERT OR REPLACE INTO %s (id, password_hash) VALUES (?, ?)', AdministratorPassword::TABLE_NAME),
+            [AdministratorPassword::SINGLE_ROW_ID, $passwordHash],
         );
     }
 

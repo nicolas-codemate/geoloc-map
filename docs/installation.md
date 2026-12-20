@@ -326,7 +326,7 @@ Without a key or without a hash, the container starts anyway, in the state calle
 A key without a hash is the `database` mode without administration: the maps are served, edited with `app:configuration:import` (see [From the console](administration.md#from-the-console)), and backed up. Without a key, nothing can be decrypted or encrypted:
 
 - The migrations run, the initial import is skipped (see [Initial import](#initial-import)), and the base keeps its maps.
-- The `scheduler` service writes no backup: each run logs `Scheduled configuration backup skipped: no usable encryption key in GEOLOC_ENCRYPTION_KEY nor in the key file of the data directory.` and stores no result.
+- The `scheduler` service writes no backup: each run logs `Scheduled configuration backup skipped: ` followed by the reason, such as the message of a missing key (see [Generate a key](operations.md#generate-a-key)), and stores no result.
 - `app:configuration:import` refuses to run, with the message of a missing key (see [Generate a key](operations.md#generate-a-key)).
 
 A key file that becomes malformed or unreadable while the container runs, or a stored hash that becomes malformed, counts as missing until the next start, which stops on it. To leave the state, set the key in `GEOLOC_ENCRYPTION_KEY`, or write it to the key file (see [Key file](operations.md#key-file)), and set the hash (see [Generate the password hash](#generate-the-password-hash)). Then run `docker compose up -d` after a change of `.env`, or `docker compose restart` after a new key file: the start runs the initial import that was skipped.
@@ -350,7 +350,7 @@ The import writes one of these lines in the container logs. Before it, each warn
 | `Initial import skipped: GEOLOC_OBJECTS holds no map to import.` | Empty |
 | `Initial import aborted: GEOLOC_OBJECTS holds invalid values, no map was imported. The errors are logged above.` | Empty |
 | `Initial import aborted: GEOLOC_OBJECTS cannot be read, no map was imported. The error is logged above.` | Empty |
-| `Initial import skipped: no usable encryption key in GEOLOC_ENCRYPTION_KEY nor in the key file "/app/var/data/encryption.key", so the maps of GEOLOC_OBJECTS cannot be stored. They are imported at the first start with a key (see docs/installation.md, section "Startup in `database` mode").` | Unchanged, until a start with a key (see [Not configured yet](#not-configured-yet)) |
+| `Initial import skipped until a start with a usable encryption key: ` followed by the reason, such as the message of a missing key (see [Generate a key](operations.md#generate-a-key)) | Unchanged, until a start with a key (see [Not configured yet](#not-configured-yet)) |
 
 After an import, and at a start where the base holds maps but `backups/` holds no backup (the first start of an installation upgraded from a version without backups), the command writes an `Initial` backup (see [Backups](operations.md#backups)) and logs one more line:
 

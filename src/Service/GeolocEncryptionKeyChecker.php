@@ -42,6 +42,17 @@ final readonly class GeolocEncryptionKeyChecker
         $this->assertEncodedKeyIsValid($geolocEncryptionKey);
     }
 
+    public function hasUsableKey(): bool
+    {
+        try {
+            $this->assertKeyIsValid();
+        } catch (InvalidEncryptionKeyException) {
+            return false;
+        }
+
+        return true;
+    }
+
     private function assertEncodedKeyIsValid(GeolocEncryptionKey $geolocEncryptionKey): void
     {
         try {

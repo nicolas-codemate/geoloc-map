@@ -83,7 +83,7 @@ class AdministratorPasswordRepositoryTest extends KernelTestCase
         $storedHash = self::hashAdminPassword();
         $this->storeAdministratorPasswordHash($storedHash);
 
-        $this->assertSame($storedHash, $administratorPasswordHash->findHash());
+        $this->assertSame($storedHash, $administratorPasswordHash->findHash()?->hash);
     }
 
     private function getRepository(): AdministratorPasswordRepository

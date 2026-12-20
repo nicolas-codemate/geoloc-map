@@ -292,7 +292,7 @@ A run does what `Créer une sauvegarde` does: it writes a backup only when the c
 docker compose logs scheduler
 ```
 
-A run missed while the service was stopped is not caught up: the next run is at the next scheduled time. Without a usable key, a run writes no backup, sends nothing, stores no result and logs `Scheduled configuration backup skipped: no usable encryption key in GEOLOC_ENCRYPTION_KEY nor in the key file of the data directory.` (see [Not configured yet](installation.md#not-configured-yet)).
+A run missed while the service was stopped is not caught up: the next run is at the next scheduled time. Without a usable key, a run writes no backup, sends nothing, stores no result and logs `Scheduled configuration backup skipped: ` followed by the reason, such as the message of a missing key (see [Generate a key](#generate-a-key) and [Not configured yet](installation.md#not-configured-yet)).
 
 With `GEOLOC_BACKUP_DESTINATIONS` or `GEOLOC_BACKUP_EMAIL_RECIPIENTS`, each run then sends to every destination the backups it lacks, whatever the result of the run, even when it wrote nothing: a destination that missed backups, because it was unreachable or because a send stopped on its time budget, gets them at the next daily run (see [Copies outside the server](#copies-outside-the-server)). The lines of this send are in the logs of the `scheduler` service.
 

@@ -133,6 +133,84 @@ class GeolocEncryptionKeyCheckerTest extends KernelTestCase
         $this->assertStringNotContainsString('key file', $exceptionMessage);
     }
 
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function validKeyFileContentsProvider(): iterable
+    {
+        yield 'without line break' => [self::VALID_KEY];
+        yield 'with one line break' => [self::VALID_KEY . "\n"];
+    }
+
+    #[DataProvider('validKeyFileContentsProvider')]
+    public function testValidKeyFileIsAUsableKey(string $validKeyFileContents): void
+    {
+        $this->useTemporarySqliteDatabase('database');
+        $this->removeEncryptionKeyEnvironmentValue();
+        $this->writeEncryptionKeyFile($validKeyFileContents);
+
+        $this->assertTrue($this->bootGeolocEncryptionKeyChecker()->hasUsableKey());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function unusableKeyFileContentsProvider(): iterable
+    {
+        yield '42 characters decoding to 31 bytes' => [self::MALFORMED_KEY];
+        yield 'two line breaks' => [self::VALID_KEY . "\n\n"];
+        yield 'empty' => [''];
+    }
+
+    #[DataProvider('unusableKeyFileContentsProvider')]
+    public function testMalformedKeyFileIsNoUsableKey(string $malformedKeyFileContents): void
+    {
+        $this->useTemporarySqliteDatabase('database');
+        $this->removeEncryptionKeyEnvironmentValue();
+        $this->writeEncryptionKeyFile($malformedKeyFileContents);
+
+        $this->assertFalse($this->bootGeolocEncryptionKeyChecker()->hasUsableKey());
+    }
+
+    public function testUnreadableKeyFileIsNoUsableKey(): void
+    {
+        $this->useTemporarySqliteDatabase('database');
+        $this->removeEncryptionKeyEnvironmentValue();
+        mkdir($this->getEncryptionKeyFilePath());
+
+        $this->assertFalse($this->bootGeolocEncryptionKeyChecker()->hasUsableKey());
+    }
+
+    public function testMissingKeyFileIsNoUsableKey(): void
+    {
+        $this->useTemporarySqliteDatabase('database');
+        $this->removeEncryptionKeyEnvironmentValue();
+
+        $this->assertFalse($this->bootGeolocEncryptionKeyChecker()->hasUsableKey());
+    }
+
+    public function testKeyFileWrittenAfterAFirstCallIsFoundByTheSameKernel(): void
+    {
+        $this->useTemporarySqliteDatabase('database');
+        $this->removeEncryptionKeyEnvironmentValue();
+        $geolocEncryptionKeyChecker = $this->bootGeolocEncryptionKeyChecker();
+        $this->assertFalse($geolocEncryptionKeyChecker->hasUsableKey());
+
+        $this->writeEncryptionKeyFile(self::VALID_KEY);
+
+        $this->assertTrue($geolocEncryptionKeyChecker->hasUsableKey());
+    }
+
+    public function testUsableKeyCheckNeverOpensTheBase(): void
+    {
+        $dataDirectory = $this->useTemporarySqliteDatabase('database');
+        $this->removeEncryptionKeyEnvironmentValue();
+        $this->writeEncryptionKeyFile(self::VALID_KEY);
+        file_put_contents($dataDirectory . '/geoloc-map.sqlite', str_repeat('not a SQLite base ', 300));
+
+        $this->assertTrue($this->bootGeolocEncryptionKeyChecker()->hasUsableKey());
+    }
+
     private function bootGeolocEncryptionKeyChecker(): GeolocEncryptionKeyChecker
     {
         self::bootKernel();

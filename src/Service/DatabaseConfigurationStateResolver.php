@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Enum\DatabaseConfigurationState;
-use App\Exception\InvalidEncryptionKeyException;
 use App\Security\AdministratorPasswordHash;
 
 /**
@@ -25,7 +24,7 @@ final readonly class DatabaseConfigurationStateResolver
      */
     public function resolve(): DatabaseConfigurationState
     {
-        $hasUsableEncryptionKey = $this->hasUsableEncryptionKey();
+        $hasUsableEncryptionKey = $this->geolocEncryptionKeyChecker->hasUsableKey();
         $hasRecognizedPasswordHash = null !== $this->administratorPasswordHash->findRecognizedHash();
 
         if ($hasUsableEncryptionKey) {
@@ -33,19 +32,5 @@ final readonly class DatabaseConfigurationStateResolver
         }
 
         return $hasRecognizedPasswordHash ? DatabaseConfigurationState::EncryptionKeyMissing : DatabaseConfigurationState::EncryptionKeyAndPasswordHashMissing;
-    }
-
-    /**
-     * Never opens the base: serving a public map must not depend on the administration.
-     */
-    public function hasUsableEncryptionKey(): bool
-    {
-        try {
-            $this->geolocEncryptionKeyChecker->assertKeyIsValid();
-        } catch (InvalidEncryptionKeyException) {
-            return false;
-        }
-
-        return true;
     }
 }

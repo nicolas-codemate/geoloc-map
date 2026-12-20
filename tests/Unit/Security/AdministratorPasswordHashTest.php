@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Security;
 
+use App\Enum\AdministratorPasswordHashOrigin;
 use App\Exception\InvalidAdministratorPasswordHashException;
+use App\Model\AdministratorPasswordHashValue;
 use App\Repository\AdministratorPasswordRepository;
 use App\Security\AdministratorPasswordHash;
 use App\Service\ConfiguredStorageMode;
@@ -84,8 +86,8 @@ class AdministratorPasswordHashTest extends TestCase
     {
         $administratorPasswordHash = $this->createAdministratorPasswordHash($recognizedHash);
 
-        $this->assertTrue($administratorPasswordHash->isConfigured());
-        $this->assertTrue($administratorPasswordHash->isRecognized());
+        $this->assertEquals(new AdministratorPasswordHashValue($recognizedHash, AdministratorPasswordHashOrigin::EnvironmentVariable), $administratorPasswordHash->findHash());
+        $this->assertSame($recognizedHash, $administratorPasswordHash->findRecognizedHash());
 
         $administratorPasswordHash->assertIsAbsentOrRecognized();
     }
@@ -95,8 +97,8 @@ class AdministratorPasswordHashTest extends TestCase
     {
         $administratorPasswordHash = $this->createAdministratorPasswordHash($malformedHash);
 
-        $this->assertTrue($administratorPasswordHash->isConfigured());
-        $this->assertFalse($administratorPasswordHash->isRecognized());
+        $this->assertEquals(new AdministratorPasswordHashValue($malformedHash, AdministratorPasswordHashOrigin::EnvironmentVariable), $administratorPasswordHash->findHash());
+        $this->assertNull($administratorPasswordHash->findRecognizedHash());
 
         $this->expectExceptionObject(InvalidAdministratorPasswordHashException::malformed());
 
@@ -109,8 +111,7 @@ class AdministratorPasswordHashTest extends TestCase
         $administratorPasswordHash = $this->createAdministratorPasswordHash($blankHash);
 
         $this->assertNull($administratorPasswordHash->findHash());
-        $this->assertFalse($administratorPasswordHash->isConfigured());
-        $this->assertFalse($administratorPasswordHash->isRecognized());
+        $this->assertNull($administratorPasswordHash->findRecognizedHash());
 
         $administratorPasswordHash->assertIsAbsentOrRecognized();
     }
@@ -120,10 +121,8 @@ class AdministratorPasswordHashTest extends TestCase
     {
         $administratorPasswordHash = $this->createAdministratorPasswordHash('  ', $recognizedHash);
 
-        $this->assertSame($recognizedHash, $administratorPasswordHash->findHash());
+        $this->assertEquals(new AdministratorPasswordHashValue($recognizedHash, AdministratorPasswordHashOrigin::Database), $administratorPasswordHash->findHash());
         $this->assertSame($recognizedHash, $administratorPasswordHash->findRecognizedHash());
-        $this->assertTrue($administratorPasswordHash->isConfigured());
-        $this->assertTrue($administratorPasswordHash->isRecognized());
 
         $administratorPasswordHash->assertIsAbsentOrRecognized();
     }
@@ -133,8 +132,7 @@ class AdministratorPasswordHashTest extends TestCase
     {
         $administratorPasswordHash = $this->createAdministratorPasswordHash('', $malformedHash);
 
-        $this->assertTrue($administratorPasswordHash->isConfigured());
-        $this->assertFalse($administratorPasswordHash->isRecognized());
+        $this->assertEquals(new AdministratorPasswordHashValue($malformedHash, AdministratorPasswordHashOrigin::Database), $administratorPasswordHash->findHash());
         $this->assertNull($administratorPasswordHash->findRecognizedHash());
 
         try {
@@ -156,8 +154,8 @@ class AdministratorPasswordHashTest extends TestCase
             self::failWhenTheStoredHashIsRead(...),
         );
 
-        $this->assertSame($environmentHash, $administratorPasswordHash->findHash());
-        $this->assertTrue($administratorPasswordHash->isRecognized());
+        $this->assertEquals(new AdministratorPasswordHashValue($environmentHash, AdministratorPasswordHashOrigin::EnvironmentVariable), $administratorPasswordHash->findHash());
+        $this->assertSame($environmentHash, $administratorPasswordHash->findRecognizedHash());
         $administratorPasswordHash->assertIsAbsentOrRecognized();
     }
 
@@ -166,7 +164,8 @@ class AdministratorPasswordHashTest extends TestCase
         $storedHash = password_hash('stored password', PASSWORD_BCRYPT, ['cost' => 4]);
         $administratorPasswordHash = $this->createAdministratorPasswordHash('plain-password', $storedHash);
 
-        $this->assertFalse($administratorPasswordHash->isRecognized());
+        $this->assertEquals(new AdministratorPasswordHashValue('plain-password', AdministratorPasswordHashOrigin::EnvironmentVariable), $administratorPasswordHash->findHash());
+        $this->assertNull($administratorPasswordHash->findRecognizedHash());
 
         $this->expectExceptionObject(InvalidAdministratorPasswordHashException::malformed());
 
@@ -182,8 +181,7 @@ class AdministratorPasswordHashTest extends TestCase
         );
 
         $this->assertNull($administratorPasswordHash->findHash());
-        $this->assertFalse($administratorPasswordHash->isConfigured());
-        $this->assertFalse($administratorPasswordHash->isRecognized());
+        $this->assertNull($administratorPasswordHash->findRecognizedHash());
         $administratorPasswordHash->assertIsAbsentOrRecognized();
     }
 

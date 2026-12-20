@@ -21,14 +21,14 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 final readonly class ConfiguredMapConfigurationSource implements MapConfigurationSourceInterface
 {
     /**
-     * @param Closure(): DatabaseConfigurationStateResolver $databaseConfigurationStateResolverProvider
+     * @param Closure(): GeolocEncryptionKeyChecker $geolocEncryptionKeyCheckerProvider
      */
     public function __construct(
         private ConfiguredStorageMode $configuredStorageMode,
         #[AutowireLocator([JsonMapConfigurationSource::class, DatabaseMapConfigurationSource::class, EmptyMapConfigurationSource::class])]
         private ContainerInterface $mapConfigurationSources,
-        #[AutowireServiceClosure(DatabaseConfigurationStateResolver::class)]
-        private Closure $databaseConfigurationStateResolverProvider,
+        #[AutowireServiceClosure(GeolocEncryptionKeyChecker::class)]
+        private Closure $geolocEncryptionKeyCheckerProvider,
     ) {
     }
 
@@ -77,7 +77,7 @@ final readonly class ConfiguredMapConfigurationSource implements MapConfiguratio
 
     private function findDatabaseModeSourceServiceId(): string
     {
-        $hasUsableEncryptionKey = ($this->databaseConfigurationStateResolverProvider)()->hasUsableEncryptionKey();
+        $hasUsableEncryptionKey = ($this->geolocEncryptionKeyCheckerProvider)()->hasUsableKey();
 
         return $hasUsableEncryptionKey ? DatabaseMapConfigurationSource::class : EmptyMapConfigurationSource::class;
     }
