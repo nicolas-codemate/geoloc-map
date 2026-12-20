@@ -128,6 +128,35 @@ class VerifyEncryptedDataCommandTest extends KernelTestCase
         $this->assertDisplayHoldsNoSecretAndNoKey($executionResult);
     }
 
+    public function testObjectNameAndFilePathHoldingConsoleTagsAreListedAsGiven(): void
+    {
+        $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
+        $this->createDatabaseSchema(self::bootKernel());
+        $this->storeMapConfigurations([
+            [
+                'mapName' => 'tagged_map',
+                'objects' => [
+                    ['name' => '<error>boom</error>', 'url' => 'https://api.example.com/boom', 'query_params' => ['api_key' => self::SECRET_API_KEY]],
+                ],
+            ],
+        ]);
+        $this->alterStoredQueryParameters('<error>boom</error>');
+        mkdir($this->dataDirectory . '/<error>dir</error>', recursive: true);
+        $alteredFilePath = $this->writeEncryptedFile('<error>dir</error>/f.enc');
+        $this->flipLastByteOfFile($alteredFilePath);
+
+        $executionResult = $this->runVerifyCommand([$alteredFilePath]);
+
+        $this->assertCommandFailed($executionResult);
+        $this->assertSame(
+            [
+                'Map "tagged_map": object "<error>boom</error>" (position 0) cannot be decrypted',
+                sprintf('Encrypted file "%s/<error>dir</error>/f.enc" cannot be decrypted', $this->dataDirectory),
+            ],
+            $this->extractListedLineStarts($executionResult),
+        );
+    }
+
     public function testMissingFileIsListed(): void
     {
         $this->storeFleetMapsInDatabaseMode();

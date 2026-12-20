@@ -17,6 +17,7 @@ use Closure;
 use Symfony\Component\Console\Attribute\Argument;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 
@@ -116,7 +117,7 @@ final readonly class VerifyEncryptedDataCommand
             return Command::SUCCESS;
         }
 
-        $io->listing($unreadableValueLines);
+        $io->listing(array_map(OutputFormatter::escape(...), $unreadableValueLines));
         $io->error(sprintf('%s %d cannot be read. Check GEOLOC_ENCRYPTION_KEY.', $checkedSummary, count($unreadableValueLines)));
 
         return Command::FAILURE;
