@@ -30,6 +30,26 @@ class MapControllerTest extends WebTestCase
         self::assertResponseStatusCodeSame(404);
     }
 
+    public function testMapPageKeepsThePreloadOfItsEarlyHintsWithoutTheMarkerIcon(): void
+    {
+        $client = static::createClient();
+        $client->request('GET', '/test_map_always_open');
+
+        self::assertResponseIsSuccessful();
+        $linkHeaders = implode(',', $client->getResponse()->headers->all('link'));
+        $this->assertMatchesRegularExpression('#</assets/vendor/leaflet/dist/leaflet\.min-[^>]+\.css>; rel="preload"; as="style"#', $linkHeaders);
+        $this->assertStringNotContainsString('marker-icon', $linkHeaders);
+    }
+
+    public function testUnknownMapGetsNoEarlyHints(): void
+    {
+        $client = static::createClient();
+        $client->request('GET', '/non_existent_map');
+
+        self::assertResponseStatusCodeSame(404);
+        $this->assertStringNotContainsString('leaflet', implode(',', $client->getResponse()->headers->all('link')));
+    }
+
     public function testMapAlwaysOpenReturns200(): void
     {
         $client = static::createClient();

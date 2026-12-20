@@ -18,6 +18,8 @@ interface MapConfigurationSourceInterface
      */
     public function findAll(): array;
 
+    public function hasMapNamed(string $mapName): bool;
+
     /**
      * Always null in json mode: a manual closure only exists in the database.
      */

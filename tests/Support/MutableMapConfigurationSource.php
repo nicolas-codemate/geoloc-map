@@ -41,6 +41,11 @@ final class MutableMapConfigurationSource implements MapConfigurationSourceInter
         return $this->currentSource()->findAll();
     }
 
+    public function hasMapNamed(string $mapName): bool
+    {
+        return $this->currentSource()->hasMapNamed($mapName);
+    }
+
     public function findManualClosureByMapName(string $mapName): ?ManualClosure
     {
         return $this->manualClosuresByMapName[$mapName] ?? null;

@@ -33,6 +33,11 @@ final readonly class JsonMapConfigurationSource implements MapConfigurationSourc
         return array_values(array_filter($this->mapConfigurations, is_array(...)));
     }
 
+    public function hasMapNamed(string $mapName): bool
+    {
+        return null !== $this->findByMapName($mapName);
+    }
+
     public function findManualClosureByMapName(string $mapName): ?ManualClosure
     {
         return null;

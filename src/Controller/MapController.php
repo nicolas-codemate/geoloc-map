@@ -6,6 +6,7 @@ namespace App\Controller;
 
 use App\Exception\MapConfigNotFoundException;
 use App\Service\MapConfigBuilder;
+use App\Service\MapConfigurationSourceInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Asset\Packages;
@@ -36,18 +37,19 @@ class MapController extends AbstractController
         LoggerInterface $logger,
         Request $request,
         Packages $assetPackages,
+        MapConfigurationSourceInterface $mapConfigurationSource,
     ): Response {
-        // Send Early Hints (HTTP 103) to preload critical Leaflet assets
-        $this->sendEarlyHints([
-            (new Link('preload', $assetPackages->getUrl('vendor/leaflet/dist/leaflet.min.css')))->withAttribute('as', 'style'),
-            (new Link('preload', $assetPackages->getUrl('vendor/leaflet/dist/images/marker-icon.png')))->withAttribute('as', 'image'),
-        ]);
+        $earlyHintsResponse = $mapConfigurationSource->hasMapNamed($mapName)
+            ? $this->sendEarlyHintsOfTheMapPage($assetPackages)
+            : null;
 
         try {
+            // PHP copies the headers of the early hints into the final response: rendering into the response that sent
+            // them keeps it from sending them a second time.
             return $this->render('map.html.twig', [
                 'mapName' => $mapName,
                 'height' => $this->readMapHeightInPixels($request),
-            ]);
+            ], $earlyHintsResponse);
 
         } catch (RuntimeError $exception) {
             if ($exception->getPrevious() instanceof MapConfigNotFoundException) {
@@ -56,6 +58,17 @@ class MapController extends AbstractController
             }
             throw $exception; // rethrow other runtime errors
         }
+    }
+
+    /**
+     * Only what the page uses at once: the marker icon would wait for the first refresh of the positions, and the
+     * browser warns about a preload left unused.
+     */
+    private function sendEarlyHintsOfTheMapPage(Packages $assetPackages): Response
+    {
+        return $this->sendEarlyHints([
+            (new Link('preload', $assetPackages->getUrl('vendor/leaflet/dist/leaflet.min.css')))->withAttribute('as', 'style'),
+        ]);
     }
 
     /**

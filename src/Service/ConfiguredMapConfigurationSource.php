@@ -33,6 +33,11 @@ final readonly class ConfiguredMapConfigurationSource implements MapConfiguratio
         return $this->activeSource()->findAll();
     }
 
+    public function hasMapNamed(string $mapName): bool
+    {
+        return $this->activeSource()->hasMapNamed($mapName);
+    }
+
     public function findManualClosureByMapName(string $mapName): ?ManualClosure
     {
         return $this->activeSource()->findManualClosureByMapName($mapName);
