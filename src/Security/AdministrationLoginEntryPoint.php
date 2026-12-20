@@ -17,7 +17,7 @@ use Symfony\Component\Security\Http\Util\TargetPathTrait;
  * Symfony remembers the page to return to after the login for safe requests only: a POST without session
  * (a form saved after the session was lost) would land on the home page and the administrator would not
  * learn that nothing was saved. Here the page the form was on, read from the Referer, becomes the target.
- * A logout sends nothing to save: it leads to the login page like an anonymous visit.
+ * A logout sends nothing to save and is no page to return to: the login that follows leads to the maps.
  */
 final readonly class AdministrationLoginEntryPoint implements AuthenticationEntryPointInterface
 {
@@ -38,7 +38,9 @@ final readonly class AdministrationLoginEntryPoint implements AuthenticationEntr
 
     public function start(Request $request, ?AuthenticationException $authException = null): Response
     {
-        if (!$request->isMethodSafe() && $request->hasSession() && $this->asksForAPage($request) && !$this->isLogout($request)) {
+        if ($this->isLogout($request)) {
+            $this->forgetPageToReturnTo($request);
+        } elseif (!$request->isMethodSafe() && $request->hasSession() && $this->asksForAPage($request)) {
             $session = $request->getSession();
 
             $pageOfOrigin = $this->findPageOfOriginFromReferer($request);
@@ -65,6 +67,23 @@ final readonly class AdministrationLoginEntryPoint implements AuthenticationEntr
     private function isLogout(Request $request): bool
     {
         return self::LOGOUT_ROUTE_NAME === $request->attributes->get('_route');
+    }
+
+    /**
+     * Symfony saves a refused GET of the logout path as the page to return to, and the login would lead to a refused logout.
+     * A session the request did not bring is not started: its new cookie would replace the one of an administrator logged in
+     * elsewhere when another site sends the request.
+     */
+    private function forgetPageToReturnTo(Request $request): void
+    {
+        if (!$request->hasSession()) {
+            return;
+        }
+
+        $session = $request->getSession();
+        if ($session->isStarted() || $request->hasPreviousSession()) {
+            $this->removeTargetPath($session, self::FIREWALL_NAME);
+        }
     }
 
     private function addExpiredSessionMessageOnce(FlashBagAwareSessionInterface $session): void

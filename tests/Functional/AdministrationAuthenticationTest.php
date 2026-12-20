@@ -574,6 +574,52 @@ class AdministrationAuthenticationTest extends WebTestCase
         self::assertResponseRedirects('/admin');
     }
 
+    public function testLogoutAddressOpenedWithoutSessionIsNoPageToReturnToAfterTheLogin(): void
+    {
+        $client = $this->createAdministrationClient();
+
+        $client->request('GET', '/admin/logout');
+        self::assertResponseRedirects('/admin/login');
+
+        $client->followRedirect();
+        self::assertSelectorNotExists('[role="alert"]');
+
+        $client->submitForm('Se connecter', ['_password' => self::ADMIN_PASSWORD]);
+        self::assertResponseRedirects('/admin');
+    }
+
+    public function testLogoutFormSentAfterTheLogoutAddressWasOpenedWithoutSessionLeadsToTheMapsAfterTheLogin(): void
+    {
+        $client = $this->createAdministrationClient();
+        $this->submitLoginForm($client, self::ADMIN_PASSWORD);
+        $openPageLogoutForm = $client->request('GET', '/admin/backups')->selectButton('Déconnexion')->form();
+        $client->getCookieJar()->clear();
+        $client->request('GET', '/admin/logout');
+
+        $client->submit($openPageLogoutForm);
+        self::assertResponseRedirects('/admin/login');
+
+        $client->followRedirect();
+        self::assertSelectorNotExists('[role="alert"]');
+
+        $client->submitForm('Se connecter', ['_password' => self::ADMIN_PASSWORD]);
+        self::assertResponseRedirects('/admin');
+    }
+
+    /**
+     * Another site can make the browser send this request without the session cookie: a new cookie in the answer would replace
+     * the one of the administrator and log them out.
+     */
+    public function testLogoutSentWithoutSessionCookieAnswersWithoutCookie(): void
+    {
+        $client = $this->createAdministrationClient();
+
+        $client->request('POST', '/admin/logout', ['_csrf_token' => 'invalid'], server: ['HTTP_REFERER' => 'https://localhost/admin/backups']);
+
+        self::assertResponseRedirects('/admin/login');
+        $this->assertSame([], $client->getResponse()->headers->getCookies());
+    }
+
     public function testLogoutFormOfTheLayoutClosesTheSession(): void
     {
         $client = $this->createAdministrationClient();
