@@ -608,9 +608,11 @@ class AdministrationAuthenticationTest extends WebTestCase
 
     /**
      * Another site can make the browser send this request without the session cookie: a new cookie in the answer would replace
-     * the one of the administrator and log them out.
+     * the one of the administrator and log them out. The session storage of the tests sends no cookie for a session started
+     * and left empty, the one of production can: the session must not even be started. A session gets its identifier
+     * when it starts.
      */
-    public function testLogoutSentWithoutSessionCookieAnswersWithoutCookie(): void
+    public function testLogoutSentWithoutSessionCookieStartsNoSessionAndAnswersWithoutCookie(): void
     {
         $client = $this->createAdministrationClient();
 
@@ -618,6 +620,7 @@ class AdministrationAuthenticationTest extends WebTestCase
 
         self::assertResponseRedirects('/admin/login');
         $this->assertSame([], $client->getResponse()->headers->getCookies());
+        $this->assertSame('', $client->getRequest()->getSession()->getId());
     }
 
     public function testLogoutFormOfTheLayoutClosesTheSession(): void
