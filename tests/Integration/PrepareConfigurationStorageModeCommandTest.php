@@ -277,6 +277,19 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
         $this->assertDirectoryDoesNotExist($dataDirectory);
     }
 
+    public function testDatabaseModePrintsTheBackupDestinationErrorAsTheDocumentedLine(): void
+    {
+        $this->useMissingDataDirectory('database');
+        $this->replaceBackupDestinationsEnvironmentValue('ftp://x@y/z');
+
+        $errorOutput = $this->runPrepareCommandExpectingAFailure();
+
+        $this->assertSame(
+            'GEOLOC_BACKUP_DESTINATIONS entry 1: unknown scheme "ftp", accepted: sftp, s3. Expected formats: "sftp://user:password@host:22/path", "sftp://user@host/path?private_key=/absolute/path/to/key", "s3://access-key-id:secret@bucket/prefix?region=eu-west-3", or "s3://access-key-id:secret@bucket/prefix?endpoint=https://s3.example.com" for an S3-compatible storage. See docs/operations.md, section "Copies outside the server".' . "\n",
+            $errorOutput,
+        );
+    }
+
     public function testDatabaseModeRefusesAMalformedBackupDestinationWithoutQuotingIt(): void
     {
         $dataDirectory = $this->useMissingDataDirectory('database');
@@ -487,26 +500,20 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
         $this->assertSame(Command::FAILURE, $commandTester->getStatusCode());
         $this->assertSame('', $commandTester->getDisplay());
 
-        return $commandTester->getErrorOutput();
+        $errorOutput = $commandTester->getErrorOutput();
+        $this->assertMatchesRegularExpression('/\A[^\n]+\n\z/', $errorOutput, 'The error is expected on one single line.');
+
+        return $errorOutput;
     }
 
-    /**
-     * The error block wraps its lines and may cut a long word, so whitespace is ignored on both sides.
-     */
     private function assertErrorOutputContains(string $expectedText, string $errorOutput): void
     {
-        $this->assertStringContainsString(
-            preg_replace('/\s+/', '', $expectedText) ?? '',
-            preg_replace('/\s+/', '', $errorOutput) ?? '',
-        );
+        $this->assertStringContainsString($expectedText, $errorOutput);
     }
 
     private function assertErrorOutputDoesNotContain(string $unexpectedText, string $errorOutput): void
     {
-        $this->assertStringNotContainsString(
-            preg_replace('/\s+/', '', $unexpectedText) ?? '',
-            preg_replace('/\s+/', '', $errorOutput) ?? '',
-        );
+        $this->assertStringNotContainsString($unexpectedText, $errorOutput);
     }
 
     private function runPrepareCommand(): CommandTester

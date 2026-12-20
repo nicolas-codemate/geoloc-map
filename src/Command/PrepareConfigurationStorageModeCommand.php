@@ -20,6 +20,7 @@ use App\Service\GeolocEncryptionKeyChecker;
 use Closure;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\DependencyInjection\Exception\RuntimeException;
@@ -28,7 +29,8 @@ use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * Prints only the storage mode name on stdout: the container entrypoint reads it to decide whether to migrate and import.
- * A configuration error goes to stderr and exits with 1, which stops the container start.
+ * A configuration error goes to stderr as one raw line, the same as in the documentation so that a search in the container logs finds it,
+ * and exits with 1, which stops the container start.
  */
 #[AsCommand(name: 'app:configuration:prepare-source', description: 'Checks GEOLOC_CONFIG_STORAGE, checks GEOLOC_ENCRYPTION_KEY, ADMIN_PASSWORD_HASH, GEOLOC_BACKUP_RETENTION_COUNT, GEOLOC_BACKUP_DESTINATIONS, GEOLOC_BACKUP_EMAIL_RECIPIENTS, GEOLOC_BACKUP_EMAIL_SENDER and MAILER_DSN and creates the data directory in database mode, and prints the configuration storage mode')]
 final readonly class PrepareConfigurationStorageModeCommand
@@ -78,11 +80,11 @@ final readonly class PrepareConfigurationStorageModeCommand
             |InvalidBackupDestinationException
             |RuntimeException $configurationException
         ) {
-            $errorIo->error($configurationException->getMessage());
+            $errorIo->writeln($configurationException->getMessage(), OutputInterface::OUTPUT_RAW);
 
             return Command::FAILURE;
         } catch (IOException) {
-            $errorIo->error('GEOLOC_DATA_DIR cannot be created: check that its parent directory exists and is writable.');
+            $errorIo->writeln('GEOLOC_DATA_DIR cannot be created: check that its parent directory exists and is writable.', OutputInterface::OUTPUT_RAW);
 
             return Command::FAILURE;
         }
