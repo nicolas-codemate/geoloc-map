@@ -282,9 +282,6 @@ main {
     flex-wrap: wrap;
     font-size: var(--font-size-small);
     color: var(--color-text-muted);
-}
-
-.breadcrumb li {
     overflow-wrap: anywhere;
 }
 
