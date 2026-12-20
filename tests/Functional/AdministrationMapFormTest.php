@@ -219,7 +219,7 @@ class AdministrationMapFormTest extends WebTestCase
         $this->assertSame('Intégration', $section->filter('h2')->text());
         $this->assertStringContainsString("Sur un site, la taille de la carte est celle du cadre (iframe) : choisissez-la, puis copiez le code.", $section->text());
         $this->assertSame('percent', $section->filter('input[name="embed-width-mode"][checked]')->attr('value'));
-        $this->assertTrue($section->filter('[data-embed-width-pixels]')->getNode(0)->hasAttribute('disabled'));
+        $this->assertFalse($section->filter('[data-embed-width-pixels]')->getNode(0)->hasAttribute('disabled'));
         $this->assertSame('400', $section->filter('[data-embed-height]')->attr('value'));
         $embedCode = $section->filter('textarea[readonly][data-embed-code-output]');
         $this->assertSame('<iframe src="https://localhost/fleet" width="100%" height="400" style="border:0" loading="lazy" title="Carte fleet"></iframe>', $embedCode->text());
