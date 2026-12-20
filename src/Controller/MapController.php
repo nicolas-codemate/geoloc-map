@@ -20,6 +20,12 @@ class MapController extends AbstractController
     public const string MAP_NAME_ROUTE_REQUIREMENT = '(?!admin(?:/|\z))[^/]++';
 
     /**
+     * Above twice the height of an 8K screen, a map only wastes the visitor's memory, and from 2^53 the browser can
+     * no longer send the height back exactly, which breaks every refresh of the map.
+     */
+    public const int MAXIMUM_MAP_HEIGHT_IN_PIXELS = 10000;
+
+    /**
      * "/admin" and "/admin/" are reserved for the administration, whatever the HTTP method: the compiled route
      * accepts a final "/", so excluding only "admin" would still route "/admin/" here.
      */
@@ -40,7 +46,7 @@ class MapController extends AbstractController
         try {
             return $this->render('map.html.twig', [
                 'mapName' => $mapName,
-                'height' => $request->query->has('height') ? $request->query->getInt('height') : null,
+                'height' => $this->readMapHeightInPixels($request),
             ]);
 
         } catch (RuntimeError $exception) {
@@ -50,5 +56,19 @@ class MapController extends AbstractController
             }
             throw $exception; // rethrow other runtime errors
         }
+    }
+
+    /**
+     * The height comes from the address of an embedded map: a value that is not a whole number between 1 and the
+     * maximum falls back to the default height instead of rejecting the page.
+     */
+    private function readMapHeightInPixels(Request $request): ?int
+    {
+        $requestedHeight = $request->query->all()['height'] ?? null;
+        if (!is_string($requestedHeight)) {
+            return null;
+        }
+
+        return filter_var($requestedHeight, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => self::MAXIMUM_MAP_HEIGHT_IN_PIXELS], 'flags' => FILTER_NULL_ON_FAILURE]);
     }
 }
