@@ -487,6 +487,20 @@ class AdministrationAuthenticationTest extends WebTestCase
         $this->assertAdministrationIsOpen($client);
     }
 
+    public function testTwoRefusedLogoutsInARowShowTheExpiredFormMessageOnce(): void
+    {
+        $client = $this->createAdministrationClient();
+        $this->submitLoginForm($client, self::ADMIN_PASSWORD);
+
+        $client->request('POST', '/admin/logout', ['_csrf_token' => 'invalid']);
+        self::assertResponseRedirects('/admin', 303);
+        $client->request('POST', '/admin/logout', ['_csrf_token' => 'invalid']);
+        self::assertResponseRedirects('/admin', 303);
+
+        $mapsPage = $client->followRedirect();
+        $this->assertSame([ExpiredFormMessage::TEXT], $mapsPage->filter('[role="alert"]')->each(static fn (Crawler $alert): string => $alert->text()));
+    }
+
     /**
      * Logging out then in again from a second tab invalidates the token of the logout form of a tab opened before.
      */

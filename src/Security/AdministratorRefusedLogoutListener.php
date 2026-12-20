@@ -44,9 +44,22 @@ final readonly class AdministratorRefusedLogoutListener
 
         $session = $request->getSession();
         if ($session instanceof FlashBagAwareSessionInterface) {
-            $session->getFlashBag()->add('error', ExpiredFormMessage::TEXT);
+            $this->addExpiredFormMessageOnce($session);
         }
 
         $event->setResponse(new RedirectResponse($this->urlGenerator->generate('admin_map_list'), Response::HTTP_SEE_OTHER));
+    }
+
+    /**
+     * A double click on the button sends two logouts before any page shows the message.
+     */
+    private function addExpiredFormMessageOnce(FlashBagAwareSessionInterface $session): void
+    {
+        $flashBag = $session->getFlashBag();
+        if (in_array(ExpiredFormMessage::TEXT, $flashBag->peek('error'), true)) {
+            return;
+        }
+
+        $flashBag->add('error', ExpiredFormMessage::TEXT);
     }
 }
