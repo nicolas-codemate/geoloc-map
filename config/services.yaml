@@ -49,6 +49,10 @@ services:
     App\Service\BackupEmailInstanceName:
         factory: [null, 'fromProcessEnvironment']
 
+    app.geoloc_sodium_kms:
+        class: Symfony\Component\KeyManagement\Local\SodiumKms
+        arguments: ['@App\Service\GeolocEncryptionKeyLoader']
+
     App\Form\Extension\ExpiredFormMessageTypeExtension:
         tags:
             - { name: form.type_extension, priority: -1 }

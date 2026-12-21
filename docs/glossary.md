@@ -25,6 +25,8 @@ One term per concept. The interface speaks French, the code and the documentatio
 | fermeture manuelle (`Fermer la carte`, `Fermée manuellement`) | manual closure | `fermeture forcée`, `forced closure` |
 | à configurer | not configured yet: the `database` mode started without a usable key or without a password hash (`DatabaseConfigurationState`) | |
 | fichier de clé | key file: `encryption.key` of the data directory, read when `GEOLOC_ENCRYPTION_KEY` is empty (`EncryptionKeyOrigin::DataDirectoryFile`) | |
+| page de configuration (`Configuration de l'administration`) | setup page: `/admin/setup`, which sets the key and the administrator password that a `database` mode installation lacks (`AdministrationSetup`) | |
+| adresse de configuration | setup address: the address of the setup page with its one-time token, printed in the start logs while the installation is not configured yet (`AdministrationSetupAddress`) | |
 
 The words in the last column are not used in a visible text: template, validation message, flash, administration JavaScript, backup e-mail, console output meant for the operator, documentation.
 

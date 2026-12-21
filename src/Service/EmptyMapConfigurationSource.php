@@ -7,7 +7,7 @@ namespace App\Service;
 use App\Model\ManualClosure;
 
 /**
- * The source of database mode while there is no usable encryption key: no map is served, and nothing reads the base nor builds the encryption client.
+ * The source of database mode while there is no usable encryption key: no map is served, and nothing reads the base.
  */
 final readonly class EmptyMapConfigurationSource implements MapConfigurationSourceInterface
 {

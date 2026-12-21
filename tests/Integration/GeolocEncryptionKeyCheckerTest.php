@@ -211,6 +211,17 @@ class GeolocEncryptionKeyCheckerTest extends KernelTestCase
         $this->assertTrue($this->bootGeolocEncryptionKeyChecker()->hasUsableKey());
     }
 
+    public function testGivenKeyIsCheckedWithTheRulesOfTheKeyFile(): void
+    {
+        $this->useTemporarySqliteDatabase('database');
+        $geolocEncryptionKeyChecker = $this->bootGeolocEncryptionKeyChecker();
+
+        $this->assertSame(32, strlen((string) $geolocEncryptionKeyChecker->decodeGivenKey(self::VALID_KEY)));
+        foreach ([self::MALFORMED_KEY, self::VALID_KEY . "\n", ' ' . self::VALID_KEY, ''] as $malformedKey) {
+            $this->assertNull($geolocEncryptionKeyChecker->decodeGivenKey($malformedKey));
+        }
+    }
+
     private function bootGeolocEncryptionKeyChecker(): GeolocEncryptionKeyChecker
     {
         self::bootKernel();

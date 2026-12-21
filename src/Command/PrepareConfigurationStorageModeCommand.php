@@ -148,22 +148,22 @@ final readonly class PrepareConfigurationStorageModeCommand
     {
         $missingEncryptionKey = sprintf('no encryption key in GEOLOC_ENCRYPTION_KEY nor in the key file "%s"', ($this->geolocEncryptionKeySourceProvider)()->keyFilePath());
         $missingPasswordHash = sprintf('no password hash in ADMIN_PASSWORD_HASH nor in the "%s" table of the base', AdministratorPassword::TABLE_NAME);
-        $documentationPointer = DocumentationSection::DatabaseModeStartup->pointer();
+        $documentationPointer = DocumentationSection::NotConfiguredYet->pointer();
 
         return match ($databaseConfigurationState) {
             DatabaseConfigurationState::Configured => null,
             DatabaseConfigurationState::PasswordHashMissing => sprintf(
-                'Administration disabled: %s. The maps are served and every /admin path answers 404 (see %s).',
+                'Administration disabled: %s. The maps are served. To set the administrator password, open the "Setup address" printed in the logs of the web container (see %s).',
                 $missingPasswordHash,
                 $documentationPointer,
             ),
             DatabaseConfigurationState::EncryptionKeyMissing => sprintf(
-                'Not configured yet: %s. No map is served and every /admin path answers 404 until a key is set (see %s).',
+                'Not configured yet: %s. No map is served. To set the key, open the "Setup address" printed in the logs of the web container (see %s).',
                 $missingEncryptionKey,
                 $documentationPointer,
             ),
             DatabaseConfigurationState::EncryptionKeyAndPasswordHashMissing => sprintf(
-                'Not configured yet: %s, and %s. No map is served and every /admin path answers 404 until both are set (see %s).',
+                'Not configured yet: %s, and %s. No map is served. To set the key and the administrator password, open the "Setup address" printed in the logs of the web container (see %s).',
                 $missingEncryptionKey,
                 $missingPasswordHash,
                 $documentationPointer,

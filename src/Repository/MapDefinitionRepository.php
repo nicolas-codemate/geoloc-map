@@ -401,6 +401,30 @@ class MapDefinitionRepository extends ServiceEntityRepository
         return hash('sha256', serialize($rowsByTableName));
     }
 
+    public function hasStoredEncryptedQueryParameters(): bool
+    {
+        [$tableName, $queryParametersColumnName] = $this->getQueryParametersTableAndColumnNames();
+        $firstStoredValue = $this->getEntityManager()->getConnection()->fetchOne(
+            sprintf('SELECT 1 FROM %s WHERE %s IS NOT NULL LIMIT 1', $tableName, $queryParametersColumnName),
+        );
+
+        return false !== $firstStoredValue;
+    }
+
+    /**
+     * Reads the encrypted column as stored and never decrypts it.
+     *
+     * @return list<mixed>
+     */
+    public function findStoredEncryptedQueryParameters(): array
+    {
+        [$tableName, $queryParametersColumnName] = $this->getQueryParametersTableAndColumnNames();
+
+        return $this->getEntityManager()->getConnection()->fetchFirstColumn(
+            sprintf('SELECT %s FROM %s WHERE %s IS NOT NULL', $queryParametersColumnName, $tableName, $queryParametersColumnName),
+        );
+    }
+
     private function createMapSummaryQueryBuilder(): QueryBuilder
     {
         $entityManager = $this->getEntityManager();
@@ -475,5 +499,15 @@ class MapDefinitionRepository extends ServiceEntityRepository
         return $this->createQueryBuilder('mapDefinition')
             ->addSelect('timeRule')
             ->leftJoin('mapDefinition.timeRules', 'timeRule');
+    }
+
+    /**
+     * @return array{string, string}
+     */
+    private function getQueryParametersTableAndColumnNames(): array
+    {
+        $geolocatedObjectMetadata = $this->getEntityManager()->getClassMetadata(GeolocatedObjectDefinition::class);
+
+        return [$geolocatedObjectMetadata->getTableName(), $geolocatedObjectMetadata->getColumnName('queryParameters')];
     }
 }

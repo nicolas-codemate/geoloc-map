@@ -169,7 +169,7 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
         $this->assertSame("database\n", $commandTester->getDisplay());
         $this->assertDirectoryExists($dataDirectory);
         $this->assertSame(
-            'Not configured yet: no encryption key in GEOLOC_ENCRYPTION_KEY nor in the key file "' . $this->getEncryptionKeyFilePath() . '", and no password hash in ADMIN_PASSWORD_HASH nor in the "administrator_password" table of the base. No map is served and every /admin path answers 404 until both are set (see ' . DocumentationSection::DatabaseModeStartup->pointer() . ').' . "\n",
+            'Not configured yet: no encryption key in GEOLOC_ENCRYPTION_KEY nor in the key file "' . $this->getEncryptionKeyFilePath() . '", and no password hash in ADMIN_PASSWORD_HASH nor in the "administrator_password" table of the base. No map is served. To set the key and the administrator password, open the "Setup address" printed in the logs of the web container (see ' . DocumentationSection::NotConfiguredYet->pointer() . ').' . "\n",
             $commandTester->getErrorOutput(),
         );
     }
@@ -185,7 +185,7 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
         $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
         $this->assertSame("database\n", $commandTester->getDisplay());
         $this->assertSame(
-            'Administration disabled: no password hash in ADMIN_PASSWORD_HASH nor in the "administrator_password" table of the base. The maps are served and every /admin path answers 404 (see ' . DocumentationSection::DatabaseModeStartup->pointer() . ').' . "\n",
+            'Administration disabled: no password hash in ADMIN_PASSWORD_HASH nor in the "administrator_password" table of the base. The maps are served. To set the administrator password, open the "Setup address" printed in the logs of the web container (see ' . DocumentationSection::NotConfiguredYet->pointer() . ').' . "\n",
             $commandTester->getErrorOutput(),
         );
     }

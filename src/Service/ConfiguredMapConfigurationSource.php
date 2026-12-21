@@ -14,8 +14,7 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 
 /**
  * Resolves the configured storage mode at runtime: the locator leaves the database source unbuilt in json mode, so no SQLite file is opened.
- * In database mode without a usable encryption key, no map is served and the database source stays unbuilt: an encryption client built
- * without a key would keep that empty key until the worker restarts.
+ * In database mode without a usable encryption key, no map is served.
  */
 #[AsAlias(MapConfigurationSourceInterface::class)]
 final readonly class ConfiguredMapConfigurationSource implements MapConfigurationSourceInterface

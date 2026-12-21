@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Command;
 
+use App\Service\GeolocEncryptionKeyGenerator;
 use App\Service\GeolocEncryptionKeySource;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -16,12 +17,14 @@ use Symfony\Component\Console\Output\OutputInterface;
 #[AsCommand(name: 'app:encryption:generate-key', description: 'Prints a new key for GEOLOC_ENCRYPTION_KEY')]
 final readonly class GenerateEncryptionKeyCommand
 {
+    public function __construct(
+        private GeolocEncryptionKeyGenerator $geolocEncryptionKeyGenerator,
+    ) {
+    }
+
     public function __invoke(OutputInterface $output): int
     {
-        $encodedEncryptionKey = sodium_bin2base64(
-            sodium_crypto_aead_xchacha20poly1305_ietf_keygen(),
-            SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING,
-        );
+        $encodedEncryptionKey = $this->geolocEncryptionKeyGenerator->generateEncodedKey();
 
         $output->writeln($encodedEncryptionKey);
 

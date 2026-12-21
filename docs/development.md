@@ -28,7 +28,7 @@ make start
 
 The ports are variables of the `Makefile`. When another project already uses one of them, give another value on the command line, such as `make up HTTP3_PORT=8444`.
 
-The application reads the Symfony files `.env` and `.env.local` of the clone. `.env` is committed and holds the default values only: put your own values, such as `GEOLOC_OBJECTS` or the variables of the `database` mode, in `.env.local`, which git ignores. The variables are described in [Environment variables](installation.md#environment-variables). In `database` mode, the container starts without a key or a hash, but serves no map and answers 404 under `/admin` until both are set (see [Not configured yet](installation.md#not-configured-yet)). Generate them with the entrypoint turned off:
+The application reads the Symfony files `.env` and `.env.local` of the clone. `.env` is committed and holds the default values only: put your own values, such as `GEOLOC_OBJECTS` or the variables of the `database` mode, in `.env.local`, which git ignores. The variables are described in [Environment variables](installation.md#environment-variables). In `database` mode, the container starts without a key or a hash, but serves no map and answers 404 under `/admin` until both are set (see [Not configured yet](installation.md#not-configured-yet)). Set them from the setup address of `make logs`, with the port `4443` added after `localhost` (see [The setup address](installation.md#the-setup-address)), or generate them with the entrypoint turned off:
 
 ```bash
 docker compose run --rm --no-deps --entrypoint php php bin/console app:encryption:generate-key

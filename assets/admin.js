@@ -17,6 +17,7 @@ loadControllersWhenUsed(Application.start(), {
     'password-visibility-toggle': () => import('./admin/password_visibility_toggle_controller.js'),
     'save-shortcut': () => import('./admin/save_shortcut_controller.js'),
     'source-states': () => import('./admin/source_states_controller.js'),
+    'text-download': () => import('./admin/text_download_controller.js'),
     'time-rules-editor': () => import('./admin/time_rules_editor_controller.js'),
     'unsaved-changes': () => import('./admin/unsaved_changes_controller.js'),
 });

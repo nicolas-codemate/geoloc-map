@@ -15,9 +15,9 @@ geoloc-map shows the position of geolocated objects, such as vehicles, on maps t
 
 ## Quick install
 
-On a server with Docker Compose, a domain name that points to it, and the ports 80 and 443 open. `<version>` is the value of `GEOLOC_MAP_VERSION` in `.env.example`, such as `1.1.0`. The [Installation guide](docs/installation.md#install) explains each step.
+On a server with Docker Compose, a domain name that points to it, and the ports 80 and 443 open. The [Installation guide](docs/installation.md#install) explains each step, the install from Portainer, and the install with the key and the password hash set in variables.
 
-1. Download the two files and generate the secrets:
+1. Download the two files and generate the secret of the application:
 
    ```bash
    mkdir geoloc-map && cd geoloc-map
@@ -25,33 +25,32 @@ On a server with Docker Compose, a domain name that points to it, and the ports 
    curl -fsSLO https://raw.githubusercontent.com/nicolas-codemate/geoloc-map/main/deploy/.env.example
    cp .env.example .env && chmod 600 .env && mkdir config
 
-   docker run --rm --entrypoint php nicolascodemate/geoloc-map:<version> bin/console app:encryption:generate-key
-   docker run --rm -it --entrypoint php nicolascodemate/geoloc-map:<version> bin/console security:hash-password
    openssl rand -hex 32
    ```
 
-2. Fill `.env`, with the hash between single quotes (see [The "$" in the hash](docs/installation.md#the--in-the-hash)):
+2. Fill `.env`. `GEOLOC_MAP_VERSION` is the value of `.env.example`, such as `1.1.0`:
 
    ```bash
    GEOLOC_MAP_VERSION=1.1.0
    SERVER_NAME=carte.example.com
    APP_SECRET=the-64-characters-printed-by-openssl
    GEOLOC_CONFIG_STORAGE=database
-   GEOLOC_ENCRYPTION_KEY=the-43-characters-of-the-generated-key
-   ADMIN_PASSWORD_HASH='$2y$13$the-rest-of-the-printed-hash'
    ```
 
-3. Start it, then open `https://carte.example.com/admin/login`:
+3. Start it, then read the one-time setup address in the logs:
 
    ```bash
    docker compose up -d
+   docker compose logs php | grep "Setup address" | tail -n 1
    ```
 
-Without administration, the maps come from a JSON file: put it in `config/geoloc.json`, and set `GEOLOC_CONFIG_STORAGE=json` and `GEOLOC_OBJECTS=/etc/geoloc-map/geoloc.json` instead of the key and the hash (see [Without administration](docs/installation.md#without-administration)). Every variable is described in [Environment variables](docs/installation.md#environment-variables).
+4. Open the address in a browser: the page generates the encryption key, which you copy outside the server, and asks the administrator password. It then opens the administration (see [The setup address](docs/installation.md#the-setup-address)).
+
+Without administration, the maps come from a JSON file: put it in `config/geoloc.json`, and set `GEOLOC_CONFIG_STORAGE=json` and `GEOLOC_OBJECTS=/etc/geoloc-map/geoloc.json` instead (see [Without administration](docs/installation.md#without-administration)). Every variable is described in [Environment variables](docs/installation.md#environment-variables).
 
 **Docker Desktop**: use the same folder and the same two files, then run `docker compose up -d` in a terminal. With `SERVER_NAME=localhost`, the browser warns about the certificate (see [HTTPS](docs/installation.md#https)).
 
-**Portainer**: create a stack, paste `compose.yaml` in its editor, and load `.env` with `Load variables from .env file`. Portainer saves these variables as `stack.env`: replace `env_file: .env` with `env_file: stack.env` in both services.
+**Portainer**: create a stack, paste `compose.yaml` in its editor, replace `env_file: .env` with `env_file: stack.env` in both services, and add the variables of step 2 under `Environment variables`. The setup address is in the logs of the `php` container (see [With Portainer](docs/installation.md#with-portainer)).
 
 ## Documentation
 

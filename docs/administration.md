@@ -2,7 +2,7 @@
 
 This guide describes the pages under `/admin`, where the maps of the `database` mode are created and edited, exported and imported. The installation of the `database` mode is in the [Installation guide](installation.md#install). The backups, the encryption key and the security settings are in the [Operations guide](operations.md).
 
-- [Access](#access) and [Login](#login).
+- [Access](#access), the [Setup page](#setup-page) of a new installation, and [Login](#login).
 - Maps and their settings: [Manage maps](#manage-maps), [Manage time rules](#manage-time-rules) (the order of the rules, several slots in one rule), [Manage geolocated objects](#manage-geolocated-objects) and [Test a source](#test-a-source) before you save it.
 - [Edits at the same time](#edits-at-the-same-time): what happens when two people save the same map.
 - A whole configuration: [Export and import](#export-and-import), from the administration or from the console.
@@ -18,13 +18,30 @@ The administration is enabled when the three conditions are true:
 - An encryption key is usable, in `GEOLOC_ENCRYPTION_KEY` or in the key file of the data directory (see [Encryption key](operations.md#encryption-key)).
 - `ADMIN_PASSWORD_HASH` holds a bcrypt or argon2 hash (see [Generate the password hash](installation.md#generate-the-password-hash)), or, when it is empty, the base holds one in its table `administrator_password`.
 
-Otherwise, every path under `/admin` answers 404, and the start logs what is missing (see [Not configured yet](installation.md#not-configured-yet)). In `json` mode, `ADMIN_PASSWORD_HASH` is ignored.
+Otherwise, every path under `/admin` answers 404, and the start logs what is missing (see [Not configured yet](installation.md#not-configured-yet)). In `database` mode, the one exception is the [setup page](#setup-page), `/admin/setup`, opened by the setup address of the logs. In `json` mode, `ADMIN_PASSWORD_HASH` is ignored.
 
 When the administration is enabled, an address under `/admin` that matches no page shows the page `Page introuvable` (status 404) with a link `Voir la liste des cartes`: an object or a backup that no longer exists, or a mistyped address. A visitor who is not logged in sees the login page first. A confirmation or error message waiting to be shown is not shown on this page: it stays for the next page. The address of an unknown map shows `Carte introuvable` instead (see [Manage maps](#manage-maps)). A disabled administration answers with the generic 404 page, which tells nothing about it.
 
 `/admin` and every path under it never show a map, in both modes. A map named `admin` cannot be reached: rename it. Maps named `administrator` or `admin-fleet` are not affected.
 
 In `database` mode, a value of `ADMIN_PASSWORD_HASH` that is not a complete hash stops the container at startup (see [The "$" in the hash](installation.md#the--in-the-hash)), and so does a hash of the base that is not one. An empty value does not stop the container: the hash of the base is used, and without one the administration is disabled.
+
+### Setup page
+
+The page `Configuration de l'administration`, at `/admin/setup`, sets what a `database` mode installation lacks: the encryption key, the administrator password, or both. It opens only from the setup address that the container writes in its logs at each start while the installation is not configured yet, and over HTTPS only. How to find this address, and what to do when it answers 404 or 403, is in [The setup address](installation.md#the-setup-address).
+
+The page asks only what is missing:
+
+- No key, and no encrypted data in the data volume: the page shows a key it generated, with `Copier la clé` and `Télécharger la clé` (a file `geoloc-map-encryption-key.txt`). Copy it outside the server, in a password manager for example, then check `J'ai copié la clé en lieu sûr`: the page refuses to save without it. Reloading the page shows the same key. After a restart of the container, the page offers another key: the key shown before was not saved.
+- No key, but the base holds encrypted query parameters or `backups/` holds backups: the field `Clé de chiffrement` asks the key they were encrypted with. The key is saved only when it decrypts every encrypted value of the base, or, when the base holds none, at least one backup. Otherwise the page shows `Cette clé ne déchiffre pas les données déjà enregistrées.`
+- No hash: the password, typed twice, 12 characters at least (`Le mot de passe doit compter au moins 12 caractères.`).
+- No usable key, but the key file `encryption.key` exists: it cannot be read, its content is not a key, or it is a link to a missing file. The page never replaces it, since it can be the only copy of a key: it shows no form, and asks to fix or remove the file, then to reload the page. Nothing is saved until then, the password neither.
+
+`Enregistrer la configuration` writes the key file first (see [Key file](operations.md#key-file)), then the hash in the base. When the page set the password, it opens `Cartes`, logged in, with `La configuration de l'administration est enregistrée.` When it set the key only, the hash was already set: the login page shows `La clé de chiffrement est enregistrée. Connectez-vous avec le mot de passe de l'administration.` From then on, `/admin/setup` answers 404.
+
+When the hash cannot be stored after the key was written, the page shows `La clé de chiffrement est enregistrée, mais pas le mot de passe.`, and asks the password only at the next try. When the key or the password was set elsewhere since the page was shown, in another browser or by hand, the page says so and shows only what is still missing. When another browser saved the whole setup first, this browser is sent to the login page, with a warning when the key it showed was not saved: `La clé de chiffrement affichée dans ce navigateur n'a pas été enregistrée : ne l'utilisez pas.`
+
+The setup writes the line `Administration configured.` in the channel `admin_authentication` of the logs, level `INFO`, with `client_ip`, followed by `Administrator logged in.` when the page logs the administrator in (see [Login](#login)). A setup address that reaches the application over HTTP logs the warning `Administration setup: the setup address was opened over HTTP, so it is disabled.`, which also says to set `TRUSTED_PROXIES` behind a reverse proxy that handles HTTPS. A key file or a hash that cannot be written logs an error that starts with `Administration setup failed: `, and a key file that exists without a usable key an error that starts with `Administration setup refused: `.
 
 ## Login
 

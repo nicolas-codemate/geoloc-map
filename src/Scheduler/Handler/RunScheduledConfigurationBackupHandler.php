@@ -33,9 +33,6 @@ use Throwable;
 final readonly class RunScheduledConfigurationBackupHandler
 {
     /**
-     * The recorder and the synchronizer are built at the first run that has a key: an encryption client built without a key would keep
-     * that empty key until the worker restarts.
-     *
      * @param Closure(): ConfigurationBackupRecorder $configurationBackupRecorderProvider
      * @param Closure(): BackupDestinationSynchronizer $backupDestinationSynchronizerProvider
      * @param Closure(): GeolocEncryptionKeyChecker $geolocEncryptionKeyCheckerProvider

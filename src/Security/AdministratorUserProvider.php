@@ -17,7 +17,7 @@ use Symfony\Component\Security\Core\User\UserProviderInterface;
  */
 final readonly class AdministratorUserProvider implements UserProviderInterface
 {
-    private const string ADMINISTRATOR_IDENTIFIER = 'admin';
+    public const string ADMINISTRATOR_IDENTIFIER = 'admin';
 
     private const string ADMINISTRATOR_ROLE = 'ROLE_ADMIN';
 

@@ -8,6 +8,7 @@ use App\Enum\ConfigurationStorageMode;
 use App\Enum\EncryptionKeyOrigin;
 use App\Exception\InvalidEncryptionKeyException;
 use App\Model\GeolocEncryptionKey;
+use SensitiveParameter;
 use SodiumException;
 
 final readonly class GeolocEncryptionKeyChecker
@@ -42,6 +43,18 @@ final readonly class GeolocEncryptionKeyChecker
         $this->assertEncodedKeyIsValid($geolocEncryptionKey);
     }
 
+    /**
+     * Returns the 32 bytes of the key.
+     *
+     * @throws InvalidEncryptionKeyException
+     */
+    public function decodeUsableKey(): string
+    {
+        $geolocEncryptionKey = $this->geolocEncryptionKeySource->find() ?? throw $this->createMissingKeyException();
+
+        return $this->decodeKey($geolocEncryptionKey);
+    }
+
     public function hasUsableKey(): bool
     {
         try {
@@ -53,20 +66,36 @@ final readonly class GeolocEncryptionKeyChecker
         return true;
     }
 
-    private function assertEncodedKeyIsValid(GeolocEncryptionKey $geolocEncryptionKey): void
+    /**
+     * Checks a key that is neither the variable nor the key file, such as a key typed by the administrator.
+     * Returns its 32 bytes, or null when it is not a usable key.
+     */
+    public function decodeGivenKey(#[SensitiveParameter] string $encodedKey): ?string
     {
         try {
-            $decodedEncryptionKey = sodium_base642bin($geolocEncryptionKey->encodedKey, SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
+            $decodedEncryptionKey = sodium_base642bin($encodedKey, SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
         } catch (SodiumException) {
-            throw $this->createMalformedKeyException($geolocEncryptionKey->origin);
+            return null;
         }
 
-        $decodedKeyHasExpectedLength = SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_KEYBYTES === strlen($decodedEncryptionKey);
+        if (SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_KEYBYTES !== strlen($decodedEncryptionKey)) {
+            sodium_memzero($decodedEncryptionKey);
+
+            return null;
+        }
+
+        return $decodedEncryptionKey;
+    }
+
+    private function assertEncodedKeyIsValid(GeolocEncryptionKey $geolocEncryptionKey): void
+    {
+        $decodedEncryptionKey = $this->decodeKey($geolocEncryptionKey);
         sodium_memzero($decodedEncryptionKey);
+    }
 
-        if (!$decodedKeyHasExpectedLength) {
-            throw $this->createMalformedKeyException($geolocEncryptionKey->origin);
-        }
+    private function decodeKey(GeolocEncryptionKey $geolocEncryptionKey): string
+    {
+        return $this->decodeGivenKey($geolocEncryptionKey->encodedKey) ?? throw $this->createMalformedKeyException($geolocEncryptionKey->origin);
     }
 
     private function createMissingKeyException(): InvalidEncryptionKeyException

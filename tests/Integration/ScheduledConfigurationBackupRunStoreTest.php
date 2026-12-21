@@ -7,6 +7,7 @@ namespace App\Tests\Integration;
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Model\ScheduledConfigurationBackupRun;
 use App\Service\DataDirectoryJsonFile;
+use App\Service\DataDirectoryLock;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
 use App\Service\ScheduledConfigurationBackupRunStore;
@@ -332,10 +333,12 @@ class ScheduledConfigurationBackupRunStoreTest extends KernelTestCase
 
     private function createStoreOnDataDirectory(string $dataDirectory, ClockInterface $clock): ScheduledConfigurationBackupRunStore
     {
+        $geolocDataDirectoryProvider = static fn (): GeolocDataDirectory => new GeolocDataDirectory($dataDirectory);
+
         return new ScheduledConfigurationBackupRunStore(
             new DataDirectoryJsonFile(new Filesystem(), new OwnerOnlyFileWriter(new Filesystem())),
-            $clock,
-            static fn (): GeolocDataDirectory => new GeolocDataDirectory($dataDirectory),
+            new DataDirectoryLock($clock, $geolocDataDirectoryProvider),
+            $geolocDataDirectoryProvider,
         );
     }
 
