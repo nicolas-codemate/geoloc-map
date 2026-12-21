@@ -55,8 +55,7 @@ final readonly class PivotMapConfigurationValidator
     }
 
     /**
-     * Reads a backup the way the import does, except for the four values json mode keeps as they are: a map name, a
-     * refresh interval, a last known position max age and an object URL are kept with a warning.
+     * @see PivotReadingMode::StrictKeepingJsonModeValues
      */
     public function validateBackup(mixed $decodedMapConfigurations): PivotValidationResult
     {

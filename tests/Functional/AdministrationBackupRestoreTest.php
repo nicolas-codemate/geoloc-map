@@ -264,7 +264,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
 
         self::assertResponseRedirects('/admin/backups');
         $this->assertSame(['my car'], $this->fetchStoredMapNamesOrderedBy('id'));
-        $this->assertSame(1500, (int) $this->getDatabaseConnection()->fetchOne('SELECT refresh_interval FROM map_definition WHERE name = ?', ['my car']));
+        $this->assertSame(1500, $this->fetchStoredRefreshIntervalOfMap('my car'));
         $alertMessages = $this->readFlashMessages($client->followRedirect(), 'alert');
         $this->assertCount(4, $alertMessages);
         foreach ($alertMessages as $alertMessage) {
@@ -287,7 +287,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $client->submit($previewCrawler->selectButton('Restaurer')->form());
 
         self::assertResponseRedirects('/admin/backups');
-        $this->assertSame(1500, (int) $this->getDatabaseConnection()->fetchOne('SELECT refresh_interval FROM map_definition WHERE name = ?', ['my car']));
+        $this->assertSame(1500, $this->fetchStoredRefreshIntervalOfMap('my car'));
     }
 
     public function testEncryptedBackupFileHoldingTheValuesTheJsonModeKeepsIsRestored(): void
@@ -1322,6 +1322,11 @@ class AdministrationBackupRestoreTest extends WebTestCase
     private function readPreviewWarnings(Crawler $crawler): array
     {
         return $crawler->filter('[data-import-warnings] li')->each(static fn (Crawler $warningItem): string => $warningItem->text());
+    }
+
+    private function fetchStoredRefreshIntervalOfMap(string $mapName): int
+    {
+        return (int) $this->getDatabaseConnection()->fetchOne('SELECT refresh_interval FROM map_definition WHERE name = ?', [$mapName]);
     }
 
     /**

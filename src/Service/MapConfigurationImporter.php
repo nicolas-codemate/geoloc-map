@@ -53,7 +53,7 @@ final readonly class MapConfigurationImporter
     }
 
     /**
-     * Reads a backup file: the same rules as the import, except for the values json mode keeps as they are, which are warnings.
+     * @see \App\Enum\PivotReadingMode::StrictKeepingJsonModeValues
      */
     public function analyseBackupContents(string $fileContents): MapConfigurationImportAnalysisResult
     {

@@ -96,17 +96,13 @@ final readonly class PivotMapSectionValidator
             : $mapPositionInFile;
         $mapNamePath = self::mapKeyPath($mapLabel, 'mapName');
 
-        if ($mapNameIsKept && is_string($mapName)) {
-            $this->valueChecker->reportFoundViolations(
-                $mapNameViolations,
-                PivotReadingMode::Tolerant,
-                $mapNamePath,
-                $messages,
-                $messages->keptValueContext->describeConsequenceOfAKeptMapName($mapName),
-            );
-        } else {
-            $this->valueChecker->reportFoundViolations($mapNameViolations, PivotReadingMode::Strict, $mapNamePath, $messages, '');
-        }
+        $this->valueChecker->reportFoundViolations(
+            $mapNameViolations,
+            $mapNameIsKept ? PivotReadingMode::Tolerant : PivotReadingMode::Strict,
+            $mapNamePath,
+            $messages,
+            $mapNameIsKept && is_string($mapName) ? $messages->keptValueContext->describeConsequenceOfAKeptMapName($mapName) : '',
+        );
 
         if (($mapNameIsValid || $mapNameIsKept) && is_string($mapName)) {
             $mapNameRegistry->reportDuplicate($mapName, $mapNamePath, 'la ' . $mapPositionInFile, $messages);
