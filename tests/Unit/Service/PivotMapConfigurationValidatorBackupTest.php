@@ -151,7 +151,11 @@ class PivotMapConfigurationValidatorBackupTest extends TestCase
 
         yield 'a time slot that goes past midnight' => [[self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'startTime' => '22:00', 'endTime' => '06:00']]])]];
 
-        yield 'time rules that are not a list' => [[self::validMapConfiguration(['time_ranges' => 'always'])]];
+        yield 'days that are not a list next to a bound that is not a time' => [[self::validMapConfiguration(['time_ranges' => [['days' => 'Monday', 'startTime' => '25:00', 'endTime' => '18:00']]])]];
+
+        yield 'a start time that is not a string' => [[self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'startTime' => 8, 'endTime' => '18:00']]])]];
+
+        yield 'time rules that are not a list' =>[[self::validMapConfiguration(['time_ranges' => 'always'])]];
 
         yield 'time rule that is not an object' => [[self::validMapConfiguration(['time_ranges' => ['always']])]];
 
