@@ -7,6 +7,7 @@ namespace App\Tests\Integration;
 use App\Enum\BackupDestinationFailure;
 use App\Enum\ConfigurationBackupReason;
 use App\Model\ConfigurationBackup;
+use App\Model\PivotMessages;
 use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
 use App\Service\BackupDestinationStatusStore;
 use App\Service\BackupDestinationSynchronizationLock;
@@ -541,6 +542,25 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $this->assertStringContainsString(sprintf('Backup %s is refused: nothing was restored.', $invalidBackup->id), $this->flattenText($executionResult->getDisplay()));
         $this->assertSame($rowCountsBeforeRestore, $this->countConfigurationRows());
         $this->assertCount(1, $this->getStore()->list());
+    }
+
+    public function testBackupHoldingTheValuesTheJsonModeKeepsIsRestoredAndItsWarningsAreListed(): void
+    {
+        $this->useDatabaseMode();
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
+        $store = $this->getStore();
+        $backupHoldingKeptValues = $store->runExclusively(
+            static fn (): ConfigurationBackup => $store->write('[{"mapName": "my car", "refresh_interval": 1500}]', ConfigurationBackupReason::Initial, 1),
+        );
+
+        $executionResult = self::runCommand('app:backup:restore', ['backup-id' => $backupHoldingKeptValues->id]);
+
+        $this->assertCommandIsSuccessful($executionResult);
+        $this->assertSame(['my car'], $this->fetchStoredMapNamesOrderedBy('id'));
+        $display = $this->flattenText($executionResult->getDisplay());
+        $this->assertStringContainsString(PivotMessages::VALUE_RESTORED_AS_STORED_MESSAGE, $display);
+        $this->assertStringContainsString(sprintf(PivotMessages::MAP_NAME_RESTORED_AS_STORED_MESSAGE, 'my car'), $display);
+        $this->assertStringContainsString(sprintf('1 map(s) restored from backup %s: the stored configuration is replaced.', $backupHoldingKeptValues->id), $display);
     }
 
     public function testJsonModeRefusesTheThreeCommandsWithoutCreatingTheDataDirectory(): void

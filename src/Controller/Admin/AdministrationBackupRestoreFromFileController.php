@@ -69,7 +69,7 @@ class AdministrationBackupRestoreFromFileController extends AbstractController
             $plainConfigurationJson = $uploadedContents;
         }
 
-        $importAnalysisResult = $this->mapConfigurationImporter->analyseFileContents($plainConfigurationJson);
+        $importAnalysisResult = $this->mapConfigurationImporter->analyseBackupContents($plainConfigurationJson);
         if ($importAnalysisResult->hasErrors()) {
             foreach ($importAnalysisResult->errors as $refusedFileError) {
                 $restoreForm->get('backupFile')->addError(new FormError($refusedFileError));

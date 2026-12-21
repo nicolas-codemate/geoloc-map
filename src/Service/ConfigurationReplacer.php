@@ -75,7 +75,7 @@ final readonly class ConfigurationReplacer
     ): ConfigurationReplacementResult {
         return $this->replace(
             ConfigurationReplacementKind::Restore,
-            $this->mapConfigurationImporter->analyseFileContents($plainConfigurationJson),
+            $this->mapConfigurationImporter->analyseBackupContents($plainConfigurationJson),
             $allowRestoreWithoutBackupOfUnreadableConfiguration,
             $expectedConfigurationFingerprint,
         );
