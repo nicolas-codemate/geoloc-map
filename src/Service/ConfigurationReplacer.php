@@ -53,7 +53,15 @@ final readonly class ConfigurationReplacer
      */
     public function importGeolocObjects(MapConfigurationImportAnalysisResult $tolerantAnalysisResult, string $expectedConfigurationFingerprint): ConfigurationReplacementResult
     {
-        return $this->replace(ConfigurationReplacementKind::GeolocObjectsImport, $tolerantAnalysisResult, false, $expectedConfigurationFingerprint);
+        $replacementResult = $this->replace(ConfigurationReplacementKind::GeolocObjectsImport, $tolerantAnalysisResult, false, $expectedConfigurationFingerprint);
+
+        if (ConfigurationReplacementStatus::Replaced === $replacementResult->status) {
+            foreach ($tolerantAnalysisResult->warnings as $deviationWarning) {
+                $this->logger->warning(sprintf('GEOLOC_OBJECTS imported with a deviation from the strict import: %s', $deviationWarning));
+            }
+        }
+
+        return $replacementResult;
     }
 
     /**

@@ -117,6 +117,7 @@ class AdministrationAuthenticationTest extends WebTestCase
         self::assertSelectorTextContains('nav[aria-label="Administration"] a[aria-current="page"]', 'Cartes');
         self::assertSelectorTextContains('nav[aria-label="Administration"]', 'Sauvegardes');
         self::assertSelectorTextContains('h1', 'Cartes');
+        self::assertSelectorExists('[data-geoloc-objects-import-proposal]');
         self::assertSame('/admin', $client->getCrawler()->filter('nav[aria-label="Administration"] a.app-name')->attr('href'));
         self::assertSelectorNotExists('nav[aria-label="Administration"] a.app-name[aria-current]');
         self::assertResponseHasAdministrationSecurityHeaders($client);

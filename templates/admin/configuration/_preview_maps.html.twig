@@ -38,7 +38,7 @@
 
 <p data-unchanged-map-count>{{ count_with_noun(preview.unchangedMapNames|length, 'carte inchangée', 'cartes inchangées') }}.</p>
 
-{{ include('admin/configuration/_import_warnings.html.twig', {warnings: warnings}, with_context = false) }}
+{{ include('admin/configuration/_import_warnings.html.twig', {warnings: warnings, introduction: warningsIntroduction|default(null)}, with_context = false) }}
 
 {% if preview.notes is not empty %}
     <section>

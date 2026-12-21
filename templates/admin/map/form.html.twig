@@ -90,6 +90,10 @@
                     <p class="field-help">Valeur enregistrée : {{ mapSettings.storedRefreshIntervalInMilliseconds }} ms, affichée arrondie à {{ roundedSeconds }} s. Elle sera enregistrée à {{ roundedSeconds }} s si vous validez.</p>
                 {% endif %}
                 {{ _self.fieldWithUnit(form.lastKnownPositionMaxAgeInMinutes, 'minutes') }}
+                {% if mapSettings.isStoredLastKnownPositionMaxAgeRounded %}
+                    {% set roundedMinutes = mapSettings.storedLastKnownPositionMaxAgeInMinutesRoundedUp %}
+                    <p class="field-help">Valeur enregistrée : {{ mapSettings.storedLastKnownPositionMaxAgeInSeconds }} s, affichée arrondie à {{ roundedMinutes }} min. Elle sera enregistrée à {{ roundedMinutes }} min si vous validez.</p>
+                {% endif %}
             </div>
         </section>
 

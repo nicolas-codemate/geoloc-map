@@ -27,6 +27,8 @@ final class MapSettings
 
     public ?int $storedRefreshIntervalInMilliseconds = null;
 
+    public ?int $storedLastKnownPositionMaxAgeInSeconds = null;
+
     #[MapNameRequirements]
     public ?string $name = null;
 
@@ -59,12 +61,13 @@ final class MapSettings
         $mapSettings->mapDefinitionId = $mapDefinition->getId();
         $mapSettings->originalName = $mapDefinition->getName();
         $mapSettings->storedRefreshIntervalInMilliseconds = $mapDefinition->getRefreshInterval();
+        $mapSettings->storedLastKnownPositionMaxAgeInSeconds = $mapDefinition->getLastKnownPositionMaxAge();
         $mapSettings->name = $mapDefinition->getName();
         $mapSettings->defaultLatitude = $mapDefinition->getDefaultLatitude();
         $mapSettings->defaultLongitude = $mapDefinition->getDefaultLongitude();
         $mapSettings->defaultZoomLevel = $mapDefinition->getDefaultZoomLevel();
         $mapSettings->refreshIntervalInSeconds = $mapSettings->getStoredRefreshIntervalInSecondsRoundedUp();
-        $mapSettings->lastKnownPositionMaxAgeInMinutes = intdiv($mapDefinition->getLastKnownPositionMaxAge(), LastKnownPositionMaxAgeRequirements::SECONDS_PER_MINUTE);
+        $mapSettings->lastKnownPositionMaxAgeInMinutes = $mapSettings->getStoredLastKnownPositionMaxAgeInMinutesRoundedUp();
         $mapSettings->customMessage = $mapDefinition->getCustomMessage();
 
         return $mapSettings;
@@ -139,6 +142,24 @@ final class MapSettings
         }
 
         return 0 !== $this->storedRefreshIntervalInMilliseconds % RefreshIntervalRequirements::MILLISECONDS_PER_SECOND;
+    }
+
+    public function getStoredLastKnownPositionMaxAgeInMinutesRoundedUp(): ?int
+    {
+        if (null === $this->storedLastKnownPositionMaxAgeInSeconds) {
+            return null;
+        }
+
+        return (int) ceil($this->storedLastKnownPositionMaxAgeInSeconds / LastKnownPositionMaxAgeRequirements::SECONDS_PER_MINUTE);
+    }
+
+    public function isStoredLastKnownPositionMaxAgeRounded(): bool
+    {
+        if (null === $this->storedLastKnownPositionMaxAgeInSeconds) {
+            return false;
+        }
+
+        return 0 !== $this->storedLastKnownPositionMaxAgeInSeconds % LastKnownPositionMaxAgeRequirements::SECONDS_PER_MINUTE;
     }
 
     #[Assert\Callback]

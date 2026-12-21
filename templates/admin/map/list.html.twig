@@ -20,10 +20,23 @@
     </div>
 
     {% if mapListEntries is empty %}
+        {% set proposalStatus = geolocObjectsImportProposal.status %}
         <section>
             <h2>Aucune carte pour l'instant.</h2>
-            <p>Une carte affiche ses objets géolocalisés à une adresse publique, que vous intégrez dans un site avec son code d'intégration.</p>
-            <a class="button primary" href="{{ path('admin_map_create') }}">Créer la première carte</a>
+            {% if proposalStatus == constant('App\\Enum\\GeolocObjectsImportProposalStatus::Importable') %}
+                <p data-geoloc-objects-import-proposal>GEOLOC_OBJECTS contient {{ count_with_noun(geolocObjectsImportProposal.analysisResult.normalizedMapConfigurations|length, 'carte', 'cartes') }} : importez-les pour retrouver les cartes que le mode json servait. L'aperçu montre, avant l'import, chaque valeur à corriger ensuite.</p>
+                {{ _self.firstMapActions(path('admin_geoloc_objects_import_preview')) }}
+            {% elseif proposalStatus == constant('App\\Enum\\GeolocObjectsImportProposalStatus::NoImportableMap') %}
+                <p data-geoloc-objects-no-importable-map>GEOLOC_OBJECTS ne contient aucune carte importable : le mode json n'en servait aucune. <a href="{{ path('admin_geoloc_objects_import_preview') }}">Voir le détail</a></p>
+                {{ _self.firstMapActions(null) }}
+            {% elseif proposalStatus == constant('App\\Enum\\GeolocObjectsImportProposalStatus::Unreadable') %}
+                <p data-geoloc-objects-unreadable>GEOLOC_OBJECTS ne peut pas être lu : ses cartes ne peuvent pas être proposées à l'import. Le détail est dans les journaux du conteneur.</p>
+                <p>Causes probables : le fichier indiqué est absent ou illisible, ou Docker Compose a coupé ou vidé la valeur (un « # » précédé d'une espace termine une valeur sans guillemets, et « $nom » est remplacé par la variable de ce nom). Pour voir la ligne et la colonne d'une erreur de syntaxe, déposez le fichier d'origine dans <a href="{{ path('admin_configuration') }}">Export et import</a>.</p>
+                {{ _self.firstMapActions(null) }}
+            {% elseif proposalStatus in [constant('App\\Enum\\GeolocObjectsImportProposalStatus::NothingToImport'), constant('App\\Enum\\GeolocObjectsImportProposalStatus::BaseHoldsMaps')] %}
+                <p>Une carte affiche ses objets géolocalisés à une adresse publique, que vous intégrez dans un site avec son code d'intégration.</p>
+                <a class="button primary" href="{{ path('admin_map_create') }}">Créer la première carte</a>
+            {% endif %}
         </section>
     {% else %}
         <div class="table-card">
@@ -82,3 +95,13 @@
         </div>
     {% endif %}
 {% endblock %}
+
+{% macro firstMapActions(importPreviewUrl) %}
+    <div class="button-row">
+        {% if importPreviewUrl is not null %}
+            <a class="button primary" href="{{ importPreviewUrl }}">Voir l'aperçu de l'import</a>
+        {% endif %}
+        <a class="button" href="{{ path('admin_configuration') }}">Importer un autre fichier</a>
+        <a class="button" href="{{ path('admin_map_create') }}">Créer la première carte</a>
+    </div>
+{% endmacro %}
