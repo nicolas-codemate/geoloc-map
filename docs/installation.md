@@ -4,9 +4,9 @@ This guide installs geoloc-map on a server from the published Docker image, then
 
 - [Requirements](#requirements) and [Install](#install): a new installation with the administration under `/admin`, with `docker compose` or Portainer. The key and the password are set in the browser, from the [setup address](#the-setup-address) of the logs, or in variables.
 - [Without administration](#without-administration): the maps served from a JSON file.
-- [Environment variables](#environment-variables): every variable, in one table, and [the "$" in the hash](#the--in-the-hash).
+- [Environment variables](#environment-variables): every variable, in one table, [the "$" in the hash](#the--in-the-hash), and [`GEOLOC_OBJECTS` as inline JSON](#geoloc_objects-as-inline-json), in `.env` or in a Portainer stack.
 - [The `config` folder](#the-config-folder), [HTTPS](#https) and the optional [scheduled backups service](#scheduled-backups-service).
-- [Configuration storage mode](#configuration-storage-mode): what happens at each start in `database` mode, where the key and the hash are read, the state [not configured yet](#not-configured-yet), and the [initial import](#initial-import).
+- [Configuration storage mode](#configuration-storage-mode): what happens at each start in `database` mode, where the key and the hash are read, the state [not configured yet](#not-configured-yet), and the [import of `GEOLOC_OBJECTS`](#import-of-geoloc_objects).
 - [Migrate a json deployment](#migrate-a-json-deployment) and [Roll back](#roll-back).
 - [Update](#update): change the version, and [move from `compose.prod.yaml`](#move-from-composeprodyaml).
 - [Troubleshooting](#troubleshooting).
@@ -150,14 +150,14 @@ The key and the hash are generated before the first start and set in `.env`. The
 
    The other lines of `.env` are optional and commented out. Each one is described in [Environment variables](#environment-variables). The key can be written to a file of the data volume instead of `.env` (see [Key file](operations.md#key-file)).
 
-3. Start the containers, then read the import line of the logs:
+3. Start the containers, then read the line of the logs about `GEOLOC_OBJECTS`:
 
    ```bash
    docker compose up -d
-   docker compose logs php | grep "Initial"
+   docker compose logs php | grep "GEOLOC_OBJECTS"
    ```
 
-   Without `GEOLOC_OBJECTS`, the base starts empty and the logs show `Initial import skipped: GEOLOC_OBJECTS holds no map to import.` Caddy obtains the certificate of the domain at this first start (see [HTTPS](#https)).
+   Without `GEOLOC_OBJECTS`, the base starts empty and the logs show `GEOLOC_OBJECTS holds no map to import.` Caddy obtains the certificate of the domain at this first start (see [HTTPS](#https)).
 
    Open `https://carte.example.com/admin/login` and enter the password. The page `Cartes` offers to create the first map. A map answers at `https://carte.example.com/<name of the map>`.
 
@@ -165,7 +165,7 @@ The key and the hash are generated before the first start and set in `.env`. The
 
 Restrict `/admin` to your network if it does not need to be public (see [Restrict /admin to an internal network](operations.md#restrict-admin-to-an-internal-network)), and send the backups out of the server (see [Copies outside the server](operations.md#copies-outside-the-server)).
 
-To start from maps that already exist in a JSON file, put the file in `config/geoloc.json` and add `GEOLOC_OBJECTS=/etc/geoloc-map/geoloc.json` to `.env` before the first start (see [Initial import](#initial-import)). With the key and the hash in variables, the first start copies its maps into the base. With the setup page, the first start has no key yet and skips the copy, and the page does not run it: once the setup is saved, restart the container (`docker compose restart`, or `Restart` on the container in Portainer), and that start copies the maps.
+To start from maps that already exist in a JSON file, put the file in `config/geoloc.json` and add `GEOLOC_OBJECTS=/etc/geoloc-map/geoloc.json` to `.env`, then run `docker compose up -d`. In a Portainer stack, which has no `config` folder, set `GEOLOC_OBJECTS` to the JSON itself (see [`GEOLOC_OBJECTS` as inline JSON](#geoloc_objects-as-inline-json)). No start imports these maps: while the base holds no map, the page `Cartes`, opened after each login and after the setup page, proposes their import, with a preview (see [Import of `GEOLOC_OBJECTS`](#import-of-geoloc_objects)).
 
 `docker compose down` stops the containers and keeps the volumes. Never run `docker compose down -v` on a server you keep: it deletes the base, the backups, the key file and the certificates (see [Back up the server files](operations.md#back-up-the-server-files)).
 
@@ -186,7 +186,7 @@ The second line says what the page asks: the key and the password, the password 
 - Without the token, with the token of an earlier start, or once the setup is saved, `/admin/setup` answers 404 like an unknown page.
 - The restriction of `/admin` to an internal network applies to `/admin/setup` too (see [Restrict /admin to an internal network](operations.md#restrict-admin-to-an-internal-network)): open the address from that network, or add the restriction after the setup.
 - The token appears in the start line only: Caddy writes `token=REDACTED` in its access log, in the address of the request, in the address of its redirect to HTTPS and in the `Referer` header, and the page drops the token from the address bar as soon as it opens. The page `Adresse de configuration désactivée` sends no `Referer` at all. A reverse proxy in front of the container can log the whole address, though. Until the setup is saved, whoever reads these logs, or the logs of the container, can open the page: keep them private.
-- The page writes the key to the key file `encryption.key` of the data volume (see [Key file](operations.md#key-file)), then the hash in the table `administrator_password` of the base. The application leaves the state not configured yet at once, without a restart, and logs `Administration configured.` in the channel `admin_authentication`. The page imports nothing: restart the container once to run the initial import of `GEOLOC_OBJECTS` skipped without a key (see [Initial import](#initial-import)).
+- The page writes the key to the key file `encryption.key` of the data volume (see [Key file](operations.md#key-file)), then the hash in the table `administrator_password` of the base. The application leaves the state not configured yet at once, without a restart, and logs `Administration configured.` in the channel `admin_authentication`. The page imports nothing: the page `Cartes`, opened after the setup or after the login that follows it, proposes the import of `GEOLOC_OBJECTS` when the base is empty, without a restart (see [Import of `GEOLOC_OBJECTS`](#import-of-geoloc_objects)).
 
 ## Without administration
 
@@ -237,7 +237,7 @@ Every variable is read when the container starts: after a change in `.env`, recr
 | `SERVER_NAME` | `localhost` | Caddy, and the e-mails of the backups | Domain name of the site, such as `carte.example.com` (`https://carte.example.com` works too). Caddy obtains the certificate of this name (see [HTTPS](#https)). With `:80` or an `http://` address, `/admin` answers 403. The backup e-mails name the instance after it, and the [setup address](#the-setup-address) is built from it. |
 | `APP_SECRET` | none, required | Both modes | Secret of the application, such as the output of `openssl rand -hex 32`. Empty, the container starts, but every map page answers 500 and the logs show `A non-empty secret is required.` Without the line, the image uses a public value. |
 | `GEOLOC_CONFIG_STORAGE` | `json` | Both modes | `json` or `database`. Any other value stops the container. See [Configuration storage mode](#configuration-storage-mode). |
-| `GEOLOC_OBJECTS` | empty | `json`: every start. `database`: the first start only | The maps, as inline JSON or the path of a `.json` file in the container, such as `/etc/geoloc-map/geoloc.json`. In `database` mode, it fills an empty base once and is ignored after. See [Initial import](#initial-import) and the [Configuration guide](configuration.md). |
+| `GEOLOC_OBJECTS` | empty | `json`: every start. `database`: while the base holds no map | The maps, as inline JSON or the path of a `.json` file in the container, such as `/etc/geoloc-map/geoloc.json`. In `database` mode, the page `Cartes` of an empty base proposes to import them, and the variable is ignored once the base holds a map. See [Import of `GEOLOC_OBJECTS`](#import-of-geoloc_objects), [`GEOLOC_OBJECTS` as inline JSON](#geoloc_objects-as-inline-json) and the [Configuration guide](configuration.md). |
 | `GEOLOC_DATA_DIR` | `var/data` (`/app/var/data` in the image) | `database` only | Directory of the SQLite base, of `backups/` and of the key file `encryption.key`. A relative path starts from `/app`. Keep it unset: `compose.yaml` mounts the volume `geoloc_data` there. See [Data directory](#data-directory). |
 | `GEOLOC_ENCRYPTION_KEY` | empty | `database` only | Key that encrypts the query parameters stored in the base. Empty: the key file `encryption.key` of the data directory is read instead (see [Key file](operations.md#key-file)). Without a key in either place, the container starts [not configured yet](#not-configured-yet) and serves no map, until the [setup page](#the-setup-address) writes the key file. A malformed key stops the container. See [Encryption key](operations.md#encryption-key). |
 | `ADMIN_PASSWORD_HASH` | empty | `database` only | Hash of the administrator password. Empty: the hash stored in the base, which the [setup page](#the-setup-address) writes, is read instead (see [Startup in `database` mode](#startup-in-database-mode)). Without a hash in either place, every path under `/admin` answers 404, except the setup page. A malformed hash stops the container. See [Generate the password hash](#generate-the-password-hash). |
@@ -265,6 +265,7 @@ Write the hash as follows, according to the place where you set the variable:
 | Where the variable is set | How to write the hash |
 |---------------------------|-----------------------|
 | `.env` | Between single quotes: `ADMIN_PASSWORD_HASH='$2y$13$the-rest-of-the-printed-hash'`. Double quotes do not protect the `$`. |
+| `Environment variables` of a Portainer stack, saved in `stack.env` | Between single quotes, as in `.env`: the value is `'$2y$13$the-rest-of-the-printed-hash'`. Docker Compose reads `stack.env` like `.env`. |
 | `environment:` of a Compose file, the editor of a Portainer stack included | Each `$` written `$$`: `ADMIN_PASSWORD_HASH: '$$2y$$13$$the-rest-of-the-printed-hash'`. Quotes do not protect the `$` there. |
 | A form that sets the variable of a container directly, such as `Add container` in Portainer or `Run` in Docker Desktop | The raw value as it is printed: no quotes, no `$$`. |
 
@@ -281,6 +282,27 @@ In `database` mode, the container then refuses to start, and logs this message:
 ```
 ADMIN_PASSWORD_HASH is not a password hash: PHP does not recognize its format. A "$" in the value was probably read as a variable: in a .env file, wrap the value in single quotes; in a Compose file, write each "$" as "$$". Generate a hash with "php bin/console security:hash-password" (see docs/installation.md, section "The "$" in the hash"). Leave ADMIN_PASSWORD_HASH empty to disable the administration.
 ```
+
+### `GEOLOC_OBJECTS` as inline JSON
+
+`GEOLOC_OBJECTS` holds the JSON itself when no file can be mounted, as in the Portainer stack of [With Portainer](#with-portainer), which has no `config` folder. Docker Compose reads the variables of `.env`, and of `stack.env` in Portainer, with the rules below. Write the value:
+
+- On one line. A line break outside quotes makes Docker Compose refuse the whole file, and nothing starts: `failed to read …/stack.env: line 5: unexpected character "{" in variable name …`.
+- Between single quotes: `GEOLOC_OBJECTS='[{"mapName":"my_car","objects":[{"name":"My Car","enable_sandbox":true}]}]'` in `.env`, and the same value with its single quotes under `Environment variables` in Portainer. Inside single quotes, every character is kept as written, `$` and `#` included.
+- Never between double quotes: the first double quote of the JSON ends the value, and Docker Compose refuses the whole file (`unexpected character "\"" in variable name`).
+
+Without quotes, Docker Compose changes the value before the container receives it, and the container still starts:
+
+| Written without quotes | The container receives |
+|------------------------|------------------------|
+| `"token":"ab$cd"` or `"token":"ab${cd}"` | `"token":"ab"`: `$cd` is read as a variable, empty in most cases. Nothing in the preview of the import shows it, since it never shows the value of a query parameter. |
+| `"token":"ab$$cd"` | `"token":"ab$cd"` |
+| `"custom_message":"Call us #1"` | The value up to `Call us`: a `#` after a space starts a comment. The rest of the JSON is lost, so `GEOLOC_OBJECTS` cannot be read. |
+| `"custom_message":"Call#1"`, `"custom_message":"It's closed"` | Unchanged. |
+
+Docker Compose prints `The "cd" variable is not set. Defaulting to a blank string.` in the terminal where `docker compose` runs, never in the logs of the container. To read the value the container received, run `docker compose exec php printenv GEOLOC_OBJECTS`.
+
+One variable holds 128 KiB at most, its name included (131072 bytes, a limit of Linux). A longer `GEOLOC_OBJECTS` stops the container at once, and its logs show `argument list too long`. Use a file instead: in `compose.yaml`, put it in `config/geoloc.json` (see [The `config` folder](#the-config-folder)); in a Portainer stack, add the line `- /path/on/the/server/geoloc.json:/etc/geoloc-map/geoloc.json:ro` to the `volumes` of the `php` service. Then set `GEOLOC_OBJECTS=/etc/geoloc-map/geoloc.json`.
 
 ## Generate the password hash
 
@@ -308,7 +330,7 @@ Set the hash in `.env`, between single quotes, then recreate the container with 
 
 | File | Use | Line of `.env` |
 |------|-----|----------------|
-| `config/geoloc.json` | The maps of the `json` mode, or of the initial import (see [Without administration](#without-administration)). | `GEOLOC_OBJECTS=/etc/geoloc-map/geoloc.json` |
+| `config/geoloc.json` | The maps of the `json` mode (see [Without administration](#without-administration)), or the maps that the `database` mode proposes to import into an empty base (see [Import of `GEOLOC_OBJECTS`](#import-of-geoloc_objects)). | `GEOLOC_OBJECTS=/etc/geoloc-map/geoloc.json` |
 | `config/site.caddy` | Extra Caddy directives of the site: the restriction of `/admin` (see [Restrict /admin to an internal network](operations.md#restrict-admin-to-an-internal-network)), the `tls` line of your own certificate (see [Your own certificate](#your-own-certificate)), or both. | `CADDY_SERVER_EXTRA_DIRECTIVES=import /etc/geoloc-map/site.caddy` |
 | `config/certs/` | Your own certificate and its key. | None: the `tls` line of `site.caddy` names them. |
 | `config/sftp-key` | The private key of an SFTP destination of the backups (see [Password or private key](operations.md#password-or-private-key)). | `private_key=/etc/geoloc-map/sftp-key` in `GEOLOC_BACKUP_DESTINATIONS` |
@@ -393,7 +415,7 @@ COMPOSE_PROFILES=scheduler
 `GEOLOC_CONFIG_STORAGE` decides where the application reads the maps:
 
 - `json`, the default: the maps of `GEOLOC_OBJECTS`, read at each start. The application runs no migration and creates no database file. See [Without administration](#without-administration).
-- `database`: the maps of a SQLite base, filled from `GEOLOC_OBJECTS` once, then edited under `/admin`. The base stores the query parameters of the objects encrypted with the encryption key.
+- `database`: the maps of a SQLite base, edited under `/admin`. While the base holds no map, the administration proposes to import the maps of `GEOLOC_OBJECTS` (see [Import of `GEOLOC_OBJECTS`](#import-of-geoloc_objects)). The base stores the query parameters of the objects encrypted with the encryption key.
 
 Any other value stops the container at startup, with a message that lists the accepted values:
 
@@ -412,7 +434,7 @@ The `database` mode needs the encryption key, and the hash of the administrator 
 
 A variable that is not empty always wins: the file or the table is then not read. The `json` mode never reads the key file nor opens the base. The key file and the table are read again at each request, so a key or a hash written while the container runs is used without a restart. No export, import, restore or backup of the configuration holds the stored hash or changes it.
 
-At each start, the container entrypoint runs these steps, the fourth one in the `php` service only:
+At each start, the container entrypoint runs these steps, the third and the fourth ones in the `php` service only:
 
 1. `app:configuration:prepare-source` checks `GEOLOC_CONFIG_STORAGE`, then checks the encryption key (see [Encryption key](operations.md#encryption-key)), the password hash (see [Generate the password hash](#generate-the-password-hash)), `GEOLOC_BACKUP_RETENTION_COUNT` (see [Retention](operations.md#retention)) and `GEOLOC_BACKUP_DESTINATIONS` (see [Copies outside the server](operations.md#copies-outside-the-server)), `GEOLOC_BACKUP_EMAIL_RECIPIENTS`, `GEOLOC_BACKUP_EMAIL_SENDER` and `MAILER_DSN` (see [By e-mail](operations.md#by-e-mail)), and creates the data directory when it is missing. A malformed key, in the variable or in the key file, and a key file that cannot be read stop the container. A malformed hash, in the variable or in the base, stops the container too, and so does a base that cannot be read. A missing key or hash does not: the container starts [not configured yet](#not-configured-yet). A `GEOLOC_BACKUP_RETENTION_COUNT` that is not a whole number of 2 or more stops the container. A `GEOLOC_BACKUP_DESTINATIONS` entry that cannot be read stops the container, and so do invalid e-mail settings when `GEOLOC_BACKUP_EMAIL_RECIPIENTS` is set (see [By e-mail](operations.md#by-e-mail)). The message names the entry by its position and never quotes it:
 
@@ -422,8 +444,10 @@ At each start, the container entrypoint runs these steps, the fourth one in the 
 
    This step never connects to a destination or to the mail server: a wrong password, a missing directory or an unreachable host shows after the first send, on the `Sauvegardes` page and in the logs. It never quotes the key or the hash either: its messages name the variable, the file or the table. It then logs a warning, and the start goes on, when the data directory is not a mount point (see [Data directory](#data-directory)) or when other users of the server can read the key file (see [Key file](operations.md#key-file)).
 2. The Doctrine migrations create or update the tables of the base, in every state, with or without a key. The first start of a version with encryption also encrypts the query parameters already stored in clear. That needs the key: without one, the migration stops the container with `The query parameters stored before encryption cannot be encrypted: the encryption key is missing or invalid.` (see [Upgrade from a version without encryption](#upgrade-from-a-version-without-encryption)).
-3. `app:configuration:import-initial` runs the initial import, which checks `GEOLOC_OBJECTS` with the rules of every import (see [Initial import](#initial-import)), then writes the first backup of the configuration (see [Backups](operations.md#backups)). With `GEOLOC_BACKUP_DESTINATIONS` or `GEOLOC_BACKUP_EMAIL_RECIPIENTS`, a start that writes this backup sends it before the website starts: an unreachable destination makes the start longer, and never stops it. Without a usable key, the import is skipped and the start goes on.
-4. `app:setup:prepare-address`, while the installation is [not configured yet](#not-configured-yet), writes a new token and prints the [setup address](#the-setup-address). The data directory keeps only the SHA-256 of the token, in the file `setup-token.sha256`. Once configured, the command deletes this file and prints nothing. When the base cannot be read or the file cannot be written, it logs a line that starts with `No setup address: `, and the start goes on without an address.
+3. `app:setup:prepare-address`, while the installation is [not configured yet](#not-configured-yet), writes a new token and prints the [setup address](#the-setup-address). The data directory keeps only the SHA-256 of the token, in the file `setup-token.sha256`. Once configured, the command deletes this file and prints nothing. When the base cannot be read or the file cannot be written, it logs a line that starts with `No setup address: `, and the start goes on without an address.
+4. `app:configuration:describe-geoloc-objects` prints one line on `GEOLOC_OBJECTS`: whether its maps wait for their import into an empty base, and how to import them (see [Import of `GEOLOC_OBJECTS`](#import-of-geoloc_objects)). It never imports and never stops the start.
+
+No start imports `GEOLOC_OBJECTS`, writes a backup or sends one. Earlier versions ran `app:configuration:import-initial` after the migrations: it imported `GEOLOC_OBJECTS` into an empty base at the first start, and refused the whole file when one value broke the rules of the import.
 
 Every `doctrine:migrations:*` command, at startup or run by hand, turns off the SQLite foreign keys while it runs. A migration that rebuilds a table then cannot delete the time rules and objects of the maps.
 
@@ -437,11 +461,11 @@ Without a key or without a hash, the container starts anyway, in the state calle
 | The key | None: every map answers 404 | 404, except the setup page | `Not configured yet: no encryption key in GEOLOC_ENCRYPTION_KEY nor in the key file "/app/var/data/encryption.key". No map is served. To set the key, open the "Setup address" printed in the logs of the web container (see docs/installation.md, section "Not configured yet").` |
 | Both | None: every map answers 404 | 404, except the setup page | `Not configured yet: no encryption key in GEOLOC_ENCRYPTION_KEY nor in the key file "/app/var/data/encryption.key", and no password hash in ADMIN_PASSWORD_HASH nor in the "administrator_password" table of the base. No map is served. To set the key and the administrator password, open the "Setup address" printed in the logs of the web container (see docs/installation.md, section "Not configured yet").` |
 
-A key without a hash is the `database` mode without administration: the maps are served, edited with `app:configuration:import` (see [From the console](administration.md#from-the-console)), and backed up. Each start of such an installation also writes a setup address that sets the administrator password: whoever reads the logs of the container can open it. Keep these logs private, or set the hash (see [Generate the password hash](#generate-the-password-hash)).
+A key without a hash is the `database` mode without administration: the maps are served, edited with `app:configuration:import` (see [From the console](administration.md#from-the-console)), and backed up. Without the page `Cartes`, the maps of `GEOLOC_OBJECTS` are imported from the console too (see [Import without administration](#import-without-administration)). Each start of such an installation also writes a setup address that sets the administrator password: whoever reads the logs of the container can open it. Keep these logs private, or set the hash (see [Generate the password hash](#generate-the-password-hash)).
 
 Without a key, nothing can be decrypted or encrypted:
 
-- The migrations run, the initial import is skipped (see [Initial import](#initial-import)), and the base keeps its maps.
+- The migrations run and the base keeps its maps. The start line about `GEOLOC_OBJECTS` reads `GEOLOC_OBJECTS not checked: it is checked at the first start with a usable encryption key.`
 - The `scheduler` service writes no backup: each run logs `Scheduled configuration backup skipped: ` followed by the reason, such as the message of a missing key (see [Generate a key](operations.md#generate-a-key)), and stores no result.
 - `app:configuration:import` refuses to run, with the message of a missing key (see [Generate a key](operations.md#generate-a-key)).
 
@@ -450,47 +474,62 @@ To leave the state, either:
 - Open the setup address of the last start (see [The setup address](#the-setup-address)). The page writes what is missing, and the application leaves the state at once, without a restart.
 - Or set the key in `GEOLOC_ENCRYPTION_KEY`, or write it to the key file (see [Key file](operations.md#key-file)), and set the hash (see [Generate the password hash](#generate-the-password-hash)). A key file written while the container runs is used at once. A change of `.env` needs `docker compose up -d`.
 
-Without a key, the start skipped the initial import: once the key is set, restart the container (`docker compose restart`) so that a start runs it.
+Once the key and the hash are set, the page `Cartes` of an empty base proposes the import of `GEOLOC_OBJECTS` without a restart (see [Import of `GEOLOC_OBJECTS`](#import-of-geoloc_objects)).
 
 A key file that becomes malformed or unreadable while the container runs, or a stored hash that becomes malformed, counts as missing at once, as in the table above: the next start stops on it, with the message that names the file or the table.
 
-### Initial import
+### Import of `GEOLOC_OBJECTS`
 
-The initial import copies the maps of `GEOLOC_OBJECTS` into the base, once:
+No start imports `GEOLOC_OBJECTS`. While the base holds no map and `GEOLOC_OBJECTS` holds some, the page `Cartes` of the administration, opened after each login and after the setup page, proposes their import: `GEOLOC_OBJECTS contient 2 cartes : importez-les pour retrouver les cartes que le mode json servait.` `Voir l'aperçu de l'import` shows the maps and their warnings before anything is written, and its button `Importer les cartes` imports them. `Importer un autre fichier` and `Créer la première carte` start from another file or from an empty base instead: the proposal disappears with the first map stored. These pages are described in [Import of `GEOLOC_OBJECTS`](administration.md#import-of-geoloc_objects).
 
-- When the base already holds at least one map, the import does nothing and `GEOLOC_OBJECTS` is ignored. The changes made in the base are kept across restarts.
-- When the base is empty, the import checks every value of `GEOLOC_OBJECTS` with the same rules as the import from the administration or the console (see [Values that refuse the import](configuration.md#values-that-refuse-the-import)). If one value is refused, no map is written and the base stays empty. Otherwise, all maps are written in one transaction.
-- When `GEOLOC_OBJECTS` is empty or holds an empty list, the import does nothing and the base stays empty.
-- When `GEOLOC_OBJECTS` cannot be read (variable missing, file missing, invalid JSON), no map is written and the base stays empty.
-- The container starts in every case. A map that is not in the base answers 404. While the base is empty, every start runs the import again. To fill the base, correct `GEOLOC_OBJECTS` and recreate the container (`docker compose up -d` after a change in `.env`, `docker compose restart` after a change of `config/geoloc.json`), or import a corrected file from the administration or the console (see [Export and import](administration.md#export-and-import)).
+- The import reads `GEOLOC_OBJECTS` the way the `json` mode serves it, and stores exactly the maps that the `json` mode served: a value that the `json` mode replaced or skipped is stored replaced or skipped, a value it kept is stored as it is, and each of them is a warning with its place in the file (see [The import of `GEOLOC_OBJECTS` reproduces the `json` mode](configuration.md#the-import-of-geoloc_objects-reproduces-the-json-mode)). Only this import does so: the import of a file from the administration or the console still refuses these values.
+- A value stored as the `json` mode served it, such as a `refresh_interval` of `1500` or a map named `my car`, is refused by the import of a file. As long as the base holds it, every backup holds it too, the `Initial` backup written after the import included, and a restore refuses these backups. Correct these values in the administration after the import.
+- When the base holds at least one map, nothing is proposed and `GEOLOC_OBJECTS` is ignored. The changes made in the base are kept across restarts.
+- `GEOLOC_OBJECTS` is read again at each display of the page. A mounted file corrected on the server is read at the next page. A value written in the variable itself is read again once the container is recreated: `docker compose up -d` after a change in `.env`, `Update the stack` in Portainer.
+- When `GEOLOC_OBJECTS` cannot be read (missing file, invalid JSON, a value cut by Docker Compose, see [`GEOLOC_OBJECTS` as inline JSON](#geoloc_objects-as-inline-json)), the page says so and names the likely causes, and the logs hold a line that starts with `GEOLOC_OBJECTS cannot be read: `.
+- The import writes no `Avant import` backup, since the base holds no map. After it, it writes an `Initial` backup of the imported maps, sent to the destinations like the backup of any import (see [Backups](operations.md#backups)). Each warning is shown again on the page `Cartes`, and logged once on its own line: `GEOLOC_OBJECTS imported with a deviation from the strict import: `, then the French message.
 
-The import writes one of these lines in the container logs. Before it, each warning and each error is logged on its own line: `Initial import: configuration warning: ` or `Initial import: configuration error: `, then the French message (see [Messages of the import](configuration.md#messages-of-the-import)).
+At each start, the `php` service prints one line about `GEOLOC_OBJECTS`:
 
-| Log line | Base after the import |
-|----------|-----------------------|
-| `Initial import done: the maps of GEOLOC_OBJECTS are now stored in the database.` | Holds the maps of `GEOLOC_OBJECTS` |
-| `Initial import skipped: the database already holds maps, GEOLOC_OBJECTS is ignored.` | Unchanged |
-| `Initial import skipped: GEOLOC_OBJECTS holds no map to import.` | Empty |
-| `Initial import aborted: GEOLOC_OBJECTS holds invalid values, no map was imported. The errors are logged above.` | Empty |
-| `Initial import aborted: GEOLOC_OBJECTS cannot be read, no map was imported. The error is logged above.` | Empty |
-| `Initial import skipped until a start with a usable encryption key: ` followed by the reason, such as the message of a missing key (see [Generate a key](operations.md#generate-a-key)) | Unchanged, until a start with a key (see [Not configured yet](#not-configured-yet)) |
-
-After an import, and at a start where the base holds maps but `backups/` holds no backup (the first start of an installation upgraded from a version without backups), the command writes an `Initial` backup (see [Backups](operations.md#backups)) and logs one more line:
-
-| Log line | Meaning |
-|----------|---------|
-| `Initial backup written: <backup id>.` | The backup is written. |
-| `Initial backup skipped: the configuration is identical to backup <backup id>.` | The newest backup already holds this configuration, for example when the base file was deleted but `backups/` kept. |
-| `Initial backup skipped: the configuration holds no map.` | Nothing to save. |
-| `Initial backup failed: the error is logged.` | No backup. The maps are imported anyway and the container starts. |
+| Line of the logs | Meaning |
+|------------------|---------|
+| `GEOLOC_OBJECTS holds 2 map(s) waiting for their import, with 3 warning(s): log in to /admin to preview and import them.` | The base is empty, and the administration is enabled. |
+| `GEOLOC_OBJECTS holds 2 map(s) waiting for their import, with 0 warning(s): import them with app:configuration:import <file>, or set an administrator password through the setup address to preview and import them in /admin.` | The base is empty, and no password hash is set (see [Import without administration](#import-without-administration)). |
+| `GEOLOC_OBJECTS holds 2 map(s) waiting for their import, with 3 warning(s). app:configuration:import <file> refuses the values the json mode replaced, dropped or kept: set an administrator password through the setup address to import the maps in /admin as the json mode served them.` | The same, with warnings. Some warnings, such as an unknown key, do not refuse the file: `app:configuration:import --dry-run` lists the values it refuses. |
+| `GEOLOC_OBJECTS is ignored: the database already holds maps.` | Nothing to import. |
+| `GEOLOC_OBJECTS holds no map to import.` | `GEOLOC_OBJECTS` is empty, missing, or holds an empty list. |
+| `GEOLOC_OBJECTS holds no map that can be imported: the json mode served none of them.` | Every map is skipped, for example maps without `mapName`. The preview gives the reason of each. |
+| `GEOLOC_OBJECTS cannot be read, so its maps cannot be imported. The error is logged.` | The line `GEOLOC_OBJECTS cannot be read: ` before it gives the error. |
+| `GEOLOC_OBJECTS not checked: it is checked at the first start with a usable encryption key.` | No key (see [Not configured yet](#not-configured-yet)). Once the key is set, the page `Cartes` proposes the import without a restart. |
+| `GEOLOC_OBJECTS not checked: the base cannot be read.` | The start goes on. |
 
 Once the base holds maps, it is the reference: the application serves the maps of the base, and a change in the base is visible at the next request, without a restart. To load a new `GEOLOC_OBJECTS` file into the base, import it from the administration or the console (see [Export and import](administration.md#export-and-import)): the import replaces every map, and the base does not need to be deleted.
 
-A `GEOLOC_OBJECTS` that works in `json` mode can be refused by the import, and the base then stays empty (see [A `GEOLOC_OBJECTS` that the `json` mode accepts can be refused](configuration.md#a-geoloc_objects-that-the-json-mode-accepts-can-be-refused)).
+Earlier versions imported `GEOLOC_OBJECTS` at the first start, with the rules of the import of a file, and logged lines that start with `Initial import`: one refused value left the base empty. With this version, such a base gets the proposal at the next login.
 
-### Redo the initial import
+#### Import without administration
 
-To load another file into a base that holds maps, import it from the administration or the console instead (see [Export and import](administration.md#export-and-import)): the import replaces every map, keeps the base, and shows a preview of the changes before anything is written. Redo the initial import only when the base itself must go.
+An installation with a key and no hash (see [Not configured yet](#not-configured-yet)) has no page `Cartes`. Import the maps of `GEOLOC_OBJECTS` with `app:configuration:import`, which applies the rules of the import of a file: one value that the `json` mode replaced, skipped or kept refuses the whole file (see [A `GEOLOC_OBJECTS` that the `json` mode accepts can be refused](configuration.md#a-geoloc_objects-that-the-json-mode-accepts-can-be-refused)). Correct the file, or set an administrator password through the setup address of the logs to use the import of the page `Cartes`. The command writes an `Import` backup.
+
+With a mounted file:
+
+```bash
+docker compose exec php bin/console app:configuration:import /etc/geoloc-map/geoloc.json --dry-run
+docker compose exec php bin/console app:configuration:import /etc/geoloc-map/geoloc.json
+```
+
+With the JSON in the variable, write it to a file of the container first, and delete the file after the import:
+
+```bash
+docker compose exec -T php sh -c 'umask 077 && printenv GEOLOC_OBJECTS > /tmp/geoloc-import.json'
+docker compose exec php bin/console app:configuration:import /tmp/geoloc-import.json --dry-run
+docker compose exec php bin/console app:configuration:import /tmp/geoloc-import.json
+docker compose exec php rm /tmp/geoloc-import.json
+```
+
+### Start again from `GEOLOC_OBJECTS`
+
+To load another file into a base that holds maps, import it from the administration or the console instead (see [Export and import](administration.md#export-and-import)): the import replaces every map, keeps the base, and shows a preview of the changes before anything is written. Start again from `GEOLOC_OBJECTS` only when the base itself must go, or to import `GEOLOC_OBJECTS` as the `json` mode serves it again.
 
 Deleting the base loses every change made in it. Back it up first, or export the configuration (see [Back up the server files](operations.md#back-up-the-server-files)). To go back to an earlier configuration, restore one of its backups instead (see [Restore](operations.md#restore)).
 
@@ -504,7 +543,7 @@ docker compose run --rm --no-deps --entrypoint sh php -c 'rm -f /app/var/data/ge
 docker compose up -d
 ```
 
-The start finds an empty base, so the import runs again from `GEOLOC_OBJECTS`.
+The start finds an empty base: at the next login, the page `Cartes` proposes the import of `GEOLOC_OBJECTS` again.
 
 ### Data directory
 
@@ -521,71 +560,47 @@ The start finds an empty base, so the import runs again from `GEOLOC_OBJECTS`.
 
 ## Migrate a json deployment
 
-This section moves a deployment that serves its maps from `GEOLOC_OBJECTS` (`json` mode) to the `database` mode, so that you edit them in `/admin`. `GEOLOC_OBJECTS` is read once, to fill the base. It stays in place until the last step, so that going back stays possible (see [Roll back](#roll-back)).
+This section moves a deployment that serves its maps from `GEOLOC_OBJECTS` (`json` mode) to the `database` mode, so that you edit them in `/admin`. `GEOLOC_OBJECTS` stays as it is: at the first login, the empty base proposes to import its maps exactly as the `json` mode served them, and ignores it once it holds them.
 
 A deployment that still runs from a clone of the repository with `compose.prod.yaml` moves to `compose.yaml` first, in `json` mode: see [Move from `compose.prod.yaml`](#move-from-composeprodyaml).
 
-1. Note what runs now, and keep a copy of the settings. A tag can move (`main` with each push to the `main` branch, `latest` with each release, `X.Y` and `X` with each release of their line, see [Image version](#image-version)), a digest does not, so the digest is what lets you pull the same image again:
+Before you start, note what runs now, so that you can go back to it (see [Roll back](#roll-back)). A tag can move (`main` with each push to the `main` branch, `latest` with each release, `X.Y` and `X` with each release of their line, see [Image version](#image-version)), a digest does not, so the digest is what lets you pull the same image again:
 
-   ```bash
-   docker image inspect --format '{{index .RepoDigests 0}}' "$(docker inspect --format '{{.Image}}' "$(docker compose ps -q php)")"
-   cp -p .env .env.before-database
-   cp -p config/geoloc.json config/geoloc.json.before-database
-   ```
+```bash
+docker image inspect --format '{{index .RepoDigests 0}}' "$(docker inspect --format '{{.Image}}' "$(docker compose ps -q php)")"
+cp -p .env .env.before-database
+```
 
-   Skip the `geoloc.json` copy when `GEOLOC_OBJECTS` holds the JSON itself.
+Choose a quiet time: from the start of step 2 to the import of step 4, the base is empty and every map answers 404.
 
-2. Choose the new image: a version that has the `database` mode (see [Image version](#image-version)). Change `GEOLOC_MAP_VERSION` in `.env`, then download the image. The running container keeps its image until step 5:
+1. Set `GEOLOC_CONFIG_STORAGE=database` in `.env`, or under `Environment variables` in Portainer, and set `GEOLOC_MAP_VERSION` to a version that proposes the import of `GEOLOC_OBJECTS` at the login (see [Image version](#image-version)). Leave `GEOLOC_OBJECTS` as it is.
+
+2. Redeploy: download the image and recreate the container (`restart` keeps the old image and environment). In Portainer, update the stack.
 
    ```bash
    docker compose pull
-   ```
-
-3. Add the three variables of [With the key and the hash in variables](#with-the-key-and-the-hash-in-variables) to `.env`: `GEOLOC_CONFIG_STORAGE=database`, `GEOLOC_ENCRYPTION_KEY` and `ADMIN_PASSWORD_HASH`, generated with the same commands. Leave `GEOLOC_OBJECTS` as it is.
-
-4. Check the maps before the switch (optional). A `GEOLOC_OBJECTS` that works in `json` mode can be refused by the import, and the base then stays empty: every map would answer 404 until you correct it (see [A `GEOLOC_OBJECTS` that the `json` mode accepts can be refused](configuration.md#a-geoloc_objects-that-the-json-mode-accepts-can-be-refused)). This one-off container runs the same import on a throwaway base in `/tmp` with the new image. The running container, the volume and the destinations of the backups are not touched:
-
-   ```bash
-   docker compose run --rm --no-deps -e GEOLOC_DATA_DIR=/tmp/geoloc-check -e GEOLOC_BACKUP_DESTINATIONS= -e GEOLOC_BACKUP_EMAIL_RECIPIENTS= --entrypoint sh php -c 'SHELL_VERBOSITY=0 bin/console app:configuration:prepare-source > /dev/null && bin/console doctrine:migrations:migrate --no-interaction > /dev/null && bin/console app:configuration:import-initial'
-   ```
-
-   Expect `Initial import done: the maps of GEOLOC_OBJECTS are now stored in the database.`, then `Initial backup written: ...`. An `Initial import aborted` line comes after the `Initial import: configuration error: ` lines that explain it: correct `GEOLOC_OBJECTS` first (see [Messages of the import](configuration.md#messages-of-the-import)). In `database` mode the command exits with code 0 whatever `GEOLOC_OBJECTS` holds: read its lines. In `json` mode it imports nothing and exits with code 1.
-
-5. Start the new image. Recreate the container (`restart` keeps the old image and environment), then read the import lines:
-
-   ```bash
    docker compose up -d
-   docker compose logs php | grep "Initial"
    ```
 
-   The first start imports the maps once and writes the first backup:
+   The container starts [not configured yet](#not-configured-yet), and writes a setup address in its logs.
 
-   ```
-   Initial import done: the maps of GEOLOC_OBJECTS are now stored in the database.
-   Initial backup written: 20261207T143450.335904Z-initial-2maps.
-   ```
+3. Configure: open the last setup address of the logs, copy the encryption key outside the server, and set the administrator password, as in step 4 of [With `docker compose`](#with-docker-compose). To keep the key and the hash in variables instead, generate them and add `GEOLOC_ENCRYPTION_KEY` and `ADMIN_PASSWORD_HASH` to `.env` at step 1 (see [With the key and the hash in variables](#with-the-key-and-the-hash-in-variables)): the container then starts configured, and you log in at `https://carte.example.com/admin/login`.
 
-   Any other line is explained in [Initial import](#initial-import).
-
-6. Check the public maps first, then the administration. Each map must answer 200 at its address, as before the switch:
+4. Import at the login: the page `Cartes` proposes the maps of `GEOLOC_OBJECTS`. Open `Voir l'aperçu de l'import`, read its warnings, then click `Importer les cartes`. Each map answers at once, at the same address as in `json` mode:
 
    ```bash
    curl -s -o /dev/null -w '%{http_code}\n' https://carte.example.com/my_car
    ```
 
-   Then open `https://carte.example.com/admin/login`: the page `Cartes` lists the same maps.
+   The warnings are shown again on the page `Cartes` after the import: correct the values they name in the administration (see [The import of `GEOLOC_OBJECTS` reproduces the `json` mode](configuration.md#the-import-of-geoloc_objects-reproduces-the-json-mode)).
 
-7. Once the maps are right, remove `GEOLOC_OBJECTS` from `.env`, keep `config/geoloc.json` as a copy, then recreate the container. The base is now the reference: the next starts log `Initial import skipped: the database already holds maps, GEOLOC_OBJECTS is ignored.` and the maps still answer 200.
-
-   ```bash
-   docker compose up -d
-   ```
-
-From now on, a change of `geoloc.json` has no effect: edit the maps in the administration, or import a file (see [Export and import](administration.md#export-and-import)).
+The base is now the reference: the start logs `GEOLOC_OBJECTS is ignored: the database already holds maps.`, and a change of `geoloc.json` has no effect. Edit the maps in the administration, or import a file (see [Export and import](administration.md#export-and-import)). Once the maps are right, you can remove `GEOLOC_OBJECTS` from `.env` and keep `config/geoloc.json` as a copy.
 
 ### Roll back
 
 Going back to the `json` mode means serving the maps from a file again. The changes made in the administration are in the base, not in your old `geoloc.json`: export them first.
+
+Before the import of `GEOLOC_OBJECTS` (step 4 of the migration), the base holds no map and `GEOLOC_OBJECTS` still names the maps: skip steps 1 and 2.
 
 1. Export the configuration to `config/geoloc.json`. The file holds the query parameters in clear: keep it readable by you only. The export is refused when an object cannot be decrypted (see [Wrong key](operations.md#wrong-key)):
 
@@ -601,7 +616,7 @@ Going back to the `json` mode means serving the maps from a file again. The chan
 3. Choose the image, then recreate the container:
 
    - To keep the new image, set `GEOLOC_CONFIG_STORAGE=json` (or remove the line). `ADMIN_PASSWORD_HASH` is then ignored, the key file and the base are not read, and `/admin` answers 404.
-   - To go back to the image noted in step 1 of the migration, set its tag and digest in `GEOLOC_MAP_VERSION`, such as `GEOLOC_MAP_VERSION=1.0.0@sha256:...` with the digest printed by that step. The older image does not read the database variables, so it ignores them.
+   - To go back to the image noted before the migration, set its tag and digest in `GEOLOC_MAP_VERSION`, such as `GEOLOC_MAP_VERSION=1.0.0@sha256:...` with the digest printed then. The older image does not read the database variables, so it ignores them.
 
    ```bash
    docker compose up -d
@@ -611,7 +626,7 @@ Going back to the `json` mode means serving the maps from a file again. The chan
 
 An image older than the `database` mode ignores `timeSlots`: it reads a rule that has them as open from `00:00` to `23:59` on its days. Before going back to such an image, replace the `timeSlots` of the exported file with one `startTime` and one `endTime`. A rule with a single slot is exported with `startTime` and `endTime`, so only the rules with several slots are concerned.
 
-The volume keeps the base and the backups. If you go back to `database` later, the base still holds its maps and `GEOLOC_OBJECTS` is ignored: import the current file to bring the base up to date (see [Export and import](administration.md#export-and-import)).
+The volume keeps the base and the backups. If you go back to `database` later, the base still holds its maps and `GEOLOC_OBJECTS` is ignored: import the current file to bring the base up to date (see [Export and import](administration.md#export-and-import)). A base that held no map proposes the import of `GEOLOC_OBJECTS` again at the login.
 
 ## Update
 
@@ -643,7 +658,7 @@ To see which image each service runs:
 docker compose ps --format '{{.Service}} {{.Image}}'
 ```
 
-An image older than the `database` mode does not know `GEOLOC_CONFIG_STORAGE` and ignores it. Check that an image has the mode before you pin it: the command lists `app:configuration:export`, `app:configuration:import` and `app:configuration:import-initial` for a version that has it, and answers `There are no commands defined` for an older one:
+An image older than the `database` mode does not know `GEOLOC_CONFIG_STORAGE` and ignores it. Check that an image has the mode before you pin it: the command lists `app:configuration:export` and `app:configuration:import` for a version that has it, and answers `There are no commands defined` for an older one. It also lists `app:configuration:describe-geoloc-objects` for a version that proposes the import of `GEOLOC_OBJECTS` at the login, and `app:configuration:import-initial` for an earlier one, which imports `GEOLOC_OBJECTS` at the first start:
 
 ```bash
 docker run --rm --entrypoint php nicolascodemate/geoloc-map:<version> bin/console list app:configuration
@@ -658,7 +673,7 @@ docker run --rm --entrypoint php nicolascodemate/geoloc-map:<version> bin/consol
 
 The copies of the base taken before the upgrade still hold the query parameters in clear: delete them, or keep them in a place as safe as the key.
 
-The previous image cannot read the encrypted values, and the migration cannot be reverted: decrypting would write the secrets back in clear. To go back to the previous image, stop the container, then either restore the copy taken in step 2 (see [Restore the server files](operations.md#restore-the-server-files)) and start the previous image, or delete the base and start the previous image, which runs the initial import from `GEOLOC_OBJECTS` again (the changes made in the base are lost).
+The previous image cannot read the encrypted values, and the migration cannot be reverted: decrypting would write the secrets back in clear. To go back to the previous image, stop the container, then either restore the copy taken in step 2 (see [Restore the server files](operations.md#restore-the-server-files)) and start the previous image, or delete the base and start the previous image, which imports `GEOLOC_OBJECTS` again at its first start (the changes made in the base are lost).
 
 ### Move from `compose.prod.yaml`
 
@@ -687,7 +702,7 @@ Earlier versions ran from a clone of the repository, with `compose.yaml`, `compo
    docker compose up -d
    ```
 
-6. Check the maps, and `/admin/login` in `database` mode. In `database` mode, the logs show `Initial import skipped: the database already holds maps, GEOLOC_OBJECTS is ignored.` when the base was found.
+6. Check the maps, and `/admin/login` in `database` mode. In `database` mode, the logs show `GEOLOC_OBJECTS is ignored: the database already holds maps.` when the base was found.
 
 The old file kept the certificates in the volumes `caddy_data` and `caddy_config`, which the new file does not use: Caddy obtains a new certificate at the first start. Once the site works, delete them with `docker volume rm caddy_data caddy_config`, then delete the clone.
 
@@ -707,7 +722,9 @@ The old file kept the certificates in the volumes `caddy_data` and `caddy_config
 | The browser warns about the certificate | The DNS record does not point to the server yet, the ports 80 and 443 are closed, or the limit of Let's Encrypt is reached: read `docker compose logs php \| grep -i certificate` (see [HTTPS](#https)). |
 | `docker compose up` answers `port is already allocated` | Another web server uses the ports 80 or 443: stop it, or use [other ports](#other-ports). |
 | A change of `.env` has no effect | `docker compose restart` keeps the old environment: run `docker compose up -d`. |
-| A change of `config/geoloc.json` has no effect | In `json` mode, run `docker compose restart`. In `database` mode, the file is read once: import it instead (see [Export and import](administration.md#export-and-import)). |
-| A map answers 404 | The name is case-sensitive. In `database` mode, the base may be empty after a refused import: read the `Initial import` lines of the logs (see [Initial import](#initial-import)). Without a key, every map answers 404 (see [Not configured yet](#not-configured-yet)). |
+| A change of `config/geoloc.json` has no effect | In `json` mode, run `docker compose restart`. In `database` mode, the file is read only while the base holds no map, by the page `Cartes` (see [Import of `GEOLOC_OBJECTS`](#import-of-geoloc_objects)): once the base holds maps, import the file instead (see [Export and import](administration.md#export-and-import)). |
+| A map answers 404 | The name is case-sensitive. In `database` mode, the base may still be empty: log in to `/admin`, where the page `Cartes` proposes the import of `GEOLOC_OBJECTS` (see [Import of `GEOLOC_OBJECTS`](#import-of-geoloc_objects)). Without a key, every map answers 404 (see [Not configured yet](#not-configured-yet)). |
+| The page `Cartes` says `GEOLOC_OBJECTS ne peut pas être lu` | The file named by `GEOLOC_OBJECTS` is missing, or the value is not valid JSON, for example cut by Docker Compose at a ` #` (see [`GEOLOC_OBJECTS` as inline JSON](#geoloc_objects-as-inline-json)). The logs give the error on a line that starts with `GEOLOC_OBJECTS cannot be read: `. |
+| The container stops at once, and its logs show `argument list too long` | An inline `GEOLOC_OBJECTS` larger than 128 KiB: use a file (see [`GEOLOC_OBJECTS` as inline JSON](#geoloc_objects-as-inline-json)). |
 | `/admin` answers 404 | The mode is `json`, no key is usable, or no hash is set, in `ADMIN_PASSWORD_HASH` or in the base. The start logs what is missing, and the setup address that sets it (see [Not configured yet](#not-configured-yet)). |
 | `/admin` answers 403 with `Connexion sécurisée requise` | The request reached the application over HTTP: behind a reverse proxy, set `TRUSTED_PROXIES` (see [Behind a reverse proxy](operations.md#behind-a-reverse-proxy)). |
