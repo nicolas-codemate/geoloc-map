@@ -18,6 +18,7 @@ use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\BrowserKit\Cookie;
+use Symfony\Component\HttpFoundation\Session\FlashBagAwareSessionInterface;
 use Symfony\Component\HttpFoundation\Session\Session;
 use Symfony\Component\HttpFoundation\Session\SessionFactoryInterface;
 
@@ -166,6 +167,44 @@ class AdministrationSetupGateTest extends WebTestCase
         $this->openSetupPage($client, $this->generateSetupToken());
 
         self::assertResponseIsSuccessful();
+    }
+
+    public function testKeyVariableWithoutPasswordHashKeepsTheSetupPageAndTheAdministrationNotFound(): void
+    {
+        $this->useTemporarySqliteDatabase('database');
+        $this->replaceAdminPasswordHashEnvironmentValue('');
+        $client = static::createClient();
+        $client->disableReboot();
+        $this->createDatabaseSchema($client->getKernel());
+        $setupToken = $this->generateSetupToken();
+
+        foreach ([self::SETUP_PATH . '?token=' . $setupToken, self::SETUP_PATH, '/admin/login', '/admin'] as $administrationPath) {
+            $client->request('GET', $administrationPath);
+
+            self::assertResponseStatusCodeSame(404, $administrationPath);
+            self::assertResponseNotHasHeader('Set-Cookie');
+        }
+    }
+
+    public function testProofHolderOfAPreviousStartAnswersNotFoundOnceTheKeyVariableIsSetWithoutPasswordHash(): void
+    {
+        $client = $this->createNotConfiguredClient();
+        $this->openSetupPage($client, $this->generateSetupToken());
+        self::assertResponseIsSuccessful();
+
+        $this->replaceEncryptionKeyEnvironmentValue($this->testSuiteEncryptionKey);
+        $client->enableReboot();
+
+        foreach ([self::SETUP_PATH, '/admin/login'] as $administrationPath) {
+            $client->request('GET', $administrationPath);
+
+            self::assertResponseStatusCodeSame(404, $administrationPath);
+            self::assertResponseNotHasHeader('Set-Cookie', $administrationPath);
+        }
+
+        $sessionAfterTheRequests = $client->getSession();
+        $this->assertInstanceOf(FlashBagAwareSessionInterface::class, $sessionAfterTheRequests);
+        $this->assertSame([], $sessionAfterTheRequests->getFlashBag()->peekAll());
     }
 
     public function testValidTokenOverHttpDisablesTheTokenWithoutSession(): void

@@ -152,7 +152,12 @@ final readonly class PrepareConfigurationStorageModeCommand
 
         return match ($databaseConfigurationState) {
             DatabaseConfigurationState::Configured => null,
-            DatabaseConfigurationState::PasswordHashMissing => sprintf(
+            DatabaseConfigurationState::PasswordHashMissingWithKeyVariable => sprintf(
+                'Administration disabled: %s. The maps are served. With the key in GEOLOC_ENCRYPTION_KEY, no setup address is printed: to enable the administration, set ADMIN_PASSWORD_HASH (see %s).',
+                $missingPasswordHash,
+                $documentationPointer,
+            ),
+            DatabaseConfigurationState::PasswordHashMissingWithKeyFile => sprintf(
                 'Administration disabled: %s. The maps are served. To set the administrator password, open the "Setup address" printed in the logs of the web container (see %s).',
                 $missingPasswordHash,
                 $documentationPointer,

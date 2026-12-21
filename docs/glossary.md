@@ -23,10 +23,10 @@ One term per concept. The interface speaks French, the code and the documentatio
 | destination de sauvegarde | backup destination | |
 | format pivot | pivot format | |
 | fermeture manuelle (`Fermer la carte`, `Fermée manuellement`) | manual closure | `fermeture forcée`, `forced closure` |
-| à configurer | not configured yet: the `database` mode started without a usable key or without a password hash (`DatabaseConfigurationState`) | |
+| à configurer | not configured yet: the `database` mode started without a usable key or without a password hash (`DatabaseConfigurationState`). Every case opens the setup page, except a key in `GEOLOC_ENCRYPTION_KEY` without a hash | |
 | fichier de clé | key file: `encryption.key` of the data directory, read when `GEOLOC_ENCRYPTION_KEY` is empty (`EncryptionKeyOrigin::DataDirectoryFile`) | |
 | page de configuration (`Configuration de l'administration`) | setup page: `/admin/setup`, which sets the key and the administrator password that a `database` mode installation lacks (`AdministrationSetup`) | |
-| adresse de configuration | setup address: the address of the setup page with its one-time token, printed in the start logs while the installation is not configured yet (`AdministrationSetupAddress`) | |
+| adresse de configuration | setup address: the address of the setup page with its one-time token, printed in the start logs while the installation is not configured yet, except with a key in `GEOLOC_ENCRYPTION_KEY` and no hash (`AdministrationSetupAddress`) | |
 | import de GEOLOC_OBJECTS (`Aperçu de l'import de GEOLOC_OBJECTS`) | import of `GEOLOC_OBJECTS`: the import that the page `Cartes` of an empty base proposes, which stores the maps the way the `json` mode served them (`GeolocObjectsImportProposalReader`) | `initial import`, `import initial` |
 
 The words in the last column are not used in a visible text: template, validation message, flash, administration JavaScript, backup e-mail, console output meant for the operator, documentation.

@@ -49,8 +49,9 @@ final readonly class DescribeGeolocObjectsCommand
 
         try {
             return match (($this->databaseConfigurationStateResolverProvider)()->resolve()) {
-                DatabaseConfigurationState::Configured => $this->describeGeolocObjects($io, hasRecognizedPasswordHash: true),
-                DatabaseConfigurationState::PasswordHashMissing => $this->describeGeolocObjects($io, hasRecognizedPasswordHash: false),
+                DatabaseConfigurationState::Configured => $this->describeGeolocObjects($io, howToEnableTheAdministration: null),
+                DatabaseConfigurationState::PasswordHashMissingWithKeyVariable => $this->describeGeolocObjects($io, howToEnableTheAdministration: 'set ADMIN_PASSWORD_HASH'),
+                DatabaseConfigurationState::PasswordHashMissingWithKeyFile => $this->describeGeolocObjects($io, howToEnableTheAdministration: 'set an administrator password through the setup address'),
                 DatabaseConfigurationState::EncryptionKeyMissing,
                 DatabaseConfigurationState::EncryptionKeyAndPasswordHashMissing => $this->skipWithoutEncryptionKey($io),
             };
@@ -68,7 +69,10 @@ final readonly class DescribeGeolocObjectsCommand
         return Command::SUCCESS;
     }
 
-    private function describeGeolocObjects(SymfonyStyle $io, bool $hasRecognizedPasswordHash): int
+    /**
+     * @param ?string $howToEnableTheAdministration null when the administration is enabled
+     */
+    private function describeGeolocObjects(SymfonyStyle $io, ?string $howToEnableTheAdministration): int
     {
         $geolocObjectsImportProposalReader = ($this->geolocObjectsImportProposalReaderProvider)();
         $proposal = $geolocObjectsImportProposalReader->read();
@@ -80,7 +84,7 @@ final readonly class DescribeGeolocObjectsCommand
             GeolocObjectsImportProposalStatus::NoImportableMap => 'GEOLOC_OBJECTS holds no map that can be imported: the json mode served none of them.',
             GeolocObjectsImportProposalStatus::Importable => self::describeWaitingMaps(
                 $proposal->getAnalysisResult(),
-                $hasRecognizedPasswordHash,
+                $howToEnableTheAdministration,
                 $geolocObjectsImportProposalReader,
             ),
         };
@@ -95,7 +99,7 @@ final readonly class DescribeGeolocObjectsCommand
      */
     private static function describeWaitingMaps(
         MapConfigurationImportAnalysisResult $analysisResult,
-        bool $hasRecognizedPasswordHash,
+        ?string $howToEnableTheAdministration,
         GeolocObjectsImportProposalReader $geolocObjectsImportProposalReader,
     ): string {
         $waitingMapsSummary = sprintf(
@@ -104,14 +108,14 @@ final readonly class DescribeGeolocObjectsCommand
             count($analysisResult->warnings),
         );
 
-        if ($hasRecognizedPasswordHash) {
+        if (null === $howToEnableTheAdministration) {
             return $waitingMapsSummary . ': log in to /admin to preview and import them.';
         }
 
         if ($geolocObjectsImportProposalReader->isAcceptedByStrictImport()) {
-            return $waitingMapsSummary . ': import them with app:configuration:import <file>, or set an administrator password through the setup address to preview and import them in /admin.';
+            return sprintf('%s: import them with app:configuration:import <file>, or %s to preview and import them in /admin.', $waitingMapsSummary, $howToEnableTheAdministration);
         }
 
-        return $waitingMapsSummary . '. app:configuration:import <file> refuses the values the json mode replaced, dropped or kept: set an administrator password through the setup address to import the maps in /admin as the json mode served them.';
+        return sprintf('%s. app:configuration:import <file> refuses the values the json mode replaced, dropped or kept: %s to import the maps in /admin as the json mode served them.', $waitingMapsSummary, $howToEnableTheAdministration);
     }
 }

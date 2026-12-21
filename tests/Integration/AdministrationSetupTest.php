@@ -237,17 +237,24 @@ class AdministrationSetupTest extends KernelTestCase
         $this->assertRequirements(EncryptionKeySetupRequirement::GenerateNew, false, $administrationSetup->requirements());
     }
 
-    public function testKeyFromTheVariableIsNeverWrittenToAFile(): void
+    public function testKeyVariableWithoutHashClosesTheSetup(): void
     {
         $this->replaceEncryptionKeyEnvironmentValue(self::FIRST_KEY);
         $this->createDatabaseSchema(self::bootKernel());
-        $administrationSetup = $this->getAdministrationSetup();
-        $requirements = $administrationSetup->requirements();
 
-        $administrationSetup->complete($requirements, null, self::NEW_PASSWORD, null);
+        $requirements = $this->getAdministrationSetup()->requirements();
 
-        $this->assertFileDoesNotExist($this->getEncryptionKeyFilePath());
-        $this->assertSame(DatabaseConfigurationState::Configured, $this->getStateResolver()->resolve());
+        $this->assertTrue($requirements->isClosed());
+        $this->assertSame(DatabaseConfigurationState::PasswordHashMissingWithKeyVariable, $this->getStateResolver()->resolve());
+    }
+
+    public function testKeyVariableWinsOverAKeyFileWithoutHashAndClosesTheSetup(): void
+    {
+        $this->replaceEncryptionKeyEnvironmentValue(self::FIRST_KEY);
+        $this->writeEncryptionKeyFile(self::SECOND_KEY . "\n");
+        $this->createDatabaseSchema(self::bootKernel());
+
+        $this->assertTrue($this->getAdministrationSetup()->requirements()->isClosed());
     }
 
     public function testExistingKeyFileIsNeverOverwritten(): void

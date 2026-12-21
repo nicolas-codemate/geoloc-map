@@ -18,7 +18,7 @@ The administration is enabled when the three conditions are true:
 - An encryption key is usable, in `GEOLOC_ENCRYPTION_KEY` or in the key file of the data directory (see [Encryption key](operations.md#encryption-key)).
 - `ADMIN_PASSWORD_HASH` holds a bcrypt or argon2 hash (see [Generate the password hash](installation.md#generate-the-password-hash)), or, when it is empty, the base holds one in its table `administrator_password`.
 
-Otherwise, every path under `/admin` answers 404, and the start logs what is missing (see [Not configured yet](installation.md#not-configured-yet)). In `database` mode, the one exception is the [setup page](#setup-page), `/admin/setup`, opened by the setup address of the logs. In `json` mode, `ADMIN_PASSWORD_HASH` is ignored.
+Otherwise, every path under `/admin` answers 404, and the start logs what is missing (see [Not configured yet](installation.md#not-configured-yet)). In `database` mode, the one exception is the [setup page](#setup-page), `/admin/setup`, opened by the setup address of the logs. With a key in `GEOLOC_ENCRYPTION_KEY` and no hash, there is no exception: no setup address is written, and the setup page answers 404 too. In `json` mode, `ADMIN_PASSWORD_HASH` is ignored.
 
 When the administration is enabled, an address under `/admin` that matches no page shows the page `Page introuvable` (status 404) with a link `Voir la liste des cartes`: an object or a backup that no longer exists, or a mistyped address. A visitor who is not logged in sees the login page first. A confirmation or error message waiting to be shown is not shown on this page: it stays for the next page. The address of an unknown map shows `Carte introuvable` instead (see [Manage maps](#manage-maps)). A disabled administration answers with the generic 404 page, which tells nothing about it.
 
@@ -28,7 +28,7 @@ In `database` mode, a value of `ADMIN_PASSWORD_HASH` that is not a complete hash
 
 ### Setup page
 
-The page `Configuration de l'administration`, at `/admin/setup`, sets what a `database` mode installation lacks: the encryption key, the administrator password, or both. It opens only from the setup address that the container writes in its logs at each start while the installation is not configured yet, and over HTTPS only. How to find this address, and what to do when it answers 404 or 403, is in [The setup address](installation.md#the-setup-address).
+The page `Configuration de l'administration`, at `/admin/setup`, sets what a `database` mode installation lacks: the encryption key, the administrator password, or both. It opens only from the setup address that the container writes in its logs at each start while the installation is not configured yet, and over HTTPS only. A key in `GEOLOC_ENCRYPTION_KEY` without a hash writes no address: the administration stays disabled until `ADMIN_PASSWORD_HASH` is set (see [Not configured yet](installation.md#not-configured-yet)). How to find this address, and what to do when it answers 404 or 403, is in [The setup address](installation.md#the-setup-address).
 
 The page asks only what is missing:
 

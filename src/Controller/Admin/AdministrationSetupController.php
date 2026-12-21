@@ -92,7 +92,8 @@ class AdministrationSetupController extends AbstractController
     }
 
     /**
-     * The gate tells the holder of a setup proof whether the key shown in this browser was saved, then sends it to the login page.
+     * The gate answers 404 while the administration stays disabled. Otherwise it tells the holder of a setup proof whether
+     * the key shown in this browser was saved, then sends it to the login page.
      */
     private function redirectToTheGateOfAClosedSetup(): Response
     {

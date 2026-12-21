@@ -118,7 +118,7 @@ final readonly class PrepareSetupAddressCommand
             $administrationSetupToken->delete();
         } catch (IOException) {
             $errorIo->writeln(sprintf(
-                'The administration is configured, but the file "%s" of the data directory cannot be deleted.',
+                'No setup address is needed, but the file "%s" of the data directory cannot be deleted.',
                 AdministrationSetupToken::TOKEN_HASH_FILE_NAME,
             ), self::ALWAYS_SHOWN_RAW_LINE);
 
