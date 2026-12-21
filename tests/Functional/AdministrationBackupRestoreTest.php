@@ -272,7 +272,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         }
     }
 
-    public function testPreviewOfABackupHoldingAKeptValueShowsTheChangeAgainstACorrectedValue(): void
+    public function testBackupHoldingAKeptValueShowsTheChangeAgainstACorrectedValueThenRestoresTheKeptValue(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([[...self::MAP_HOLDING_THE_VALUES_THE_JSON_MODE_KEEPS, 'refresh_interval' => 2000]]);
         $backup = $this->writeBackupOfMaps([self::MAP_HOLDING_THE_VALUES_THE_JSON_MODE_KEEPS], ConfigurationBackupReason::Initial);
@@ -283,6 +283,11 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $changesText = implode(' ', $previewCrawler->filter('[data-preview-map-changes] li')->each(static fn (Crawler $change): string => $change->text()));
         $this->assertStringContainsString('1,5 seconde', $changesText);
         $this->assertStringContainsString('2 secondes', $changesText);
+
+        $client->submit($previewCrawler->selectButton('Restaurer')->form());
+
+        self::assertResponseRedirects('/admin/backups');
+        $this->assertSame(1500, (int) $this->getDatabaseConnection()->fetchOne('SELECT refresh_interval FROM map_definition WHERE name = ?', ['my car']));
     }
 
     public function testEncryptedBackupFileHoldingTheValuesTheJsonModeKeepsIsRestored(): void
