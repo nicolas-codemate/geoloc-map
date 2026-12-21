@@ -1107,7 +1107,8 @@ tbody tr:last-child > * {
     }
 }
 
-.embed-code {
+.embed-code,
+input.encryption-key {
     font-family: var(--font-family-code);
     font-size: var(--font-size-small);
     background-color: var(--color-surface-sunken);
@@ -1971,6 +1972,21 @@ tbody tr:last-child > * {
 
 .login-card button[type="submit"] {
     width: 100%;
+}
+
+.setup-card {
+    max-width: 36rem;
+}
+
+.form-stack > .setup-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.setup-section > h2,
+.setup-section > p {
+    margin: 0;
 }
 
 .password-field {

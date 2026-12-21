@@ -22,7 +22,7 @@ class AdministrationSetupRefusedException extends RuntimeException
         return new self($reason);
     }
 
-    private static function describe(AdministrationSetupRefusalReason $reason): string
+    public static function describe(AdministrationSetupRefusalReason $reason): string
     {
         return match ($reason) {
             AdministrationSetupRefusalReason::RequirementsChanged => "La configuration a changé depuis l'affichage de cette page.",

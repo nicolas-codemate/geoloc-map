@@ -9,6 +9,12 @@ const ANNOUNCEMENT_DURATION_IN_MILLISECONDS = 2000;
 export default class extends Controller {
     static targets = ['source', 'button', 'label', 'field', 'announcement'];
 
+    static values = {
+        copiedLabel: { type: String, default: COPIED_LABEL },
+        selectedLabel: { type: String, default: SELECTED_LABEL },
+        announcement: { type: String, default: COPY_ANNOUNCEMENT },
+    };
+
     originalLabel = null;
     pendingLabelResetTimeout = null;
     pendingAnnouncementResetTimeout = null;
@@ -45,7 +51,7 @@ export default class extends Controller {
             this.labelTarget.textContent = this.originalLabel;
             this.buttonTarget.style.minWidth = `${this.buttonTarget.offsetWidth}px`;
         }
-        this.labelTarget.textContent = hasCopied ? COPIED_LABEL : SELECTED_LABEL;
+        this.labelTarget.textContent = hasCopied ? this.copiedLabelValue : this.selectedLabelValue;
 
         if (hasCopied) {
             this.announceCopy();
@@ -59,7 +65,7 @@ export default class extends Controller {
 
     announceCopy() {
         window.clearTimeout(this.pendingAnnouncementResetTimeout);
-        this.announcementTarget.textContent = COPY_ANNOUNCEMENT;
+        this.announcementTarget.textContent = this.announcementValue;
         this.pendingAnnouncementResetTimeout = window.setTimeout(() => {
             this.announcementTarget.textContent = '';
         }, ANNOUNCEMENT_DURATION_IN_MILLISECONDS);
