@@ -25,6 +25,7 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Griser tous les boutons d'envoi d'un formulaire occupé, pas seulement « Enregistrer »](griser-tous-les-boutons-d-envoi-d-un-formulaire-occupe-pas-se.md) | technical_debt | #150 |
 | [Le budget de 10 s de l'envoi après une sauvegarde dure une heure de plus au passage à l'heure d'hiver](le-budget-de-10-s-de-l-envoi-apres-une-sauvegarde-dure-une-h.md) | bug | #86 |
 | [Les autres messages « Check GEOLOC_ENCRYPTION_KEY » ne nomment pas le fichier de clé](les-autres-messages-check-geoloc-encryption-key-ne-nomment-p.md) | product | #182 |
+| [Lire la clé de chiffrement une fois par requête plutôt qu'à chaque valeur chiffrée](lire-la-cle-de-chiffrement-une-fois-par-requete-plutot-qu-a.md) | technical_debt | #183 |
 | [Lire la révision de source avec les objets plutôt que par une requête à part](lire-la-revision-de-source-avec-les-objets-plutot-que-par-un.md) | technical_debt | #148 |
 | [Lire et normaliser les cartes du mode json dans la source json plutôt que dans MapConfigBuilder](lire-les-cartes-du-mode-json-dans-la-source-json-plutot-que.md) | technical_debt | #149 |
 | [Marquer le champ d'heure refusé dans « Règles horaires »](marquer-le-champ-d-heure-refuse-dans-regles-horaires.md) | product | #94 |
