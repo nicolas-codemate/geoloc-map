@@ -8,6 +8,7 @@ use App\Exception\StaleConfigurationImportException;
 use App\Model\MapConfigurationImportAnalysisResult;
 use App\Model\MapConfigurationImportPreview;
 use App\Model\ModifiedMapPreview;
+use App\Model\PivotValidationResult;
 use App\Model\StoredMapPivot;
 use App\Model\UnreadableGeolocatedObject;
 use App\Repository\MapDefinitionRepository;
@@ -63,13 +64,16 @@ final readonly class MapConfigurationImporter
 
     public function analyseDecodedConfiguration(mixed $decodedConfiguration): MapConfigurationImportAnalysisResult
     {
-        $validationResult = $this->pivotMapConfigurationValidator->validate($decodedConfiguration);
+        return self::toAnalysisResult($this->pivotMapConfigurationValidator->validate($decodedConfiguration));
+    }
 
-        return new MapConfigurationImportAnalysisResult(
-            errors: $validationResult->errors,
-            warnings: $validationResult->warnings,
-            normalizedMapConfigurations: $validationResult->normalizedMapConfigurations,
-        );
+    /**
+     * Keeps the maps of GEOLOC_OBJECTS the way json mode serves them: what the strict analysis refuses is a warning,
+     * and the analysis has errors only when no map is left.
+     */
+    public function analyseDecodedConfigurationTolerantly(mixed $decodedConfiguration): MapConfigurationImportAnalysisResult
+    {
+        return self::toAnalysisResult($this->pivotMapConfigurationValidator->readFileTolerantly($decodedConfiguration));
     }
 
     /**
@@ -233,6 +237,15 @@ final readonly class MapConfigurationImporter
         }
 
         return sprintf("Le fichier n'est pas un JSON valide\u{202F}: %s%s.", $cause, $position);
+    }
+
+    private static function toAnalysisResult(PivotValidationResult $validationResult): MapConfigurationImportAnalysisResult
+    {
+        return new MapConfigurationImportAnalysisResult(
+            errors: $validationResult->errors,
+            warnings: $validationResult->warnings,
+            normalizedMapConfigurations: $validationResult->normalizedMapConfigurations,
+        );
     }
 
     private function refuseFile(string $message): MapConfigurationImportAnalysisResult

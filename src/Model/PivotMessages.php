@@ -13,6 +13,10 @@ final class PivotMessages
 {
     public const string VALUE_KEPT_IN_JSON_MODE_MESSAGE = "La valeur est conservée en mode json, mais l'import la refuse.";
 
+    public const string BACKUP_HOLDING_A_KEPT_VALUE_IS_REFUSED_MESSAGE = "Toute sauvegarde qui contient cette valeur, y compris la sauvegarde « Initial » prise après l'import, est refusée par la restauration : téléchargez-la depuis « Sauvegardes », corrigez la valeur, puis importez le fichier depuis « Export et import ».";
+
+    public const string VALUE_IMPORTED_AS_SERVED_IN_JSON_MODE_MESSAGE = "La valeur est importée telle que le mode json la servait : corrigez-la ensuite dans l'administration, en enregistrant la carte ou l'objet avec une valeur acceptée. " . self::BACKUP_HOLDING_A_KEPT_VALUE_IS_REFUSED_MESSAGE;
+
     /**
      * @var list<array{path: string, message: string, violationCode: ?string}>
      */
@@ -22,6 +26,14 @@ final class PivotMessages
      * @var list<string>
      */
     private array $warnings = [];
+
+    /**
+     * @param string $consequenceOfAKeptValue what the tolerant reading says of a value it keeps although the import refuses it
+     */
+    public function __construct(
+        public readonly string $consequenceOfAKeptValue = self::VALUE_KEPT_IN_JSON_MODE_MESSAGE,
+    ) {
+    }
 
     public function addError(string $path, string $message, ?string $violationCode = null): void
     {

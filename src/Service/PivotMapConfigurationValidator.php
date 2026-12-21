@@ -7,6 +7,7 @@ namespace App\Service;
 use App\Enum\PivotReadingMode;
 use App\Model\PivotMessages;
 use App\Model\PivotNameRegistry;
+use App\Model\PivotServedMapNameRegistry;
 use App\Model\PivotTolerantReadingResult;
 use App\Model\PivotValidationResult;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
@@ -17,11 +18,20 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
  *
  * The tolerant reading applies the same rules to one map: an invalid value gets its default, an invalid day, slot,
  * rule or object is dropped, and each of them is a warning. The map, its time rules and its objects are each read by
- * one validator, which takes the reading mode.
+ * one validator, which takes the reading mode. The tolerant reading of the whole file gives the maps json mode serves,
+ * for their first import into the base.
  */
 final readonly class PivotMapConfigurationValidator
 {
     private const string ROOT_PATH = 'fichier';
+
+    private const string ROOT_NOT_A_LIST_MESSAGE = 'La racine du fichier doit être un tableau de cartes.';
+
+    private const string NO_MAP_MESSAGE = 'Le fichier ne contient aucune carte.';
+
+    private const string ROOT_OBJECT_READ_AS_A_LIST_MESSAGE = "Les valeurs de l'objet sont lues comme les cartes, comme en mode json.";
+
+    private const string NO_MAP_SERVED_IN_JSON_MODE_MESSAGE = "Aucune carte du fichier ne peut être importée : chacune est ignorée, pour la raison donnée par son avertissement.";
 
     private PivotTimeRulesValidator $timeRulesValidator;
 
@@ -41,11 +51,11 @@ final readonly class PivotMapConfigurationValidator
     public function validate(mixed $decodedMapConfigurations): PivotValidationResult
     {
         if (!is_array($decodedMapConfigurations) || !array_is_list($decodedMapConfigurations)) {
-            return new PivotValidationResult([], [self::formatFileMessage('La racine du fichier doit être un tableau de cartes.')], []);
+            return new PivotValidationResult([], [self::formatFileMessage(self::ROOT_NOT_A_LIST_MESSAGE)], []);
         }
 
         if ([] === $decodedMapConfigurations) {
-            return new PivotValidationResult([], [self::formatFileMessage('Le fichier ne contient aucune carte.')], []);
+            return new PivotValidationResult([], [self::formatFileMessage(self::NO_MAP_MESSAGE)], []);
         }
 
         $normalizedMapConfigurations = [];
@@ -61,6 +71,43 @@ final readonly class PivotMapConfigurationValidator
 
         if ($messages->hasErrors()) {
             return new PivotValidationResult([], $messages->getErrors(), $messages->getWarnings());
+        }
+
+        return new PivotValidationResult($normalizedMapConfigurations, [], $messages->getWarnings());
+    }
+
+    /**
+     * Reads the whole file the way json mode serves it: a map json mode never serves is a warning, not an error, and so
+     * is every value json mode replaces, drops or keeps although the import refuses it. Refuses the file only when no
+     * map is left.
+     */
+    public function readFileTolerantly(mixed $decodedMapConfigurations): PivotValidationResult
+    {
+        if (!is_array($decodedMapConfigurations)) {
+            return new PivotValidationResult([], [self::formatFileMessage(self::ROOT_NOT_A_LIST_MESSAGE)], []);
+        }
+
+        if ([] === $decodedMapConfigurations) {
+            return new PivotValidationResult([], [self::formatFileMessage(self::NO_MAP_MESSAGE)], []);
+        }
+
+        $messages = new PivotMessages(PivotMessages::VALUE_IMPORTED_AS_SERVED_IN_JSON_MODE_MESSAGE);
+        if (!array_is_list($decodedMapConfigurations)) {
+            $messages->addWarning(self::ROOT_PATH, self::ROOT_NOT_A_LIST_MESSAGE . ' ' . self::ROOT_OBJECT_READ_AS_A_LIST_MESSAGE);
+        }
+
+        $normalizedMapConfigurations = [];
+        $servedMapNameRegistry = new PivotServedMapNameRegistry();
+
+        foreach (array_values($decodedMapConfigurations) as $mapIndex => $mapConfiguration) {
+            $normalizedMapConfiguration = $this->mapSectionValidator->readMapInFileTolerantly($mapConfiguration, $mapIndex + 1, $servedMapNameRegistry, $messages);
+            if (null !== $normalizedMapConfiguration) {
+                $normalizedMapConfigurations[] = $normalizedMapConfiguration;
+            }
+        }
+
+        if ([] === $normalizedMapConfigurations) {
+            return new PivotValidationResult([], [self::formatFileMessage(self::NO_MAP_SERVED_IN_JSON_MODE_MESSAGE)], $messages->getWarnings());
         }
 
         return new PivotValidationResult($normalizedMapConfigurations, [], $messages->getWarnings());

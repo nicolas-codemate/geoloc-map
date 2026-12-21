@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service;
 
+use App\Model\PivotMessages;
 use App\Service\PivotMapConfigurationValidator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -786,7 +787,7 @@ class PivotMapConfigurationValidatorTest extends TestCase
         yield 'a rule without days is dropped' => [
             self::validMapConfiguration(['time_ranges' => [['startTime' => 'closed']]]),
             ['time_ranges' => []],
-            ['Carte « my_car », time_ranges[0].days : Les jours doivent être une liste. La règle est ignorée.'],
+            ['Carte « my_car », time_ranges[0].days : Choisissez au moins un jour pour cette règle. La règle est ignorée.'],
         ];
 
         yield 'a rule that is not an object is dropped' => [
@@ -864,20 +865,20 @@ class PivotMapConfigurationValidatorTest extends TestCase
         yield 'a legacy slot ending at 24:00 opens the minutes it always opened' => [
             self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '24:00']]]),
             ['time_ranges' => [['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '23:59']]],
-            ["Carte « my_car », time_ranges[0] : L'heure « 24:00 » doit être au format HH:MM, de 00:00 à 23:59. Le créneau appliqué est de 08:00 à 23:59."],
+            ["Carte « my_car », time_ranges[0] : L'heure « 24:00 » doit être au format HH:MM, de 00:00 à 23:59. Le créneau appliqué est de 08:00 à 23:59 : écrivez ces heures au format HH:MM pour le garder."],
         ];
 
         yield 'a legacy slot written with an h opens the minutes it always opened' => [
             self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '18h00']]]),
             ['time_ranges' => [['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '18:59']]],
-            ["Carte « my_car », time_ranges[0] : L'heure « 18h00 » doit être au format HH:MM, de 00:00 à 23:59. Le créneau appliqué est de 08:00 à 18:59."],
+            ["Carte « my_car », time_ranges[0] : L'heure « 18h00 » doit être au format HH:MM, de 00:00 à 23:59. Le créneau appliqué est de 08:00 à 18:59 : écrivez ces heures au format HH:MM pour le garder."],
         ];
 
         yield 'a legacy slot with seconds opens the minutes it always opened' => [
             self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'startTime' => '08:00:00', 'endTime' => '18:00:00']]]),
             ['time_ranges' => [['days' => ['Monday'], 'startTime' => '08:01', 'endTime' => '18:00']]],
             [
-                "Carte « my_car », time_ranges[0] : L'heure « 08:00:00 » doit être au format HH:MM, de 00:00 à 23:59. L'heure « 18:00:00 » doit être au format HH:MM, de 00:00 à 23:59. Le créneau appliqué est de 08:01 à 18:00.",
+                "Carte « my_car », time_ranges[0] : L'heure « 08:00:00 » doit être au format HH:MM, de 00:00 à 23:59. L'heure « 18:00:00 » doit être au format HH:MM, de 00:00 à 23:59. Le créneau appliqué est de 08:01 à 18:00 : écrivez ces heures au format HH:MM pour le garder.",
             ],
         ];
 
@@ -885,6 +886,18 @@ class PivotMapConfigurationValidatorTest extends TestCase
             self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'startTime' => '22:00', 'endTime' => '06:00']]]),
             ['time_ranges' => [['days' => ['Monday'], 'startTime' => 'closed']]],
             ['Carte « my_car », time_ranges[0] : Le créneau de 22:00 à 06:00 passe minuit, ce qui n\'est pas possible. Saisissez deux créneaux : de 22:00 à 23:59 et de 00:00 à 06:00. La règle est appliquée comme une règle « closed ».'],
+        ];
+
+        yield 'a slot bound without its leading zero is a closed rule, with the bound to write' => [
+            self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'startTime' => '8:00', 'endTime' => '18:00']]]),
+            ['time_ranges' => [['days' => ['Monday'], 'startTime' => 'closed']]],
+            ["Carte « my_car », time_ranges[0] : L'heure « 8:00 » doit être au format HH:MM, de 00:00 à 23:59. La règle est appliquée comme une règle « closed ». Corrigez la règle : écrivez « 08:00 » au lieu de « 8:00 »."],
+        ];
+
+        yield 'a keyword written with a capital letter is a closed rule, with the keyword to write' => [
+            self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'startTime' => 'Open']]]),
+            ['time_ranges' => [['days' => ['Monday'], 'startTime' => 'closed']]],
+            ["Carte « my_car », time_ranges[0] : L'heure « Open » doit être au format HH:MM, de 00:00 à 23:59. La règle est appliquée comme une règle « closed ». Corrigez la règle : écrivez « open » en minuscules."],
         ];
 
         yield 'a legacy slot of one minute is a closed rule' => [
@@ -1001,5 +1014,284 @@ class PivotMapConfigurationValidatorTest extends TestCase
             $this->assertSame([], $readingResult->warnings, $mapConfiguration['mapName']);
             $this->assertEquals($normalizedMapConfigurations[$mapIndex], $readingResult->normalizedValue, $mapConfiguration['mapName']);
         }
+    }
+
+    private static function mapNameImportedAsServedInJsonMode(string $mapName): string
+    {
+        return sprintf("Le nom « %s » est importé tel que le mode json le servait, avec la même adresse publique : renommer la carte dans l'administration change cette adresse. ", $mapName)
+            . PivotMessages::BACKUP_HOLDING_A_KEPT_VALUE_IS_REFUSED_MESSAGE;
+    }
+
+    /**
+     * @return iterable<string, array{mixed, list<string>, list<string>, list<string>}>
+     */
+    public static function tolerantFileReadingProvider(): iterable
+    {
+        $mapNotServed = 'La carte est ignorée : le mode json ne la sert à aucune adresse.';
+        $nameCharactersMessage = 'Le nom ne peut contenir que des lettres, des chiffres, « _ » et « - ».';
+
+        yield 'the maps json mode never serves are dropped, the kept values are imported as they are' => [
+            [
+                ['mapName' => 'fleet'],
+                'x',
+                ['mapName' => 'fleet', 'default_zoom_level' => 3],
+                ['mapName' => 'Fleet'],
+                ['mapName' => 'my car', 'refresh_interval' => 1500],
+            ],
+            ['fleet', 'my car'],
+            [
+                '2e carte du fichier : la carte doit être un objet JSON. ' . $mapNotServed,
+                "Carte « fleet » (3e du fichier), mapName : le nom « fleet » est déjà utilisé par la 1re carte du fichier. La carte est ignorée : le mode json ne sert que la première carte de ce nom. Donnez-lui un autre nom pour l'importer.",
+                "Carte « Fleet » (4e du fichier), mapName : le nom « Fleet » ne diffère que par les majuscules de « fleet », le nom de la 1re carte du fichier. Le mode json sert les deux cartes, mais l'administration ne distingue pas les majuscules dans les noms : la carte est ignorée. Créez-la de nouveau dans l'administration sous un autre nom.",
+                '5e carte du fichier, mapName : ' . $nameCharactersMessage . ' ' . self::mapNameImportedAsServedInJsonMode('my car'),
+                "5e carte du fichier, refresh_interval : L'intervalle de rafraîchissement doit être un nombre entier de secondes. (valeur lue : 1500 ms) " . PivotMessages::VALUE_IMPORTED_AS_SERVED_IN_JSON_MODE_MESSAGE,
+            ],
+            [],
+        ];
+
+        yield 'a map without a string name is dropped' => [
+            [['mapName' => 'kept'], ['default_zoom_level' => 3], ['mapName' => null], ['mapName' => 123], ['mapName' => '']],
+            ['kept'],
+            [
+                '2e carte du fichier, mapName : Le nom de la carte est obligatoire. ' . $mapNotServed,
+                '3e carte du fichier, mapName : Le nom de la carte est obligatoire. ' . $mapNotServed,
+                '4e carte du fichier, mapName : Le nom de la carte doit être une chaîne de caractères. ' . $mapNotServed,
+                '5e carte du fichier, mapName : Le nom de la carte est obligatoire. ' . $mapNotServed,
+            ],
+            [],
+        ];
+
+        yield 'a map whose name no address carries is dropped' => [
+            [['mapName' => 'kept'], ['mapName' => 'fleet/north'], ['mapName' => '.'], ['mapName' => '..'], ['mapName' => 'admin']],
+            ['kept'],
+            [
+                '2e carte du fichier, mapName : ' . $nameCharactersMessage . ' ' . $mapNotServed,
+                '3e carte du fichier, mapName : ' . $nameCharactersMessage . ' ' . $mapNotServed,
+                '4e carte du fichier, mapName : ' . $nameCharactersMessage . ' ' . $mapNotServed,
+                '5e carte du fichier, mapName : Ce nom est réservé : choisissez-en un autre. ' . $mapNotServed,
+            ],
+            [],
+        ];
+
+        yield 'a later exact copy of a name dropped for its case is dropped as never served' => [
+            [['mapName' => 'Fleet'], ['mapName' => 'fleet'], ['mapName' => 'fleet']],
+            ['Fleet'],
+            [
+                "Carte « fleet » (2e du fichier), mapName : le nom « fleet » ne diffère que par les majuscules de « Fleet », le nom de la 1re carte du fichier. Le mode json sert les deux cartes, mais l'administration ne distingue pas les majuscules dans les noms : la carte est ignorée. Créez-la de nouveau dans l'administration sous un autre nom.",
+                "Carte « fleet » (3e du fichier), mapName : le nom « fleet » est déjà utilisé par la 2e carte du fichier. La carte est ignorée : le mode json ne sert que la première carte de ce nom. Donnez-lui un autre nom pour l'importer.",
+            ],
+            [],
+        ];
+
+        yield 'a root object is read as the list of its values' => [
+            ['north' => ['mapName' => 'north'], 'south' => ['mapName' => 'south']],
+            ['north', 'south'],
+            ["fichier : La racine du fichier doit être un tableau de cartes. Les valeurs de l'objet sont lues comme les cartes, comme en mode json."],
+            [],
+        ];
+
+        yield 'a map whose every time rule is dropped is said to be always open' => [
+            [['mapName' => 'fleet', 'time_ranges' => [['days' => ['Mondy'], 'startTime' => 'closed']]]],
+            ['fleet'],
+            [
+                "Carte « fleet » (1re du fichier), time_ranges[0].days[0] : « Mondy » n'est pas un jour reconnu. Le jour est ignoré.",
+                'Carte « fleet » (1re du fichier), time_ranges[0].days : Choisissez au moins un jour pour cette règle. La règle est ignorée.',
+                "Carte « fleet » (1re du fichier), time_ranges : Aucune règle horaire n'est gardée : la carte est toujours ouverte, comme en mode json. Corrigez ses règles dans le fichier, ou ajoutez-les ensuite dans l'administration.",
+            ],
+            [],
+        ];
+
+        yield 'time ranges that are not a list leave the map always open' => [
+            [['mapName' => 'fleet', 'time_ranges' => 'always']],
+            ['fleet'],
+            [
+                'Carte « fleet » (1re du fichier), time_ranges : les règles horaires doivent être une liste. Les règles horaires sont ignorées.',
+                "Carte « fleet » (1re du fichier), time_ranges : Aucune règle horaire n'est gardée : la carte est toujours ouverte, comme en mode json. Corrigez ses règles dans le fichier, ou ajoutez-les ensuite dans l'administration.",
+            ],
+            [],
+        ];
+
+        yield 'an empty list of time rules is no deviation' => [
+            [['mapName' => 'fleet', 'time_ranges' => []]],
+            ['fleet'],
+            [],
+            [],
+        ];
+
+        yield 'a file whose every map is dropped is refused, with the reason of each map' => [
+            ['x', ['mapName' => 'admin']],
+            [],
+            [
+                '1re carte du fichier : la carte doit être un objet JSON. ' . $mapNotServed,
+                '2e carte du fichier, mapName : Ce nom est réservé : choisissez-en un autre. ' . $mapNotServed,
+            ],
+            ['fichier : Aucune carte du fichier ne peut être importée : chacune est ignorée, pour la raison donnée par son avertissement.'],
+        ];
+
+        yield 'an empty file is refused' => [[], [], [], ['fichier : Le fichier ne contient aucune carte.']];
+
+        yield 'a root that is not an array is refused' => ['fleet', [], [], ['fichier : La racine du fichier doit être un tableau de cartes.']];
+    }
+
+    /**
+     * @param list<string> $expectedMapNames
+     * @param list<string> $expectedWarnings
+     * @param list<string> $expectedErrors
+     */
+    #[DataProvider('tolerantFileReadingProvider')]
+    public function testFileIsReadTolerantlyAsJsonModeServesIt(mixed $decodedMapConfigurations, array $expectedMapNames, array $expectedWarnings, array $expectedErrors): void
+    {
+        $result = $this->validator->readFileTolerantly($decodedMapConfigurations);
+
+        $this->assertSame($expectedMapNames, array_column($result->normalizedMapConfigurations, 'mapName'));
+        $this->assertSame($expectedWarnings, $result->warnings);
+        $this->assertSame($expectedErrors, $result->errors);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string, mixed, string}>
+     */
+    public static function keptValueProvider(): iterable
+    {
+        yield 'a refresh interval that is not a whole number of seconds' => [
+            ['refresh_interval' => 1500],
+            'refresh_interval',
+            1500,
+            "Carte « my_car » (1re du fichier), refresh_interval : L'intervalle de rafraîchissement doit être un nombre entier de secondes. (valeur lue : 1500 ms) " . PivotMessages::VALUE_IMPORTED_AS_SERVED_IN_JSON_MODE_MESSAGE,
+        ];
+
+        yield 'a last known position age that is not a whole number of minutes' => [
+            ['last_known_position_max_age' => 90],
+            'last_known_position_max_age',
+            90,
+            "Carte « my_car » (1re du fichier), last_known_position_max_age : La durée d'affichage de la dernière position connue doit être un nombre entier de minutes. (valeur lue : 90 s) " . PivotMessages::VALUE_IMPORTED_AS_SERVED_IN_JSON_MODE_MESSAGE,
+        ];
+
+        yield 'an url that is not an absolute address' => [
+            ['objects' => [self::validHttpObject(['url' => '/api/position'])]],
+            'objects',
+            [self::validHttpObject(['url' => '/api/position'])],
+            'Carte « my_car » (1re du fichier), objects[0].url : Saisissez une adresse absolue commençant par http:// ou https://. ' . PivotMessages::VALUE_IMPORTED_AS_SERVED_IN_JSON_MODE_MESSAGE,
+        ];
+
+        yield 'a name with a space' => [
+            ['mapName' => 'my car'],
+            'mapName',
+            'my car',
+            '1re carte du fichier, mapName : Le nom ne peut contenir que des lettres, des chiffres, « _ » et « - ». ' . self::mapNameImportedAsServedInJsonMode('my car'),
+        ];
+
+        yield 'a blank name' => [
+            ['mapName' => ' '],
+            'mapName',
+            ' ',
+            '1re carte du fichier, mapName : Le nom ne peut contenir que des lettres, des chiffres, « _ » et « - ». ' . self::mapNameImportedAsServedInJsonMode(' '),
+        ];
+
+        yield 'a reserved name in another case' => [
+            ['mapName' => 'Admin'],
+            'mapName',
+            'Admin',
+            '1re carte du fichier, mapName : Ce nom est réservé : choisissez-en un autre. ' . self::mapNameImportedAsServedInJsonMode('Admin'),
+        ];
+
+        yield 'a reserved name starting with an underscore' => [
+            ['mapName' => '_x'],
+            'mapName',
+            '_x',
+            '1re carte du fichier, mapName : Ce nom est réservé : choisissez-en un autre. ' . self::mapNameImportedAsServedInJsonMode('_x'),
+        ];
+
+        $tooLongMapName = str_repeat('a', 256);
+        yield 'a name longer than 255 characters' => [
+            ['mapName' => $tooLongMapName],
+            'mapName',
+            $tooLongMapName,
+            '1re carte du fichier, mapName : Le nom ne peut pas dépasser 255 caractères. ' . self::mapNameImportedAsServedInJsonMode($tooLongMapName),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $overriddenKeys
+     */
+    #[DataProvider('keptValueProvider')]
+    public function testValueJsonModeKeepsIsImportedAsItIsWithItsCorrection(array $overriddenKeys, string $keptKey, mixed $expectedKeptValue, string $expectedWarning): void
+    {
+        $result = $this->validator->readFileTolerantly([self::validMapConfiguration($overriddenKeys)]);
+
+        $this->assertSame([], $result->errors);
+        $this->assertSame([$expectedWarning], $result->warnings);
+        $this->assertCount(1, $result->normalizedMapConfigurations);
+        $this->assertSame($expectedKeptValue, $result->normalizedMapConfigurations[0][$keptKey]);
+    }
+
+    public function testNonFiniteQueryParameterDropsTheObjectWithoutAnException(): void
+    {
+        $decodedMapConfigurations = json_decode(
+            '[{"mapName": "fleet", "objects": [{"name": "Car", "url": "https://example.com/api", "latitude_json_path": "lat", "longitude_json_path": "lng", "query_params": {"radius": 1e999}}, {"name": "Van", "url": "https://example.com/api", "latitude_json_path": "lat", "longitude_json_path": "lng"}]}]',
+            true,
+            flags: JSON_THROW_ON_ERROR,
+        );
+
+        $result = $this->validator->readFileTolerantly($decodedMapConfigurations);
+
+        $this->assertSame([], $result->errors);
+        $this->assertSame(['Van'], array_column($result->normalizedMapConfigurations[0]['objects'], 'name'));
+        $this->assertSame(
+            ["Carte « fleet » (1re du fichier), objects[0].query_params.radius : la valeur contient un nombre trop grand pour être enregistré. L'objet est ignoré."],
+            $result->warnings,
+        );
+    }
+
+    #[DataProvider('exampleFileProvider')]
+    public function testExampleFileIsReadTolerantlyLikeTheImportWithoutWarning(string $exampleFileRelativePath): void
+    {
+        $exampleFileContent = file_get_contents(dirname(__DIR__, 3) . '/' . $exampleFileRelativePath);
+        $this->assertIsString($exampleFileContent);
+        $decodedMapConfigurations = json_decode($exampleFileContent, true, flags: JSON_THROW_ON_ERROR);
+
+        $result = $this->validator->readFileTolerantly($decodedMapConfigurations);
+
+        $this->assertSame([], $result->errors);
+        $this->assertSame([], $result->warnings);
+        $this->assertEquals($this->validator->validate($decodedMapConfigurations)->normalizedMapConfigurations, $result->normalizedMapConfigurations);
+    }
+
+    public function testEveryKeptMapIsTheMapJsonModeReadsWithItsTimeRulesReindexed(): void
+    {
+        $decodedMapConfigurations = [
+            self::validMapConfiguration([
+                'mapName' => 'fleet',
+                'refresh_interval' => 1500,
+                'last_known_position_max_age' => 90,
+                'time_ranges' => [
+                    ['days' => ['Mondy'], 'startTime' => 'closed'],
+                    ['days' => ['Tuesday'], 'startTime' => '08:00', 'endTime' => '24:00'],
+                    ['days' => ['Wednesday'], 'startTime' => 'Open'],
+                    ['days' => ['Thursday'], 'timeSlots' => [['startTime' => '08:00', 'endTime' => '12:00'], ['startTime' => '11:00', 'endTime' => '14:00']]],
+                ],
+                'objects' => [self::validHttpObject(['url' => '/api']), self::validHttpObject(['name' => 'Van', 'enable_sandbox' => 'yes'])],
+            ]),
+            self::validMapConfiguration(['mapName' => 'my car', 'default_zoom_level' => 'twelve', 'custom_message' => 42, 'time_ranges' => 'always']),
+            self::validMapConfiguration(['mapName' => 'Admin', 'time_ranges' => [['startTime' => 'closed'], ['days' => ['Friday'], 'startTime' => '22:00', 'endTime' => '06:00']]]),
+        ];
+
+        $result = $this->validator->readFileTolerantly($decodedMapConfigurations);
+
+        $this->assertSame([], $result->errors);
+        $this->assertCount(3, $result->normalizedMapConfigurations);
+        foreach ($decodedMapConfigurations as $mapIndex => $mapConfiguration) {
+            $expectedMapConfiguration = $this->validator->readMapTolerantly($mapConfiguration, $mapConfiguration['mapName'])->normalizedValue;
+            $expectedMapConfiguration['time_ranges'] = array_values($expectedMapConfiguration['time_ranges']);
+
+            $this->assertSame($expectedMapConfiguration, $result->normalizedMapConfigurations[$mapIndex], $mapConfiguration['mapName']);
+        }
+    }
+
+    public function testJsonModeReadingKeepsItsOwnMessageForAKeptValue(): void
+    {
+        $readingResult = $this->validator->readMapTolerantly(self::validMapConfiguration(['refresh_interval' => 1500]), 'my_car');
+
+        $this->assertStringEndsWith(PivotMessages::VALUE_KEPT_IN_JSON_MODE_MESSAGE, $readingResult->warnings[0]);
     }
 }

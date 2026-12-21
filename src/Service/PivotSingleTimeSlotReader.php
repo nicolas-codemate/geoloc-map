@@ -21,7 +21,11 @@ final readonly class PivotSingleTimeSlotReader
 
     private const string ONE_MINUTE_TIME_RULE_APPLIED_AS_CLOSED_MESSAGE = "Une règle qui n'ouvre qu'une minute est appliquée comme une règle « closed ».";
 
-    private const string TIME_SLOT_APPLIED_MESSAGE = 'Le créneau appliqué est de %s à %s.';
+    private const string TIME_SLOT_APPLIED_MESSAGE = 'Le créneau appliqué est de %s à %s : écrivez ces heures au format HH:MM pour le garder.';
+
+    private const string CORRECTION_MESSAGE = 'Corrigez la règle : %s.';
+
+    private const array TIME_RULE_KEYWORDS = [TimeRule::OPEN_KEYWORD, TimeRule::CLOSED_KEYWORD];
 
     public function __construct(
         private PivotValueChecker $valueChecker,
@@ -184,7 +188,7 @@ final readonly class PivotSingleTimeSlotReader
         // A slot must end after it starts, so a single open minute cannot be kept: closing the day is closer to it than opening it.
         if (count($openMinutes) <= 1) {
             $closedRuleMessage = [] === $openMinutes ? self::TIME_RULE_APPLIED_AS_CLOSED_MESSAGE : self::ONE_MINUTE_TIME_RULE_APPLIED_AS_CLOSED_MESSAGE;
-            $messages->addWarning($timeRulePath, $explanation . ' ' . $closedRuleMessage);
+            $messages->addWarning($timeRulePath, $explanation . ' ' . $closedRuleMessage . self::suggestCorrectedBounds($startTime, $endTime));
             unset($normalizedTimeRule['endTime']);
 
             return [...$normalizedTimeRule, 'startTime' => TimeRule::CLOSED_KEYWORD];
@@ -198,6 +202,30 @@ final readonly class PivotSingleTimeSlotReader
         );
 
         return [...$normalizedTimeRule, 'startTime' => $firstOpenMinute, 'endTime' => $lastOpenMinute];
+    }
+
+    /**
+     * A bound such as "8:00" or "Open" closes the rule, which the file did not mean: the correction gives the bound to write.
+     */
+    private static function suggestCorrectedBounds(string $startTime, string $endTime): string
+    {
+        $corrections = [];
+        $lowercasedStartTime = strtolower($startTime);
+        if ($startTime !== $lowercasedStartTime && in_array($lowercasedStartTime, self::TIME_RULE_KEYWORDS, true)) {
+            $corrections[] = sprintf('écrivez « %s » en minuscules', $lowercasedStartTime);
+        }
+
+        foreach ([$startTime, $endTime] as $bound) {
+            if (1 === preg_match('/^\d:[0-5]\d\z/', $bound)) {
+                $corrections[] = sprintf('écrivez « 0%s » au lieu de « %s »', $bound, $bound);
+            }
+        }
+
+        if ([] === $corrections) {
+            return '';
+        }
+
+        return ' ' . sprintf(self::CORRECTION_MESSAGE, implode(' et ', $corrections));
     }
 
     /**
