@@ -11,6 +11,7 @@ use Doctrine\DBAL\Exception as DatabaseException;
 use Doctrine\DBAL\Exception\TableNotFoundException;
 use Doctrine\ORM\AbstractQuery;
 use Doctrine\Persistence\ManagerRegistry;
+use SensitiveParameter;
 
 /**
  * @extends ServiceEntityRepository<AdministratorPassword>
@@ -49,5 +50,18 @@ class AdministratorPasswordRepository extends ServiceEntityRepository
         }
 
         return $passwordRow['passwordHash'] ?? null;
+    }
+
+    /**
+     * Never replaces a stored hash: the insert fails on the primary key when a row exists.
+     *
+     * @throws DatabaseException
+     */
+    public function insertPasswordHash(#[SensitiveParameter] string $passwordHash): void
+    {
+        $this->getEntityManager()->getConnection()->insert(AdministratorPassword::TABLE_NAME, [
+            'id' => AdministratorPassword::SINGLE_ROW_ID,
+            'password_hash' => $passwordHash,
+        ]);
     }
 }

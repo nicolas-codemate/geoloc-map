@@ -7,6 +7,7 @@ namespace App\Tests\Integration;
 use App\Repository\AdministratorPasswordRepository;
 use App\Security\AdministratorPasswordHash;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 class AdministratorPasswordRepositoryTest extends KernelTestCase
@@ -84,6 +85,22 @@ class AdministratorPasswordRepositoryTest extends KernelTestCase
         $this->storeAdministratorPasswordHash($storedHash);
 
         $this->assertSame($storedHash, $administratorPasswordHash->findHash()?->hash);
+    }
+
+    public function testInsertedHashIsReadAndNeverReplacedByASecondInsert(): void
+    {
+        $this->createDatabaseSchema(self::bootKernel());
+        $insertedHash = self::hashAdminPassword();
+        $this->getRepository()->insertPasswordHash($insertedHash);
+
+        try {
+            $this->getRepository()->insertPasswordHash(self::hashAdminPassword());
+            $this->fail('A second insert must be refused.');
+        } catch (UniqueConstraintViolationException) {
+        }
+
+        $this->assertSame($insertedHash, $this->getRepository()->findStoredPasswordHash());
+        $this->assertSame(1, $this->countRows('administrator_password'));
     }
 
     private function getRepository(): AdministratorPasswordRepository
