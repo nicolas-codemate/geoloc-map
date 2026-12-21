@@ -7,7 +7,7 @@ Symfony app that shows geolocated objects on Leaflet maps, served by FrankenPHP 
 - PHP is not installed locally: everything runs in Docker. `make up|down|build|logs|sh`, `make sf c="..."` (console), `make composer c="..."`, `make cc`, `make test c="..."`.
 - `make test-backup-destinations` runs the real SFTP and S3 tests (group `backup-destinations`), which `make test` skips.
 - `make test-js` runs the JavaScript tests with the host's node (the php image has none); CI runs them too.
-- Console commands: `app:configuration:prepare-source`, `app:configuration:import-initial|import|export`, `app:backup:create|list|restore|send-to-destinations|check-schedule`, `app:encryption:generate-key`, `app:encryption:verify`, `app:setup:prepare-address`.
+- Console commands: `app:configuration:prepare-source`, `app:configuration:describe-geoloc-objects|import|export`, `app:backup:create|list|restore|send-to-destinations|check-schedule`, `app:encryption:generate-key`, `app:encryption:verify`, `app:setup:prepare-address`.
 - In `database` mode the container starts without a key or a hash (not configured yet) and prints a one-time `/admin/setup` address that sets them. It refuses a malformed one, so run `app:encryption:generate-key` and `security:hash-password` with `--entrypoint php` (`docs/installation.md#install`).
 - KeyManagement is experimental: run `app:encryption:verify` before and after any upgrade of `symfony/*`.
 
@@ -23,7 +23,7 @@ Symfony app that shows geolocated objects on Leaflet maps, served by FrankenPHP 
 - Every successful save calls `ConfigurationBackupRecorder::record()` once, after the commit; an import from `/admin`, a map deletion and a restore also call it once before the change. It never throws. A path under `backups/` comes only from an id that `ConfigurationBackupStore` parsed, never from a browser value.
 - The e-mail and remote destinations, the synchronizer and the scheduler handler never throw. `GEOLOC_BACKUP_DESTINATIONS` and the mailer transport are reached through service closures only.
 - No query parameter value, URL query string, DSN, credential or third-party exception message in a log, message or view. Object pages decrypt only the edited object.
-- A command exits 1 when it refuses or fails and 0 when it did its job or had nothing to do. At container start a configuration error stops the start (`prepare-source`), while a missing key or hash and a data error do not (`import-initial`). A `SUCCESS` returned after a failure carries a comment saying why.
+- A command exits 1 when it refuses or fails and 0 when it did its job or had nothing to do. At container start a configuration error stops the start (`prepare-source`), while a missing key or hash and an unreadable `GEOLOC_OBJECTS` do not (`describe-geoloc-objects`). Nothing imports `GEOLOC_OBJECTS` at start: an empty base proposes it on `/admin`. A `SUCCESS` returned after a failure carries a comment saying why.
 - The entrypoint reads the storage mode from the stdout of `app:configuration:prepare-source`: nothing else may print there.
 
 ## Pitfalls

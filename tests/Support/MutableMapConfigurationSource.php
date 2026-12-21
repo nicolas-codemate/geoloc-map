@@ -7,9 +7,8 @@ namespace App\Tests\Support;
 use App\Model\ManualClosure;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigurationSourceInterface;
-use App\Service\RawMapConfigurationReaderInterface;
 
-final class MutableMapConfigurationSource implements MapConfigurationSourceInterface, RawMapConfigurationReaderInterface
+final class MutableMapConfigurationSource implements MapConfigurationSourceInterface
 {
     private ?JsonMapConfigurationSource $replacementSource = null;
 
@@ -64,11 +63,6 @@ final class MutableMapConfigurationSource implements MapConfigurationSourceInter
     public function closeMapManually(string $mapName, ManualClosure $manualClosure): void
     {
         $this->manualClosuresByMapName[$mapName] = $manualClosure;
-    }
-
-    public function readDecodedConfiguration(): array
-    {
-        return $this->currentSource()->readDecodedConfiguration();
     }
 
     private function currentSource(): JsonMapConfigurationSource
