@@ -18,11 +18,17 @@ use App\Service\ContentEncrypter;
 use App\Service\DatabaseConfigurationStateResolver;
 use App\Tests\Support\BackupsDirectoryLockHolderTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use Closure;
 use LogicException;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\PasswordHasher\Hasher\NativePasswordHasher;
+use Symfony\Component\PasswordHasher\Hasher\PasswordHasherAwareInterface;
+use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
+use Symfony\Component\PasswordHasher\PasswordHasherInterface;
+use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
 
 class AdministrationSetupTest extends KernelTestCase
 {
@@ -200,6 +206,43 @@ class AdministrationSetupTest extends KernelTestCase
         $this->assertRequirements(EncryptionKeySetupRequirement::UnusableKeyFile, true, $administrationSetup->requirements());
     }
 
+    public function testKeyFileWrittenByAnotherProcessDuringTheSetupIsNotReplaced(): void
+    {
+        $this->bootWithoutKeyOnMigratedBase();
+        static::getContainer()->set('security.password_hasher_factory', $this->createPasswordHasherFactoryThatFirstRuns(
+            fn () => $this->writeEncryptionKeyFile(self::SECOND_KEY . "\n"),
+        ));
+        $administrationSetup = $this->getAdministrationSetup();
+        $requirements = $administrationSetup->requirements();
+        $this->assertRequirements(EncryptionKeySetupRequirement::GenerateNew, true, $requirements);
+
+        $this->assertRefusedBecause(
+            AdministrationSetupRefusalReason::NothingWritten,
+            static fn () => $administrationSetup->complete($requirements, self::FIRST_KEY, self::NEW_PASSWORD, null),
+        );
+
+        $this->assertSame(self::SECOND_KEY . "\n", file_get_contents($this->getEncryptionKeyFilePath()));
+        $this->assertSame(0, $this->countRows('administrator_password'));
+        $this->assertSame([], glob($this->dataDirectory . '/.tmp-*'));
+    }
+
+    public function testPasswordHashStoredSinceThePageWasShownRefusesTheSetup(): void
+    {
+        $this->bootWithoutKeyOnMigratedBase();
+        $administrationSetup = $this->getAdministrationSetup();
+        $requirements = $administrationSetup->requirements();
+        $this->assertRequirements(EncryptionKeySetupRequirement::GenerateNew, true, $requirements);
+        $this->storeAdministratorPasswordHash(self::hashAdminPassword());
+
+        $this->assertRefusedBecause(
+            AdministrationSetupRefusalReason::RequirementsChanged,
+            static fn () => $administrationSetup->complete($requirements, self::FIRST_KEY, self::NEW_PASSWORD, null),
+        );
+
+        $this->assertFileDoesNotExist($this->getEncryptionKeyFilePath());
+        $this->assertRequirements(EncryptionKeySetupRequirement::GenerateNew, false, $administrationSetup->requirements());
+    }
+
     public function testKeyFromTheVariableIsNeverWrittenToAFile(): void
     {
         $this->replaceEncryptionKeyEnvironmentValue(self::FIRST_KEY);
@@ -286,6 +329,27 @@ class AdministrationSetupTest extends KernelTestCase
 
         $this->assertSame(self::FIRST_KEY . "\n", file_get_contents($this->getEncryptionKeyFilePath()));
         $this->assertSame(DatabaseConfigurationState::Configured, $this->getStateResolver()->resolve());
+    }
+
+    public function testObjectsWithoutQueryParametersNextToABackupRefuseAKeyThatDecryptsNoBackup(): void
+    {
+        $this->storeBackupUnderKey(self::FIRST_KEY);
+        $this->storeMapConfigurations([['mapName' => self::MAP_NAME, 'objects' => [['name' => 'Van', 'url' => 'https://api.example.com/van']]]]);
+        $this->bootWithoutKey();
+        $this->storeAdministratorPasswordHash(self::hashAdminPassword());
+        $administrationSetup = $this->getAdministrationSetup();
+        $requirements = $administrationSetup->requirements();
+        $this->assertRequirements(EncryptionKeySetupRequirement::AskExisting, false, $requirements);
+
+        $this->assertRefusedBecause(
+            AdministrationSetupRefusalReason::EncryptionKeyDoesNotDecryptStoredData,
+            static fn () => $administrationSetup->complete($requirements, self::THIRD_KEY, null, null),
+        );
+        $this->assertFileDoesNotExist($this->getEncryptionKeyFilePath());
+
+        $administrationSetup->complete($requirements, self::FIRST_KEY, null, null);
+
+        $this->assertSame(self::FIRST_KEY . "\n", file_get_contents($this->getEncryptionKeyFilePath()));
     }
 
     public function testSecondCompletionWithTheSameRequirementsIsRefused(): void
@@ -409,6 +473,28 @@ class AdministrationSetupTest extends KernelTestCase
         $configurationBackupStore = static::getContainer()->get(ConfigurationBackupStore::class);
         $this->assertInstanceOf(ConfigurationBackupStore::class, $configurationBackupStore);
         $configurationBackupStore->runExclusively(static fn () => $configurationBackupStore->write('[]', ConfigurationBackupReason::Manual, 0));
+    }
+
+    /**
+     * Hashing the password happens between the check of the requirements and the write of the key file: the given
+     * callback plays another process that writes the key file there without taking the setup lock.
+     *
+     * @param Closure(): mixed $runBeforeHashing
+     */
+    private function createPasswordHasherFactoryThatFirstRuns(Closure $runBeforeHashing): PasswordHasherFactoryInterface
+    {
+        return new class ($runBeforeHashing) implements PasswordHasherFactoryInterface {
+            public function __construct(private readonly Closure $runBeforeHashing)
+            {
+            }
+
+            public function getPasswordHasher(string|PasswordAuthenticatedUserInterface|PasswordHasherAwareInterface $user): PasswordHasherInterface
+            {
+                ($this->runBeforeHashing)();
+
+                return new NativePasswordHasher(cost: 4);
+            }
+        };
     }
 
     private function listenToAdministrationLogs(): void

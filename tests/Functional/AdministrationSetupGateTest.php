@@ -232,6 +232,25 @@ class AdministrationSetupGateTest extends WebTestCase
         self::assertResponseNotHasHeader('Set-Cookie');
     }
 
+    public function testProofCookieOfAnotherSessionAnswersNotFound(): void
+    {
+        $client = $this->createNotConfiguredClient();
+        $setupToken = $this->generateSetupToken();
+        $this->openSetupPage($client, $setupToken);
+        self::assertResponseIsSuccessful();
+        $proofCookieOfTheFirstSession = $this->getProofCookie($client);
+
+        $client->getCookieJar()->clear();
+        $this->openSetupPage($client, $setupToken);
+        self::assertResponseIsSuccessful();
+        $this->assertNotSame($proofCookieOfTheFirstSession->getValue(), $this->getProofCookie($client)->getValue());
+        $client->getCookieJar()->set($proofCookieOfTheFirstSession);
+
+        $client->request('GET', self::SETUP_PATH);
+
+        self::assertResponseStatusCodeSame(404);
+    }
+
     public function testProofOfAPreviousTokenAnswersNotFound(): void
     {
         $client = $this->createNotConfiguredClient();
@@ -302,6 +321,10 @@ class AdministrationSetupGateTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(303);
         self::assertResponseHeaderSame('Location', '/admin/login');
+        $sessionAfterTheRedirect = $client->getSession();
+        $this->assertNotNull($sessionAfterTheRedirect);
+        $this->assertFalse($sessionAfterTheRedirect->has(AdministrationSetupSession::PENDING_SETUP_ATTRIBUTE_NAME));
+        $this->assertFalse($sessionAfterTheRedirect->has(AdministrationSetupSession::PROOF_ATTRIBUTE_NAME));
         $client->followRedirect();
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('[data-flash-type="warning"]', 'La configuration a été terminée ailleurs');
@@ -334,10 +357,14 @@ class AdministrationSetupGateTest extends WebTestCase
         self::assertResponseIsSuccessful();
 
         $this->completeSetupElsewhere();
+        $this->sendSessionAndProofCookiesOverHttpToo($client);
         $client->request('GET', 'http://localhost' . self::SETUP_PATH);
 
         self::assertResponseStatusCodeSame(404);
         self::assertResponseNotHasHeader('Set-Cookie');
+        $session = $client->getRequest()->getSession();
+        $this->assertInstanceOf(Session::class, $session);
+        $this->assertSame(0, $session->getUsageIndex());
     }
 
     public function testMadeUpSessionCookieOnTheSetupPageOfAConfiguredInstallationStartsNoSession(): void
@@ -409,6 +436,28 @@ class AdministrationSetupGateTest extends WebTestCase
             $generatedEncodedEncryptionKey,
         ));
         $session->save();
+    }
+
+    private function getProofCookie(KernelBrowser $client): Cookie
+    {
+        $proofCookie = $client->getCookieJar()->get(AdministrationSetupSession::PROOF_COOKIE_NAME, self::SETUP_PATH);
+        $this->assertNotNull($proofCookie);
+
+        return $proofCookie;
+    }
+
+    /**
+     * Behind a proxy that handles HTTPS while TRUSTED_PROXIES is not set, the browser sends its Secure cookies and the
+     * request reaches the application over HTTP. The cookie jar never sends a Secure cookie over HTTP.
+     */
+    private function sendSessionAndProofCookiesOverHttpToo(KernelBrowser $client): void
+    {
+        $cookieJar = $client->getCookieJar();
+        foreach ([$this->getSessionCookieName() => '/', AdministrationSetupSession::PROOF_COOKIE_NAME => self::SETUP_PATH] as $cookieName => $cookiePath) {
+            $secureCookie = $cookieJar->get($cookieName, $cookiePath);
+            $this->assertNotNull($secureCookie, $cookieName);
+            $cookieJar->set(new Cookie($cookieName, $secureCookie->getValue(), null, $secureCookie->getPath(), $secureCookie->getDomain(), false));
+        }
     }
 
     private function getSessionCookieName(): string

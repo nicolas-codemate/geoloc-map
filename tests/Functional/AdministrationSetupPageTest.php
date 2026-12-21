@@ -6,6 +6,7 @@ namespace App\Tests\Functional;
 
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\DatabaseConfigurationState;
+use App\Security\AdministrationSetupSession;
 use App\Service\AdministrationSetupToken;
 use App\Service\ConfigurationBackupStore;
 use App\Service\DatabaseConfigurationStateResolver;
@@ -17,6 +18,7 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\DomCrawler\Field\ChoiceFormField;
 use Symfony\Component\DomCrawler\Form;
+use Symfony\Component\HttpFoundation\Session\SessionInterface;
 
 class AdministrationSetupPageTest extends WebTestCase
 {
@@ -62,10 +64,13 @@ class AdministrationSetupPageTest extends WebTestCase
         self::assertSelectorExists('[data-controller="copy-text text-download"][data-text-download-file-name-value="geoloc-map-encryption-key.txt"]');
         $this->assertSetupFormFields($client, ['encryptionKeyCopied', 'password']);
         $this->assertStringNotContainsString($this->setupToken, (string) $client->getResponse()->getContent());
+        $this->assertTrue($this->getClientSession($client)->has(AdministrationSetupSession::PENDING_SETUP_ATTRIBUTE_NAME));
 
         $this->submitSetupForm($client, encryptionKeyCopied: true, password: self::NEW_PASSWORD);
 
         self::assertResponseRedirects('/admin', 303);
+        $this->assertFalse($this->getClientSession($client)->has(AdministrationSetupSession::PENDING_SETUP_ATTRIBUTE_NAME));
+        $this->assertFalse($this->getClientSession($client)->has(AdministrationSetupSession::PROOF_ATTRIBUTE_NAME));
         $this->assertSame($shownKey . "\n", file_get_contents($this->getEncryptionKeyFilePath()));
         $this->assertSame(0o600, fileperms($this->getEncryptionKeyFilePath()) & 0o777);
         $this->assertSame(DatabaseConfigurationState::Configured, $this->getStateResolver()->resolve());
@@ -301,6 +306,29 @@ class AdministrationSetupPageTest extends WebTestCase
         self::assertResponseRedirects('/admin', 303);
     }
 
+    public function testPasswordSavedFromAnotherBrowserKeepsTheShownKeyAndAsksItAlone(): void
+    {
+        $client = $this->createNotConfiguredClient();
+        $this->openSetupPage($client);
+        $shownKey = $this->readShownKey($client);
+        $setupForm = $this->fillSetupForm($client, encryptionKeyCopied: true, password: self::NEW_PASSWORD);
+
+        $this->storeAdministratorPasswordHash(self::hashAdminPassword());
+        $client->submit($setupForm);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorTextContains('[data-setup-notices]', "La configuration a changé depuis l'affichage de cette page.");
+        self::assertSelectorTextNotContains('[data-setup-notices]', self::KEY_NOT_SAVED_SENTENCE);
+        $this->assertSame($shownKey, $this->readShownKey($client));
+        $this->assertSetupFormFields($client, ['encryptionKeyCopied']);
+        $this->assertFileDoesNotExist($this->getEncryptionKeyFilePath());
+
+        $this->submitSetupForm($client, encryptionKeyCopied: true);
+
+        self::assertResponseRedirects('/admin/login', 303);
+        $this->assertSame($shownKey . "\n", file_get_contents($this->getEncryptionKeyFilePath()));
+    }
+
     public function testReloadAfterAKeyWasSavedElsewhereReportsTheShownKeyAsNotSaved(): void
     {
         $client = $this->createNotConfiguredClient();
@@ -452,6 +480,14 @@ class AdministrationSetupPageTest extends WebTestCase
         foreach ($secrets as $secret) {
             $this->assertStringNotContainsString($secret, $serializedLogRecords);
         }
+    }
+
+    private function getClientSession(KernelBrowser $client): SessionInterface
+    {
+        $session = $client->getSession();
+        $this->assertNotNull($session);
+
+        return $session;
     }
 
     private function getStateResolver(): DatabaseConfigurationStateResolver
