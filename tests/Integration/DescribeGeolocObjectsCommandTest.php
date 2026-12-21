@@ -99,6 +99,24 @@ class DescribeGeolocObjectsCommandTest extends KernelTestCase
         $this->assertNothingWasWritten();
     }
 
+    public function testWaitingMapsWithDeviationsAndAKeyFileWithoutPasswordHashPointToTheSetupAddress(): void
+    {
+        $this->replaceGeolocObjectsEnvironmentValue(self::DEVIATION_FIXTURE_PATH);
+        $this->removeEncryptionKeyEnvironmentValue();
+        $this->writeEncryptionKeyFile(self::ENCRYPTION_KEY . "\n");
+        $this->bootKernelWithEmptyDatabase();
+
+        $executionResult = $this->runDescribeCommand();
+
+        $this->assertCommandIsSuccessful($executionResult);
+        $this->assertSame(
+            'GEOLOC_OBJECTS holds 3 map(s) waiting for their import, with 15 warning(s). app:configuration:import <file> refuses the values the json mode replaced, dropped or kept:'
+            . " set an administrator password through the setup address to import the maps in /admin as the json mode served them.\n",
+            $executionResult->getOutput(),
+        );
+        $this->assertNothingWasWritten();
+    }
+
     /**
      * @return iterable<string, array{string}>
      */
