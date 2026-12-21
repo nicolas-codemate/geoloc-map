@@ -7,11 +7,14 @@ namespace App\Tests\Functional;
 use App\Controller\Admin\AdministrationGeolocObjectsImportConfirmController;
 use App\Controller\Admin\AdministrationGeolocObjectsImportPreviewController;
 use App\Form\ExpiredFormMessage;
+use App\Repository\MapDefinitionRepository;
 use App\Tests\Support\AdministrationPageAssertionsTrait;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use Closure;
 use DateTimeImmutable;
+use Doctrine\Persistence\ManagerRegistry;
 use Psr\Log\LogLevel;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -41,6 +44,8 @@ class AdministrationGeolocObjectsImportTest extends WebTestCase
     ];
 
     private const string IMPORT_BUTTON_LABEL = 'Importer les cartes';
+
+    private const string BACKUP_FAILED_WARNING = "Les modifications sont enregistrées, mais la sauvegarde automatique a échoué\u{202F}: l'erreur est journalisée.";
 
     protected function tearDown(): void
     {
@@ -121,15 +126,9 @@ class AdministrationGeolocObjectsImportTest extends WebTestCase
         $backupFileNames = $this->findBackupFileNames();
         $this->assertCount(1, $backupFileNames);
         $this->assertStringContainsString('-initial-3maps', $backupFileNames[0]);
-        $warningLogMessages = [];
-        foreach ($logger->cleanLogs() as [$loggedLevel, $loggedMessage]) {
-            if (LogLevel::WARNING === $loggedLevel) {
-                $warningLogMessages[] = $loggedMessage;
-            }
-        }
         $this->assertSame(
             array_map(static fn (string $warning): string => 'GEOLOC_OBJECTS imported with a warning: ' . $warning, $previewedWarnings),
-            $warningLogMessages,
+            $this->readWarningLogMessages($logger),
         );
 
         $listCrawler = $client->followRedirect();
@@ -274,12 +273,48 @@ class AdministrationGeolocObjectsImportTest extends WebTestCase
         self::assertSelectorTextSame('[data-flash-type="error"]', AdministrationGeolocObjectsImportConfirmController::CONFIGURATION_CHANGED_MESSAGE);
         $this->assertSame(['map_created_meanwhile'], $this->fetchStoredMapNamesOrderedBy('id'));
         $this->assertSame([], $this->findBackupFileNames());
+
+        $client->submit($this->findImportForm($previewCrawler));
+
+        self::assertResponseRedirects(self::PREVIEW_PATH, 303);
+        $client->followRedirect();
+        self::assertResponseRedirects('/admin', 303);
+        $listCrawler = $client->followRedirect();
+        $this->assertSame(
+            [AdministrationGeolocObjectsImportConfirmController::NO_PREVIEWED_IMPORT_MESSAGE, AdministrationGeolocObjectsImportPreviewController::BASE_HOLDS_MAPS_MESSAGE],
+            $listCrawler->filter('[data-flash-type="error"]')->each(static fn (Crawler $flashMessage): string => $flashMessage->text()),
+        );
     }
 
-    public function testFailureWhileStoringKeepsTheBaseEmptyAndLeadsBackToThePreview(): void
+    public function testMapStoredWhileThePreviewIsBuiltRedirectsToTheMapList(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([], keepKernelBetweenRequests: true);
+        $managerRegistry = static::getContainer()->get('doctrine');
+        $this->assertInstanceOf(ManagerRegistry::class, $managerRegistry);
+        static::getContainer()->set(MapDefinitionRepository::class, $this->createRepositoryStoringAMapOnceTheBaseIsFoundEmpty(
+            $managerRegistry,
+            fn () => $this->storeMapConfigurations([['mapName' => 'map_created_meanwhile']]),
+        ));
+
+        $client->request('GET', self::PREVIEW_PATH);
+
+        self::assertResponseRedirects('/admin', 303);
+        $client->followRedirect();
+        self::assertSelectorTextSame('[data-flash-type="error"]', AdministrationGeolocObjectsImportPreviewController::BASE_HOLDS_MAPS_MESSAGE);
+        $this->assertSame(['map_created_meanwhile'], $this->fetchStoredMapNamesOrderedBy('id'));
+    }
+
+    public function testFailureWhileStoringKeepsTheBaseEmptyLogsNoDeviationAndLeadsBackToThePreview(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps(
+            [],
+            fn () => $this->replaceGeolocObjectsEnvironmentValue(self::DEVIATION_FIXTURE_PATH),
+            keepKernelBetweenRequests: true,
+        );
+        $logger = new BufferingLogger();
+        static::getContainer()->set('monolog.logger.configuration_backup', $logger);
         $previewCrawler = $client->request('GET', self::PREVIEW_PATH);
+        $this->assertNotSame([], $this->readWarnings($previewCrawler));
         $this->makeEveryFlushFailWithALostConnection();
 
         $client->submit($this->findImportForm($previewCrawler));
@@ -287,6 +322,7 @@ class AdministrationGeolocObjectsImportTest extends WebTestCase
         self::assertResponseRedirects(self::PREVIEW_PATH, 303);
         $this->assertSame([], $this->fetchStoredMapNamesOrderedBy('id'));
         $this->assertSame([], $this->findBackupFileNames());
+        $this->assertSame([], $this->readWarningLogMessages($logger));
         $client->followRedirect();
         self::assertSelectorTextSame('[data-flash-type="error"]', "L'import a échoué\u{202F}: aucune modification n'a été enregistrée.");
         self::assertSelectorExists('button:contains("' . self::IMPORT_BUTTON_LABEL . '")');
@@ -309,6 +345,97 @@ class AdministrationGeolocObjectsImportTest extends WebTestCase
         self::assertResponseRedirects('/admin', 303);
         $this->assertSame(['inline_map'], $this->fetchStoredMapNamesOrderedBy('id'));
         $this->assertSame(1500, (int) $this->getDatabaseConnection()->fetchOne('SELECT refresh_interval FROM map_definition'));
+        $client->followRedirect();
+        self::assertSelectorTextSame('[data-flash-type="success"]', "GEOLOC_OBJECTS a été importé\u{202F}: 1 carte.");
+    }
+
+    public function testBackupThatCannotBeWrittenAfterTheImportShowsAWarningAndKeepsTheMaps(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+        $previewCrawler = $client->request('GET', self::PREVIEW_PATH);
+        touch($this->getTemporarySqliteDirectory() . '/backups');
+
+        $client->submit($this->findImportForm($previewCrawler));
+
+        self::assertResponseRedirects('/admin', 303);
+        $this->assertSame(self::TEST_FIXTURE_MAP_NAMES, $this->fetchStoredMapNamesOrderedBy('id'));
+        $listCrawler = $client->followRedirect();
+        self::assertSelectorTextSame('[data-flash-type="success"]', "GEOLOC_OBJECTS a été importé\u{202F}: 6 cartes.");
+        $this->assertSame(
+            ["Aucune sauvegarde de l'état précédent\u{202F}: elle n'a pas pu être écrite.", self::BACKUP_FAILED_WARNING],
+            $listCrawler->filter('[data-flash-type="warning"]')->each(static fn (Crawler $flashMessage): string => $flashMessage->text()),
+        );
+    }
+
+    public function testConfirmationReplayedAfterTheImportedMapsWereDeletedImportsNothing(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([], fn () => $this->replaceGeolocObjectsEnvironmentValue('[{"mapName": "inline_map"}]'));
+        $importForm = $this->findImportForm($client->request('GET', self::PREVIEW_PATH));
+        $client->submit($importForm);
+        self::assertResponseRedirects('/admin', 303);
+        $deletionCrawler = $client->request('GET', '/admin/maps/inline_map/delete');
+        $client->submit($deletionCrawler->selectButton('Supprimer la carte')->form());
+        $this->assertSame([], $this->fetchStoredMapNamesOrderedBy('id'));
+
+        $client->submit($importForm);
+
+        self::assertResponseRedirects(self::PREVIEW_PATH, 303);
+        $this->assertSame([], $this->fetchStoredMapNamesOrderedBy('id'));
+        $client->followRedirect();
+        self::assertSelectorTextSame('[data-flash-type="error"]', AdministrationGeolocObjectsImportConfirmController::NO_PREVIEWED_IMPORT_MESSAGE);
+    }
+
+    /**
+     * @param Closure(): void $storeMapMeanwhile
+     */
+    private function createRepositoryStoringAMapOnceTheBaseIsFoundEmpty(ManagerRegistry $managerRegistry, Closure $storeMapMeanwhile): MapDefinitionRepository
+    {
+        return new class ($managerRegistry, $storeMapMeanwhile) extends MapDefinitionRepository {
+            private bool $baseFoundEmpty = false;
+
+            private bool $mapStored = false;
+
+            /**
+             * @param Closure(): void $storeMapMeanwhile
+             */
+            public function __construct(ManagerRegistry $managerRegistry, private readonly Closure $storeMapMeanwhile)
+            {
+                parent::__construct($managerRegistry);
+            }
+
+            public function hasAnyMapDefinition(): bool
+            {
+                $hasAnyMapDefinition = parent::hasAnyMapDefinition();
+                $this->baseFoundEmpty = !$hasAnyMapDefinition;
+
+                return $hasAnyMapDefinition;
+            }
+
+            public function computeConfigurationFingerprint(): string
+            {
+                if ($this->baseFoundEmpty && !$this->mapStored) {
+                    $this->mapStored = true;
+                    ($this->storeMapMeanwhile)();
+                }
+
+                return parent::computeConfigurationFingerprint();
+            }
+        };
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function readWarningLogMessages(BufferingLogger $logger): array
+    {
+        $warningLogMessages = [];
+        foreach ($logger->cleanLogs() as [$loggedLevel, $loggedMessage]) {
+            if (LogLevel::WARNING === $loggedLevel) {
+                $warningLogMessages[] = $loggedMessage;
+            }
+        }
+
+        return $warningLogMessages;
     }
 
     private function findImportForm(Crawler $previewCrawler): Form

@@ -1085,6 +1085,23 @@ class PivotMapConfigurationValidatorTest extends TestCase
             [],
         ];
 
+        yield 'a map whose name holds a plus sign is kept, since the administration addresses keep it as it is' => [
+            [['mapName' => 'kept'], ['mapName' => 'north+south']],
+            ['kept', 'north+south'],
+            ['2e carte du fichier, mapName : ' . $nameCharactersMessage . ' ' . self::mapNameImportedAsServedInJsonMode('north+south')],
+            [],
+        ];
+
+        yield 'names that differ only by the case of an accented letter are dropped like an ASCII case' => [
+            [['mapName' => 'Élan'], ['mapName' => 'élan']],
+            ['Élan'],
+            [
+                '1re carte du fichier, mapName : ' . $nameCharactersMessage . ' ' . self::mapNameImportedAsServedInJsonMode('Élan'),
+                "2e carte du fichier, mapName : le nom « élan » ne diffère que par les majuscules de « Élan », le nom de la 1re carte du fichier. Le mode json sert les deux cartes, mais l'administration ne distingue pas les majuscules dans les noms : la carte est ignorée. Créez-la de nouveau dans l'administration sous un autre nom.",
+            ],
+            [],
+        ];
+
         yield 'a later exact copy of a name dropped for its case is dropped as never served' => [
             [['mapName' => 'Fleet'], ['mapName' => 'fleet'], ['mapName' => 'fleet']],
             ['Fleet'],

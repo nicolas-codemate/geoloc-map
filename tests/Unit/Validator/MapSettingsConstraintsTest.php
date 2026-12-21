@@ -368,6 +368,7 @@ class MapSettingsConstraintsTest extends TestCase
         yield 'zero' => [0, 0, false];
         yield '90 s rounded up to 2 min' => [90, 2, true];
         yield '30 s rounded up to 1 min' => [30, 1, true];
+        yield '61 s rounded up to 2 min' => [61, 2, true];
     }
 
     #[DataProvider('storedLastKnownPositionMaxAgeProvider')]
