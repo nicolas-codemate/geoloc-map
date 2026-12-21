@@ -12,6 +12,7 @@ enum DocumentationSection
     case BackupByEmail;
     case DatabaseModeStartup;
     case DataDirectory;
+    case NotConfiguredYet;
 
     private const string OPERATIONS_GUIDE = 'docs/operations.md';
 
@@ -21,7 +22,7 @@ enum DocumentationSection
     {
         return match ($this) {
             self::EncryptionKey, self::CopiesOutsideTheServer, self::BackupByEmail => self::OPERATIONS_GUIDE,
-            self::PasswordHashDollarSign, self::DatabaseModeStartup, self::DataDirectory => self::INSTALLATION_GUIDE,
+            self::PasswordHashDollarSign, self::DatabaseModeStartup, self::DataDirectory, self::NotConfiguredYet => self::INSTALLATION_GUIDE,
         };
     }
 
@@ -34,6 +35,7 @@ enum DocumentationSection
             self::BackupByEmail => 'By e-mail',
             self::DatabaseModeStartup => 'Startup in `database` mode',
             self::DataDirectory => 'Data directory',
+            self::NotConfiguredYet => 'Not configured yet',
         };
     }
 

@@ -2,7 +2,7 @@
 
 This guide installs geoloc-map on a server from the published Docker image, then keeps it up to date. Two files are enough: `compose.yaml` and `.env`, in a folder of the server. No clone of the repository and no build are needed.
 
-- [Requirements](#requirements) and [Install](#install): a new installation in three steps, with the administration under `/admin`.
+- [Requirements](#requirements) and [Install](#install): a new installation with the administration under `/admin`, with `docker compose` or Portainer. The key and the password are set in the browser, from the [setup address](#the-setup-address) of the logs, or in variables.
 - [Without administration](#without-administration): the maps served from a JSON file.
 - [Environment variables](#environment-variables): every variable, in one table, and [the "$" in the hash](#the--in-the-hash).
 - [The `config` folder](#the-config-folder), [HTTPS](#https) and the optional [scheduled backups service](#scheduled-backups-service).
@@ -22,6 +22,77 @@ The backups, the encryption key and the security settings are in the [Operations
 ## Install
 
 This installation runs in `database` mode, with the administration under `/admin`: the maps are created and edited in the browser. To serve the maps from a JSON file instead, see [Without administration](#without-administration).
+
+Choose one of three ways:
+
+- [With `docker compose`](#with-docker-compose): on a server where you run commands. The encryption key and the password are set in the browser.
+- [With Portainer](#with-portainer): from the web interface of Portainer, without a terminal. The encryption key and the password are set in the browser.
+- [With the key and the hash in variables](#with-the-key-and-the-hash-in-variables): commands generate the key and the hash of the password, and `.env` holds them, for an installation whose secrets are managed outside the application.
+
+In the first two ways, the container starts [not configured yet](#not-configured-yet) and writes a one-time setup address in its logs. The page at this address generates the encryption key, writes it to the key file of the data volume, and asks the administrator password (see [The setup address](#the-setup-address)).
+
+### With `docker compose`
+
+1. Create a folder, download the two files, and generate the secret of the application:
+
+   ```bash
+   mkdir geoloc-map && cd geoloc-map
+   curl -fsSLO https://raw.githubusercontent.com/nicolas-codemate/geoloc-map/main/deploy/compose.yaml
+   curl -fsSLO https://raw.githubusercontent.com/nicolas-codemate/geoloc-map/main/deploy/.env.example
+   cp .env.example .env
+   chmod 600 .env
+   mkdir config
+   openssl rand -hex 32
+   ```
+
+2. Fill `.env`. `GEOLOC_MAP_VERSION` is the value of `.env.example`, such as `1.1.0`:
+
+   ```bash
+   GEOLOC_MAP_VERSION=1.1.0
+   SERVER_NAME=carte.example.com
+   APP_SECRET=the-64-characters-printed-by-openssl
+   GEOLOC_CONFIG_STORAGE=database
+   ```
+
+   The other lines of `.env` are optional and commented out. Each one is described in [Environment variables](#environment-variables).
+
+3. Start the containers, then read the setup address in the logs:
+
+   ```bash
+   docker compose up -d
+   docker compose logs php | grep "Setup address" | tail -n 1
+   ```
+
+   The line reads `Setup address, valid until the next start: https://carte.example.com/admin/setup?token=...`. Each start writes a new address, and the previous ones stop working: use the last line. Caddy obtains the certificate of the domain at this first start (see [HTTPS](#https)).
+
+4. Open the address in a browser. The page shows the generated encryption key: copy it outside the server, in a password manager for example, with `Copier la clé` or `Télécharger la clé`, and check `J'ai copié la clé en lieu sûr`. Without this copy, the backups sent out of the server cannot be decrypted after the loss of the data volume (see [Encryption key](operations.md#encryption-key)). Then type the administrator password twice, 12 characters at least, and press `Enregistrer la configuration`.
+
+   The page then opens `Cartes`, logged in, which offers to create the first map. A map answers at `https://carte.example.com/<name of the map>`. The setup address now answers 404: the next logins go through `https://carte.example.com/admin/login`. The page is described in [Setup page](administration.md#setup-page).
+
+### With Portainer
+
+1. Create a stack (`Stacks`, then `Add stack`), and paste the content of [`compose.yaml`](https://raw.githubusercontent.com/nicolas-codemate/geoloc-map/main/deploy/compose.yaml) in the `Web editor`. Replace `env_file: .env` with `env_file: stack.env` in both services: Portainer saves the variables of the stack in a file named `stack.env`.
+
+   Keep the line `- geoloc_data:/app/var/data` of the `php` service. The named volume `geoloc_data` holds the base, the backups, and the key file that the setup page writes: without it, the next update of the image loses them, and each start logs `is not a mount point` (see [Data directory](#data-directory)).
+
+2. Add these variables under `Environment variables`. `APP_SECRET` is a random value, such as 64 hexadecimal characters from a password manager or from `openssl rand -hex 32`:
+
+   | Name | Value |
+   |------|-------|
+   | `GEOLOC_MAP_VERSION` | The value of `GEOLOC_MAP_VERSION` in [`.env.example`](https://raw.githubusercontent.com/nicolas-codemate/geoloc-map/main/deploy/.env.example), such as `1.1.0` |
+   | `SERVER_NAME` | The domain name of the site, such as `carte.example.com` |
+   | `APP_SECRET` | The random value |
+   | `GEOLOC_CONFIG_STORAGE` | `database` |
+
+   The other variables are optional, and described in [Environment variables](#environment-variables).
+
+3. Press `Deploy the stack`. Then open the logs of the `php` container: in `Containers`, the container named after the stack, such as `geoloc-map-php-1`, then `Logs`. Type `Setup address` in the search field of the logs, and use the last line: each start writes a new address, and the previous ones stop working.
+
+4. Open the address in a browser, and fill the page as in step 4 of [With `docker compose`](#with-docker-compose).
+
+### With the key and the hash in variables
+
+The key and the hash are generated before the first start and set in `.env`. The container starts configured, so it writes no setup address.
 
 1. Create a folder, download the two files, and generate the three secrets. `<version>` is the value of `GEOLOC_MAP_VERSION` in `.env.example`, such as `1.1.0`:
 
@@ -69,17 +140,38 @@ This installation runs in `database` mode, with the administration under `/admin
 
    Open `https://carte.example.com/admin/login` and enter the password. The page `Cartes` offers to create the first map. A map answers at `https://carte.example.com/<name of the map>`.
 
-Then restrict `/admin` to your network if it does not need to be public (see [Restrict /admin to an internal network](operations.md#restrict-admin-to-an-internal-network)), and send the backups out of the server (see [Copies outside the server](operations.md#copies-outside-the-server)).
+### After the install
 
-To start from maps that already exist in a JSON file, put the file in `config/geoloc.json` and add `GEOLOC_OBJECTS=/etc/geoloc-map/geoloc.json` to `.env` before step 3: the first start copies its maps into the base (see [Initial import](#initial-import)).
+Restrict `/admin` to your network if it does not need to be public (see [Restrict /admin to an internal network](operations.md#restrict-admin-to-an-internal-network)), and send the backups out of the server (see [Copies outside the server](operations.md#copies-outside-the-server)).
+
+To start from maps that already exist in a JSON file, put the file in `config/geoloc.json` and add `GEOLOC_OBJECTS=/etc/geoloc-map/geoloc.json` to `.env` before the first start (see [Initial import](#initial-import)). With the key and the hash in variables, the first start copies its maps into the base. With the setup page, the first start has no key yet and skips the copy, and the page does not run it: once the setup is saved, restart the container (`docker compose restart`, or `Restart` on the container in Portainer), and that start copies the maps.
 
 `docker compose down` stops the containers and keeps the volumes. Never run `docker compose down -v` on a server you keep: it deletes the base, the backups, the key file and the certificates (see [Back up the server files](operations.md#back-up-the-server-files)).
+
+### The setup address
+
+In `database` mode, while the installation is [not configured yet](#not-configured-yet), each start of the `php` service ends its startup steps with two lines like these:
+
+```
+Setup address, valid until the next start: https://carte.example.com/admin/setup?token=3vJ1q0bS0kq3...
+Open it in a browser: the setup page generates the encryption key and asks the administrator password.
+```
+
+The second line says what the page asks: the key and the password, the password only when a key is set, the key only when a hash is set. When the data volume already holds encrypted data, in the base or in `backups/`, the page asks the key this data was encrypted with instead of generating one (see [Setup page](administration.md#setup-page)).
+
+- The address works until the setup is saved, or until the next start. Each start writes a new address and the previous ones stop working: use the last line of the logs. The `scheduler` service and the one-off containers that run a console command never write one.
+- The address takes the host and the port of the first address of `SERVER_NAME`. When the browser reaches the site at another address, change them in the address: with `HTTPS_PORT=8443`, add `:8443` after the host; behind a reverse proxy, use the public domain of the site. When `SERVER_NAME` names no host, such as `:80`, the address holds `YOUR-DOMAIN` and a third line asks to replace it.
+- The page needs HTTPS. A valid address that reaches the application over HTTP answers 403 with the page `Adresse de configuration désactivée`, and stops working: the token travelled in clear. Serve the site over HTTPS (behind a reverse proxy that handles HTTPS, set `TRUSTED_PROXIES`, see [Behind a reverse proxy](operations.md#behind-a-reverse-proxy)), then restart the container to get a new address.
+- Without the token, with the token of an earlier start, or once the setup is saved, `/admin/setup` answers 404 like an unknown page.
+- The restriction of `/admin` to an internal network applies to `/admin/setup` too (see [Restrict /admin to an internal network](operations.md#restrict-admin-to-an-internal-network)): open the address from that network, or add the restriction after the setup.
+- The token appears in the start line only: Caddy writes `token=REDACTED` in its access log, and the page drops the token from the address bar as soon as it opens. A reverse proxy in front of the container can log the whole address, though. Until the setup is saved, whoever reads these logs, or the logs of the container, can open the page: keep them private.
+- The page writes the key to the key file `encryption.key` of the data volume (see [Key file](operations.md#key-file)), then the hash in the table `administrator_password` of the base. The application leaves the state not configured yet at once, without a restart, and logs `Administration configured.` in the channel `admin_authentication`. The page imports nothing: restart the container once to run the initial import of `GEOLOC_OBJECTS` skipped without a key (see [Initial import](#initial-import)).
 
 ## Without administration
 
 In `json` mode, the application serves the maps of `GEOLOC_OBJECTS`, read at each start. It stores nothing, needs no key, and every path under `/admin` answers 404. The format of the maps is in the [Configuration guide](configuration.md).
 
-1. Follow step 1 of [Install](#install) without the key and the hash, then write the maps in `config/geoloc.json`, starting from the example of the repository. The file can hold API keys: keep it readable by you only.
+1. Follow step 1 of [With `docker compose`](#with-docker-compose), then write the maps in `config/geoloc.json`, starting from the example of the repository. The file can hold API keys: keep it readable by you only.
 
    ```bash
    curl -fsSL -o config/geoloc.json https://raw.githubusercontent.com/nicolas-codemate/geoloc-map/main/geoloc.example.json
@@ -121,13 +213,13 @@ Every variable is read when the container starts: after a change in `.env`, recr
 | Variable | Default | Read by | Effect |
 |----------|---------|---------|--------|
 | `GEOLOC_MAP_VERSION` | none, required | Compose | Version of the image `nicolascodemate/geoloc-map`, such as `1.1.0`. See [Image version](#image-version). |
-| `SERVER_NAME` | `localhost` | Caddy, and the e-mails of the backups | Domain name of the site, such as `carte.example.com` (`https://carte.example.com` works too). Caddy obtains the certificate of this name (see [HTTPS](#https)). With `:80` or an `http://` address, `/admin` answers 403. The backup e-mails name the instance after it. |
+| `SERVER_NAME` | `localhost` | Caddy, and the e-mails of the backups | Domain name of the site, such as `carte.example.com` (`https://carte.example.com` works too). Caddy obtains the certificate of this name (see [HTTPS](#https)). With `:80` or an `http://` address, `/admin` answers 403. The backup e-mails name the instance after it, and the [setup address](#the-setup-address) is built from it. |
 | `APP_SECRET` | none, required | Both modes | Secret of the application, such as the output of `openssl rand -hex 32`. Empty, the container starts, but every map page answers 500 and the logs show `A non-empty secret is required.` Without the line, the image uses a public value. |
 | `GEOLOC_CONFIG_STORAGE` | `json` | Both modes | `json` or `database`. Any other value stops the container. See [Configuration storage mode](#configuration-storage-mode). |
 | `GEOLOC_OBJECTS` | empty | `json`: every start. `database`: the first start only | The maps, as inline JSON or the path of a `.json` file in the container, such as `/etc/geoloc-map/geoloc.json`. In `database` mode, it fills an empty base once and is ignored after. See [Initial import](#initial-import) and the [Configuration guide](configuration.md). |
 | `GEOLOC_DATA_DIR` | `var/data` (`/app/var/data` in the image) | `database` only | Directory of the SQLite base, of `backups/` and of the key file `encryption.key`. A relative path starts from `/app`. Keep it unset: `compose.yaml` mounts the volume `geoloc_data` there. See [Data directory](#data-directory). |
-| `GEOLOC_ENCRYPTION_KEY` | empty | `database` only | Key that encrypts the query parameters stored in the base. Empty: the key file `encryption.key` of the data directory is read instead (see [Key file](operations.md#key-file)). Without a key in either place, the container starts [not configured yet](#not-configured-yet) and serves no map. A malformed key stops the container. See [Encryption key](operations.md#encryption-key). |
-| `ADMIN_PASSWORD_HASH` | empty | `database` only | Hash of the administrator password. Empty: the hash stored in the base is read instead (see [Startup in `database` mode](#startup-in-database-mode)). Without a hash in either place, every path under `/admin` answers 404. A malformed hash stops the container. See [Generate the password hash](#generate-the-password-hash). |
+| `GEOLOC_ENCRYPTION_KEY` | empty | `database` only | Key that encrypts the query parameters stored in the base. Empty: the key file `encryption.key` of the data directory is read instead (see [Key file](operations.md#key-file)). Without a key in either place, the container starts [not configured yet](#not-configured-yet) and serves no map, until the [setup page](#the-setup-address) writes the key file. A malformed key stops the container. See [Encryption key](operations.md#encryption-key). |
+| `ADMIN_PASSWORD_HASH` | empty | `database` only | Hash of the administrator password. Empty: the hash stored in the base, which the [setup page](#the-setup-address) writes, is read instead (see [Startup in `database` mode](#startup-in-database-mode)). Without a hash in either place, every path under `/admin` answers 404, except the setup page. A malformed hash stops the container. See [Generate the password hash](#generate-the-password-hash). |
 | `GEOLOC_BACKUP_RETENTION_COUNT` | `30` | `database` only | Number of backups kept in `backups/`, 2 at least. Another value stops the container. See [Retention](operations.md#retention). |
 | `GEOLOC_BACKUP_SCHEDULE` | `0 3 * * *` | The `scheduler` service only | Cron expression, in Europe/Paris time, of the daily backup. A wrong value stops that service, never the website. See [Scheduled backups](operations.md#scheduled-backups). |
 | `GEOLOC_BACKUP_DESTINATIONS` | empty | `database` only | SFTP or S3-compatible storages that receive each backup, as URLs separated by spaces. An entry that cannot be read stops the container. Wrap the value in single quotes. See [Copies outside the server](operations.md#copies-outside-the-server). |
@@ -187,7 +279,7 @@ Before the first start, or when the container refuses to start with a malformed 
 docker run --rm -it --entrypoint php nicolascodemate/geoloc-map:<version> bin/console security:hash-password
 ```
 
-Set the hash in `.env`, between single quotes, then recreate the container with `docker compose up -d`. A new password follows the same steps: a hash in `ADMIN_PASSWORD_HASH` is used instead of the hash stored in the base. When the hash is removed from `.env`, the hash stored in the base is used, and without one `/admin` answers 404 again, also for an administrator who was logged in.
+Set the hash in `.env`, between single quotes, then recreate the container with `docker compose up -d`. A new password follows the same steps: a hash in `ADMIN_PASSWORD_HASH` is used instead of the hash stored in the base. When the hash is removed from `.env`, the hash stored in the base is used. Without one, `/admin` answers 404 again, also for an administrator who was logged in, and the next start writes a [setup address](#the-setup-address) that asks a new password.
 
 ## The `config` folder
 
@@ -295,11 +387,11 @@ The `database` mode needs the encryption key, and the hash of the administrator 
 | Value | Read from | When the variable is empty, read from |
 |-------|-----------|---------------------------------------|
 | Encryption key | `GEOLOC_ENCRYPTION_KEY` | The key file `encryption.key` of the data directory, `/app/var/data/encryption.key` in the image (see [Key file](operations.md#key-file)). |
-| Password hash | `ADMIN_PASSWORD_HASH` | The table `administrator_password` of the base. Nothing in this version writes this table: set the hash in `ADMIN_PASSWORD_HASH` (see [Generate the password hash](#generate-the-password-hash)). |
+| Password hash | `ADMIN_PASSWORD_HASH` | The table `administrator_password` of the base, written by the setup page (see [The setup address](#the-setup-address)). Nothing else writes this table. |
 
 A variable that is not empty always wins: the file or the table is then not read. The `json` mode never reads the key file nor opens the base. The key file and the table are read again at each request, so a key or a hash written while the container runs is used without a restart. No export, import, restore or backup of the configuration holds the stored hash or changes it.
 
-At each start, the container entrypoint runs three steps:
+At each start, the container entrypoint runs these steps, the fourth one in the `php` service only:
 
 1. `app:configuration:prepare-source` checks `GEOLOC_CONFIG_STORAGE`, then checks the encryption key (see [Encryption key](operations.md#encryption-key)), the password hash (see [Generate the password hash](#generate-the-password-hash)), `GEOLOC_BACKUP_RETENTION_COUNT` (see [Retention](operations.md#retention)) and `GEOLOC_BACKUP_DESTINATIONS` (see [Copies outside the server](operations.md#copies-outside-the-server)), `GEOLOC_BACKUP_EMAIL_RECIPIENTS`, `GEOLOC_BACKUP_EMAIL_SENDER` and `MAILER_DSN` (see [By e-mail](operations.md#by-e-mail)), and creates the data directory when it is missing. A malformed key, in the variable or in the key file, and a key file that cannot be read stop the container. A malformed hash, in the variable or in the base, stops the container too, and so does a base that cannot be read. A missing key or hash does not: the container starts [not configured yet](#not-configured-yet). A `GEOLOC_BACKUP_RETENTION_COUNT` that is not a whole number of 2 or more stops the container. A `GEOLOC_BACKUP_DESTINATIONS` entry that cannot be read stops the container, and so do invalid e-mail settings when `GEOLOC_BACKUP_EMAIL_RECIPIENTS` is set (see [By e-mail](operations.md#by-e-mail)). The message names the entry by its position and never quotes it:
 
@@ -310,26 +402,36 @@ At each start, the container entrypoint runs three steps:
    This step never connects to a destination or to the mail server: a wrong password, a missing directory or an unreachable host shows after the first send, on the `Sauvegardes` page and in the logs. It never quotes the key or the hash either: its messages name the variable, the file or the table. It then logs a warning, and the start goes on, when the data directory is not a mount point (see [Data directory](#data-directory)) or when other users of the server can read the key file (see [Key file](operations.md#key-file)).
 2. The Doctrine migrations create or update the tables of the base, in every state, with or without a key. The first start of a version with encryption also encrypts the query parameters already stored in clear. That needs the key: without one, the migration stops the container with `The query parameters stored before encryption cannot be encrypted: the encryption key is missing or invalid.` (see [Upgrade from a version without encryption](#upgrade-from-a-version-without-encryption)).
 3. `app:configuration:import-initial` runs the initial import, which checks `GEOLOC_OBJECTS` with the rules of every import (see [Initial import](#initial-import)), then writes the first backup of the configuration (see [Backups](operations.md#backups)). With `GEOLOC_BACKUP_DESTINATIONS` or `GEOLOC_BACKUP_EMAIL_RECIPIENTS`, a start that writes this backup sends it before the website starts: an unreachable destination makes the start longer, and never stops it. Without a usable key, the import is skipped and the start goes on.
+4. `app:setup:prepare-address`, while the installation is [not configured yet](#not-configured-yet), writes a new token and prints the [setup address](#the-setup-address). The data directory keeps only the SHA-256 of the token, in the file `setup-token.sha256`. Once configured, the command deletes this file and prints nothing. When the base cannot be read or the file cannot be written, it logs a line that starts with `No setup address: `, and the start goes on without an address.
 
 Every `doctrine:migrations:*` command, at startup or run by hand, turns off the SQLite foreign keys while it runs. A migration that rebuilds a table then cannot delete the time rules and objects of the maps.
 
 ### Not configured yet
 
-Without a key or without a hash, the container starts anyway, in the state called not configured yet (« à configurer »). `app:configuration:prepare-source` logs one line that says what is missing:
+Without a key or without a hash, the container starts anyway, in the state called not configured yet (« à configurer »). `app:configuration:prepare-source` logs one line that says what is missing, and the `php` service then writes a [setup address](#the-setup-address) whose page sets it:
 
 | Missing | Maps | `/admin` | Line of the logs |
 |---------|------|----------|------------------|
-| The hash | Served | 404 | `Administration disabled: no password hash in ADMIN_PASSWORD_HASH nor in the "administrator_password" table of the base. The maps are served and every /admin path answers 404 (see docs/installation.md, section "Startup in `database` mode").` |
-| The key | None: every map answers 404 | 404 | `Not configured yet: no encryption key in GEOLOC_ENCRYPTION_KEY nor in the key file "/app/var/data/encryption.key". No map is served and every /admin path answers 404 until a key is set (see docs/installation.md, section "Startup in `database` mode").` |
-| Both | None: every map answers 404 | 404 | `Not configured yet: no encryption key in GEOLOC_ENCRYPTION_KEY nor in the key file "/app/var/data/encryption.key", and no password hash in ADMIN_PASSWORD_HASH nor in the "administrator_password" table of the base. No map is served and every /admin path answers 404 until both are set (see docs/installation.md, section "Startup in `database` mode").` |
+| The hash | Served | 404, except the setup page | `Administration disabled: no password hash in ADMIN_PASSWORD_HASH nor in the "administrator_password" table of the base. The maps are served. To set the administrator password, open the "Setup address" printed in the logs of the web container (see docs/installation.md, section "Not configured yet").` |
+| The key | None: every map answers 404 | 404, except the setup page | `Not configured yet: no encryption key in GEOLOC_ENCRYPTION_KEY nor in the key file "/app/var/data/encryption.key". No map is served. To set the key, open the "Setup address" printed in the logs of the web container (see docs/installation.md, section "Not configured yet").` |
+| Both | None: every map answers 404 | 404, except the setup page | `Not configured yet: no encryption key in GEOLOC_ENCRYPTION_KEY nor in the key file "/app/var/data/encryption.key", and no password hash in ADMIN_PASSWORD_HASH nor in the "administrator_password" table of the base. No map is served. To set the key and the administrator password, open the "Setup address" printed in the logs of the web container (see docs/installation.md, section "Not configured yet").` |
 
-A key without a hash is the `database` mode without administration: the maps are served, edited with `app:configuration:import` (see [From the console](administration.md#from-the-console)), and backed up. Without a key, nothing can be decrypted or encrypted:
+A key without a hash is the `database` mode without administration: the maps are served, edited with `app:configuration:import` (see [From the console](administration.md#from-the-console)), and backed up. Each start of such an installation also writes a setup address that sets the administrator password: whoever reads the logs of the container can open it. Keep these logs private, or set the hash (see [Generate the password hash](#generate-the-password-hash)).
+
+Without a key, nothing can be decrypted or encrypted:
 
 - The migrations run, the initial import is skipped (see [Initial import](#initial-import)), and the base keeps its maps.
 - The `scheduler` service writes no backup: each run logs `Scheduled configuration backup skipped: ` followed by the reason, such as the message of a missing key (see [Generate a key](operations.md#generate-a-key)), and stores no result.
 - `app:configuration:import` refuses to run, with the message of a missing key (see [Generate a key](operations.md#generate-a-key)).
 
-A key file that becomes malformed or unreadable while the container runs, or a stored hash that becomes malformed, counts as missing until the next start, which stops on it. To leave the state, set the key in `GEOLOC_ENCRYPTION_KEY`, or write it to the key file (see [Key file](operations.md#key-file)), and set the hash (see [Generate the password hash](#generate-the-password-hash)). Then run `docker compose up -d` after a change of `.env`, or `docker compose restart` after a new key file: the start runs the initial import that was skipped.
+To leave the state, either:
+
+- Open the setup address of the last start (see [The setup address](#the-setup-address)). The page writes what is missing, and the application leaves the state at once, without a restart.
+- Or set the key in `GEOLOC_ENCRYPTION_KEY`, or write it to the key file (see [Key file](operations.md#key-file)), and set the hash (see [Generate the password hash](#generate-the-password-hash)). A key file written while the container runs is used at once. A change of `.env` needs `docker compose up -d`.
+
+Without a key, the start skipped the initial import: once the key is set, restart the container (`docker compose restart`) so that a start runs it.
+
+A key file that becomes malformed or unreadable while the container runs, or a stored hash that becomes malformed, counts as missing at once, as in the table above: the next start stops on it, with the message that names the file or the table.
 
 ### Initial import
 
@@ -371,7 +473,7 @@ To load another file into a base that holds maps, import it from the administrat
 
 Deleting the base loses every change made in it. Back it up first, or export the configuration (see [Back up the server files](operations.md#back-up-the-server-files)). To go back to an earlier configuration, restore one of its backups instead (see [Restore](operations.md#restore)).
 
-The base also holds the password hash stored in the table `administrator_password`: deleting the base deletes it, and with `ADMIN_PASSWORD_HASH` empty, `/admin` then answers 404 (see [Not configured yet](#not-configured-yet)).
+The base also holds the password hash stored in the table `administrator_password`: deleting the base deletes it. With `ADMIN_PASSWORD_HASH` empty, `/admin` then answers 404, and the next start writes a setup address that asks the password again (see [Not configured yet](#not-configured-yet)).
 
 The volume also holds the backups of the configuration (`backups/`), the imports waiting for a confirmation (`pending-imports/`) and the key file `encryption.key` when you use it. Deleting the whole volume deletes them too. To keep them, delete only the three base files:
 
@@ -385,7 +487,7 @@ The start finds an empty base, so the import runs again from `GEOLOC_OBJECTS`.
 
 ### Data directory
 
-- The base is `geoloc-map.sqlite` in `/app/var/data`, on the volume `geoloc_data` that `compose.yaml` mounts there. SQLite writes two files next to it, `geoloc-map.sqlite-wal` and `geoloc-map.sqlite-shm`. The base holds the maps, and the password hash when it is stored there (see [Startup in `database` mode](#startup-in-database-mode)). The directory also holds `backups/`, the encrypted backups of the configuration (see [Backups](operations.md#backups)), `pending-imports/`, the imports waiting for a confirmation (see [Import](administration.md#import)), and the key file `encryption.key` when you use it (see [Key file](operations.md#key-file)). The whole directory must persist and stay writable, not only the `.sqlite` file.
+- The base is `geoloc-map.sqlite` in `/app/var/data`, on the volume `geoloc_data` that `compose.yaml` mounts there. SQLite writes two files next to it, `geoloc-map.sqlite-wal` and `geoloc-map.sqlite-shm`. The base holds the maps, and the password hash when it is stored there (see [Startup in `database` mode](#startup-in-database-mode)). The directory also holds `backups/`, the encrypted backups of the configuration (see [Backups](operations.md#backups)), `pending-imports/`, the imports waiting for a confirmation (see [Import](administration.md#import)), the key file `encryption.key` when you use it (see [Key file](operations.md#key-file)), and `setup-token.sha256` while the installation is not configured yet (see [The setup address](#the-setup-address)). The whole directory must persist and stay writable, not only the `.sqlite` file.
 - The volume survives `docker compose down`, `pull` and `up -d`. `docker compose down -v` deletes it, with the backups, the key file and the stored password hash.
 - At each start in `database` mode, the application checks that the data directory is a mount point, a volume or a host directory mounted there. When it is not, the start goes on and logs this warning, because the next replacement of the container loses everything the directory holds:
 
@@ -418,7 +520,7 @@ A deployment that still runs from a clone of the repository with `compose.prod.y
    docker compose pull
    ```
 
-3. Add the three variables of [Install](#install) to `.env`: `GEOLOC_CONFIG_STORAGE=database`, `GEOLOC_ENCRYPTION_KEY` and `ADMIN_PASSWORD_HASH`, generated with the same commands. Leave `GEOLOC_OBJECTS` as it is.
+3. Add the three variables of [With the key and the hash in variables](#with-the-key-and-the-hash-in-variables) to `.env`: `GEOLOC_CONFIG_STORAGE=database`, `GEOLOC_ENCRYPTION_KEY` and `ADMIN_PASSWORD_HASH`, generated with the same commands. Leave `GEOLOC_OBJECTS` as it is.
 
 4. Check the maps before the switch (optional). A `GEOLOC_OBJECTS` that works in `json` mode can be refused by the import, and the base then stays empty: every map would answer 404 until you correct it (see [A `GEOLOC_OBJECTS` that the `json` mode accepts can be refused](configuration.md#a-geoloc_objects-that-the-json-mode-accepts-can-be-refused)). This one-off container runs the same import on a throwaway base in `/tmp` with the new image. The running container, the volume and the destinations of the backups are not touched:
 
@@ -542,7 +644,7 @@ The previous image cannot read the encrypted values, and the migration cannot be
 Earlier versions ran from a clone of the repository, with `compose.yaml`, `compose.prod.yaml` and `.env.prod.local`. The new `compose.yaml` replaces them. It reads every variable from `.env`: `SERVER_NAME` and `CADDY_SERVER_EXTRA_DIRECTIVES` written in `.env.prod.local` were ignored by `compose.prod.yaml`, they now apply.
 
 1. Note the name of the old Compose project: `docker volume ls` shows the volume of the base as `<project>_geoloc_data`, where `<project>` is usually the name of the folder of the clone.
-2. Create a new folder and download the two files, as in step 1 of [Install](#install). The key and the hash already exist: keep them.
+2. Create a new folder and download the two files, as in step 1 of [With `docker compose`](#with-docker-compose). The key and the hash already exist: keep them.
 3. Fill `.env`:
    - Copy every line of `.env.prod.local`.
    - Add `GEOLOC_MAP_VERSION`, with the version the server runs or a newer one.
@@ -575,7 +677,10 @@ The old file kept the certificates in the volumes `caddy_data` and `caddy_config
 | `docker compose` stops with `Set GEOLOC_MAP_VERSION in .env` | `.env` is missing, is not next to `compose.yaml`, or has no `GEOLOC_MAP_VERSION` line. |
 | `docker compose pull` answers `manifest unknown` or `not found` | The version of `GEOLOC_MAP_VERSION` is not published: check the tags on [Docker Hub](https://hub.docker.com/r/nicolascodemate/geoloc-map/tags). |
 | The container stops at startup | `docker compose logs php` names the variable, the file or the table: a malformed key, a key file that cannot be read, a malformed hash, an invalid destination, or a base from a version without encryption started without a key. See [Startup in `database` mode](#startup-in-database-mode). |
-| The logs show `Not configured yet` or `Administration disabled` | The key or the password hash is missing, in the variable and in the data volume. See [Not configured yet](#not-configured-yet). |
+| The logs show `Not configured yet` or `Administration disabled` | The key or the password hash is missing, in the variable and in the data volume. Open the last setup address of the logs (see [The setup address](#the-setup-address)), or set them in variables (see [Not configured yet](#not-configured-yet)). |
+| The logs show no `Setup address` line | The installation is configured, the mode is `json`, or the line starts with `No setup address: ` and gives the reason. Search the logs of the `php` service, not of `scheduler`. See [The setup address](#the-setup-address). |
+| The setup address answers 404 | The address of an earlier start (use the last line of the logs), a host or a port that reach another site, or the setup is already saved: log in at `/admin/login`. See [The setup address](#the-setup-address). |
+| The setup address answers 403 with `Adresse de configuration désactivée` | The address reached the application over HTTP, so it is disabled: serve the site over HTTPS (behind a reverse proxy, set `TRUSTED_PROXIES`, see [Behind a reverse proxy](operations.md#behind-a-reverse-proxy)), then restart the container and use the new address. |
 | The logs show `is not a mount point` | The data directory is not on a volume: an update would lose the base and the key file. See [Data directory](#data-directory). |
 | Every map page answers 500 | `APP_SECRET` is empty: set it, then run `docker compose up -d`. |
 | The browser warns about the certificate | The DNS record does not point to the server yet, the ports 80 and 443 are closed, or the limit of Let's Encrypt is reached: read `docker compose logs php \| grep -i certificate` (see [HTTPS](#https)). |
@@ -583,5 +688,5 @@ The old file kept the certificates in the volumes `caddy_data` and `caddy_config
 | A change of `.env` has no effect | `docker compose restart` keeps the old environment: run `docker compose up -d`. |
 | A change of `config/geoloc.json` has no effect | In `json` mode, run `docker compose restart`. In `database` mode, the file is read once: import it instead (see [Export and import](administration.md#export-and-import)). |
 | A map answers 404 | The name is case-sensitive. In `database` mode, the base may be empty after a refused import: read the `Initial import` lines of the logs (see [Initial import](#initial-import)). Without a key, every map answers 404 (see [Not configured yet](#not-configured-yet)). |
-| `/admin` answers 404 | The mode is `json`, no key is usable, or no hash is set, in `ADMIN_PASSWORD_HASH` or in the base. The start logs what is missing (see [Not configured yet](#not-configured-yet)). |
+| `/admin` answers 404 | The mode is `json`, no key is usable, or no hash is set, in `ADMIN_PASSWORD_HASH` or in the base. The start logs what is missing, and the setup address that sets it (see [Not configured yet](#not-configured-yet)). |
 | `/admin` answers 403 with `Connexion sécurisée requise` | The request reached the application over HTTP: behind a reverse proxy, set `TRUSTED_PROXIES` (see [Behind a reverse proxy](operations.md#behind-a-reverse-proxy)). |

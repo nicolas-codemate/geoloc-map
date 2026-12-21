@@ -7,8 +7,8 @@ Symfony app that shows geolocated objects on Leaflet maps, served by FrankenPHP 
 - PHP is not installed locally: everything runs in Docker. `make up|down|build|logs|sh`, `make sf c="..."` (console), `make composer c="..."`, `make cc`, `make test c="..."`.
 - `make test-backup-destinations` runs the real SFTP and S3 tests (group `backup-destinations`), which `make test` skips.
 - `make test-js` runs the JavaScript tests with the host's node (the php image has none); CI runs them too.
-- Console commands: `app:configuration:prepare-source`, `app:configuration:import-initial|import|export`, `app:backup:create|list|restore|send-to-destinations|check-schedule`, `app:encryption:generate-key`, `app:encryption:verify`.
-- In `database` mode the container starts without a key or a hash (not configured yet) but refuses a malformed one, so run `app:encryption:generate-key` and `security:hash-password` with `--entrypoint php` (`docs/installation.md#install`).
+- Console commands: `app:configuration:prepare-source`, `app:configuration:import-initial|import|export`, `app:backup:create|list|restore|send-to-destinations|check-schedule`, `app:encryption:generate-key`, `app:encryption:verify`, `app:setup:prepare-address`.
+- In `database` mode the container starts without a key or a hash (not configured yet) and prints a one-time `/admin/setup` address that sets them. It refuses a malformed one, so run `app:encryption:generate-key` and `security:hash-password` with `--entrypoint php` (`docs/installation.md#install`).
 - KeyManagement is experimental: run `app:encryption:verify` before and after any upgrade of `symfony/*`.
 
 ## Constraints
@@ -16,6 +16,7 @@ Symfony app that shows geolocated objects on Leaflet maps, served by FrankenPHP 
 - Worker mode keeps state between requests, and the `json` storage mode is frozen until restart. `json` mode never builds the EntityManager, opens the base, reads the key file nor reads a database-only variable (`GEOLOC_DATA_DIR`, `GEOLOC_BACKUP_DESTINATIONS`). The key (variable, else `encryption.key` of the data directory) and the hash (variable, else the `administrator_password` table) are read at each call, never cached, and no KMS client is built without a usable key.
 - Public routes are `stateless: true`: a session only exists under `/admin`, and an admin Live component is routed under `/admin` (`#[AsLiveComponent(route: ...)]`).
 - `/admin` answers 404 unless the mode is `database`, a key is usable and a hash is recognized; without a key no map is served either. An admin test sets the mode and `ADMIN_PASSWORD_HASH`. Tests get their encryption key from `phpunit.dist.xml`.
+- `/admin/setup` is the only `/admin` path open before configuration: 404 without the token of the last start, then 403 over HTTP. The token appears only in the start line (the data directory keeps its SHA-256, the gate turns it into a session proof before the router). The page writes the key file before the hash, and never replaces a key file.
 - `/admin` over HTTP answers 403 before any session starts, and the session cookie is always `Secure`. Test clients speak HTTPS (`HttpsByDefaultKernelBrowser`): request an absolute `http://` URI to test HTTP.
 - The `GEOLOC_OBJECTS` pivot format is the exchange format of every import and export. `PivotMapConfigurationValidator` checks it strictly and must never throw on bad data.
 - Every import replaces all maps in one transaction. A map is deleted with a DQL `DELETE` relying on `ON DELETE CASCADE`, never `remove()`, which would decrypt its objects. The `administrator_password` table is never exported, imported, backed up, restored nor touched by a map deletion.

@@ -41,7 +41,7 @@ docker compose exec php sh -c 'find /data/caddy/certificates -name "*.crt" -exec
 
 In `database` mode, the base stores the `query_params` of every object encrypted with the encryption key. The key is read from `GEOLOC_ENCRYPTION_KEY`, or, when the variable is empty, from the key file `encryption.key` of the data directory (see [Key file](#key-file)). This guide names the key `GEOLOC_ENCRYPTION_KEY` wherever it is read from. The `json` mode stores nothing, needs no key and never reads the key file.
 
-Without a key, the container starts but serves no map (see [Not configured yet](installation.md#not-configured-yet)).
+Without a key, the container starts but serves no map (see [Not configured yet](installation.md#not-configured-yet)), until the setup page writes the key file (see [The setup address](installation.md#the-setup-address)).
 
 What the encryption covers:
 
@@ -95,6 +95,7 @@ In `database` mode, when `GEOLOC_ENCRYPTION_KEY` is empty, the application reads
 
 - The file holds the key alone, the same 43 characters as the variable, followed by at most one line break. `app:encryption:generate-key` writes exactly this when its output goes to the file. Any other content stops the start, with a message that names the file and never quotes it.
 - The file is read at each request: a key file written while the container runs is used without a restart. Restart the container anyway, so that the initial import skipped without a key runs (see [Not configured yet](installation.md#not-configured-yet)).
+- The setup page writes this file, with the key it generated or the key it was given (see [The setup address](installation.md#the-setup-address)). It never replaces a key file that exists. Keep the copy of the key made on the page outside the server: `docker compose exec php cat /app/var/data/encryption.key` prints it again.
 - `app:encryption:verify` names the key in use: `Check the key file "/app/var/data/encryption.key".` when the values cannot be read with the key of the file.
 
 Write a new key to the file with this command. `set -C` refuses to overwrite a key file that already exists, and `chmod 600` closes the file to the other users of the server:
@@ -875,6 +876,8 @@ The application then reads the client IP address and the protocol from the `X-Fo
 
 The proxy must also send `X-Forwarded-Proto: https`, and its address must be in `TRUSTED_PROXIES`: the application trusts that header from a trusted proxy only. The log line `Administration: a request over HTTP was refused` tells that a request reached `/admin` without HTTPS.
 
+The same applies to the setup address of an installation not configured yet: without `TRUSTED_PROXIES`, it reaches the application over HTTP, answers 403 with `Adresse de configuration désactivée`, and stops working until the next start. The proxy can also write the whole address, with its token, in its own access log: until the setup is saved, whoever reads that log can open the page (see [The setup address](installation.md#the-setup-address)).
+
 Never set `TRUSTED_PROXIES` without a proxy in front of the container. A client could then send any IP address in `X-Forwarded-For`, change it at each attempt, and escape the limit of attempts.
 
 To allow `/admin` from an internal network only, see [Restrict /admin to an internal network](#restrict-admin-to-an-internal-network).
@@ -918,6 +921,8 @@ A matcher such as `path /admin*` is not enough. It stops `/admin/login`, but not
    ```
 
    Expect `403`, `403`, `200` and `200`. The third command sends the request from inside the container, with the address `127.0.0.1`, over HTTPS. `/ADMIN/login` also answers 403 from outside, and 404 from inside, because the routes of the application are case-sensitive.
+
+The rule covers `/admin/setup` too: open the setup address from your network, or add the rule once the setup is saved (see [The setup address](installation.md#the-setup-address)).
 
 The value stays in `.env`: every later `docker compose up -d` keeps the restriction. After a change of `site.caddy` alone, `docker compose restart php` makes Caddy read it again.
 
