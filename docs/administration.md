@@ -28,7 +28,7 @@ In `database` mode, a value of `ADMIN_PASSWORD_HASH` that is not a complete hash
 
 ### Setup page
 
-The page `Configuration de l'administration`, at `/admin/setup`, sets what a `database` mode installation lacks: the encryption key, the administrator password, or both. It opens only from the setup address that the container writes in its logs at each start while the installation is not configured yet, and over HTTPS only. How to find this address, and what to do when it answers 404 or 403, is in [The setup address](installation.md#the-setup-address).
+The page `Configuration de l'administration`, at `/admin/setup`, sets what a `database` mode installation lacks: the encryption key, the administrator password, or both. It opens only from the setup address that the container writes in its logs at each start while the installation is not configured yet, and over HTTPS only. A key in `GEOLOC_ENCRYPTION_KEY` without a hash writes no address: the administration stays disabled until `ADMIN_PASSWORD_HASH` is set (see [Not configured yet](installation.md#not-configured-yet)). How to find this address, and what to do when it answers 404 or 403, is in [The setup address](installation.md#the-setup-address).
 
 The page asks only what is missing:
 

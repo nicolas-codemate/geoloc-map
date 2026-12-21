@@ -190,6 +190,21 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
         );
     }
 
+    public function testDatabaseModeWithAKeyVariableAndNoPasswordHashReportsTheDisabledAdministrationWithoutSetupAddress(): void
+    {
+        $dataDirectory = $this->useTemporarySqliteDatabase('database');
+        $this->replaceEncryptionKeyEnvironmentValue(self::VALID_ENCRYPTION_KEY);
+
+        $commandTester = $this->runPrepareCommand($this->writeMountInfoListing([$dataDirectory]));
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
+        $this->assertSame("database\n", $commandTester->getDisplay());
+        $this->assertSame(
+            'Administration disabled: no password hash in ADMIN_PASSWORD_HASH nor in the "administrator_password" table of the base. The maps are served. With the key in GEOLOC_ENCRYPTION_KEY, no setup address is printed: to enable the administration, set ADMIN_PASSWORD_HASH (see ' . DocumentationSection::NotConfiguredYet->pointer() . ').' . "\n",
+            $commandTester->getErrorOutput(),
+        );
+    }
+
     public function testDatabaseModeWithAStoredPasswordHashAndNoKeyReportsTheMissingKeyOnly(): void
     {
         $dataDirectory = $this->useTemporarySqliteDatabase('database');

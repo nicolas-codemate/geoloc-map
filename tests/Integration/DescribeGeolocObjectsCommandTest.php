@@ -15,6 +15,8 @@ class DescribeGeolocObjectsCommandTest extends KernelTestCase
 
     private const string DEVIATION_FIXTURE_PATH = './tests/Fixtures/geoloc_objects_with_deviations.json';
 
+    private const string ENCRYPTION_KEY = 'dTgcnM0BFjqNDkk24tOKjVdqGC3b7PHXqxdsakH_Vbs';
+
     private const string MAP_WITHOUT_DEVIATION = '[{"mapName": "fleet", "objects": [{"name": "Van", "enable_sandbox": true}]}]';
 
     private string $dataDirectory;
@@ -47,7 +49,7 @@ class DescribeGeolocObjectsCommandTest extends KernelTestCase
         $this->assertNothingWasWritten();
     }
 
-    public function testWaitingMapsWithDeviationsAndNoPasswordHashSayTheStrictImportRefusesThem(): void
+    public function testWaitingMapsWithDeviationsAndAKeyVariableWithoutPasswordHashSayTheStrictImportRefusesThem(): void
     {
         $this->replaceGeolocObjectsEnvironmentValue(self::DEVIATION_FIXTURE_PATH);
         $this->bootKernelWithEmptyDatabase();
@@ -57,15 +59,33 @@ class DescribeGeolocObjectsCommandTest extends KernelTestCase
         $this->assertCommandIsSuccessful($executionResult);
         $this->assertSame(
             'GEOLOC_OBJECTS holds 3 map(s) waiting for their import, with 15 warning(s). app:configuration:import <file> refuses the values the json mode replaced, dropped or kept:'
-            . " set an administrator password through the setup address to import the maps in /admin as the json mode served them.\n",
+            . " set ADMIN_PASSWORD_HASH to import the maps in /admin as the json mode served them.\n",
             $executionResult->getOutput(),
         );
         $this->assertNothingWasWritten();
     }
 
-    public function testWaitingMapsWithoutDeviationAndNoPasswordHashOfferBothImports(): void
+    public function testWaitingMapsWithoutDeviationAndAKeyVariableWithoutPasswordHashOfferBothImports(): void
     {
         $this->replaceGeolocObjectsEnvironmentValue(self::MAP_WITHOUT_DEVIATION);
+        $this->bootKernelWithEmptyDatabase();
+
+        $executionResult = $this->runDescribeCommand();
+
+        $this->assertCommandIsSuccessful($executionResult);
+        $this->assertSame(
+            'GEOLOC_OBJECTS holds 1 map(s) waiting for their import, with 0 warning(s): import them with app:configuration:import <file>,'
+            . " or set ADMIN_PASSWORD_HASH to preview and import them in /admin.\n",
+            $executionResult->getOutput(),
+        );
+        $this->assertNothingWasWritten();
+    }
+
+    public function testWaitingMapsWithAKeyFileWithoutPasswordHashPointToTheSetupAddress(): void
+    {
+        $this->replaceGeolocObjectsEnvironmentValue(self::MAP_WITHOUT_DEVIATION);
+        $this->removeEncryptionKeyEnvironmentValue();
+        $this->writeEncryptionKeyFile(self::ENCRYPTION_KEY . "\n");
         $this->bootKernelWithEmptyDatabase();
 
         $executionResult = $this->runDescribeCommand();
@@ -102,7 +122,7 @@ class DescribeGeolocObjectsCommandTest extends KernelTestCase
         $this->assertCommandIsSuccessful($executionResult);
         $this->assertSame(
             'GEOLOC_OBJECTS holds 1 map(s) waiting for their import, with 1 warning(s): import them with app:configuration:import <file>,'
-            . " or set an administrator password through the setup address to preview and import them in /admin.\n",
+            . " or set ADMIN_PASSWORD_HASH to preview and import them in /admin.\n",
             $executionResult->getOutput(),
         );
         $this->assertNothingWasWritten();

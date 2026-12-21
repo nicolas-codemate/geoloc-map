@@ -38,7 +38,8 @@ final readonly class AdministrationAvailability
     {
         return match (($this->databaseConfigurationStateResolverProvider)()->resolve()) {
             DatabaseConfigurationState::Configured => true,
-            DatabaseConfigurationState::PasswordHashMissing,
+            DatabaseConfigurationState::PasswordHashMissingWithKeyVariable,
+            DatabaseConfigurationState::PasswordHashMissingWithKeyFile,
             DatabaseConfigurationState::EncryptionKeyMissing,
             DatabaseConfigurationState::EncryptionKeyAndPasswordHashMissing => false,
         };

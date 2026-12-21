@@ -57,8 +57,9 @@ final readonly class AdministrationSetup
     public function requirements(): AdministrationSetupRequirements
     {
         return match ($this->databaseConfigurationStateResolver->resolve()) {
-            DatabaseConfigurationState::Configured => AdministrationSetupRequirements::closed(),
-            DatabaseConfigurationState::PasswordHashMissing => new AdministrationSetupRequirements(EncryptionKeySetupRequirement::NotNeeded, asksPassword: true),
+            DatabaseConfigurationState::Configured,
+            DatabaseConfigurationState::PasswordHashMissingWithKeyVariable => AdministrationSetupRequirements::closed(),
+            DatabaseConfigurationState::PasswordHashMissingWithKeyFile => new AdministrationSetupRequirements(EncryptionKeySetupRequirement::NotNeeded, asksPassword: true),
             DatabaseConfigurationState::EncryptionKeyMissing => new AdministrationSetupRequirements($this->resolveMissingEncryptionKeyRequirement(), asksPassword: false),
             DatabaseConfigurationState::EncryptionKeyAndPasswordHashMissing => new AdministrationSetupRequirements($this->resolveMissingEncryptionKeyRequirement(), asksPassword: true),
         };

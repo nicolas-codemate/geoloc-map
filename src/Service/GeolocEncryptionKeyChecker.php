@@ -57,13 +57,26 @@ final readonly class GeolocEncryptionKeyChecker
 
     public function hasUsableKey(): bool
     {
+        return null !== $this->findUsableKeyOrigin();
+    }
+
+    /**
+     * Null when there is no usable key: missing, malformed or unreadable.
+     */
+    public function findUsableKeyOrigin(): ?EncryptionKeyOrigin
+    {
         try {
-            $this->assertKeyIsValid();
+            $geolocEncryptionKey = $this->geolocEncryptionKeySource->find();
+            if (null === $geolocEncryptionKey) {
+                return null;
+            }
+
+            $this->assertEncodedKeyIsValid($geolocEncryptionKey);
         } catch (InvalidEncryptionKeyException) {
-            return false;
+            return null;
         }
 
-        return true;
+        return $geolocEncryptionKey->origin;
     }
 
     /**

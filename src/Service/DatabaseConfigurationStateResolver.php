@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Enum\DatabaseConfigurationState;
+use App\Enum\EncryptionKeyOrigin;
 use App\Security\AdministratorPasswordHash;
 
 /**
@@ -24,13 +25,17 @@ final readonly class DatabaseConfigurationStateResolver
      */
     public function resolve(): DatabaseConfigurationState
     {
-        $hasUsableEncryptionKey = $this->geolocEncryptionKeyChecker->hasUsableKey();
+        $usableEncryptionKeyOrigin = $this->geolocEncryptionKeyChecker->findUsableKeyOrigin();
         $hasRecognizedPasswordHash = null !== $this->administratorPasswordHash->findRecognizedHash();
 
-        if ($hasUsableEncryptionKey) {
-            return $hasRecognizedPasswordHash ? DatabaseConfigurationState::Configured : DatabaseConfigurationState::PasswordHashMissing;
+        if ($hasRecognizedPasswordHash) {
+            return null === $usableEncryptionKeyOrigin ? DatabaseConfigurationState::EncryptionKeyMissing : DatabaseConfigurationState::Configured;
         }
 
-        return $hasRecognizedPasswordHash ? DatabaseConfigurationState::EncryptionKeyMissing : DatabaseConfigurationState::EncryptionKeyAndPasswordHashMissing;
+        return match ($usableEncryptionKeyOrigin) {
+            null => DatabaseConfigurationState::EncryptionKeyAndPasswordHashMissing,
+            EncryptionKeyOrigin::EnvironmentVariable => DatabaseConfigurationState::PasswordHashMissingWithKeyVariable,
+            EncryptionKeyOrigin::DataDirectoryFile => DatabaseConfigurationState::PasswordHashMissingWithKeyFile,
+        };
     }
 }

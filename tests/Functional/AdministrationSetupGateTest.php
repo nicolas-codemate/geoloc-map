@@ -168,6 +168,23 @@ class AdministrationSetupGateTest extends WebTestCase
         self::assertResponseIsSuccessful();
     }
 
+    public function testKeyVariableWithoutPasswordHashKeepsTheSetupPageAndTheAdministrationNotFound(): void
+    {
+        $this->useTemporarySqliteDatabase('database');
+        $this->replaceAdminPasswordHashEnvironmentValue('');
+        $client = static::createClient();
+        $client->disableReboot();
+        $this->createDatabaseSchema($client->getKernel());
+        $setupToken = $this->generateSetupToken();
+
+        foreach ([self::SETUP_PATH . '?token=' . $setupToken, self::SETUP_PATH, '/admin/login', '/admin'] as $administrationPath) {
+            $client->request('GET', $administrationPath);
+
+            self::assertResponseStatusCodeSame(404, $administrationPath);
+            self::assertResponseNotHasHeader('Set-Cookie');
+        }
+    }
+
     public function testValidTokenOverHttpDisablesTheTokenWithoutSession(): void
     {
         $client = $this->createNotConfiguredClient();

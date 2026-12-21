@@ -33,12 +33,12 @@ class DatabaseConfigurationStateResolverTest extends KernelTestCase
         $this->assertSame(DatabaseConfigurationState::Configured, $databaseConfigurationStateResolver->resolve());
     }
 
-    public function testKeyWithoutPasswordHashGivesThePasswordHashMissingState(): void
+    public function testKeyFileWithoutPasswordHashGivesThePasswordHashMissingWithKeyFileState(): void
     {
         $this->useDatabaseModeWithoutKeyVariable();
         $this->writeEncryptionKeyFile(self::VALID_KEY);
 
-        $this->assertSame(DatabaseConfigurationState::PasswordHashMissing, $this->bootResolverOnMigratedBase()->resolve());
+        $this->assertSame(DatabaseConfigurationState::PasswordHashMissingWithKeyFile, $this->bootResolverOnMigratedBase()->resolve());
     }
 
     public function testStoredPasswordHashWithoutKeyGivesTheEncryptionKeyMissingState(): void

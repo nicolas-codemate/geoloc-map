@@ -76,6 +76,24 @@ class PrepareSetupAddressCommandTest extends KernelTestCase
         $this->assertStringEndsWith("\nOpen it in a browser: the setup page asks the administrator password.\n", $executionResult->getOutput());
     }
 
+    public function testKeyVariableWithoutHashPrintsNoAddressAndDeletesALeftoverTokenFile(): void
+    {
+        $this->useDatabaseModeWithServerName('carte.example.com');
+        $this->bootWithoutKeyOnMigratedBase();
+        $this->assertCommandIsSuccessful($this->runPrepareAddressCommand());
+        $this->assertFileExists($this->getSetupTokenHashFilePath());
+        self::ensureKernelShutdown();
+        $this->replaceEncryptionKeyEnvironmentValue(self::ENCRYPTION_KEY);
+        self::bootKernel();
+
+        $executionResult = $this->runPrepareAddressCommand();
+
+        $this->assertCommandIsSuccessful($executionResult);
+        $this->assertSame('', $executionResult->getOutput());
+        $this->assertSame('', $executionResult->getErrorOutput());
+        $this->assertFileDoesNotExist($this->getSetupTokenHashFilePath());
+    }
+
     public function testHashWithoutKeyAndEncryptedDataSaysThePageAsksTheExistingKeyOnly(): void
     {
         $this->useDatabaseModeWithServerName('carte.example.com');
