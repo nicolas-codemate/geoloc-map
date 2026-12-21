@@ -48,9 +48,6 @@ final class Version20261206164158 extends AbstractMigration
         $this->throwIrreversibleMigrationException('Decrypting would write the API keys of the sources back in clear.');
     }
 
-    /**
-     * The message of the key management component would name its DSN option, not the setting the operator can change.
-     */
     private function encryptQueryParameters(mixed $queryParameters): mixed
     {
         try {
