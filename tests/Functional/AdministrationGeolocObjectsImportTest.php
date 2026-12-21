@@ -128,7 +128,7 @@ class AdministrationGeolocObjectsImportTest extends WebTestCase
             }
         }
         $this->assertSame(
-            array_map(static fn (string $warning): string => 'GEOLOC_OBJECTS imported with a deviation from the strict import: ' . $warning, $previewedWarnings),
+            array_map(static fn (string $warning): string => 'GEOLOC_OBJECTS imported with a warning: ' . $warning, $previewedWarnings),
             $warningLogMessages,
         );
 

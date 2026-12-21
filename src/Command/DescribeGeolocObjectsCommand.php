@@ -80,6 +80,7 @@ final readonly class DescribeGeolocObjectsCommand
             GeolocObjectsImportProposalStatus::NoImportableMap => 'GEOLOC_OBJECTS holds no map that can be imported: the json mode served none of them.',
             GeolocObjectsImportProposalStatus::Importable => self::describeWaitingMaps(
                 $proposal->analysisResult ?? throw new LogicException('An importable proposal always has its analysis.'),
+                $proposal->strictImportAccepts ?? throw new LogicException('An importable proposal always says whether the strict import accepts it.'),
                 $hasRecognizedPasswordHash,
             ),
         };
@@ -89,7 +90,10 @@ final readonly class DescribeGeolocObjectsCommand
         return Command::SUCCESS;
     }
 
-    private static function describeWaitingMaps(MapConfigurationImportAnalysisResult $analysisResult, bool $hasRecognizedPasswordHash): string
+    /**
+     * Some warnings, such as an unknown key, are warnings of app:configuration:import too: only its errors make it refuse the file.
+     */
+    private static function describeWaitingMaps(MapConfigurationImportAnalysisResult $analysisResult, bool $strictImportAccepts, bool $hasRecognizedPasswordHash): string
     {
         $waitingMapsSummary = sprintf(
             'GEOLOC_OBJECTS holds %d map(s) waiting for their import, with %d warning(s)',
@@ -101,7 +105,7 @@ final readonly class DescribeGeolocObjectsCommand
             return $waitingMapsSummary . ': log in to /admin to preview and import them.';
         }
 
-        if ([] === $analysisResult->warnings) {
+        if ($strictImportAccepts) {
             return $waitingMapsSummary . ': import them with app:configuration:import <file>, or set an administrator password through the setup address to preview and import them in /admin.';
         }
 

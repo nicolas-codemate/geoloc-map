@@ -13,6 +13,8 @@ final class PivotMessages
 {
     public const string VALUE_KEPT_IN_JSON_MODE_MESSAGE = "La valeur est conservée en mode json, mais l'import la refuse.";
 
+    public const string VALUE_KEPT_AS_STORED_MESSAGE = "La valeur est conservée telle qu'elle est enregistrée, mais l'import la refuse : corrigez-la dans l'administration, en enregistrant la carte ou l'objet avec une valeur acceptée.";
+
     public const string BACKUP_HOLDING_A_KEPT_VALUE_IS_REFUSED_MESSAGE = "Toute sauvegarde qui contient cette valeur, y compris la sauvegarde « Initial » prise après l'import, est refusée par la restauration : téléchargez-la depuis « Sauvegardes », corrigez la valeur, puis importez le fichier depuis « Export et import ».";
 
     public const string VALUE_IMPORTED_AS_SERVED_IN_JSON_MODE_MESSAGE = "La valeur est importée telle que le mode json la servait : corrigez-la ensuite dans l'administration, en enregistrant la carte ou l'objet avec une valeur acceptée. " . self::BACKUP_HOLDING_A_KEPT_VALUE_IS_REFUSED_MESSAGE;

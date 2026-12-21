@@ -14,6 +14,7 @@ use App\Model\GeolocatedObject;
 use App\Model\GeolocatedObjectDefinitionArguments;
 use App\Model\MapConfig;
 use App\Model\MapConfigInterface;
+use App\Model\PivotMessages;
 use App\Model\TimeRule;
 use App\Model\TimeRuleContainer;
 use App\Model\TimeSlot;
@@ -124,7 +125,11 @@ class MapConfigBuilder
      */
     private function readMapConfiguration(string $mapName, array $rawMapConfiguration): array
     {
-        $readingResult = $this->pivotMapConfigurationValidator->readMapTolerantly($rawMapConfiguration, $mapName);
+        // A source frozen until restart is GEOLOC_OBJECTS in json mode; any other one is the base, corrected in the administration.
+        $consequenceOfAKeptValue = $this->mapConfigurationSource->isFrozenUntilRestart()
+            ? PivotMessages::VALUE_KEPT_IN_JSON_MODE_MESSAGE
+            : PivotMessages::VALUE_KEPT_AS_STORED_MESSAGE;
+        $readingResult = $this->pivotMapConfigurationValidator->readMapTolerantly($rawMapConfiguration, $mapName, $consequenceOfAKeptValue);
         $this->logWarnings($readingResult->warnings, $mapName);
         $normalizedMapConfiguration = $readingResult->normalizedValue;
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Tester\ExecutionResult;
 
@@ -72,6 +73,35 @@ class DescribeGeolocObjectsCommandTest extends KernelTestCase
         $this->assertCommandIsSuccessful($executionResult);
         $this->assertSame(
             'GEOLOC_OBJECTS holds 1 map(s) waiting for their import, with 0 warning(s): import them with app:configuration:import <file>,'
+            . " or set an administrator password through the setup address to preview and import them in /admin.\n",
+            $executionResult->getOutput(),
+        );
+        $this->assertNothingWasWritten();
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function warningTheStrictImportAlsoGivesProvider(): iterable
+    {
+        yield 'unknown key of a map' => ['[{"mapName": "fleet", "comment": "north depot", "objects": [{"name": "Van", "enable_sandbox": true}]}]'];
+        yield 'unknown key of an object' => ['[{"mapName": "fleet", "objects": [{"name": "Van", "enable_sandbox": true, "comment": "north depot"}]}]'];
+        yield 'startTime and endTime next to timeSlots' => ['[{"mapName": "fleet", "time_ranges": [{"days": ["Monday"], "startTime": "08:00", "endTime": "18:00", "timeSlots": [{"startTime": "09:00", "endTime": "12:00"}]}], "objects": [{"name": "Van", "enable_sandbox": true}]}]'];
+        yield 'endTime on an open rule' => ['[{"mapName": "fleet", "time_ranges": [{"days": ["Monday"], "startTime": "open", "endTime": "18:00"}], "objects": [{"name": "Van", "enable_sandbox": true}]}]'];
+        yield 'legacy start and end keys' => ['[{"mapName": "fleet", "time_ranges": [{"days": ["Monday"], "start": "08:00", "end": "18:00"}], "objects": [{"name": "Van", "enable_sandbox": true}]}]'];
+    }
+
+    #[DataProvider('warningTheStrictImportAlsoGivesProvider')]
+    public function testWaitingMapsWhoseWarningsTheStrictImportAcceptsOfferBothImports(string $geolocObjectsValue): void
+    {
+        $this->replaceGeolocObjectsEnvironmentValue($geolocObjectsValue);
+        $this->bootKernelWithEmptyDatabase();
+
+        $executionResult = $this->runDescribeCommand();
+
+        $this->assertCommandIsSuccessful($executionResult);
+        $this->assertSame(
+            'GEOLOC_OBJECTS holds 1 map(s) waiting for their import, with 1 warning(s): import them with app:configuration:import <file>,'
             . " or set an administrator password through the setup address to preview and import them in /admin.\n",
             $executionResult->getOutput(),
         );

@@ -122,10 +122,11 @@ final readonly class PivotMapConfigurationValidator
      * Reads one map the way the import does, but never refuses it: the map was found by its name, so the name is not checked.
      *
      * @param array<mixed> $mapConfiguration
+     * @param string       $consequenceOfAKeptValue what a warning says of a value kept although the import refuses it
      */
-    public function readMapTolerantly(array $mapConfiguration, string $mapName): PivotTolerantReadingResult
+    public function readMapTolerantly(array $mapConfiguration, string $mapName, string $consequenceOfAKeptValue): PivotTolerantReadingResult
     {
-        $messages = new PivotMessages();
+        $messages = new PivotMessages($consequenceOfAKeptValue);
         $normalizedMapConfiguration = $this->mapSectionValidator->readMapByName($mapConfiguration, $mapName, $messages);
 
         return new PivotTolerantReadingResult($normalizedMapConfiguration, $messages->getWarnings());

@@ -971,7 +971,7 @@ class PivotMapConfigurationValidatorTest extends TestCase
     #[DataProvider('tolerantMapReadingProvider')]
     public function testMapIsReadTolerantlyWithOneWarningPerDeviation(array $mapConfiguration, array $expectedNormalizedValueSubset, array $expectedWarnings): void
     {
-        $readingResult = $this->validator->readMapTolerantly($mapConfiguration, 'my_car');
+        $readingResult = $this->validator->readMapTolerantly($mapConfiguration, 'my_car', PivotMessages::VALUE_KEPT_IN_JSON_MODE_MESSAGE);
 
         $this->assertSame($expectedWarnings, $readingResult->warnings);
         foreach ($expectedNormalizedValueSubset as $key => $expectedValue) {
@@ -1009,7 +1009,7 @@ class PivotMapConfigurationValidatorTest extends TestCase
         $normalizedMapConfigurations = $this->validator->validate($decodedMapConfigurations)->normalizedMapConfigurations;
 
         foreach ($decodedMapConfigurations as $mapIndex => $mapConfiguration) {
-            $readingResult = $this->validator->readMapTolerantly($mapConfiguration, $mapConfiguration['mapName']);
+            $readingResult = $this->validator->readMapTolerantly($mapConfiguration, $mapConfiguration['mapName'], PivotMessages::VALUE_KEPT_IN_JSON_MODE_MESSAGE);
 
             $this->assertSame([], $readingResult->warnings, $mapConfiguration['mapName']);
             $this->assertEquals($normalizedMapConfigurations[$mapIndex], $readingResult->normalizedValue, $mapConfiguration['mapName']);
@@ -1069,6 +1069,18 @@ class PivotMapConfigurationValidatorTest extends TestCase
                 '3e carte du fichier, mapName : ' . $nameCharactersMessage . ' ' . $mapNotServed,
                 '4e carte du fichier, mapName : ' . $nameCharactersMessage . ' ' . $mapNotServed,
                 '5e carte du fichier, mapName : Ce nom est réservé : choisissez-en un autre. ' . $mapNotServed,
+            ],
+            [],
+        ];
+
+        $nameOutOfTheAdministrationAddresses = "ne peut pas figurer dans les adresses de l'administration, qui lisent le texte « %2F » comme « / ». Le mode json sert la carte, mais l'administration ne pourrait pas l'ouvrir : la carte est ignorée. Renommez-la dans GEOLOC_OBJECTS pour l'importer.";
+        yield 'a map whose name holds the text %2F is dropped, since the administration addresses read it as a slash' => [
+            [['mapName' => 'kept'], ['mapName' => '%2F'], ['mapName' => 'north%2Fsouth'], ['mapName' => 'north%2fsouth']],
+            ['kept', 'north%2fsouth'],
+            [
+                '2e carte du fichier, mapName : le nom « %2F » ' . $nameOutOfTheAdministrationAddresses,
+                '3e carte du fichier, mapName : le nom « north%2Fsouth » ' . $nameOutOfTheAdministrationAddresses,
+                '4e carte du fichier, mapName : ' . $nameCharactersMessage . ' ' . self::mapNameImportedAsServedInJsonMode('north%2fsouth'),
             ],
             [],
         ];
@@ -1281,7 +1293,7 @@ class PivotMapConfigurationValidatorTest extends TestCase
         $this->assertSame([], $result->errors);
         $this->assertCount(3, $result->normalizedMapConfigurations);
         foreach ($decodedMapConfigurations as $mapIndex => $mapConfiguration) {
-            $expectedMapConfiguration = $this->validator->readMapTolerantly($mapConfiguration, $mapConfiguration['mapName'])->normalizedValue;
+            $expectedMapConfiguration = $this->validator->readMapTolerantly($mapConfiguration, $mapConfiguration['mapName'], PivotMessages::VALUE_KEPT_IN_JSON_MODE_MESSAGE)->normalizedValue;
             $expectedMapConfiguration['time_ranges'] = array_values($expectedMapConfiguration['time_ranges']);
 
             $this->assertSame($expectedMapConfiguration, $result->normalizedMapConfigurations[$mapIndex], $mapConfiguration['mapName']);
@@ -1290,7 +1302,7 @@ class PivotMapConfigurationValidatorTest extends TestCase
 
     public function testJsonModeReadingKeepsItsOwnMessageForAKeptValue(): void
     {
-        $readingResult = $this->validator->readMapTolerantly(self::validMapConfiguration(['refresh_interval' => 1500]), 'my_car');
+        $readingResult = $this->validator->readMapTolerantly(self::validMapConfiguration(['refresh_interval' => 1500]), 'my_car', PivotMessages::VALUE_KEPT_IN_JSON_MODE_MESSAGE);
 
         $this->assertStringEndsWith(PivotMessages::VALUE_KEPT_IN_JSON_MODE_MESSAGE, $readingResult->warnings[0]);
     }

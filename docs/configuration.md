@@ -264,7 +264,7 @@ fichier : Le fichier ne contient aucune carte.
 
 The messages name maps, objects, keys, days and times. They never show a URL or the value of a query parameter.
 
-In the container logs, the import of `GEOLOC_OBJECTS` writes each of its warnings on its own line once the import is confirmed, after an English prefix: `GEOLOC_OBJECTS imported with a deviation from the strict import: `.
+In the container logs, the import of `GEOLOC_OBJECTS` writes each of its warnings on its own line once the import is confirmed, after an English prefix: `GEOLOC_OBJECTS imported with a warning: `.
 
 ### Values that refuse the import
 
@@ -319,6 +319,7 @@ While the base holds no map, the page `Cartes` proposes to import the maps of `G
 - A value that it kept is stored as it is: a `refresh_interval` of `1500`, a `last_known_position_max_age` of `90`, a URL that is not an absolute address, and a name that the import of a file refuses but the `json` mode served (`my car`, `Admin`, `_x`, more than 255 characters). The map keeps its public address.
 - A map that the `json` mode never served is not imported.
 - Of two maps whose names differ only by case, the first one is imported and the later one is not: the administration treats `fleet` and `Fleet` as the same name. Create the later map again under another name.
+- A map whose name holds the text `%2F` (such as `north%2Fsouth`) is not imported: the `json` mode serves it, but the addresses of the administration read `%2F` as `/` and could not open it. Rename it in `GEOLOC_OBJECTS` to import it.
 - A root that is a JSON object is read as the list of its values.
 - A map whose time rules are all skipped is imported without rule, so open at all times, as in `json` mode.
 

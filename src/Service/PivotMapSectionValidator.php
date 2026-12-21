@@ -17,6 +17,10 @@ use App\Validator\DefaultZoomLevelRequirements;
 use App\Validator\LastKnownPositionMaxAgeRequirements;
 use App\Validator\MapNameRequirements;
 use App\Validator\RefreshIntervalRequirements;
+use Symfony\Component\Routing\Generator\UrlGenerator;
+use Symfony\Component\Routing\RequestContext;
+use Symfony\Component\Routing\Route;
+use Symfony\Component\Routing\RouteCollection;
 use Symfony\Component\Validator\Constraint;
 
 /**
@@ -56,6 +60,10 @@ final readonly class PivotMapSectionValidator
     private const string MAP_NOT_SERVED_IN_JSON_MODE_MESSAGE = 'La carte est ignorée : le mode json ne la sert à aucune adresse.';
 
     private const string MAP_NAME_IMPORTED_AS_SERVED_IN_JSON_MODE_MESSAGE = "Le nom « %s » est importé tel que le mode json le servait, avec la même adresse publique : renommer la carte dans l'administration change cette adresse. " . PivotMessages::BACKUP_HOLDING_A_KEPT_VALUE_IS_REFUSED_MESSAGE;
+
+    private const string MAP_NAME_OUT_OF_THE_ADMINISTRATION_ADDRESSES_MESSAGE = "le nom « %s » ne peut pas figurer dans les adresses de l'administration, qui lisent le texte « %%2F » comme « / ». Le mode json sert la carte, mais l'administration ne pourrait pas l'ouvrir : la carte est ignorée. Renommez-la dans GEOLOC_OBJECTS pour l'importer.";
+
+    private const string ADMINISTRATION_MAP_ROUTE_PATH = '/admin/maps/{mapName}/edit';
 
     private const string EVERY_TIME_RULE_DROPPED_MESSAGE = "Aucune règle horaire n'est gardée : la carte est toujours ouverte, comme en mode json. Corrigez ses règles dans le fichier, ou ajoutez-les ensuite dans l'administration.";
 
@@ -126,6 +134,12 @@ final readonly class PivotMapSectionValidator
         $mapNameIsValid = [] === $mapNameViolationMessages;
         $mapLabel = $mapNameIsValid ? self::describeMapInFile($mapName, $mapRank) : $mapPositionInFile;
         $mapNamePath = self::mapKeyPath($mapLabel, 'mapName');
+        if (!self::isOpenedByTheAdministrationAddresses($mapName)) {
+            $messages->addWarning($mapNamePath, sprintf(self::MAP_NAME_OUT_OF_THE_ADMINISTRATION_ADDRESSES_MESSAGE, $mapName));
+
+            return null;
+        }
+
         $mapIsKept = $servedMapNameRegistry->registerOrReportDuplicate($mapName, 'la ' . $mapPositionInFile, $mapNamePath, $messages);
         if (!$mapIsKept) {
             return null;
@@ -330,6 +344,23 @@ final readonly class PivotMapSectionValidator
         $mapRoutePattern = sprintf('{^(?:%s)\z}su', MapController::MAP_NAME_ROUTE_REQUIREMENT);
 
         return 1 === preg_match($mapRoutePattern, $mapName);
+    }
+
+    /**
+     * The router writes the text "%2F" of a name as "%2F" in the addresses it generates, then reads it back as "/": the
+     * administration would list such a map with links that open nothing. json mode serves it at the address typed with
+     * "%252F". Asks the router's generator rather than listing such texts.
+     */
+    private static function isOpenedByTheAdministrationAddresses(string $mapName): bool
+    {
+        $administrationRoutes = new RouteCollection();
+        $administrationRoutes->add('admin_map', new Route(
+            self::ADMINISTRATION_MAP_ROUTE_PATH,
+            requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT],
+        ));
+        $generatedPath = new UrlGenerator($administrationRoutes, new RequestContext())->generate('admin_map', ['mapName' => $mapName]);
+
+        return str_replace('{mapName}', $mapName, self::ADMINISTRATION_MAP_ROUTE_PATH) === rawurldecode($generatedPath);
     }
 
     private static function describeMapPositionInFile(int $mapRank): string

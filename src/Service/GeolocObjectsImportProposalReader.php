@@ -63,8 +63,15 @@ final readonly class GeolocObjectsImportProposalReader
 
         // serialize() rather than json_encode(): a number too large for a double, such as 1e999, is decoded as INF, which json_encode() refuses.
         $contentFingerprint = hash('sha256', serialize($decodedGeolocObjects));
+        $strictImportAccepts = !$this->mapConfigurationImporter->analyseDecodedConfiguration($decodedGeolocObjects)->hasErrors();
 
-        return new GeolocObjectsImportProposal(GeolocObjectsImportProposalStatus::Importable, $tolerantAnalysisResult, $contentFingerprint, $configurationFingerprint);
+        return new GeolocObjectsImportProposal(
+            GeolocObjectsImportProposalStatus::Importable,
+            $tolerantAnalysisResult,
+            $contentFingerprint,
+            $configurationFingerprint,
+            $strictImportAccepts,
+        );
     }
 
     /**
