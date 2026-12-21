@@ -128,38 +128,40 @@ final class MapSettings
 
     public function getStoredRefreshIntervalInSecondsRoundedUp(): ?int
     {
-        if (null === $this->storedRefreshIntervalInMilliseconds) {
-            return null;
-        }
-
-        return (int) ceil($this->storedRefreshIntervalInMilliseconds / RefreshIntervalRequirements::MILLISECONDS_PER_SECOND);
+        return self::roundUpToFormUnit($this->storedRefreshIntervalInMilliseconds, RefreshIntervalRequirements::MILLISECONDS_PER_SECOND);
     }
 
     public function isStoredRefreshIntervalRounded(): bool
     {
-        if (null === $this->storedRefreshIntervalInMilliseconds) {
-            return false;
-        }
-
-        return 0 !== $this->storedRefreshIntervalInMilliseconds % RefreshIntervalRequirements::MILLISECONDS_PER_SECOND;
+        return self::isRoundedInFormUnit($this->storedRefreshIntervalInMilliseconds, RefreshIntervalRequirements::MILLISECONDS_PER_SECOND);
     }
 
     public function getStoredLastKnownPositionMaxAgeInMinutesRoundedUp(): ?int
     {
-        if (null === $this->storedLastKnownPositionMaxAgeInSeconds) {
-            return null;
-        }
-
-        return (int) ceil($this->storedLastKnownPositionMaxAgeInSeconds / LastKnownPositionMaxAgeRequirements::SECONDS_PER_MINUTE);
+        return self::roundUpToFormUnit($this->storedLastKnownPositionMaxAgeInSeconds, LastKnownPositionMaxAgeRequirements::SECONDS_PER_MINUTE);
     }
 
     public function isStoredLastKnownPositionMaxAgeRounded(): bool
     {
-        if (null === $this->storedLastKnownPositionMaxAgeInSeconds) {
+        return self::isRoundedInFormUnit($this->storedLastKnownPositionMaxAgeInSeconds, LastKnownPositionMaxAgeRequirements::SECONDS_PER_MINUTE);
+    }
+
+    private static function roundUpToFormUnit(?int $storedValue, int $storedUnitsPerFormUnit): ?int
+    {
+        if (null === $storedValue) {
+            return null;
+        }
+
+        return (int) ceil($storedValue / $storedUnitsPerFormUnit);
+    }
+
+    private static function isRoundedInFormUnit(?int $storedValue, int $storedUnitsPerFormUnit): bool
+    {
+        if (null === $storedValue) {
             return false;
         }
 
-        return 0 !== $this->storedLastKnownPositionMaxAgeInSeconds % LastKnownPositionMaxAgeRequirements::SECONDS_PER_MINUTE;
+        return 0 !== $storedValue % $storedUnitsPerFormUnit;
     }
 
     #[Assert\Callback]

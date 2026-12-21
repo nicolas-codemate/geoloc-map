@@ -9,10 +9,6 @@ use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Enum\ConfigurationReplacementStatus;
 use App\Enum\GeolocObjectsImportProposalStatus;
-use App\Model\GeolocatedObjectInterface;
-use App\Model\GeolocObjectsImportProposal;
-use App\Model\MapConfigInterface;
-use App\Model\MapConfigurationImportAnalysisResult;
 use App\Model\PivotMessages;
 use App\Repository\MapDefinitionRepository;
 use App\Service\ConfigurationBackupStore;
@@ -23,8 +19,12 @@ use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigurationImporter;
 use App\Tests\Support\BufferedLogMessagesTrait;
 use App\Tests\Support\MapConfigBuilderFactory;
+use App\Tests\Support\MapConfigDescriber;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use Closure;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\Persistence\ManagerRegistry;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\LogLevel;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -66,7 +66,7 @@ class GeolocObjectsImportProposalReaderTest extends KernelTestCase
         $this->assertSame(GeolocObjectsImportProposalStatus::Importable, $proposal->status);
         $this->assertSame($this->computeStoredConfigurationFingerprint(), $proposal->configurationFingerprint);
         $this->assertSame(hash('sha256', serialize($this->readDeviationFixture())), $proposal->contentFingerprint);
-        $analysisResult = $this->getAnalysisResult($proposal);
+        $analysisResult = $proposal->getAnalysisResult();
         $this->assertSame([], $analysisResult->errors);
         $this->assertSame(['delivery_fleet', 'my car', 'Admin'], array_column($analysisResult->normalizedMapConfigurations, 'mapName'));
         $this->assertSame(self::expectedDeviationFixtureWarnings(), $analysisResult->warnings);
@@ -84,8 +84,73 @@ class GeolocObjectsImportProposalReaderTest extends KernelTestCase
         $this->assertSame(GeolocObjectsImportProposalStatus::BaseHoldsMaps, $proposal->status);
         $this->assertNull($proposal->analysisResult);
         $this->assertNull($proposal->contentFingerprint);
-        $this->assertSame($this->computeStoredConfigurationFingerprint(), $proposal->configurationFingerprint);
+        $this->assertNull($proposal->configurationFingerprint);
         $this->assertSame([], $this->logger->cleanLogs());
+        $this->expectException(LogicException::class);
+        $proposal->getConfigurationFingerprint();
+    }
+
+    public function testMapStoredWhileTheConfigurationFingerprintIsTakenMakesTheBaseHoldMaps(): void
+    {
+        $this->replaceGeolocObjectsEnvironmentValue(self::DEVIATION_FIXTURE_PATH);
+        $this->bootKernelWithEmptyDatabase();
+        $managerRegistry = static::getContainer()->get('doctrine');
+        $this->assertInstanceOf(ManagerRegistry::class, $managerRegistry);
+        $storeMapWhileTheFingerprintIsTaken = fn () => $this->storeMapConfigurations([['mapName' => 'map_stored_meanwhile']]);
+        $mapDefinitionRepository = new class ($managerRegistry, $storeMapWhileTheFingerprintIsTaken) extends MapDefinitionRepository {
+            /**
+             * @param Closure(): void $storeMapWhileTheFingerprintIsTaken
+             */
+            public function __construct(ManagerRegistry $managerRegistry, private readonly Closure $storeMapWhileTheFingerprintIsTaken)
+            {
+                parent::__construct($managerRegistry);
+            }
+
+            public function computeConfigurationFingerprint(): string
+            {
+                ($this->storeMapWhileTheFingerprintIsTaken)();
+
+                return parent::computeConfigurationFingerprint();
+            }
+        };
+
+        $proposal = $this->createReader($mapDefinitionRepository)->read();
+
+        $this->assertSame(GeolocObjectsImportProposalStatus::BaseHoldsMaps, $proposal->status);
+        $this->assertSame(['map_stored_meanwhile'], $this->fetchStoredMapNamesOrderedBy('id'));
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function strictImportProvider(): iterable
+    {
+        yield 'deviations the strict import refuses' => [self::DEVIATION_FIXTURE_PATH, false];
+        yield 'map without deviation' => ['[{"mapName": "fleet", "objects": [{"name": "Van", "enable_sandbox": true}]}]', true];
+        yield 'warning the strict import also gives' => ['[{"mapName": "fleet", "comment": "north depot", "objects": [{"name": "Van", "enable_sandbox": true}]}]', true];
+        yield 'empty value' => ['', false];
+    }
+
+    #[DataProvider('strictImportProvider')]
+    public function testStrictImportAcceptanceIsTheAnswerOfTheStrictAnalysis(string $geolocObjectsValue, bool $expectedAcceptance): void
+    {
+        $this->replaceGeolocObjectsEnvironmentValue($geolocObjectsValue);
+        $this->bootKernelWithEmptyDatabase();
+
+        $this->assertSame($expectedAcceptance, $this->createReader()->isAcceptedByStrictImport());
+        $this->assertSame([], $this->logger->cleanLogs());
+    }
+
+    public function testUnreadableGeolocObjectsIsNotAcceptedByTheStrictImportAndIsLogged(): void
+    {
+        $this->replaceGeolocObjectsEnvironmentValue('[{"mapName": ');
+        $this->bootKernelWithEmptyDatabase();
+
+        $this->assertFalse($this->createReader()->isAcceptedByStrictImport());
+        $this->assertSame(
+            ['GEOLOC_OBJECTS cannot be read: Symfony\Component\DependencyInjection\Exception\RuntimeException < JsonException'],
+            $this->cleanLogMessages(LogLevel::ERROR),
+        );
     }
 
     /**
@@ -147,7 +212,7 @@ class GeolocObjectsImportProposalReaderTest extends KernelTestCase
 
         $this->assertSame(GeolocObjectsImportProposalStatus::NoImportableMap, $proposal->status);
         $this->assertNull($proposal->contentFingerprint);
-        $analysisResult = $this->getAnalysisResult($proposal);
+        $analysisResult = $proposal->getAnalysisResult();
         $this->assertSame(
             ['fichier : Aucune carte du fichier ne peut être importée : chacune est ignorée, pour la raison donnée par son avertissement.'],
             $analysisResult->errors,
@@ -166,7 +231,7 @@ class GeolocObjectsImportProposalReaderTest extends KernelTestCase
 
         $this->assertSame(GeolocObjectsImportProposalStatus::Importable, $proposal->status);
         $this->assertNotNull($proposal->contentFingerprint);
-        $analysisResult = $this->getAnalysisResult($proposal);
+        $analysisResult = $proposal->getAnalysisResult();
         $this->assertSame(['Van'], array_column($analysisResult->normalizedMapConfigurations[0]['objects'], 'name'));
         $this->assertSame(
             ["Carte « fleet » (1re du fichier), objects[0].query_params.radius : la valeur contient un nombre trop grand pour être enregistré. L'objet est ignoré."],
@@ -186,8 +251,8 @@ class GeolocObjectsImportProposalReaderTest extends KernelTestCase
         file_put_contents($geolocObjectsFilePath, '[{"mapName": "corrected_version"}]');
         $secondProposal = $reader->read();
 
-        $this->assertSame(['first_version'], array_column($this->getAnalysisResult($firstProposal)->normalizedMapConfigurations, 'mapName'));
-        $this->assertSame(['corrected_version'], array_column($this->getAnalysisResult($secondProposal)->normalizedMapConfigurations, 'mapName'));
+        $this->assertSame(['first_version'], array_column($firstProposal->getAnalysisResult()->normalizedMapConfigurations, 'mapName'));
+        $this->assertSame(['corrected_version'], array_column($secondProposal->getAnalysisResult()->normalizedMapConfigurations, 'mapName'));
         $this->assertNotSame($firstProposal->contentFingerprint, $secondProposal->contentFingerprint);
     }
 
@@ -200,7 +265,7 @@ class GeolocObjectsImportProposalReaderTest extends KernelTestCase
         $proposal = $this->createReader()->read();
 
         $this->assertSame(GeolocObjectsImportProposalStatus::Importable, $proposal->status);
-        $this->assertSame(['from_the_process_environment'], array_column($this->getAnalysisResult($proposal)->normalizedMapConfigurations, 'mapName'));
+        $this->assertSame(['from_the_process_environment'], array_column($proposal->getAnalysisResult()->normalizedMapConfigurations, 'mapName'));
     }
 
     public function testImportOfTheDeviationFixtureWritesOnlyTheInitialBackup(): void
@@ -209,7 +274,7 @@ class GeolocObjectsImportProposalReaderTest extends KernelTestCase
         $this->bootKernelWithEmptyDatabase();
         $proposal = $this->createReader()->read();
 
-        $replacementResult = $this->getConfigurationReplacer()->importGeolocObjects($this->getAnalysisResult($proposal), $proposal->configurationFingerprint);
+        $replacementResult = $this->getConfigurationReplacer()->importGeolocObjects($proposal->getAnalysisResult(), $proposal->getConfigurationFingerprint());
 
         $this->assertSame(ConfigurationReplacementStatus::Replaced, $replacementResult->status);
         $this->assertSame(ConfigurationBackupRecordingStatus::EmptyConfiguration, $replacementResult->getBeforeReplacementRecordingResult()->status);
@@ -228,7 +293,7 @@ class GeolocObjectsImportProposalReaderTest extends KernelTestCase
         $proposal = $this->createReader()->read();
         $this->storeMapConfigurations([['mapName' => 'map_stored_from_the_administration']]);
 
-        $replacementResult = $this->getConfigurationReplacer()->importGeolocObjects($this->getAnalysisResult($proposal), $proposal->configurationFingerprint);
+        $replacementResult = $this->getConfigurationReplacer()->importGeolocObjects($proposal->getAnalysisResult(), $proposal->getConfigurationFingerprint());
 
         $this->assertSame(ConfigurationReplacementStatus::ConfigurationChanged, $replacementResult->status);
         $this->assertSame(['map_stored_from_the_administration'], $this->fetchStoredMapNamesOrderedBy('id'));
@@ -240,7 +305,7 @@ class GeolocObjectsImportProposalReaderTest extends KernelTestCase
         $this->replaceGeolocObjectsEnvironmentValue(self::DEVIATION_FIXTURE_PATH);
         $this->bootKernelWithEmptyDatabase();
         $proposal = $this->createReader()->read();
-        $replacementResult = $this->getConfigurationReplacer()->importGeolocObjects($this->getAnalysisResult($proposal), $proposal->configurationFingerprint);
+        $replacementResult = $this->getConfigurationReplacer()->importGeolocObjects($proposal->getAnalysisResult(), $proposal->getConfigurationFingerprint());
         $this->assertSame(ConfigurationReplacementStatus::Replaced, $replacementResult->status);
         $entityManager = static::getContainer()->get(EntityManagerInterface::class);
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
@@ -254,8 +319,8 @@ class GeolocObjectsImportProposalReaderTest extends KernelTestCase
         // Delivery_Fleet is served by json mode too, but only its first case variant is imported.
         foreach (['delivery_fleet', 'my car', 'Admin'] as $mapName) {
             $this->assertEquals(
-                $this->describeMapConfigWithoutSourceStatusKeys($jsonMapConfigBuilder->buildMapConfig($mapName)),
-                $this->describeMapConfigWithoutSourceStatusKeys($databaseMapConfigBuilder->buildMapConfig($mapName)),
+                MapConfigDescriber::describeMapConfigWithoutSourceStatusKeys($jsonMapConfigBuilder->buildMapConfig($mapName)),
+                MapConfigDescriber::describeMapConfigWithoutSourceStatusKeys($databaseMapConfigBuilder->buildMapConfig($mapName)),
                 sprintf('Map "%s" is not served the same from the database', $mapName),
             );
         }
@@ -301,12 +366,12 @@ class GeolocObjectsImportProposalReaderTest extends KernelTestCase
         $this->replaceGeolocObjectsEnvironmentValue($geolocObjectsValueOrNullWhenUndefined);
     }
 
-    private function createReader(): GeolocObjectsImportProposalReader
+    private function createReader(?MapDefinitionRepository $mapDefinitionRepository = null): GeolocObjectsImportProposalReader
     {
         $container = static::getContainer();
         $projectDirectory = $container->getParameter('kernel.project_dir');
         $this->assertIsString($projectDirectory);
-        $mapDefinitionRepository = $container->get(MapDefinitionRepository::class);
+        $mapDefinitionRepository ??= $container->get(MapDefinitionRepository::class);
         $this->assertInstanceOf(MapDefinitionRepository::class, $mapDefinitionRepository);
         $mapConfigurationImporter = $container->get(MapConfigurationImporter::class);
         $this->assertInstanceOf(MapConfigurationImporter::class, $mapConfigurationImporter);
@@ -317,13 +382,6 @@ class GeolocObjectsImportProposalReaderTest extends KernelTestCase
             new SmartJsonEnvVarProcessor($projectDirectory),
             $this->logger,
         );
-    }
-
-    private function getAnalysisResult(GeolocObjectsImportProposal $proposal): MapConfigurationImportAnalysisResult
-    {
-        $this->assertNotNull($proposal->analysisResult);
-
-        return $proposal->analysisResult;
     }
 
     private function getConfigurationReplacer(): ConfigurationReplacer
@@ -348,24 +406,5 @@ class GeolocObjectsImportProposalReaderTest extends KernelTestCase
     private function readDeviationFixture(): array
     {
         return $this->readProjectJsonFile(self::DEVIATION_FIXTURE_PATH);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function describeMapConfigWithoutSourceStatusKeys(MapConfigInterface $mapConfig): array
-    {
-        $mapConfigProperties = (array) $mapConfig;
-        $mapConfigProperties['geolocatedObjects'] = array_map(
-            static function (GeolocatedObjectInterface $geolocatedObject): array {
-                $geolocatedObjectProperties = (array) $geolocatedObject;
-                unset($geolocatedObjectProperties['sourceStatusKey']);
-
-                return $geolocatedObjectProperties;
-            },
-            $mapConfig->geolocatedObjects,
-        );
-
-        return $mapConfigProperties;
     }
 }

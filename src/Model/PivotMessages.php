@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Model;
 
+use App\Enum\PivotKeptValueContext;
 use App\Enum\PivotReadingMode;
 
 /**
@@ -29,11 +30,8 @@ final class PivotMessages
      */
     private array $warnings = [];
 
-    /**
-     * @param string $consequenceOfAKeptValue what the tolerant reading says of a value it keeps although the import refuses it
-     */
     public function __construct(
-        public readonly string $consequenceOfAKeptValue = self::VALUE_KEPT_IN_JSON_MODE_MESSAGE,
+        public readonly PivotKeptValueContext $keptValueContext = PivotKeptValueContext::JsonModeLog,
     ) {
     }
 

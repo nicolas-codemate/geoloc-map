@@ -290,6 +290,9 @@ class MapDefinitionRepository extends ServiceEntityRepository
         return $this->getEntityManager()->find(GeolocatedObjectDefinition::class, $geolocatedObjectId);
     }
 
+    /**
+     * @phpstan-impure
+     */
     public function hasAnyMapDefinition(): bool
     {
         $firstMapDefinitionId = $this->createQueryBuilder('mapDefinition')

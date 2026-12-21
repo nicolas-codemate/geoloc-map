@@ -13,7 +13,6 @@ use App\Service\DatabaseConfigurationStateResolver;
 use App\Service\GeolocObjectsImportProposalReader;
 use Closure;
 use Doctrine\DBAL\Exception as DatabaseException;
-use LogicException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -71,7 +70,8 @@ final readonly class DescribeGeolocObjectsCommand
 
     private function describeGeolocObjects(SymfonyStyle $io, bool $hasRecognizedPasswordHash): int
     {
-        $proposal = ($this->geolocObjectsImportProposalReaderProvider)()->read();
+        $geolocObjectsImportProposalReader = ($this->geolocObjectsImportProposalReaderProvider)();
+        $proposal = $geolocObjectsImportProposalReader->read();
 
         $proposalLine = match ($proposal->status) {
             GeolocObjectsImportProposalStatus::BaseHoldsMaps => 'GEOLOC_OBJECTS is ignored: the database already holds maps.',
@@ -79,9 +79,9 @@ final readonly class DescribeGeolocObjectsCommand
             GeolocObjectsImportProposalStatus::Unreadable => 'GEOLOC_OBJECTS cannot be read, so its maps cannot be imported. The error is logged.',
             GeolocObjectsImportProposalStatus::NoImportableMap => 'GEOLOC_OBJECTS holds no map that can be imported: the json mode served none of them.',
             GeolocObjectsImportProposalStatus::Importable => self::describeWaitingMaps(
-                $proposal->analysisResult ?? throw new LogicException('An importable proposal always has its analysis.'),
-                $proposal->strictImportAccepts ?? throw new LogicException('An importable proposal always says whether the strict import accepts it.'),
+                $proposal->getAnalysisResult(),
                 $hasRecognizedPasswordHash,
+                $geolocObjectsImportProposalReader,
             ),
         };
         $io->writeln($proposalLine, OutputInterface::OUTPUT_RAW);
@@ -93,8 +93,11 @@ final readonly class DescribeGeolocObjectsCommand
     /**
      * Some warnings, such as an unknown key, are warnings of app:configuration:import too: only its errors make it refuse the file.
      */
-    private static function describeWaitingMaps(MapConfigurationImportAnalysisResult $analysisResult, bool $strictImportAccepts, bool $hasRecognizedPasswordHash): string
-    {
+    private static function describeWaitingMaps(
+        MapConfigurationImportAnalysisResult $analysisResult,
+        bool $hasRecognizedPasswordHash,
+        GeolocObjectsImportProposalReader $geolocObjectsImportProposalReader,
+    ): string {
         $waitingMapsSummary = sprintf(
             'GEOLOC_OBJECTS holds %d map(s) waiting for their import, with %d warning(s)',
             count($analysisResult->normalizedMapConfigurations),
@@ -105,7 +108,7 @@ final readonly class DescribeGeolocObjectsCommand
             return $waitingMapsSummary . ': log in to /admin to preview and import them.';
         }
 
-        if ($strictImportAccepts) {
+        if ($geolocObjectsImportProposalReader->isAcceptedByStrictImport()) {
             return $waitingMapsSummary . ': import them with app:configuration:import <file>, or set an administrator password through the setup address to preview and import them in /admin.';
         }
 

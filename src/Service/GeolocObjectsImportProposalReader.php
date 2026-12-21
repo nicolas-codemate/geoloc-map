@@ -33,22 +33,18 @@ final readonly class GeolocObjectsImportProposalReader
 
     public function read(): GeolocObjectsImportProposal
     {
-        // Taken before the emptiness check, so maps stored from then on make the import fail instead of being deleted.
-        $configurationFingerprint = $this->mapDefinitionRepository->computeConfigurationFingerprint();
-
         if ($this->mapDefinitionRepository->hasAnyMapDefinition()) {
-            return new GeolocObjectsImportProposal(GeolocObjectsImportProposalStatus::BaseHoldsMaps, null, null, $configurationFingerprint);
+            return new GeolocObjectsImportProposal(GeolocObjectsImportProposalStatus::BaseHoldsMaps, null, null, null);
         }
 
-        try {
-            $decodedGeolocObjects = $this->smartJsonEnvVarProcessor->getEnv(
-                'smart_json',
-                self::GEOLOC_OBJECTS_VARIABLE_NAME,
-                self::readRawEnvironmentValue(...),
-            );
-        } catch (RuntimeException $exception) {
-            $this->logger->error(sprintf('GEOLOC_OBJECTS cannot be read: %s', ThrowableLogDescriber::describe($exception)));
+        // Taken before the base is found empty a second time, so maps stored from then on make the import fail instead of being deleted.
+        $configurationFingerprint = $this->mapDefinitionRepository->computeConfigurationFingerprint();
+        if ($this->mapDefinitionRepository->hasAnyMapDefinition()) {
+            return new GeolocObjectsImportProposal(GeolocObjectsImportProposalStatus::BaseHoldsMaps, null, null, null);
+        }
 
+        $decodedGeolocObjects = $this->decodeGeolocObjects();
+        if (null === $decodedGeolocObjects) {
             return new GeolocObjectsImportProposal(GeolocObjectsImportProposalStatus::Unreadable, null, null, $configurationFingerprint);
         }
 
@@ -63,15 +59,41 @@ final readonly class GeolocObjectsImportProposalReader
 
         // serialize() rather than json_encode(): a number too large for a double, such as 1e999, is decoded as INF, which json_encode() refuses.
         $contentFingerprint = hash('sha256', serialize($decodedGeolocObjects));
-        $strictImportAccepts = !$this->mapConfigurationImporter->analyseDecodedConfiguration($decodedGeolocObjects)->hasErrors();
 
         return new GeolocObjectsImportProposal(
             GeolocObjectsImportProposalStatus::Importable,
             $tolerantAnalysisResult,
             $contentFingerprint,
             $configurationFingerprint,
-            $strictImportAccepts,
         );
+    }
+
+    public function isAcceptedByStrictImport(): bool
+    {
+        $decodedGeolocObjects = $this->decodeGeolocObjects();
+        if (null === $decodedGeolocObjects) {
+            return false;
+        }
+
+        return !$this->mapConfigurationImporter->analyseDecodedConfiguration($decodedGeolocObjects)->hasErrors();
+    }
+
+    /**
+     * @return array<int|string, mixed>|null null when GEOLOC_OBJECTS cannot be read, which is logged
+     */
+    private function decodeGeolocObjects(): ?array
+    {
+        try {
+            return $this->smartJsonEnvVarProcessor->getEnv(
+                'smart_json',
+                self::GEOLOC_OBJECTS_VARIABLE_NAME,
+                self::readRawEnvironmentValue(...),
+            );
+        } catch (RuntimeException $exception) {
+            $this->logger->error(sprintf('GEOLOC_OBJECTS cannot be read: %s', ThrowableLogDescriber::describe($exception)));
+
+            return null;
+        }
     }
 
     /**

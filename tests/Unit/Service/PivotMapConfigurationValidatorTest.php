@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service;
 
+use App\Enum\PivotKeptValueContext;
 use App\Model\PivotMessages;
 use App\Service\PivotMapConfigurationValidator;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -971,7 +972,7 @@ class PivotMapConfigurationValidatorTest extends TestCase
     #[DataProvider('tolerantMapReadingProvider')]
     public function testMapIsReadTolerantlyWithOneWarningPerDeviation(array $mapConfiguration, array $expectedNormalizedValueSubset, array $expectedWarnings): void
     {
-        $readingResult = $this->validator->readMapTolerantly($mapConfiguration, 'my_car', PivotMessages::VALUE_KEPT_IN_JSON_MODE_MESSAGE);
+        $readingResult = $this->validator->readMapTolerantly($mapConfiguration, 'my_car', PivotKeptValueContext::JsonModeLog);
 
         $this->assertSame($expectedWarnings, $readingResult->warnings);
         foreach ($expectedNormalizedValueSubset as $key => $expectedValue) {
@@ -1009,7 +1010,7 @@ class PivotMapConfigurationValidatorTest extends TestCase
         $normalizedMapConfigurations = $this->validator->validate($decodedMapConfigurations)->normalizedMapConfigurations;
 
         foreach ($decodedMapConfigurations as $mapIndex => $mapConfiguration) {
-            $readingResult = $this->validator->readMapTolerantly($mapConfiguration, $mapConfiguration['mapName'], PivotMessages::VALUE_KEPT_IN_JSON_MODE_MESSAGE);
+            $readingResult = $this->validator->readMapTolerantly($mapConfiguration, $mapConfiguration['mapName'], PivotKeptValueContext::JsonModeLog);
 
             $this->assertSame([], $readingResult->warnings, $mapConfiguration['mapName']);
             $this->assertEquals($normalizedMapConfigurations[$mapIndex], $readingResult->normalizedValue, $mapConfiguration['mapName']);
@@ -1310,7 +1311,7 @@ class PivotMapConfigurationValidatorTest extends TestCase
         $this->assertSame([], $result->errors);
         $this->assertCount(3, $result->normalizedMapConfigurations);
         foreach ($decodedMapConfigurations as $mapIndex => $mapConfiguration) {
-            $expectedMapConfiguration = $this->validator->readMapTolerantly($mapConfiguration, $mapConfiguration['mapName'], PivotMessages::VALUE_KEPT_IN_JSON_MODE_MESSAGE)->normalizedValue;
+            $expectedMapConfiguration = $this->validator->readMapTolerantly($mapConfiguration, $mapConfiguration['mapName'], PivotKeptValueContext::JsonModeLog)->normalizedValue;
             $expectedMapConfiguration['time_ranges'] = array_values($expectedMapConfiguration['time_ranges']);
 
             $this->assertSame($expectedMapConfiguration, $result->normalizedMapConfigurations[$mapIndex], $mapConfiguration['mapName']);
@@ -1319,7 +1320,7 @@ class PivotMapConfigurationValidatorTest extends TestCase
 
     public function testJsonModeReadingKeepsItsOwnMessageForAKeptValue(): void
     {
-        $readingResult = $this->validator->readMapTolerantly(self::validMapConfiguration(['refresh_interval' => 1500]), 'my_car', PivotMessages::VALUE_KEPT_IN_JSON_MODE_MESSAGE);
+        $readingResult = $this->validator->readMapTolerantly(self::validMapConfiguration(['refresh_interval' => 1500]), 'my_car', PivotKeptValueContext::JsonModeLog);
 
         $this->assertStringEndsWith(PivotMessages::VALUE_KEPT_IN_JSON_MODE_MESSAGE, $readingResult->warnings[0]);
     }

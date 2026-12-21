@@ -10,6 +10,7 @@ use App\Form\ExpiredFormMessage;
 use App\Repository\MapDefinitionRepository;
 use App\Tests\Support\AdministrationPageAssertionsTrait;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
+use App\Tests\Support\BufferedLogMessagesTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Closure;
@@ -26,6 +27,7 @@ class AdministrationGeolocObjectsImportTest extends WebTestCase
 {
     use AdministrationPageAssertionsTrait;
     use AdministrationSecurityHeadersAssertionsTrait;
+    use BufferedLogMessagesTrait;
     use ClockSensitiveTrait;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
@@ -46,6 +48,8 @@ class AdministrationGeolocObjectsImportTest extends WebTestCase
     private const string IMPORT_BUTTON_LABEL = 'Importer les cartes';
 
     private const string BACKUP_FAILED_WARNING = "Les modifications sont enregistrées, mais la sauvegarde automatique a échoué\u{202F}: l'erreur est journalisée.";
+
+    private BufferingLogger $logger;
 
     protected function tearDown(): void
     {
@@ -113,8 +117,8 @@ class AdministrationGeolocObjectsImportTest extends WebTestCase
             fn () => $this->replaceGeolocObjectsEnvironmentValue(self::DEVIATION_FIXTURE_PATH),
             keepKernelBetweenRequests: true,
         );
-        $logger = new BufferingLogger();
-        static::getContainer()->set('monolog.logger.configuration_backup', $logger);
+        $this->logger = new BufferingLogger();
+        static::getContainer()->set('monolog.logger.configuration_backup', $this->logger);
         $previewCrawler = $client->request('GET', self::PREVIEW_PATH);
         $previewedWarnings = $this->readWarnings($previewCrawler);
 
@@ -128,7 +132,7 @@ class AdministrationGeolocObjectsImportTest extends WebTestCase
         $this->assertStringContainsString('-initial-3maps', $backupFileNames[0]);
         $this->assertSame(
             array_map(static fn (string $warning): string => 'GEOLOC_OBJECTS imported with a warning: ' . $warning, $previewedWarnings),
-            $this->readWarningLogMessages($logger),
+            $this->cleanLogMessages(LogLevel::WARNING),
         );
 
         $listCrawler = $client->followRedirect();
@@ -311,8 +315,8 @@ class AdministrationGeolocObjectsImportTest extends WebTestCase
             fn () => $this->replaceGeolocObjectsEnvironmentValue(self::DEVIATION_FIXTURE_PATH),
             keepKernelBetweenRequests: true,
         );
-        $logger = new BufferingLogger();
-        static::getContainer()->set('monolog.logger.configuration_backup', $logger);
+        $this->logger = new BufferingLogger();
+        static::getContainer()->set('monolog.logger.configuration_backup', $this->logger);
         $previewCrawler = $client->request('GET', self::PREVIEW_PATH);
         $this->assertNotSame([], $this->readWarnings($previewCrawler));
         $this->makeEveryFlushFailWithALostConnection();
@@ -322,7 +326,7 @@ class AdministrationGeolocObjectsImportTest extends WebTestCase
         self::assertResponseRedirects(self::PREVIEW_PATH, 303);
         $this->assertSame([], $this->fetchStoredMapNamesOrderedBy('id'));
         $this->assertSame([], $this->findBackupFileNames());
-        $this->assertSame([], $this->readWarningLogMessages($logger));
+        $this->assertSame([], $this->cleanLogMessages(LogLevel::WARNING));
         $client->followRedirect();
         self::assertSelectorTextSame('[data-flash-type="error"]', "L'import a échoué\u{202F}: aucune modification n'a été enregistrée.");
         self::assertSelectorExists('button:contains("' . self::IMPORT_BUTTON_LABEL . '")');
@@ -421,21 +425,6 @@ class AdministrationGeolocObjectsImportTest extends WebTestCase
                 return parent::computeConfigurationFingerprint();
             }
         };
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function readWarningLogMessages(BufferingLogger $logger): array
-    {
-        $warningLogMessages = [];
-        foreach ($logger->cleanLogs() as [$loggedLevel, $loggedMessage]) {
-            if (LogLevel::WARNING === $loggedLevel) {
-                $warningLogMessages[] = $loggedMessage;
-            }
-        }
-
-        return $warningLogMessages;
     }
 
     private function findImportForm(Crawler $previewCrawler): Form

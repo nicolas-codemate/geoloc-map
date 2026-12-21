@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Model\GeolocatedObjectInterface;
-use App\Model\MapConfigInterface;
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
 use App\Service\DatabaseMapConfigurationSource;
@@ -17,6 +16,7 @@ use App\Service\MapDefinitionConverter;
 use App\Service\PivotMapConfigurationValidator;
 use App\Service\StoredMapPivotReader;
 use App\Tests\Support\MapConfigBuilderFactory;
+use App\Tests\Support\MapConfigDescriber;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -238,8 +238,8 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
             }
 
             $this->assertEquals(
-                $this->describeMapConfigWithoutSourceStatusKeys($jsonMapConfigBuilder->buildMapConfig($mapName)),
-                $this->describeMapConfigWithoutSourceStatusKeys($databaseMapConfig),
+                MapConfigDescriber::describeMapConfigWithoutSourceStatusKeys($jsonMapConfigBuilder->buildMapConfig($mapName)),
+                MapConfigDescriber::describeMapConfigWithoutSourceStatusKeys($databaseMapConfig),
                 sprintf('Map "%s" is not served the same from the database', $mapName),
             );
         }
@@ -334,25 +334,6 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
     {
         $this->getDatabaseConnection()->executeStatement('DELETE FROM map_definition');
         $this->assertSame([], $this->databaseSource->findAll());
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function describeMapConfigWithoutSourceStatusKeys(MapConfigInterface $mapConfig): array
-    {
-        $mapConfigProperties = (array) $mapConfig;
-        $mapConfigProperties['geolocatedObjects'] = array_map(
-            static function (GeolocatedObjectInterface $geolocatedObject): array {
-                $geolocatedObjectProperties = (array) $geolocatedObject;
-                unset($geolocatedObjectProperties['sourceStatusKey']);
-
-                return $geolocatedObjectProperties;
-            },
-            $mapConfig->geolocatedObjects,
-        );
-
-        return $mapConfigProperties;
     }
 
     private function createMapConfigBuilder(MapConfigurationSourceInterface $mapConfigurationSource): MapConfigBuilder

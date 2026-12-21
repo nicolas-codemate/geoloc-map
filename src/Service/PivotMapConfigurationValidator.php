@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Enum\PivotKeptValueContext;
 use App\Enum\PivotReadingMode;
 use App\Model\PivotMessages;
 use App\Model\PivotNameRegistry;
@@ -91,7 +92,7 @@ final readonly class PivotMapConfigurationValidator
             return new PivotValidationResult([], [self::formatFileMessage(self::NO_MAP_MESSAGE)], []);
         }
 
-        $messages = new PivotMessages(PivotMessages::VALUE_IMPORTED_AS_SERVED_IN_JSON_MODE_MESSAGE);
+        $messages = new PivotMessages(PivotKeptValueContext::GeolocObjectsImport);
         if (!array_is_list($decodedMapConfigurations)) {
             $messages->addWarning(self::ROOT_PATH, self::ROOT_NOT_A_LIST_MESSAGE . ' ' . self::ROOT_OBJECT_READ_AS_A_LIST_MESSAGE);
         }
@@ -122,11 +123,10 @@ final readonly class PivotMapConfigurationValidator
      * Reads one map the way the import does, but never refuses it: the map was found by its name, so the name is not checked.
      *
      * @param array<mixed> $mapConfiguration
-     * @param string       $consequenceOfAKeptValue what a warning says of a value kept although the import refuses it
      */
-    public function readMapTolerantly(array $mapConfiguration, string $mapName, string $consequenceOfAKeptValue): PivotTolerantReadingResult
+    public function readMapTolerantly(array $mapConfiguration, string $mapName, PivotKeptValueContext $keptValueContext): PivotTolerantReadingResult
     {
-        $messages = new PivotMessages($consequenceOfAKeptValue);
+        $messages = new PivotMessages($keptValueContext);
         $normalizedMapConfiguration = $this->mapSectionValidator->readMapByName($mapConfiguration, $mapName, $messages);
 
         return new PivotTolerantReadingResult($normalizedMapConfiguration, $messages->getWarnings());

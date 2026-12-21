@@ -63,7 +63,7 @@ final readonly class PivotMapSectionValidator
 
     private const string MAP_NAME_OUT_OF_THE_ADMINISTRATION_ADDRESSES_MESSAGE = "le nom « %s » ne peut pas figurer dans les adresses de l'administration, qui lisent le texte « %%2F » comme « / ». Le mode json sert la carte, mais l'administration ne pourrait pas l'ouvrir : la carte est ignorée. Renommez-la dans GEOLOC_OBJECTS pour l'importer.";
 
-    private const string ADMINISTRATION_MAP_ROUTE_PATH = '/admin/maps/{mapName}/edit';
+    private const string MAP_NAME_SEGMENT_ROUTE_NAME = 'map_name_segment';
 
     private const string EVERY_TIME_RULE_DROPPED_MESSAGE = "Aucune règle horaire n'est gardée : la carte est toujours ouverte, comme en mode json. Corrigez ses règles dans le fichier, ou ajoutez-les ensuite dans l'administration.";
 
@@ -325,7 +325,7 @@ final readonly class PivotMapSectionValidator
 
         $valueIsKeptInJsonMode = is_int($value) && $value >= $minimum && $value <= $maximum;
         $consequenceWhenTolerant = $valueIsKeptInJsonMode
-            ? $messages->consequenceOfAKeptValue
+            ? $messages->keptValueContext->describeConsequenceOfAKeptValue()
             : sprintf(self::DEFAULT_VALUE_APPLIED_MESSAGE, $defaultValue, $defaultValueUnit);
         $messages->addViolations($readingMode, $mapKeyPath, $violationMessages, $consequenceWhenTolerant, [], self::describeValueRead($value, $defaultValueUnit));
 
@@ -353,14 +353,23 @@ final readonly class PivotMapSectionValidator
      */
     private static function isOpenedByTheAdministrationAddresses(string $mapName): bool
     {
-        $administrationRoutes = new RouteCollection();
-        $administrationRoutes->add('admin_map', new Route(
-            self::ADMINISTRATION_MAP_ROUTE_PATH,
+        /** @var UrlGenerator|null $mapNameSegmentUrlGenerator */
+        static $mapNameSegmentUrlGenerator = null;
+        $mapNameSegmentUrlGenerator ??= self::createMapNameSegmentUrlGenerator();
+        $generatedPath = $mapNameSegmentUrlGenerator->generate(self::MAP_NAME_SEGMENT_ROUTE_NAME, ['mapName' => $mapName]);
+
+        return '/' . $mapName === rawurldecode($generatedPath);
+    }
+
+    private static function createMapNameSegmentUrlGenerator(): UrlGenerator
+    {
+        $mapNameSegmentRoutes = new RouteCollection();
+        $mapNameSegmentRoutes->add(self::MAP_NAME_SEGMENT_ROUTE_NAME, new Route(
+            '/{mapName}',
             requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT],
         ));
-        $generatedPath = new UrlGenerator($administrationRoutes, new RequestContext())->generate('admin_map', ['mapName' => $mapName]);
 
-        return str_replace('{mapName}', $mapName, self::ADMINISTRATION_MAP_ROUTE_PATH) === rawurldecode($generatedPath);
+        return new UrlGenerator($mapNameSegmentRoutes, new RequestContext());
     }
 
     private static function describeMapPositionInFile(int $mapRank): string
@@ -381,7 +390,6 @@ final readonly class PivotMapSectionValidator
     /**
      * The constraint speaks in the unit of the form, while the file holds a smaller unit: the message adds the value read.
      */
-
     private static function describeValueRead(mixed $value, string $unit): string
     {
         return is_int($value) ? sprintf(' (valeur lue : %d%s)', $value, $unit) : '';

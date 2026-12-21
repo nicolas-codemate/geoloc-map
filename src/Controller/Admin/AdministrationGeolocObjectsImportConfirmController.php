@@ -70,14 +70,11 @@ class AdministrationGeolocObjectsImportConfirmController extends AbstractControl
         string $previewedContentFingerprint,
         string $previewedConfigurationFingerprint,
     ): Response {
-        if ($proposal->contentFingerprint !== $previewedContentFingerprint) {
+        if ($proposal->getContentFingerprint() !== $previewedContentFingerprint) {
             return $this->forgetPreviewAndRedirectWithError('admin_geoloc_objects_import_preview', self::GEOLOC_OBJECTS_CHANGED_MESSAGE);
         }
 
-        $tolerantAnalysisResult = $proposal->analysisResult
-            ?? throw new LogicException('An importable GEOLOC_OBJECTS proposal always holds its analysis.');
-
-        $replacementResult = $this->configurationReplacer->importGeolocObjects($tolerantAnalysisResult, $previewedConfigurationFingerprint);
+        $replacementResult = $this->configurationReplacer->importGeolocObjects($proposal->getAnalysisResult(), $previewedConfigurationFingerprint);
 
         return match ($replacementResult->status) {
             ConfigurationReplacementStatus::Replaced => $this->redirectAfterSuccessfulImport($replacementResult),

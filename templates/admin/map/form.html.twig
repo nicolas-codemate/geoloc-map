@@ -21,6 +21,10 @@
     </div>
 {% endmacro %}
 
+{% macro roundedStoredValueHelp(storedValue, storedUnit, roundedValue, formUnit) %}
+    <p class="field-help">Valeur enregistrée : {{ storedValue }} {{ storedUnit }}, affichée arrondie à {{ roundedValue }} {{ formUnit }}. Elle sera enregistrée à {{ roundedValue }} {{ formUnit }} si vous validez.</p>
+{% endmacro %}
+
 {% block body %}
     {% if isEdit %}
         {{ include('admin/map/_sheet_header.html.twig', {mapSheetHeader: mapSheetHeader, currentTab: currentTab}, with_context = false) }}
@@ -86,13 +90,11 @@
             <div class="form-stack">
                 {{ _self.fieldWithUnit(form.refreshIntervalInSeconds, 'secondes') }}
                 {% if mapSettings.isStoredRefreshIntervalRounded %}
-                    {% set roundedSeconds = mapSettings.storedRefreshIntervalInSecondsRoundedUp %}
-                    <p class="field-help">Valeur enregistrée : {{ mapSettings.storedRefreshIntervalInMilliseconds }} ms, affichée arrondie à {{ roundedSeconds }} s. Elle sera enregistrée à {{ roundedSeconds }} s si vous validez.</p>
+                    {{ _self.roundedStoredValueHelp(mapSettings.storedRefreshIntervalInMilliseconds, 'ms', mapSettings.storedRefreshIntervalInSecondsRoundedUp, 's') }}
                 {% endif %}
                 {{ _self.fieldWithUnit(form.lastKnownPositionMaxAgeInMinutes, 'minutes') }}
                 {% if mapSettings.isStoredLastKnownPositionMaxAgeRounded %}
-                    {% set roundedMinutes = mapSettings.storedLastKnownPositionMaxAgeInMinutesRoundedUp %}
-                    <p class="field-help">Valeur enregistrée : {{ mapSettings.storedLastKnownPositionMaxAgeInSeconds }} s, affichée arrondie à {{ roundedMinutes }} min. Elle sera enregistrée à {{ roundedMinutes }} min si vous validez.</p>
+                    {{ _self.roundedStoredValueHelp(mapSettings.storedLastKnownPositionMaxAgeInSeconds, 's', mapSettings.storedLastKnownPositionMaxAgeInMinutesRoundedUp, 'min') }}
                 {% endif %}
             </div>
         </section>
