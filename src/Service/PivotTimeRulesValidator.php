@@ -79,7 +79,7 @@ final readonly class PivotTimeRulesValidator
             $messages->addErrorOrWarning($readingMode, $timeRulePath, self::TIME_RULE_NOT_AN_OBJECT_MESSAGE, self::TIME_RULE_IGNORED_MESSAGE);
 
             return match ($readingMode) {
-                PivotReadingMode::Strict => [],
+                PivotReadingMode::Strict, PivotReadingMode::StrictKeepingJsonModeValues => [],
                 PivotReadingMode::Tolerant => null,
             };
         }
@@ -93,7 +93,7 @@ final readonly class PivotTimeRulesValidator
 
         $ruleIsDropped = match ($readingMode) {
             // The import goes on to the slots, so one file reports the errors of its days and of its slots together.
-            PivotReadingMode::Strict => false,
+            PivotReadingMode::Strict, PivotReadingMode::StrictKeepingJsonModeValues => false,
             PivotReadingMode::Tolerant => null === $keptDays,
         };
         if ($ruleIsDropped) {
@@ -156,7 +156,7 @@ final readonly class PivotTimeRulesValidator
         }
 
         $keptDays = match ($readingMode) {
-            PivotReadingMode::Strict => $days,
+            PivotReadingMode::Strict, PivotReadingMode::StrictKeepingJsonModeValues => $days,
             PivotReadingMode::Tolerant => $validDays,
         };
         if ([] === $keptDays) {
@@ -194,13 +194,13 @@ final readonly class PivotTimeRulesValidator
             $messages->addErrorOrWarning($readingMode, $timeSlotsPath, self::TIME_SLOTS_NOT_A_LIST_MESSAGE, self::TIME_RULE_IGNORED_MESSAGE);
 
             return match ($readingMode) {
-                PivotReadingMode::Strict => [...$normalizedTimeRule, 'timeSlots' => []],
+                PivotReadingMode::Strict, PivotReadingMode::StrictKeepingJsonModeValues => [...$normalizedTimeRule, 'timeSlots' => []],
                 PivotReadingMode::Tolerant => null,
             };
         }
 
         $keptTimeSlots = match ($readingMode) {
-            PivotReadingMode::Strict => $this->validateEveryTimeSlot($timeSlots, $timeSlotsPath, $messages),
+            PivotReadingMode::Strict, PivotReadingMode::StrictKeepingJsonModeValues => $this->validateEveryTimeSlot($timeSlots, $timeSlotsPath, $messages),
             PivotReadingMode::Tolerant => $this->keepTimeSlotsThatFitTogether($timeSlots, $timeSlotsPath, $messages),
         };
         if (null === $keptTimeSlots) {

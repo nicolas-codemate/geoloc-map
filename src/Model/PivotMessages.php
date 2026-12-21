@@ -16,9 +16,13 @@ final class PivotMessages
 
     public const string VALUE_KEPT_AS_STORED_MESSAGE = "La valeur est conservée telle qu'elle est enregistrée, mais l'import la refuse : corrigez-la dans l'administration, en enregistrant la carte ou l'objet avec une valeur acceptée.";
 
-    public const string BACKUP_HOLDING_A_KEPT_VALUE_IS_REFUSED_MESSAGE = "Toute sauvegarde qui contient cette valeur, y compris la sauvegarde « Initial » prise après l'import, est refusée par la restauration : téléchargez-la depuis « Sauvegardes », corrigez la valeur, puis importez le fichier depuis « Export et import ».";
+    public const string VALUE_IMPORTED_AS_SERVED_IN_JSON_MODE_MESSAGE = "La valeur est importée telle que le mode json la servait : corrigez-la ensuite dans l'administration, en enregistrant la carte ou l'objet avec une valeur acceptée.";
 
-    public const string VALUE_IMPORTED_AS_SERVED_IN_JSON_MODE_MESSAGE = "La valeur est importée telle que le mode json la servait : corrigez-la ensuite dans l'administration, en enregistrant la carte ou l'objet avec une valeur acceptée. " . self::BACKUP_HOLDING_A_KEPT_VALUE_IS_REFUSED_MESSAGE;
+    public const string VALUE_RESTORED_AS_STORED_MESSAGE = "La valeur est restaurée telle qu'elle était enregistrée : corrigez-la ensuite dans l'administration, en enregistrant la carte ou l'objet avec une valeur acceptée.";
+
+    public const string MAP_NAME_IMPORTED_AS_SERVED_IN_JSON_MODE_MESSAGE = "Le nom « %s » est importé tel que le mode json le servait, avec la même adresse publique : renommer la carte dans l'administration change cette adresse.";
+
+    public const string MAP_NAME_RESTORED_AS_STORED_MESSAGE = "Le nom « %s » est restauré tel qu'il était enregistré, avec la même adresse publique : renommer la carte dans l'administration change cette adresse.";
 
     /**
      * @var list<array{path: string, message: string, violationCode: ?string}>
@@ -70,7 +74,7 @@ final class PivotMessages
         }
 
         match ($readingMode) {
-            PivotReadingMode::Strict => $this->addErrorsWithCodes($path, $violationMessages, $violationCodes, $messageSuffix),
+            PivotReadingMode::Strict, PivotReadingMode::StrictKeepingJsonModeValues => $this->addErrorsWithCodes($path, $violationMessages, $violationCodes, $messageSuffix),
             PivotReadingMode::Tolerant => $this->addWarning($path, implode(' ', $violationMessages) . $messageSuffix . ' ' . $consequenceWhenTolerant),
         };
     }

@@ -8,6 +8,7 @@ use App\DependencyInjection\SmartJsonEnvVarProcessor;
 use App\Exception\StaleConfigurationImportException;
 use App\Form\ConfigurationImportType;
 use App\Model\MapConfigurationImportPreview;
+use App\Model\PivotMessages;
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
 use App\Service\GeolocatedObjectDefinitionLoader;
@@ -172,6 +173,43 @@ class MapConfigurationImporterTest extends KernelTestCase
         $this->assertSame([$expectedError], $importAnalysisResult->errors);
         $this->assertTrue($importAnalysisResult->hasErrors());
         $this->assertSame([], $importAnalysisResult->normalizedMapConfigurations);
+    }
+
+    #[DataProvider('unreadableFileProvider')]
+    public function testUnreadableBackupGivesTheSameMessageAsAnUnreadableFile(string $fileContents, string $expectedError): void
+    {
+        $backupAnalysisResult = $this->createImporter()->analyseBackupContents($fileContents);
+
+        $this->assertSame([$expectedError], $backupAnalysisResult->errors);
+        $this->assertSame([], $backupAnalysisResult->normalizedMapConfigurations);
+    }
+
+    public function testMalformedBackupGivesTheSameMessageAsAMalformedFile(): void
+    {
+        $importer = $this->createImporter();
+
+        $this->assertSame(
+            $importer->analyseFileContents('[{"mapName": ')->errors,
+            $importer->analyseBackupContents('[{"mapName": ')->errors,
+        );
+    }
+
+    public function testBackupHoldingAValueJsonModeKeepsIsAnalysedWithAWarningWhereTheImportRefusesIt(): void
+    {
+        $fileContents = '[{"mapName": "delivery_fleet", "refresh_interval": 1500, "objects": []}]';
+        $importer = $this->createImporter();
+
+        $importAnalysisResult = $importer->analyseFileContents($fileContents);
+        $backupAnalysisResult = $importer->analyseBackupContents($fileContents);
+
+        $this->assertTrue($importAnalysisResult->hasErrors());
+        $this->assertFalse($backupAnalysisResult->hasErrors());
+        $this->assertSame(1500, $backupAnalysisResult->normalizedMapConfigurations[0]['refresh_interval']);
+        $this->assertStringContainsString(PivotMessages::VALUE_RESTORED_AS_STORED_MESSAGE, implode(' ', $backupAnalysisResult->warnings));
+        $this->assertSame(
+            $backupAnalysisResult->normalizedMapConfigurations,
+            $importer->analyseDecodedBackup(json_decode($fileContents, true, flags: JSON_THROW_ON_ERROR))->normalizedMapConfigurations,
+        );
     }
 
     public function testMalformedJsonGivesOneFrenchMessageWithThePositionOfTheSyntaxErrorWhenPhpGivesIt(): void

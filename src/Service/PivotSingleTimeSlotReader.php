@@ -46,13 +46,13 @@ final readonly class PivotSingleTimeSlotReader
 
         if (!self::reportBoundsThatAreNotStrings($normalizedTimeRule, $timeRulePath, $messages, $readingMode)) {
             return match ($readingMode) {
-                PivotReadingMode::Strict => $normalizedTimeRule,
+                PivotReadingMode::Strict, PivotReadingMode::StrictKeepingJsonModeValues => $normalizedTimeRule,
                 PivotReadingMode::Tolerant => null,
             };
         }
 
         return match ($readingMode) {
-            PivotReadingMode::Strict => $this->validateSingleSlot($normalizedTimeRule, $timeRulePath, $messages),
+            PivotReadingMode::Strict, PivotReadingMode::StrictKeepingJsonModeValues => $this->validateSingleSlot($normalizedTimeRule, $timeRulePath, $messages),
             PivotReadingMode::Tolerant => $this->keepSingleSlotOrReplaceItsBounds($normalizedTimeRule, $timeRulePath, $messages),
         };
     }

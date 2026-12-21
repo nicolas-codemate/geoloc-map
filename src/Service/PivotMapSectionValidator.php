@@ -59,8 +59,6 @@ final readonly class PivotMapSectionValidator
 
     private const string MAP_NOT_SERVED_IN_JSON_MODE_MESSAGE = 'La carte est ignorée : le mode json ne la sert à aucune adresse.';
 
-    private const string MAP_NAME_IMPORTED_AS_SERVED_IN_JSON_MODE_MESSAGE = "Le nom « %s » est importé tel que le mode json le servait, avec la même adresse publique : renommer la carte dans l'administration change cette adresse. " . PivotMessages::BACKUP_HOLDING_A_KEPT_VALUE_IS_REFUSED_MESSAGE;
-
     private const string MAP_NAME_OUT_OF_THE_ADMINISTRATION_ADDRESSES_MESSAGE = "le nom « %s » ne peut pas figurer dans les adresses de l'administration, qui lisent le texte « %%2F » comme « / ». Le mode json sert la carte, mais l'administration ne pourrait pas l'ouvrir : la carte est ignorée. Renommez-la dans GEOLOC_OBJECTS pour l'importer.";
 
     private const string MAP_NAME_SEGMENT_ROUTE_NAME = 'map_name_segment';
@@ -80,7 +78,7 @@ final readonly class PivotMapSectionValidator
     /**
      * @return array<string, mixed>|null null when the map is not a JSON object
      */
-    public function validateMapInFile(mixed $mapConfiguration, int $mapRank, PivotNameRegistry $mapNameRegistry, PivotMessages $messages): ?array
+    public function validateMapInFile(mixed $mapConfiguration, int $mapRank, PivotNameRegistry $mapNameRegistry, PivotMessages $messages, PivotReadingMode $readingMode): ?array
     {
         $mapPositionInFile = self::describeMapPositionInFile($mapRank);
         if (!PivotValueChecker::isJsonObject($mapConfiguration)) {
@@ -92,16 +90,29 @@ final readonly class PivotMapSectionValidator
         $mapName = $mapConfiguration['mapName'] ?? null;
         $mapNameViolations = $this->valueChecker->findViolations($mapName, new MapNameRequirements());
         $mapNameIsValid = 0 === count($mapNameViolations);
+        $mapNameIsKept = !$mapNameIsValid && $readingMode->keepsTheValuesJsonModeKeeps() && self::isServedAndOpenedByTheAdministration($mapName);
         $mapLabel = $mapNameIsValid && is_string($mapName)
             ? self::describeMapInFile($mapName, $mapRank)
             : $mapPositionInFile;
         $mapNamePath = self::mapKeyPath($mapLabel, 'mapName');
-        $this->valueChecker->reportFoundViolations($mapNameViolations, PivotReadingMode::Strict, $mapNamePath, $messages, '');
-        if ($mapNameIsValid && is_string($mapName)) {
+
+        if ($mapNameIsKept && is_string($mapName)) {
+            $this->valueChecker->reportFoundViolations(
+                $mapNameViolations,
+                PivotReadingMode::Tolerant,
+                $mapNamePath,
+                $messages,
+                $messages->keptValueContext->describeConsequenceOfAKeptMapName($mapName),
+            );
+        } else {
+            $this->valueChecker->reportFoundViolations($mapNameViolations, PivotReadingMode::Strict, $mapNamePath, $messages, '');
+        }
+
+        if (($mapNameIsValid || $mapNameIsKept) && is_string($mapName)) {
             $mapNameRegistry->reportDuplicate($mapName, $mapNamePath, 'la ' . $mapPositionInFile, $messages);
         }
 
-        return $this->readMap($mapConfiguration, $mapLabel, $messages, PivotReadingMode::Strict);
+        return $this->readMap($mapConfiguration, $mapLabel, $messages, $readingMode);
     }
 
     /**
@@ -148,7 +159,7 @@ final readonly class PivotMapSectionValidator
         if (!$mapNameIsValid) {
             $messages->addWarning(
                 $mapNamePath,
-                implode(' ', [...$mapNameViolationMessages, sprintf(self::MAP_NAME_IMPORTED_AS_SERVED_IN_JSON_MODE_MESSAGE, $mapName)]),
+                implode(' ', [...$mapNameViolationMessages, $messages->keptValueContext->describeConsequenceOfAKeptMapName($mapName)]),
             );
         }
 
@@ -202,7 +213,7 @@ final readonly class PivotMapSectionValidator
 
         $normalizedMapConfiguration = match ($readingMode) {
             // The import keeps the keys in the order of the file, the tolerant reading builds the map in its own order.
-            PivotReadingMode::Strict => $knownValues,
+            PivotReadingMode::Strict, PivotReadingMode::StrictKeepingJsonModeValues => $knownValues,
             PivotReadingMode::Tolerant => [],
         };
 
@@ -324,12 +335,19 @@ final readonly class PivotMapSectionValidator
         }
 
         $valueIsKeptInJsonMode = is_int($value) && $value >= $minimum && $value <= $maximum;
+        $valueIsKept = $valueIsKeptInJsonMode && $readingMode->keepsTheValuesJsonModeKeeps();
         $consequenceWhenTolerant = $valueIsKeptInJsonMode
             ? $messages->keptValueContext->describeConsequenceOfAKeptValue()
             : sprintf(self::DEFAULT_VALUE_APPLIED_MESSAGE, $defaultValue, $defaultValueUnit);
-        $messages->addViolations($readingMode, $mapKeyPath, $violationMessages, $consequenceWhenTolerant, [], self::describeValueRead($value, $defaultValueUnit));
+        $readingModeOfTheViolations = $valueIsKept ? PivotReadingMode::Tolerant : $readingMode;
+        $messages->addViolations($readingModeOfTheViolations, $mapKeyPath, $violationMessages, $consequenceWhenTolerant, [], self::describeValueRead($value, $defaultValueUnit));
 
         return $valueIsKeptInJsonMode ? $value : $defaultWholeNumber;
+    }
+
+    private static function isServedAndOpenedByTheAdministration(mixed $mapName): bool
+    {
+        return is_string($mapName) && self::isServedByTheMapRoute($mapName) && self::isOpenedByTheAdministrationAddresses($mapName);
     }
 
     /**
@@ -406,7 +424,7 @@ final readonly class PivotMapSectionValidator
     private static function warnAboutAbsentValue(PivotReadingMode $readingMode, string $path, string $message, PivotMessages $messages): void
     {
         match ($readingMode) {
-            PivotReadingMode::Strict => $messages->addWarning($path, $message),
+            PivotReadingMode::Strict, PivotReadingMode::StrictKeepingJsonModeValues => $messages->addWarning($path, $message),
             PivotReadingMode::Tolerant => null,
         };
     }
