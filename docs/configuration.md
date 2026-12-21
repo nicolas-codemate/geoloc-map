@@ -64,7 +64,7 @@ The map answers at `https://carte.example.com/my_car`. Add `?height=<pixels>` to
 
 ## Configuration Parameters
 
-The rules of these tables are the rules of the administration forms. The import of a file into the base (`database` mode, from the administration or the console) checks every value with them, and refuses the whole file when one value breaks them (see [Values that refuse the import](#values-that-refuse-the-import)). The `json` mode reads the same rules but never refuses the file: an invalid value gets its default, an invalid day, slot, rule or object is skipped, three values that the import refuses are kept, and each one is a warning in the logs. A map that the `json` mode cannot serve, such as a map without `mapName`, is skipped without a warning. See [Warnings of the `json` mode](#warnings-of-the-json-mode). The import of `GEOLOC_OBJECTS` into an empty base reads the file like the `json` mode (see [The import of `GEOLOC_OBJECTS` reproduces the `json` mode](#the-import-of-geoloc_objects-reproduces-the-json-mode)).
+The rules of these tables are the rules of the administration forms. The import of a file into the base (`database` mode, from the administration or the console) checks every value with them, and refuses the whole file when one value breaks them (see [Values that refuse the import](#values-that-refuse-the-import)). The `json` mode reads the same rules but never refuses the file: an invalid value gets its default, an invalid day, slot, rule or object is skipped, three values that the import refuses are kept, and each one is a warning in the logs. A map that the `json` mode cannot serve, such as a map without `mapName`, is skipped without a warning. See [Warnings of the `json` mode](#warnings-of-the-json-mode). The import of `GEOLOC_OBJECTS` into an empty base reads the file like the `json` mode (see [The import of `GEOLOC_OBJECTS` reproduces the `json` mode](#the-import-of-geoloc_objects-reproduces-the-json-mode)). A restore of a backup reads it with the same rules as the import of a file, except for the four values that this import keeps (see [the values a restore keeps](operations.md#values-a-restore-keeps)).
 
 A value set to `null` counts as a missing value. When a value with a default is missing, the import uses the default and logs a warning.
 
@@ -249,7 +249,7 @@ A single slot written with `startTime` and `endTime` that break the rules of a s
 
 ## Import rules
 
-In `database` mode, the import of a file, from the administration or the console (see [Export and import](administration.md#export-and-import)), checks the file with the rules of the [Configuration Parameters](#configuration-parameters). The import of `GEOLOC_OBJECTS` that an empty base proposes is the one exception: it reads `GEOLOC_OBJECTS` like the `json` mode (see [The import of `GEOLOC_OBJECTS` reproduces the `json` mode](#the-import-of-geoloc_objects-reproduces-the-json-mode)).
+In `database` mode, the import of a file, from the administration or the console (see [Export and import](administration.md#export-and-import)), checks the file with the rules of the [Configuration Parameters](#configuration-parameters). The import of `GEOLOC_OBJECTS` that an empty base proposes is the one exception: it reads `GEOLOC_OBJECTS` like the `json` mode (see [The import of `GEOLOC_OBJECTS` reproduces the `json` mode](#the-import-of-geoloc_objects-reproduces-the-json-mode)). A restore of a backup, from the list or from a file, applies the same rules too, and accepts the four values that the import of `GEOLOC_OBJECTS` keeps, each with a warning (see [the values a restore keeps](operations.md#values-a-restore-keeps)).
 
 ### Messages of the import
 
@@ -323,7 +323,7 @@ While the base holds no map, the page `Cartes` proposes to import the maps of `G
 - A root that is a JSON object is read as the list of its values.
 - A map whose time rules are all skipped is imported without rule, so open at all times, as in `json` mode.
 
-Each of them is one warning of the preview, with its place in the file (see [Messages of the import](#messages-of-the-import)), what is imported, and how to correct it. Only this import reads a file this way: the import of a file from the administration or the console still refuses these values.
+Each of them is one warning of the preview, with its place in the file (see [Messages of the import](#messages-of-the-import)), what is imported, and how to correct it. Only this import reads a file this way: the import of a file from the administration or the console still refuses these values. A restore accepts the four values that it keeps, with a warning, but no other value that the import refuses (see [the values a restore keeps](operations.md#values-a-restore-keeps)).
 
 Correct the values stored as the `json` mode served them in the administration, after the import:
 
@@ -331,7 +331,7 @@ Correct the values stored as the `json` mode served them in the administration, 
 - The form of an object refuses to save a URL that is not an absolute address until it is corrected.
 - The `Réglages` tab refuses to save a name that the import refuses until the map is renamed, and renaming a map changes its public address (see [Manage maps](administration.md#manage-maps)).
 
-Until then, such a value has two costs. In `database` mode, a map is read at each request, so its warning is logged at each display of the map. And every backup holds the value, the `Initial` backup written after the import included: a restore refuses these backups, since it checks them with the rules of the import of a file. To use such a backup, download it from the page `Sauvegardes`, correct the value in the file, and import the file from `Export et import` (see [Restore](operations.md#restore)).
+Until then, such a value has two costs. In `database` mode, a map is read at each request, so its warning is logged at each display of the map. And every backup holds the value, the `Initial` backup written after the import included: a restore accepts these backups and restores the value as it was stored, with a warning (see [the values a restore keeps](operations.md#values-a-restore-keeps)). An export that holds such a value is refused by the import of the page `Export et import`: restore it with `Restaurer depuis un fichier` of the page `Sauvegardes`, or correct the value in the administration before the export.
 
 ## Modifying Configuration at Runtime
 
