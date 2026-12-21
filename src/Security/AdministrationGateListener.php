@@ -110,15 +110,19 @@ final readonly class AdministrationGateListener
             return;
         }
 
+        $currentTokenHash = $this->administrationSetupToken->currentTokenHash();
+        if (null === $currentTokenHash) {
+            throw new NotFoundHttpException();
+        }
+
         $queryToken = self::findQueryToken($request);
-        if (null !== $queryToken && $this->administrationSetupToken->isValid($queryToken)) {
-            $this->turnQueryTokenIntoSessionProof($event);
+        if (null !== $queryToken && AdministrationSetupToken::matches($queryToken, $currentTokenHash)) {
+            $this->turnQueryTokenIntoSessionProof($event, $currentTokenHash);
 
             return;
         }
 
-        $currentTokenHash = $this->administrationSetupToken->currentTokenHash();
-        if (null === $currentTokenHash || !$this->administrationSetupSession->holdsProofOf($request, $currentTokenHash)) {
+        if (!$this->administrationSetupSession->holdsProofOf($request, $currentTokenHash)) {
             throw new NotFoundHttpException();
         }
     }
@@ -138,8 +142,8 @@ final readonly class AdministrationGateListener
         $this->administrationSetupSession->clear();
 
         $warningMessage = 'La configuration a été terminée ailleurs, par exemple dans un autre navigateur.';
-        if (null !== $generatedEncodedEncryptionKey && !($this->administrationSetupProvider)()->isEncryptionKeyInUse($generatedEncodedEncryptionKey)) {
-            $warningMessage .= ' La clé de chiffrement affichée dans ce navigateur n\'a pas été enregistrée : ne l\'utilisez pas.';
+        if (($this->administrationSetupProvider)()->isUnsavedGeneratedKey($generatedEncodedEncryptionKey)) {
+            $warningMessage .= ' ' . AdministrationSetup::UNSAVED_GENERATED_KEY_WARNING;
         }
 
         $session = $request->getSession();
@@ -167,19 +171,11 @@ final readonly class AdministrationGateListener
             $this->logger->error('Administration setup: the setup address was opened over HTTP, but its token file cannot be deleted. Serve the application over HTTPS; behind a reverse proxy that handles HTTPS, set TRUSTED_PROXIES. Then restart the container to print a new setup address.');
         }
 
-        // The address of this page holds the token: its styles, scripts and icon must not receive it in a Referer.
-        $addressDisabledResponse = $this->renderForbiddenPage('admin/setup/address_disabled.html.twig');
-        $addressDisabledResponse->headers->set('Referrer-Policy', AdministrationSecurityHeadersListener::NO_REFERRER_POLICY);
-        $event->setResponse($addressDisabledResponse);
+        $event->setResponse($this->renderForbiddenPage('admin/setup/address_disabled.html.twig'));
     }
 
-    private function turnQueryTokenIntoSessionProof(RequestEvent $event): void
+    private function turnQueryTokenIntoSessionProof(RequestEvent $event, string $currentTokenHash): void
     {
-        $currentTokenHash = $this->administrationSetupToken->currentTokenHash();
-        if (null === $currentTokenHash) {
-            throw new NotFoundHttpException();
-        }
-
         $proofCookie = $this->administrationSetupSession->storeProof($currentTokenHash);
 
         $redirectResponse = new RedirectResponse($this->urlGenerator->generate('admin_setup'), Response::HTTP_SEE_OTHER);

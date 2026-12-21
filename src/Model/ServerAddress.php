@@ -19,6 +19,17 @@ final readonly class ServerAddress
     }
 
     /**
+     * Reads the process environment: in the FrankenPHP worker, $_SERVER['SERVER_NAME'] (hence env(SERVER_NAME)) holds the host of the current request.
+     * Returns an empty string when SERVER_NAME is not set.
+     */
+    public static function readServerNameOfTheProcess(): string
+    {
+        $serverName = getenv('SERVER_NAME');
+
+        return false === $serverName ? '' : $serverName;
+    }
+
+    /**
      * For example "https://carte.example.fr" and "carte.example.fr:443, php:80" give the host "carte.example.fr".
      * Returns null when the first address has no host, such as ":80" or "http://".
      */

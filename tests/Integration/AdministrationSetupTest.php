@@ -5,23 +5,18 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Enum\AdministrationSetupRefusalReason;
-use App\Enum\ConfigurationBackupReason;
 use App\Enum\DatabaseConfigurationState;
 use App\Enum\EncryptionKeySetupRequirement;
 use App\Exception\AdministrationSetupRefusedException;
 use App\Model\AdministrationSetupRequirements;
 use App\Security\AdministratorPasswordHash;
 use App\Service\AdministrationSetup;
-use App\Service\AdministrationSetupToken;
-use App\Service\ConfigurationBackupStore;
 use App\Service\ContentEncrypter;
-use App\Service\DatabaseConfigurationStateResolver;
+use App\Tests\Support\AdministrationSetupTestTrait;
 use App\Tests\Support\BackupsDirectoryLockHolderTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Closure;
 use LogicException;
-use Monolog\Handler\TestHandler;
-use Monolog\Logger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\PasswordHasher\Hasher\NativePasswordHasher;
@@ -32,6 +27,7 @@ use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
 
 class AdministrationSetupTest extends KernelTestCase
 {
+    use AdministrationSetupTestTrait;
     use BackupsDirectoryLockHolderTrait;
     use ClockSensitiveTrait;
     use TemporarySqliteDatabaseTrait;
@@ -47,8 +43,6 @@ class AdministrationSetupTest extends KernelTestCase
     private const string MAP_NAME = 'delivery_van';
 
     private string $dataDirectory;
-
-    private TestHandler $administrationLogHandler;
 
     protected function setUp(): void
     {
@@ -79,8 +73,8 @@ class AdministrationSetupTest extends KernelTestCase
 
     public function testHashWithoutKeyAndOnlyABackupFileAskTheExistingKeyAlone(): void
     {
+        $this->bootWithoutKeyOnMigratedBase();
         $this->storeBackupUnderKey(self::FIRST_KEY);
-        $this->bootWithoutKey();
         $this->storeAdministratorPasswordHash(self::hashAdminPassword());
 
         $this->assertRequirements(EncryptionKeySetupRequirement::AskExisting, false, $this->getAdministrationSetup()->requirements());
@@ -135,7 +129,7 @@ class AdministrationSetupTest extends KernelTestCase
         $this->assertTrue($administrationSetup->requirements()->isClosed());
         $this->assertTrue($administrationSetup->isEncryptionKeyInUse(self::FIRST_KEY));
         $this->assertSame([], glob($this->dataDirectory . '/.tmp-*'));
-        $this->assertFileDoesNotExist($this->dataDirectory . '/' . AdministrationSetupToken::TOKEN_HASH_FILE_NAME);
+        $this->assertFileDoesNotExist($this->getSetupTokenHashFilePath());
         $this->assertFalse($this->getAdministrationSetupToken()->isValid($setupToken));
 
         $contentEncrypter = static::getContainer()->get(ContentEncrypter::class);
@@ -312,9 +306,9 @@ class AdministrationSetupTest extends KernelTestCase
 
     public function testBackupsOfTwoSuccessiveKeysAcceptEitherKeyAndRefuseAThirdOne(): void
     {
+        $this->bootWithoutKeyOnMigratedBase();
         $this->storeBackupUnderKey(self::FIRST_KEY);
         $this->storeBackupUnderKey(self::SECOND_KEY);
-        $this->bootWithoutKey();
         $this->storeAdministratorPasswordHash(self::hashAdminPassword());
         $administrationSetup = $this->getAdministrationSetup();
         $requirements = $administrationSetup->requirements();
@@ -333,9 +327,9 @@ class AdministrationSetupTest extends KernelTestCase
 
     public function testObjectsWithoutQueryParametersNextToABackupRefuseAKeyThatDecryptsNoBackup(): void
     {
+        $this->bootWithoutKeyOnMigratedBase();
         $this->storeBackupUnderKey(self::FIRST_KEY);
         $this->storeMapConfigurations([['mapName' => self::MAP_NAME, 'objects' => [['name' => 'Van', 'url' => 'https://api.example.com/van']]]]);
-        $this->bootWithoutKey();
         $this->storeAdministratorPasswordHash(self::hashAdminPassword());
         $administrationSetup = $this->getAdministrationSetup();
         $requirements = $administrationSetup->requirements();
@@ -434,13 +428,6 @@ class AdministrationSetupTest extends KernelTestCase
         $this->assertFileDoesNotExist($this->getEncryptionKeyFilePath());
     }
 
-    private function bootWithoutKeyOnMigratedBase(): void
-    {
-        $this->removeEncryptionKeyEnvironmentValue();
-        $this->createDatabaseSchema(self::bootKernel());
-        $this->listenToAdministrationLogs();
-    }
-
     private function bootWithoutKey(): void
     {
         self::ensureKernelShutdown();
@@ -462,17 +449,6 @@ class AdministrationSetupTest extends KernelTestCase
             $geolocatedObjects[] = ['name' => $geolocatedObjectName, 'url' => 'https://api.example.com/van', 'query_params' => ['api_key' => 'secret-api-key-4f9c2b']];
         }
         $this->storeMapConfigurations([['mapName' => self::MAP_NAME, 'objects' => $geolocatedObjects]]);
-    }
-
-    private function storeBackupUnderKey(string $encryptionKey): void
-    {
-        self::ensureKernelShutdown();
-        $this->replaceEncryptionKeyEnvironmentValue($encryptionKey);
-        $this->createDatabaseSchema(self::bootKernel());
-
-        $configurationBackupStore = static::getContainer()->get(ConfigurationBackupStore::class);
-        $this->assertInstanceOf(ConfigurationBackupStore::class, $configurationBackupStore);
-        $configurationBackupStore->runExclusively(static fn () => $configurationBackupStore->write('[]', ConfigurationBackupReason::Manual, 0));
     }
 
     /**
@@ -497,14 +473,6 @@ class AdministrationSetupTest extends KernelTestCase
         };
     }
 
-    private function listenToAdministrationLogs(): void
-    {
-        $administrationLogger = static::getContainer()->get('monolog.logger.admin_authentication');
-        $this->assertInstanceOf(Logger::class, $administrationLogger);
-        $this->administrationLogHandler = new TestHandler();
-        $administrationLogger->pushHandler($this->administrationLogHandler);
-    }
-
     /**
      * @param callable(): void $completion
      */
@@ -521,21 +489,6 @@ class AdministrationSetupTest extends KernelTestCase
         $this->fail(sprintf('The setup was expected to be refused with %s.', $expectedReason->name));
     }
 
-    /**
-     * @param list<string> $secrets
-     */
-    private function assertLogsHoldNoSecret(array $secrets): void
-    {
-        $serializedLogRecords = serialize(array_map(
-            static fn ($logRecord): array => [$logRecord->message, $logRecord->context, $logRecord->extra],
-            $this->administrationLogHandler->getRecords(),
-        ));
-
-        foreach ($secrets as $secret) {
-            $this->assertStringNotContainsString($secret, $serializedLogRecords);
-        }
-    }
-
     private function assertRequirements(EncryptionKeySetupRequirement $expectedEncryptionKeyRequirement, bool $expectedAsksPassword, AdministrationSetupRequirements $requirements): void
     {
         $this->assertSame($expectedEncryptionKeyRequirement, $requirements->encryptionKeyRequirement);
@@ -549,22 +502,6 @@ class AdministrationSetupTest extends KernelTestCase
         $this->assertInstanceOf(AdministrationSetup::class, $administrationSetup);
 
         return $administrationSetup;
-    }
-
-    private function getAdministrationSetupToken(): AdministrationSetupToken
-    {
-        $administrationSetupToken = static::getContainer()->get(AdministrationSetupToken::class);
-        $this->assertInstanceOf(AdministrationSetupToken::class, $administrationSetupToken);
-
-        return $administrationSetupToken;
-    }
-
-    private function getStateResolver(): DatabaseConfigurationStateResolver
-    {
-        $databaseConfigurationStateResolver = static::getContainer()->get(DatabaseConfigurationStateResolver::class);
-        $this->assertInstanceOf(DatabaseConfigurationStateResolver::class, $databaseConfigurationStateResolver);
-
-        return $databaseConfigurationStateResolver;
     }
 
     private function getAdministratorPasswordHash(): AdministratorPasswordHash

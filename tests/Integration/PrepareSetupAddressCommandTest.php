@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
-use App\Service\AdministrationSetupToken;
+use App\Tests\Support\AdministrationSetupTestTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -13,6 +13,7 @@ use Symfony\Component\Process\Process;
 
 class PrepareSetupAddressCommandTest extends KernelTestCase
 {
+    use AdministrationSetupTestTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string ENCRYPTION_KEY = 'dTgcnM0BFjqNDkk24tOKjVdqGC3b7PHXqxdsakH_Vbs';
@@ -43,7 +44,7 @@ class PrepareSetupAddressCommandTest extends KernelTestCase
             $executionResult->getOutput(),
         );
         $this->assertSame('', $executionResult->getErrorOutput());
-        $tokenHashFilePath = $this->getTokenHashFilePath();
+        $tokenHashFilePath = $this->getSetupTokenHashFilePath();
         $this->assertSame(hash('sha256', $token), file_get_contents($tokenHashFilePath));
         $this->assertSame(0o600, fileperms($tokenHashFilePath) & 0o777);
         $this->assertTrue($this->getAdministrationSetupToken()->isValid($token));
@@ -100,7 +101,7 @@ class PrepareSetupAddressCommandTest extends KernelTestCase
         $this->useDatabaseModeWithServerName('carte.example.com');
         $this->bootWithoutKeyOnMigratedBase();
         $this->assertCommandIsSuccessful($this->runPrepareAddressCommand());
-        $this->assertFileExists($this->getTokenHashFilePath());
+        $this->assertFileExists($this->getSetupTokenHashFilePath());
         $this->writeEncryptionKeyFile(self::ENCRYPTION_KEY . "\n");
         $this->storeAdministratorPasswordHash(self::hashAdminPassword());
 
@@ -109,7 +110,7 @@ class PrepareSetupAddressCommandTest extends KernelTestCase
         $this->assertCommandIsSuccessful($executionResult);
         $this->assertSame('', $executionResult->getOutput());
         $this->assertSame('', $executionResult->getErrorOutput());
-        $this->assertFileDoesNotExist($this->getTokenHashFilePath());
+        $this->assertFileDoesNotExist($this->getSetupTokenHashFilePath());
     }
 
     public function testServerNameWithoutHostPrintsThePlaceholderAndHowToReplaceIt(): void
@@ -143,7 +144,7 @@ class PrepareSetupAddressCommandTest extends KernelTestCase
     {
         $this->useDatabaseModeWithServerName('carte.example.com');
         $this->bootWithoutKeyOnMigratedBase();
-        mkdir($this->getTokenHashFilePath());
+        mkdir($this->getSetupTokenHashFilePath());
 
         $executionResult = $this->runPrepareAddressCommand();
 
@@ -184,12 +185,6 @@ class PrepareSetupAddressCommandTest extends KernelTestCase
         $this->replaceServerNameEnvironmentValue($serverName);
     }
 
-    private function bootWithoutKeyOnMigratedBase(): void
-    {
-        $this->removeEncryptionKeyEnvironmentValue();
-        $this->createDatabaseSchema(self::bootKernel());
-    }
-
     private function runPrepareAddressCommand(): ExecutionResult
     {
         return self::runCommand('app:setup:prepare-address', verbosity: OutputInterface::VERBOSITY_QUIET);
@@ -202,18 +197,5 @@ class PrepareSetupAddressCommandTest extends KernelTestCase
         $this->assertArrayHasKey('token', $matches);
 
         return $matches['token'];
-    }
-
-    private function getTokenHashFilePath(): string
-    {
-        return $this->dataDirectory . '/' . AdministrationSetupToken::TOKEN_HASH_FILE_NAME;
-    }
-
-    private function getAdministrationSetupToken(): AdministrationSetupToken
-    {
-        $administrationSetupToken = static::getContainer()->get(AdministrationSetupToken::class);
-        $this->assertInstanceOf(AdministrationSetupToken::class, $administrationSetupToken);
-
-        return $administrationSetupToken;
     }
 }

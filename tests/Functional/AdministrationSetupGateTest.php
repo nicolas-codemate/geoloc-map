@@ -8,8 +8,8 @@ use App\Enum\EncryptionKeySetupRequirement;
 use App\Model\AdministrationSetupRequirements;
 use App\Model\PendingAdministrationSetup;
 use App\Security\AdministrationSetupSession;
-use App\Service\AdministrationSetupToken;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
+use App\Tests\Support\AdministrationSetupClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
@@ -24,6 +24,7 @@ use Symfony\Component\HttpFoundation\Session\SessionFactoryInterface;
 class AdministrationSetupGateTest extends WebTestCase
 {
     use AdministrationSecurityHeadersAssertionsTrait;
+    use AdministrationSetupClientTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SETUP_PATH = '/admin/setup';
@@ -43,8 +44,6 @@ class AdministrationSetupGateTest extends WebTestCase
     private string $testSuiteEncryptionKey;
 
     private TestHandler $requestLogHandler;
-
-    private TestHandler $administrationLogHandler;
 
     protected function setUp(): void
     {
@@ -180,7 +179,7 @@ class AdministrationSetupGateTest extends WebTestCase
         self::assertResponseStatusCodeSame(403);
         self::assertSelectorTextContains('h1', 'Adresse de configuration désactivée');
         self::assertResponseNotHasHeader('Set-Cookie');
-        self::assertResponseHasAdministrationSecurityHeaders($client, expectedReferrerPolicy: 'no-referrer');
+        self::assertResponseHasAdministrationSecurityHeaders($client);
         $this->assertFileDoesNotExist($this->getSetupTokenHashFilePath());
         $this->assertTrue($this->administrationLogHandler->hasWarningThatContains('the setup address was opened over HTTP, so it is disabled'));
         $this->assertNoLogRecordHolds($setupToken);
@@ -393,25 +392,9 @@ class AdministrationSetupGateTest extends WebTestCase
         }
     }
 
-    private function createNotConfiguredClient(): KernelBrowser
-    {
-        $this->useTemporarySqliteDatabase('database');
-        $this->replaceAdminPasswordHashEnvironmentValue('');
-        $this->removeEncryptionKeyEnvironmentValue();
-        $client = static::createClient();
-        // The kernel keeps its services between requests, like a worker, so the log handlers of a test see every request.
-        $client->disableReboot();
-        $this->createDatabaseSchema($client->getKernel());
-
-        return $client;
-    }
-
     private function generateSetupToken(): string
     {
-        $administrationSetupToken = static::getContainer()->get(AdministrationSetupToken::class);
-        $this->assertInstanceOf(AdministrationSetupToken::class, $administrationSetupToken);
-
-        return $administrationSetupToken->generate();
+        return $this->getAdministrationSetupToken()->generate();
     }
 
     private function openSetupPage(KernelBrowser $client, string $setupToken): void
@@ -468,21 +451,14 @@ class AdministrationSetupGateTest extends WebTestCase
         return $sessionFactory->createSession()->getName();
     }
 
-    private function getSetupTokenHashFilePath(): string
-    {
-        return $this->getTemporarySqliteDirectory() . '/' . AdministrationSetupToken::TOKEN_HASH_FILE_NAME;
-    }
-
     private function listenToRequestAndAdministrationLogs(): void
     {
-        $this->requestLogHandler = new TestHandler();
-        $this->administrationLogHandler = new TestHandler();
+        $this->listenToAdministrationLogs();
 
-        foreach (['monolog.logger.request' => $this->requestLogHandler, 'monolog.logger.admin_authentication' => $this->administrationLogHandler] as $loggerId => $logHandler) {
-            $logger = static::getContainer()->get($loggerId);
-            $this->assertInstanceOf(Logger::class, $logger);
-            $logger->pushHandler($logHandler);
-        }
+        $requestLogger = static::getContainer()->get('monolog.logger.request');
+        $this->assertInstanceOf(Logger::class, $requestLogger);
+        $this->requestLogHandler = new TestHandler();
+        $requestLogger->pushHandler($this->requestLogHandler);
     }
 
     private function assertNoLogRecordHolds(string $setupToken): void

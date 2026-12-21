@@ -58,7 +58,12 @@ final readonly class AdministrationSetupToken
             return false;
         }
 
-        return hash_equals($currentTokenHash, self::hashToken($token));
+        return self::matches($token, $currentTokenHash);
+    }
+
+    public static function matches(#[SensitiveParameter] string $token, string $tokenHash): bool
+    {
+        return hash_equals($tokenHash, self::hashToken($token));
     }
 
     /**

@@ -4,15 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
-use App\Enum\ConfigurationBackupReason;
 use App\Enum\DatabaseConfigurationState;
 use App\Security\AdministrationSetupSession;
-use App\Service\AdministrationSetupToken;
-use App\Service\ConfigurationBackupStore;
-use App\Service\DatabaseConfigurationStateResolver;
+use App\Tests\Support\AdministrationSetupClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
-use Monolog\Handler\TestHandler;
-use Monolog\Logger;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -22,6 +17,7 @@ use Symfony\Component\HttpFoundation\Session\SessionInterface;
 
 class AdministrationSetupPageTest extends WebTestCase
 {
+    use AdministrationSetupClientTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SETUP_PATH = '/admin/setup';
@@ -34,13 +30,11 @@ class AdministrationSetupPageTest extends WebTestCase
 
     private const string NEW_PASSWORD = 'un mot de passe assez long';
 
-    private const string KEY_NOT_SAVED_SENTENCE = "La clé de chiffrement affichée précédemment n'a pas été enregistrée";
+    private const string KEY_NOT_SAVED_SENTENCE = "La clé de chiffrement affichée dans ce navigateur n'a pas été enregistrée";
 
     private const string KEY_SAVED_SENTENCE = 'La clé affichée précédemment est enregistrée';
 
     private string $setupToken;
-
-    private TestHandler $administrationLogHandler;
 
     protected function tearDown(): void
     {
@@ -74,7 +68,7 @@ class AdministrationSetupPageTest extends WebTestCase
         $this->assertSame($shownKey . "\n", file_get_contents($this->getEncryptionKeyFilePath()));
         $this->assertSame(0o600, fileperms($this->getEncryptionKeyFilePath()) & 0o777);
         $this->assertSame(DatabaseConfigurationState::Configured, $this->getStateResolver()->resolve());
-        $this->assertFileDoesNotExist($this->getTemporarySqliteDirectory() . '/' . AdministrationSetupToken::TOKEN_HASH_FILE_NAME);
+        $this->assertFileDoesNotExist($this->getSetupTokenHashFilePath());
 
         $client->followRedirect();
         self::assertResponseIsSuccessful();
@@ -367,29 +361,9 @@ class AdministrationSetupPageTest extends WebTestCase
         $this->assertCount(0, $client->getCrawler()->selectButton(self::SUBMIT_BUTTON_LABEL));
     }
 
-    private function createNotConfiguredClient(): KernelBrowser
-    {
-        $this->useTemporarySqliteDatabase('database');
-        $this->replaceAdminPasswordHashEnvironmentValue('');
-        $this->removeEncryptionKeyEnvironmentValue();
-        $client = static::createClient();
-        // The kernel keeps its services between requests, like a worker, so the log handler of a test sees every request.
-        $client->disableReboot();
-        $this->createDatabaseSchema($client->getKernel());
-
-        $administrationLogger = static::getContainer()->get('monolog.logger.admin_authentication');
-        $this->assertInstanceOf(Logger::class, $administrationLogger);
-        $this->administrationLogHandler = new TestHandler();
-        $administrationLogger->pushHandler($this->administrationLogHandler);
-
-        return $client;
-    }
-
     private function openSetupPage(KernelBrowser $client): void
     {
-        $administrationSetupToken = static::getContainer()->get(AdministrationSetupToken::class);
-        $this->assertInstanceOf(AdministrationSetupToken::class, $administrationSetupToken);
-        $this->setupToken = $administrationSetupToken->generate();
+        $this->setupToken = $this->getAdministrationSetupToken()->generate();
 
         $client->request('GET', self::SETUP_PATH . '?token=' . $this->setupToken);
         self::assertResponseRedirects(self::SETUP_PATH, 303);
@@ -450,36 +424,10 @@ class AdministrationSetupPageTest extends WebTestCase
         $client->submit($this->fillSetupForm($client, $encryptionKeyCopied, $existingEncryptionKey, $password));
     }
 
-    private function storeBackupUnderKey(string $encryptionKey): void
-    {
-        $this->writeEncryptionKeyFile($encryptionKey . "\n");
-
-        $configurationBackupStore = static::getContainer()->get(ConfigurationBackupStore::class);
-        $this->assertInstanceOf(ConfigurationBackupStore::class, $configurationBackupStore);
-        $configurationBackupStore->runExclusively(static fn () => $configurationBackupStore->write('[]', ConfigurationBackupReason::Manual, 0));
-
-        $this->removeEncryptionKeyFile();
-    }
-
     private function assertNothingWritten(): void
     {
         $this->assertFileDoesNotExist($this->getEncryptionKeyFilePath());
         $this->assertSame(0, $this->countRows('administrator_password'));
-    }
-
-    /**
-     * @param list<string> $secrets
-     */
-    private function assertLogsHoldNoSecret(array $secrets): void
-    {
-        $serializedLogRecords = serialize(array_map(
-            static fn ($logRecord): array => [$logRecord->message, $logRecord->context, $logRecord->extra],
-            $this->administrationLogHandler->getRecords(),
-        ));
-
-        foreach ($secrets as $secret) {
-            $this->assertStringNotContainsString($secret, $serializedLogRecords);
-        }
     }
 
     private function getClientSession(KernelBrowser $client): SessionInterface
@@ -488,13 +436,5 @@ class AdministrationSetupPageTest extends WebTestCase
         $this->assertNotNull($session);
 
         return $session;
-    }
-
-    private function getStateResolver(): DatabaseConfigurationStateResolver
-    {
-        $databaseConfigurationStateResolver = static::getContainer()->get(DatabaseConfigurationStateResolver::class);
-        $this->assertInstanceOf(DatabaseConfigurationStateResolver::class, $databaseConfigurationStateResolver);
-
-        return $databaseConfigurationStateResolver;
     }
 }

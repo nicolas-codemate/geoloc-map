@@ -7,6 +7,7 @@ namespace App\Tests\Integration;
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Model\ScheduledConfigurationBackupRun;
 use App\Service\DataDirectoryJsonFile;
+use App\Service\DataDirectoryLock;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
 use App\Service\ScheduledConfigurationBackupRunStore;
@@ -385,11 +386,12 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
     private function buildRunStore(Filesystem $filesystemUsedToRead): ScheduledConfigurationBackupRunStore
     {
         $dataDirectory = $this->dataDirectory;
+        $geolocDataDirectoryProvider = static fn (): GeolocDataDirectory => new GeolocDataDirectory($dataDirectory);
 
         return new ScheduledConfigurationBackupRunStore(
             new DataDirectoryJsonFile($filesystemUsedToRead, new OwnerOnlyFileWriter(new Filesystem())),
-            new MockClock('2026-12-07 09:15:00', 'UTC'),
-            static fn (): GeolocDataDirectory => new GeolocDataDirectory($dataDirectory),
+            new DataDirectoryLock(new MockClock('2026-12-07 09:15:00', 'UTC'), $geolocDataDirectoryProvider),
+            $geolocDataDirectoryProvider,
         );
     }
 
@@ -402,11 +404,12 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
             }
         };
         $dataDirectory = $this->dataDirectory;
+        $geolocDataDirectoryProvider = static fn (): GeolocDataDirectory => new GeolocDataDirectory($dataDirectory);
 
         return new ScheduledConfigurationBackupRunStore(
             new DataDirectoryJsonFile(new Filesystem(), new OwnerOnlyFileWriter($filesystemWhoseWritesFail)),
-            new MockClock(),
-            static fn (): GeolocDataDirectory => new GeolocDataDirectory($dataDirectory),
+            new DataDirectoryLock(new MockClock(), $geolocDataDirectoryProvider),
+            $geolocDataDirectoryProvider,
         );
     }
 

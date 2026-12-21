@@ -17,13 +17,9 @@ use LogicException;
 use Monolog\Attribute\WithMonologChannel;
 use Psr\Log\LoggerInterface;
 use SensitiveParameter;
-use Symfony\Component\Clock\ClockInterface;
-use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Lock\Exception\ExceptionInterface as LockExceptionInterface;
 use Symfony\Component\Lock\Exception\LockConflictedException;
-use Symfony\Component\Lock\LockFactory;
-use Symfony\Component\Lock\Store\FlockStore;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
 use Symfony\Component\Security\Core\User\InMemoryUser;
 use Throwable;
@@ -36,15 +32,14 @@ use Throwable;
 #[WithMonologChannel('admin_authentication')]
 final readonly class AdministrationSetup
 {
+    public const string UNSAVED_GENERATED_KEY_WARNING = "La clé de chiffrement affichée dans ce navigateur n'a pas été enregistrée\u{202F}: ne l'utilisez pas.";
+
     private const string LOCK_NAME = 'administration-setup';
 
     private const int LOCK_MAXIMUM_WAIT_IN_SECONDS = 5;
 
     private const string KEY_FILE_TEMPORARY_PREFIX = '.tmp-encryption-key-';
 
-    /**
-     * @param Closure(): GeolocDataDirectory $geolocDataDirectoryProvider
-     */
     public function __construct(
         private DatabaseConfigurationStateResolver $databaseConfigurationStateResolver,
         private StoredEncryptedData $storedEncryptedData,
@@ -54,10 +49,8 @@ final readonly class AdministrationSetup
         private AdministratorPasswordRepository $administratorPasswordRepository,
         private AdministrationSetupToken $administrationSetupToken,
         private PasswordHasherFactoryInterface $passwordHasherFactory,
-        private ClockInterface $clock,
+        private DataDirectoryLock $dataDirectoryLock,
         private LoggerInterface $logger,
-        #[AutowireServiceClosure(GeolocDataDirectory::class)]
-        private Closure $geolocDataDirectoryProvider,
     ) {
     }
 
@@ -85,11 +78,8 @@ final readonly class AdministrationSetup
         ?string $clientIp,
     ): void {
         try {
-            $lock = (new LockFactory(new FlockStore($this->getExistingDataDirectoryPath())))->createLock(self::LOCK_NAME);
-
-            BoundedLockWait::runWhileHeldOrThrow(
-                $lock,
-                $this->clock,
+            $this->dataDirectoryLock->runWhileHeldOrThrow(
+                self::LOCK_NAME,
                 self::LOCK_MAXIMUM_WAIT_IN_SECONDS,
                 'administration setup',
                 function () use ($expectedRequirements, $encodedEncryptionKey, $plainPassword, $clientIp): void {
@@ -121,6 +111,18 @@ final readonly class AdministrationSetup
         }
 
         return hash_equals($geolocEncryptionKey->encodedKey, trim($encodedEncryptionKey));
+    }
+
+    /**
+     * A key the setup page generated and showed that is not the key in use was never saved: whoever copied it must not use it.
+     */
+    public function isUnsavedGeneratedKey(#[SensitiveParameter] ?string $generatedEncodedEncryptionKey): bool
+    {
+        if (null === $generatedEncodedEncryptionKey) {
+            return false;
+        }
+
+        return !$this->isEncryptionKeyInUse($generatedEncodedEncryptionKey);
     }
 
     private function resolveMissingEncryptionKeyRequirement(): EncryptionKeySetupRequirement
@@ -171,21 +173,32 @@ final readonly class AdministrationSetup
      */
     private function resolveEncryptionKeyToWrite(EncryptionKeySetupRequirement $encryptionKeyRequirement, #[SensitiveParameter] ?string $encodedEncryptionKey): ?string
     {
-        $encryptionKeyIsAsked = match ($encryptionKeyRequirement) {
-            EncryptionKeySetupRequirement::NotNeeded => false,
-            EncryptionKeySetupRequirement::GenerateNew,
-            EncryptionKeySetupRequirement::AskExisting => true,
+        return match ($encryptionKeyRequirement) {
+            EncryptionKeySetupRequirement::NotNeeded => self::expectNoEncryptionKey($encodedEncryptionKey),
             EncryptionKeySetupRequirement::UnusableKeyFile => $this->refuseUnusableKeyFile(),
+            EncryptionKeySetupRequirement::GenerateNew => $this->checkGivenEncryptionKey($encodedEncryptionKey, static fn (): bool => true),
+            EncryptionKeySetupRequirement::AskExisting => $this->checkGivenEncryptionKey($encodedEncryptionKey, $this->storedEncryptedData->isReadableWith(...)),
         };
+    }
 
-        if (!$encryptionKeyIsAsked) {
-            if (null !== $encodedEncryptionKey) {
-                throw new LogicException('The setup asks no encryption key: give null.');
-            }
-
-            return null;
+    private static function expectNoEncryptionKey(#[SensitiveParameter] ?string $encodedEncryptionKey): null
+    {
+        if (null !== $encodedEncryptionKey) {
+            throw new LogicException('The setup asks no encryption key: give null.');
         }
 
+        return null;
+    }
+
+    /**
+     * Returns the given key without its surrounding blanks.
+     *
+     * @param Closure(string): bool $isAcceptedDecodedKey receives the 32 bytes of the key, wiped once it returns
+     *
+     * @throws AdministrationSetupRefusedException
+     */
+    private function checkGivenEncryptionKey(#[SensitiveParameter] ?string $encodedEncryptionKey, Closure $isAcceptedDecodedKey): string
+    {
         if (null === $encodedEncryptionKey) {
             throw new LogicException('The setup asks an encryption key: give one.');
         }
@@ -195,10 +208,7 @@ final readonly class AdministrationSetup
             ?? throw AdministrationSetupRefusedException::because(AdministrationSetupRefusalReason::InvalidEncryptionKey);
 
         try {
-            $encryptionKeyIsAccepted = match ($encryptionKeyRequirement) {
-                EncryptionKeySetupRequirement::GenerateNew => true,
-                EncryptionKeySetupRequirement::AskExisting => $this->storedEncryptedData->isReadableWith($decodedEncryptionKey),
-            };
+            $encryptionKeyIsAccepted = $isAcceptedDecodedKey($decodedEncryptionKey);
         } finally {
             sodium_memzero($decodedEncryptionKey);
         }
@@ -284,19 +294,5 @@ final readonly class AdministrationSetup
         } catch (IOException) {
             $this->logger->warning('Administration configured, but the setup token file cannot be deleted.');
         }
-    }
-
-    /**
-     * @throws IOException
-     */
-    private function getExistingDataDirectoryPath(): string
-    {
-        $dataDirectoryPath = ($this->geolocDataDirectoryProvider)()->path;
-        // FlockStore would create a missing data directory, readable by everyone.
-        if (!is_dir($dataDirectoryPath)) {
-            throw new IOException('The data directory does not exist.', path: $dataDirectoryPath);
-        }
-
-        return $dataDirectoryPath;
     }
 }

@@ -10,6 +10,7 @@ use App\Exception\InvalidConfigurationStorageModeException;
 use App\Exception\UnreadableDatabaseException;
 use App\Model\AdministrationSetupAddress;
 use App\Model\AdministrationSetupRequirements;
+use App\Model\ServerAddress;
 use App\Service\AdministrationSetup;
 use App\Service\AdministrationSetupToken;
 use App\Service\ConfiguredStorageMode;
@@ -97,7 +98,7 @@ final readonly class PrepareSetupAddressCommand
             return Command::FAILURE;
         }
 
-        $setupAddress = AdministrationSetupAddress::build($this->readServerName(), $token);
+        $setupAddress = AdministrationSetupAddress::build(ServerAddress::readServerNameOfTheProcess(), $token);
 
         $io->writeln(sprintf('Setup address, valid until the next start: %s', $setupAddress->url), self::ALWAYS_SHOWN_RAW_LINE);
         $io->writeln($this->describeWhatThePageAsks($requirements), self::ALWAYS_SHOWN_RAW_LINE);
@@ -152,12 +153,5 @@ final readonly class PrepareSetupAddressCommand
         }
 
         return sprintf('Open it in a browser: the setup page %s.', implode(' and ', $pageTasks));
-    }
-
-    private function readServerName(): string
-    {
-        $serverName = getenv('SERVER_NAME');
-
-        return false === $serverName ? '' : $serverName;
     }
 }

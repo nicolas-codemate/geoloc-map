@@ -38,8 +38,9 @@ final readonly class GeolocEncryptionKeyChecker
      */
     public function assertKeyIsValid(): void
     {
-        $decodedEncryptionKey = $this->decodeUsableKey();
-        sodium_memzero($decodedEncryptionKey);
+        $geolocEncryptionKey = $this->geolocEncryptionKeySource->find() ?? throw $this->createMissingKeyException();
+
+        $this->assertEncodedKeyIsValid($geolocEncryptionKey);
     }
 
     /**

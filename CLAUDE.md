@@ -13,7 +13,7 @@ Symfony app that shows geolocated objects on Leaflet maps, served by FrankenPHP 
 
 ## Constraints
 
-- Worker mode keeps state between requests, and the `json` storage mode is frozen until restart. `json` mode never builds the EntityManager, opens the base, reads the key file nor reads a database-only variable (`GEOLOC_DATA_DIR`, `GEOLOC_BACKUP_DESTINATIONS`). The key (variable, else `encryption.key` of the data directory) and the hash (variable, else the `administrator_password` table) are read at each call, never cached, and no KMS client is built without a usable key.
+- Worker mode keeps state between requests, and the `json` storage mode is frozen until restart. `json` mode never builds the EntityManager, opens the base, reads the key file nor reads a database-only variable (`GEOLOC_DATA_DIR`, `GEOLOC_BACKUP_DESTINATIONS`). The key (variable, else `encryption.key` of the data directory) and the hash (variable, else the `administrator_password` table) are read at each call, never cached.
 - Public routes are `stateless: true`: a session only exists under `/admin`, and an admin Live component is routed under `/admin` (`#[AsLiveComponent(route: ...)]`).
 - `/admin` answers 404 unless the mode is `database`, a key is usable and a hash is recognized; without a key no map is served either. An admin test sets the mode and `ADMIN_PASSWORD_HASH`. Tests get their encryption key from `phpunit.dist.xml`.
 - `/admin/setup` is the only `/admin` path open before configuration: 404 without the token of the last start, then 403 over HTTP. The token appears only in the start line (the data directory keeps its SHA-256, the gate turns it into a session proof before the router). The page writes the key file before the hash, and never replaces a key file.

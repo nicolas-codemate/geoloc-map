@@ -31,8 +31,6 @@ use Symfony\Component\Routing\Attribute\Route;
  */
 class AdministrationSetupController extends AbstractController
 {
-    private const string ENCRYPTION_KEY_NOT_SAVED_NOTICE = "La clé de chiffrement affichée précédemment n'a pas été enregistrée\u{202F}: ne l'utilisez pas.";
-
     public function __construct(
         private readonly AdministrationSetup $administrationSetup,
         private readonly AdministrationSetupSession $administrationSetupSession,
@@ -122,11 +120,7 @@ class AdministrationSetupController extends AbstractController
 
     private function keepOnlyTheKeyInUse(?string $previouslyGeneratedEncodedEncryptionKey): ?string
     {
-        if (null === $previouslyGeneratedEncodedEncryptionKey) {
-            return null;
-        }
-
-        if (!$this->administrationSetup->isEncryptionKeyInUse($previouslyGeneratedEncodedEncryptionKey)) {
+        if ($this->administrationSetup->isUnsavedGeneratedKey($previouslyGeneratedEncodedEncryptionKey)) {
             return null;
         }
 
@@ -144,7 +138,7 @@ class AdministrationSetupController extends AbstractController
         $setupNotices = [$changeNotice];
         $previouslyShownKeyIsDropped = null !== $previousPendingSetup->generatedEncodedEncryptionKey && null === $pendingSetup->generatedEncodedEncryptionKey;
         if ($previouslyShownKeyIsDropped) {
-            $setupNotices[] = self::ENCRYPTION_KEY_NOT_SAVED_NOTICE;
+            $setupNotices[] = AdministrationSetup::UNSAVED_GENERATED_KEY_WARNING;
         }
 
         $responseStatus = $request->isMethod('POST') ? Response::HTTP_UNPROCESSABLE_ENTITY : Response::HTTP_OK;

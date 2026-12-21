@@ -18,14 +18,9 @@ final readonly class BackupEmailInstanceName
     ) {
     }
 
-    /**
-     * Reads the process environment: in the FrankenPHP worker, $_SERVER['SERVER_NAME'] (hence env(SERVER_NAME)) holds the host of the current request.
-     */
     public static function fromProcessEnvironment(): self
     {
-        $serverName = getenv('SERVER_NAME');
-
-        return new self(false === $serverName ? '' : $serverName);
+        return new self(ServerAddress::readServerNameOfTheProcess());
     }
 
     /**

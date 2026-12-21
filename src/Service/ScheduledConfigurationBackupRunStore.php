@@ -8,12 +8,9 @@ use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Model\BackupTimeLimits;
 use App\Model\ScheduledConfigurationBackupRun;
 use Closure;
-use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Lock\Exception\ExceptionInterface as LockExceptionInterface;
-use Symfony\Component\Lock\LockFactory;
-use Symfony\Component\Lock\Store\FlockStore;
 
 /**
  * Keeps the last scheduled backup run in GEOLOC_DATA_DIR, so the web container can show what the scheduler container did.
@@ -31,7 +28,7 @@ final readonly class ScheduledConfigurationBackupRunStore
      */
     public function __construct(
         private DataDirectoryJsonFile $dataDirectoryJsonFile,
-        private ClockInterface $clock,
+        private DataDirectoryLock $dataDirectoryLock,
         #[AutowireServiceClosure(GeolocDataDirectory::class)]
         private Closure $geolocDataDirectoryProvider,
     ) {
@@ -85,15 +82,7 @@ final readonly class ScheduledConfigurationBackupRunStore
      */
     private function runWhileHoldingTheLock(Closure $operation): void
     {
-        $dataDirectoryPath = $this->getDataDirectoryPath();
-        // FlockStore would create a missing data directory, readable by everyone, where the run file cannot be written either.
-        if (!is_dir($dataDirectoryPath)) {
-            throw new IOException('The data directory does not exist: the scheduled backup run cannot be stored.', path: $dataDirectoryPath);
-        }
-
-        $lock = (new LockFactory(new FlockStore($dataDirectoryPath)))->createLock(self::LOCK_NAME);
-
-        BoundedLockWait::runWhileHeldOrThrow($lock, $this->clock, BackupTimeLimits::SCHEDULED_RUN_LOCK_MAXIMUM_WAIT_IN_SECONDS, 'scheduled backup run', $operation);
+        $this->dataDirectoryLock->runWhileHeldOrThrow(self::LOCK_NAME, BackupTimeLimits::SCHEDULED_RUN_LOCK_MAXIMUM_WAIT_IN_SECONDS, 'scheduled backup run', $operation);
     }
 
     /**
