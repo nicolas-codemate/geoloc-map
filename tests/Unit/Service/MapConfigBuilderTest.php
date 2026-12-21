@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service;
 
 use App\Model\MapConfig;
 use App\Model\MapConfigInterface;
+use App\Model\PivotMessages;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
 use App\Tests\Support\MapConfigBuilderFactory;
@@ -249,6 +250,25 @@ class MapConfigBuilderTest extends TestCase
 
         $this->assertSame(6000, $changedMapConfig->refreshInterval);
         $this->assertCount(0, $logger->cleanLogs());
+    }
+
+    public function testAKeptValueIsSaidToBeCorrectedInTheAdministrationOnlyForASourceThatCanChange(): void
+    {
+        $geolocObjects = [['mapName' => 'test_map', 'refresh_interval' => 1500, 'objects' => []]];
+        $mutableSource = new MutableMapConfigurationSource(new JsonMapConfigurationSource([]));
+        $mutableSource->replaceMapConfigurations($geolocObjects);
+        $storedMapLogger = new BufferingLogger();
+        $jsonModeLogger = new BufferingLogger();
+
+        MapConfigBuilderFactory::build($mutableSource, logger: $storedMapLogger)->buildMapConfig('test_map');
+        MapConfigBuilderFactory::build(new JsonMapConfigurationSource($geolocObjects), logger: $jsonModeLogger)->buildMapConfig('test_map');
+
+        $storedMapLogs = $storedMapLogger->cleanLogs();
+        $jsonModeLogs = $jsonModeLogger->cleanLogs();
+        $this->assertCount(1, $storedMapLogs);
+        $this->assertStringEndsWith(PivotMessages::VALUE_KEPT_AS_STORED_MESSAGE, $storedMapLogs[0][1]);
+        $this->assertCount(1, $jsonModeLogs);
+        $this->assertStringEndsWith(PivotMessages::VALUE_KEPT_IN_JSON_MODE_MESSAGE, $jsonModeLogs[0][1]);
     }
 
     /**

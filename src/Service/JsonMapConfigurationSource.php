@@ -7,7 +7,7 @@ namespace App\Service;
 use App\Model\ManualClosure;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
-final readonly class JsonMapConfigurationSource implements MapConfigurationSourceInterface, RawMapConfigurationReaderInterface
+final readonly class JsonMapConfigurationSource implements MapConfigurationSourceInterface
 {
     /**
      * @param array<int|string, mixed> $mapConfigurations
@@ -51,10 +51,5 @@ final readonly class JsonMapConfigurationSource implements MapConfigurationSourc
     public function isFrozenUntilRestart(): bool
     {
         return true;
-    }
-
-    public function readDecodedConfiguration(): array
-    {
-        return $this->mapConfigurations;
     }
 }

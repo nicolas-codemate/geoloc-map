@@ -5,7 +5,7 @@ This guide describes the pages under `/admin`, where the maps of the `database` 
 - [Access](#access), the [Setup page](#setup-page) of a new installation, and [Login](#login).
 - Maps and their settings: [Manage maps](#manage-maps), [Manage time rules](#manage-time-rules) (the order of the rules, several slots in one rule), [Manage geolocated objects](#manage-geolocated-objects) and [Test a source](#test-a-source) before you save it.
 - [Edits at the same time](#edits-at-the-same-time): what happens when two people save the same map.
-- A whole configuration: [Export and import](#export-and-import), from the administration or from the console.
+- A whole configuration: [Export and import](#export-and-import), from the administration or from the console, and the [import of `GEOLOC_OBJECTS`](#import-of-geoloc_objects) into an empty base.
 - The backups of the configuration: [The "Sauvegardes" page](#the-sauvegardes-page).
 
 ## Access
@@ -37,7 +37,7 @@ The page asks only what is missing:
 - No hash: the password, typed twice, 12 characters at least (`Le mot de passe doit compter au moins 12 caractères.`).
 - No usable key, but the key file `encryption.key` exists: it cannot be read, its content is not a key, or it is a link to a missing file. The page never replaces it, since it can be the only copy of a key: it shows no form, and asks to fix or remove the file, then to reload the page. Nothing is saved until then, the password neither.
 
-`Enregistrer la configuration` writes the key file first (see [Key file](operations.md#key-file)), then the hash in the base. When the page set the password, it opens `Cartes`, logged in, with `La configuration de l'administration est enregistrée.` When it set the key only, the hash was already set: the login page shows `La clé de chiffrement est enregistrée. Connectez-vous avec le mot de passe de l'administration.` From then on, `/admin/setup` answers 404.
+`Enregistrer la configuration` writes the key file first (see [Key file](operations.md#key-file)), then the hash in the base. When the page set the password, it opens `Cartes`, logged in, with `La configuration de l'administration est enregistrée.`: with an empty base, `Cartes` proposes the import of `GEOLOC_OBJECTS` (see [Import of `GEOLOC_OBJECTS`](#import-of-geoloc_objects)). When it set the key only, the hash was already set: the login page shows `La clé de chiffrement est enregistrée. Connectez-vous avec le mot de passe de l'administration.` From then on, `/admin/setup` answers 404.
 
 When the hash cannot be stored after the key was written, the page shows `La clé de chiffrement est enregistrée, mais pas le mot de passe.`, and asks the password only at the next try. When the key or the password was set elsewhere since the page was shown, in another browser or by hand, the page says so and shows only what is still missing. When another browser saved the whole setup first, this browser is sent to the login page, with a warning when the key it showed was not saved: `La clé de chiffrement affichée dans ce navigateur n'a pas été enregistrée : ne l'utilisez pas.`
 
@@ -69,7 +69,7 @@ The password is never written in the logs.
 
 ## Manage maps
 
-The home page of the administration, `/admin`, lists the maps in `database` mode, by name. Each row shows the name of the map with its public address, its schedule state in the column `Horaires` (`Ouverte`, `Fermée` or `Fermée manuellement`, computed when the page is displayed: the subtitle gives that time, `Horaires à 17h`, and asks to reload the page to refresh it, and a legend under it explains that `Ouverte` shows the geolocated objects on the public page, that `Fermée` shows `Carte fermée`, with the next reopening when one is known, and that `Fermée manuellement` is a map closed from the administration, whatever its time rules; see [Close a map](#close-a-map)), the state of its sources in the column `Sources` (`1 source en échec`, `Aucune position reçue`, `2 objets sans position`, `Positions reçues`, or `Aucun objet`; see [Source state](#source-state)), the number of geolocated objects and of time rules, a button `Modifier` that opens the `Réglages` tab of the map, a button `Copier le code d'intégration` that copies the iframe code to embed the map in a website (width `100%`, height `400`; the `Réglages` tab can change them, see below), and a link `Voir la carte` to its public page. The copy is also announced to screen readers (`Code d'intégration copié`), and the button keeps its width while it reads `Code copié`. When the browser refuses the copy, the code is shown and selected: copy it with Ctrl+C; the button widens to read `Sélectionné : copiez avec Ctrl+C`. Without any map, the page offers to create the first one.
+The home page of the administration, `/admin`, lists the maps in `database` mode, by name. Each row shows the name of the map with its public address, its schedule state in the column `Horaires` (`Ouverte`, `Fermée` or `Fermée manuellement`, computed when the page is displayed: the subtitle gives that time, `Horaires à 17h`, and asks to reload the page to refresh it, and a legend under it explains that `Ouverte` shows the geolocated objects on the public page, that `Fermée` shows `Carte fermée`, with the next reopening when one is known, and that `Fermée manuellement` is a map closed from the administration, whatever its time rules; see [Close a map](#close-a-map)), the state of its sources in the column `Sources` (`1 source en échec`, `Aucune position reçue`, `2 objets sans position`, `Positions reçues`, or `Aucun objet`; see [Source state](#source-state)), the number of geolocated objects and of time rules, a button `Modifier` that opens the `Réglages` tab of the map, a button `Copier le code d'intégration` that copies the iframe code to embed the map in a website (width `100%`, height `400`; the `Réglages` tab can change them, see below), and a link `Voir la carte` to its public page. The copy is also announced to screen readers (`Code d'intégration copié`), and the button keeps its width while it reads `Code copié`. When the browser refuses the copy, the code is shown and selected: copy it with Ctrl+C; the button widens to read `Sélectionné : copiez avec Ctrl+C`. Without any map, the page offers to create the first one, and to import the maps of `GEOLOC_OBJECTS` when it holds some (see [Import of `GEOLOC_OBJECTS`](#import-of-geoloc_objects)).
 
 The name of a map opens its pages. They share a header with the name, the badges `Horaires : ouverte`, `Horaires : fermée` or `Fermée manuellement` and `Sources : …`, the public address, the button `Fermer la carte` (`Rouvrir la carte` while the map is closed manually) and the copy button, and three tabs:
 
@@ -80,6 +80,8 @@ The name of a map opens its pages. They share a header with the name, the badges
 The addresses of these pages carry the name of the map, like its public address and in the same case: `/admin/maps/fleet/edit`. They stay the same after an import or a restore that keeps the map. An address whose name matches no map, in this case, shows the page `Carte introuvable` (status 404) with a link `Voir la liste des cartes`: an address saved before this version, which carried a number (`/admin/maps/3/edit`), the address of a renamed or deleted map, or `/admin/maps/Fleet/edit` for the map `fleet`. A number opens a map only when a map has that number as its name.
 
 A map whose name contains `/` or is `.` or `..`, which only a base filled outside the administration can hold, has neither an address in the administration nor a public address: a browser resolves `.` and `..` in an address before sending it. The list shows `Adresse indisponible` and no `Modifier` button, with `Modification impossible : le nom contient « / » ou vaut « . » ou « .. ». Corrigez-le dans un export, puis importez ce fichier.`
+
+A map imported from `GEOLOC_OBJECTS` with a name that the form refuses, such as `my car` or `Admin`, keeps the public address that the `json` mode served, and its pages in the administration. Its `Réglages` tab refuses to save until the map is renamed (see [Import of `GEOLOC_OBJECTS`](#import-of-geoloc_objects)).
 
 The tabs show the number of objects and of time rules. Creating a map opens its `Objets géolocalisés` tab, to add its objects; saving its settings stays on `Réglages`. A form that has changes not saved yet shows `Modifications non enregistrées` next to its save button, which stays at the bottom of the screen. On the `Réglages` and `Règles horaires` tabs, a button `Annuler les modifications` appears with that mention (it is not there before the first change) and reloads the page without asking: its label already says that the changes are dropped. Opened in a new tab (Ctrl+click, Cmd+click, Shift+click or middle click), it leaves the current tab, its changes and the mention as they are. The creation of a map and the form of an object keep `Annuler`, which goes back to the list. Leaving such a form through a link or a tab asks `Quitter sans enregistrer ?`; closing or reloading the browser tab asks too, with the confirmation of the browser. The Back and Forward buttons of the browser are not covered: they can leave without asking. When the browser shows the page again after Back, or after a reload in Firefox, with values that differ from the saved ones, the page shows `Modifications non enregistrées` as after an edit; on `Règles horaires`, the sentence, the grid and the frame disappear as well. Confirming `Supprimer la carte` in its window does not ask either: the changes are deleted with the map. Saving never asks, and the green confirmation of a previous save disappears at the first change. `Ctrl+S` (`Cmd+S` on a Mac) saves the form of the page like its save button, on the `Réglages`, `Objets géolocalisés` (object form) and `Règles horaires` pages; on a page without a save button, the browser keeps its own behaviour.
 
@@ -95,7 +97,7 @@ The create page and the `Réglages` tab change the settings of a map: name of th
 | Show the last known position for | A whole number of minutes from 0 to 10080 (7 days). It is stored in seconds, as `last_known_position_max_age` of `GEOLOC_OBJECTS`. `0` removes the marker of an object at the first failure of its source. |
 | Custom message | 500 characters at most. The help under the field names the two cases where it appears on the public page: the map is open but no object has a position (it replaces `Aucune donnée de géolocalisation`, shown when the field is empty), and the map is closed (it is shown under `Carte fermée, réouverture lundi à 8h`). |
 
-A map imported with a refresh interval that is not a whole number of seconds (for example 1500 ms) is shown rounded up (2 s) in the edit form, with the stored value named under the field. Nothing changes until the form is saved, and rounding up never polls the source faster than configured.
+A map imported with a refresh interval that is not a whole number of seconds (for example 1500 ms) is shown rounded up (2 s) in the edit form, with the stored value named under the field. A duration of the last known position that is not a whole number of minutes (for example 90 s) is shown rounded up the same way: `Valeur enregistrée : 90 s, affichée arrondie à 2 min. Elle sera enregistrée à 2 min si vous validez.` Nothing changes until the form is saved, and rounding up never polls the source faster than configured.
 
 The `Réglages` tab of an existing map also has a section `Intégration`, below the form, to choose the size of the iframe: the width, `100 %` (default) or a number of pixels, and the height in pixels (default 400). The field `Code d'intégration` follows these values as they are typed, and its button copies it. A value that is empty or not a positive whole number keeps the default. These values are not saved and are not part of the form: the button `Copier le code d'intégration` of the list and of the header of the map always copies the default size.
 
@@ -291,10 +293,11 @@ Each test writes one JSON line on the error output of the container (`docker com
 
 The administration has one administrator account, so edits made at the same time on the settings of a map or on its geolocated objects are not managed: the last save wins, and its values replace the earlier ones without a warning. Reload a page that has been open for a while before you edit it.
 
-Two operations keep a protection:
+These operations keep a protection:
 
 - The [time rules](#manage-time-rules) of a map: the first save wins, and the second is refused.
 - The [import](#import): the confirmation is refused when the configuration changed since the upload.
+- The [import of `GEOLOC_OBJECTS`](#import-of-geoloc_objects): the confirmation is refused when `GEOLOC_OBJECTS` or the configuration changed since the preview.
 - The [restore](operations.md#restore) of a backup: it is refused when the configuration changed since its preview.
 
 ## Export and import
@@ -318,7 +321,7 @@ The export is indented and writes every setting, default values included, so it 
 
 ### Import
 
-The import replaces the whole configuration with the maps of the file. It never merges: a stored map that is not in the file is deleted, with its objects and time rules.
+The import replaces the whole configuration with the maps of the file. It never merges: a stored map that is not in the file is deleted, with its objects and time rules. An empty base also proposes the maps of `GEOLOC_OBJECTS`, with an import that does not refuse what the `json` mode served (see [Import of `GEOLOC_OBJECTS`](#import-of-geoloc_objects)).
 
 1. Choose a JSON file, 1 MB at most (import a larger file [from the console](#from-the-console)), and click `Voir l'aperçu`. The file is checked with the rules of [Values that refuse the import](configuration.md#values-that-refuse-the-import). A refused file shows every error, with its place in the file (see [Messages of the import](configuration.md#messages-of-the-import)), and nothing is kept.
 2. The preview lists the maps by name: the deleted maps first, then the added maps, then the modified maps, and the number of unchanged maps. A map of the file matches a stored map with exactly the same name, in the same case, since the name is the public address: a map renamed in the file reads as one map deleted and one added. The warnings of [Values imported with a warning](configuration.md#values-imported-with-a-warning) follow.
@@ -351,6 +354,40 @@ The confirmation is refused, and the file must be uploaded again, when the confi
 While it waits for the confirmation, the file is stored encrypted with `GEOLOC_ENCRYPTION_KEY` in `GEOLOC_DATA_DIR/pending-imports`. The session holds only its random identifier. The file is deleted at the confirmation, at `Annuler`, and when it is found older than one hour. The values of the file never stay in clear on the disk of the server.
 
 After a lost key, the import is the way back: set a new key, then import the last export (see [Keep the key](operations.md#keep-the-key)), from the console when it is larger than 1 MB.
+
+### Import of `GEOLOC_OBJECTS`
+
+While the base holds no map, the page `Cartes` reads `GEOLOC_OBJECTS` at each display (see [Import of `GEOLOC_OBJECTS`](installation.md#import-of-geoloc_objects)), and shows under `Aucune carte pour l'instant.`:
+
+| `GEOLOC_OBJECTS` | The page `Cartes` |
+|------------------|-------------------|
+| Holds maps that the `json` mode served | `GEOLOC_OBJECTS contient 2 cartes : importez-les pour retrouver les cartes que le mode json servait. L'aperçu montre, avant l'import, chaque valeur à corriger ensuite.`, with the buttons `Voir l'aperçu de l'import`, `Importer un autre fichier`, which opens `Export et import`, and `Créer la première carte`. |
+| Holds maps, none of them served by the `json` mode | `GEOLOC_OBJECTS ne contient aucune carte importable : le mode json n'en servait aucune.`, with a link `Voir le détail` to the preview, which gives the reason of each map. |
+| Cannot be read | `GEOLOC_OBJECTS ne peut pas être lu : ses cartes ne peuvent pas être proposées à l'import. Le détail est dans les journaux du conteneur.`, then the likely causes: a missing or unreadable file, or a value cut or emptied by Docker Compose (see [`GEOLOC_OBJECTS` as inline JSON](installation.md#geoloc_objects-as-inline-json)). To get the line and the column of a syntax error, upload the original file in `Export et import`. |
+| Empty or missing | The usual page, with `Créer la première carte`. |
+
+Nothing is imported without a confirmation, and the administration never opens the preview by itself: to refuse the proposal, create a map or import another file. The proposal disappears with the first map stored.
+
+`Voir l'aperçu de l'import` opens the page `Aperçu de l'import de GEOLOC_OBJECTS`, at `/admin/configuration/geoloc-objects`. It says `Ces cartes sont celles que le mode json servait à partir de GEOLOC_OBJECTS.`, gives the number of maps, and lists them like the preview of an [import](#import), all of them as added maps. The warnings follow: one per value that the import of a file would refuse, with its place in the file, what is imported, and how to correct it (see [The import of `GEOLOC_OBJECTS` reproduces the `json` mode](configuration.md#the-import-of-geoloc_objects-reproduces-the-json-mode)). For example:
+
+```
+2e carte du fichier : la carte doit être un objet JSON. La carte est ignorée : le mode json ne la sert à aucune adresse.
+Carte « delivery_fleet » (3e du fichier), mapName : le nom « delivery_fleet » est déjà utilisé par la 1re carte du fichier. La carte est ignorée : le mode json ne sert que la première carte de ce nom. Donnez-lui un autre nom pour l'importer.
+```
+
+The section `Corriger GEOLOC_OBJECTS avant l'import` recalls that a mounted file is read again at each page, and a value written in the variable only after the container is recreated. While the preview waits, the session holds two fingerprints only, of `GEOLOC_OBJECTS` and of the empty base: no file is written in `pending-imports/`.
+
+`Importer les cartes` stores the maps in one transaction, and opens `Cartes` with `GEOLOC_OBJECTS a été importé : 2 cartes.`, then each warning again, as `Avertissement : …`. The maps answer at their public address at once. No `Avant import` backup is written, since the base held no map, and an `Initial` backup of the imported maps is written after the import (see [Backups](operations.md#backups)). Each warning is also logged once, in the channel `configuration_backup`, after `GEOLOC_OBJECTS imported with a warning: `. `Annuler` goes back to `Cartes` and imports nothing.
+
+A value imported as the `json` mode served it, such as a refresh interval of 1500 ms or a map named `my car`, is refused by the import of a file. Every backup written while the base holds it, the `Initial` backup included, is refused by a restore: correct these values in the administration after the import (see [The import of `GEOLOC_OBJECTS` reproduces the `json` mode](configuration.md#the-import-of-geoloc_objects-reproduces-the-json-mode)).
+
+The confirmation is refused, and nothing is imported:
+
+- When `GEOLOC_OBJECTS` changed since the preview: the page shows the new preview with `GEOLOC_OBJECTS a changé depuis l'aperçu : rien n'a été importé. Vérifiez le nouvel aperçu.`
+- When a map was stored since the preview, in another tab or from the console: `Cartes` shows `La configuration a changé depuis l'aperçu : rien n'a été importé.`
+- When the session holds no preview: `Aucun aperçu de l'import de GEOLOC_OBJECTS : vérifiez cet aperçu avant d'importer.`
+
+Once the base holds a map, the address of the preview leads back to `Cartes` with `La base contient déjà des cartes : l'import de GEOLOC_OBJECTS n'est proposé que pour une base vide.`
 
 ### From the console
 

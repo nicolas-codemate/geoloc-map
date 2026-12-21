@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Enum\PivotKeptValueContext;
 use App\Enum\TimeRuleMode;
 use App\Exception\InvalidDayMatcherException;
 use App\Exception\InvalidTimeRuleException;
@@ -124,7 +125,11 @@ class MapConfigBuilder
      */
     private function readMapConfiguration(string $mapName, array $rawMapConfiguration): array
     {
-        $readingResult = $this->pivotMapConfigurationValidator->readMapTolerantly($rawMapConfiguration, $mapName);
+        // A source frozen until restart is GEOLOC_OBJECTS in json mode; any other one is the base, corrected in the administration.
+        $keptValueContext = $this->mapConfigurationSource->isFrozenUntilRestart()
+            ? PivotKeptValueContext::JsonModeLog
+            : PivotKeptValueContext::DatabaseRead;
+        $readingResult = $this->pivotMapConfigurationValidator->readMapTolerantly($rawMapConfiguration, $mapName, $keptValueContext);
         $this->logWarnings($readingResult->warnings, $mapName);
         $normalizedMapConfiguration = $readingResult->normalizedValue;
 

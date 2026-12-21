@@ -1,7 +1,7 @@
 #!/bin/sh
 set -e
 
-# The web container runs the migrations and the initial import: the scheduler only checks its settings, then waits for the next run
+# The web container runs the migrations: the scheduler only checks its settings, then waits for the next run
 if [ "$1" = 'scheduler' ]; then
 	php bin/console app:configuration:prepare-source > /dev/null
 	php bin/console app:backup:check-schedule --record-worker-start
@@ -42,11 +42,11 @@ if [ "$1" = 'frankenphp' ] || [ "$1" = 'php' ] || [ "$1" = 'bin/console' ]; then
 	case "$CONFIGURATION_STORAGE_MODE" in
 		database)
 			php bin/console doctrine:migrations:migrate --no-interaction --all-or-nothing
-			php bin/console app:configuration:import-initial --no-interaction
-			# Only the web server prints the setup address: a one-off console container would replace the token of the running site.
+			# Only the web server prints the setup address and the state of GEOLOC_OBJECTS: a one-off console container would replace the token of the running site.
 			# A failure does not stop the start, like a missing key or password hash: the maps of a key without hash stay served.
 			if [ "$1" = 'frankenphp' ]; then
 				SHELL_VERBOSITY=0 php bin/console app:setup:prepare-address || true
+				php bin/console app:configuration:describe-geoloc-objects || true
 			fi
 			;;
 		json)

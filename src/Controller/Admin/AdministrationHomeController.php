@@ -7,6 +7,7 @@ namespace App\Controller\Admin;
 use App\Enum\MapOpeningState;
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
+use App\Service\GeolocObjectsImportProposalReader;
 use App\Service\MapAdministrationUrlGenerator;
 use App\Service\MapGeolocationSourcesSummarizer;
 use App\Service\MapPublicUrlGenerator;
@@ -27,6 +28,7 @@ class AdministrationHomeController extends AbstractController
         private readonly MapPublicUrlGenerator $mapPublicUrlGenerator,
         private readonly MapGeolocationSourcesSummarizer $mapGeolocationSourcesSummarizer,
         private readonly MapAdministrationUrlGenerator $mapAdministrationUrlGenerator,
+        private readonly GeolocObjectsImportProposalReader $geolocObjectsImportProposalReader,
     ) {
     }
 
@@ -49,9 +51,13 @@ class AdministrationHomeController extends AbstractController
             ];
         }
 
+        // Read only for an empty base: this page opens at every login, and GEOLOC_OBJECTS is read again at each call.
+        $geolocObjectsImportProposal = [] === $mapSummaries ? $this->geolocObjectsImportProposalReader->read() : null;
+
         return $this->render('admin/map/list.html.twig', [
             'mapListEntries' => $mapListEntries,
             'scheduleComputedAt' => $now,
+            'geolocObjectsImportProposal' => $geolocObjectsImportProposal,
         ]);
     }
 

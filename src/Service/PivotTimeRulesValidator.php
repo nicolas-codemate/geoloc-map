@@ -86,12 +86,7 @@ final readonly class PivotTimeRulesValidator
 
         $normalizedTimeRule = $this->warnAboutLegacyAndUnknownTimeRuleKeys($timeRule, $timeRulePath, $messages);
 
-        $days = $normalizedTimeRule['days'] ?? match ($readingMode) {
-            // Absent days: the import says "choose at least one day", json mode says "the days must be a list".
-            PivotReadingMode::Strict => [],
-            PivotReadingMode::Tolerant => null,
-        };
-        $keptDays = $this->readDays($days, $timeRulePath . '.days', $messages, $readingMode);
+        $keptDays = $this->readDays($normalizedTimeRule['days'] ?? [], $timeRulePath . '.days', $messages, $readingMode);
         if (null !== $keptDays) {
             $normalizedTimeRule['days'] = $keptDays;
         }

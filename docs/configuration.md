@@ -9,7 +9,7 @@ The application reads the maps from one of two storage modes, chosen by `GEOLOC_
 | Storage mode | Value | Where the maps live | How a change applies |
 |--------|-------|---------------------|----------------------|
 | JSON (default) | `json`, or the variable unset | `GEOLOC_OBJECTS`, read at each start: inline JSON or the path of a JSON file | Edit the file or the variable, then restart or recreate the container (see [Modifying Configuration at Runtime](#modifying-configuration-at-runtime)) |
-| Database | `database` | A SQLite base, filled from `GEOLOC_OBJECTS` once and then edited in the administration under `/admin` | At the next request, without a restart |
+| Database | `database` | A SQLite base, edited in the administration under `/admin`. An empty base proposes to import the maps of `GEOLOC_OBJECTS` (see [Import of `GEOLOC_OBJECTS`](installation.md#import-of-geoloc_objects)) | At the next request, without a restart |
 
 This guide describes the format of `GEOLOC_OBJECTS` and the `json` storage mode. The installation of each storage mode, the migration from `json` and the rollback are in the [Installation guide](installation.md), the administration in the [Administration guide](administration.md).
 
@@ -64,7 +64,7 @@ The map answers at `https://carte.example.com/my_car`. Add `?height=<pixels>` to
 
 ## Configuration Parameters
 
-The rules of these tables are the rules of the administration forms. The import into the base (`database` mode: initial import, import from the administration or the console) checks every value with them, and refuses the whole file when one value breaks them (see [Values that refuse the import](#values-that-refuse-the-import)). The `json` mode reads the same rules but never refuses the file: an invalid value gets its default, an invalid day, slot, rule or object is skipped, and each one is a warning in the logs. See [Warnings of the `json` mode](#warnings-of-the-json-mode).
+The rules of these tables are the rules of the administration forms. The import of a file into the base (`database` mode, from the administration or the console) checks every value with them, and refuses the whole file when one value breaks them (see [Values that refuse the import](#values-that-refuse-the-import)). The `json` mode reads the same rules but never refuses the file: an invalid value gets its default, an invalid day, slot, rule or object is skipped, three values that the import refuses are kept, and each one is a warning in the logs. A map that the `json` mode cannot serve, such as a map without `mapName`, is skipped without a warning. See [Warnings of the `json` mode](#warnings-of-the-json-mode). The import of `GEOLOC_OBJECTS` into an empty base reads the file like the `json` mode (see [The import of `GEOLOC_OBJECTS` reproduces the `json` mode](#the-import-of-geoloc_objects-reproduces-the-json-mode)).
 
 A value set to `null` counts as a missing value. When a value with a default is missing, the import uses the default and logs a warning.
 
@@ -223,30 +223,37 @@ The skipped slots and rules above describe the `json` mode. The import into the 
 
 ### Warnings of the `json` mode
 
-In `json` mode, the map is read with the rules of the import, and a map is always served. Each deviation is one warning line in the logs. The line starts with `Map "<mapName>": configuration warning: `, then gives the French message of the import, which starts with the place of the value: `Carte « <mapName> », refresh_interval`, `Carte « <mapName> », time_ranges[0].days[1]`, `Carte « <mapName> », objects[0].name`. The warning ends with what is done:
+In `json` mode, the map is read with the rules of the import, and a map is always served. Each deviation inside a map is one warning line in the logs. The line starts with `Map "<mapName>": configuration warning: `, then gives the French message of the import, which starts with the place of the value: `Carte « <mapName> », refresh_interval`, `Carte « <mapName> », time_ranges[0].days[1]`, `Carte « <mapName> », objects[0].name`. The warning ends with what is done:
 
 | Deviation | What the `json` mode does |
 |-----------|---------------------------|
-| A map value that is not valid (for example `refresh_interval: "5000"`, `default_latitude: "48.8575"`) | The default value is applied. A missing value gets its default without a warning. |
+| A map value that is not valid (for example `refresh_interval: "5000"`, `default_latitude: "48.8575"`, `default_zoom_level: 25`) | The default value is applied. A missing value gets its default without a warning. |
 | A `custom_message` that is not a string, or longer than 500 characters | The default message is applied. |
 | An unknown key of a map, a time rule, a slot or an object | The key is ignored. |
+| A `time_ranges` that is not a list | Every time rule is ignored. |
+| A time rule that is not an object, without `days`, or whose `days` is not a list | The rule is skipped. |
 | An invalid day | The day is skipped. A rule without a valid day is skipped. |
 | An invalid slot, or a slot that overlaps an earlier one | The slot is skipped. A rule without a valid slot is skipped. |
-| An object that breaks a rule (no name or a name that is not a string, a name already used by an earlier object, an HTTP source without URL or paths, `enable_sandbox` that is not `true` or `false`, invalid `query_params`) | The object is skipped. |
+| An `objects` that is not a list | Every object is ignored. |
+| An object that breaks a rule (not a JSON object, no name, a name that is not a string or longer than 255 characters, a name already used by an earlier object, an HTTP source without URL or paths, a path longer than 255 characters, a `url` or a path that is not a string, `enable_sandbox` that is not `true` or `false`, a `query_params` that is neither an object nor a list, an empty parameter key, a number too large to be stored in a parameter value) | The object is skipped. |
 
-A worker logs the warnings of a map once, the first time it reads it, since the `json` configuration only changes at a restart. In `database` mode, a map is read again at each request.
+When every time rule of a map is skipped, the map has no rule left, and a map without rule is open at all times: it shows its objects day and night.
+
+A worker logs the warnings of a map once, the first time it reads it, since the `json` configuration only changes at a restart: a map that nobody opens logs nothing. In `database` mode, a map is read again at each request.
+
+A map that the `json` mode does not serve logs nothing at all: an entry that is not a JSON object, a map without a usable name, the second map with the same name (see [A `GEOLOC_OBJECTS` that the `json` mode accepts can be refused](#a-geoloc_objects-that-the-json-mode-accepts-can-be-refused)). The preview of the import of `GEOLOC_OBJECTS` shows them (see [Import of `GEOLOC_OBJECTS`](administration.md#import-of-geoloc_objects)).
 
 Three values that the import refuses stay served as they have always been, with a warning: a `refresh_interval` that is not a whole number of seconds (`1500`), a `last_known_position_max_age` that is not a whole number of minutes (`90`), and a URL that is not an absolute `http://` or `https://` address (for example one that holds a space).
 
-A single slot written with `startTime` and `endTime` that break the rules of a slot keeps opening the minutes it has always opened, and the warning gives the slot applied: `08:00` to `24:00` opens `08:00` to `23:59`, `08:00` to `18h00` opens `08:00` to `18:59`, and a slot that crosses midnight (`22:00` to `06:00`) never opens, like a `closed` rule. A slot that opens one minute (`10:00` to `10:00`) is applied as a `closed` rule too, since a slot must end after it starts.
+A single slot written with `startTime` and `endTime` that break the rules of a slot keeps opening the minutes it has always opened, and the warning gives the slot applied: `08:00` to `24:00` opens `08:00` to `23:59`, `08:00` to `18h00` opens `08:00` to `18:59`, and a slot that crosses midnight (`22:00` to `06:00`) never opens, like a `closed` rule. A slot that opens one minute (`10:00` to `10:00`) is applied as a `closed` rule too, since a slot must end after it starts. A time without its leading zero (`8:00` to `18:00`) and a keyword in capitals (`Open`, `CLOSED`) open no minute at all, so a whole rule written that way closes its days: the warning gives the correction, `écrivez « 08:00 » au lieu de « 8:00 »` or `écrivez « open » en minuscules`.
 
 ## Import rules
 
-In `database` mode, every import checks the file with the rules of the [Configuration Parameters](#configuration-parameters): the initial import at startup (see [Initial import](installation.md#initial-import)), and the import from the administration or the console (see [Export and import](administration.md#export-and-import)).
+In `database` mode, the import of a file, from the administration or the console (see [Export and import](administration.md#export-and-import)), checks the file with the rules of the [Configuration Parameters](#configuration-parameters). The import of `GEOLOC_OBJECTS` that an empty base proposes is the one exception: it reads `GEOLOC_OBJECTS` like the `json` mode (see [The import of `GEOLOC_OBJECTS` reproduces the `json` mode](#the-import-of-geoloc_objects-reproduces-the-json-mode)).
 
 ### Messages of the import
 
-Every import (initial import, administration, console) gives its errors and warnings in French, the language of the administration forms. Each message starts with the place of the value in the file: the map, then the key inside the map. A map is named by its `mapName` and counted from 1: `Carte « company_fleet » (2e du fichier)` is the second map of the file. A map with no usable name (missing, malformed or reserved) is only counted: `2e carte du fichier`. Inside the map, the key keeps its technical name, and the indexes of a list start at 0: `time_ranges[0]` is the first time rule. A message about the whole file starts with `fichier`:
+Every import (administration, console, and the import of `GEOLOC_OBJECTS`) gives its errors and warnings in French, the language of the administration forms. Each message starts with the place of the value in the file: the map, then the key inside the map. A map is named by its `mapName` and counted from 1: `Carte « company_fleet » (2e du fichier)` is the second map of the file. A map with no usable name (missing, malformed or reserved) is only counted: `2e carte du fichier`. Inside the map, the key keeps its technical name, and the indexes of a list start at 0: `time_ranges[0]` is the first time rule. A message about the whole file starts with `fichier`:
 
 ```
 Carte « company_fleet » (2e du fichier), time_ranges[0].days[2] : « Mondy » n'est pas un jour reconnu.
@@ -257,7 +264,7 @@ fichier : Le fichier ne contient aucune carte.
 
 The messages name maps, objects, keys, days and times. They never show a URL or the value of a query parameter.
 
-In the container logs, the initial import writes each message on its own line, after an English prefix: `Initial import: configuration error: ` or `Initial import: configuration warning: `.
+In the container logs, the import of `GEOLOC_OBJECTS` writes each of its warnings on its own line once the import is confirmed, after an English prefix: `GEOLOC_OBJECTS imported with a warning: `.
 
 ### Values that refuse the import
 
@@ -291,7 +298,40 @@ Without a warning: an empty `query_params` (`{}`) is stored as no parameter, and
 
 ### A `GEOLOC_OBJECTS` that the `json` mode accepts can be refused
 
-The `json` mode skips or tolerates some of the values above, with a warning in the logs: it accepts a `refresh_interval` that is not a whole number of seconds (`1500`), a `last_known_position_max_age` that is not a whole number of minutes (`90`) and a URL that is not an absolute address, it skips a time rule without day, a slot that breaks the rules, an object that breaks a rule, and it opens a slot that ends at `24:00` until midnight. It also serves a map without name, or a second map with the same name, that the import refuses. The import refuses them. A `GEOLOC_OBJECTS` that works in `json` mode, or that an earlier version imported, can then leave the base empty at the first start in `database` mode: every map answers 404 until a corrected file is imported. Read the `Initial import: configuration error: ` lines of the container logs, correct the values they name (for example `23:59` instead of `24:00`, two slots instead of one that crosses midnight), then start the import again as described in [Initial import](installation.md#initial-import), or import the corrected file. A base that already holds maps is not affected.
+The `json` mode serves files that the import of a file refuses as a whole:
+
+- It reads a root that is a JSON object, not a list, as the list of its values.
+- It serves a map under any name that an address can carry, even a name that the import refuses: `my car`, `é`, `a.b`, a name longer than 255 characters, `Admin`, `_x`. It serves two maps whose names differ only by case, such as `fleet` and `Fleet`, at two addresses.
+- It replaces or skips the values of the table of [Warnings of the `json` mode](#warnings-of-the-json-mode), and keeps three values that the import refuses: a `refresh_interval` of `1500`, a `last_known_position_max_age` of `90` and a URL that is not an absolute address.
+- It applies a single slot that ends at `24:00` until `23:59`, and a rule whose time has no leading zero (`8:00`) or whose keyword is in capitals (`Open`) as a `closed` rule. A map whose rules are all skipped is open at all times.
+
+It never serves, and never warns about, an entry of the list that is not a JSON object, a map without `mapName`, with an empty `mapName` or with a `mapName` that is not a string, a name that contains `/` or is `.`, `..` or `admin`, and the second map with exactly the same name: only the first one is served.
+
+The import from the administration or the console refuses such a file: correct the values that its errors name, for example `23:59` instead of `24:00`, or two slots instead of one that crosses midnight (see [Messages of the import](#messages-of-the-import)). The import of `GEOLOC_OBJECTS` that an empty base proposes does not refuse it (see the next section).
+
+Earlier versions imported `GEOLOC_OBJECTS` at the first start in `database` mode with the rules of the import of a file, so such a file left the base empty. With this version, an empty base proposes its import at the next login.
+
+### The import of `GEOLOC_OBJECTS` reproduces the `json` mode
+
+While the base holds no map, the page `Cartes` proposes to import the maps of `GEOLOC_OBJECTS` (see [Import of `GEOLOC_OBJECTS`](installation.md#import-of-geoloc_objects)). This import reads `GEOLOC_OBJECTS` the way the `json` mode serves it, and stores exactly the maps that the `json` mode served:
+
+- A value that the `json` mode replaced or skipped is stored replaced or skipped.
+- A value that it kept is stored as it is: a `refresh_interval` of `1500`, a `last_known_position_max_age` of `90`, a URL that is not an absolute address, and a name that the import of a file refuses but the `json` mode served (`my car`, `Admin`, `_x`, more than 255 characters). The map keeps its public address.
+- A map that the `json` mode never served is not imported.
+- Of two maps whose names differ only by case, the first one is imported and the later one is not: the administration treats `fleet` and `Fleet` as the same name. Create the later map again under another name.
+- A map whose name holds the text `%2F` (such as `north%2Fsouth`) is not imported: the `json` mode serves it, but the addresses of the administration read `%2F` as `/` and could not open it. Rename it in `GEOLOC_OBJECTS` to import it.
+- A root that is a JSON object is read as the list of its values.
+- A map whose time rules are all skipped is imported without rule, so open at all times, as in `json` mode.
+
+Each of them is one warning of the preview, with its place in the file (see [Messages of the import](#messages-of-the-import)), what is imported, and how to correct it. Only this import reads a file this way: the import of a file from the administration or the console still refuses these values.
+
+Correct the values stored as the `json` mode served them in the administration, after the import:
+
+- In the `Réglages` tab, a refresh interval that is not a whole number of seconds and a duration of the last known position that is not a whole number of minutes are shown rounded up (`2 s` for `1500` ms, `2 min` for `90` s), with the stored value named under the field: saving the form stores the rounded value.
+- The form of an object refuses to save a URL that is not an absolute address until it is corrected.
+- The `Réglages` tab refuses to save a name that the import refuses until the map is renamed, and renaming a map changes its public address (see [Manage maps](administration.md#manage-maps)).
+
+Until then, such a value has two costs. In `database` mode, a map is read at each request, so its warning is logged at each display of the map. And every backup holds the value, the `Initial` backup written after the import included: a restore refuses these backups, since it checks them with the rules of the import of a file. To use such a backup, download it from the page `Sauvegardes`, correct the value in the file, and import the file from `Export et import` (see [Restore](operations.md#restore)).
 
 ## Modifying Configuration at Runtime
 
@@ -473,7 +513,7 @@ The problems of the installation (a change with no effect, a map that answers 40
 jq . config/geoloc.json > /dev/null && echo valid
 ```
 
-The usual mistakes are a missing comma, a comma after the last item of a list or an object, a quote that is not escaped in a string, and brackets that do not match. In `json` mode, a `GEOLOC_OBJECTS` that is not valid JSON makes every map page answer 500, and the logs give the error. In `database` mode, the import names each refused value (see [Messages of the import](#messages-of-the-import)).
+The usual mistakes are a missing comma, a comma after the last item of a list or an object, a quote that is not escaped in a string, and brackets that do not match. In `json` mode, a `GEOLOC_OBJECTS` that is not valid JSON makes every map page answer 500, and the logs give the error. In `database` mode, the page `Cartes` of an empty base shows `GEOLOC_OBJECTS ne peut pas être lu` instead of proposing its import: upload the file in `Export et import`, which gives the line and the column of a syntax error, and names each refused value (see [Messages of the import](#messages-of-the-import)).
 
 ### File not mounted
 

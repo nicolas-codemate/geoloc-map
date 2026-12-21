@@ -37,16 +37,19 @@ class AdministrationMapListTest extends WebTestCase
         $this->removeTemporarySqliteDatabase();
     }
 
-    public function testEmptyBaseShowsTheEmptyState(): void
+    public function testEmptyBaseWithoutGeolocObjectsShowsTheEmptyState(): void
     {
-        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+        $client = $this->createLoggedInAdministrationClientWithMaps([], fn () => $this->replaceGeolocObjectsEnvironmentValue(''));
 
         $crawler = $client->request('GET', '/admin');
 
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('h1', 'Cartes');
         self::assertSelectorTextContains('main', "Aucune carte pour l'instant.");
+        self::assertSelectorTextContains('main', "Une carte affiche ses objets géolocalisés à une adresse publique, que vous intégrez dans un site avec son code d'intégration.");
         $this->assertCount(0, $crawler->filter('table'));
+        $this->assertCount(0, $crawler->selectLink("Voir l'aperçu de l'import"));
+        $this->assertCount(0, $crawler->selectLink('Importer un autre fichier'));
     }
 
     public function testMapsShowTheirNameCountsPublicLinkAndEmbedCode(): void

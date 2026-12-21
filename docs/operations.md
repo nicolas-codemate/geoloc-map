@@ -94,7 +94,7 @@ A key with a `+`, a `/`, a final `=` or a space is refused: generate it with the
 In `database` mode, when `GEOLOC_ENCRYPTION_KEY` is empty, the application reads the key from the file `encryption.key` at the root of the data directory: `/app/var/data/encryption.key` in the image, on the volume `geoloc_data` (see [Data directory](installation.md#data-directory)). A `GEOLOC_ENCRYPTION_KEY` that is not empty always wins, and the file is then not read.
 
 - The file holds the key alone, the same 43 characters as the variable, followed by at most one line break. `app:encryption:generate-key` writes exactly this when its output goes to the file. Any other content stops the start, with a message that names the file and never quotes it.
-- The file is read at each request: a key file written while the container runs is used without a restart. Restart the container anyway, so that the initial import skipped without a key runs (see [Not configured yet](installation.md#not-configured-yet)).
+- The file is read at each request: a key file written while the container runs is used without a restart. The page `Cartes` of an empty base then proposes the import of `GEOLOC_OBJECTS` without a restart either (see [Import of `GEOLOC_OBJECTS`](installation.md#import-of-geoloc_objects)).
 - The setup page writes this file, with the key it generated or the key it was given (see [The setup address](installation.md#the-setup-address)). It never replaces a key file that exists, even one it cannot read or a link to a missing file: the page then saves nothing and asks to fix or remove the file. Keep the copy of the key made on the page outside the server: `docker compose exec php cat /app/var/data/encryption.key` prints it again.
 - `app:encryption:verify` names the key in use: `Check the key file "/app/var/data/encryption.key".` when the values cannot be read with the key of the file.
 
@@ -124,7 +124,7 @@ The file is convenient, since nothing has to be set in `.env`, but a copy of the
 
 ### Keep the key
 
-- Keep a copy of the key outside the server, in a password manager for example. If the key is lost, the stored query parameters are lost too. To recover, set a new key, then import the last export of the configuration (see [Export and import](administration.md#export-and-import)): the import replaces every map, even the maps whose objects cannot be decrypted, and the changes made since that export are lost. Without an export, [redo the initial import](installation.md#redo-the-initial-import) from `GEOLOC_OBJECTS`: every change made in the base is lost.
+- Keep a copy of the key outside the server, in a password manager for example. If the key is lost, the stored query parameters are lost too. To recover, set a new key, then import the last export of the configuration (see [Export and import](administration.md#export-and-import)): the import replaces every map, even the maps whose objects cannot be decrypted, and the changes made since that export are lost. Without an export, [start again from `GEOLOC_OBJECTS`](installation.md#start-again-from-geoloc_objects): every change made in the base is lost.
 - Keep the key apart from the copies of the base. A copy of the base stored with its key is not protected. See [Back up the server files](#back-up-the-server-files).
 - Choose where the key lives. In `.env` (readable by you only, `chmod 600`) or in the secrets of your orchestrator, it stays apart from the volume. In the key file, it is simpler to set, but it sits in the volume `geoloc_data` with the base and the backups that it opens: a copy of the whole volume is then not protected (see [Key file](#key-file)). Never put the key on a destination of the backups or in the e-mails that carry them, and keep a copy outside the server in both cases.
 - To restore a base that comes from another instance, use the key of that instance.
@@ -197,7 +197,7 @@ A backup is written after each successful save, never after a refused or failed 
 | `Restauration` | `restore` | After a successful restore: it holds the restored configuration. |
 | `Manuel` | `manual` | When the administrator clicks `Créer une sauvegarde`, or runs `app:backup:create`. |
 | `Planifiée` | `scheduled` | At each run of the `scheduler` service, once a day by default (see [Scheduled backups](#scheduled-backups)). |
-| `Initial` | `initial` | After the [initial import](installation.md#initial-import), and at a start where the base holds maps but `backups/` holds no backup, such as the first start of an installation upgraded from a version without backups. |
+| `Initial` | `initial` | After the [import of `GEOLOC_OBJECTS`](installation.md#import-of-geoloc_objects) confirmed on the page `Cartes` of an empty base. Earlier versions wrote it at the start that imported `GEOLOC_OBJECTS`, and at a start where the base held maps but `backups/` held no backup. |
 
 No file is written when:
 
@@ -261,7 +261,7 @@ To enable it:
 GEOLOC_BACKUP_SCHEDULE='30 2 * * *'
 ```
 
-The `scheduler` service starts once the `php` service is healthy. It never runs the migrations or the initial import: the `php` service does. At startup, it checks its settings and prints the next run:
+The `scheduler` service starts once the `php` service is healthy. It never runs the migrations: the `php` service does. At startup, it checks its settings and prints the next run:
 
 ```
 Scheduled backups: "0 3 * * *", next run on 08/12/2026 03:00:00 (Europe/Paris).
@@ -345,7 +345,7 @@ A restore keeps the manual closure of every map that has exactly the same name i
 
 A restore runs these steps:
 
-1. The backup is read, decrypted and checked. A backup that cannot be decrypted, or that the current rules refuse, shows its errors on the page, without the `Restaurer` button, and nothing changes. This can happen to a backup of a base filled by an earlier version, with values that the import now refuses (see [A `GEOLOC_OBJECTS` that the `json` mode accepts can be refused](configuration.md#a-geoloc_objects-that-the-json-mode-accepts-can-be-refused)): download it, correct the file, and import it. The warnings of the check (a key that is ignored, for example) are listed on the preview, and shown as `Avertissement : …` messages after the restore, as the console prints them.
+1. The backup is read, decrypted and checked. A backup that cannot be decrypted, or that the current rules refuse, shows its errors on the page, without the `Restaurer` button, and nothing changes. This can happen to a backup of a base filled by an earlier version, with values that the import now refuses (see [A `GEOLOC_OBJECTS` that the `json` mode accepts can be refused](configuration.md#a-geoloc_objects-that-the-json-mode-accepts-can-be-refused)), and to every backup written while the base held a value that the import of `GEOLOC_OBJECTS` stored as the `json` mode served it, the `Initial` backup of that import included (see [The import of `GEOLOC_OBJECTS` reproduces the `json` mode](configuration.md#the-import-of-geoloc_objects-reproduces-the-json-mode)): download it, correct the file, and import it. The warnings of the check (a key that is ignored, for example) are listed on the preview, and shown as `Avertissement : …` messages after the restore, as the console prints them.
 2. The current configuration is saved in an `Avant restauration` backup, unless the newest backup already holds it: no file is then written. The success message names the backup that holds the previous state, with its reason (`L'état précédent est dans la sauvegarde « Avant restauration » du …`, or `« Modification »` when the newest backup is used): restore that backup to undo the restore.
    - When the current configuration holds no map, there is nothing to lose: the restore goes on without this backup.
    - When this backup cannot be written (full disk, permissions, lock file), the restore is refused and nothing changes.
@@ -554,7 +554,7 @@ Give each instance its own directory or prefix: two instances that share one cou
 A send runs:
 
 - After each save in the administration, a confirmed import, `Créer une sauvegarde` and each restore, once the response is sent: the page never waits for the destinations. Measured with an unreachable destination, a save answered in 0.01 to 0.12 second, and the error was logged about 5 seconds later.
-- After each console command that writes a backup: `app:configuration:import`, `app:backup:create`, `app:backup:restore`, and the initial import at startup.
+- After each console command that writes a backup: `app:configuration:import`, `app:backup:create` and `app:backup:restore`. A start writes no backup and sends none.
 - At each run of the `scheduler` service, whatever its result (see [Scheduled backups](#scheduled-backups)).
 - With `app:backup:send-to-destinations` (see [Send from the console](#send-from-the-console)).
 
@@ -573,7 +573,7 @@ One send runs at a time, through the lock file `sf.backup-destination-sync.….l
 On each destination, the application keeps the newest `GEOLOC_BACKUP_RETENTION_COUNT` backups among those of `backups/` and those already on the destination. It sends the backups of this set that the destination lacks, and deletes from the destination the backups outside this set. It never deletes a backup because it is missing from `backups/`.
 
 - Most of the time, a destination holds the same backups as `backups/`.
-- After the loss of the volume, the new start writes one `Initial` backup. The older copies on the destination stay: each new backup replaces the oldest one only. Download one of them and restore it (see [Restore from a file](#restore-from-a-file)).
+- After the loss of the volume, the older copies on the destination stay: each new backup, such as the `Initial` backup written after the import of `GEOLOC_OBJECTS` into the new base, replaces the oldest one only. Download one of them and restore it (see [Restore from a file](#restore-from-a-file)).
 - A backup deleted with `Supprimer` stays on the destination until newer backups push it out. It is not sent again either.
 - After a lower `GEOLOC_BACKUP_RETENTION_COUNT`, the next send deletes the extra backups of the destination.
 - Only the files named like a backup, directly in the directory or under the prefix, are counted, sent or deleted. Any other file, and any sub-directory, is left alone, the test file of `Tester la destination` included.

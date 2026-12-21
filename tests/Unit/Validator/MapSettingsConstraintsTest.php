@@ -356,6 +356,34 @@ class MapSettingsConstraintsTest extends TestCase
     public function testSettingsOfANewMapHaveNoStoredRefreshInterval(): void
     {
         $this->assertFalse((new MapSettings())->isStoredRefreshIntervalRounded());
+        $this->assertFalse((new MapSettings())->isStoredLastKnownPositionMaxAgeRounded());
+    }
+
+    /**
+     * @return iterable<string, array{int, int, bool}>
+     */
+    public static function storedLastKnownPositionMaxAgeProvider(): iterable
+    {
+        yield 'whole minutes' => [600, 10, false];
+        yield 'zero' => [0, 0, false];
+        yield '90 s rounded up to 2 min' => [90, 2, true];
+        yield '30 s rounded up to 1 min' => [30, 1, true];
+        yield '61 s rounded up to 2 min' => [61, 2, true];
+    }
+
+    #[DataProvider('storedLastKnownPositionMaxAgeProvider')]
+    public function testSettingsFromAStoredMapShowTheMaxAgeRoundedUpToWholeMinutes(
+        int $storedLastKnownPositionMaxAgeInSeconds,
+        int $expectedMinutes,
+        bool $expectedRounded,
+    ): void {
+        $mapDefinition = new MapDefinition('fleet', 48.8575, 2.3514, 12, 5000, $storedLastKnownPositionMaxAgeInSeconds, null, new DateTimeImmutable('2026-12-06 10:00:00'));
+
+        $mapSettings = MapSettings::fromMapDefinition($mapDefinition);
+
+        $this->assertSame($expectedMinutes, $mapSettings->lastKnownPositionMaxAgeInMinutes);
+        $this->assertSame($storedLastKnownPositionMaxAgeInSeconds, $mapSettings->storedLastKnownPositionMaxAgeInSeconds);
+        $this->assertSame($expectedRounded, $mapSettings->isStoredLastKnownPositionMaxAgeRounded());
     }
 
     /**

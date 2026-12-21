@@ -73,6 +73,7 @@ class AdministrationSetupPageTest extends WebTestCase
         $client->followRedirect();
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('[data-flash-type="success"]', "La configuration de l'administration est enregistrée.");
+        self::assertSelectorExists('[data-geoloc-objects-import-proposal]');
 
         $client->request('GET', self::SETUP_PATH);
         self::assertResponseStatusCodeSame(404);

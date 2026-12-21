@@ -9,6 +9,7 @@ use App\Enum\ConfigurationReplacementKind;
 use App\Enum\ConfigurationReplacementStatus;
 use App\Exception\StaleConfigurationImportException;
 use App\Model\ConfigurationReplacementResult;
+use App\Model\MapConfigurationImportAnalysisResult;
 use App\Repository\MapDefinitionRepository;
 use App\Security\ThrowableLogDescriber;
 use Monolog\Attribute\WithMonologChannel;
@@ -16,7 +17,7 @@ use Psr\Log\LoggerInterface;
 use Throwable;
 
 /**
- * Replaces the stored configuration with a backup or an uploaded file, after writing a backup of the configuration it replaces.
+ * Replaces the stored configuration with a backup, an uploaded file or GEOLOC_OBJECTS, after writing a backup of the configuration it replaces.
  * The caller reads the whole source into memory first. The rotation of the backups runs only after a successful replacement, so a failed replacement deletes nothing.
  * An import is never refused because of its backup (docs/operations.md), a restore is: it may read the very backup it replaces.
  */
@@ -36,7 +37,31 @@ final readonly class ConfigurationReplacer
      */
     public function import(string $plainConfigurationJson, string $expectedConfigurationFingerprint): ConfigurationReplacementResult
     {
-        return $this->replace(ConfigurationReplacementKind::Import, $plainConfigurationJson, false, $expectedConfigurationFingerprint);
+        return $this->replace(
+            ConfigurationReplacementKind::Import,
+            $this->mapConfigurationImporter->analyseFileContents($plainConfigurationJson),
+            false,
+            $expectedConfigurationFingerprint,
+        );
+    }
+
+    /**
+     * Stores the maps of GEOLOC_OBJECTS the way json mode served them, the values the strict import refuses included.
+     *
+     * @param MapConfigurationImportAnalysisResult $tolerantAnalysisResult           the analysis of GeolocObjectsImportProposalReader
+     * @param string                               $expectedConfigurationFingerprint the fingerprint of the empty base the proposal was read on
+     */
+    public function importGeolocObjects(MapConfigurationImportAnalysisResult $tolerantAnalysisResult, string $expectedConfigurationFingerprint): ConfigurationReplacementResult
+    {
+        $replacementResult = $this->replace(ConfigurationReplacementKind::GeolocObjectsImport, $tolerantAnalysisResult, false, $expectedConfigurationFingerprint);
+
+        if (ConfigurationReplacementStatus::Replaced === $replacementResult->status) {
+            foreach ($tolerantAnalysisResult->warnings as $importWarning) {
+                $this->logger->warning(sprintf('GEOLOC_OBJECTS imported with a warning: %s', $importWarning));
+            }
+        }
+
+        return $replacementResult;
     }
 
     /**
@@ -50,7 +75,7 @@ final readonly class ConfigurationReplacer
     ): ConfigurationReplacementResult {
         return $this->replace(
             ConfigurationReplacementKind::Restore,
-            $plainConfigurationJson,
+            $this->mapConfigurationImporter->analyseFileContents($plainConfigurationJson),
             $allowRestoreWithoutBackupOfUnreadableConfiguration,
             $expectedConfigurationFingerprint,
         );
@@ -61,11 +86,10 @@ final readonly class ConfigurationReplacer
      */
     private function replace(
         ConfigurationReplacementKind $replacementKind,
-        string $plainConfigurationJson,
+        MapConfigurationImportAnalysisResult $importAnalysisResult,
         bool $allowReplacementWithoutBackupOfUnreadableConfiguration,
         ?string $expectedConfigurationFingerprint,
     ): ConfigurationReplacementResult {
-        $importAnalysisResult = $this->mapConfigurationImporter->analyseFileContents($plainConfigurationJson);
         if ($importAnalysisResult->hasErrors()) {
             return new ConfigurationReplacementResult(ConfigurationReplacementStatus::RefusedByValidation, $importAnalysisResult);
         }
@@ -83,13 +107,13 @@ final readonly class ConfigurationReplacer
             ConfigurationBackupRecordingStatus::IdenticalToNewest,
             ConfigurationBackupRecordingStatus::EmptyConfiguration => null,
             ConfigurationBackupRecordingStatus::UnreadableConfiguration => match ($replacementKind) {
-                ConfigurationReplacementKind::Import => null,
+                ConfigurationReplacementKind::Import, ConfigurationReplacementKind::GeolocObjectsImport => null,
                 ConfigurationReplacementKind::Restore => $allowReplacementWithoutBackupOfUnreadableConfiguration
                     ? null
                     : ConfigurationReplacementStatus::RefusedUnreadableCurrentConfiguration,
             },
             ConfigurationBackupRecordingStatus::Failed => match ($replacementKind) {
-                ConfigurationReplacementKind::Import => null,
+                ConfigurationReplacementKind::Import, ConfigurationReplacementKind::GeolocObjectsImport => null,
                 ConfigurationReplacementKind::Restore => ConfigurationReplacementStatus::BeforeReplacementBackupFailed,
             },
         };

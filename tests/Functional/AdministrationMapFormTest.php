@@ -550,6 +550,25 @@ class AdministrationMapFormTest extends WebTestCase
         $this->assertSame(2000, (int) $this->getDatabaseConnection()->fetchOne('SELECT refresh_interval FROM map_definition'));
     }
 
+    public function testStoredMaxAgeThatIsNotAWholeNumberOfMinutesIsShownRoundedUpWithAHelpText(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet', 'last_known_position_max_age' => 90]]);
+
+        $crawler = $client->request('GET', '/admin/maps/fleet/edit');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame('2', $crawler->filter('#map_settings_lastKnownPositionMaxAgeInMinutes')->attr('value'));
+        $this->assertStringContainsString(
+            "Valeur enregistrée\u{202F}: 90 s, affichée arrondie à 2 min. Elle sera enregistrée à 2 min si vous validez.",
+            $crawler->filter('main')->text(),
+        );
+
+        $this->submitEditForm($client, 'fleet', []);
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame(120, (int) $this->getDatabaseConnection()->fetchOne('SELECT last_known_position_max_age FROM map_definition'));
+    }
+
     public function testEditPageShowsTheRenameWarningWithThePublicAddress(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);

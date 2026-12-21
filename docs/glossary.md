@@ -27,6 +27,7 @@ One term per concept. The interface speaks French, the code and the documentatio
 | fichier de clé | key file: `encryption.key` of the data directory, read when `GEOLOC_ENCRYPTION_KEY` is empty (`EncryptionKeyOrigin::DataDirectoryFile`) | |
 | page de configuration (`Configuration de l'administration`) | setup page: `/admin/setup`, which sets the key and the administrator password that a `database` mode installation lacks (`AdministrationSetup`) | |
 | adresse de configuration | setup address: the address of the setup page with its one-time token, printed in the start logs while the installation is not configured yet (`AdministrationSetupAddress`) | |
+| import de GEOLOC_OBJECTS (`Aperçu de l'import de GEOLOC_OBJECTS`) | import of `GEOLOC_OBJECTS`: the import that the page `Cartes` of an empty base proposes, which stores the maps the way the `json` mode served them (`GeolocObjectsImportProposalReader`) | `initial import`, `import initial` |
 
 The words in the last column are not used in a visible text: template, validation message, flash, administration JavaScript, backup e-mail, console output meant for the operator, documentation.
 
@@ -44,6 +45,7 @@ These names belong to a format or to a configuration name, so they keep their ol
 |------|-------|--------------|
 | `time_ranges` | the key of the pivot format of `GEOLOC_OBJECTS`, of the exports and of the imports | It is the exchange format of every import and export. |
 | `app:configuration:prepare-source` | the console command that checks the settings and prints the storage mode | It is called by the entrypoint and by the scripts of the operator. |
+| `Initial` | the reason of the backup written after the import of `GEOLOC_OBJECTS`, `initial` in the name of the file | The backups named `-initial-` by earlier versions, written at the start that imported `GEOLOC_OBJECTS`, must still be listed and restored. |
 
 ## Internal names that keep an old word
 

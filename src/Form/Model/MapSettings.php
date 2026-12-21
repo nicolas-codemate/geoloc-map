@@ -27,6 +27,8 @@ final class MapSettings
 
     public ?int $storedRefreshIntervalInMilliseconds = null;
 
+    public ?int $storedLastKnownPositionMaxAgeInSeconds = null;
+
     #[MapNameRequirements]
     public ?string $name = null;
 
@@ -59,12 +61,13 @@ final class MapSettings
         $mapSettings->mapDefinitionId = $mapDefinition->getId();
         $mapSettings->originalName = $mapDefinition->getName();
         $mapSettings->storedRefreshIntervalInMilliseconds = $mapDefinition->getRefreshInterval();
+        $mapSettings->storedLastKnownPositionMaxAgeInSeconds = $mapDefinition->getLastKnownPositionMaxAge();
         $mapSettings->name = $mapDefinition->getName();
         $mapSettings->defaultLatitude = $mapDefinition->getDefaultLatitude();
         $mapSettings->defaultLongitude = $mapDefinition->getDefaultLongitude();
         $mapSettings->defaultZoomLevel = $mapDefinition->getDefaultZoomLevel();
         $mapSettings->refreshIntervalInSeconds = $mapSettings->getStoredRefreshIntervalInSecondsRoundedUp();
-        $mapSettings->lastKnownPositionMaxAgeInMinutes = intdiv($mapDefinition->getLastKnownPositionMaxAge(), LastKnownPositionMaxAgeRequirements::SECONDS_PER_MINUTE);
+        $mapSettings->lastKnownPositionMaxAgeInMinutes = $mapSettings->getStoredLastKnownPositionMaxAgeInMinutesRoundedUp();
         $mapSettings->customMessage = $mapDefinition->getCustomMessage();
 
         return $mapSettings;
@@ -125,20 +128,40 @@ final class MapSettings
 
     public function getStoredRefreshIntervalInSecondsRoundedUp(): ?int
     {
-        if (null === $this->storedRefreshIntervalInMilliseconds) {
-            return null;
-        }
-
-        return (int) ceil($this->storedRefreshIntervalInMilliseconds / RefreshIntervalRequirements::MILLISECONDS_PER_SECOND);
+        return self::roundUpToFormUnit($this->storedRefreshIntervalInMilliseconds, RefreshIntervalRequirements::MILLISECONDS_PER_SECOND);
     }
 
     public function isStoredRefreshIntervalRounded(): bool
     {
-        if (null === $this->storedRefreshIntervalInMilliseconds) {
+        return self::isRoundedInFormUnit($this->storedRefreshIntervalInMilliseconds, RefreshIntervalRequirements::MILLISECONDS_PER_SECOND);
+    }
+
+    public function getStoredLastKnownPositionMaxAgeInMinutesRoundedUp(): ?int
+    {
+        return self::roundUpToFormUnit($this->storedLastKnownPositionMaxAgeInSeconds, LastKnownPositionMaxAgeRequirements::SECONDS_PER_MINUTE);
+    }
+
+    public function isStoredLastKnownPositionMaxAgeRounded(): bool
+    {
+        return self::isRoundedInFormUnit($this->storedLastKnownPositionMaxAgeInSeconds, LastKnownPositionMaxAgeRequirements::SECONDS_PER_MINUTE);
+    }
+
+    private static function roundUpToFormUnit(?int $storedValue, int $storedUnitsPerFormUnit): ?int
+    {
+        if (null === $storedValue) {
+            return null;
+        }
+
+        return (int) ceil($storedValue / $storedUnitsPerFormUnit);
+    }
+
+    private static function isRoundedInFormUnit(?int $storedValue, int $storedUnitsPerFormUnit): bool
+    {
+        if (null === $storedValue) {
             return false;
         }
 
-        return 0 !== $this->storedRefreshIntervalInMilliseconds % RefreshIntervalRequirements::MILLISECONDS_PER_SECOND;
+        return 0 !== $storedValue % $storedUnitsPerFormUnit;
     }
 
     #[Assert\Callback]
