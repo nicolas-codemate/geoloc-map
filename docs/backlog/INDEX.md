@@ -11,6 +11,7 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Annoncer la réouverture suivante quand une fermeture manuelle se termine à la dernière minute d'une plage](annoncer-la-reouverture-suivante-quand-une-fermeture-manuell.md) | product | #120 |
 | [Arbitrer le diagnostic TLS des handshakes refusés sans certificat et des redirections](arbitrer-le-diagnostic-tls-des-handshakes-refuses-sans-certi.md) | product | #148 |
 | [Borner chaque opération SFTP par une échéance, comme l'envoi d'e-mail](borner-chaque-operation-sftp-par-une-echeance-comme-l-envoi.md) | technical_debt | #86 |
+| [Comparer les noms de carte sans tenir compte de la casse de la même façon en base et à la lecture d'un fichier](comparer-les-noms-de-carte-sans-tenir-compte-de-la-casse-de-l.md) | bug | #191 |
 | [Conclure une tentative de synchronisation au même endroit pour SFTP/S3 et pour l'e-mail](conclure-une-tentative-de-synchronisation-au-meme-endroit-po.md) | technical_debt | #86 |
 | [Confier la relecture des champs restaurés à chaque contrôleur plutôt qu'à des événements rejoués](confier-la-relecture-des-champs-restaures-a-chaque-controleu.md) | technical_debt | #87 |
 | [Construire les champs du formulaire du test de parité avec TimeRuleSettings](construire-les-champs-du-formulaire-du-test-de-parite-avec-t.md) | technical_debt | #145 |
