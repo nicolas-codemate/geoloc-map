@@ -83,7 +83,3 @@ when@test:
             decorates: mailer.default_transport
             arguments: ['@.inner']
             public: true
-
-        test.App\Service\AdministrationSetup:
-            alias: App\Service\AdministrationSetup
-            public: true

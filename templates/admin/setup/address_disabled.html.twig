@@ -1,0 +1,21 @@
+{# Standalone on purpose: the admin layout reads app.user and app.flashes, which would start the session over HTTP. #}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Adresse de configuration désactivée — geoloc-map</title>
+    <link rel="icon" href="{{ asset('images/favicon.svg') }}" type="image/svg+xml">
+    {{ importmap('admin') }}
+</head>
+<body>
+<main>
+    <section class="login-card">
+    <h1>Adresse de configuration désactivée</h1>
+
+    <p>Cette adresse a été ouverte sans HTTPS : elle a circulé en clair, elle est donc désactivée.</p>
+    <p>Rendez l'application accessible en HTTPS, puis redémarrez le conteneur : une nouvelle adresse de configuration apparaîtra dans ses logs.</p>
+    </section>
+</main>
+</body>
+</html>
