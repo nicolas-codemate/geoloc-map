@@ -71,9 +71,30 @@ In the first two ways, the container starts [not configured yet](#not-configured
 
 ### With Portainer
 
-1. Create a stack (`Stacks`, then `Add stack`), and paste the content of [`compose.yaml`](https://raw.githubusercontent.com/nicolas-codemate/geoloc-map/main/deploy/compose.yaml) in the `Web editor`. Replace `env_file: .env` with `env_file: stack.env` in both services: Portainer saves the variables of the stack in a file named `stack.env`.
+1. Create a stack (`Stacks`, then `Add stack`), and paste this stack in the `Web editor`. It is [`compose.yaml`](https://raw.githubusercontent.com/nicolas-codemate/geoloc-map/main/deploy/compose.yaml) without the `scheduler` service and the `./config` folder, and with `env_file: stack.env`: Portainer saves the variables of the stack in a file named `stack.env`.
 
-   Keep the line `- geoloc_data:/app/var/data` of the `php` service. The named volume `geoloc_data` holds the base, the backups, and the key file that the setup page writes: without it, the next update of the image loses them, and each start logs `is not a mount point` (see [Data directory](#data-directory)).
+   ```yaml
+   services:
+     php:
+       image: nicolascodemate/geoloc-map:${GEOLOC_MAP_VERSION:?Set GEOLOC_MAP_VERSION}
+       restart: unless-stopped
+       env_file: stack.env
+       volumes:
+         - caddy_data:/data
+         - caddy_config:/config
+         - geoloc_data:/app/var/data
+       ports:
+         - "80:80"
+         - "443:443"
+         - "443:443/udp"
+
+   volumes:
+     caddy_data:
+     caddy_config:
+     geoloc_data:
+   ```
+
+   Keep the line `- geoloc_data:/app/var/data`. The named volume `geoloc_data` holds the base, the backups, and the key file that the setup page writes: without it, the next update of the image loses them, and each start logs `is not a mount point` (see [Data directory](#data-directory)). For the scheduled backups, add the `scheduler` service of `compose.yaml` with the same `env_file: stack.env`, without its `profiles` line and its `./config` line (see [Scheduled backups service](#scheduled-backups-service)).
 
 2. Add these variables under `Environment variables`. `APP_SECRET` is a random value, such as 64 hexadecimal characters from a password manager or from `openssl rand -hex 32`:
 
