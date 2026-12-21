@@ -52,6 +52,7 @@ final readonly class AdministrationSetup
         private GeolocEncryptionKeySource $geolocEncryptionKeySource,
         private OwnerOnlyFileWriter $ownerOnlyFileWriter,
         private AdministratorPasswordRepository $administratorPasswordRepository,
+        private AdministrationSetupToken $administrationSetupToken,
         private PasswordHasherFactoryInterface $passwordHasherFactory,
         private ClockInterface $clock,
         private LoggerInterface $logger,
@@ -156,6 +157,8 @@ final readonly class AdministrationSetup
             $this->storePasswordHash($passwordHashToStore, encryptionKeyWasWritten: null !== $encodedEncryptionKeyToWrite);
         }
 
+        $this->deleteSetupToken();
+
         $this->logger->info('Administration configured.', ['client_ip' => $clientIp]);
     }
 
@@ -245,6 +248,18 @@ final readonly class AdministrationSetup
                 true => AdministrationSetupRefusalReason::OnlyEncryptionKeyWritten,
                 false => AdministrationSetupRefusalReason::NothingWritten,
             });
+        }
+    }
+
+    /**
+     * A token file left behind opens nothing once the setup is complete: failing to delete it does not refuse the setup.
+     */
+    private function deleteSetupToken(): void
+    {
+        try {
+            $this->administrationSetupToken->delete();
+        } catch (IOException) {
+            $this->logger->warning('Administration configured, but the setup token file cannot be deleted.');
         }
     }
 

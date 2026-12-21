@@ -16,10 +16,11 @@
 {$SERVER_NAME:localhost} {
     log {
         {$CADDY_SERVER_LOG_OPTIONS}
-        # Redact the authorization query parameter that can be set by Mercure
+        # Redact the authorization query parameter that can be set by Mercure, and the one-time token of the setup address
         format filter {
             request>uri query {
                 replace authorization REDACTED
+                replace token REDACTED
             }
         }
     }

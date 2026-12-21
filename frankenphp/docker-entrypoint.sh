@@ -43,6 +43,11 @@ if [ "$1" = 'frankenphp' ] || [ "$1" = 'php' ] || [ "$1" = 'bin/console' ]; then
 		database)
 			php bin/console doctrine:migrations:migrate --no-interaction --all-or-nothing
 			php bin/console app:configuration:import-initial --no-interaction
+			# Only the web server prints the setup address: a one-off console container would replace the token of the running site.
+			# A failure does not stop the start, like a missing key or password hash: the maps of a key without hash stay served.
+			if [ "$1" = 'frankenphp' ]; then
+				SHELL_VERBOSITY=0 php bin/console app:setup:prepare-address || true
+			fi
 			;;
 		json)
 			;;

@@ -12,6 +12,7 @@ use App\Exception\AdministrationSetupRefusedException;
 use App\Model\AdministrationSetupRequirements;
 use App\Security\AdministratorPasswordHash;
 use App\Service\AdministrationSetup;
+use App\Service\AdministrationSetupToken;
 use App\Service\ConfigurationBackupStore;
 use App\Service\ContentEncrypter;
 use App\Service\DatabaseConfigurationStateResolver;
@@ -114,6 +115,7 @@ class AdministrationSetupTest extends KernelTestCase
         $administrationSetup = $this->getAdministrationSetup();
         $requirements = $administrationSetup->requirements();
         $this->assertSame(DatabaseConfigurationState::EncryptionKeyAndPasswordHashMissing, $this->getStateResolver()->resolve());
+        $setupToken = $this->getAdministrationSetupToken()->generate();
 
         $administrationSetup->complete($requirements, self::FIRST_KEY, self::NEW_PASSWORD, '203.0.113.7');
 
@@ -127,6 +129,8 @@ class AdministrationSetupTest extends KernelTestCase
         $this->assertTrue($administrationSetup->requirements()->isClosed());
         $this->assertTrue($administrationSetup->isEncryptionKeyInUse(self::FIRST_KEY));
         $this->assertSame([], glob($this->dataDirectory . '/.tmp-*'));
+        $this->assertFileDoesNotExist($this->dataDirectory . '/' . AdministrationSetupToken::TOKEN_HASH_FILE_NAME);
+        $this->assertFalse($this->getAdministrationSetupToken()->isValid($setupToken));
 
         $contentEncrypter = static::getContainer()->get(ContentEncrypter::class);
         $this->assertInstanceOf(ContentEncrypter::class, $contentEncrypter);
@@ -286,6 +290,7 @@ class AdministrationSetupTest extends KernelTestCase
         $this->getDatabaseConnection()->executeStatement('DROP TABLE administrator_password');
         $administrationSetup = $this->getAdministrationSetup();
         $requirements = $administrationSetup->requirements();
+        $setupToken = $this->getAdministrationSetupToken()->generate();
 
         $this->assertRefusedBecause(
             AdministrationSetupRefusalReason::OnlyEncryptionKeyWritten,
@@ -296,6 +301,7 @@ class AdministrationSetupTest extends KernelTestCase
         $this->assertRequirements(EncryptionKeySetupRequirement::NotNeeded, true, $administrationSetup->requirements());
         $this->assertTrue($administrationSetup->isEncryptionKeyInUse(self::FIRST_KEY));
         $this->assertFalse($administrationSetup->isEncryptionKeyInUse(self::SECOND_KEY));
+        $this->assertTrue($this->getAdministrationSetupToken()->isValid($setupToken));
         $this->assertLogsHoldNoSecret([self::FIRST_KEY, self::NEW_PASSWORD]);
     }
 
@@ -419,6 +425,14 @@ class AdministrationSetupTest extends KernelTestCase
         $this->assertInstanceOf(AdministrationSetup::class, $administrationSetup);
 
         return $administrationSetup;
+    }
+
+    private function getAdministrationSetupToken(): AdministrationSetupToken
+    {
+        $administrationSetupToken = static::getContainer()->get(AdministrationSetupToken::class);
+        $this->assertInstanceOf(AdministrationSetupToken::class, $administrationSetupToken);
+
+        return $administrationSetupToken;
     }
 
     private function getStateResolver(): DatabaseConfigurationStateResolver
