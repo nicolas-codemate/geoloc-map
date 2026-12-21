@@ -50,11 +50,17 @@ final readonly class OwnerOnlyFileWriter
     /**
      * The final name only appears once the file is complete, so a reader never sees a half-written file.
      * The temporary file sits in the same directory, so the rename never crosses a file system, and is removed when the write or the rename fails.
+     * Without overwrite, any existing name is refused, even a file this process cannot read or a link to nothing:
+     * the rename of Filesystem only refuses a target it can read.
      *
      * @throws Throwable
      */
     public function writeThroughTemporaryFile(string $filePath, string $temporaryFilePrefix, string $contents, bool $overwrite): void
     {
+        if (!$overwrite && (file_exists($filePath) || is_link($filePath))) {
+            throw new IOException(sprintf('%s already exists: it is never replaced.', $filePath), path: $filePath);
+        }
+
         $temporaryFilePath = dirname($filePath) . '/' . $temporaryFilePrefix . bin2hex(random_bytes(self::TEMPORARY_FILE_RANDOM_BYTE_COUNT));
 
         try {

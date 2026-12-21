@@ -110,7 +110,8 @@ class AdministrationSetupController extends AbstractController
         $generatedEncodedEncryptionKey = match ($requirements->encryptionKeyRequirement) {
             EncryptionKeySetupRequirement::GenerateNew => $previouslyGeneratedEncodedEncryptionKey ?? $this->geolocEncryptionKeyGenerator->generateEncodedKey(),
             EncryptionKeySetupRequirement::NotNeeded => $this->keepOnlyTheKeyInUse($previouslyGeneratedEncodedEncryptionKey),
-            EncryptionKeySetupRequirement::AskExisting => null,
+            EncryptionKeySetupRequirement::AskExisting,
+            EncryptionKeySetupRequirement::UnusableKeyFile => null,
         };
 
         $pendingSetup = new PendingAdministrationSetup($requirements, $generatedEncodedEncryptionKey);
@@ -173,6 +174,7 @@ class AdministrationSetupController extends AbstractController
             AdministrationSetupRefusalReason::RequirementsChanged,
             AdministrationSetupRefusalReason::AnotherSetupInProgress,
             AdministrationSetupRefusalReason::NothingWritten,
+            AdministrationSetupRefusalReason::UnusableEncryptionKeyFile,
             AdministrationSetupRefusalReason::OnlyEncryptionKeyWritten => $setupForm->addError($refusalError),
         };
 
@@ -194,7 +196,8 @@ class AdministrationSetupController extends AbstractController
     private function findEncryptionKeyToSave(PendingAdministrationSetup $pendingSetup, FormInterface $setupForm): ?string
     {
         return match ($pendingSetup->requirements->encryptionKeyRequirement) {
-            EncryptionKeySetupRequirement::NotNeeded => null,
+            EncryptionKeySetupRequirement::NotNeeded,
+            EncryptionKeySetupRequirement::UnusableKeyFile => null,
             EncryptionKeySetupRequirement::GenerateNew => $pendingSetup->generatedEncodedEncryptionKey
                 ?? throw new LogicException('A setup that generates a key always keeps it in the session.'),
             EncryptionKeySetupRequirement::AskExisting => $this->readSubmittedString($setupForm, AdministrationSetupType::EXISTING_ENCRYPTION_KEY_FIELD),
@@ -236,11 +239,19 @@ class AdministrationSetupController extends AbstractController
         $generatedEncryptionKeyIsSaved = match ($pendingSetup->requirements->encryptionKeyRequirement) {
             EncryptionKeySetupRequirement::NotNeeded => true,
             EncryptionKeySetupRequirement::GenerateNew,
-            EncryptionKeySetupRequirement::AskExisting => false,
+            EncryptionKeySetupRequirement::AskExisting,
+            EncryptionKeySetupRequirement::UnusableKeyFile => false,
+        };
+        $setupFormIsShown = match ($pendingSetup->requirements->encryptionKeyRequirement) {
+            EncryptionKeySetupRequirement::NotNeeded,
+            EncryptionKeySetupRequirement::GenerateNew,
+            EncryptionKeySetupRequirement::AskExisting => true,
+            EncryptionKeySetupRequirement::UnusableKeyFile => false,
         };
 
         return $this->render('admin/setup/setup.html.twig', [
             'setupForm' => $setupForm,
+            'setupFormIsShown' => $setupFormIsShown,
             'generatedEncodedEncryptionKey' => $pendingSetup->generatedEncodedEncryptionKey,
             'generatedEncryptionKeyIsSaved' => $generatedEncryptionKeyIsSaved,
             'setupNotices' => $setupNotices,

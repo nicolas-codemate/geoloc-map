@@ -162,6 +162,44 @@ class AdministrationSetupTest extends KernelTestCase
         $this->assertLogsHoldNoSecret([self::FIRST_KEY, self::NEW_PASSWORD]);
     }
 
+    public function testKeyFileThatHoldsNoUsableKeyIsNeitherOfferedANewKeyNorReplaced(): void
+    {
+        $this->writeEncryptionKeyFile("not a key\n");
+        $this->bootWithoutKeyOnMigratedBase();
+        $administrationSetup = $this->getAdministrationSetup();
+        $requirements = $administrationSetup->requirements();
+        $this->assertRequirements(EncryptionKeySetupRequirement::UnusableKeyFile, true, $requirements);
+
+        $this->assertRefusedBecause(
+            AdministrationSetupRefusalReason::UnusableEncryptionKeyFile,
+            static fn () => $administrationSetup->complete($requirements, null, self::NEW_PASSWORD, null),
+        );
+
+        $this->assertSame("not a key\n", file_get_contents($this->getEncryptionKeyFilePath()));
+        $this->assertSame(0, $this->countRows('administrator_password'));
+        $this->assertSame([], glob($this->dataDirectory . '/.tmp-*'));
+    }
+
+    public function testKeyFileLinkThatAppearedSinceThePageWasShownIsNotReplaced(): void
+    {
+        $this->bootWithoutKeyOnMigratedBase();
+        $administrationSetup = $this->getAdministrationSetup();
+        $requirements = $administrationSetup->requirements();
+        $this->assertRequirements(EncryptionKeySetupRequirement::GenerateNew, true, $requirements);
+        $keyFilePath = $this->getEncryptionKeyFilePath();
+        symlink($this->dataDirectory . '/missing-key-file', $keyFilePath);
+
+        $this->assertRefusedBecause(
+            AdministrationSetupRefusalReason::RequirementsChanged,
+            static fn () => $administrationSetup->complete($requirements, self::FIRST_KEY, self::NEW_PASSWORD, null),
+        );
+
+        $this->assertTrue(is_link($keyFilePath));
+        $this->assertFileDoesNotExist($this->dataDirectory . '/missing-key-file');
+        $this->assertSame(0, $this->countRows('administrator_password'));
+        $this->assertRequirements(EncryptionKeySetupRequirement::UnusableKeyFile, true, $administrationSetup->requirements());
+    }
+
     public function testKeyFromTheVariableIsNeverWrittenToAFile(): void
     {
         $this->replaceEncryptionKeyEnvironmentValue(self::FIRST_KEY);

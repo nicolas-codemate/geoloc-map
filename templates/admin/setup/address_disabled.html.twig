@@ -14,7 +14,8 @@
     <h1>Adresse de configuration désactivée</h1>
 
     <p>Cette adresse a été ouverte sans HTTPS : elle a circulé en clair, elle est donc désactivée.</p>
-    <p>Rendez l'application accessible en HTTPS, puis redémarrez le conteneur : une nouvelle adresse de configuration apparaîtra dans ses logs.</p>
+    <p>Rendez l'application accessible en HTTPS. Si un proxy inverse (Traefik, nginx…) reçoit les requêtes et gère le HTTPS devant le conteneur, renseignez son adresse dans la variable <code>TRUSTED_PROXIES</code>.</p>
+    <p>Redémarrez ensuite le conteneur : une nouvelle adresse de configuration apparaîtra dans ses logs.</p>
     </section>
 </main>
 </body>

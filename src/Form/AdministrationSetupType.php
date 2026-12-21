@@ -52,7 +52,8 @@ final class AdministrationSetupType extends AbstractType
                     new NotBlank(message: 'Saisissez la clé de chiffrement.'),
                 ],
             ]),
-            EncryptionKeySetupRequirement::NotNeeded => $builder,
+            EncryptionKeySetupRequirement::NotNeeded,
+            EncryptionKeySetupRequirement::UnusableKeyFile => $builder,
         };
 
         if ($requirements->asksPassword) {

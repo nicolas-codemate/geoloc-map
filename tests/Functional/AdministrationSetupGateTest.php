@@ -17,6 +17,9 @@ use Monolog\LogRecord;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\BrowserKit\Cookie;
+use Symfony\Component\HttpFoundation\Session\Session;
+use Symfony\Component\HttpFoundation\Session\SessionFactoryInterface;
 
 class AdministrationSetupGateTest extends WebTestCase
 {
@@ -26,6 +29,14 @@ class AdministrationSetupGateTest extends WebTestCase
     private const string SETUP_PATH = '/admin/setup';
 
     private const string KEY_NOT_IN_USE = 'qsOtqcKsJ16aF-aRxXD7qZ9_1twHxbwf8n6UYbQINXM';
+
+    private const string MADE_UP_SESSION_ID = 'madeupsessionid0123456789abcdef';
+
+    private const array HTTPS_FORWARDED_BY_AN_UNTRUSTED_PROXY_SERVER_PARAMETERS = [
+        'REMOTE_ADDR' => '192.0.2.10',
+        'HTTP_X_FORWARDED_PROTO' => 'https',
+        'HTTP_X_FORWARDED_PORT' => '443',
+    ];
 
     private const string KEY_NOT_SAVED_SENTENCE = "La clé de chiffrement affichée dans ce navigateur n'a pas été enregistrée";
 
@@ -65,6 +76,27 @@ class AdministrationSetupGateTest extends WebTestCase
                 self::assertResponseStatusCodeSame(404, $httpMethod . ' ' . $setupPath);
                 self::assertResponseNotHasHeader('Set-Cookie');
             }
+        }
+    }
+
+    public function testMadeUpSessionCookieMakesTheSetupPageAnswerLikeAnyOtherMissingAdministrationPage(): void
+    {
+        $client = $this->createNotConfiguredClient();
+        $this->generateSetupToken();
+        $sessionCookieName = $this->getSessionCookieName();
+
+        foreach (['/admin/login', self::SETUP_PATH, self::SETUP_PATH . '?token=wrong'] as $administrationPath) {
+            $client->getCookieJar()->clear();
+            $client->getCookieJar()->set(new Cookie($sessionCookieName, self::MADE_UP_SESSION_ID, null, '/', 'localhost', true));
+
+            $client->request('GET', $administrationPath);
+
+            self::assertResponseStatusCodeSame(404, $administrationPath);
+            self::assertResponseNotHasHeader('Set-Cookie', $administrationPath);
+            self::assertResponseNotHasHeader('Expires', $administrationPath);
+            $session = $client->getRequest()->getSession();
+            $this->assertInstanceOf(Session::class, $session);
+            $this->assertSame(0, $session->getUsageIndex(), $administrationPath);
         }
     }
 
@@ -148,7 +180,7 @@ class AdministrationSetupGateTest extends WebTestCase
         self::assertResponseStatusCodeSame(403);
         self::assertSelectorTextContains('h1', 'Adresse de configuration désactivée');
         self::assertResponseNotHasHeader('Set-Cookie');
-        self::assertResponseHasAdministrationSecurityHeaders($client);
+        self::assertResponseHasAdministrationSecurityHeaders($client, expectedReferrerPolicy: 'no-referrer');
         $this->assertFileDoesNotExist($this->getSetupTokenHashFilePath());
         $this->assertTrue($this->administrationLogHandler->hasWarningThatContains('the setup address was opened over HTTP, so it is disabled'));
         $this->assertNoLogRecordHolds($setupToken);
@@ -157,6 +189,20 @@ class AdministrationSetupGateTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(404);
         self::assertResponseNotHasHeader('Set-Cookie');
+    }
+
+    public function testValidTokenForwardedByAnUntrustedProxyTellsToSetTrustedProxies(): void
+    {
+        $client = $this->createNotConfiguredClient();
+        $setupToken = $this->generateSetupToken();
+        $this->listenToRequestAndAdministrationLogs();
+
+        $client->request('GET', 'http://localhost' . self::SETUP_PATH . '?token=' . $setupToken, server: self::HTTPS_FORWARDED_BY_AN_UNTRUSTED_PROXY_SERVER_PARAMETERS);
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertSelectorTextContains('main', 'proxy inverse');
+        self::assertSelectorTextContains('main', 'TRUSTED_PROXIES');
+        $this->assertTrue($this->administrationLogHandler->hasWarningThatContains('behind a reverse proxy that handles HTTPS, set TRUSTED_PROXIES'));
     }
 
     public function testWrongTokenOverHttpAnswersNotFoundAndKeepsTheToken(): void
@@ -294,6 +340,19 @@ class AdministrationSetupGateTest extends WebTestCase
         self::assertResponseNotHasHeader('Set-Cookie');
     }
 
+    public function testMadeUpSessionCookieOnTheSetupPageOfAConfiguredInstallationStartsNoSession(): void
+    {
+        $client = $this->createNotConfiguredClient();
+        $this->completeSetupElsewhere();
+        $client->getCookieJar()->set(new Cookie($this->getSessionCookieName(), self::MADE_UP_SESSION_ID, null, '/', 'localhost', true));
+
+        $client->request('GET', self::SETUP_PATH);
+
+        self::assertResponseStatusCodeSame(404);
+        self::assertResponseNotHasHeader('Set-Cookie');
+        self::assertResponseNotHasHeader('Expires');
+    }
+
     public function testOtherAdministrationPathsStillAnswerNotFoundWhileTheSetupIsOpen(): void
     {
         $client = $this->createNotConfiguredClient();
@@ -350,6 +409,14 @@ class AdministrationSetupGateTest extends WebTestCase
             $generatedEncodedEncryptionKey,
         ));
         $session->save();
+    }
+
+    private function getSessionCookieName(): string
+    {
+        $sessionFactory = static::getContainer()->get('session.factory');
+        $this->assertInstanceOf(SessionFactoryInterface::class, $sessionFactory);
+
+        return $sessionFactory->createSession()->getName();
     }
 
     private function getSetupTokenHashFilePath(): string

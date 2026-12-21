@@ -1,5 +1,31 @@
+# Redact the authorization query parameter that can be set by Mercure, and the one-time token of the setup address,
+# wherever an address is logged: the request, the redirect to HTTPS, and the Referer of a page loaded from that address.
+(redact_secret_query_parameters) {
+	replace authorization REDACTED
+	replace token REDACTED
+}
+
+(redact_logged_addresses) {
+	request>uri query {
+		import redact_secret_query_parameters
+	}
+	request>headers>Referer query {
+		import redact_secret_query_parameters
+	}
+	resp_headers>Location query {
+		import redact_secret_query_parameters
+	}
+}
+
 {
     {$CADDY_GLOBAL_OPTIONS}
+
+	# The redirect to HTTPS of a host that shares port 80 with another site name, as in "localhost, php:80", is logged here.
+	log default {
+		format filter {
+			import redact_logged_addresses
+		}
+	}
 
 	frankenphp {
 		{$FRANKENPHP_CONFIG}
@@ -16,12 +42,8 @@
 {$SERVER_NAME:localhost} {
     log {
         {$CADDY_SERVER_LOG_OPTIONS}
-        # Redact the authorization query parameter that can be set by Mercure, and the one-time token of the setup address
         format filter {
-            request>uri query {
-                replace authorization REDACTED
-                replace token REDACTED
-            }
+            import redact_logged_addresses
         }
     }
 

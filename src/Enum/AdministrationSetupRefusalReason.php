@@ -19,6 +19,8 @@ enum AdministrationSetupRefusalReason
 
     case NothingWritten;
 
+    case UnusableEncryptionKeyFile;
+
     /**
      * The key file was written, the password hash was not: the next attempt asks the password only.
      */

@@ -20,6 +20,13 @@
             refusalTitle: 'Configuration impossible',
         }, with_context = false) }}
 
+        {% if not setupFormIsShown %}
+            <div class="setup-section" data-unusable-encryption-key-file>
+                <h2>Clé de chiffrement</h2>
+                <p>Le fichier <code>encryption.key</code> du volume de données existe, mais ne contient pas de clé utilisable : il ne peut pas être lu, son contenu n'est pas une clé, ou c'est un lien vers un fichier absent.</p>
+                <p>Cette page ne remplace jamais ce fichier, qui peut être la seule copie d'une clé. Corrigez-le ou retirez-le du volume de données, puis rechargez cette page.</p>
+            </div>
+        {% else %}
         {{ form_start(setupForm, {attr: {class: 'form-stack'}}) }}
             {{ form_errors(setupForm) }}
 
@@ -73,5 +80,6 @@
 
             <div><button type="submit" class="primary">Enregistrer la configuration</button></div>
         {{ form_end(setupForm) }}
+        {% endif %}
     </div>
 {% endblock %}

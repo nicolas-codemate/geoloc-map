@@ -13,6 +13,7 @@ use App\Model\AdministrationSetupRequirements;
 use App\Service\AdministrationSetup;
 use App\Service\AdministrationSetupToken;
 use App\Service\ConfiguredStorageMode;
+use App\Service\GeolocEncryptionKeySource;
 use Closure;
 use Doctrine\DBAL\Exception as DatabaseException;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -128,18 +129,25 @@ final readonly class PrepareSetupAddressCommand
 
     private function describeWhatThePageAsks(AdministrationSetupRequirements $requirements): string
     {
-        $pageTasks = [];
-
-        $encryptionKeyTask = match ($requirements->encryptionKeyRequirement) {
-            EncryptionKeySetupRequirement::NotNeeded => null,
-            EncryptionKeySetupRequirement::GenerateNew => 'generates the encryption key',
-            EncryptionKeySetupRequirement::AskExisting => 'asks the encryption key the stored data was encrypted with',
+        return match ($requirements->encryptionKeyRequirement) {
+            EncryptionKeySetupRequirement::NotNeeded => self::describePageTasks(null, $requirements->asksPassword),
+            EncryptionKeySetupRequirement::GenerateNew => self::describePageTasks('generates the encryption key', $requirements->asksPassword),
+            EncryptionKeySetupRequirement::AskExisting => self::describePageTasks('asks the encryption key the stored data was encrypted with', $requirements->asksPassword),
+            EncryptionKeySetupRequirement::UnusableKeyFile => sprintf(
+                'The key file "%s" of the data directory exists but holds no usable key, and the setup page never replaces it: fix the file or remove it, then open the address.',
+                GeolocEncryptionKeySource::KEY_FILE_NAME,
+            ),
         };
+    }
+
+    private static function describePageTasks(?string $encryptionKeyTask, bool $asksPassword): string
+    {
+        $pageTasks = [];
         if (null !== $encryptionKeyTask) {
             $pageTasks[] = $encryptionKeyTask;
         }
 
-        if ($requirements->asksPassword) {
+        if ($asksPassword) {
             $pageTasks[] = 'asks the administrator password';
         }
 

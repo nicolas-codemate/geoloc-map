@@ -125,6 +125,10 @@ final readonly class AdministrationSetup
 
     private function resolveMissingEncryptionKeyRequirement(): EncryptionKeySetupRequirement
     {
+        if ($this->geolocEncryptionKeySource->keyFileExists()) {
+            return EncryptionKeySetupRequirement::UnusableKeyFile;
+        }
+
         if ($this->storedEncryptedData->exists()) {
             return EncryptionKeySetupRequirement::AskExisting;
         }
@@ -167,7 +171,14 @@ final readonly class AdministrationSetup
      */
     private function resolveEncryptionKeyToWrite(EncryptionKeySetupRequirement $encryptionKeyRequirement, #[SensitiveParameter] ?string $encodedEncryptionKey): ?string
     {
-        if (EncryptionKeySetupRequirement::NotNeeded === $encryptionKeyRequirement) {
+        $encryptionKeyIsAsked = match ($encryptionKeyRequirement) {
+            EncryptionKeySetupRequirement::NotNeeded => false,
+            EncryptionKeySetupRequirement::GenerateNew,
+            EncryptionKeySetupRequirement::AskExisting => true,
+            EncryptionKeySetupRequirement::UnusableKeyFile => $this->refuseUnusableKeyFile(),
+        };
+
+        if (!$encryptionKeyIsAsked) {
             if (null !== $encodedEncryptionKey) {
                 throw new LogicException('The setup asks no encryption key: give null.');
             }
@@ -199,6 +210,18 @@ final readonly class AdministrationSetup
         return $trimmedEncodedEncryptionKey;
     }
 
+    /**
+     * Refuses before the password hash too: a hash without a usable key is what the setup never leaves behind.
+     *
+     * @throws AdministrationSetupRefusedException
+     */
+    private function refuseUnusableKeyFile(): never
+    {
+        $this->logger->error('Administration setup refused: the encryption key file exists but holds no usable key, and the setup never replaces it. Fix the file or remove it.', ['key_file_path' => $this->geolocEncryptionKeySource->keyFilePath()]);
+
+        throw AdministrationSetupRefusedException::because(AdministrationSetupRefusalReason::UnusableEncryptionKeyFile);
+    }
+
     private function hashPasswordIfAsked(bool $asksPassword, #[SensitiveParameter] ?string $plainPassword): ?string
     {
         if (!$asksPassword) {
@@ -217,7 +240,7 @@ final readonly class AdministrationSetup
     }
 
     /**
-     * Never replaces a key file: the rename refuses an existing file.
+     * Never replaces a key file, even one this process cannot read: the writer refuses any existing name.
      *
      * @throws AdministrationSetupRefusedException
      */

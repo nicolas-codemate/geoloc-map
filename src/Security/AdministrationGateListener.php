@@ -117,12 +117,8 @@ final readonly class AdministrationGateListener
             return;
         }
 
-        if (!$request->hasPreviousSession()) {
-            throw new NotFoundHttpException();
-        }
-
         $currentTokenHash = $this->administrationSetupToken->currentTokenHash();
-        if (null === $currentTokenHash || !$this->administrationSetupSession->holdsProofOf($currentTokenHash)) {
+        if (null === $currentTokenHash || !$this->administrationSetupSession->holdsProofOf($request, $currentTokenHash)) {
             throw new NotFoundHttpException();
         }
     }
@@ -133,9 +129,7 @@ final readonly class AdministrationGateListener
      */
     private function sendSetupProofHolderToLoginPage(RequestEvent $event, Request $request): void
     {
-        $isSetupProofHolder = $request->isSecure()
-            && $request->hasPreviousSession()
-            && $this->administrationSetupSession->holdsProof();
+        $isSetupProofHolder = $request->isSecure() && $this->administrationSetupSession->holdsProof($request);
         if (!$isSetupProofHolder) {
             throw new NotFoundHttpException();
         }
@@ -168,12 +162,15 @@ final readonly class AdministrationGateListener
 
         try {
             $this->administrationSetupToken->delete();
-            $this->logger->warning('Administration setup: the setup address was opened over HTTP, so it is disabled. Serve the application over HTTPS, then restart the container to print a new setup address.');
+            $this->logger->warning('Administration setup: the setup address was opened over HTTP, so it is disabled. Serve the application over HTTPS; behind a reverse proxy that handles HTTPS, set TRUSTED_PROXIES. Then restart the container to print a new setup address.');
         } catch (IOException) {
-            $this->logger->error('Administration setup: the setup address was opened over HTTP, but its token file cannot be deleted. Serve the application over HTTPS, then restart the container to print a new setup address.');
+            $this->logger->error('Administration setup: the setup address was opened over HTTP, but its token file cannot be deleted. Serve the application over HTTPS; behind a reverse proxy that handles HTTPS, set TRUSTED_PROXIES. Then restart the container to print a new setup address.');
         }
 
-        $event->setResponse($this->renderForbiddenPage('admin/setup/address_disabled.html.twig'));
+        // The address of this page holds the token: its styles, scripts and icon must not receive it in a Referer.
+        $addressDisabledResponse = $this->renderForbiddenPage('admin/setup/address_disabled.html.twig');
+        $addressDisabledResponse->headers->set('Referrer-Policy', AdministrationSecurityHeadersListener::NO_REFERRER_POLICY);
+        $event->setResponse($addressDisabledResponse);
     }
 
     private function turnQueryTokenIntoSessionProof(RequestEvent $event): void
@@ -183,9 +180,11 @@ final readonly class AdministrationGateListener
             throw new NotFoundHttpException();
         }
 
-        $this->administrationSetupSession->storeProof($currentTokenHash);
+        $proofCookie = $this->administrationSetupSession->storeProof($currentTokenHash);
 
-        $event->setResponse(new RedirectResponse($this->urlGenerator->generate('admin_setup'), Response::HTTP_SEE_OTHER));
+        $redirectResponse = new RedirectResponse($this->urlGenerator->generate('admin_setup'), Response::HTTP_SEE_OTHER);
+        $redirectResponse->headers->setCookie($proofCookie);
+        $event->setResponse($redirectResponse);
     }
 
     private function renderForbiddenPage(string $templateName): Response

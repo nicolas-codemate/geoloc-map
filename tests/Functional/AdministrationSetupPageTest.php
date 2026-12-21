@@ -315,6 +315,30 @@ class AdministrationSetupPageTest extends WebTestCase
         $this->assertSetupFormFields($client, ['password']);
     }
 
+    public function testKeyFileThatHoldsNoUsableKeyIsExplainedAndNeverReplaced(): void
+    {
+        $client = $this->createNotConfiguredClient();
+        $this->openSetupPage($client);
+        $setupForm = $this->fillSetupForm($client, encryptionKeyCopied: true, password: self::NEW_PASSWORD);
+
+        $this->writeEncryptionKeyFile("not a key\n");
+        $client->submit($setupForm);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorTextContains('[data-setup-notices]', "La configuration a changé depuis l'affichage de cette page.");
+        self::assertSelectorTextContains('[data-unusable-encryption-key-file]', 'ne contient pas de clé utilisable');
+        self::assertSelectorNotExists('[data-generated-encryption-key]');
+        $this->assertCount(0, $client->getCrawler()->selectButton(self::SUBMIT_BUTTON_LABEL));
+        $this->assertSame("not a key\n", file_get_contents($this->getEncryptionKeyFilePath()));
+        $this->assertSame(0, $this->countRows('administrator_password'));
+
+        $client->request('GET', self::SETUP_PATH);
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('[data-unusable-encryption-key-file]');
+        $this->assertCount(0, $client->getCrawler()->selectButton(self::SUBMIT_BUTTON_LABEL));
+    }
+
     private function createNotConfiguredClient(): KernelBrowser
     {
         $this->useTemporarySqliteDatabase('database');

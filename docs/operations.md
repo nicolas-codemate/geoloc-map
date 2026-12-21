@@ -95,7 +95,7 @@ In `database` mode, when `GEOLOC_ENCRYPTION_KEY` is empty, the application reads
 
 - The file holds the key alone, the same 43 characters as the variable, followed by at most one line break. `app:encryption:generate-key` writes exactly this when its output goes to the file. Any other content stops the start, with a message that names the file and never quotes it.
 - The file is read at each request: a key file written while the container runs is used without a restart. Restart the container anyway, so that the initial import skipped without a key runs (see [Not configured yet](installation.md#not-configured-yet)).
-- The setup page writes this file, with the key it generated or the key it was given (see [The setup address](installation.md#the-setup-address)). It never replaces a key file that exists. Keep the copy of the key made on the page outside the server: `docker compose exec php cat /app/var/data/encryption.key` prints it again.
+- The setup page writes this file, with the key it generated or the key it was given (see [The setup address](installation.md#the-setup-address)). It never replaces a key file that exists, even one it cannot read or a link to a missing file: the page then saves nothing and asks to fix or remove the file. Keep the copy of the key made on the page outside the server: `docker compose exec php cat /app/var/data/encryption.key` prints it again.
 - `app:encryption:verify` names the key in use: `Check the key file "/app/var/data/encryption.key".` when the values cannot be read with the key of the file.
 
 Write a new key to the file with this command. `set -C` refuses to overwrite a key file that already exists, and `chmod 600` closes the file to the other users of the server:

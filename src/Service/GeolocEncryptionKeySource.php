@@ -60,6 +60,16 @@ final readonly class GeolocEncryptionKeySource
         return ($this->geolocDataDirectoryProvider)()->path . '/' . self::KEY_FILE_NAME;
     }
 
+    /**
+     * Call it in database mode only. True for a file this process cannot read and for a link to nothing, which find() treats as no key.
+     */
+    public function keyFileExists(): bool
+    {
+        $keyFilePath = $this->keyFilePath();
+
+        return is_file($keyFilePath) || is_link($keyFilePath);
+    }
+
     private function findInKeyFile(): ?GeolocEncryptionKey
     {
         $keyFilePath = $this->keyFilePath();
