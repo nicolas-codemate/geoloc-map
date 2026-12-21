@@ -29,8 +29,9 @@ use Twig\Environment;
 /**
  * Runs before the router (32) and the firewall (8): a disabled administration answers 404, not a redirect to the login page,
  * and a request over HTTP is refused before any session starts and without costing a login attempt.
- * The setup page is the only /admin path open while the administration is disabled, and only to the holder of the token
- * printed at start: the token is turned into a session proof here, so the router and the access log after it never see it.
+ * The setup page is the only /admin path that can open while the administration is disabled, and only to the holder of the
+ * token printed at start: the token is turned into a session proof here, so the router and the access log after it never see it.
+ * A key in GEOLOC_ENCRYPTION_KEY without a hash keeps the setup page closed too, and no token is printed.
  */
 #[AsEventListener(KernelEvents::REQUEST, priority: 48)]
 #[WithMonologChannel('admin_authentication')]
@@ -99,6 +100,11 @@ final readonly class AdministrationGateListener
         }
 
         if (($this->administrationSetupProvider)()->requirements()->isClosed()) {
+            // Closed while the administration stays disabled: nobody completed the setup, there is no login page to send to.
+            if (!$this->administrationAvailability->isEnabled()) {
+                throw new NotFoundHttpException();
+            }
+
             $this->sendSetupProofHolderToLoginPage($event, $request);
 
             return;
