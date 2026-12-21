@@ -215,6 +215,28 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
         $this->assertSame([$backupWithoutEndTime->id], $this->listBackupIds($this->createStore()));
     }
 
+    public function testNewestBackupHoldingAKeptValueAndABoundTheImportFillsInCountsAsIdenticalToTheBase(): void
+    {
+        $this->storeMapConfigurations([[
+            'mapName' => 'my car',
+            'refresh_interval' => 1500,
+            'time_ranges' => [['days' => ['Saturday'], 'startTime' => '09:00', 'endTime' => '23:59']],
+        ]]);
+        $storedConfigurationJson = $this->createExporter()->exportAsJson();
+        $this->assertStringContainsString('"refresh_interval": 1500', $storedConfigurationJson);
+        $configurationJsonWithoutEndTime = preg_replace('/,\s*"endTime": "23:59"/', '', $storedConfigurationJson);
+        $this->assertIsString($configurationJsonWithoutEndTime);
+        $this->assertNotSame($storedConfigurationJson, $configurationJsonWithoutEndTime);
+        (new Filesystem())->mkdir($this->backupsDirectory);
+        $backupWithoutEndTime = $this->createStore()->write($configurationJsonWithoutEndTime, ConfigurationBackupReason::Modification, 1);
+
+        $recordingResult = $this->createRecorder()->record(ConfigurationBackupReason::Modification);
+
+        $this->assertSame(ConfigurationBackupRecordingStatus::IdenticalToNewest, $recordingResult->status);
+        $this->assertEquals($backupWithoutEndTime, $recordingResult->backup);
+        $this->assertSame([$backupWithoutEndTime->id], $this->listBackupIds($this->createStore()));
+    }
+
     /**
      * @return iterable<string, array{callable(string): string}>
      */

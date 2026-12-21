@@ -7,6 +7,7 @@ namespace App\Tests\Functional;
 use App\Enum\ConfigurationBackupReason;
 use App\Form\ExpiredFormMessage;
 use App\Model\ConfigurationBackup;
+use App\Model\PivotMessages;
 use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
 use App\Service\ConfigurationBackupStore;
 use App\Service\FileEncrypter;
@@ -90,6 +91,16 @@ class AdministrationBackupRestoreTest extends WebTestCase
         'refresh_interval' => 5000,
         'last_known_position_max_age' => 600,
         'objects' => [],
+    ];
+
+    private const array MAP_HOLDING_THE_VALUES_THE_JSON_MODE_KEEPS = [
+        'mapName' => 'my car',
+        'default_latitude' => 48.85,
+        'default_longitude' => 2.35,
+        'default_zoom_level' => 12,
+        'refresh_interval' => 1500,
+        'last_known_position_max_age' => 90,
+        'objects' => [['name' => 'Van', 'url' => '/api/van', 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lng']],
     ];
 
     private const string SFTP_DESTINATION_DSN = 'sftp://geoloc:Sftp-Password-Restore-8c2d@backup.example.com/srv/geoloc';
@@ -230,6 +241,93 @@ class AdministrationBackupRestoreTest extends WebTestCase
             $this->readFlashMessages($listCrawler, 'alert'),
         );
         $this->assertCount(1, $this->readFlashMessages($listCrawler, 'status'));
+    }
+
+    public function testBackupHoldingTheValuesTheJsonModeKeepsIsPreviewedWithItsWarningsThenRestored(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET_WITH_SANDBOX_TRUCK]);
+        $backup = $this->writeBackupOfMaps([self::MAP_HOLDING_THE_VALUES_THE_JSON_MODE_KEEPS], ConfigurationBackupReason::Initial);
+
+        $previewCrawler = $client->request('GET', '/admin/backups/' . $backup->id . '/restore');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame([], $previewCrawler->filter('[data-refused-file-errors] li')->each(static fn (Crawler $e): string => $e->text()));
+        $this->assertCount(1, $previewCrawler->selectButton('Restaurer'));
+        $this->assertSame(['my car'], $this->readPreviewMapNames($previewCrawler, 'added'));
+        $previewWarnings = $this->readPreviewWarnings($previewCrawler);
+        $this->assertCount(4, $previewWarnings);
+        $this->assertStringContainsString(sprintf(PivotMessages::MAP_NAME_RESTORED_AS_STORED_MESSAGE, 'my car'), $previewWarnings[0]);
+        $this->assertStringContainsString(PivotMessages::VALUE_RESTORED_AS_STORED_MESSAGE, $previewWarnings[1]);
+        $this->assertStringContainsString('Ces valeurs seront restaurées', $previewCrawler->filter('main')->text());
+
+        $client->submit($previewCrawler->selectButton('Restaurer')->form());
+
+        self::assertResponseRedirects('/admin/backups');
+        $this->assertSame(['my car'], $this->fetchStoredMapNamesOrderedBy('id'));
+        $this->assertSame(1500, $this->fetchStoredRefreshIntervalOfMap('my car'));
+        $alertMessages = $this->readFlashMessages($client->followRedirect(), 'alert');
+        $this->assertCount(4, $alertMessages);
+        foreach ($alertMessages as $alertMessage) {
+            $this->assertStringStartsWith('Avertissement : ', $alertMessage);
+        }
+    }
+
+    public function testBackupHoldingAKeptValueShowsTheChangeAgainstACorrectedValueThenRestoresTheKeptValue(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([[...self::MAP_HOLDING_THE_VALUES_THE_JSON_MODE_KEEPS, 'refresh_interval' => 2000]]);
+        $backup = $this->writeBackupOfMaps([self::MAP_HOLDING_THE_VALUES_THE_JSON_MODE_KEEPS], ConfigurationBackupReason::Initial);
+
+        $previewCrawler = $client->request('GET', '/admin/backups/' . $backup->id . '/restore');
+
+        self::assertResponseIsSuccessful();
+        $changesText = implode(' ', $previewCrawler->filter('[data-preview-map-changes] li')->each(static fn (Crawler $change): string => $change->text()));
+        $this->assertStringContainsString('1,5 seconde', $changesText);
+        $this->assertStringContainsString('2 secondes', $changesText);
+
+        $client->submit($previewCrawler->selectButton('Restaurer')->form());
+
+        self::assertResponseRedirects('/admin/backups');
+        $this->assertSame(1500, $this->fetchStoredRefreshIntervalOfMap('my car'));
+    }
+
+    public function testEncryptedBackupFileHoldingTheValuesTheJsonModeKeepsIsRestored(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET_WITH_SANDBOX_TRUCK]);
+
+        $this->submitRestoreFromFile($client, $this->encryptMaps([self::MAP_HOLDING_THE_VALUES_THE_JSON_MODE_KEEPS]));
+
+        self::assertResponseRedirects('/admin/backups');
+        $this->assertSame(['my car'], $this->fetchStoredMapNamesOrderedBy('id'));
+        $this->assertCount(4, $this->readFlashMessages($client->followRedirect(), 'alert'));
+    }
+
+    public function testPlainBackupFileHoldingTheValuesTheJsonModeKeepsIsPreviewedThenRestored(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET_WITH_SANDBOX_TRUCK]);
+
+        $this->uploadBackupFile($client, json_encode([self::MAP_HOLDING_THE_VALUES_THE_JSON_MODE_KEEPS], JSON_THROW_ON_ERROR));
+
+        self::assertResponseRedirects(self::FILE_RESTORE_PREVIEW_PATH);
+        $previewCrawler = $client->followRedirect();
+        self::assertResponseIsSuccessful();
+        $this->assertCount(4, $this->readPreviewWarnings($previewCrawler));
+        $client->submit($previewCrawler->selectButton('Restaurer')->form());
+        self::assertResponseRedirects('/admin/backups');
+        $this->assertSame(['my car'], $this->fetchStoredMapNamesOrderedBy('id'));
+    }
+
+    public function testBackupHoldingAKeptValueAndAnotherInvalidValueIsStillRefused(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET_WITH_SANDBOX_TRUCK]);
+        $backup = $this->writeBackupOfMaps(
+            [[...self::MAP_HOLDING_THE_VALUES_THE_JSON_MODE_KEEPS, 'default_zoom_level' => 'far']],
+            ConfigurationBackupReason::Manual,
+        );
+
+        $refusedCrawler = $client->request('GET', '/admin/backups/' . $backup->id . '/restore');
+
+        $this->assertCount(1, $refusedCrawler->filter('[data-refused-file-errors]'));
+        $this->assertCount(0, $refusedCrawler->selectButton('Restaurer'));
     }
 
     public function testRefusedRestoreShowsTheIgnoredKeyInThePreviewOnly(): void
@@ -1216,6 +1314,19 @@ class AdministrationBackupRestoreTest extends WebTestCase
             static fn (string $describingElementId): string => $crawler->filter('#' . $describingElementId)->text(),
             $describingElementIds,
         );
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function readPreviewWarnings(Crawler $crawler): array
+    {
+        return $crawler->filter('[data-import-warnings] li')->each(static fn (Crawler $warningItem): string => $warningItem->text());
+    }
+
+    private function fetchStoredRefreshIntervalOfMap(string $mapName): int
+    {
+        return (int) $this->getDatabaseConnection()->fetchOne('SELECT refresh_interval FROM map_definition WHERE name = ?', [$mapName]);
     }
 
     /**

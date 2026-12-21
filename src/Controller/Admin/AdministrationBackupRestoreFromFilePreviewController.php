@@ -29,7 +29,7 @@ class AdministrationBackupRestoreFromFilePreviewController extends AbstractContr
             return $this->discardMissingPendingConfigurationAndRedirect(PendingConfigurationPurpose::Restore);
         }
 
-        $importAnalysisResult = $this->mapConfigurationImporter->analyseFileContents($pendingRestore->fileContents);
+        $importAnalysisResult = $this->mapConfigurationImporter->analyseBackupContents($pendingRestore->fileContents);
         if ($importAnalysisResult->hasErrors()) {
             return $this->discardPendingConfigurationAndRedirect(PendingConfigurationPurpose::Restore, self::REFUSED_PENDING_FILE_MESSAGE);
         }

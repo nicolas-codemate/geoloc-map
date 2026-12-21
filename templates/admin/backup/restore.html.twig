@@ -24,7 +24,7 @@
     {% endif %}
 
     {% if restorePreview is not null %}
-        {{ include('admin/configuration/_preview_maps.html.twig', {preview: restorePreview, warnings: restoreWarnings}, with_context = false) }}
+        {{ include('admin/configuration/_preview_maps.html.twig', {preview: restorePreview, warnings: restoreWarnings, warningsIntroduction: "Ces valeurs seront restaurées avec la valeur par défaut indiquée, ignorées ou gardées telles qu'elles étaient enregistrées, comme l'indique chaque avertissement."}, with_context = false) }}
 
         <section>
             <form method="post" action="{{ restoreFormAction }}" class="form-stack">

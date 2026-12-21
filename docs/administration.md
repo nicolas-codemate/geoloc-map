@@ -317,6 +317,8 @@ The export is refused when an object cannot be decrypted (see [Wrong key](operat
 
 An export of a base filled by an earlier version can hold values that the import now refuses, such as a slot that ends at `24:00`. Importing that file again shows them: correct them in the file, or in the administration before exporting again.
 
+The export of a base that holds a value stored as the `json` mode served it (a refresh interval of 1500 ms, a map named `my car`, see [Import of `GEOLOC_OBJECTS`](#import-of-geoloc_objects)) is refused by the import of this page, like any file. It is restored with `Restaurer depuis un fichier` of the page `Sauvegardes`, which accepts these values with a warning (see [the values a restore keeps](operations.md#values-a-restore-keeps)), or imported once these values are corrected in the administration.
+
 The export is indented and writes every setting, default values included, so it can be larger than the file it came from. An export larger than 1 MB cannot be uploaded in the administration: import it with `app:configuration:import` (see [From the console](#from-the-console)).
 
 ### Import
@@ -353,7 +355,7 @@ The confirmation is refused, and the file must be uploaded again, when the confi
 
 While it waits for the confirmation, the file is stored encrypted with `GEOLOC_ENCRYPTION_KEY` in `GEOLOC_DATA_DIR/pending-imports`. The session holds only its random identifier. The file is deleted at the confirmation, at `Annuler`, and when it is found older than one hour. The values of the file never stay in clear on the disk of the server.
 
-After a lost key, the import is the way back: set a new key, then import the last export (see [Keep the key](operations.md#keep-the-key)), from the console when it is larger than 1 MB.
+After a lost key, the import is the way back: set a new key, then import the last export (see [Keep the key](operations.md#keep-the-key)), from the console when it is larger than 1 MB. An export that holds a value that the import refuses but a restore keeps is restored from the page `Sauvegardes` instead (see [Values a restore keeps](operations.md#values-a-restore-keeps)).
 
 ### Import of `GEOLOC_OBJECTS`
 
@@ -379,7 +381,7 @@ The section `Corriger GEOLOC_OBJECTS avant l'import` recalls that a mounted file
 
 `Importer les cartes` stores the maps in one transaction, and opens `Cartes` with `GEOLOC_OBJECTS a été importé : 2 cartes.`, then each warning again, as `Avertissement : …`. The maps answer at their public address at once. No `Avant import` backup is written, since the base held no map, and an `Initial` backup of the imported maps is written after the import (see [Backups](operations.md#backups)). Each warning is also logged once, in the channel `configuration_backup`, after `GEOLOC_OBJECTS imported with a warning: `. `Annuler` goes back to `Cartes` and imports nothing.
 
-A value imported as the `json` mode served it, such as a refresh interval of 1500 ms or a map named `my car`, is refused by the import of a file. Every backup written while the base holds it, the `Initial` backup included, is refused by a restore: correct these values in the administration after the import (see [The import of `GEOLOC_OBJECTS` reproduces the `json` mode](configuration.md#the-import-of-geoloc_objects-reproduces-the-json-mode)).
+A value imported as the `json` mode served it, such as a refresh interval of 1500 ms or a map named `my car`, is refused by the import of a file. Every backup written while the base holds it, the `Initial` backup included, is accepted by a restore, with a warning for each value (see [the values a restore keeps](operations.md#values-a-restore-keeps)): correct these values in the administration after the import (see [The import of `GEOLOC_OBJECTS` reproduces the `json` mode](configuration.md#the-import-of-geoloc_objects-reproduces-the-json-mode)).
 
 The confirmation is refused, and nothing is imported:
 

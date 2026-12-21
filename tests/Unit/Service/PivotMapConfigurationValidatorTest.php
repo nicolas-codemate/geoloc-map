@@ -1019,8 +1019,7 @@ class PivotMapConfigurationValidatorTest extends TestCase
 
     private static function mapNameImportedAsServedInJsonMode(string $mapName): string
     {
-        return sprintf("Le nom « %s » est importé tel que le mode json le servait, avec la même adresse publique : renommer la carte dans l'administration change cette adresse. ", $mapName)
-            . PivotMessages::BACKUP_HOLDING_A_KEPT_VALUE_IS_REFUSED_MESSAGE;
+        return sprintf("Le nom « %s » est importé tel que le mode json le servait, avec la même adresse publique : renommer la carte dans l'administration change cette adresse.", $mapName);
     }
 
     /**

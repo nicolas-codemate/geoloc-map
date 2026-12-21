@@ -51,7 +51,7 @@ final readonly class PivotObjectsValidator
         }
 
         return match ($readingMode) {
-            PivotReadingMode::Strict => $this->validateEveryObject($objects, $objectsPath, $messages),
+            PivotReadingMode::Strict, PivotReadingMode::StrictKeepingJsonModeValues => $this->validateEveryObject($objects, $objectsPath, $messages, $readingMode),
             PivotReadingMode::Tolerant => $this->keepReadableObjects($objects, $objectsPath, $messages),
         };
     }
@@ -61,12 +61,17 @@ final readonly class PivotObjectsValidator
      *
      * @return list<array<string, mixed>>
      */
-    private function validateEveryObject(array $objects, string $objectsPath, PivotMessages $messages): array
+    private function validateEveryObject(array $objects, string $objectsPath, PivotMessages $messages, PivotReadingMode $readingMode): array
     {
         $normalizedObjects = [];
         $objectNameRegistry = new PivotNameRegistry();
         foreach ($objects as $objectIndex => $object) {
-            $normalizedObjects[] = $this->validateObject($object, sprintf('%s[%d]', $objectsPath, $objectIndex), $objectIndex, $objectNameRegistry, $messages);
+            $objectPath = sprintf('%s[%d]', $objectsPath, $objectIndex);
+            $normalizedObjects[] = $this->validateObject($object, $objectPath, $objectIndex, $objectNameRegistry, $messages);
+
+            if ($readingMode->keepsTheValuesJsonModeKeeps()) {
+                self::turnUrlFormatErrorsIntoWarnings($messages, $messages, $objectPath . '.url');
+            }
         }
 
         return $normalizedObjects;
@@ -88,13 +93,8 @@ final readonly class PivotObjectsValidator
             $objectMessages = new PivotMessages();
             $normalizedObject = $this->validateObject($object, $objectPath, $objectIndex, $objectNameRegistry, $objectMessages);
 
-            // A text that is not an absolute URL, for example one holding a space, has always been requested as it is in json mode.
-            $urlFormatMessages = $objectMessages->removeErrorsWithViolationCode($urlPath, Url::INVALID_URL_ERROR);
-
             $messages->appendWarningsFrom($objectMessages);
-            foreach ($urlFormatMessages as $urlFormatMessage) {
-                $messages->addViolations(PivotReadingMode::Tolerant, $urlPath, [$urlFormatMessage], $messages->keptValueContext->describeConsequenceOfAKeptValue());
-            }
+            self::turnUrlFormatErrorsIntoWarnings($objectMessages, $messages, $urlPath);
 
             if (!$objectMessages->hasErrors()) {
                 $keptObjects[] = $normalizedObject;
@@ -107,6 +107,23 @@ final readonly class PivotObjectsValidator
         }
 
         return $keptObjects;
+    }
+
+    /**
+     * A text that is not an absolute URL, for example one holding a space, has always been requested as it is in json mode.
+     */
+    private static function turnUrlFormatErrorsIntoWarnings(PivotMessages $messagesHoldingTheErrors, PivotMessages $messagesReceivingTheWarnings, string $urlPath): void
+    {
+        $urlFormatMessages = $messagesHoldingTheErrors->removeErrorsWithViolationCode($urlPath, Url::INVALID_URL_ERROR);
+
+        foreach ($urlFormatMessages as $urlFormatMessage) {
+            $messagesReceivingTheWarnings->addViolations(
+                PivotReadingMode::Tolerant,
+                $urlPath,
+                [$urlFormatMessage],
+                $messagesReceivingTheWarnings->keptValueContext->describeConsequenceOfAKeptValue(),
+            );
+        }
     }
 
     /**

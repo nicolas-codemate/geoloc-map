@@ -286,6 +286,37 @@ class GeolocObjectsImportProposalReaderTest extends KernelTestCase
         $this->assertEquals($backups[0], $replacementResult->getAfterReplacementRecordingResult()->backup);
     }
 
+    public function testInitialBackupOfTheDeviationFixtureIsRestoredWithTheKeptValuesAsWarnings(): void
+    {
+        $initialBackupContents = $this->importTheDeviationFixtureThenReplaceItWithAnotherMap();
+
+        $restoreResult = $this->getConfigurationReplacer()->restore($initialBackupContents);
+
+        $this->assertSame(ConfigurationReplacementStatus::Replaced, $restoreResult->status);
+        $this->assertSame(['delivery_fleet', 'my car', 'Admin'], $this->fetchStoredMapNamesOrderedBy('id'));
+        $this->assertSame('1500', (string) $this->fetchStoredRefreshIntervalOfMap('delivery_fleet'));
+        $this->assertSame(
+            [
+                "Carte « delivery_fleet » (1re du fichier), refresh_interval : L'intervalle de rafraîchissement doit être un nombre entier de secondes. (valeur lue : 1500 ms) " . PivotMessages::VALUE_RESTORED_AS_STORED_MESSAGE,
+                "Carte « delivery_fleet » (1re du fichier), last_known_position_max_age : La durée d'affichage de la dernière position connue doit être un nombre entier de minutes. (valeur lue : 90 s) " . PivotMessages::VALUE_RESTORED_AS_STORED_MESSAGE,
+                'Carte « delivery_fleet » (1re du fichier), objects[0].url : Saisissez une adresse absolue commençant par http:// ou https://. ' . PivotMessages::VALUE_RESTORED_AS_STORED_MESSAGE,
+                '2e carte du fichier, mapName : Le nom ne peut contenir que des lettres, des chiffres, « _ » et « - ». ' . sprintf(PivotMessages::MAP_NAME_RESTORED_AS_STORED_MESSAGE, 'my car'),
+                '3e carte du fichier, mapName : Ce nom est réservé : choisissez-en un autre. ' . sprintf(PivotMessages::MAP_NAME_RESTORED_AS_STORED_MESSAGE, 'Admin'),
+            ],
+            $restoreResult->analysisResult->warnings,
+        );
+    }
+
+    public function testInitialBackupOfTheDeviationFixtureIsStillRefusedByTheStrictImport(): void
+    {
+        $initialBackupContents = $this->importTheDeviationFixtureThenReplaceItWithAnotherMap();
+
+        $importResult = $this->getConfigurationReplacer()->import($initialBackupContents, $this->computeStoredConfigurationFingerprint());
+
+        $this->assertSame(ConfigurationReplacementStatus::RefusedByValidation, $importResult->status);
+        $this->assertSame(['other_map'], $this->fetchStoredMapNamesOrderedBy('id'));
+    }
+
     public function testMapStoredAfterTheProposalWasReadLeavesTheBaseUntouched(): void
     {
         $this->replaceGeolocObjectsEnvironmentValue(self::DEVIATION_FIXTURE_PATH);
@@ -341,13 +372,35 @@ class GeolocObjectsImportProposalReaderTest extends KernelTestCase
             '2e carte du fichier : la carte doit être un objet JSON. La carte est ignorée : le mode json ne la sert à aucune adresse.',
             "Carte « delivery_fleet » (3e du fichier), mapName : le nom « delivery_fleet » est déjà utilisé par la 1re carte du fichier. La carte est ignorée : le mode json ne sert que la première carte de ce nom. Donnez-lui un autre nom pour l'importer.",
             "Carte « Delivery_Fleet » (4e du fichier), mapName : le nom « Delivery_Fleet » ne diffère que par les majuscules de « delivery_fleet », le nom de la 1re carte du fichier. Le mode json sert les deux cartes, mais l'administration ne distingue pas les majuscules dans les noms : la carte est ignorée. Créez-la de nouveau dans l'administration sous un autre nom.",
-            "5e carte du fichier, mapName : Le nom ne peut contenir que des lettres, des chiffres, « _ » et « - ». Le nom « my car » est importé tel que le mode json le servait, avec la même adresse publique : renommer la carte dans l'administration change cette adresse. " . PivotMessages::BACKUP_HOLDING_A_KEPT_VALUE_IS_REFUSED_MESSAGE,
+            "5e carte du fichier, mapName : Le nom ne peut contenir que des lettres, des chiffres, « _ » et « - ». Le nom « my car » est importé tel que le mode json le servait, avec la même adresse publique : renommer la carte dans l'administration change cette adresse.",
             "5e carte du fichier, time_ranges[0] : L'heure « 18h00 » doit être au format HH:MM, de 00:00 à 23:59. Le créneau appliqué est de 19:00 à 20:00 : écrivez ces heures au format HH:MM pour le garder.",
-            "6e carte du fichier, mapName : Ce nom est réservé : choisissez-en un autre. Le nom « Admin » est importé tel que le mode json le servait, avec la même adresse publique : renommer la carte dans l'administration change cette adresse. " . PivotMessages::BACKUP_HOLDING_A_KEPT_VALUE_IS_REFUSED_MESSAGE,
+            "6e carte du fichier, mapName : Ce nom est réservé : choisissez-en un autre. Le nom « Admin » est importé tel que le mode json le servait, avec la même adresse publique : renommer la carte dans l'administration change cette adresse.",
             '6e carte du fichier, time_ranges : les règles horaires doivent être une liste. Les règles horaires sont ignorées.',
             "6e carte du fichier, time_ranges : Aucune règle horaire n'est gardée : la carte est toujours ouverte, comme en mode json. Corrigez ses règles dans le fichier, ou ajoutez-les ensuite dans l'administration.",
             '7e carte du fichier, mapName : Le nom ne peut contenir que des lettres, des chiffres, « _ » et « - ». La carte est ignorée : le mode json ne la sert à aucune adresse.',
         ];
+    }
+
+    private function importTheDeviationFixtureThenReplaceItWithAnotherMap(): string
+    {
+        $this->replaceGeolocObjectsEnvironmentValue(self::DEVIATION_FIXTURE_PATH);
+        $this->bootKernelWithEmptyDatabase();
+        $proposal = $this->createReader()->read();
+        $this->getConfigurationReplacer()->importGeolocObjects($proposal->getAnalysisResult(), $proposal->getConfigurationFingerprint());
+        $initialBackups = $this->getConfigurationBackupStore()->list();
+        $this->assertCount(1, $initialBackups);
+        $initialBackupContents = $this->getConfigurationBackupStore()->readDecryptedContents($initialBackups[0]->id);
+
+        $replacementResult = $this->getConfigurationReplacer()->import('[{"mapName": "other_map"}]', $this->computeStoredConfigurationFingerprint());
+        $this->assertSame(ConfigurationReplacementStatus::Replaced, $replacementResult->status);
+        $this->assertSame(['other_map'], $this->fetchStoredMapNamesOrderedBy('id'));
+
+        return $initialBackupContents;
+    }
+
+    private function fetchStoredRefreshIntervalOfMap(string $mapName): mixed
+    {
+        return $this->getDatabaseConnection()->fetchOne('SELECT refresh_interval FROM map_definition WHERE name = ?', [$mapName]);
     }
 
     private function bootKernelWithEmptyDatabase(): void

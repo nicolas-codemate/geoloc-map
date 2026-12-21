@@ -99,7 +99,7 @@ class AdministrationBackupRestoreController extends AbstractController
             return $this->renderRestorePage($backup, $timeZone, refusedBackupErrors: [self::UNDECRYPTABLE_BACKUP_MESSAGE]);
         }
 
-        $importAnalysisResult = $this->mapConfigurationImporter->analyseFileContents($plainConfigurationJson);
+        $importAnalysisResult = $this->mapConfigurationImporter->analyseBackupContents($plainConfigurationJson);
         if ($importAnalysisResult->hasErrors()) {
             return $this->renderRestorePage($backup, $timeZone, refusedBackupErrors: $importAnalysisResult->errors);
         }

@@ -51,30 +51,19 @@ final readonly class PivotMapConfigurationValidator
 
     public function validate(mixed $decodedMapConfigurations): PivotValidationResult
     {
-        if (!is_array($decodedMapConfigurations) || !array_is_list($decodedMapConfigurations)) {
-            return new PivotValidationResult([], [self::formatFileMessage(self::ROOT_NOT_A_LIST_MESSAGE)], []);
-        }
+        return $this->validateFile($decodedMapConfigurations, PivotReadingMode::Strict, new PivotMessages());
+    }
 
-        if ([] === $decodedMapConfigurations) {
-            return new PivotValidationResult([], [self::formatFileMessage(self::NO_MAP_MESSAGE)], []);
-        }
-
-        $normalizedMapConfigurations = [];
-        $messages = new PivotMessages();
-        $mapNameRegistry = new PivotNameRegistry();
-
-        foreach ($decodedMapConfigurations as $mapIndex => $mapConfiguration) {
-            $normalizedMapConfiguration = $this->mapSectionValidator->validateMapInFile($mapConfiguration, $mapIndex + 1, $mapNameRegistry, $messages);
-            if (null !== $normalizedMapConfiguration) {
-                $normalizedMapConfigurations[] = $normalizedMapConfiguration;
-            }
-        }
-
-        if ($messages->hasErrors()) {
-            return new PivotValidationResult([], $messages->getErrors(), $messages->getWarnings());
-        }
-
-        return new PivotValidationResult($normalizedMapConfigurations, [], $messages->getWarnings());
+    /**
+     * @see PivotReadingMode::StrictKeepingJsonModeValues
+     */
+    public function validateBackup(mixed $decodedMapConfigurations): PivotValidationResult
+    {
+        return $this->validateFile(
+            $decodedMapConfigurations,
+            PivotReadingMode::StrictKeepingJsonModeValues,
+            new PivotMessages(PivotKeptValueContext::BackupRestore),
+        );
     }
 
     /**
@@ -153,5 +142,32 @@ final readonly class PivotMapConfigurationValidator
     public static function formatFileMessage(string $message): string
     {
         return PivotMessages::formatMessage(self::ROOT_PATH, $message);
+    }
+
+    private function validateFile(mixed $decodedMapConfigurations, PivotReadingMode $readingMode, PivotMessages $messages): PivotValidationResult
+    {
+        if (!is_array($decodedMapConfigurations) || !array_is_list($decodedMapConfigurations)) {
+            return new PivotValidationResult([], [self::formatFileMessage(self::ROOT_NOT_A_LIST_MESSAGE)], []);
+        }
+
+        if ([] === $decodedMapConfigurations) {
+            return new PivotValidationResult([], [self::formatFileMessage(self::NO_MAP_MESSAGE)], []);
+        }
+
+        $normalizedMapConfigurations = [];
+        $mapNameRegistry = new PivotNameRegistry();
+
+        foreach ($decodedMapConfigurations as $mapIndex => $mapConfiguration) {
+            $normalizedMapConfiguration = $this->mapSectionValidator->validateMapInFile($mapConfiguration, $mapIndex + 1, $mapNameRegistry, $messages, $readingMode);
+            if (null !== $normalizedMapConfiguration) {
+                $normalizedMapConfigurations[] = $normalizedMapConfiguration;
+            }
+        }
+
+        if ($messages->hasErrors()) {
+            return new PivotValidationResult([], $messages->getErrors(), $messages->getWarnings());
+        }
+
+        return new PivotValidationResult($normalizedMapConfigurations, [], $messages->getWarnings());
     }
 }

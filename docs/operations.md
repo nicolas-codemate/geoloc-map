@@ -124,12 +124,12 @@ The file is convenient, since nothing has to be set in `.env`, but a copy of the
 
 ### Keep the key
 
-- Keep a copy of the key outside the server, in a password manager for example. If the key is lost, the stored query parameters are lost too. To recover, set a new key, then import the last export of the configuration (see [Export and import](administration.md#export-and-import)): the import replaces every map, even the maps whose objects cannot be decrypted, and the changes made since that export are lost. Without an export, [start again from `GEOLOC_OBJECTS`](installation.md#start-again-from-geoloc_objects): every change made in the base is lost.
+- Keep a copy of the key outside the server, in a password manager for example. If the key is lost, the stored query parameters are lost too. To recover, set a new key, then import the last export of the configuration (see [Export and import](administration.md#export-and-import)): the import replaces every map, even the maps whose objects cannot be decrypted, and the changes made since that export are lost. An export of a base that holds a value of the import of `GEOLOC_OBJECTS` (a refresh interval of 1500 ms, a map named `my car`) is refused by the import. Two ways out: correct these values in the administration before the export, or restore the export in the section `Restaurer depuis un fichier` of the page `Sauvegardes` (see [Restore from a file](#restore-from-a-file)), with the box `Restaurer sans sauvegarder la configuration actuelle` when objects of the base cannot be decrypted. Without an export, [start again from `GEOLOC_OBJECTS`](installation.md#start-again-from-geoloc_objects): every change made in the base is lost.
 - Keep the key apart from the copies of the base. A copy of the base stored with its key is not protected. See [Back up the server files](#back-up-the-server-files).
 - Choose where the key lives. In `.env` (readable by you only, `chmod 600`) or in the secrets of your orchestrator, it stays apart from the volume. In the key file, it is simpler to set, but it sits in the volume `geoloc_data` with the base and the backups that it opens: a copy of the whole volume is then not protected (see [Key file](#key-file)). Never put the key on a destination of the backups or in the e-mails that carry them, and keep a copy outside the server in both cases.
 - To restore a base that comes from another instance, use the key of that instance.
 - The backups of `backups/` are encrypted with the key too (see [Backups](#backups)). A backup can only be read with the key it was written with: after a lost or changed key, the older backups stay listed, but they cannot be downloaded or restored. A downloaded backup or an export does not depend on the key.
-- The application cannot change the key of a base that holds maps: with another key, the stored query parameters cannot be read. To change the key, follow [Change the encryption key](#change-the-encryption-key): export the configuration, set the new key and recreate the container, then import the exported file. The import encrypts the query parameters with the new key.
+- The application cannot change the key of a base that holds maps: with another key, the stored query parameters cannot be read. To change the key, follow [Change the encryption key](#change-the-encryption-key): export the configuration, set the new key and recreate the container, then import the exported file. The import encrypts the query parameters with the new key. An export that holds a value of the import of `GEOLOC_OBJECTS` is refused by the import: see step 5 of [Change the encryption key](#change-the-encryption-key).
 
 ### Wrong key
 
@@ -337,7 +337,7 @@ The section `Copies hors du serveur` is always shown, and tells whether a copy o
 
 ### Restore
 
-A restore replaces the whole configuration with the maps of the backup, like an import: the same checks (see [Values that refuse the import](configuration.md#values-that-refuse-the-import)), one transaction, nothing changed when anything fails, and the same consequences (see [Import](administration.md#import)): every map, time rule and object gets a new identifier, and open map pages follow the restored configuration at their next refresh. The administration addresses of the maps keep their name, and those of the objects change.
+A restore replaces the whole configuration with the maps of the backup, like an import: the same checks (see [Values that refuse the import](configuration.md#values-that-refuse-the-import)) except for the four values of [the values a restore keeps](#values-a-restore-keeps), one transaction, nothing changed when anything fails, and the same consequences (see [Import](administration.md#import)): every map, time rule and object gets a new identifier, and open map pages follow the restored configuration at their next refresh. The administration addresses of the maps keep their name, and those of the objects change.
 
 A restore keeps the manual closure of every map that has exactly the same name in the backup (see [Close a map](administration.md#close-a-map)): a backup holds no closure, so restoring one neither closes nor reopens a map.
 
@@ -345,7 +345,7 @@ A restore keeps the manual closure of every map that has exactly the same name i
 
 A restore runs these steps:
 
-1. The backup is read, decrypted and checked. A backup that cannot be decrypted, or that the current rules refuse, shows its errors on the page, without the `Restaurer` button, and nothing changes. This can happen to a backup of a base filled by an earlier version, with values that the import now refuses (see [A `GEOLOC_OBJECTS` that the `json` mode accepts can be refused](configuration.md#a-geoloc_objects-that-the-json-mode-accepts-can-be-refused)), and to every backup written while the base held a value that the import of `GEOLOC_OBJECTS` stored as the `json` mode served it, the `Initial` backup of that import included (see [The import of `GEOLOC_OBJECTS` reproduces the `json` mode](configuration.md#the-import-of-geoloc_objects-reproduces-the-json-mode)): download it, correct the file, and import it. The warnings of the check (a key that is ignored, for example) are listed on the preview, and shown as `Avertissement : …` messages after the restore, as the console prints them.
+1. The backup is read, decrypted and checked. A backup that cannot be decrypted, or that the current rules refuse, shows its errors on the page, without the `Restaurer` button, and nothing changes. This can happen to a backup of a base filled by an earlier version, with values that the import now refuses, such as a slot that ends at `24:00` (see [A `GEOLOC_OBJECTS` that the `json` mode accepts can be refused](configuration.md#a-geoloc_objects-that-the-json-mode-accepts-can-be-refused)): download it, correct the file, and import it. The four values of [the values a restore keeps](#values-a-restore-keeps) do not refuse a backup. The warnings of the check (a key that is ignored, a value kept as it was stored, for example) are listed on the preview, and shown as `Avertissement : …` messages after the restore, as the console prints them.
 2. The current configuration is saved in an `Avant restauration` backup, unless the newest backup already holds it: no file is then written. The success message names the backup that holds the previous state, with its reason (`L'état précédent est dans la sauvegarde « Avant restauration » du …`, or `« Modification »` when the newest backup is used): restore that backup to undo the restore.
    - When the current configuration holds no map, there is nothing to lose: the restore goes on without this backup.
    - When this backup cannot be written (full disk, permissions, lock file), the restore is refused and nothing changes.
@@ -355,6 +355,21 @@ A restore runs these steps:
 
 A restore refused or failed at step 3 keeps the `Avant restauration` backup of step 2 and deletes no backup: it is a backup like the others, and can be restored. The backup being restored is read at step 1, so the retention may delete it during the restore without harm.
 
+#### Values a restore keeps
+
+The import of a file refuses four values that the import of `GEOLOC_OBJECTS` stores as the `json` mode served them (see [The import of `GEOLOC_OBJECTS` reproduces the `json` mode](configuration.md#the-import-of-geoloc_objects-reproduces-the-json-mode)). A restore accepts them, restores them as they were stored, and gives one warning for each:
+
+- A map name that the form of the administration refuses but that the public address serves: `my car`, `Admin`, `_x`, a name longer than 255 characters.
+- A `refresh_interval` in the allowed range that is not a whole number of seconds (`1500`).
+- A `last_known_position_max_age` in the allowed range that is not a whole number of minutes (`90`).
+- An object URL that is not an absolute address (`/api/van`).
+
+A restore never changes them: `1500` stays `1500`, and a map named `my car` keeps its public address. The preview of the restore lists the warnings under `Ces valeurs seront restaurées avec la valeur par défaut indiquée, ignorées ou gardées telles qu'elles étaient enregistrées, comme l'indique chaque avertissement.`, each of them says `La valeur est restaurée telle qu'elle était enregistrée : corrigez-la ensuite dans l'administration, en enregistrant la carte ou l'objet avec une valeur acceptée.` (for a map name, `Le nom « my car » est restauré tel qu'il était enregistré, avec la même adresse publique : renommer la carte dans l'administration change cette adresse.`), and the same warnings are shown after the restore and printed by the console. So the `Initial` backup written after the import of `GEOLOC_OBJECTS` can be restored, like every backup written while the base holds one of these values.
+
+Any other value that the import refuses still refuses the restore: a map name that the administration cannot open (a `/` or a `%2F`, `.`, `..`), two maps whose names differ only by case, an unknown day, a slot that crosses midnight, a refresh interval out of its range, an object without name.
+
+The same rule applies to a `.json` file restored from a file (see [Restore from a file](#restore-from-a-file)). The import of the page `Export et import` and `app:configuration:import` keep refusing these four values.
+
 ### Restore from a file
 
 The section `Restaurer depuis un fichier` of the page restores one file of 1 MB at most:
@@ -362,12 +377,12 @@ The section `Restaurer depuis un fichier` of the page restores one file of 1 MB 
 - A `.json` file downloaded with `Télécharger`, on this instance or on another one, whatever its key. An export of the page `Export et import` is accepted too.
 - A `.json.enc` backup copied from the `backups/` directory of this instance or of another one, for example a copy kept outside the server, a file downloaded from a destination of `GEOLOC_BACKUP_DESTINATIONS` with your own SFTP client or S3 tool, or the attachment of a backup e-mail saved from your mailbox (see [Copies outside the server](#copies-outside-the-server)). The file is the same, byte for byte, as in `backups/`. It must be encrypted with the key of this instance: a file encrypted with another key, altered, or that is not a backup of this application is refused, and nothing changes. To use a backup of an instance with another key, download it with `Télécharger` on that instance and restore the `.json` file.
 
-Choose the file, then click `Voir l'aperçu`. The file is checked like an import (see [Values that refuse the import](configuration.md#values-that-refuse-the-import)): a refused file shows its errors in the section, and nothing is kept. Otherwise the page `Restaurer le fichier de sauvegarde ?` shows the number of maps of the file and the same preview as the restore of a backup of the list. `Restaurer` runs the steps of [Restore](#restore), with the same `Avant restauration` and `Restauration` backups. `Annuler` forgets the file and shows `La restauration a été annulée : la configuration n'a pas changé.`
+Choose the file, then click `Voir l'aperçu`. The file is checked like a backup of the list: the rules of an import (see [Values that refuse the import](configuration.md#values-that-refuse-the-import)), except for [the values a restore keeps](#values-a-restore-keeps), which a `.json` file follows too. A refused file shows its errors in the section, and nothing is kept. Otherwise the page `Restaurer le fichier de sauvegarde ?` shows the number of maps of the file and the same preview as the restore of a backup of the list. `Restaurer` runs the steps of [Restore](#restore), with the same `Avant restauration` and `Restauration` backups. `Annuler` forgets the file and shows `La restauration a été annulée : la configuration n'a pas changé.`
 
 - While it waits for the confirmation, the file is stored encrypted with `GEOLOC_ENCRYPTION_KEY` in `GEOLOC_DATA_DIR/pending-imports`, like a file waiting for an import: the session holds only its random identifier, and the file is deleted at the confirmation, at `Annuler`, and when it is found older than one hour. A file restore and an import can wait at the same time, each with its own file.
 - The confirmation is refused, and the file must be uploaded again, when the configuration was changed since the upload (`La configuration a changé depuis le dépôt du fichier : rien n'a été remplacé. Déposez à nouveau le fichier.`), or when the file has waited more than one hour (`Aucune restauration en attente : déposez à nouveau le fichier.`). When another file was uploaded in another tab since this preview, the confirmation is refused too, and the page shows the preview of that other file.
 - A `.json` file holds the query parameters in clear: delete it once restored.
-- For a `.json.enc` file larger than 1 MB, copy it into the `backups/` directory without changing its name, then restore it with `app:backup:restore` (see below). For a `.json` file larger than 1 MB, use `app:configuration:import` (see [From the console](administration.md#from-the-console)).
+- For a `.json.enc` file larger than 1 MB, copy it into the `backups/` directory without changing its name, then restore it with `app:backup:restore` (see below). For a `.json` file larger than 1 MB, use `app:configuration:import` (see [From the console](administration.md#from-the-console)): the import refuses the four values of [the values a restore keeps](#values-a-restore-keeps), so such a file has no other way. Correct these values in the file before importing it.
 
 ### Backups from the console
 
@@ -385,7 +400,7 @@ docker compose exec php bin/console app:backup:list
 docker compose exec php bin/console app:backup:create
 ```
 
-`app:backup:restore` restores the backup whose identifier it gets, with the steps of [Restore](#restore). Like `app:configuration:import`, it does not ask for a confirmation. It prints the warnings of the check, then the number of maps restored and the identifier of the `Avant restauration` backup. It exits with code 1 when the restore is refused, and nothing is replaced:
+`app:backup:restore` restores the backup whose identifier it gets, with the steps of [Restore](#restore). Like `app:configuration:import`, it does not ask for a confirmation. It prints the warnings of the check, the values it kept as they were stored included (see [the values a restore keeps](#values-a-restore-keeps)), then the number of maps restored and the identifier of the `Avant restauration` backup. It exits with code 1 when the restore is refused, and nothing is replaced:
 
 ```bash
 docker compose exec php bin/console app:backup:restore 20261207T090000.123456Z-modification-2maps
@@ -809,7 +824,7 @@ The copy may also hold a lock file and `.tmp-` files, which you can ignore.
 
 The copy of the base and the backups hold the query parameters encrypted with `GEOLOC_ENCRYPTION_KEY`. The settings archive holds `.env`, so it holds the key when the key is set there, and the copy of the key file holds it otherwise. Store them in different places: a copy of the base stored next to its key is not protected (see [Keep the key](#keep-the-key)). A copy of the whole volume holds the key file next to the base.
 
-A JSON export is a readable copy of the configuration: it can be read and edited, and imported again, even with another key or another version of the image (see [Export and import](administration.md#export-and-import)). It holds the query parameters in clear, so keep it readable by you only, in a place as safe as the key:
+A JSON export is a readable copy of the configuration: it can be read and edited, and imported again, even with another key or another version of the image (see [Export and import](administration.md#export-and-import)). When it holds a value that the import refuses but a restore keeps (see [the values a restore keeps](#values-a-restore-keeps)), restore it in the section `Restaurer depuis un fichier` of the page `Sauvegardes`. It holds the query parameters in clear, so keep it readable by you only, in a place as safe as the key:
 
 ```bash
 (umask 077 && docker compose exec -T php bin/console app:configuration:export > geoloc-export-$(date +%Y%m%d).json)
@@ -849,7 +864,7 @@ docker compose cp ./geoloc-backups-YYYYMMDD/20261207T090000.123456Z-modification
 docker compose exec php bin/console app:backup:restore 20261207T090000.123456Z-modification-2maps
 ```
 
-With another key, the backup cannot be decrypted: download it with `Télécharger` on the instance that wrote it, while that instance still runs, and restore the `.json` file in the section `Restaurer depuis un fichier`, or import it. To restore from a JSON export, import it from the administration or with `app:configuration:import` while the application runs: it replaces every map (see [Export and import](administration.md#export-and-import)).
+With another key, the backup cannot be decrypted: download it with `Télécharger` on the instance that wrote it, while that instance still runs, and restore the `.json` file in the section `Restaurer depuis un fichier`, or import it. To restore from a JSON export, import it from the administration or with `app:configuration:import` while the application runs: it replaces every map (see [Export and import](administration.md#export-and-import)). An export that holds a value of the import of `GEOLOC_OBJECTS` is refused by the import: restore it in the section `Restaurer depuis un fichier` instead.
 
 ## Security
 
@@ -963,7 +978,7 @@ The application cannot re-encrypt a base with a new key, so the change goes thro
    docker compose restart
    ```
 
-5. Check the file, import it and delete the copy in the container (see [From the console](administration.md#from-the-console)). The check shows the map with an object it cannot decrypt as modified: that is expected.
+5. Check the file, import it and delete the copy in the container (see [From the console](administration.md#from-the-console)). The check shows the map with an object it cannot decrypt as modified: that is expected. When the import refuses the file because of a value of the import of `GEOLOC_OBJECTS` (a refresh interval of 1500 ms, a map named `my car`), restore the file in the section `Restaurer depuis un fichier` of the page `Sauvegardes` instead (see [Restore from a file](#restore-from-a-file)), with the box `Restaurer sans sauvegarder la configuration actuelle`: the objects of the base cannot be decrypted with the new key. Before the change, the other way out is to correct these values in the administration and to export again.
 
 6. Check the base again, then delete the export:
 

@@ -153,7 +153,7 @@ final readonly class ConfigurationBackupRecorder
         }
 
         $holdsTheSameConfiguration = $newestBackupContents === $plainConfigurationJson
-            || $this->holdsTheSameMapsAfterImportNormalisation($newestBackupContents, $exportedMapConfigurations);
+            || $this->holdsTheSameMapsAfterRestoreNormalisation($newestBackupContents, $exportedMapConfigurations);
 
         return $holdsTheSameConfiguration ? $newestBackup : null;
     }
@@ -163,9 +163,9 @@ final readonly class ConfigurationBackupRecorder
      *
      * @param list<array<string, mixed>> $exportedMapConfigurations
      */
-    private function holdsTheSameMapsAfterImportNormalisation(string $backupContents, array $exportedMapConfigurations): bool
+    private function holdsTheSameMapsAfterRestoreNormalisation(string $backupContents, array $exportedMapConfigurations): bool
     {
-        $analysisResult = $this->mapConfigurationImporter->analyseDecodedConfiguration(json_decode($backupContents, true));
+        $analysisResult = $this->mapConfigurationImporter->analyseDecodedBackup(json_decode($backupContents, true));
 
         return !$analysisResult->hasErrors()
             && $this->mapConfigurationImporter->convertToStoredPivots($analysisResult) === $exportedMapConfigurations;

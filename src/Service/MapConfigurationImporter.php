@@ -49,22 +49,25 @@ final readonly class MapConfigurationImporter
      */
     public function analyseFileContents(string $fileContents): MapConfigurationImportAnalysisResult
     {
-        if ($this->startsWithByteOrderMark($fileContents)) {
-            return $this->refuseFile(self::BYTE_ORDER_MARK_MESSAGE);
-        }
+        return $this->analyseContentsWith($fileContents, $this->analyseDecodedConfiguration(...));
+    }
 
-        try {
-            $decodedConfiguration = json_decode($fileContents, true, 512, JSON_THROW_ON_ERROR);
-        } catch (JsonException $jsonException) {
-            return $this->refuseFile(self::describeJsonError($jsonException));
-        }
-
-        return $this->analyseDecodedConfiguration($decodedConfiguration);
+    /**
+     * @see \App\Enum\PivotReadingMode::StrictKeepingJsonModeValues
+     */
+    public function analyseBackupContents(string $fileContents): MapConfigurationImportAnalysisResult
+    {
+        return $this->analyseContentsWith($fileContents, $this->analyseDecodedBackup(...));
     }
 
     public function analyseDecodedConfiguration(mixed $decodedConfiguration): MapConfigurationImportAnalysisResult
     {
         return self::toAnalysisResult($this->pivotMapConfigurationValidator->validate($decodedConfiguration));
+    }
+
+    public function analyseDecodedBackup(mixed $decodedConfiguration): MapConfigurationImportAnalysisResult
+    {
+        return self::toAnalysisResult($this->pivotMapConfigurationValidator->validateBackup($decodedConfiguration));
     }
 
     /**
@@ -208,6 +211,24 @@ final readonly class MapConfigurationImporter
             $this->entityManager->flush();
             $this->mapManualClosureRepository->deleteManualClosuresOfMissingMaps();
         });
+    }
+
+    /**
+     * @param callable(mixed): MapConfigurationImportAnalysisResult $analyseDecodedContents
+     */
+    private function analyseContentsWith(string $fileContents, callable $analyseDecodedContents): MapConfigurationImportAnalysisResult
+    {
+        if ($this->startsWithByteOrderMark($fileContents)) {
+            return $this->refuseFile(self::BYTE_ORDER_MARK_MESSAGE);
+        }
+
+        try {
+            $decodedConfiguration = json_decode($fileContents, true, 512, JSON_THROW_ON_ERROR);
+        } catch (JsonException $jsonException) {
+            return $this->refuseFile(self::describeJsonError($jsonException));
+        }
+
+        return $analyseDecodedContents($decodedConfiguration);
     }
 
     private function startsWithByteOrderMark(string $fileContents): bool
