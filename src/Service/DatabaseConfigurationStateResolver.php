@@ -28,14 +28,10 @@ final readonly class DatabaseConfigurationStateResolver
         $usableEncryptionKeyOrigin = $this->geolocEncryptionKeyChecker->findUsableKeyOrigin();
         $hasRecognizedPasswordHash = null !== $this->administratorPasswordHash->findRecognizedHash();
 
-        if ($hasRecognizedPasswordHash) {
-            return null === $usableEncryptionKeyOrigin ? DatabaseConfigurationState::EncryptionKeyMissing : DatabaseConfigurationState::Configured;
-        }
-
         return match ($usableEncryptionKeyOrigin) {
-            null => DatabaseConfigurationState::EncryptionKeyAndPasswordHashMissing,
-            EncryptionKeyOrigin::EnvironmentVariable => DatabaseConfigurationState::PasswordHashMissingWithKeyVariable,
-            EncryptionKeyOrigin::DataDirectoryFile => DatabaseConfigurationState::PasswordHashMissingWithKeyFile,
+            null => $hasRecognizedPasswordHash ? DatabaseConfigurationState::EncryptionKeyMissing : DatabaseConfigurationState::EncryptionKeyAndPasswordHashMissing,
+            EncryptionKeyOrigin::EnvironmentVariable => $hasRecognizedPasswordHash ? DatabaseConfigurationState::Configured : DatabaseConfigurationState::PasswordHashMissingWithKeyVariable,
+            EncryptionKeyOrigin::DataDirectoryFile => $hasRecognizedPasswordHash ? DatabaseConfigurationState::Configured : DatabaseConfigurationState::PasswordHashMissingWithKeyFile,
         };
     }
 }

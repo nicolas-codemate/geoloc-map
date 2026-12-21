@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Security;
 
 use App\Enum\ConfigurationStorageMode;
+use App\Enum\DatabaseConfigurationState;
 use App\Model\AdministrationSetupAddress;
 use App\Service\AdministrationSetup;
 use App\Service\AdministrationSetupToken;
 use App\Service\ConfiguredStorageMode;
+use App\Service\DatabaseConfigurationStateResolver;
 use Closure;
 use Monolog\Attribute\WithMonologChannel;
 use Psr\Log\LoggerInterface;
@@ -31,14 +33,14 @@ use Twig\Environment;
  * and a request over HTTP is refused before any session starts and without costing a login attempt.
  * The setup page is the only /admin path that can open while the administration is disabled, and only to the holder of the
  * token printed at start: the token is turned into a session proof here, so the router and the access log after it never see it.
- * A key in GEOLOC_ENCRYPTION_KEY without a hash keeps the setup page closed too, and no token is printed.
  */
 #[AsEventListener(KernelEvents::REQUEST, priority: 48)]
 #[WithMonologChannel('admin_authentication')]
 final readonly class AdministrationGateListener
 {
     /**
-     * @param Closure(): AdministrationSetup $administrationSetupProvider
+     * @param Closure(): AdministrationSetup                $administrationSetupProvider
+     * @param Closure(): DatabaseConfigurationStateResolver $databaseConfigurationStateResolverProvider
      */
     public function __construct(
         private AdministrationAvailability $administrationAvailability,
@@ -51,6 +53,8 @@ final readonly class AdministrationGateListener
         private LoggerInterface $logger,
         #[AutowireServiceClosure(AdministrationSetup::class)]
         private Closure $administrationSetupProvider,
+        #[AutowireServiceClosure(DatabaseConfigurationStateResolver::class)]
+        private Closure $databaseConfigurationStateResolverProvider,
     ) {
     }
 
@@ -99,12 +103,15 @@ final readonly class AdministrationGateListener
             throw new NotFoundHttpException();
         }
 
-        if (($this->administrationSetupProvider)()->requirements()->isClosed()) {
-            // Closed while the administration stays disabled: nobody completed the setup, there is no login page to send to.
-            if (!$this->administrationAvailability->isEnabled()) {
-                throw new NotFoundHttpException();
-            }
-
+        $setupIsClosed = match (($this->databaseConfigurationStateResolverProvider)()->resolve()) {
+            DatabaseConfigurationState::Configured => true,
+            // Nobody completed the setup and no login page exists: a former setup proof gets a 404 like any visitor.
+            DatabaseConfigurationState::PasswordHashMissingWithKeyVariable => throw new NotFoundHttpException(),
+            DatabaseConfigurationState::PasswordHashMissingWithKeyFile,
+            DatabaseConfigurationState::EncryptionKeyMissing,
+            DatabaseConfigurationState::EncryptionKeyAndPasswordHashMissing => false,
+        };
+        if ($setupIsClosed) {
             $this->sendSetupProofHolderToLoginPage($event, $request);
 
             return;

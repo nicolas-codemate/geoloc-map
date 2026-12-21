@@ -25,10 +25,6 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 #[AsCommand(name: 'app:configuration:describe-geoloc-objects', description: 'Prints whether the maps of GEOLOC_OBJECTS wait for their import into the empty configuration database')]
 final readonly class DescribeGeolocObjectsCommand
 {
-    private const string SET_THE_PASSWORD_THROUGH_THE_SETUP_ADDRESS = 'set an administrator password through the setup address';
-
-    private const string SET_THE_PASSWORD_HASH_VARIABLE = 'set ADMIN_PASSWORD_HASH';
-
     /**
      * @param Closure(): DatabaseConfigurationStateResolver $databaseConfigurationStateResolverProvider
      * @param Closure(): GeolocObjectsImportProposalReader  $geolocObjectsImportProposalReaderProvider
@@ -54,8 +50,8 @@ final readonly class DescribeGeolocObjectsCommand
         try {
             return match (($this->databaseConfigurationStateResolverProvider)()->resolve()) {
                 DatabaseConfigurationState::Configured => $this->describeGeolocObjects($io, howToEnableTheAdministration: null),
-                DatabaseConfigurationState::PasswordHashMissingWithKeyVariable => $this->describeGeolocObjects($io, self::SET_THE_PASSWORD_HASH_VARIABLE),
-                DatabaseConfigurationState::PasswordHashMissingWithKeyFile => $this->describeGeolocObjects($io, self::SET_THE_PASSWORD_THROUGH_THE_SETUP_ADDRESS),
+                DatabaseConfigurationState::PasswordHashMissingWithKeyVariable => $this->describeGeolocObjects($io, howToEnableTheAdministration: 'set ADMIN_PASSWORD_HASH'),
+                DatabaseConfigurationState::PasswordHashMissingWithKeyFile => $this->describeGeolocObjects($io, howToEnableTheAdministration: 'set an administrator password through the setup address'),
                 DatabaseConfigurationState::EncryptionKeyMissing,
                 DatabaseConfigurationState::EncryptionKeyAndPasswordHashMissing => $this->skipWithoutEncryptionKey($io),
             };
