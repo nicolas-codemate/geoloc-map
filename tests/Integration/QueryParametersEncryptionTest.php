@@ -203,7 +203,7 @@ class QueryParametersEncryptionTest extends KernelTestCase
         $mapDefinition = $mapDefinitionRepository->findOneWithTimeRulesByName(self::MAP_NAME);
         $this->assertInstanceOf(MapDefinition::class, $mapDefinition);
 
-        return array_values($mapDefinition->getGeolocatedObjects()->toArray());
+        return $mapDefinition->getGeolocatedObjects()->getValues();
     }
 
     private function fetchRawQueryParameters(string $geolocatedObjectName): string

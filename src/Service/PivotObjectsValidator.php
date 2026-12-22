@@ -121,7 +121,7 @@ final readonly class PivotObjectsValidator
         $objectName = $normalizedObject['name'] ?? null;
         $objectNameIsValid = $this->valueChecker->reportViolations($objectName, new GeolocatedObjectNameRequirements(), $objectPath . '.name', $messages);
         if ($objectNameIsValid && is_string($objectName)) {
-            $objectNameRegistry->reportDuplicate($objectName, $objectPath . '.name', sprintf('objects[%d]', $objectIndex), $messages);
+            $objectNameRegistry->registerOrReportDuplicate($objectName, $objectPath . '.name', sprintf('objects[%d]', $objectIndex), $messages);
         }
 
         $this->validateSource($normalizedObject, $objectPath, $messages);

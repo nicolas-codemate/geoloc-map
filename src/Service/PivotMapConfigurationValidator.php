@@ -75,11 +75,6 @@ final readonly class PivotMapConfigurationValidator
         return $this->readFile($decodedMapConfigurations, PivotReadingMode::Tolerant, new PivotMessages(PivotKeptValueContext::GeolocObjectsImport));
     }
 
-    public static function describeMapByName(string $mapName): string
-    {
-        return PivotMapSectionValidator::describeMapByName($mapName);
-    }
-
     /**
      * Reads one map the way the import does, but never refuses it: the map was found by its name, so the name is not checked.
      *
@@ -103,7 +98,7 @@ final readonly class PivotMapConfigurationValidator
         $messages = new PivotMessages();
         $normalizedTimeRules = $this->timeRulesValidator->readTimeRules(
             $timeRules,
-            PivotMapSectionValidator::mapKeyPath(self::describeMapByName($mapName), 'time_ranges'),
+            PivotMapSectionValidator::mapKeyPath(PivotMapSectionValidator::describeMapByName($mapName), 'time_ranges'),
             $messages,
             PivotReadingMode::Tolerant,
         );
@@ -111,14 +106,11 @@ final readonly class PivotMapConfigurationValidator
         return new PivotTolerantReadingResult($normalizedTimeRules, $messages->getWarnings());
     }
 
-    /**
-     * @param list<string> $warnings
-     */
-    public static function refuseFile(string $message, array $warnings = []): MapConfigurationImportAnalysisResult
+    public static function refuseFile(string $message): MapConfigurationImportAnalysisResult
     {
         return new MapConfigurationImportAnalysisResult(
             errors: [PivotMessages::formatMessage(self::ROOT_PATH, $message)],
-            warnings: $warnings,
+            warnings: [],
             normalizedMapConfigurations: [],
         );
     }
@@ -151,22 +143,14 @@ final readonly class PivotMapConfigurationValidator
             }
         }
 
-        if ($messages->hasErrors()) {
-            return new MapConfigurationImportAnalysisResult(
-                errors: $messages->getErrors(),
-                warnings: $messages->getWarnings(),
-                normalizedMapConfigurations: [],
-            );
-        }
-
-        if ([] === $normalizedMapConfigurations) {
-            return self::refuseFile(self::NO_MAP_SERVED_IN_JSON_MODE_MESSAGE, $messages->getWarnings());
+        if (!$messages->hasErrors() && [] === $normalizedMapConfigurations) {
+            $messages->addError(self::ROOT_PATH, self::NO_MAP_SERVED_IN_JSON_MODE_MESSAGE);
         }
 
         return new MapConfigurationImportAnalysisResult(
-            errors: [],
+            errors: $messages->getErrors(),
             warnings: $messages->getWarnings(),
-            normalizedMapConfigurations: $normalizedMapConfigurations,
+            normalizedMapConfigurations: $messages->hasErrors() ? [] : $normalizedMapConfigurations,
         );
     }
 }

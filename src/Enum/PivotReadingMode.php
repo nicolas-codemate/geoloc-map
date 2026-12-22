@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Enum;
 
 /**
- * Strict: the import refuses every map on any error. Tolerant: json mode reads one map, replacing or dropping what is invalid.
+ * Strict: an import or a restoration reports what is invalid as errors, and any error refuses every map. Tolerant: json
+ * mode replaces or drops what is invalid, with a warning. PivotMessages::$keptValueContext tells separately whether the
+ * reading keeps the values json mode serves as they are.
  */
 enum PivotReadingMode
 {

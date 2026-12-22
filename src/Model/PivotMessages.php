@@ -55,9 +55,9 @@ final class PivotMessages
     /**
      * @param list<string> $violationMessages
      */
-    public function addWarningWithConsequence(string $path, array $violationMessages, string $consequence, string $messageSuffix = ''): void
+    public function addWarningWithConsequence(string $path, array $violationMessages, string $consequence): void
     {
-        $this->addWarning($path, implode(' ', $violationMessages) . $messageSuffix . ' ' . $consequence);
+        $this->addWarning($path, implode(' ', $violationMessages) . ' ' . $consequence);
     }
 
     public function addErrorOrWarning(PivotReadingMode $readingMode, string $path, string $message, string $consequenceWhenTolerant): void
@@ -76,25 +76,24 @@ final class PivotMessages
         string $path,
         array $violationMessages,
         string $consequenceWhenTolerant,
-        string $messageSuffix = '',
     ): void {
         if ([] === $violationMessages) {
             return;
         }
 
         match ($readingMode) {
-            PivotReadingMode::Strict => $this->addErrors($path, $violationMessages, $messageSuffix),
-            PivotReadingMode::Tolerant => $this->addWarningWithConsequence($path, $violationMessages, $consequenceWhenTolerant, $messageSuffix),
+            PivotReadingMode::Strict => $this->addErrors($path, $violationMessages),
+            PivotReadingMode::Tolerant => $this->addWarningWithConsequence($path, $violationMessages, $consequenceWhenTolerant),
         };
     }
 
     /**
      * @param list<string> $violationMessages
      */
-    public function addErrors(string $path, array $violationMessages, string $messageSuffix = ''): void
+    public function addErrors(string $path, array $violationMessages): void
     {
         foreach ($violationMessages as $violationMessage) {
-            $this->addError($path, $violationMessage . $messageSuffix);
+            $this->addError($path, $violationMessage);
         }
     }
 

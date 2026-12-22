@@ -101,7 +101,7 @@ final readonly class PivotMapSectionValidator
 
         $mapNameIsRegistered = false;
         if (is_string($mapName) && ($mapNameIsValid || $mapNameIsRefusedButKept)) {
-            $mapNameIsRegistered = $mapNameRegistry->registerOrReportDuplicate($mapName, 'la ' . $mapPositionInFile, $mapNamePath, $messages, $readingMode);
+            $mapNameIsRegistered = $mapNameRegistry->registerOrReportDuplicate($mapName, $mapNamePath, 'la ' . $mapPositionInFile, $messages, $readingMode);
         } else {
             self::reportRefusedMapName($mapName, $mapNameViolationMessages, $mapNamePath, $messages, $readingMode);
         }
@@ -323,9 +323,10 @@ final readonly class PivotMapSectionValidator
         }
 
         $valueRead = self::describeValueRead($value, $defaultValueUnit);
+        $violationMessagesWithValueRead = array_map(static fn(string $violationMessage): string => $violationMessage . $valueRead, $violationMessages);
         $keptValueContext = $messages->keptValueContext;
         if (null !== $keptValueContext && is_int($value) && $value >= $minimum && $value <= $maximum) {
-            $messages->addWarningWithConsequence($mapKeyPath, $violationMessages, $keptValueContext->describeConsequenceOfAKeptValue(), $valueRead);
+            $messages->addWarningWithConsequence($mapKeyPath, $violationMessagesWithValueRead, $keptValueContext->describeConsequenceOfAKeptValue());
 
             return $value;
         }
@@ -333,9 +334,8 @@ final readonly class PivotMapSectionValidator
         $messages->addViolations(
             $readingMode,
             $mapKeyPath,
-            $violationMessages,
+            $violationMessagesWithValueRead,
             sprintf(self::DEFAULT_VALUE_APPLIED_MESSAGE, $defaultValue, $defaultValueUnit),
-            $valueRead,
         );
 
         return $defaultWholeNumber;

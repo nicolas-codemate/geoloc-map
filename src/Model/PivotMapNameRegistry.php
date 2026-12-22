@@ -12,50 +12,48 @@ use App\Enum\PivotReadingMode;
  */
 final class PivotMapNameRegistry
 {
+    private readonly PivotNameRegistry $nameRegistryIgnoringCase;
+
     /**
      * @var array<string, string>
      */
     private array $firstOwnerDescriptionsByName = [];
 
-    /**
-     * @var array<string, array{mapName: string, ownerDescription: string}>
-     */
-    private array $firstMapsByLowercasedName = [];
+    public function __construct()
+    {
+        $this->nameRegistryIgnoringCase = new PivotNameRegistry();
+    }
 
     /**
      * @return bool true when the name is registered, false when an earlier map already holds it
      */
-    public function registerOrReportDuplicate(string $mapName, string $ownerDescription, string $mapNamePath, PivotMessages $messages, PivotReadingMode $readingMode): bool
+    public function registerOrReportDuplicate(string $mapName, string $mapNamePath, string $ownerDescription, PivotMessages $messages, PivotReadingMode $readingMode): bool
     {
-        $lowercasedMapName = mb_strtolower($mapName);
+        return match ($readingMode) {
+            PivotReadingMode::Strict => $this->nameRegistryIgnoringCase->registerOrReportDuplicate($mapName, $mapNamePath, $ownerDescription, $messages),
+            PivotReadingMode::Tolerant => $this->registerOrWarnThatTheMapIsIgnored($mapName, $mapNamePath, $ownerDescription, $messages),
+        };
+    }
+
+    private function registerOrWarnThatTheMapIsIgnored(string $mapName, string $mapNamePath, string $ownerDescription, PivotMessages $messages): bool
+    {
         $firstOwnerDescription = $this->firstOwnerDescriptionsByName[$mapName] ?? null;
-        $firstMapIgnoringCase = $this->firstMapsByLowercasedName[$lowercasedMapName] ?? null;
-
         $this->firstOwnerDescriptionsByName[$mapName] ??= $ownerDescription;
-        if (null === $firstMapIgnoringCase) {
-            $this->firstMapsByLowercasedName[$lowercasedMapName] = ['mapName' => $mapName, 'ownerDescription' => $ownerDescription];
 
+        $earlierHolderIgnoringCase = $this->nameRegistryIgnoringCase->registerOrFindEarlierHolder($mapName, $ownerDescription);
+        if (null === $earlierHolderIgnoringCase) {
             return true;
         }
 
-        match ($readingMode) {
-            PivotReadingMode::Strict => $messages->addError(
-                $mapNamePath,
-                sprintf('le nom « %s » est déjà utilisé par %s.', $mapName, $firstMapIgnoringCase['ownerDescription']),
-            ),
-            PivotReadingMode::Tolerant => $messages->addWarning(
-                $mapNamePath,
-                self::describeWhyTheMapIsIgnored($mapName, $firstOwnerDescription, $firstMapIgnoringCase),
-            ),
-        };
+        $messages->addWarning($mapNamePath, self::describeWhyTheMapIsIgnored($mapName, $firstOwnerDescription, $earlierHolderIgnoringCase));
 
         return false;
     }
 
     /**
-     * @param array{mapName: string, ownerDescription: string} $firstMapIgnoringCase
+     * @param array{name: string, ownerDescription: string} $earlierHolderIgnoringCase
      */
-    private static function describeWhyTheMapIsIgnored(string $mapName, ?string $firstOwnerDescription, array $firstMapIgnoringCase): string
+    private static function describeWhyTheMapIsIgnored(string $mapName, ?string $firstOwnerDescription, array $earlierHolderIgnoringCase): string
     {
         if (null !== $firstOwnerDescription) {
             return sprintf(
@@ -68,8 +66,8 @@ final class PivotMapNameRegistry
         return sprintf(
             'le nom « %s » ne diffère que par les majuscules de « %s », le nom de %s. Le mode json sert les deux cartes, mais l\'administration ne distingue pas les majuscules dans les noms : la carte est ignorée. Créez-la de nouveau dans l\'administration sous un autre nom.',
             $mapName,
-            $firstMapIgnoringCase['mapName'],
-            $firstMapIgnoringCase['ownerDescription'],
+            $earlierHolderIgnoringCase['name'],
+            $earlierHolderIgnoringCase['ownerDescription'],
         );
     }
 }
