@@ -8,8 +8,10 @@ use App\Service\MapConfigBuilder;
 use App\Tests\Support\DeliveryVanMapTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use Doctrine\DBAL\Connection;
 use ReflectionObject;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\ErrorHandler\BufferingLogger;
 
 class DatabaseModeMapReadingMemoryTest extends WebTestCase
 {
@@ -56,6 +58,27 @@ class DatabaseModeMapReadingMemoryTest extends WebTestCase
         self::assertResponseStatusCodeSame(404);
 
         $this->assertSame([], $this->readEntriesKeptByTheBuilder($builder));
+    }
+
+    public function testAFaultyMapWritesItsWarningOnceOnTheChannelWrittenAtOnceInProduction(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps(
+            [$this->buildDeliveryVanMap(self::SECRET_API_KEY, 'fleet')],
+            keepKernelBetweenRequests: true,
+        );
+        static::getContainer()->get(Connection::class)->executeStatement('UPDATE map_definition SET refresh_interval = 1500');
+        $mapConfigurationLogger = new BufferingLogger();
+        static::getContainer()->set('monolog.logger.map_configuration', $mapConfigurationLogger);
+
+        $client->request('GET', '/fleet');
+        self::assertResponseIsSuccessful();
+        $client->request('GET', '/fleet');
+        self::assertResponseIsSuccessful();
+
+        $logs = $mapConfigurationLogger->cleanLogs();
+        $this->assertCount(1, $logs);
+        $this->assertStringStartsWith('Map "fleet": configuration warning: ', $logs[0][1]);
+        $this->assertStringContainsString('refresh_interval', $logs[0][1]);
     }
 
     /**

@@ -239,7 +239,7 @@ In `json` mode, the map is read with the rules of the import, and a map is alway
 
 When every time rule of a map is skipped, the map has no rule left, and a map without rule is open at all times: it shows its objects day and night.
 
-A worker logs the warnings of a map once, the first time it reads it, since the `json` configuration only changes at a restart: a map that nobody opens logs nothing. In `database` mode, a map is read again at each request.
+A worker logs the warnings of a map once, the first time it reads it, since the `json` configuration only changes at a restart: a map that nobody opens logs nothing. In `database` mode, a map is read again at each request, but a worker logs the same warning only once until it restarts.
 
 A map that the `json` mode does not serve logs nothing at all: an entry that is not a JSON object, a map without a usable name, the second map with the same name (see [A `GEOLOC_OBJECTS` that the `json` mode accepts can be refused](#a-geoloc_objects-that-the-json-mode-accepts-can-be-refused)). The preview of the import of `GEOLOC_OBJECTS` shows them (see [Import of `GEOLOC_OBJECTS`](administration.md#import-of-geoloc_objects)).
 
@@ -331,7 +331,7 @@ Correct the values stored as the `json` mode served them in the administration, 
 - The form of an object refuses to save a URL that is not an absolute address until it is corrected.
 - The `Réglages` tab refuses to save a name that the import refuses until the map is renamed, and renaming a map changes its public address (see [Manage maps](administration.md#manage-maps)).
 
-Until then, such a value has two costs. In `database` mode, a map is read at each request, so its warning is logged at each display of the map. And every backup holds the value, the `Initial` backup written after the import included: a restore accepts these backups and restores the value as it was stored, with a warning (see [the values a restore keeps](operations.md#values-a-restore-keeps)). An export that holds such a value is refused by the import of the page `Export et import`: restore it with `Restaurer depuis un fichier` of the page `Sauvegardes`, or correct the value in the administration before the export.
+Until then, such a value has two costs. In `database` mode, its warning is logged again by each worker, at each restart. And every backup holds the value, the `Initial` backup written after the import included: a restore accepts these backups and restores the value as it was stored, with a warning (see [the values a restore keeps](operations.md#values-a-restore-keeps)). An export that holds such a value is refused by the import of the page `Export et import`: restore it with `Restaurer depuis un fichier` of the page `Sauvegardes`, or correct the value in the administration before the export.
 
 ## Modifying Configuration at Runtime
 
