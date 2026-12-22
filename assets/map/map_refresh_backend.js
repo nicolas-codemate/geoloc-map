@@ -1,7 +1,8 @@
 import { fetchWithinDelay } from './fetch_within_delay.js';
 import { LIVE_COMPONENT_CONTENT_TYPE, MAP_PAGE_VERSION_HEADER, REFUSED_MAP_PAGE_HEADER } from './map_refresh_answer.js';
 
-export const REFRESH_TIMEOUT_MS = 20_000;
+// A server whose name server does not answer still gives the positions it knows, after about 24 s
+export const REFRESH_TIMEOUT_MS = 30_000;
 
 const MAP_COMPONENT_NAME = 'MapLive';
 const LIVE_REDIRECT_HEADER = 'X-Live-Redirect';

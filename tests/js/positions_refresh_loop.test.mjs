@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 
 import { LIVE_COMPONENT_CONTENT_TYPE, MAP_PAGE_VERSION_HEADER, OutdatedPageReason, REFUSED_MAP_PAGE_HEADER } from '../../assets/map/map_refresh_answer.js';
+import { REFRESH_TIMEOUT_MS } from '../../assets/map/map_refresh_backend.js';
 import { PositionsRefreshLoop, computeDelayAfterFailureMs } from '../../assets/map/positions_refresh_loop.js';
 import { runPendingPromises } from './support/fake_browser.mjs';
 
 const REFRESH_INTERVAL_MS = 7_000;
 const OPEN_VERSION = 'version-a';
 const OTHER_VERSION = 'version-b';
-const FROZEN_COMPONENT_DELAY_MS = 30_000;
+const FROZEN_COMPONENT_DELAY_MS = REFRESH_TIMEOUT_MS + 10_000;
 
 const createAnswer = (status, headers) => async () => ({ response: new Response(null, { status, headers }) });
 const answerPositions = (version = OPEN_VERSION) => createAnswer(200, { 'Content-Type': LIVE_COMPONENT_CONTENT_TYPE, [MAP_PAGE_VERSION_HEADER]: version });
@@ -29,7 +30,7 @@ afterEach(() => {
 async function startLoop({ requestRefresh, isWaitingForFirstPositions = true, canReload = async () => false, readRefreshIntervalMs = () => REFRESH_INTERVAL_MS }) {
     const refresh = mock.fn(requestRefresh);
     const connectionNotice = { show: mock.fn(), hide: mock.fn() };
-    const outdatedPageReloader = { canReload: mock.fn(canReload), reload: mock.fn(), forgetReloads: mock.fn() };
+    const outdatedPageReloader = { canReload: mock.fn(canReload), reload: mock.fn(), forgetOldReloads: mock.fn() };
     const loop = new PositionsRefreshLoop({
         requestRefresh: refresh,
         readRefreshIntervalMs,
@@ -76,7 +77,7 @@ test('a page still loading is refreshed at once, then at its interval', async ()
     await assertNextRefreshAfter(refresh, REFRESH_INTERVAL_MS);
     assert.equal(connectionNotice.show.mock.callCount(), 0);
     assert.equal(outdatedPageReloader.canReload.mock.callCount(), 0);
-    assert.equal(outdatedPageReloader.forgetReloads.mock.callCount(), 3);
+    assert.equal(outdatedPageReloader.forgetOldReloads.mock.callCount(), 3);
 });
 
 test('a page opened with its positions waits its interval, and its opening is the first update', async () => {
@@ -125,7 +126,7 @@ test('a refused page asks for a reload, and goes on with its retries when the re
     assert.equal(connectionNotice.show.mock.callCount(), 1);
     assert.equal(outdatedPageReloader.canReload.mock.callCount(), 2);
     assert.equal(outdatedPageReloader.reload.mock.callCount(), 0);
-    assert.equal(outdatedPageReloader.forgetReloads.mock.callCount(), 0);
+    assert.equal(outdatedPageReloader.forgetOldReloads.mock.callCount(), 0);
 });
 
 test('positions of another version count as a success, then the page is reloaded', async () => {
@@ -133,7 +134,7 @@ test('positions of another version count as a success, then the page is reloaded
 
     assert.deepEqual(outdatedPageReloader.canReload.mock.calls[0].arguments, [OutdatedPageReason.ANOTHER_VERSION]);
     assert.equal(outdatedPageReloader.reload.mock.callCount(), 1);
-    assert.equal(outdatedPageReloader.forgetReloads.mock.callCount(), 0);
+    assert.equal(outdatedPageReloader.forgetOldReloads.mock.callCount(), 0);
     await assertNextRefreshAfter(refresh, REFRESH_INTERVAL_MS);
     assert.equal(connectionNotice.show.mock.callCount(), 0);
 });
@@ -141,7 +142,7 @@ test('positions of another version count as a success, then the page is reloaded
 test('a component that never answers counts as a failure and as an outdated page', async () => {
     const { refresh, outdatedPageReloader } = await startLoop({ requestRefresh: neverAnswer });
 
-    await tick(20_000);
+    await tick(REFRESH_TIMEOUT_MS);
     await tick(9_999);
     assert.equal(outdatedPageReloader.canReload.mock.callCount(), 0);
     await tick(1);
@@ -152,8 +153,8 @@ test('a component that never answers counts as a failure and as an outdated page
 test('an answer that comes after it was given up does not cancel the next refresh', async () => {
     let sendLateAnswer;
     const { refresh } = await startLoop({ requestRefresh: () => new Promise((resolve) => { sendLateAnswer = resolve; }) });
-    await tick(20_000);
-    await tick(FROZEN_COMPONENT_DELAY_MS - 20_000);
+    await tick(REFRESH_TIMEOUT_MS);
+    await tick(FROZEN_COMPONENT_DELAY_MS - REFRESH_TIMEOUT_MS);
 
     sendLateAnswer(await answerPositions()());
     await runPendingPromises();
@@ -194,7 +195,7 @@ test('a loop stopped during a refresh neither shows a notice nor asks for a relo
     const { loop, refresh, outdatedPageReloader } = await startLoop({ requestRefresh: neverAnswer });
 
     loop.stop();
-    await tick(20_000);
+    await tick(REFRESH_TIMEOUT_MS);
     await tick(60_000);
 
     assert.equal(refresh.mock.callCount(), 1);

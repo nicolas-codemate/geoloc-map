@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Controller\MapController;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 final readonly class MapPageAddress
@@ -23,9 +24,15 @@ final readonly class MapPageAddress
 
     /**
      * The path only, never the host: behind a proxy that handles HTTPS, an address with a host could start with http://.
+     *
+     * Null when no map page has this name: the router does not check the "not admin" part of the route it generates.
      */
-    public function generatePath(string $mapName, ?int $heightInPixels): string
+    public function findPath(string $mapName, ?int $heightInPixels): ?string
     {
+        if (1 !== preg_match('{^' . MapController::MAP_NAME_ROUTE_REQUIREMENT . '$}D', $mapName)) {
+            return null;
+        }
+
         $pathParameters = ['mapName' => $mapName];
         if (null !== $heightInPixels) {
             $pathParameters[self::HEIGHT_QUERY_PARAMETER] = $heightInPixels;

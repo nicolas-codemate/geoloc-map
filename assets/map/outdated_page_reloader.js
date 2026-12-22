@@ -4,8 +4,9 @@ import { OutdatedPageReason } from './map_refresh_answer.js';
 export const PAGE_CHECK_TIMEOUT_MS = 10_000;
 
 const MINUTE_MS = 60_000;
+const LONGEST_DELAY_SINCE_PREVIOUS_RELOAD_MS = 15 * MINUTE_MS;
 // Indexed by the number of reloads already done, the last one applies from then on
-const MINIMUM_DELAYS_SINCE_PREVIOUS_RELOAD_MS = [0, MINUTE_MS, 5 * MINUTE_MS, 15 * MINUTE_MS];
+const MINIMUM_DELAYS_SINCE_PREVIOUS_RELOAD_MS = [0, MINUTE_MS, 5 * MINUTE_MS, LONGEST_DELAY_SINCE_PREVIOUS_RELOAD_MS];
 // The refreshes of a map may be 1 s apart
 const MINIMUM_DELAY_BETWEEN_PAGE_CHECKS_MS = 5_000;
 
@@ -93,7 +94,13 @@ export class OutdatedPageReloader {
     this.pageWindow.location.reload();
   }
 
-  forgetReloads() {
+  // A refresh accepted between two refusals must not bring back the reloads without a delay
+  forgetOldReloads() {
+    const { count, lastReloadAt } = this.readReloads();
+    if (count === 0 || Date.now() - lastReloadAt < LONGEST_DELAY_SINCE_PREVIOUS_RELOAD_MS) {
+      return;
+    }
+
     this.reloadsWithoutStorage = NO_RELOAD;
     try {
       this.storage?.removeItem(this.storageKey);

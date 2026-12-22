@@ -372,6 +372,8 @@ export default class extends Controller {
   }
 
   _onConnect(event) {
+    // Read by the script of map.html.twig
+    document.documentElement.dataset.mapDrawn = '';
     this.map = event.detail.map;
     this.L = event.detail.L;
     this.followMaxZoom = this.map.getZoom();

@@ -67,7 +67,7 @@ export class PositionsRefreshLoop {
     if (outdatedPageReason !== null) {
       await this.reloadPageWhenPossible(outdatedPageReason);
     } else if (hasNewPositions) {
-      this.outdatedPageReloader.forgetReloads();
+      this.outdatedPageReloader.forgetOldReloads();
     }
 
     if (!this.isStopped) {

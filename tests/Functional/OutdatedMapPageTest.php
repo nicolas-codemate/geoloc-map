@@ -6,6 +6,7 @@ namespace App\Tests\Functional;
 
 use App\Service\MapPageVersion;
 use App\Tests\Support\LivePropsExtractionTrait;
+use App\Tests\Support\MutableMapConfigurationSource;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -96,6 +97,18 @@ class OutdatedMapPageTest extends WebTestCase
         self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
         self::assertResponseNotHasHeader('Location');
         self::assertResponseHasHeader(MapPageVersion::HEADER_NAME);
+    }
+
+    public function testAMapNamedLikeTheAdministrationIsNotRedirectedToIt(): void
+    {
+        $mutableSource = static::getContainer()->get(MutableMapConfigurationSource::class);
+        $this->assertInstanceOf(MutableMapConfigurationSource::class, $mutableSource);
+        $mutableSource->replaceMapConfigurations([['mapName' => 'admin']]);
+
+        $this->refreshMap(['mapName' => 'admin', '@checksum' => self::REFUSED_CHECKSUM]);
+
+        self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
+        self::assertResponseNotHasHeader('Location');
     }
 
     /**

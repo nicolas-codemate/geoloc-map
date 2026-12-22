@@ -65,7 +65,7 @@ final readonly class OutdatedMapPageListener
                 return null;
             }
 
-            return $this->mapPageAddress->generatePath($mapName, MapPageAddress::readHeightInPixels($refusedProps['height'] ?? null));
+            return $this->mapPageAddress->findPath($mapName, MapPageAddress::readHeightInPixels($refusedProps['height'] ?? null));
         } catch (Throwable $exception) {
             $this->logger->error(sprintf('The address of an outdated map page could not be found (%s)', ThrowableLogDescriber::describe($exception)));
 

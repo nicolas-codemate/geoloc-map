@@ -145,15 +145,32 @@ test('a page refused again after each reload waits 1, 5, then 15 minutes', async
     }
 });
 
-test('the previous reloads are forgotten after a successful refresh', async () => {
+test('the previous reloads are forgotten after a successful refresh, once the last one is 15 minutes old', async () => {
     const sessionStorage = createFakeSessionStorage();
-    openPage({ sessionStorage }).reloader.reload();
+    const firstPage = openPage({ sessionStorage });
+    firstPage.reloader.reload();
+    firstPage.reloader.reload();
+
     const { reloader } = openPage({ sessionStorage, navigationType: 'reload' });
+    reloader.forgetOldReloads();
     assert.equal(await reloader.canReload(REFUSED_BY_SERVER), false);
 
-    reloader.forgetReloads();
+    mock.timers.tick(15 * MINUTE_MS);
+    reloader.forgetOldReloads();
+    reloader.reload();
+    await assertNextReloadIsAllowedAfter(openPage({ sessionStorage, navigationType: 'reload' }).reloader, MINUTE_MS);
+});
 
-    assert.equal(await reloader.canReload(REFUSED_BY_SERVER), true);
+test('a page accepted once after each reload, then refused, still spaces out its reloads', async () => {
+    const sessionStorage = createFakeSessionStorage();
+    openPage({ sessionStorage }).reloader.reload();
+
+    for (const delayMinutes of [1, 5, 15]) {
+        const { reloader } = openPage({ sessionStorage, navigationType: 'reload' });
+        reloader.forgetOldReloads();
+        await assertNextReloadIsAllowedAfter(reloader, delayMinutes * MINUTE_MS);
+        reloader.reload();
+    }
 });
 
 const refusedStorages = [
