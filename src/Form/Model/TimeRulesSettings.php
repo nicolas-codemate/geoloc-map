@@ -14,11 +14,17 @@ final class TimeRulesSettings
     #[Assert\Valid]
     public array $timeRules = [];
 
+    /**
+     * An import or a restore stores a new map under the same name, with a new id: this one tells which map the page showed.
+     */
+    public ?int $displayedMapId = null;
+
     public ?int $timeRulesVersion = null;
 
     public static function fromMapDefinition(MapDefinition $mapDefinition): self
     {
         $timeRulesSettings = new self();
+        $timeRulesSettings->displayedMapId = $mapDefinition->getId();
         $timeRulesSettings->timeRulesVersion = $mapDefinition->getTimeRulesVersion();
 
         foreach ($mapDefinition->getTimeRules() as $timeRuleDefinition) {

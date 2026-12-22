@@ -26,6 +26,11 @@ final class MapSettings
 
     public ?int $mapDefinitionId = null;
 
+    /**
+     * An import or a restore stores a new map under the same name, with a new id: this one tells which map the page showed.
+     */
+    public ?int $displayedMapId = null;
+
     public ?string $originalName = null;
 
     public ?int $storedRefreshIntervalInMilliseconds = null;
@@ -74,6 +79,7 @@ final class MapSettings
     {
         $mapSettings = new self();
         $mapSettings->mapDefinitionId = $mapDefinition->getId();
+        $mapSettings->displayedMapId = $mapDefinition->getId();
         $mapSettings->originalName = $mapDefinition->getName();
         $mapSettings->storedRefreshIntervalInMilliseconds = $mapDefinition->getRefreshInterval();
         $mapSettings->storedLastKnownPositionMaxAgeInSeconds = $mapDefinition->getLastKnownPositionMaxAge();

@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
 import { after, before, test } from 'node:test';
 
 import { installMapRefreshBackend } from '../../assets/map/map_refresh_backend.js';
 import { createFakeDocument } from './support/fake_browser.mjs';
+import { replaceStimulusWithAStub } from './support/stimulus_stub.mjs';
 
-const STIMULUS_STUB_URL = `data:text/javascript,${encodeURIComponent('export class Controller {}')}`;
 const MAP_PROPS = { mapName: 'demo', refreshInterval: 5000 };
 const requests = [];
 let answerNextRequest;
@@ -20,11 +19,7 @@ class FakeMutationObserver {
 }
 
 before(async () => {
-    registerHooks({
-        resolve: (specifier, context, nextResolve) => (specifier === '@hotwired/stimulus'
-            ? { url: STIMULUS_STUB_URL, shortCircuit: true }
-            : nextResolve(specifier, context)),
-    });
+    replaceStimulusWithAStub();
     globalThis.document = createFakeDocument();
     globalThis.MutationObserver = FakeMutationObserver;
     globalThis.window = { location: { pathname: '/demo', search: '' }, setTimeout };

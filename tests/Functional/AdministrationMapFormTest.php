@@ -231,6 +231,22 @@ class AdministrationMapFormTest extends WebTestCase
         );
     }
 
+    public function testThePageGuardsItsFormsAgainstASecondSubmissionAndASaveBehindAnOpenWindow(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+
+        $crawler = $client->request('GET', '/admin/maps/fleet/edit');
+
+        $body = $crawler->filter('body[data-controller~="repeated-submission"]');
+        $this->assertStringContainsString('submit->repeated-submission#refuse:capture', (string) $body->attr('data-action'));
+        $this->assertStringContainsString('turbo:submit-end->repeated-submission#waitForTheNextPage', (string) $body->attr('data-action'));
+        $windowActions = $crawler->filter('[data-controller="confirmation-dialog"]')->extract(['data-action']);
+        $this->assertNotSame([], $windowActions);
+        foreach ($windowActions as $windowAction) {
+            $this->assertStringContainsString('keydown@window->confirmation-dialog#swallowSaveShortcut:capture', $windowAction);
+        }
+    }
+
     public function testCreationShowsNoEmbedSection(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([]);

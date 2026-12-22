@@ -56,6 +56,20 @@ export function createFakeSessionStorage() {
     };
 }
 
+export function isEventSwallowed(handleEvent, eventProperties) {
+    const calls = [];
+    handleEvent({
+        ...eventProperties,
+        preventDefault: () => calls.push('preventDefault'),
+        stopImmediatePropagation: () => calls.push('stopImmediatePropagation'),
+    });
+    if (calls.length === 1) {
+        throw new Error(`The event was only half swallowed: ${calls[0]}`);
+    }
+
+    return calls.length === 2;
+}
+
 /**
  * The promises of a request go through several microtasks, which mocked timers do not run.
  */

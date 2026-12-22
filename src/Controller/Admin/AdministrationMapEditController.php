@@ -27,6 +27,8 @@ class AdministrationMapEditController extends AbstractController
     use RecordsConfigurationBackupAfterSaveTrait;
     use RedirectsWithFlashTrait;
 
+    private const string STALE_PAGE_MESSAGE = 'La carte a été modifiée entre-temps. Rechargez la page pour voir ses réglages actuels, puis refaites vos changements.';
+
     public function __construct(
         private readonly MapDefinitionRepository $mapDefinitionRepository,
         private readonly MapManualClosureRepository $mapManualClosureRepository,
@@ -49,6 +51,12 @@ class AdministrationMapEditController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
+            if ($mapSettings->displayedMapId !== $mapDefinition->getStoredId()) {
+                $form->addError(new FormError(self::STALE_PAGE_MESSAGE));
+
+                return $this->renderMapForm($form, $mapSettings, $mapSheetHeader);
+            }
+
             $nameBeforeEdit = $mapDefinition->getName();
             $mapSettings->applyTo($mapDefinition, $this->clock->now());
 

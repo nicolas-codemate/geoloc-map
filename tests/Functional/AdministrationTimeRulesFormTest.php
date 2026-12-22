@@ -413,6 +413,17 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertCount(0, $crawler->selectLink('Cette semaine'));
     }
 
+    public function testAWeekSentAsAnArrayShowsTheCurrentWeek(): void
+    {
+        static::mockTime(new DateTimeImmutable('2025-12-22 10:00:00'));
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::HOLIDAYS_CLOSED_AFTER_WEEKDAYS]);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet') . '?week[]=2025-12-31');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame('Semaine du lundi 22/12', $crawler->filter('#upcoming-days-title')->text());
+    }
+
     public function testTheLastShowableWeekOffersNoNextWeek(): void
     {
         static::mockTime(new DateTimeImmutable('2025-12-22 10:00:00'));

@@ -10,7 +10,7 @@
     <link rel="icon" href="{{ asset('images/favicon.svg') }}" type="image/svg+xml">
     {% block importmap %}{{ importmap('admin') }}{% endblock %}
 </head>
-<body>
+<body data-controller="repeated-submission" data-action="submit->repeated-submission#refuse:capture turbo:submit-end->repeated-submission#waitForTheNextPage">
 {% if app.user %}
     <header class="app-header">
         <nav aria-label="Administration">
