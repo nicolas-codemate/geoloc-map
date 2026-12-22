@@ -191,14 +191,13 @@ class MapDefinitionRepository extends ServiceEntityRepository
     }
 
     /**
-     * Hydrates the object and its map, so it decrypts its query parameters and fails when they cannot be decrypted.
+     * Hydrates the object, so it decrypts its query parameters and fails when they cannot be decrypted.
      */
     public function findGeolocatedObjectOfMap(int $mapDefinitionId, int $geolocatedObjectId): ?GeolocatedObjectDefinition
     {
         $queryBuilder = $this->getEntityManager()->createQueryBuilder()
-            ->select('geolocatedObject', 'mapDefinition')
-            ->from(GeolocatedObjectDefinition::class, 'geolocatedObject')
-            ->innerJoin('geolocatedObject.mapDefinition', 'mapDefinition');
+            ->select('geolocatedObject')
+            ->from(GeolocatedObjectDefinition::class, 'geolocatedObject');
 
         /** @var GeolocatedObjectDefinition|null $geolocatedObject */
         $geolocatedObject = $this->restrictToGeolocatedObjectOfMap($queryBuilder, $mapDefinitionId, $geolocatedObjectId)
@@ -323,15 +322,20 @@ class MapDefinitionRepository extends ServiceEntityRepository
     }
 
     /**
-     * @return array{id: int, name: string, timeRuleCount: int, geolocatedObjectCount: int}|null
+     * @return array{id: int, name: string, timeRuleCount: int, geolocatedObjectCount: int}
+     *
+     * @throws UnknownMapException
      */
-    public function findMapSummary(int $mapDefinitionId): ?array
+    public function getMapSummary(int $mapDefinitionId): array
     {
-        return $this->findOneMapSummary(
-            $this->createMapSummaryQueryBuilder()
-                ->where('mapDefinition.id = :mapDefinitionId')
-                ->setParameter('mapDefinitionId', $mapDefinitionId),
-        );
+        /** @var array{id: int, name: string, timeRuleCount: int|string, geolocatedObjectCount: int|string}|null $rawSummary */
+        $rawSummary = $this->createMapSummaryQueryBuilder()
+            ->where('mapDefinition.id = :mapDefinitionId')
+            ->setParameter('mapDefinitionId', $mapDefinitionId)
+            ->getQuery()
+            ->getOneOrNullResult(AbstractQuery::HYDRATE_ARRAY);
+
+        return $this->castMapSummaryCounts($rawSummary ?? throw new UnknownMapException());
     }
 
     /**
@@ -417,23 +421,6 @@ class MapDefinitionRepository extends ServiceEntityRepository
             ->select('mapDefinition.id', 'mapDefinition.name')
             ->addSelect(sprintf('(%s) AS timeRuleCount', $timeRuleCountQuery))
             ->addSelect(sprintf('(%s) AS geolocatedObjectCount', $geolocatedObjectCountQuery));
-    }
-
-    /**
-     * @return array{id: int, name: string, timeRuleCount: int, geolocatedObjectCount: int}|null
-     */
-    private function findOneMapSummary(QueryBuilder $mapSummaryQueryBuilder): ?array
-    {
-        /** @var array{id: int, name: string, timeRuleCount: int|string, geolocatedObjectCount: int|string}|null $rawSummary */
-        $rawSummary = $mapSummaryQueryBuilder
-            ->getQuery()
-            ->getOneOrNullResult(AbstractQuery::HYDRATE_ARRAY);
-
-        if (null === $rawSummary) {
-            return null;
-        }
-
-        return $this->castMapSummaryCounts($rawSummary);
     }
 
     /**

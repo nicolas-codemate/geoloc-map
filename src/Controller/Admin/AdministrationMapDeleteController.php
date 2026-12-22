@@ -6,7 +6,6 @@ namespace App\Controller\Admin;
 
 use App\Enum\ConfigurationBackupReason;
 use App\Form\ExpiredFormMessage;
-use App\Exception\UnknownMapException;
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
 use App\Service\ConfigurationBackupRecorder;
@@ -40,9 +39,7 @@ class AdministrationMapDeleteController extends AbstractController
         $mapId = $mapDefinition->getStoredId();
 
         if (!$request->isMethod(Request::METHOD_POST)) {
-            return $this->render('admin/map/delete.html.twig', [
-                'mapSummary' => $this->mapDefinitionRepository->findMapSummary($mapId) ?? throw new UnknownMapException(),
-            ]);
+            return $this->render('admin/map/delete.html.twig', ['mapSummary' => $this->mapDefinitionRepository->getMapSummary($mapId)]);
         }
 
         $submittedToken = $request->getPayload()->getString('_token');

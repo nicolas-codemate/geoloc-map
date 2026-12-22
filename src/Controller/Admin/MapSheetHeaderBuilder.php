@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Entity\MapDefinition;
-use App\Exception\UnknownMapException;
 use App\Model\ManualClosure;
 use App\Model\MapGeolocationSourcesSummary;
 use App\Model\MapSheetHeader;
@@ -45,7 +44,7 @@ final readonly class MapSheetHeaderBuilder
      */
     public function buildWithManualClosure(MapDefinition $mapDefinition, ?ManualClosure $manualClosure, ?MapGeolocationSourcesSummary $sourcesSummary = null): MapSheetHeader
     {
-        $mapSummary = $this->mapDefinitionRepository->findMapSummary($mapDefinition->getStoredId()) ?? throw new UnknownMapException();
+        $mapSummary = $this->mapDefinitionRepository->getMapSummary($mapDefinition->getStoredId());
 
         $sourcesSummary ??= $this->mapGeolocationSourcesSummarizer->summarize(
             $this->mapDefinitionRepository->findGeolocatedObjectSourceRevisionsOfMap($mapSummary['id']),

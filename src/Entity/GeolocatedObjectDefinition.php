@@ -113,11 +113,6 @@ class GeolocatedObjectDefinition
         return $this->id;
     }
 
-    public function getMapDefinition(): MapDefinition
-    {
-        return $this->mapDefinition;
-    }
-
     public function getPosition(): int
     {
         return $this->position;

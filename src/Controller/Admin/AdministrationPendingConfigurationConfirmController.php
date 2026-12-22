@@ -49,7 +49,7 @@ class AdministrationPendingConfigurationConfirmController extends AbstractContro
     {
         $payload = $request->getPayload();
         if (!$this->isCsrfTokenValid($purpose->getConfirmationTokenId(), $payload->getString('_token'))) {
-            return $this->redirectWithFlash('error', ExpiredFormMessage::TEXT, $purpose->getPreviewRouteName());
+            return $this->redirectToPreviewWithError($purpose, ExpiredFormMessage::TEXT);
         }
 
         $pendingConfiguration = $this->pendingConfigurationImportSession->findReadable($purpose);
