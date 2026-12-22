@@ -21,6 +21,7 @@ use Doctrine\Migrations\Events;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Events as OrmEvents;
 use PDOException;
+use PHPUnit\Framework\Attributes\After;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
@@ -30,10 +31,12 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\KernelInterface;
 
 /**
- * Points GEOLOC_DATA_DIR to a fresh directory for one test. Call it before booting the kernel.
+ * Points GEOLOC_DATA_DIR to a fresh directory for one test. Call it before booting the kernel. It also gives getService().
  */
 trait TemporarySqliteDatabaseTrait
 {
+    use TypedServiceTrait;
+
     private const array OVERRIDDEN_ENVIRONMENT_VARIABLES = ['GEOLOC_DATA_DIR', 'GEOLOC_CONFIG_STORAGE', 'GEOLOC_OBJECTS', 'GEOLOC_ENCRYPTION_KEY', 'GEOLOC_BACKUP_RETENTION_COUNT', 'GEOLOC_BACKUP_SCHEDULE', 'GEOLOC_BACKUP_DESTINATIONS', 'GEOLOC_BACKUP_EMAIL_RECIPIENTS', 'GEOLOC_BACKUP_EMAIL_SENDER', 'MAILER_DSN', 'SERVER_NAME', 'ADMIN_PASSWORD_HASH', 'TRUSTED_PROXIES', 'SYMFONY_TRUSTED_PROXIES'];
 
     private const string LAST_MIGRATION_WITH_CLOSURE_COLUMNS = 'App\Migrations\Version20261213170000';
@@ -91,8 +94,7 @@ trait TemporarySqliteDatabaseTrait
      */
     protected function removeGeolocObjectsEnvironmentValue(): void
     {
-        unset($_ENV['GEOLOC_OBJECTS'], $_SERVER['GEOLOC_OBJECTS']);
-        putenv('GEOLOC_OBJECTS');
+        $this->removeTestEnvironmentVariable('GEOLOC_OBJECTS');
     }
 
     /**
@@ -189,8 +191,21 @@ trait TemporarySqliteDatabaseTrait
      */
     protected function removeEncryptionKeyEnvironmentValue(): void
     {
-        unset($_ENV['GEOLOC_ENCRYPTION_KEY'], $_SERVER['GEOLOC_ENCRYPTION_KEY']);
-        putenv('GEOLOC_ENCRYPTION_KEY');
+        $this->removeTestEnvironmentVariable('GEOLOC_ENCRYPTION_KEY');
+    }
+
+    /**
+     * A null key means the variable is not set at all.
+     */
+    protected function useEncryptionKey(?string $encryptionKey): void
+    {
+        if (null === $encryptionKey) {
+            $this->removeEncryptionKeyEnvironmentValue();
+
+            return;
+        }
+
+        $this->replaceEncryptionKeyEnvironmentValue($encryptionKey);
     }
 
     /**
@@ -230,6 +245,12 @@ trait TemporarySqliteDatabaseTrait
         return password_hash(self::ADMIN_PASSWORD, PASSWORD_BCRYPT, ['cost' => 4]);
     }
 
+    protected function useDatabaseMode(): void
+    {
+        $this->useTemporarySqliteDatabase('database');
+        $this->createDatabaseSchema(self::bootKernel());
+    }
+
     protected function createDatabaseSchema(KernelInterface $kernel): void
     {
         $this->migrateDatabaseSuccessfully($kernel);
@@ -263,6 +284,11 @@ trait TemporarySqliteDatabaseTrait
         $this->assertIsArray($backupFilePaths);
 
         return array_map(basename(...), $backupFilePaths);
+    }
+
+    protected function getBackupFilePath(string $backupId): string
+    {
+        return $this->getTemporarySqliteDirectory() . '/backups/' . $backupId . '.json.enc';
     }
 
     /**
@@ -346,9 +372,7 @@ trait TemporarySqliteDatabaseTrait
 
     protected function makeEveryFlushFailWithALostConnection(string $driverMessage = 'Simulated lost connection'): void
     {
-        $entityManager = static::getContainer()->get(EntityManagerInterface::class);
-        $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
-        $entityManager->getEventManager()->addEventListener(
+        $this->getService(EntityManagerInterface::class)->getEventManager()->addEventListener(
             OrmEvents::onFlush,
             new class ($driverMessage) {
                 public function __construct(private readonly string $driverMessage)
@@ -365,10 +389,7 @@ trait TemporarySqliteDatabaseTrait
 
     protected function getDatabaseConnection(): Connection
     {
-        $connection = static::getContainer()->get('doctrine.dbal.default_connection');
-        $this->assertInstanceOf(Connection::class, $connection);
-
-        return $connection;
+        return $this->getService(Connection::class, 'doctrine.dbal.default_connection');
     }
 
     protected function getTemporarySqliteDirectory(): string
@@ -381,6 +402,21 @@ trait TemporarySqliteDatabaseTrait
     protected function fetchMapId(string $mapName): int
     {
         return (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM map_definition WHERE name = ?', [$mapName]);
+    }
+
+    protected function fetchObjectId(string $objectName): int
+    {
+        return (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM geolocated_object_definition WHERE name = ?', [$objectName]);
+    }
+
+    /**
+     * @return list<array{string, int}>
+     */
+    protected function fetchStoredNamesAndPositions(): array
+    {
+        $rows = $this->getDatabaseConnection()->fetchAllNumeric('SELECT name, position FROM geolocated_object_definition ORDER BY position');
+
+        return array_map(static fn (array $row): array => [(string) $row[0], (int) $row[1]], $rows);
     }
 
     protected function fetchSourceRevision(string $mapName, string $geolocatedObjectName): string
@@ -444,10 +480,7 @@ trait TemporarySqliteDatabaseTrait
 
     protected function computeStoredConfigurationFingerprint(): string
     {
-        $mapDefinitionRepository = static::getContainer()->get(MapDefinitionRepository::class);
-        $this->assertInstanceOf(MapDefinitionRepository::class, $mapDefinitionRepository);
-
-        return $mapDefinitionRepository->computeConfigurationFingerprint();
+        return $this->getService(MapDefinitionRepository::class)->computeConfigurationFingerprint();
     }
 
     protected function readProjectFile(string $projectFileRelativePath): string
@@ -474,6 +507,10 @@ trait TemporarySqliteDatabaseTrait
         return (string) $pragmaValue;
     }
 
+    /**
+     * The negative priority runs it after tearDown(), which stops the kernel that uses the database.
+     */
+    #[After(priority: -10)]
     protected function removeTemporarySqliteDatabase(): void
     {
         foreach ($this->environmentValuesBeforeTemporaryDatabase as $variableName => $previousValues) {
@@ -500,6 +537,12 @@ trait TemporarySqliteDatabaseTrait
     {
         $_ENV[$variableName] = $value;
         $_SERVER[$variableName] = $value;
+    }
+
+    private function removeTestEnvironmentVariable(string $variableName): void
+    {
+        unset($_ENV[$variableName], $_SERVER[$variableName]);
+        putenv($variableName);
     }
 
     /**

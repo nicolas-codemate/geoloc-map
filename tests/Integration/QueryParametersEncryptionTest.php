@@ -38,13 +38,6 @@ class QueryParametersEncryptionTest extends KernelTestCase
         $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testStoredQueryParametersAppearInNoDatabaseFile(): void
     {
         $this->createDatabaseSchema(self::bootKernel());
@@ -194,13 +187,9 @@ class QueryParametersEncryptionTest extends KernelTestCase
      */
     private function findStoredGeolocatedObjects(): array
     {
-        $entityManager = static::getContainer()->get(EntityManagerInterface::class);
-        $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
-        $entityManager->clear();
+        $this->getService(EntityManagerInterface::class)->clear();
 
-        $mapDefinitionRepository = static::getContainer()->get(MapDefinitionRepository::class);
-        $this->assertInstanceOf(MapDefinitionRepository::class, $mapDefinitionRepository);
-        $mapDefinition = $mapDefinitionRepository->findOneWithTimeRulesByName(self::MAP_NAME);
+        $mapDefinition = $this->getService(MapDefinitionRepository::class)->findOneWithTimeRulesByName(self::MAP_NAME);
         $this->assertInstanceOf(MapDefinition::class, $mapDefinition);
 
         return $mapDefinition->getGeolocatedObjects()->getValues();

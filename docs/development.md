@@ -74,7 +74,7 @@ The administration refuses HTTP: `/admin` answers 403 with `Connexion sécurisé
 | `make down` | Stops the containers and keeps the volumes. |
 | `make logs` | Follows the logs. |
 | `make sh`, `make bash` | Opens a shell in the `php` container. |
-| `make test` | Runs PHPUnit, such as `make test c="--group e2e --stop-on-failure"`. |
+| `make test` | Runs PHPUnit, such as `make test c="--group slow --stop-on-failure"`. |
 | `make test-backup-destinations` | Starts the SFTP and S3 test servers, then runs the tests of the group `backup-destinations` against them. |
 | `make composer` | Runs Composer, such as `make composer c="req symfony/orm-pack"`. |
 | `make vendor` | Installs the packages of `composer.lock`, without the development packages. |

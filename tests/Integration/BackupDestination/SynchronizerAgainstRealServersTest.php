@@ -21,6 +21,7 @@ use App\Service\OwnerOnlyFileWriter;
 use App\Tests\Support\BackupDestinationSynchronizerBuilder;
 use App\Tests\Support\BackupEmailSenderBuilder;
 use App\Tests\Support\BufferedLogMessagesTrait;
+use App\Tests\Support\ConfigurationBackupStoreBuilder;
 use App\Tests\Support\ConfiguredBackupEmailDestinationBuilder;
 use App\Tests\Support\RealBackupDestinationTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
@@ -68,14 +69,10 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
         self::bootKernel();
         $this->logger = new BufferingLogger();
 
-        $container = static::getContainer();
-        $fileEncrypter = $container->get(FileEncrypter::class);
-        $this->assertInstanceOf(FileEncrypter::class, $fileEncrypter);
-        $geolocDataDirectory = $container->get(GeolocDataDirectory::class);
-        $this->assertInstanceOf(GeolocDataDirectory::class, $geolocDataDirectory);
+        $geolocDataDirectory = $this->getService(GeolocDataDirectory::class);
 
         $geolocDataDirectoryProvider = static fn (): GeolocDataDirectory => $geolocDataDirectory;
-        $this->backupStore = new ConfigurationBackupStore($fileEncrypter, new Filesystem(), new OwnerOnlyFileWriter(new Filesystem()), new NativeClock(), $geolocDataDirectoryProvider);
+        $this->backupStore = ConfigurationBackupStoreBuilder::build($this->getService(FileEncrypter::class), $geolocDataDirectory, new NativeClock());
         $this->statusStore = new BackupDestinationStatusStore(new DataDirectoryJsonFile(new Filesystem(), new OwnerOnlyFileWriter(new Filesystem())), $geolocDataDirectoryProvider, $this->backupStore);
         $this->setUpIsComplete = true;
     }
@@ -86,12 +83,9 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
             foreach ([$this->sftpDestinationDsn, $this->s3DestinationDsn] as $destinationDsn) {
                 $this->createRealFilesystem($this->resolveRealDestination($destinationDsn))->deleteDirectory($this->testDirectoryName);
             }
-            $this->logger->cleanLogs();
         }
 
         parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
     }
 
     public function testSendsTheBackupsToEachServerThenRotatesThemThereLeavingAForeignFile(): void

@@ -6,10 +6,11 @@ namespace App\Tests\Functional;
 
 use App\Service\DatabaseMapConfigurationSource;
 use App\Tests\Support\ErrorSummaryAssertionsTrait;
+use App\Tests\Support\GeolocatedObjectPagesTrait;
+use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\DomCrawler\Crawler;
@@ -18,6 +19,8 @@ use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 class AdministrationGeolocatedObjectFormTest extends WebTestCase
 {
     use ErrorSummaryAssertionsTrait;
+    use GeolocatedObjectPagesTrait;
+    use GeolocatedObjectsPoolCleanupTrait;
     use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
@@ -44,17 +47,6 @@ class AdministrationGeolocatedObjectFormTest extends WebTestCase
             ],
         ],
     ];
-
-    protected function tearDown(): void
-    {
-        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
-        $geolocatedObjectsPool->clear();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
 
     public function testCreatingASimulationObjectMakesItsMarkerAppearOnAnOpenPageAtItsNextRefresh(): void
     {
@@ -682,19 +674,6 @@ class AdministrationGeolocatedObjectFormTest extends WebTestCase
         self::assertResponseStatusCodeSame(404);
     }
 
-    public function testPagesRequireAuthentication(): void
-    {
-        $this->useTemporarySqliteDatabase('database');
-        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
-        $client = static::createClient();
-
-        $client->request('GET', '/admin/maps/fleet/objects/new');
-        self::assertResponseRedirects('/admin/login');
-
-        $client->request('GET', '/admin/maps/fleet/objects/1/edit');
-        self::assertResponseRedirects('/admin/login');
-    }
-
     public function testSubmissionWithoutCsrfTokenIsRefusedAndNothingIsStored(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);
@@ -766,30 +745,5 @@ class AdministrationGeolocatedObjectFormTest extends WebTestCase
         $this->assertIsArray($mapConfiguration);
 
         return $mapConfiguration['objects'] ?? [];
-    }
-
-    /**
-     * @return list<array{string, int}>
-     */
-    private function fetchStoredNamesAndPositions(): array
-    {
-        $rows = $this->getDatabaseConnection()->fetchAllNumeric('SELECT name, position FROM geolocated_object_definition ORDER BY position');
-
-        return array_map(static fn (array $row): array => [(string) $row[0], (int) $row[1]], $rows);
-    }
-
-    private function newObjectUrl(string $mapName): string
-    {
-        return '/admin/maps/' . $mapName . '/objects/new';
-    }
-
-    private function editObjectUrl(string $mapName, string $objectName): string
-    {
-        return '/admin/maps/' . $mapName . '/objects/' . $this->fetchObjectId($objectName) . '/edit';
-    }
-
-    private function fetchObjectId(string $objectName): int
-    {
-        return (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM geolocated_object_definition WHERE name = ?', [$objectName]);
     }
 }

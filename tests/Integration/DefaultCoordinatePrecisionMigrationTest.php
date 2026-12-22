@@ -18,13 +18,6 @@ class DefaultCoordinatePrecisionMigrationTest extends KernelTestCase
         $this->useTemporarySqliteDatabase();
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testMigrationRoundsStoredCoordinatesToSevenDecimalsAndLeavesOtherMapsAndUpdatedAtAlone(): void
     {
         $kernel = self::bootKernel();

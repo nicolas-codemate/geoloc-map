@@ -8,13 +8,14 @@ use App\Enum\EncryptionKeySetupRequirement;
 use App\Model\AdministrationSetupRequirements;
 use App\Model\PendingAdministrationSetup;
 use App\Security\AdministrationSetupSession;
+use App\Service\AdministrationSetupToken;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
 use App\Tests\Support\AdministrationSetupClientTrait;
+use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Monolog\LogRecord;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\BrowserKit\Cookie;
@@ -26,6 +27,7 @@ class AdministrationSetupGateTest extends WebTestCase
 {
     use AdministrationSecurityHeadersAssertionsTrait;
     use AdministrationSetupClientTrait;
+    use GeolocatedObjectsPoolCleanupTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SETUP_PATH = '/admin/setup';
@@ -51,17 +53,6 @@ class AdministrationSetupGateTest extends WebTestCase
         $testSuiteEncryptionKey = $_SERVER['GEOLOC_ENCRYPTION_KEY'] ?? null;
         $this->assertIsString($testSuiteEncryptionKey);
         $this->testSuiteEncryptionKey = $testSuiteEncryptionKey;
-    }
-
-    protected function tearDown(): void
-    {
-        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
-        $geolocatedObjectsPool->clear();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
     }
 
     public function testWithoutTokenTheSetupPageAnswersNotFoundWithoutSession(): void
@@ -447,7 +438,7 @@ class AdministrationSetupGateTest extends WebTestCase
 
     private function generateSetupToken(): string
     {
-        return $this->getAdministrationSetupToken()->generate();
+        return $this->getService(AdministrationSetupToken::class)->generate();
     }
 
     private function openSetupPage(KernelBrowser $client, string $setupToken): void
@@ -498,18 +489,14 @@ class AdministrationSetupGateTest extends WebTestCase
 
     private function getSessionCookieName(): string
     {
-        $sessionFactory = static::getContainer()->get('session.factory');
-        $this->assertInstanceOf(SessionFactoryInterface::class, $sessionFactory);
-
-        return $sessionFactory->createSession()->getName();
+        return $this->getService(SessionFactoryInterface::class, 'session.factory')->createSession()->getName();
     }
 
     private function listenToRequestAndAdministrationLogs(): void
     {
         $this->listenToAdministrationLogs();
 
-        $requestLogger = static::getContainer()->get('monolog.logger.request');
-        $this->assertInstanceOf(Logger::class, $requestLogger);
+        $requestLogger = $this->getService(Logger::class, 'monolog.logger.request');
         $this->requestLogHandler = new TestHandler();
         $requestLogger->pushHandler($this->requestLogHandler);
     }

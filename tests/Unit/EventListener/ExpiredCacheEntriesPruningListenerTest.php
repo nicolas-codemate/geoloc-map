@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace App\Tests\Unit\EventListener;
 
 use App\EventListener\ExpiredCacheEntriesPruningListener;
-use Psr\Cache\CacheItemInterface;
+use App\Tests\Support\BufferedLogMessagesTrait;
+use LogicException;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use Psr\Cache\CacheItemInterface;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LogLevel;
-use LogicException;
 use RuntimeException;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Cache\PruneableInterface;
@@ -21,6 +22,8 @@ use Symfony\Component\Lock\Store\InMemoryStore;
 
 class ExpiredCacheEntriesPruningListenerTest extends TestCase
 {
+    use BufferedLogMessagesTrait;
+
     private MockClock $clock;
 
     private BufferingLogger $logger;
@@ -38,11 +41,6 @@ class ExpiredCacheEntriesPruningListenerTest extends TestCase
         $this->logger = new BufferingLogger();
         $this->sharedApplicationCachePool = new ArrayAdapter();
         $this->sharedPruneLockFactory = new LockFactory(new InMemoryStore());
-    }
-
-    protected function tearDown(): void
-    {
-        $this->logger->cleanLogs();
     }
 
     public function testEveryPoolIsPrunedOnTheFirstCall(): void

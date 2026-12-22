@@ -6,9 +6,11 @@ namespace App\Tests\Functional;
 
 use App\Enum\DatabaseConfigurationState;
 use App\Security\AdministrationSetupSession;
+use App\Service\AdministrationSetupToken;
+use App\Service\DatabaseConfigurationStateResolver;
 use App\Tests\Support\AdministrationSetupClientTrait;
+use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\DomCrawler\Field\ChoiceFormField;
@@ -18,6 +20,7 @@ use Symfony\Component\HttpFoundation\Session\SessionInterface;
 class AdministrationSetupPageTest extends WebTestCase
 {
     use AdministrationSetupClientTrait;
+    use GeolocatedObjectsPoolCleanupTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SETUP_PATH = '/admin/setup';
@@ -35,17 +38,6 @@ class AdministrationSetupPageTest extends WebTestCase
     private const string KEY_SAVED_SENTENCE = 'La clé affichée précédemment est enregistrée';
 
     private string $setupToken;
-
-    protected function tearDown(): void
-    {
-        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
-        $geolocatedObjectsPool->clear();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
 
     public function testNewInstallationSavesTheShownKeyAndThePasswordThenLogsIn(): void
     {
@@ -67,7 +59,7 @@ class AdministrationSetupPageTest extends WebTestCase
         $this->assertFalse($this->getClientSession($client)->has(AdministrationSetupSession::PROOF_ATTRIBUTE_NAME));
         $this->assertSame($shownKey . "\n", file_get_contents($this->getEncryptionKeyFilePath()));
         $this->assertSame(0o600, fileperms($this->getEncryptionKeyFilePath()) & 0o777);
-        $this->assertSame(DatabaseConfigurationState::Configured, $this->getStateResolver()->resolve());
+        $this->assertSame(DatabaseConfigurationState::Configured, $this->getService(DatabaseConfigurationStateResolver::class)->resolve());
         $this->assertFileDoesNotExist($this->getSetupTokenHashFilePath());
 
         $client->followRedirect();
@@ -274,7 +266,7 @@ class AdministrationSetupPageTest extends WebTestCase
 
         self::assertResponseRedirects('/admin', 303);
         $this->assertSame($shownKey . "\n", file_get_contents($this->getEncryptionKeyFilePath()));
-        $this->assertSame(DatabaseConfigurationState::Configured, $this->getStateResolver()->resolve());
+        $this->assertSame(DatabaseConfigurationState::Configured, $this->getService(DatabaseConfigurationStateResolver::class)->resolve());
     }
 
     public function testKeySavedFromAnotherBrowserIsReportedAndTheFormAsksWhatRemains(): void
@@ -364,7 +356,7 @@ class AdministrationSetupPageTest extends WebTestCase
 
     private function openSetupPage(KernelBrowser $client): void
     {
-        $this->setupToken = $this->getAdministrationSetupToken()->generate();
+        $this->setupToken = $this->getService(AdministrationSetupToken::class)->generate();
 
         $client->request('GET', self::SETUP_PATH . '?token=' . $this->setupToken);
         self::assertResponseRedirects(self::SETUP_PATH, 303);

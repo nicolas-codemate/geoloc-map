@@ -19,13 +19,6 @@ class GeolocEncryptionKeySourceTest extends KernelTestCase
 
     private const string KEY_IN_VARIABLE = '6eq6rvLQDpPqXCmmDvLr53q-pAAaQzPvWjvaQacfKW4';
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testDatabaseModeFindsTheKeyFileWhenTheVariableIsRemoved(): void
     {
         $this->useTemporarySqliteDatabase('database');
@@ -113,9 +106,6 @@ class GeolocEncryptionKeySourceTest extends KernelTestCase
     private function findEncryptionKey(): ?GeolocEncryptionKey
     {
         self::bootKernel();
-        $geolocEncryptionKeySource = static::getContainer()->get(GeolocEncryptionKeySource::class);
-        $this->assertInstanceOf(GeolocEncryptionKeySource::class, $geolocEncryptionKeySource);
-
-        return $geolocEncryptionKeySource->find();
+        return $this->getService(GeolocEncryptionKeySource::class)->find();
     }
 }

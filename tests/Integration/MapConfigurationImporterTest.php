@@ -45,13 +45,6 @@ class MapConfigurationImporterTest extends KernelTestCase
         $this->createDatabaseSchema(self::bootKernel());
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     /**
      * @return iterable<string, array{string}>
      */

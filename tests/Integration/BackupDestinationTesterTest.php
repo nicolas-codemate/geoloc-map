@@ -12,13 +12,9 @@ use App\Service\BackupDestinationFailureClassifier;
 use App\Service\BackupDestinationTester;
 use App\Service\BackupEmailRecipientLoop;
 use App\Service\ConfiguredBackupDestinations;
-use App\Service\ConfigurationBackupStore;
-use App\Service\ContentEncrypter;
-use App\Service\FileEncrypter;
-use App\Service\GeolocDataDirectory;
-use App\Service\OwnerOnlyFileWriter;
 use App\Tests\Support\BackupEmailSenderBuilder;
 use App\Tests\Support\BufferedLogMessagesTrait;
+use App\Tests\Support\ConfigurationBackupStoreBuilder;
 use App\Tests\Support\ConfiguredBackupEmailDestinationBuilder;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
 use App\Tests\Support\ProgrammableMailerTransport;
@@ -30,13 +26,9 @@ use League\Flysystem\UnableToWriteFile;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LogLevel;
-use LogicException;
 use RuntimeException;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\ErrorHandler\BufferingLogger;
-use Symfony\Component\Filesystem\Filesystem;
-use Symfony\Component\KeyManagement\EnvelopeDecrypterInterface;
-use Symfony\Component\KeyManagement\EnvelopeEncrypterInterface;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
 use Symfony\Component\Mailer\Transport\NullTransport;
@@ -72,13 +64,7 @@ class BackupDestinationTesterTest extends TestCase
         $this->adapterFactory = new InMemoryBackupDestinationFilesystemAdapterFactory();
         $this->logger = new BufferingLogger();
         $this->mailerTransport = new ProgrammableMailerTransport(new NullTransport());
-        $unusedConfigurationBackupStore = new ConfigurationBackupStore(
-            new FileEncrypter(new ContentEncrypter($this->createStub(EnvelopeEncrypterInterface::class), $this->createStub(EnvelopeDecrypterInterface::class)), new Filesystem()),
-            new Filesystem(),
-            new OwnerOnlyFileWriter(new Filesystem()),
-            new MockClock(),
-            static fn (): GeolocDataDirectory => throw new LogicException('A test e-mail never reads the data directory.'),
-        );
+        $unusedConfigurationBackupStore = ConfigurationBackupStoreBuilder::buildUnused();
         $this->tester = new BackupDestinationTester(
             $this->adapterFactory,
             new BackupDestinationFailureClassifier(),
@@ -86,11 +72,6 @@ class BackupDestinationTesterTest extends TestCase
             BackupEmailSenderBuilder::build($unusedConfigurationBackupStore, new MockClock(), $this->mailerTransport),
             $this->logger,
         );
-    }
-
-    protected function tearDown(): void
-    {
-        $this->logger->cleanLogs();
     }
 
     /**

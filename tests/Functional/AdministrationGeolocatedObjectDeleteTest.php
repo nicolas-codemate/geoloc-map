@@ -6,9 +6,9 @@ namespace App\Tests\Functional;
 
 use App\Form\ExpiredFormMessage;
 use App\Tests\Support\AdministrationPageAssertionsTrait;
+use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
@@ -16,6 +16,7 @@ use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 class AdministrationGeolocatedObjectDeleteTest extends WebTestCase
 {
     use AdministrationPageAssertionsTrait;
+    use GeolocatedObjectsPoolCleanupTrait;
     use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
@@ -30,17 +31,6 @@ class AdministrationGeolocatedObjectDeleteTest extends WebTestCase
             ['name' => 'Bike', 'enable_sandbox' => true],
         ],
     ];
-
-    protected function tearDown(): void
-    {
-        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
-        $geolocatedObjectsPool->clear();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
 
     public function testConfirmationPageShowsTheNamesAndDeletesNothing(): void
     {
@@ -235,36 +225,8 @@ class AdministrationGeolocatedObjectDeleteTest extends WebTestCase
         $this->assertCount(0, $crawler->filter('main b'));
     }
 
-    public function testDeletePageRequiresAuthentication(): void
-    {
-        $this->useTemporarySqliteDatabase('database');
-        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
-        $client = static::createClient();
-
-        $client->request('GET', '/admin/maps/fleet/objects/1/delete');
-        self::assertResponseRedirects('/admin/login');
-
-        $client->request('POST', '/admin/maps/fleet/objects/1/delete');
-        self::assertResponseRedirects('/admin/login');
-    }
-
-    /**
-     * @return list<array{string, int}>
-     */
-    private function fetchStoredNamesAndPositions(): array
-    {
-        $rows = $this->getDatabaseConnection()->fetchAllNumeric('SELECT name, position FROM geolocated_object_definition ORDER BY position');
-
-        return array_map(static fn (array $row): array => [(string) $row[0], (int) $row[1]], $rows);
-    }
-
     private function deleteUrl(string $mapName, string $objectName): string
     {
         return '/admin/maps/' . $mapName . '/objects/' . $this->fetchObjectId($objectName) . '/delete';
-    }
-
-    private function fetchObjectId(string $objectName): int
-    {
-        return (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM geolocated_object_definition WHERE name = ?', [$objectName]);
     }
 }

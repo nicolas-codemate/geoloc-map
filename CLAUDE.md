@@ -32,4 +32,4 @@ Symfony app that shows geolocated objects on Leaflet maps, served by FrankenPHP 
 - The `$` of a password hash: single quotes in a `.env` file, `$$` in a Compose file.
 - A changed environment variable needs `docker compose up -d`, not `restart`.
 - Any `doctrine:migrations:*` command runs with foreign keys off, so a table rebuild cannot cascade-delete rows.
-- A test that submits the login form clears the `cache.rate_limiter` pool.
+- A test that submits the login form clears the `cache.rate_limiter` pool (`RateLimiterCleanupTrait`).

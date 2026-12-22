@@ -159,6 +159,7 @@ class ConfiguredBackupEmailDestinationTest extends TestCase
         $configuredBackupEmailDestination = ConfiguredBackupEmailDestinationBuilder::build('a@example.com', self::SENDER, 'null://null');
 
         $this->expectException(InvalidBackupEmailConfigurationException::class);
+        $this->expectExceptionMessageMatches('/\A[^\n]+\z/');
         $this->expectExceptionMessage('MAILER_DSN: it sends no mail ("null://null" is the default value) while GEOLOC_BACKUP_EMAIL_RECIPIENTS is set.');
 
         $configuredBackupEmailDestination->assertMailerTransportIsUsable();
@@ -195,6 +196,8 @@ class ConfiguredBackupEmailDestinationTest extends TestCase
         try {
             $configuredBackupEmailDestination->resolve(1);
         } catch (InvalidBackupEmailConfigurationException $refusal) {
+            $this->assertStringNotContainsString("\n", $refusal->getMessage());
+
             return $refusal->getMessage();
         }
 

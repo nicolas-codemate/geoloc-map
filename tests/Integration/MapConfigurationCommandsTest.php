@@ -8,16 +8,17 @@ use App\Enum\ConfigurationBackupReason;
 use App\Form\ConfigurationImportType;
 use App\Service\ConfigurationBackupStore;
 use App\Service\MapConfigurationExporter;
+use App\Tests\Support\ConsoleTextTrait;
 use App\Tests\Support\DeliveryVanMapTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Psr\Log\LogLevel;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Output\OutputInterface;
-use Symfony\Component\Console\Tester\ExecutionResult;
 use Symfony\Component\ErrorHandler\BufferingLogger;
 
 class MapConfigurationCommandsTest extends KernelTestCase
 {
+    use ConsoleTextTrait;
     use DeliveryVanMapTrait;
     use TemporarySqliteDatabaseTrait;
 
@@ -30,15 +31,6 @@ class MapConfigurationCommandsTest extends KernelTestCase
     private const string FILE_NAME_HOLDING_A_TAG = '<fg=red>configuration.json';
 
     private const string OBJECT_NAME_HOLDING_A_TAG = 'Van <fg=red>A';
-
-    private string $dataDirectory;
-
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
 
     public function testExportPrintsOnlyTheJsonOfTheStoredMapsOnStandardOutput(): void
     {
@@ -67,7 +59,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
                 'longitude_json_path' => 'lng',
             ]],
         ]]);
-        $expectedExport = $this->getMapConfigurationExporter()->exportAsJson();
+        $expectedExport = $this->getService(MapConfigurationExporter::class)->exportAsJson();
 
         foreach ([OutputInterface::VERBOSITY_NORMAL, OutputInterface::VERBOSITY_QUIET] as $verbosity) {
             $executionResult = self::runCommand('app:configuration:export', verbosity: $verbosity);
@@ -85,13 +77,13 @@ class MapConfigurationCommandsTest extends KernelTestCase
     {
         $this->useDatabaseMode();
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
-        $exportFilePath = $this->dataDirectory . '/export.json';
+        $exportFilePath = $this->getTemporarySqliteDirectory() . '/export.json';
 
         $executionResult = self::runCommand('app:configuration:export', ['file-path' => $exportFilePath]);
 
         $this->assertCommandIsSuccessful($executionResult);
         $this->assertSame(0o600, fileperms($exportFilePath) & 0o777);
-        $this->assertSame($this->getMapConfigurationExporter()->exportAsJson(), file_get_contents($exportFilePath));
+        $this->assertSame($this->getService(MapConfigurationExporter::class)->exportAsJson(), file_get_contents($exportFilePath));
         $this->assertStringContainsString(sprintf('Configuration exported to %s.', $exportFilePath), $this->flattenText($executionResult->getDisplay()));
         $this->assertStringContainsString('query parameters (API keys) in clear', $this->flattenText($executionResult->getErrorOutput()));
         $this->assertTextHoldsNoSecret($executionResult->getDisplay());
@@ -101,7 +93,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
     {
         $this->useDatabaseMode();
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
-        $exportFilePath = $this->dataDirectory . '/export.json';
+        $exportFilePath = $this->getTemporarySqliteDirectory() . '/export.json';
         file_put_contents($exportFilePath, 'previous contents');
         chmod($exportFilePath, 0o644);
 
@@ -109,14 +101,14 @@ class MapConfigurationCommandsTest extends KernelTestCase
 
         $this->assertCommandIsSuccessful($executionResult);
         $this->assertSame(0o600, fileperms($exportFilePath) & 0o777);
-        $this->assertSame($this->getMapConfigurationExporter()->exportAsJson(), file_get_contents($exportFilePath));
+        $this->assertSame($this->getService(MapConfigurationExporter::class)->exportAsJson(), file_get_contents($exportFilePath));
     }
 
     public function testExportToADirectoryIsRefusedAndLeavesItsPermissionsUntouched(): void
     {
         $this->useDatabaseMode();
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
-        $directoryPath = $this->dataDirectory . '/existing_directory';
+        $directoryPath = $this->getTemporarySqliteDirectory() . '/existing_directory';
         mkdir($directoryPath);
         chmod($directoryPath, 0o755);
 
@@ -136,7 +128,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
     {
         $this->useDatabaseMode();
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
-        $exportFilePath = $this->dataDirectory . '/' . self::FILE_NAME_HOLDING_A_TAG;
+        $exportFilePath = $this->getTemporarySqliteDirectory() . '/' . self::FILE_NAME_HOLDING_A_TAG;
 
         $executionResult = self::runCommand('app:configuration:export', ['file-path' => $exportFilePath]);
 
@@ -148,7 +140,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
     {
         $this->useDatabaseMode();
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
-        $directoryPath = $this->dataDirectory . '/' . self::FILE_NAME_HOLDING_A_TAG;
+        $directoryPath = $this->getTemporarySqliteDirectory() . '/' . self::FILE_NAME_HOLDING_A_TAG;
         mkdir($directoryPath);
 
         $executionResult = self::runCommand('app:configuration:export', ['file-path' => $directoryPath]);
@@ -162,7 +154,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
         $this->useDatabaseMode();
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $this->alterStoredQueryParameters('Van');
-        $exportFilePath = $this->dataDirectory . '/export.json';
+        $exportFilePath = $this->getTemporarySqliteDirectory() . '/export.json';
 
         $standardOutputExecutionResult = self::runCommand('app:configuration:export');
         $fileExecutionResult = self::runCommand('app:configuration:export', ['file-path' => $exportFilePath]);
@@ -256,7 +248,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
     public function testMissingFileIsRefused(): void
     {
         $this->useDatabaseMode();
-        $missingFilePath = $this->dataDirectory . '/missing.json';
+        $missingFilePath = $this->getTemporarySqliteDirectory() . '/missing.json';
 
         $executionResult = self::runCommand('app:configuration:import', ['file-path' => $missingFilePath]);
 
@@ -267,7 +259,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
     public function testMissingFileIsRefusedWithItsPathHoldingAConsoleTagPrintedAsGiven(): void
     {
         $this->useDatabaseMode();
-        $missingFilePath = $this->dataDirectory . '/' . self::FILE_NAME_HOLDING_A_TAG;
+        $missingFilePath = $this->getTemporarySqliteDirectory() . '/' . self::FILE_NAME_HOLDING_A_TAG;
 
         $executionResult = self::runCommand('app:configuration:import', ['file-path' => $missingFilePath]);
 
@@ -293,7 +285,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
     public function testFileLargerThanTheUploadLimitIsImported(): void
     {
         $this->useDatabaseMode();
-        $importFilePath = $this->dataDirectory . '/large.json';
+        $importFilePath = $this->getTemporarySqliteDirectory() . '/large.json';
         file_put_contents($importFilePath, str_pad('[{"mapName": "map_of_a_large_file"}]', ConfigurationImportType::MAXIMUM_FILE_SIZE_IN_BYTES + 1));
 
         $executionResult = self::runCommand('app:configuration:import', ['file-path' => $importFilePath]);
@@ -311,7 +303,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
 
         $this->assertCommandIsSuccessful($executionResult);
         $this->assertTextHoldsNoSecret($executionResult->getDisplay());
-        $this->assertStringContainsString(self::SECRET_API_KEY, $this->getMapConfigurationExporter()->exportAsJson());
+        $this->assertStringContainsString(self::SECRET_API_KEY, $this->getService(MapConfigurationExporter::class)->exportAsJson());
     }
 
     public function testImportWritesOneImportBackupOfTheImportedConfiguration(): void
@@ -323,13 +315,13 @@ class MapConfigurationCommandsTest extends KernelTestCase
         $executionResult = self::runCommand('app:configuration:import', ['file-path' => $importFilePath]);
 
         $this->assertCommandIsSuccessful($executionResult);
-        $backups = $this->getConfigurationBackupStore()->list();
+        $backups = $this->getService(ConfigurationBackupStore::class)->list();
         $this->assertCount(1, $backups);
         $this->assertSame(ConfigurationBackupReason::Import, $backups[0]->reason);
         $this->assertStringContainsString('-import-1maps', $backups[0]->id);
         $this->assertSame(
-            $this->getMapConfigurationExporter()->exportAsJson(),
-            $this->getConfigurationBackupStore()->readDecryptedContents($backups[0]->id),
+            $this->getService(MapConfigurationExporter::class)->exportAsJson(),
+            $this->getService(ConfigurationBackupStore::class)->readDecryptedContents($backups[0]->id),
         );
         $this->assertStringNotContainsString('[WARNING]', $executionResult->getDisplay());
     }
@@ -342,14 +334,14 @@ class MapConfigurationCommandsTest extends KernelTestCase
         $executionResult = self::runCommand('app:configuration:import', ['file-path' => $importFilePath, '--dry-run' => true]);
 
         $this->assertCommandIsSuccessful($executionResult);
-        $this->assertSame([], $this->getConfigurationBackupStore()->list());
-        $this->assertDirectoryDoesNotExist($this->dataDirectory . '/backups');
+        $this->assertSame([], $this->getService(ConfigurationBackupStore::class)->list());
+        $this->assertDirectoryDoesNotExist($this->getTemporarySqliteDirectory() . '/backups');
     }
 
     public function testImportIsKeptWithAWarningWhenTheBackupCannotBeWritten(): void
     {
         $this->useDatabaseMode();
-        touch($this->dataDirectory . '/backups');
+        touch($this->getTemporarySqliteDirectory() . '/backups');
         $importFilePath = $this->writeImportFile([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
 
         $executionResult = self::runCommand('app:configuration:import', ['file-path' => $importFilePath]);
@@ -379,7 +371,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
         $this->assertStringContainsString('[ERROR] The import failed, the error is logged: no map was replaced.', $this->flattenText($executionResult->getErrorOutput()));
         $this->assertTextHoldsNoSecret($executionResult->getDisplay());
         $this->assertSame(['kept_map'], $this->fetchStoredMapNamesOrderedBy('id'));
-        $this->assertSame([], $this->getConfigurationBackupStore()->list());
+        $this->assertSame([], $this->getService(ConfigurationBackupStore::class)->list());
         $this->assertSame(
             [[LogLevel::ERROR, 'Configuration import failed, nothing was replaced: Doctrine\DBAL\Exception\ConnectionException < Doctrine\DBAL\Driver\PDO\Exception < PDOException', []]],
             $logger->cleanLogs(),
@@ -406,37 +398,15 @@ class MapConfigurationCommandsTest extends KernelTestCase
         );
     }
 
-    private function useDatabaseMode(): void
-    {
-        $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
-        $this->createDatabaseSchema(self::bootKernel());
-    }
-
     /**
      * @param list<array<string, mixed>> $mapConfigurations
      */
     private function writeImportFile(array $mapConfigurations): string
     {
-        $importFilePath = $this->dataDirectory . '/import.json';
+        $importFilePath = $this->getTemporarySqliteDirectory() . '/import.json';
         file_put_contents($importFilePath, json_encode($mapConfigurations, JSON_THROW_ON_ERROR));
 
         return $importFilePath;
-    }
-
-    private function getMapConfigurationExporter(): MapConfigurationExporter
-    {
-        $mapConfigurationExporter = static::getContainer()->get(MapConfigurationExporter::class);
-        $this->assertInstanceOf(MapConfigurationExporter::class, $mapConfigurationExporter);
-
-        return $mapConfigurationExporter;
-    }
-
-    private function getConfigurationBackupStore(): ConfigurationBackupStore
-    {
-        $configurationBackupStore = static::getContainer()->get(ConfigurationBackupStore::class);
-        $this->assertInstanceOf(ConfigurationBackupStore::class, $configurationBackupStore);
-
-        return $configurationBackupStore;
     }
 
     /**
@@ -444,18 +414,10 @@ class MapConfigurationCommandsTest extends KernelTestCase
      */
     private function listDataDirectoryEntriesOtherThanSqliteJournals(): array
     {
-        $entryNames = scandir($this->dataDirectory);
+        $entryNames = scandir($this->getTemporarySqliteDirectory());
         $this->assertIsArray($entryNames);
 
         return array_values(array_diff($entryNames, ['.', '..', 'geoloc-map.sqlite-shm', 'geoloc-map.sqlite-wal']));
-    }
-
-    /**
-     * The blocks of the console style wrap long lines, which would split a sentence.
-     */
-    private function flattenText(string $text): string
-    {
-        return (string) preg_replace('/\s+/', ' ', $text);
     }
 
     private function assertTextHoldsNoSecret(string $text): void

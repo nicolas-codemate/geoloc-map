@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Service\FileEncrypter;
+use App\Tests\Support\ConsoleTextTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -12,6 +13,7 @@ use Symfony\Component\Console\Tester\ExecutionResult;
 
 class VerifyEncryptedDataCommandTest extends KernelTestCase
 {
+    use ConsoleTextTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SECRET_API_KEY = 'secret-api-key-4f9c2b';
@@ -33,13 +35,6 @@ class VerifyEncryptedDataCommandTest extends KernelTestCase
         $this->testSuiteEncryptionKey = $testSuiteEncryptionKey;
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testEveryReadableValueGivesSuccessAndASummary(): void
     {
         $this->storeFleetMapsInDatabaseMode();
@@ -48,7 +43,7 @@ class VerifyEncryptedDataCommandTest extends KernelTestCase
         $executionResult = $this->runVerifyCommand([$encryptedFilePath]);
 
         $this->assertCommandIsSuccessful($executionResult);
-        $this->assertStringContainsString('Checked 4 stored geolocated object(s) and 1 file(s). Every value is readable.', $this->flattenDisplay($executionResult));
+        $this->assertStringContainsString('Checked 4 stored geolocated object(s) and 1 file(s). Every value is readable.', $this->flattenText($executionResult->getDisplay()));
         $this->assertDisplayHoldsNoSecretAndNoKey($executionResult);
     }
 
@@ -65,7 +60,7 @@ class VerifyEncryptedDataCommandTest extends KernelTestCase
             $this->extractListedLineStarts($executionResult),
         );
         $this->assertSame('', $executionResult->getOutput());
-        $this->assertStringContainsString('Checked 4 stored geolocated object(s) and 0 file(s). 1 cannot be read.', $this->flattenDisplay($executionResult));
+        $this->assertStringContainsString('Checked 4 stored geolocated object(s) and 0 file(s). 1 cannot be read.', $this->flattenText($executionResult->getDisplay()));
         $this->assertDisplayHoldsNoSecretAndNoKey($executionResult);
     }
 
@@ -125,7 +120,7 @@ class VerifyEncryptedDataCommandTest extends KernelTestCase
             ],
             $this->extractListedLineStarts($executionResult),
         );
-        $this->assertStringContainsString('Checked 4 stored geolocated object(s) and 1 file(s). 2 cannot be read.', $this->flattenDisplay($executionResult));
+        $this->assertStringContainsString('Checked 4 stored geolocated object(s) and 1 file(s). 2 cannot be read.', $this->flattenText($executionResult->getDisplay()));
         $this->assertDisplayHoldsNoSecretAndNoKey($executionResult);
     }
 
@@ -183,7 +178,7 @@ class VerifyEncryptedDataCommandTest extends KernelTestCase
         $executionResult = $this->runVerifyCommand();
 
         $this->assertCommandFailed($executionResult);
-        $this->assertStringContainsString('GEOLOC_ENCRYPTION_KEY is not a valid key:', $this->flattenDisplay($executionResult));
+        $this->assertStringContainsString('GEOLOC_ENCRYPTION_KEY is not a valid key:', $this->flattenText($executionResult->getDisplay()));
         $this->assertSame([], $this->extractListedLineStarts($executionResult));
         $this->assertDisplayHoldsNoSecretAndNoKey($executionResult);
     }
@@ -209,8 +204,8 @@ class VerifyEncryptedDataCommandTest extends KernelTestCase
         $executionResult = $this->runVerifyCommand();
 
         $this->assertCommandIsSuccessful($executionResult);
-        $this->assertStringContainsString('json mode: no database to check.', $this->flattenDisplay($executionResult));
-        $this->assertStringContainsString('Checked 0 stored geolocated object(s) and 0 file(s). Every value is readable.', $this->flattenDisplay($executionResult));
+        $this->assertStringContainsString('json mode: no database to check.', $this->flattenText($executionResult->getDisplay()));
+        $this->assertStringContainsString('Checked 0 stored geolocated object(s) and 0 file(s). Every value is readable.', $this->flattenText($executionResult->getDisplay()));
         $this->assertFileDoesNotExist($this->dataDirectory . '/geoloc-map.sqlite');
     }
 
@@ -229,7 +224,7 @@ class VerifyEncryptedDataCommandTest extends KernelTestCase
             [sprintf('Encrypted file "%s" cannot be decrypted', $alteredFilePath)],
             $this->extractListedLineStarts($executionResult),
         );
-        $this->assertStringContainsString('Checked 0 stored geolocated object(s) and 2 file(s). 1 cannot be read.', $this->flattenDisplay($executionResult));
+        $this->assertStringContainsString('Checked 0 stored geolocated object(s) and 2 file(s). 1 cannot be read.', $this->flattenText($executionResult->getDisplay()));
     }
 
     public function testJsonModeWithFilesRefusesAMissingKey(): void
@@ -245,7 +240,7 @@ class VerifyEncryptedDataCommandTest extends KernelTestCase
         $executionResult = $this->runVerifyCommand([$readableFilePath]);
 
         $this->assertCommandFailed($executionResult);
-        $this->assertStringContainsString('GEOLOC_ENCRYPTION_KEY is empty.', $this->flattenDisplay($executionResult));
+        $this->assertStringContainsString('GEOLOC_ENCRYPTION_KEY is empty.', $this->flattenText($executionResult->getDisplay()));
     }
 
     public function testDatabaseModePassesWithTheKeyFileAndNeverPrintsIt(): void
@@ -256,7 +251,7 @@ class VerifyEncryptedDataCommandTest extends KernelTestCase
         $executionResult = $this->runVerifyCommand([$encryptedFilePath]);
 
         $this->assertCommandIsSuccessful($executionResult);
-        $this->assertStringContainsString('Checked 4 stored geolocated object(s) and 1 file(s). Every value is readable.', $this->flattenDisplay($executionResult));
+        $this->assertStringContainsString('Checked 4 stored geolocated object(s) and 1 file(s). Every value is readable.', $this->flattenText($executionResult->getDisplay()));
         $this->assertDisplayHoldsNoSecretAndNoKey($executionResult);
     }
 
@@ -291,7 +286,7 @@ class VerifyEncryptedDataCommandTest extends KernelTestCase
         $this->assertCommandFailed($executionResult);
         $this->assertStringContainsString(
             sprintf('Checked 4 stored geolocated object(s) and 0 file(s). 3 cannot be read. Check the key file "%s".', $keyFilePath),
-            $this->flattenDisplay($executionResult),
+            $this->flattenText($executionResult->getDisplay()),
         );
         $this->assertDisplayHoldsNoSecretAndNoKey($executionResult);
     }
@@ -307,7 +302,7 @@ class VerifyEncryptedDataCommandTest extends KernelTestCase
         $executionResult = $this->runVerifyCommand();
 
         $this->assertCommandFailed($executionResult);
-        $this->assertStringContainsString('3 cannot be read. Check GEOLOC_ENCRYPTION_KEY.', $this->flattenDisplay($executionResult));
+        $this->assertStringContainsString('3 cannot be read. Check GEOLOC_ENCRYPTION_KEY.', $this->flattenText($executionResult->getDisplay()));
     }
 
     public function testDatabaseModeRefusesAMalformedKeyFileWithoutPrintingIt(): void
@@ -321,7 +316,7 @@ class VerifyEncryptedDataCommandTest extends KernelTestCase
         $executionResult = $this->runVerifyCommand();
 
         $this->assertCommandFailed($executionResult);
-        $this->assertStringContainsString(sprintf('The key file "%s" does not hold a valid key:', $keyFilePath), $this->flattenDisplay($executionResult));
+        $this->assertStringContainsString(sprintf('The key file "%s" does not hold a valid key:', $keyFilePath), $this->flattenText($executionResult->getDisplay()));
         $this->assertSame([], $this->extractListedLineStarts($executionResult));
         $this->assertDisplayHoldsNoSecretAndNoKey($executionResult);
     }
@@ -340,8 +335,8 @@ class VerifyEncryptedDataCommandTest extends KernelTestCase
         $executionResult = $this->runVerifyCommand([$readableFilePath]);
 
         $this->assertCommandFailed($executionResult);
-        $this->assertStringContainsString('GEOLOC_ENCRYPTION_KEY is empty.', $this->flattenDisplay($executionResult));
-        $this->assertStringNotContainsString('key file', $this->flattenDisplay($executionResult));
+        $this->assertStringContainsString('GEOLOC_ENCRYPTION_KEY is empty.', $this->flattenText($executionResult->getDisplay()));
+        $this->assertStringNotContainsString('key file', $this->flattenText($executionResult->getDisplay()));
         $this->assertDisplayHoldsNoSecretAndNoKey($executionResult);
     }
 
@@ -382,9 +377,7 @@ class VerifyEncryptedDataCommandTest extends KernelTestCase
     private function writeEncryptedFile(string $fileName): string
     {
         $encryptedFilePath = $this->dataDirectory . '/' . $fileName;
-        $fileEncrypter = static::getContainer()->get(FileEncrypter::class);
-        $this->assertInstanceOf(FileEncrypter::class, $fileEncrypter);
-        file_put_contents($encryptedFilePath, $fileEncrypter->encryptContents('api_key: ' . self::SECRET_BACKUP_MARKER));
+        file_put_contents($encryptedFilePath, $this->getService(FileEncrypter::class)->encryptContents('api_key: ' . self::SECRET_BACKUP_MARKER));
 
         return $encryptedFilePath;
     }
@@ -396,17 +389,6 @@ class VerifyEncryptedDataCommandTest extends KernelTestCase
 
         $contents[-1] = chr(ord($contents[-1]) ^ 0x01);
         file_put_contents($filePath, $contents);
-    }
-
-    private function useEncryptionKey(?string $encryptionKey): void
-    {
-        if (null === $encryptionKey) {
-            $this->removeEncryptionKeyEnvironmentValue();
-
-            return;
-        }
-
-        $this->replaceEncryptionKeyEnvironmentValue($encryptionKey);
     }
 
     /**
@@ -427,14 +409,6 @@ class VerifyEncryptedDataCommandTest extends KernelTestCase
         preg_match_all('/^ \* (.+? cannot be (?:decrypted|read))/m', $executionResult->getErrorOutput(), $matches);
 
         return $matches[1];
-    }
-
-    /**
-     * The blocks of the console style wrap long lines, which would split a key or a sentence.
-     */
-    private function flattenDisplay(ExecutionResult $executionResult): string
-    {
-        return (string) preg_replace('/\s+/', ' ', $executionResult->getDisplay());
     }
 
     private function assertDisplayHoldsNoSecretAndNoKey(ExecutionResult $executionResult): void

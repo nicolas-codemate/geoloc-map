@@ -23,20 +23,13 @@ class AdministratorPasswordRepositoryTest extends KernelTestCase
         $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testMissingDataDirectoryGivesNoStoredHashAndIsNotCreated(): void
     {
         rmdir($this->dataDirectory);
         self::bootKernel();
 
-        $this->assertNull($this->getRepository()->findStoredPasswordHash());
-        $this->getAdministratorPasswordHash()->assertIsAbsentOrRecognized();
+        $this->assertNull($this->getService(AdministratorPasswordRepository::class)->findStoredPasswordHash());
+        $this->getService(AdministratorPasswordHash::class)->assertIsAbsentOrRecognized();
 
         $this->assertDirectoryDoesNotExist($this->dataDirectory);
     }
@@ -45,8 +38,8 @@ class AdministratorPasswordRepositoryTest extends KernelTestCase
     {
         self::bootKernel();
 
-        $this->assertNull($this->getRepository()->findStoredPasswordHash());
-        $this->getAdministratorPasswordHash()->assertIsAbsentOrRecognized();
+        $this->assertNull($this->getService(AdministratorPasswordRepository::class)->findStoredPasswordHash());
+        $this->getService(AdministratorPasswordHash::class)->assertIsAbsentOrRecognized();
 
         $this->assertSame([], array_values(array_diff((array) scandir($this->dataDirectory), ['.', '..'])));
     }
@@ -55,7 +48,7 @@ class AdministratorPasswordRepositoryTest extends KernelTestCase
     {
         $this->migrateDatabaseSuccessfully(self::bootKernel(), self::MIGRATION_BEFORE_THE_ADMINISTRATOR_PASSWORD_TABLE);
 
-        $this->assertNull($this->getRepository()->findStoredPasswordHash());
+        $this->assertNull($this->getService(AdministratorPasswordRepository::class)->findStoredPasswordHash());
         $this->assertFalse($this->getDatabaseConnection()->createSchemaManager()->tablesExist(['administrator_password']));
     }
 
@@ -63,7 +56,7 @@ class AdministratorPasswordRepositoryTest extends KernelTestCase
     {
         $this->createDatabaseSchema(self::bootKernel());
 
-        $this->assertNull($this->getRepository()->findStoredPasswordHash());
+        $this->assertNull($this->getService(AdministratorPasswordRepository::class)->findStoredPasswordHash());
     }
 
     public function testStoredHashIsRead(): void
@@ -72,13 +65,13 @@ class AdministratorPasswordRepositoryTest extends KernelTestCase
         $storedHash = self::hashAdminPassword();
         $this->storeAdministratorPasswordHash($storedHash);
 
-        $this->assertSame($storedHash, $this->getRepository()->findStoredPasswordHash());
+        $this->assertSame($storedHash, $this->getService(AdministratorPasswordRepository::class)->findStoredPasswordHash());
     }
 
     public function testHashStoredAfterAFirstReadIsFoundByTheSameKernel(): void
     {
         $this->createDatabaseSchema(self::bootKernel());
-        $administratorPasswordHash = $this->getAdministratorPasswordHash();
+        $administratorPasswordHash = $this->getService(AdministratorPasswordHash::class);
         $this->assertNull($administratorPasswordHash->findHash());
 
         $storedHash = self::hashAdminPassword();
@@ -91,31 +84,15 @@ class AdministratorPasswordRepositoryTest extends KernelTestCase
     {
         $this->createDatabaseSchema(self::bootKernel());
         $insertedHash = self::hashAdminPassword();
-        $this->getRepository()->insertPasswordHash($insertedHash);
+        $this->getService(AdministratorPasswordRepository::class)->insertPasswordHash($insertedHash);
 
         try {
-            $this->getRepository()->insertPasswordHash(self::hashAdminPassword());
+            $this->getService(AdministratorPasswordRepository::class)->insertPasswordHash(self::hashAdminPassword());
             $this->fail('A second insert must be refused.');
         } catch (UniqueConstraintViolationException) {
         }
 
-        $this->assertSame($insertedHash, $this->getRepository()->findStoredPasswordHash());
+        $this->assertSame($insertedHash, $this->getService(AdministratorPasswordRepository::class)->findStoredPasswordHash());
         $this->assertSame(1, $this->countRows('administrator_password'));
-    }
-
-    private function getRepository(): AdministratorPasswordRepository
-    {
-        $repository = static::getContainer()->get(AdministratorPasswordRepository::class);
-        $this->assertInstanceOf(AdministratorPasswordRepository::class, $repository);
-
-        return $repository;
-    }
-
-    private function getAdministratorPasswordHash(): AdministratorPasswordHash
-    {
-        $administratorPasswordHash = static::getContainer()->get(AdministratorPasswordHash::class);
-        $this->assertInstanceOf(AdministratorPasswordHash::class, $administratorPasswordHash);
-
-        return $administratorPasswordHash;
     }
 }

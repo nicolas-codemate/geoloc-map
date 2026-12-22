@@ -21,8 +21,7 @@ class UniqueMapNameValidatorTest extends KernelTestCase
 
     protected function setUp(): void
     {
-        $this->useTemporarySqliteDatabase('database');
-        $this->createDatabaseSchema(self::bootKernel());
+        $this->useDatabaseMode();
         $this->storeMapConfigurations([
             $this->createPivotMapConfiguration('fleet'),
             $this->createPivotMapConfiguration('trucks'),
@@ -32,13 +31,6 @@ class UniqueMapNameValidatorTest extends KernelTestCase
         $this->validator = $container->get(ValidatorInterface::class);
         $fleetMapDefinition = $container->get(MapDefinitionRepository::class)->findOneBy(['name' => 'fleet']);
         $this->fleetMapDefinitionId = $fleetMapDefinition->getId();
-    }
-
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
     }
 
     public function testExistingNameIsRefused(): void

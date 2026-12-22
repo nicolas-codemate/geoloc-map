@@ -7,6 +7,7 @@ namespace App\Tests\Functional;
 use App\Service\MapPageVersion;
 use App\Tests\Support\LivePropsExtractionTrait;
 use App\Tests\Support\MutableMapConfigurationSource;
+use App\Tests\Support\TypedServiceTrait;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -17,6 +18,7 @@ use Symfony\Component\HttpFoundation\Response;
 class OutdatedMapPageTest extends WebTestCase
 {
     use LivePropsExtractionTrait;
+    use TypedServiceTrait;
 
     private const MAP_NAME = 'test_map_always_open';
     private const REFUSED_CHECKSUM = 'checksum-of-another-version';
@@ -79,9 +81,7 @@ class OutdatedMapPageTest extends WebTestCase
     public function testAnOutdatedPageIsNotLoggedAsAProblem(): void
     {
         $requestLogHandler = new TestHandler();
-        $requestLogger = static::getContainer()->get('monolog.logger.request');
-        $this->assertInstanceOf(Logger::class, $requestLogger);
-        $requestLogger->pushHandler($requestLogHandler);
+        $this->getService(Logger::class, 'monolog.logger.request')->pushHandler($requestLogHandler);
 
         $this->refreshMap(['mapName' => self::MAP_NAME, '@checksum' => self::REFUSED_CHECKSUM]);
 
@@ -116,9 +116,7 @@ class OutdatedMapPageTest extends WebTestCase
 
     public function testAMapNamedLikeTheAdministrationIsNotRedirectedToIt(): void
     {
-        $mutableSource = static::getContainer()->get(MutableMapConfigurationSource::class);
-        $this->assertInstanceOf(MutableMapConfigurationSource::class, $mutableSource);
-        $mutableSource->replaceMapConfigurations([['mapName' => 'admin']]);
+        $this->getService(MutableMapConfigurationSource::class)->replaceMapConfigurations([['mapName' => 'admin']]);
 
         $this->refreshMap(['mapName' => 'admin', '@checksum' => self::REFUSED_CHECKSUM]);
 

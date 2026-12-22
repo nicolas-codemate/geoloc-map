@@ -14,6 +14,7 @@ use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
 use App\Tests\Support\BackupsDirectoryLockHolderTrait;
 use App\Tests\Support\ConfigurationBackupIdsTrait;
+use App\Tests\Support\ConfigurationBackupStoreBuilder;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeZone;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -54,13 +55,6 @@ class ConfigurationBackupStoreTest extends KernelTestCase
         self::bootKernel();
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testWrittenBackupIsListedFoundAndReadBack(): void
     {
         $plainConfigurationJson = $this->buildConfigurationJsonWithSecret();
@@ -72,7 +66,7 @@ class ConfigurationBackupStoreTest extends KernelTestCase
         $this->assertSame('2026-12-07T09:00:00.000000+00:00', $writtenBackup->createdAt->format('Y-m-d\TH:i:s.uP'));
         $this->assertSame(ConfigurationBackupReason::Manual, $writtenBackup->reason);
         $this->assertSame(1, $writtenBackup->mapCount);
-        $this->assertSame(filesize($this->backupFilePath($writtenBackup->id)), $writtenBackup->sizeInBytes);
+        $this->assertSame(filesize($this->getBackupFilePath($writtenBackup->id)), $writtenBackup->sizeInBytes);
         $this->assertEquals([$writtenBackup], $store->list());
         $this->assertEquals($writtenBackup, $store->find($writtenBackup->id));
         $this->assertSame($plainConfigurationJson, $store->readDecryptedContents($writtenBackup->id));
@@ -90,7 +84,7 @@ class ConfigurationBackupStoreTest extends KernelTestCase
     {
         $writtenBackup = $this->writeBackup($this->createStore(), $this->buildConfigurationJsonWithSecret(), ConfigurationBackupReason::Manual, 1);
 
-        $backupFilePath = $this->backupFilePath($writtenBackup->id);
+        $backupFilePath = $this->getBackupFilePath($writtenBackup->id);
         $encryptedContents = file_get_contents($backupFilePath);
         $this->assertIsString($encryptedContents);
         // assertStringNotContainsString() would print the whole binary file on failure.
@@ -126,7 +120,7 @@ class ConfigurationBackupStoreTest extends KernelTestCase
         $this->assertCount(3, $listedBackupIds);
         $this->assertSame($fourthBackup->id, $listedBackupIds[0]);
         $this->assertNotContains($firstBackup->id, $listedBackupIds);
-        $this->assertFileDoesNotExist($this->backupFilePath($firstBackup->id));
+        $this->assertFileDoesNotExist($this->getBackupFilePath($firstBackup->id));
         foreach ($foreignFilePaths as $foreignFilePath) {
             $this->assertFileExists($foreignFilePath);
         }
@@ -239,7 +233,7 @@ class ConfigurationBackupStoreTest extends KernelTestCase
     {
         $store = $this->createStore();
         mkdir($this->backupsDirectory, 0o700);
-        mkdir($this->backupFilePath(self::BACKUP_ID_AT_MOCKED_NOW));
+        mkdir($this->getBackupFilePath(self::BACKUP_ID_AT_MOCKED_NOW));
 
         try {
             $this->writeBackup($store, '[1]', ConfigurationBackupReason::Manual, 1);
@@ -262,7 +256,7 @@ class ConfigurationBackupStoreTest extends KernelTestCase
     public function testAlteredBackupCannotBeDecrypted(): void
     {
         $writtenBackup = $this->writeBackup($this->createStore(), $this->buildConfigurationJsonWithSecret(), ConfigurationBackupReason::Manual, 1);
-        $backupFilePath = $this->backupFilePath($writtenBackup->id);
+        $backupFilePath = $this->getBackupFilePath($writtenBackup->id);
         $encryptedContents = file_get_contents($backupFilePath);
         $this->assertIsString($encryptedContents);
         $encryptedContents[-1] = chr(ord($encryptedContents[-1]) ^ 0x01);
@@ -300,7 +294,7 @@ class ConfigurationBackupStoreTest extends KernelTestCase
         file_put_contents($fileOutsideBackupsPath, 'kept');
         $forgedBackupFilePath = null;
         if ('' !== $forgedBackupId && !str_contains($forgedBackupId, '/')) {
-            $forgedBackupFilePath = $this->backupFilePath($forgedBackupId);
+            $forgedBackupFilePath = $this->getBackupFilePath($forgedBackupId);
             file_put_contents($forgedBackupFilePath, 'kept');
         }
 
@@ -318,7 +312,7 @@ class ConfigurationBackupStoreTest extends KernelTestCase
         if (null !== $forgedBackupFilePath) {
             $this->assertFileExists($forgedBackupFilePath);
         }
-        $this->assertFileExists($this->backupFilePath(self::BACKUP_ID_AT_MOCKED_NOW));
+        $this->assertFileExists($this->getBackupFilePath(self::BACKUP_ID_AT_MOCKED_NOW));
     }
 
     #[DataProvider('forgedBackupIdProvider')]
@@ -357,7 +351,7 @@ class ConfigurationBackupStoreTest extends KernelTestCase
 
         $this->assertTrue($store->delete($writtenBackup->id));
 
-        $this->assertFileDoesNotExist($this->backupFilePath($writtenBackup->id));
+        $this->assertFileDoesNotExist($this->getBackupFilePath($writtenBackup->id));
         $this->assertSame([], $store->list());
         $this->assertNull($store->find($writtenBackup->id));
         $this->assertFalse($store->delete($writtenBackup->id));
@@ -402,7 +396,7 @@ class ConfigurationBackupStoreTest extends KernelTestCase
         $store = $this->createStore();
         $writtenBackup = $this->writeBackup($store, '[1]', ConfigurationBackupReason::Manual, 1);
         // A dangling link stands for a file that glob() returned and that is gone before filesize().
-        symlink($this->dataDirectory . '/removed.json.enc', $this->backupFilePath('20261207T100000.000000Z-manual-1maps'));
+        symlink($this->dataDirectory . '/removed.json.enc', $this->getBackupFilePath('20261207T100000.000000Z-manual-1maps'));
 
         $this->assertSame([$writtenBackup->id], $this->listBackupIds($store));
     }
@@ -434,7 +428,7 @@ class ConfigurationBackupStoreTest extends KernelTestCase
         $store = $this->createStore();
         $writtenBackup = $this->writeBackup($store, '[1]', ConfigurationBackupReason::BeforeRestore, 3);
 
-        $this->assertSame($writtenBackup->id, $store->parseBackupFileName(basename($this->backupFilePath($writtenBackup->id))));
+        $this->assertSame($writtenBackup->id, $store->parseBackupFileName(basename($this->getBackupFilePath($writtenBackup->id))));
     }
 
     public function testFileNamesTheStoreDoesNotWriteGiveNoId(): void
@@ -468,7 +462,7 @@ class ConfigurationBackupStoreTest extends KernelTestCase
         $encryptedContents = $store->readEncryptedContents($writtenBackup->id);
 
         // assertSame() would print the whole binary file on failure.
-        $this->assertTrue(file_get_contents($this->backupFilePath($writtenBackup->id)) === $encryptedContents, 'The bytes read differ from the stored file.');
+        $this->assertTrue(file_get_contents($this->getBackupFilePath($writtenBackup->id)) === $encryptedContents, 'The bytes read differ from the stored file.');
         $this->assertSame($writtenBackup->sizeInBytes, strlen($encryptedContents));
     }
 
@@ -480,24 +474,9 @@ class ConfigurationBackupStoreTest extends KernelTestCase
         $this->createStore()->readEncryptedContents(self::BACKUP_ID_AT_MOCKED_NOW);
     }
 
-    /**
-     * The store has no consumer yet, so the container removes it: build it from its dependencies.
-     */
     private function createStore(): ConfigurationBackupStore
     {
-        $container = static::getContainer();
-        $fileEncrypter = $container->get(FileEncrypter::class);
-        $this->assertInstanceOf(FileEncrypter::class, $fileEncrypter);
-        $geolocDataDirectory = $container->get(GeolocDataDirectory::class);
-        $this->assertInstanceOf(GeolocDataDirectory::class, $geolocDataDirectory);
-
-        return new ConfigurationBackupStore(
-            $fileEncrypter,
-            new Filesystem(),
-            new OwnerOnlyFileWriter(new Filesystem()),
-            $this->clock,
-            static fn (): GeolocDataDirectory => $geolocDataDirectory,
-        );
+        return ConfigurationBackupStoreBuilder::build($this->getService(FileEncrypter::class), $this->getService(GeolocDataDirectory::class), $this->clock);
     }
 
     private function writeBackup(ConfigurationBackupStore $store, string $plainConfigurationJson, ConfigurationBackupReason $reason, int $mapCount): ConfigurationBackup
@@ -511,10 +490,5 @@ class ConfigurationBackupStoreTest extends KernelTestCase
             [['mapName' => 'delivery_van', 'objects' => [['name' => 'Van', 'url' => 'https://api.example.com/van', 'query_params' => ['api_key' => self::SECRET_MARKER]]]]],
             JSON_THROW_ON_ERROR,
         );
-    }
-
-    private function backupFilePath(string $backupId): string
-    {
-        return $this->backupsDirectory . '/' . $backupId . '.json.enc';
     }
 }

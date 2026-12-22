@@ -5,14 +5,15 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Tests\Support\DeliveryVanMapTrait;
+use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 class NotConfiguredDatabaseModeTest extends WebTestCase
 {
     use DeliveryVanMapTrait;
+    use GeolocatedObjectsPoolCleanupTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string MAP_NAME = 'delivery_van';
@@ -32,17 +33,6 @@ class NotConfiguredDatabaseModeTest extends WebTestCase
         $this->createDatabaseSchema(self::bootKernel());
         $this->storeDeliveryVanMap('secret-api-key-not-configured-2b7d');
         self::ensureKernelShutdown();
-    }
-
-    protected function tearDown(): void
-    {
-        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
-        $geolocatedObjectsPool->clear();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
     }
 
     public function testWithoutKeyNorHashNoMapIsServedAndTheAdministrationAnswersNotFoundWithoutSession(): void

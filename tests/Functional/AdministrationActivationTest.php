@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
+use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Exception\MethodNotAllowedException;
@@ -17,20 +17,10 @@ use Symfony\Component\Routing\Matcher\RequestMatcherInterface;
 class AdministrationActivationTest extends WebTestCase
 {
     use AdministrationSecurityHeadersAssertionsTrait;
+    use GeolocatedObjectsPoolCleanupTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const array ADMINISTRATION_PATHS = ['/admin', '/admin/', '/admin/login', '/%61dmin/login', '/admin/unknown'];
-
-    protected function tearDown(): void
-    {
-        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
-        $geolocatedObjectsPool->clear();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
 
     /**
      * @return iterable<string, array{string, string, string}>
@@ -113,8 +103,7 @@ class AdministrationActivationTest extends WebTestCase
     public function testAdminIsNeverRoutedAsAMapName(string $httpMethod, string $reservedPath): void
     {
         self::bootKernel();
-        $router = static::getContainer()->get('router');
-        $this->assertInstanceOf(RequestMatcherInterface::class, $router);
+        $router = $this->getService(RequestMatcherInterface::class, 'router');
 
         try {
             $matchedRouteName = $router->matchRequest(Request::create($reservedPath, $httpMethod))['_route'] ?? null;
@@ -128,8 +117,7 @@ class AdministrationActivationTest extends WebTestCase
 
     public function testMapNamedAdminIsNotServedWhileOtherMapsAre(): void
     {
-        $this->useTemporarySqliteDatabase('database');
-        $this->createDatabaseSchema(self::bootKernel());
+        $this->useDatabaseMode();
         $sandboxObject = ['name' => 'Sandbox car', 'enable_sandbox' => true];
         $this->storeMapConfigurations([
             ['mapName' => 'admin', 'objects' => [$sandboxObject]],

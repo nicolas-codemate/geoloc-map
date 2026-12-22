@@ -16,13 +16,6 @@ class DatabaseConfigurationStateResolverTest extends KernelTestCase
 
     private const string VALID_KEY = 'dTgcnM0BFjqNDkk24tOKjVdqGC3b7PHXqxdsakH_Vbs';
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testKeyFileAndStoredPasswordHashGiveTheConfiguredState(): void
     {
         $this->useDatabaseModeWithoutKeyVariable();
@@ -105,21 +98,13 @@ class DatabaseConfigurationStateResolverTest extends KernelTestCase
     {
         $this->createDatabaseSchema(self::bootKernel());
 
-        return $this->getResolver();
+        return $this->getService(DatabaseConfigurationStateResolver::class);
     }
 
     private function bootResolver(): DatabaseConfigurationStateResolver
     {
         self::bootKernel();
 
-        return $this->getResolver();
-    }
-
-    private function getResolver(): DatabaseConfigurationStateResolver
-    {
-        $databaseConfigurationStateResolver = static::getContainer()->get(DatabaseConfigurationStateResolver::class);
-        $this->assertInstanceOf(DatabaseConfigurationStateResolver::class, $databaseConfigurationStateResolver);
-
-        return $databaseConfigurationStateResolver;
+        return $this->getService(DatabaseConfigurationStateResolver::class);
     }
 }

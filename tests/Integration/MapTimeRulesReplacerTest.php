@@ -49,8 +49,6 @@ class MapTimeRulesReplacerTest extends KernelTestCase
         $this->secondEntityManager->close();
 
         parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
     }
 
     public function testTwoSavesMadeFromTheSameVersionKeepOnlyTheFirstOne(): void
@@ -156,9 +154,7 @@ class MapTimeRulesReplacerTest extends KernelTestCase
         $this->assertSame(2, $mapDefinition->getTimeRulesVersion());
         $this->assertSame('2026-12-08 09:00:00', $mapDefinition->getUpdatedAt()->format('Y-m-d H:i:s'));
 
-        $mapDefinitionRepository = static::getContainer()->get(MapDefinitionRepository::class);
-        $this->assertInstanceOf(MapDefinitionRepository::class, $mapDefinitionRepository);
-        $this->assertSame([$mapDefinition], $mapDefinitionRepository->findAllWithTimeRules());
+        $this->assertSame([$mapDefinition], $this->getService(MapDefinitionRepository::class)->findAllWithTimeRules());
     }
 
     public function testUnknownMapIsRefused(): void

@@ -34,17 +34,10 @@ class StoredMapReadingConsistencyTest extends KernelTestCase
         ]]);
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testPublicMapExportAndImportPreviewReadTheSameStoredMap(): void
     {
-        $publicPivotMapConfiguration = $this->getDatabaseMapConfigurationSource()->findByMapName(self::MAP_NAME);
-        $exportedMapConfigurations = json_decode($this->getMapConfigurationExporter()->exportAsJson(), true, flags: JSON_THROW_ON_ERROR);
+        $publicPivotMapConfiguration = $this->getService(DatabaseMapConfigurationSource::class)->findByMapName(self::MAP_NAME);
+        $exportedMapConfigurations = json_decode($this->getService(MapConfigurationExporter::class)->exportAsJson(), true, flags: JSON_THROW_ON_ERROR);
 
         $this->assertSame($publicPivotMapConfiguration, $exportedMapConfigurations[0]);
         $this->assertSame(['Van', 'Truck'], array_column($publicPivotMapConfiguration['objects'], 'name'));
@@ -58,15 +51,15 @@ class StoredMapReadingConsistencyTest extends KernelTestCase
 
     public function testObjectThatCannotBeDecryptedIsSkippedByThePublicMapAndNamedByTheExportAndThePreview(): void
     {
-        $exportedMapConfigurations = json_decode($this->getMapConfigurationExporter()->exportAsJson(), true, flags: JSON_THROW_ON_ERROR);
+        $exportedMapConfigurations = json_decode($this->getService(MapConfigurationExporter::class)->exportAsJson(), true, flags: JSON_THROW_ON_ERROR);
         $this->alterStoredQueryParameters('Truck');
         static::getContainer()->get(EntityManagerInterface::class)->clear();
 
-        $publicPivotMapConfiguration = $this->getDatabaseMapConfigurationSource()->findByMapName(self::MAP_NAME);
+        $publicPivotMapConfiguration = $this->getService(DatabaseMapConfigurationSource::class)->findByMapName(self::MAP_NAME);
         $this->assertSame(['Van'], array_column($publicPivotMapConfiguration['objects'], 'name'));
 
         try {
-            $this->getMapConfigurationExporter()->exportAsJson();
+            $this->getService(MapConfigurationExporter::class)->exportAsJson();
             $this->fail('The export of an object that cannot be decrypted was not refused.');
         } catch (UnreadableConfigurationExportException $exception) {
             $this->assertSame(['carte « delivery_fleet », objet « Truck »'], $exception->unreadableObjectLabels);
@@ -101,28 +94,11 @@ class StoredMapReadingConsistencyTest extends KernelTestCase
      */
     private function previewExportedFile(array $mapConfigurations): MapConfigurationImportPreview
     {
-        $importer = static::getContainer()->get(MapConfigurationImporter::class);
-        $this->assertInstanceOf(MapConfigurationImporter::class, $importer);
+        $importer = $this->getService(MapConfigurationImporter::class);
 
         $importAnalysisResult = $importer->analyseDecodedConfiguration($mapConfigurations);
         $this->assertSame([], $importAnalysisResult->errors);
 
         return $importer->buildPreview($importAnalysisResult);
-    }
-
-    private function getDatabaseMapConfigurationSource(): DatabaseMapConfigurationSource
-    {
-        $databaseMapConfigurationSource = static::getContainer()->get(DatabaseMapConfigurationSource::class);
-        $this->assertInstanceOf(DatabaseMapConfigurationSource::class, $databaseMapConfigurationSource);
-
-        return $databaseMapConfigurationSource;
-    }
-
-    private function getMapConfigurationExporter(): MapConfigurationExporter
-    {
-        $mapConfigurationExporter = static::getContainer()->get(MapConfigurationExporter::class);
-        $this->assertInstanceOf(MapConfigurationExporter::class, $mapConfigurationExporter);
-
-        return $mapConfigurationExporter;
     }
 }

@@ -14,7 +14,6 @@ use DateTimeImmutable;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
-use Symfony\Component\DomCrawler\Crawler;
 
 class AdministrationMapDeleteTest extends WebTestCase
 {
@@ -22,13 +21,6 @@ class AdministrationMapDeleteTest extends WebTestCase
     use ClockSensitiveTrait;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
-
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
 
     public function testConfirmationPageShowsTheNameAndTheCountsAndDeletesNothing(): void
     {
@@ -179,9 +171,7 @@ class AdministrationMapDeleteTest extends WebTestCase
     {
         static::mockTime(new DateTimeImmutable('2026-12-12 09:00:00'));
         $client = $this->createLoggedInAdministrationClientWithTwoMaps();
-        $configurationBackupRecorder = static::getContainer()->get(ConfigurationBackupRecorder::class);
-        $this->assertInstanceOf(ConfigurationBackupRecorder::class, $configurationBackupRecorder);
-        $manualRecordingResult = $configurationBackupRecorder->record(ConfigurationBackupReason::Manual);
+        $manualRecordingResult = $this->getService(ConfigurationBackupRecorder::class)->record(ConfigurationBackupReason::Manual);
         $this->assertNotNull($manualRecordingResult->backup);
 
         static::mockTime(new DateTimeImmutable('2026-12-12 10:00:00'));
@@ -243,19 +233,6 @@ class AdministrationMapDeleteTest extends WebTestCase
         $this->assertCount(0, $crawler->filter('main b'));
     }
 
-    public function testDeletePageRequiresAuthentication(): void
-    {
-        $this->useTemporarySqliteDatabase('database');
-        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
-        $client = static::createClient();
-
-        $client->request('GET', '/admin/maps/fleet/delete');
-        self::assertResponseRedirects('/admin/login');
-
-        $client->request('POST', '/admin/maps/fleet/delete');
-        self::assertResponseRedirects('/admin/login');
-    }
-
     public function testSettingsPageLinksToTheConfirmationPage(): void
     {
         $client = $this->createLoggedInAdministrationClientWithTwoMaps();
@@ -305,14 +282,6 @@ class AdministrationMapDeleteTest extends WebTestCase
         self::assertResponseIsSuccessful();
         $this->assertCount(0, $crawler->filter('dialog b'));
         $this->assertSame('Supprimer la carte « <b>x<b> » ?', $crawler->filter('dialog#delete-map-dialog h2')->text());
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function readFlashMessages(Crawler $crawler, string $flashRole): array
-    {
-        return $crawler->filter(sprintf('body > p[role="%s"]', $flashRole))->each(static fn (Crawler $flash): string => $flash->text());
     }
 
     private function assertNothingWasDeleted(): void

@@ -12,11 +12,11 @@ use App\Model\NewMapStartView;
 use App\Service\ConfigurationBackupRecorder;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
 use App\Tests\Support\ErrorSummaryAssertionsTrait;
+use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\LivePropsExtractionTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\DomCrawler\Crawler;
@@ -26,6 +26,7 @@ class AdministrationMapFormTest extends WebTestCase
 {
     use AdministrationSecurityHeadersAssertionsTrait;
     use ErrorSummaryAssertionsTrait;
+    use GeolocatedObjectsPoolCleanupTrait;
     use InteractsWithLiveComponents;
     use LivePropsExtractionTrait;
     use LoggedInAdministrationClientTrait;
@@ -40,17 +41,6 @@ class AdministrationMapFormTest extends WebTestCase
         'lastKnownPositionMaxAgeInMinutes' => '10',
         'customMessage' => '',
     ];
-
-    protected function tearDown(): void
-    {
-        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
-        $geolocatedObjectsPool->clear();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
 
     public function testCreatingAMapMakesItAvailableOnItsPublicAddressAndOpensItsObjects(): void
     {
@@ -499,9 +489,7 @@ class AdministrationMapFormTest extends WebTestCase
         $this->assertSame(48.857512, (float) $crawler->filter('#map_settings_defaultLatitude')->attr('value'));
         $this->assertSame(2.351423, (float) $crawler->filter('#map_settings_defaultLongitude')->attr('value'));
 
-        $configurationBackupRecorder = static::getContainer()->get(ConfigurationBackupRecorder::class);
-        $this->assertInstanceOf(ConfigurationBackupRecorder::class, $configurationBackupRecorder);
-        $configurationBackupRecorder->record(ConfigurationBackupReason::Modification);
+        $this->getService(ConfigurationBackupRecorder::class)->record(ConfigurationBackupReason::Modification);
         $backupFileNamesBeforeSave = $this->findBackupFileNames();
         $this->assertCount(1, $backupFileNamesBeforeSave);
 
@@ -517,9 +505,7 @@ class AdministrationMapFormTest extends WebTestCase
         $client = $this->createLoggedInAdministrationClientWithMaps([
             ['mapName' => 'fleet', 'default_latitude' => 48.123456789, 'default_longitude' => 2.987654321],
         ]);
-        $configurationBackupRecorder = static::getContainer()->get(ConfigurationBackupRecorder::class);
-        $this->assertInstanceOf(ConfigurationBackupRecorder::class, $configurationBackupRecorder);
-        $configurationBackupRecorder->record(ConfigurationBackupReason::Modification);
+        $this->getService(ConfigurationBackupRecorder::class)->record(ConfigurationBackupReason::Modification);
         $backupFileNamesBeforeSave = $this->findBackupFileNames();
         $this->assertCount(1, $backupFileNamesBeforeSave);
 
@@ -714,19 +700,6 @@ class AdministrationMapFormTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         $this->assertSame('new', $crawler->filter('h1')->text());
-    }
-
-    public function testFormPagesRequireAuthentication(): void
-    {
-        $this->useTemporarySqliteDatabase('database');
-        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
-        $client = static::createClient();
-
-        $client->request('GET', '/admin/maps/new');
-        self::assertResponseRedirects('/admin/login');
-
-        $client->request('GET', '/admin/maps/fleet/edit');
-        self::assertResponseRedirects('/admin/login');
     }
 
     public function testListLinksToTheFormPages(): void

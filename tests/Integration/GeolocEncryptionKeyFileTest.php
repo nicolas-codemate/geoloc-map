@@ -29,13 +29,6 @@ class GeolocEncryptionKeyFileTest extends KernelTestCase
         $this->useTemporarySqliteDatabase('database');
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testMapStoredWithTheKeyFileReadsBackWithTheVariableRemoved(): void
     {
         $testSuiteEncryptionKey = $this->readTestSuiteEncryptionKey();
@@ -74,8 +67,7 @@ class GeolocEncryptionKeyFileTest extends KernelTestCase
     {
         $this->removeEncryptionKeyEnvironmentValue();
         self::bootKernel();
-        $contentEncrypter = static::getContainer()->get(ContentEncrypter::class);
-        $this->assertInstanceOf(ContentEncrypter::class, $contentEncrypter);
+        $contentEncrypter = $this->getService(ContentEncrypter::class);
 
         try {
             $contentEncrypter->encrypt('secret-api-key-4f9c2b', 'geoloc-map/test/v1');
@@ -101,14 +93,9 @@ class GeolocEncryptionKeyFileTest extends KernelTestCase
         $this->removeEncryptionKeyFile();
         mkdir($keyFilePath);
 
-        $mapDefinitionRepository = static::getContainer()->get(MapDefinitionRepository::class);
-        $this->assertInstanceOf(MapDefinitionRepository::class, $mapDefinitionRepository);
-        $mapDefinition = $mapDefinitionRepository->findOneWithTimeRulesByName(self::MAP_NAME);
+        $mapDefinition = $this->getService(MapDefinitionRepository::class)->findOneWithTimeRulesByName(self::MAP_NAME);
         $this->assertInstanceOf(MapDefinition::class, $mapDefinition);
-        $geolocatedObjectDefinitionLoader = static::getContainer()->get(GeolocatedObjectDefinitionLoader::class);
-        $this->assertInstanceOf(GeolocatedObjectDefinitionLoader::class, $geolocatedObjectDefinitionLoader);
-
-        $geolocatedObjectsLoadResult = $geolocatedObjectDefinitionLoader->loadGeolocatedObjectsOfMap($mapDefinition);
+        $geolocatedObjectsLoadResult = $this->getService(GeolocatedObjectDefinitionLoader::class)->loadGeolocatedObjectsOfMap($mapDefinition);
 
         $this->assertSame([], $geolocatedObjectsLoadResult->readableGeolocatedObjects);
         $this->assertCount(1, $geolocatedObjectsLoadResult->unreadableGeolocatedObjects);
@@ -133,13 +120,9 @@ class GeolocEncryptionKeyFileTest extends KernelTestCase
      */
     private function readStoredQueryParameters(): ?array
     {
-        $entityManager = static::getContainer()->get(EntityManagerInterface::class);
-        $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
-        $entityManager->clear();
+        $this->getService(EntityManagerInterface::class)->clear();
 
-        $mapDefinitionRepository = static::getContainer()->get(MapDefinitionRepository::class);
-        $this->assertInstanceOf(MapDefinitionRepository::class, $mapDefinitionRepository);
-        $mapDefinition = $mapDefinitionRepository->findOneWithTimeRulesByName(self::MAP_NAME);
+        $mapDefinition = $this->getService(MapDefinitionRepository::class)->findOneWithTimeRulesByName(self::MAP_NAME);
         $this->assertInstanceOf(MapDefinition::class, $mapDefinition);
 
         $geolocatedObjects = $mapDefinition->getGeolocatedObjects()->getValues();

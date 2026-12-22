@@ -20,13 +20,6 @@ class SqliteConnectionSettingsTest extends KernelTestCase
         $this->dataDirectory = $this->useTemporarySqliteDatabase();
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testConnectionUsesTheDatabaseFileInTheDataDirectory(): void
     {
         self::bootKernel();

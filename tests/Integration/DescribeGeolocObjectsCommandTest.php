@@ -26,18 +26,11 @@ class DescribeGeolocObjectsCommandTest extends KernelTestCase
         $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testWaitingMapsWithAPasswordHashPointToTheAdministration(): void
     {
         $this->replaceGeolocObjectsEnvironmentValue(self::DEVIATION_FIXTURE_PATH);
         $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
-        $this->bootKernelWithEmptyDatabase();
+        $this->createDatabaseSchema(self::bootKernel());
 
         $executionResult = $this->runDescribeCommand();
 
@@ -52,7 +45,7 @@ class DescribeGeolocObjectsCommandTest extends KernelTestCase
     public function testWaitingMapsWithDeviationsAndAKeyVariableWithoutPasswordHashSayTheStrictImportRefusesThem(): void
     {
         $this->replaceGeolocObjectsEnvironmentValue(self::DEVIATION_FIXTURE_PATH);
-        $this->bootKernelWithEmptyDatabase();
+        $this->createDatabaseSchema(self::bootKernel());
 
         $executionResult = $this->runDescribeCommand();
 
@@ -68,7 +61,7 @@ class DescribeGeolocObjectsCommandTest extends KernelTestCase
     public function testWaitingMapsWithoutDeviationAndAKeyVariableWithoutPasswordHashOfferBothImports(): void
     {
         $this->replaceGeolocObjectsEnvironmentValue(self::MAP_WITHOUT_DEVIATION);
-        $this->bootKernelWithEmptyDatabase();
+        $this->createDatabaseSchema(self::bootKernel());
 
         $executionResult = $this->runDescribeCommand();
 
@@ -86,7 +79,7 @@ class DescribeGeolocObjectsCommandTest extends KernelTestCase
         $this->replaceGeolocObjectsEnvironmentValue(self::MAP_WITHOUT_DEVIATION);
         $this->removeEncryptionKeyEnvironmentValue();
         $this->writeEncryptionKeyFile(self::ENCRYPTION_KEY . "\n");
-        $this->bootKernelWithEmptyDatabase();
+        $this->createDatabaseSchema(self::bootKernel());
 
         $executionResult = $this->runDescribeCommand();
 
@@ -104,7 +97,7 @@ class DescribeGeolocObjectsCommandTest extends KernelTestCase
         $this->replaceGeolocObjectsEnvironmentValue(self::DEVIATION_FIXTURE_PATH);
         $this->removeEncryptionKeyEnvironmentValue();
         $this->writeEncryptionKeyFile(self::ENCRYPTION_KEY . "\n");
-        $this->bootKernelWithEmptyDatabase();
+        $this->createDatabaseSchema(self::bootKernel());
 
         $executionResult = $this->runDescribeCommand();
 
@@ -133,7 +126,7 @@ class DescribeGeolocObjectsCommandTest extends KernelTestCase
     public function testWaitingMapsWhoseWarningsTheStrictImportAcceptsOfferBothImports(string $geolocObjectsValue): void
     {
         $this->replaceGeolocObjectsEnvironmentValue($geolocObjectsValue);
-        $this->bootKernelWithEmptyDatabase();
+        $this->createDatabaseSchema(self::bootKernel());
 
         $executionResult = $this->runDescribeCommand();
 
@@ -149,7 +142,7 @@ class DescribeGeolocObjectsCommandTest extends KernelTestCase
     public function testStoredPasswordHashCountsAsRecognized(): void
     {
         $this->replaceGeolocObjectsEnvironmentValue(self::MAP_WITHOUT_DEVIATION);
-        $this->bootKernelWithEmptyDatabase();
+        $this->createDatabaseSchema(self::bootKernel());
         $this->storeAdministratorPasswordHash(self::hashAdminPassword());
 
         $executionResult = $this->runDescribeCommand();
@@ -161,7 +154,7 @@ class DescribeGeolocObjectsCommandTest extends KernelTestCase
     public function testBaseHoldingMapsIgnoresGeolocObjects(): void
     {
         $this->replaceGeolocObjectsEnvironmentValue(self::DEVIATION_FIXTURE_PATH);
-        $this->bootKernelWithEmptyDatabase();
+        $this->createDatabaseSchema(self::bootKernel());
         $this->storeMapConfigurations([['mapName' => 'map_already_stored']]);
 
         $executionResult = $this->runDescribeCommand();
@@ -175,7 +168,7 @@ class DescribeGeolocObjectsCommandTest extends KernelTestCase
     public function testEmptyGeolocObjectsHasNothingToImport(): void
     {
         $this->replaceGeolocObjectsEnvironmentValue('');
-        $this->bootKernelWithEmptyDatabase();
+        $this->createDatabaseSchema(self::bootKernel());
 
         $executionResult = $this->runDescribeCommand();
 
@@ -186,7 +179,7 @@ class DescribeGeolocObjectsCommandTest extends KernelTestCase
     public function testUnreadableGeolocObjectsSucceedsWithoutTheErrorMessage(): void
     {
         $this->replaceGeolocObjectsEnvironmentValue('[{"mapName": ');
-        $this->bootKernelWithEmptyDatabase();
+        $this->createDatabaseSchema(self::bootKernel());
 
         $executionResult = $this->runDescribeCommand();
 
@@ -198,7 +191,7 @@ class DescribeGeolocObjectsCommandTest extends KernelTestCase
     public function testGeolocObjectsWithoutAnyServedMapHasNoImportableMap(): void
     {
         $this->replaceGeolocObjectsEnvironmentValue('["x", {"mapName": "admin"}]');
-        $this->bootKernelWithEmptyDatabase();
+        $this->createDatabaseSchema(self::bootKernel());
 
         $executionResult = $this->runDescribeCommand();
 
@@ -212,18 +205,13 @@ class DescribeGeolocObjectsCommandTest extends KernelTestCase
         $this->replaceGeolocObjectsEnvironmentValue(self::DEVIATION_FIXTURE_PATH);
         $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
         $this->removeEncryptionKeyEnvironmentValue();
-        $this->bootKernelWithEmptyDatabase();
+        $this->createDatabaseSchema(self::bootKernel());
 
         $executionResult = $this->runDescribeCommand();
 
         $this->assertCommandIsSuccessful($executionResult);
         $this->assertSame("GEOLOC_OBJECTS not checked: it is checked at the first start with a usable encryption key.\n", $executionResult->getOutput());
         $this->assertNothingWasWritten();
-    }
-
-    private function bootKernelWithEmptyDatabase(): void
-    {
-        $this->createDatabaseSchema(self::bootKernel());
     }
 
     private function runDescribeCommand(): ExecutionResult

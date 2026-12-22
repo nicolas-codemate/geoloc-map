@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Tests\Support\AdministrationPageAssertionsTrait;
+use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\ProgrammableHttpClient;
+use App\Tests\Support\PublicPageVisitorTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -19,23 +21,15 @@ use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
 class AdministrationMapListTest extends WebTestCase
 {
+    use AdministrationPageAssertionsTrait;
     use ClockSensitiveTrait;
+    use GeolocatedObjectsPoolCleanupTrait;
     use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
+    use PublicPageVisitorTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string UNLINKABLE_MAP_NAME_EXPLANATION = "Modification impossible\u{202F}: le nom contient «\u{202F}/\u{202F}» ou vaut «\u{202F}.\u{202F}» ou «\u{202F}..\u{202F}». Corrigez-le dans un export, puis importez ce fichier.";
-
-    protected function tearDown(): void
-    {
-        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
-        $geolocatedObjectsPool->clear();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
 
     public function testEmptyBaseWithoutGeolocObjectsShowsTheEmptyState(): void
     {
@@ -282,7 +276,7 @@ class AdministrationMapListTest extends WebTestCase
         $client = $this->createLoggedInAdministrationClientWithMaps([
             ['mapName' => 'simulated_map', 'objects' => [['name' => 'Scooter', 'enable_sandbox' => true]]],
         ], keepKernelBetweenRequests: true);
-        $this->createLiveComponent('MapLive', ['mapName' => 'simulated_map'], $this->createVisitorClient($client))->call('refreshMap');
+        $this->refreshPublicPage($client, 'simulated_map');
 
         $listCrawler = $client->request('GET', '/admin');
         $headerCrawler = $client->request('GET', '/admin/maps/simulated_map/edit');
@@ -318,30 +312,11 @@ class AdministrationMapListTest extends WebTestCase
         self::assertSelectorTextSame('nav[aria-label="Administration"] a[aria-current="page"]', 'Cartes');
     }
 
-    private function createVisitorClient(KernelBrowser $client): KernelBrowser
-    {
-        $visitorClient = new KernelBrowser($client->getKernel());
-        $visitorClient->disableReboot();
-
-        return $visitorClient;
-    }
-
     private function makeSourceFailThroughThePublicPage(KernelBrowser $client, string $mapName): void
     {
-        $programmableHttpClient = $client->getContainer()->get(ProgrammableHttpClient::class);
-        $this->assertInstanceOf(ProgrammableHttpClient::class, $programmableHttpClient);
+        $programmableHttpClient = $this->getService(ProgrammableHttpClient::class);
         $programmableHttpClient->respondWith(static fn (): MockResponse => new MockResponse('', ['http_code' => 401]));
 
-        $this->createLiveComponent('MapLive', ['mapName' => $mapName], $this->createVisitorClient($client))->call('refreshMap');
-    }
-
-    private function findMapRow(Crawler $crawler, string $mapName): Crawler
-    {
-        $mapRow = $crawler->filter('tbody tr')->reduce(
-            static fn (Crawler $row): bool => $row->filter('th .map-list-name')->text() === $mapName,
-        );
-        $this->assertCount(1, $mapRow);
-
-        return $mapRow;
+        $this->refreshPublicPage($client, $mapName);
     }
 }

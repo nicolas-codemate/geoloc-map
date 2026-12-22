@@ -16,7 +16,6 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
-use Symfony\Component\DomCrawler\Crawler;
 
 class AdministrationMapManualClosureTest extends WebTestCase
 {
@@ -524,21 +523,6 @@ class AdministrationMapManualClosureTest extends WebTestCase
         $this->assertSame('Fermer la carte « <b>x<b> » ?', $editCrawler->filter('dialog#close-map-dialog h2')->text());
     }
 
-    public function testClosureAndReopeningPagesRequireAuthentication(): void
-    {
-        $this->useTemporarySqliteDatabase('database');
-        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
-        $client = static::createClient();
-
-        foreach (['close', 'reopen'] as $action) {
-            $client->request('GET', '/admin/maps/fleet/' . $action);
-            self::assertResponseRedirects('/admin/login');
-
-            $client->request('POST', '/admin/maps/fleet/' . $action);
-            self::assertResponseRedirects('/admin/login');
-        }
-    }
-
     private function createClientWithAMapOpenByItsRules(): KernelBrowser
     {
         return $this->createLoggedInAdministrationClientWithMaps([$this->buildFleetMapConfiguration()]);
@@ -596,13 +580,5 @@ class AdministrationMapManualClosureTest extends WebTestCase
         }
 
         return ['startedAt' => $storedClosure['started_at'], 'reopensAt' => $storedClosure['reopens_at']];
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function readFlashMessages(Crawler $crawler, string $flashRole): array
-    {
-        return $crawler->filter(sprintf('body > p[role="%s"]', $flashRole))->each(static fn (Crawler $flash): string => $flash->text());
     }
 }

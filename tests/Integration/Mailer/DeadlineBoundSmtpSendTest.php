@@ -14,6 +14,7 @@ use App\Service\BackupDestinationFailureClassifier;
 use App\Service\ConfigurationBackupStore;
 use App\Tests\Support\BackupEmailSenderBuilder;
 use App\Tests\Support\SlowSmtpServerTrait;
+use App\Tests\Support\TypedServiceTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -29,17 +30,11 @@ use Symfony\Component\Mime\Email;
 class DeadlineBoundSmtpSendTest extends KernelTestCase
 {
     use SlowSmtpServerTrait;
+    use TypedServiceTrait;
 
     protected function setUp(): void
     {
         static::bootKernel();
-    }
-
-    protected function tearDown(): void
-    {
-        $this->stopSlowSmtpServer();
-
-        parent::tearDown();
     }
 
     #[Group('slow')]
@@ -137,9 +132,8 @@ class DeadlineBoundSmtpSendTest extends KernelTestCase
     public function testABackupEmailSentThroughTheTransportsOfTheMailerClosesTheSmtpConnection(): void
     {
         $mailerTransport = $this->createTransportToSlowServer(secondsBeforeEachReply: 0.0);
-        $configurationBackupStore = static::getContainer()->get(ConfigurationBackupStore::class);
-        $this->assertInstanceOf(ConfigurationBackupStore::class, $configurationBackupStore);
-        $backupEmailSender = BackupEmailSenderBuilder::build($configurationBackupStore, new MockClock(), new Transports([$mailerTransport]), $this->getSmtpSendDeadline());
+        $configurationBackupStore = $this->getService(ConfigurationBackupStore::class);
+        $backupEmailSender = BackupEmailSenderBuilder::build($configurationBackupStore, new MockClock(), new Transports([$mailerTransport]), $this->getService(SmtpSendDeadline::class));
 
         $backupEmailSender->sendTestEmail(new BackupDestination(1, BackupDestinationType::Email, 'ops@example.com', '', new EmailConnectionSettings(['ops@example.com'], 'geoloc@example.com')), 'ops@example.com');
 
@@ -216,21 +210,10 @@ class DeadlineBoundSmtpSendTest extends KernelTestCase
 
     private function createTransportFromDsn(string $dsn): EsmtpTransport
     {
-        $mailerTransportFactory = static::getContainer()->get('mailer.transport_factory');
-        $this->assertInstanceOf(Transport::class, $mailerTransportFactory);
-
-        $createdTransport = $mailerTransportFactory->fromString($dsn);
+        $createdTransport = $this->getService(Transport::class, 'mailer.transport_factory')->fromString($dsn);
         $this->assertInstanceOf(EsmtpTransport::class, $createdTransport);
 
         return $createdTransport;
-    }
-
-    private function getSmtpSendDeadline(): SmtpSendDeadline
-    {
-        $smtpSendDeadline = static::getContainer()->get(SmtpSendDeadline::class);
-        $this->assertInstanceOf(SmtpSendDeadline::class, $smtpSendDeadline);
-
-        return $smtpSendDeadline;
     }
 
     private function createEmail(): Email
@@ -244,7 +227,7 @@ class DeadlineBoundSmtpSendTest extends KernelTestCase
 
     private function sendWithin(float $allowedSeconds, EsmtpTransport $mailerTransport): ?SentMessage
     {
-        return $this->getSmtpSendDeadline()->runWithin($allowedSeconds, function () use ($mailerTransport): ?SentMessage {
+        return $this->getService(SmtpSendDeadline::class)->runWithin($allowedSeconds, function () use ($mailerTransport): ?SentMessage {
             try {
                 return $mailerTransport->send($this->createEmail());
             } finally {

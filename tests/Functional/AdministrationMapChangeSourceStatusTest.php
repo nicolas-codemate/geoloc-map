@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Service\GeolocationSourceStatusStore;
+use App\Tests\Support\AdministrationPageAssertionsTrait;
+use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\ProgrammableHttpClient;
+use App\Tests\Support\PublicPageVisitorTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -19,9 +21,12 @@ use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
 class AdministrationMapChangeSourceStatusTest extends WebTestCase
 {
+    use AdministrationPageAssertionsTrait;
     use ClockSensitiveTrait;
+    use GeolocatedObjectsPoolCleanupTrait;
     use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
+    use PublicPageVisitorTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string OBJECT_NAME = 'Car';
@@ -37,17 +42,6 @@ class AdministrationMapChangeSourceStatusTest extends WebTestCase
         'sources badge in the map header' => "Sources\u{202F}: aucune position reçue",
         'Sources column of the map list' => 'Aucune position reçue',
     ];
-
-    protected function tearDown(): void
-    {
-        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
-        $geolocatedObjectsPool->clear();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
 
     public function testObjectOfAMapRecreatedUnderTheNameOfADeletedMapHasNoSourceStateBeforeAnyVisit(): void
     {
@@ -112,16 +106,12 @@ class AdministrationMapChangeSourceStatusTest extends WebTestCase
     private function recordAFailureThenLetThreeDaysPass(KernelBrowser $client, string $mapName): void
     {
         static::mockTime(new DateTimeImmutable('2026-03-10 10:00:00'));
-        $programmableHttpClient = $client->getContainer()->get(ProgrammableHttpClient::class);
-        $this->assertInstanceOf(ProgrammableHttpClient::class, $programmableHttpClient);
+        $programmableHttpClient = $this->getService(ProgrammableHttpClient::class);
         $programmableHttpClient->respondWith(static fn (): MockResponse => new MockResponse('', ['http_code' => 401]));
 
-        $visitorClient = new KernelBrowser($client->getKernel());
-        $visitorClient->disableReboot();
-        $this->createLiveComponent('MapLive', ['mapName' => $mapName], $visitorClient)->call('refreshMap');
+        $this->refreshPublicPage($client, $mapName);
 
-        $statusStore = static::getContainer()->get(GeolocationSourceStatusStore::class);
-        $this->assertInstanceOf(GeolocationSourceStatusStore::class, $statusStore);
+        $statusStore = $this->getService(GeolocationSourceStatusStore::class);
         $this->assertTrue($statusStore->find($this->fetchSourceRevision($mapName, self::OBJECT_NAME))?->isFailing(), 'The public visit must have recorded the failure of the source.');
 
         static::mockTime(new DateTimeImmutable('2026-03-13 10:00:00'));
@@ -183,10 +173,7 @@ class AdministrationMapChangeSourceStatusTest extends WebTestCase
 
         $mapListCrawler = $client->request('GET', '/admin');
         self::assertResponseIsSuccessful();
-        $mapRow = $mapListCrawler->filter('tbody tr')->reduce(
-            static fn (Crawler $candidate): bool => $candidate->filter('th .map-list-name')->text() === $mapName,
-        );
-        $this->assertCount(1, $mapRow);
+        $mapRow = $this->findMapRow($mapListCrawler, $mapName);
 
         return [
             'state of the object in the objects list' => $objectRow->filter('[data-geolocated-object-source-state]')->text(),

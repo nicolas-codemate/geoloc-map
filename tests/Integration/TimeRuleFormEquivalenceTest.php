@@ -6,16 +6,17 @@ namespace App\Tests\Integration;
 
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
+use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\MapConfigBuilderFactory;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\DatePoint;
 
 class TimeRuleFormEquivalenceTest extends WebTestCase
 {
+    use GeolocatedObjectsPoolCleanupTrait;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
 
@@ -34,17 +35,6 @@ class TimeRuleFormEquivalenceTest extends WebTestCase
     ];
 
     private const array TIMES_TO_COMPARE = ['00:00', '08:00', '09:30', '10:00', '11:59', '12:00', '13:00', '14:00', '17:59', '18:00', '23:59'];
-
-    protected function tearDown(): void
-    {
-        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
-        $geolocatedObjectsPool->clear();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
 
     public function testRulesEnteredInTheFormOpenAndCloseTheMapLikeTheEquivalentJson(): void
     {

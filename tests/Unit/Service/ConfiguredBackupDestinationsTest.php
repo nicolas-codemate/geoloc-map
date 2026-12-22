@@ -363,6 +363,8 @@ class ConfiguredBackupDestinationsTest extends TestCase
         try {
             (new ConfiguredBackupDestinations($configuredDestinations, ConfiguredBackupEmailDestinationBuilder::buildInactive()))->resolve();
         } catch (InvalidBackupDestinationException $refusal) {
+            $this->assertStringNotContainsString("\n", $refusal->getMessage());
+
             return $refusal->getMessage();
         }
 

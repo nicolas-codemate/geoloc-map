@@ -7,7 +7,6 @@ namespace App\Tests\Support;
 use App\Enum\ConfigurationBackupReason;
 use App\Service\AdministrationSetupToken;
 use App\Service\ConfigurationBackupStore;
-use App\Service\DatabaseConfigurationStateResolver;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
 use Monolog\Handler\TestHandler;
@@ -31,8 +30,7 @@ trait AdministrationSetupTestTrait
 
     private function listenToAdministrationLogs(): void
     {
-        $administrationLogger = static::getContainer()->get('monolog.logger.admin_authentication');
-        $this->assertInstanceOf(Logger::class, $administrationLogger);
+        $administrationLogger = $this->getService(Logger::class, 'monolog.logger.admin_authentication');
         $this->administrationLogHandler = new TestHandler();
         $administrationLogger->pushHandler($this->administrationLogHandler);
     }
@@ -44,8 +42,7 @@ trait AdministrationSetupTestTrait
     {
         $this->writeEncryptionKeyFile($encryptionKey . "\n");
 
-        $configurationBackupStore = static::getContainer()->get(ConfigurationBackupStore::class);
-        $this->assertInstanceOf(ConfigurationBackupStore::class, $configurationBackupStore);
+        $configurationBackupStore = $this->getService(ConfigurationBackupStore::class);
         $configurationBackupStore->runExclusively(static fn () => $configurationBackupStore->write('[]', ConfigurationBackupReason::Manual, 0));
 
         $this->removeEncryptionKeyFile();
@@ -85,24 +82,8 @@ trait AdministrationSetupTestTrait
         ));
     }
 
-    private function getAdministrationSetupToken(): AdministrationSetupToken
-    {
-        $administrationSetupToken = static::getContainer()->get(AdministrationSetupToken::class);
-        $this->assertInstanceOf(AdministrationSetupToken::class, $administrationSetupToken);
-
-        return $administrationSetupToken;
-    }
-
     private function getSetupTokenHashFilePath(): string
     {
         return $this->getTemporarySqliteDirectory() . '/' . AdministrationSetupToken::TOKEN_HASH_FILE_NAME;
-    }
-
-    private function getStateResolver(): DatabaseConfigurationStateResolver
-    {
-        $databaseConfigurationStateResolver = static::getContainer()->get(DatabaseConfigurationStateResolver::class);
-        $this->assertInstanceOf(DatabaseConfigurationStateResolver::class, $databaseConfigurationStateResolver);
-
-        return $databaseConfigurationStateResolver;
     }
 }

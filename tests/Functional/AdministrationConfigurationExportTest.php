@@ -25,13 +25,6 @@ class AdministrationConfigurationExportTest extends WebTestCase
 
     private const string SECRET_API_KEY = 'secret-api-key-7d1e5a';
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testPageShowsTheExportFormAndThePlaintextWarning(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([]);
@@ -141,40 +134,6 @@ class AdministrationConfigurationExportTest extends WebTestCase
             "L'export est impossible : 1 objet ne peut pas être déchiffré. Vérifiez GEOLOC_ENCRYPTION_KEY. Objets concernés : carte « delivery_van », objet « Van ».",
         );
         $this->assertStringNotContainsString(self::SECRET_API_KEY, (string) $client->getResponse()->getContent());
-    }
-
-    /**
-     * @return iterable<string, array{string, string}>
-     */
-    public static function protectedRequestProvider(): iterable
-    {
-        yield 'GET page' => ['GET', '/admin/configuration'];
-        yield 'POST export' => ['POST', '/admin/configuration/export'];
-        yield 'GET export' => ['GET', '/admin/configuration/export'];
-    }
-
-    #[DataProvider('protectedRequestProvider')]
-    public function testAnonymousVisitorIsSentToTheLoginPage(string $httpMethod, string $path): void
-    {
-        $this->useTemporarySqliteDatabase('database');
-        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
-        $client = static::createClient();
-
-        $client->request($httpMethod, $path);
-
-        self::assertResponseRedirects('/admin/login');
-    }
-
-    #[DataProvider('protectedRequestProvider')]
-    public function testJsonModeAnswersNotFound(string $httpMethod, string $path): void
-    {
-        $this->useTemporarySqliteDatabase('json');
-        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
-        $client = static::createClient();
-
-        $client->request($httpMethod, $path);
-
-        self::assertResponseStatusCodeSame(404);
     }
 
     private function assertExportWasRefusedBecauseTheFormExpired(KernelBrowser $client): void

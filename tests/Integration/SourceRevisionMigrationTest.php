@@ -20,13 +20,6 @@ class SourceRevisionMigrationTest extends KernelTestCase
         $this->useTemporarySqliteDatabase();
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testMigrationGivesEachExistingObjectItsOwnSourceRevisionAndKeepsEveryOtherColumn(): void
     {
         $kernel = self::bootKernel();

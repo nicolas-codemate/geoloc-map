@@ -10,7 +10,6 @@ use App\Model\ScheduledConfigurationBackupRun;
 use App\Scheduler\ConfigurationBackupScheduleProvider;
 use App\Scheduler\Handler\RunScheduledConfigurationBackupHandler;
 use App\Scheduler\Message\RunScheduledConfigurationBackup;
-use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
 use App\Service\BackupDestinationSynchronizationRequest;
 use App\Service\BackupDestinationSynchronizer;
 use App\Service\ConfigurationBackupRecorder;
@@ -62,15 +61,6 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
         $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
         $this->logger = new BufferingLogger();
         $this->createDatabaseSchema(self::bootKernel());
-    }
-
-    protected function tearDown(): void
-    {
-        $this->logger->cleanLogs();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
     }
 
     public function testFirstRunWritesAScheduledBackupAndStoresItsDateAndResult(): void
@@ -141,7 +131,7 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
         $this->createHandler($clock)(new RunScheduledConfigurationBackup());
 
         $this->assertCount(1, $this->listScheduledBackupFilePaths());
-        $this->assertNull($this->getRunStore()->findLast());
+        $this->assertNull($this->getService(ScheduledConfigurationBackupRunStore::class)->findLast());
         $this->assertSame(
             ['Scheduled configuration backup: the result could not be stored: Symfony\Component\Filesystem\Exception\IOException'],
             $this->cleanLogMessages(LogLevel::ERROR),
@@ -165,7 +155,7 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
         $this->assertStoredRun('2026-12-08 03:00:00', ConfigurationBackupRecordingStatus::Created, '2026-12-09 03:00:00');
         $scheduledBackupFilePaths = $this->listScheduledBackupFilePaths();
         $this->assertCount(2, $scheduledBackupFilePaths);
-        $newestBackupContents = $this->getBackupStore()->readDecryptedContents(basename($scheduledBackupFilePaths[1], '.json.enc'));
+        $newestBackupContents = $this->getService(ConfigurationBackupStore::class)->readDecryptedContents(basename($scheduledBackupFilePaths[1], '.json.enc'));
         $this->assertStringContainsString('"latitude_json_path": "position.latitude"', $newestBackupContents);
         $this->assertStringContainsString('"custom_message": "Van au garage"', $newestBackupContents);
     }
@@ -177,7 +167,7 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
         self::bootKernel();
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $clock = $this->mockParisTime('2026-12-07 03:00:00');
-        $adapterFactory = $this->getAdapterFactory();
+        $adapterFactory = $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class);
         $adapterFactory->failConnectionsTo(self::SFTP_DESTINATION, UnableToConnectToSftpHost::atHostname('backup.example.com'));
         $handler = $this->createHandler($clock);
         $handler(new RunScheduledConfigurationBackup());
@@ -208,9 +198,7 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
         $clock->modify('2026-12-08 03:00:00');
         $handler(new RunScheduledConfigurationBackup());
 
-        $mailerTransport = static::getContainer()->get(ProgrammableMailerTransport::class);
-        $this->assertInstanceOf(ProgrammableMailerTransport::class, $mailerTransport);
-        $this->assertCount(1, $mailerTransport->listSentEmails());
+        $this->assertCount(1, $this->getService(ProgrammableMailerTransport::class)->listSentEmails());
         $this->assertStoredRun('2026-12-08 03:00:00', ConfigurationBackupRecordingStatus::IdenticalToNewest, '2026-12-09 03:00:00');
     }
 
@@ -222,7 +210,7 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
         $this->createHandler($clock)(new RunScheduledConfigurationBackup());
 
         $this->assertCount(1, $this->listScheduledBackupFilePaths());
-        $this->assertFalse($this->getSynchronizationRequest()->takeRequest());
+        $this->assertFalse($this->getService(BackupDestinationSynchronizationRequest::class)->takeRequest());
     }
 
     public function testMessageDispatchedOnTheBusRunsTheHandler(): void
@@ -230,7 +218,7 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $this->mockParisTime('2026-12-07 03:00:00');
 
-        $this->getMessageBus()->dispatch(new RunScheduledConfigurationBackup());
+        $this->getService(MessageBusInterface::class)->dispatch(new RunScheduledConfigurationBackup());
 
         $this->assertCount(1, $this->listScheduledBackupFilePaths());
         $this->assertStoredRun('2026-12-07 03:00:00', ConfigurationBackupRecordingStatus::Created, '2026-12-08 03:00:00');
@@ -254,7 +242,7 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
         $this->assertEquals(new DateTimeImmutable('2026-12-07 03:00:00'), $scheduledStamp->messageContext->triggeredAt);
         $this->assertSame([], iterator_to_array($schedulerReceiver->get(), false));
 
-        $this->getMessageBus()->dispatch($receivedEnvelopes[0]->with(new ReceivedStamp(self::SCHEDULER_TRANSPORT_NAME)));
+        $this->getService(MessageBusInterface::class)->dispatch($receivedEnvelopes[0]->with(new ReceivedStamp(self::SCHEDULER_TRANSPORT_NAME)));
 
         $this->assertCount(1, $this->listScheduledBackupFilePaths());
         $this->assertStoredRun('2026-12-07 03:00:01', ConfigurationBackupRecordingStatus::Created, '2026-12-08 03:00:00');
@@ -271,7 +259,7 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
         $this->createHandler($clock)(new RunScheduledConfigurationBackup());
 
         $this->assertSame([], $this->listScheduledBackupFilePaths());
-        $this->assertNull($this->getRunStore()->findLast());
+        $this->assertNull($this->getService(ScheduledConfigurationBackupRunStore::class)->findLast());
         $this->assertSame(
             [sprintf('Scheduled configuration backup skipped: %s', InvalidEncryptionKeyException::missingFromVariableAndFile($this->getEncryptionKeyFilePath())->getMessage())],
             $this->cleanLogMessages(LogLevel::INFO),
@@ -288,12 +276,12 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
         self::bootKernel();
         $clock = $this->mockParisTime('2026-12-07 03:00:00');
 
-        $this->getMessageBus()->dispatch(new RunScheduledConfigurationBackup());
+        $this->getService(MessageBusInterface::class)->dispatch(new RunScheduledConfigurationBackup());
         $this->assertSame([], $this->listScheduledBackupFilePaths());
 
         $this->writeEncryptionKeyFile($testSuiteEncryptionKey . "\n");
         $clock->modify('2026-12-08 03:00:00');
-        $this->getMessageBus()->dispatch(new RunScheduledConfigurationBackup());
+        $this->getService(MessageBusInterface::class)->dispatch(new RunScheduledConfigurationBackup());
 
         $this->assertCount(1, $this->listScheduledBackupFilePaths());
         $this->assertStoredRun('2026-12-08 03:00:00', ConfigurationBackupRecordingStatus::Created, '2026-12-09 03:00:00');
@@ -313,9 +301,9 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
 
         return new RunScheduledConfigurationBackupHandler(
             static fn (): ConfigurationBackupRecorder => $container->get(ConfigurationBackupRecorder::class),
-            $this->getRunStore(),
+            $this->getService(ScheduledConfigurationBackupRunStore::class),
             $container->get(ConfigurationBackupScheduleProvider::class),
-            $this->getSynchronizationRequest(),
+            $this->getService(BackupDestinationSynchronizationRequest::class),
             static fn (): BackupDestinationSynchronizer => $container->get(BackupDestinationSynchronizer::class),
             static fn (): GeolocEncryptionKeyChecker => $container->get(GeolocEncryptionKeyChecker::class),
             $container->get(EntityManagerInterface::class),
@@ -326,7 +314,7 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
 
     private function assertStoredRun(string $expectedParisRanAt, ConfigurationBackupRecordingStatus $expectedStatus, string $expectedParisNextRunAt): void
     {
-        $storedRun = $this->getRunStore()->findLast();
+        $storedRun = $this->getService(ScheduledConfigurationBackupRunStore::class)->findLast();
 
         $this->assertInstanceOf(ScheduledConfigurationBackupRun::class, $storedRun);
         $this->assertEquals(new DateTimeImmutable($expectedParisRanAt), $storedRun->ranAt);
@@ -346,51 +334,9 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
         return $scheduledBackupFilePaths;
     }
 
-    private function getRunStore(): ScheduledConfigurationBackupRunStore
-    {
-        $runStore = static::getContainer()->get(ScheduledConfigurationBackupRunStore::class);
-        $this->assertInstanceOf(ScheduledConfigurationBackupRunStore::class, $runStore);
-
-        return $runStore;
-    }
-
-    private function getSynchronizationRequest(): BackupDestinationSynchronizationRequest
-    {
-        $synchronizationRequest = static::getContainer()->get(BackupDestinationSynchronizationRequest::class);
-        $this->assertInstanceOf(BackupDestinationSynchronizationRequest::class, $synchronizationRequest);
-
-        return $synchronizationRequest;
-    }
-
-    private function getAdapterFactory(): InMemoryBackupDestinationFilesystemAdapterFactory
-    {
-        $adapterFactory = static::getContainer()->get(BackupDestinationFilesystemAdapterFactoryInterface::class);
-        $this->assertInstanceOf(InMemoryBackupDestinationFilesystemAdapterFactory::class, $adapterFactory);
-
-        return $adapterFactory;
-    }
-
-    private function getBackupStore(): ConfigurationBackupStore
-    {
-        $backupStore = static::getContainer()->get(ConfigurationBackupStore::class);
-        $this->assertInstanceOf(ConfigurationBackupStore::class, $backupStore);
-
-        return $backupStore;
-    }
-
-    private function getMessageBus(): MessageBusInterface
-    {
-        $messageBus = static::getContainer()->get(MessageBusInterface::class);
-        $this->assertInstanceOf(MessageBusInterface::class, $messageBus);
-
-        return $messageBus;
-    }
-
     private function getSchedulerReceiver(): ReceiverInterface
     {
-        $receiverLocator = static::getContainer()->get('messenger.receiver_locator');
-        $this->assertInstanceOf(ContainerInterface::class, $receiverLocator);
-        $schedulerReceiver = $receiverLocator->get(self::SCHEDULER_TRANSPORT_NAME);
+        $schedulerReceiver = $this->getService(ContainerInterface::class, 'messenger.receiver_locator')->get(self::SCHEDULER_TRANSPORT_NAME);
         $this->assertInstanceOf(ReceiverInterface::class, $schedulerReceiver);
 
         return $schedulerReceiver;

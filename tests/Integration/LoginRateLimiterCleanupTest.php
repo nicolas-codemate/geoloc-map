@@ -6,6 +6,7 @@ namespace App\Tests\Integration;
 
 use App\EventListener\ExpiredCacheEntriesPruningListener;
 use App\Security\AdministratorLoginRateLimiter;
+use App\Tests\Support\RateLimiterCleanupTrait;
 use FilesystemIterator;
 use Psr\Cache\CacheItemPoolInterface;
 use RecursiveDirectoryIterator;
@@ -17,32 +18,20 @@ use Symfony\Component\Lock\Store\FlockStore;
 
 class LoginRateLimiterCleanupTest extends KernelTestCase
 {
+    use RateLimiterCleanupTrait;
+
     private const int DISTINCT_CLIENT_ADDRESSES_COUNT = 300;
 
     private const string LOCK_FILE_NAME_GLOB = 'sf.administrator_login-10.0.*.lock';
-
-    private CacheItemPoolInterface $rateLimiterCachePool;
 
     protected function setUp(): void
     {
         self::bootKernel();
 
-        $rateLimiterCachePool = static::getContainer()->get('cache.rate_limiter');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $rateLimiterCachePool);
-        $this->rateLimiterCachePool = $rateLimiterCachePool;
-        $this->rateLimiterCachePool->clear();
+        $this->clearRateLimiterPool();
 
         // The date of the next prune is shared by every kernel of the test run, so an earlier request may have pushed it back.
-        $applicationCachePool = static::getContainer()->get('cache.app');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $applicationCachePool);
-        $applicationCachePool->deleteItem(ExpiredCacheEntriesPruningListener::NEXT_PRUNE_AT_CACHE_KEY);
-    }
-
-    protected function tearDown(): void
-    {
-        $this->rateLimiterCachePool->clear();
-
-        parent::tearDown();
+        $this->getService(CacheItemPoolInterface::class, 'cache.app')->deleteItem(ExpiredCacheEntriesPruningListener::NEXT_PRUNE_AT_CACHE_KEY);
     }
 
     public function testThreeHundredClientAddressesLeaveNoLockFileAndTheirExpiredEntriesArePruned(): void
@@ -58,9 +47,7 @@ class LoginRateLimiterCleanupTest extends KernelTestCase
 
         // The window of the limiter cannot elapse inside a test: each entry gets an expiry date in the past instead.
         $this->makeCacheFilesExpired($createdCacheFiles);
-        $pruningListener = static::getContainer()->get(ExpiredCacheEntriesPruningListener::class);
-        $this->assertInstanceOf(ExpiredCacheEntriesPruningListener::class, $pruningListener);
-        $pruningListener->pruneExpiredEntriesWhenDue();
+        $this->getService(ExpiredCacheEntriesPruningListener::class)->pruneExpiredEntriesWhenDue();
 
         $this->assertSame([], array_values(array_intersect($createdCacheFiles, $this->listPoolFiles())));
     }
@@ -79,8 +66,7 @@ class LoginRateLimiterCleanupTest extends KernelTestCase
 
     private function consumeTheLoginLimitOfDistinctClientAddresses(): void
     {
-        $administratorLoginRateLimiter = static::getContainer()->get(AdministratorLoginRateLimiter::class);
-        $this->assertInstanceOf(AdministratorLoginRateLimiter::class, $administratorLoginRateLimiter);
+        $administratorLoginRateLimiter = $this->getService(AdministratorLoginRateLimiter::class);
 
         for ($addressIndex = 0; $addressIndex < self::DISTINCT_CLIENT_ADDRESSES_COUNT; ++$addressIndex) {
             $clientAddress = sprintf('10.0.%d.%d', intdiv($addressIndex, 256), $addressIndex % 256);

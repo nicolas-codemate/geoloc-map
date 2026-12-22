@@ -10,9 +10,9 @@ use App\Service\BackupDestinationSynchronizationLock;
 use App\Service\ConfigurationBackupStore;
 use App\Service\FileEncrypter;
 use App\Service\GeolocDataDirectory;
-use App\Service\OwnerOnlyFileWriter;
 use App\Tests\Support\BackupsDirectoryLockHolderTrait;
 use App\Tests\Support\ConfigurationBackupIdsTrait;
+use App\Tests\Support\ConfigurationBackupStoreBuilder;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Closure;
 use DateTimeImmutable;
@@ -21,7 +21,6 @@ use PHPUnit\Framework\Attributes\Group;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Clock\MockClock;
-use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\FlockStore;
 
@@ -50,27 +49,8 @@ class BackupDestinationSynchronizationLockTest extends KernelTestCase
         $this->clock = new MockClock(self::MOCKED_NOW_IN_UTC, 'UTC');
         self::bootKernel();
 
-        $container = static::getContainer();
-        $fileEncrypter = $container->get(FileEncrypter::class);
-        $this->assertInstanceOf(FileEncrypter::class, $fileEncrypter);
-        $geolocDataDirectory = $container->get(GeolocDataDirectory::class);
-        $this->assertInstanceOf(GeolocDataDirectory::class, $geolocDataDirectory);
-
-        $this->store = new ConfigurationBackupStore(
-            $fileEncrypter,
-            new Filesystem(),
-            new OwnerOnlyFileWriter(new Filesystem()),
-            $this->clock,
-            static fn (): GeolocDataDirectory => $geolocDataDirectory,
-        );
+        $this->store = ConfigurationBackupStoreBuilder::build($this->getService(FileEncrypter::class), $this->getService(GeolocDataDirectory::class), $this->clock);
         $this->synchronizationLock = new BackupDestinationSynchronizationLock($this->store, $this->clock);
-    }
-
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
     }
 
     public function testSynchronizationHoldsItsOwnLockWithoutBlockingSaves(): void

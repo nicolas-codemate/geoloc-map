@@ -11,7 +11,6 @@ use App\Enum\ConfigurationBackupReason;
 use App\Model\BackupDestinationStatus;
 use App\Model\BackupDestinationSynchronizationResult;
 use App\Model\ConfigurationBackup;
-use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
 use App\Service\BackupDestinationStatusStore;
 use App\Service\BackupDestinationSynchronizationLock;
 use App\Service\BackupDestinationSynchronizer;
@@ -25,6 +24,7 @@ use App\Tests\Support\BackupDestinationSynchronizerBuilder;
 use App\Tests\Support\BackupEmailSenderBuilder;
 use App\Tests\Support\BackupsDirectoryLockHolderTrait;
 use App\Tests\Support\BufferedLogMessagesTrait;
+use App\Tests\Support\ConfigurationBackupStoreBuilder;
 use App\Tests\Support\ConfiguredBackupEmailDestinationBuilder;
 use App\Tests\Support\FilesystemWithUnreadableFiles;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
@@ -99,28 +99,13 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->clock = new MockClock('2026-12-07 10:00:00', 'UTC');
         $this->mailerTransport = new ProgrammableMailerTransport(new NullTransport());
 
-        $container = static::getContainer();
-        $fileEncrypter = $container->get(FileEncrypter::class);
-        $this->assertInstanceOf(FileEncrypter::class, $fileEncrypter);
-        $geolocDataDirectory = $container->get(GeolocDataDirectory::class);
-        $this->assertInstanceOf(GeolocDataDirectory::class, $geolocDataDirectory);
-        $adapterFactory = $container->get(BackupDestinationFilesystemAdapterFactoryInterface::class);
-        $this->assertInstanceOf(InMemoryBackupDestinationFilesystemAdapterFactory::class, $adapterFactory);
-        $this->adapterFactory = $adapterFactory;
+        $geolocDataDirectory = $this->getService(GeolocDataDirectory::class);
+        $this->adapterFactory = $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class);
 
         $geolocDataDirectoryProvider = static fn (): GeolocDataDirectory => $geolocDataDirectory;
         $this->backupFilesystem = new FilesystemWithUnreadableFiles();
-        $this->backupStore = new ConfigurationBackupStore($fileEncrypter, $this->backupFilesystem, new OwnerOnlyFileWriter(new Filesystem()), $this->clock, $geolocDataDirectoryProvider);
+        $this->backupStore = ConfigurationBackupStoreBuilder::build($this->getService(FileEncrypter::class), $geolocDataDirectory, $this->clock, $this->backupFilesystem);
         $this->statusStore = new BackupDestinationStatusStore(new DataDirectoryJsonFile(new Filesystem(), new OwnerOnlyFileWriter(new Filesystem())), $geolocDataDirectoryProvider, $this->backupStore);
-    }
-
-    protected function tearDown(): void
-    {
-        $this->logger->cleanLogs();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
     }
 
     public function testNoDestinationLogsNothingAndWritesNeitherStatusNorLockFile(): void

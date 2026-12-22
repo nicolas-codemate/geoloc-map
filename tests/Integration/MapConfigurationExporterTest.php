@@ -33,13 +33,6 @@ class MapConfigurationExporterTest extends KernelTestCase
         $this->createDatabaseSchema(self::bootKernel());
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testEmptyBaseIsExportedAsAnEmptyList(): void
     {
         $this->assertSame("[]\n", $this->createExporter()->exportAsJson());
@@ -140,8 +133,7 @@ class MapConfigurationExporterTest extends KernelTestCase
     public function testObjectsDeletedByAnotherConnectionDuringTheExportStayInTheExport(): void
     {
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
-        $managerRegistry = static::getContainer()->get('doctrine');
-        $this->assertInstanceOf(ManagerRegistry::class, $managerRegistry);
+        $managerRegistry = $this->getService(ManagerRegistry::class);
         $objectsDeletingRepository = new class ($managerRegistry, $this->dataDirectory . '/geoloc-map.sqlite') extends MapDefinitionRepository {
             public function __construct(ManagerRegistry $managerRegistry, private readonly string $sqliteFilePath)
             {

@@ -35,7 +35,9 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Lire et normaliser les cartes du mode json dans la source json plutôt que dans MapConfigBuilder](lire-les-cartes-du-mode-json-dans-la-source-json-plutot-que.md) | technical_debt | #149 |
 | [Marquer le champ d'heure refusé dans « Règles horaires »](marquer-le-champ-d-heure-refuse-dans-regles-horaires.md) | product | #94 |
 | [Nommer le paramètre refusé dans « Tester la source »](nommer-le-parametre-refuse-dans-tester-la-source.md) | product | #94 |
+| [Ouvrir la carte publique de la même façon dans tous les tests de l'administration](ouvrir-la-carte-publique-de-la-meme-facon-dans-tous-les-test.md) | technical_debt | #205 |
 | [Partager l'accès au prochain changement mémorisé entre les tests de MapLive](partager-l-acces-au-prochain-changement-memorise-entre-les-t.md) | technical_debt | #145 |
+| [Partager les dernières aides recopiées entre les tests de l'administration](partager-les-dernieres-aides-recopiees-entre-les-tests-de-l.md) | technical_debt | #205 |
 | [Placer tous les objets d'une carte quand une source lente en sert plus de douze](placer-tous-les-objets-d-une-carte-quand-une-source-lente-en.md) | bug | #206 |
 | [Porter les contrôleurs de l'administration sur des éléments existants plutôt que sur des `div` en `display: contents`](porter-les-controleurs-de-l-administration-sur-des-elements.md) | technical_debt | #87 |
 | [Précharger les contrôleurs de l'administration utilisés par la page](precharger-les-controleurs-de-l-administration-utilises-par.md) | technical_debt | #87 |

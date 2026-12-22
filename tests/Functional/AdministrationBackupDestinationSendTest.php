@@ -6,18 +6,18 @@ namespace App\Tests\Functional;
 
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
-use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
 use App\Service\ConfigurationBackupRecorder;
+use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use League\Flysystem\PhpseclibV3\UnableToConnectToSftpHost;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Security\Core\User\InMemoryUser;
 
 class AdministrationBackupDestinationSendTest extends WebTestCase
 {
+    use GeolocatedObjectsPoolCleanupTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SFTP_DESTINATION_DSN = 'sftp://geoloc:Sftp-Password-Admin-Send-1d7a@backup.example.com/srv/geoloc';
@@ -40,17 +40,6 @@ class AdministrationBackupDestinationSendTest extends WebTestCase
         $this->maximumExecutionTimeBeforeTest = (string) ini_get('max_execution_time');
     }
 
-    protected function tearDown(): void
-    {
-        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
-        $geolocatedObjectsPool->clear();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testAdministrationSavePutsTheBackupOnEachDestinationAfterTheResponse(): void
     {
         $client = $this->createLoggedInAdministrationClientWithTwoDestinations();
@@ -60,21 +49,21 @@ class AdministrationBackupDestinationSendTest extends WebTestCase
         self::assertResponseStatusCodeSame(303);
         $backupFileNames = $this->findBackupFileNames();
         $this->assertCount(1, $backupFileNames);
-        $this->assertSame($backupFileNames, $this->getAdapterFactory($client)->listStoredFileNames(self::SFTP_DESTINATION));
-        $this->assertSame($backupFileNames, $this->getAdapterFactory($client)->listStoredFileNames(self::S3_DESTINATION));
+        $this->assertSame($backupFileNames, $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->listStoredFileNames(self::SFTP_DESTINATION));
+        $this->assertSame($backupFileNames, $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->listStoredFileNames(self::S3_DESTINATION));
         $this->assertSame($this->maximumExecutionTimeBeforeTest, ini_get('max_execution_time'), 'The time limit of the send does not outlive the send.');
     }
 
     public function testFailingDestinationKeepsTheSuccessMessageAndTheOtherDestinationReceivesTheBackup(): void
     {
         $client = $this->createLoggedInAdministrationClientWithTwoDestinations();
-        $this->getAdapterFactory($client)->failConnectionsTo(self::SFTP_DESTINATION, UnableToConnectToSftpHost::atHostname('backup.example.com'));
+        $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->failConnectionsTo(self::SFTP_DESTINATION, UnableToConnectToSftpHost::atHostname('backup.example.com'));
 
         $this->saveFleetZoomLevel($client);
 
         self::assertResponseStatusCodeSame(303);
-        $this->assertSame([], $this->getAdapterFactory($client)->listStoredFileNames(self::SFTP_DESTINATION));
-        $this->assertSame($this->findBackupFileNames(), $this->getAdapterFactory($client)->listStoredFileNames(self::S3_DESTINATION));
+        $this->assertSame([], $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->listStoredFileNames(self::SFTP_DESTINATION));
+        $this->assertSame($this->findBackupFileNames(), $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->listStoredFileNames(self::S3_DESTINATION));
         $redirectedCrawler = $client->followRedirect();
         $this->assertSame('La carte « fleet » a été modifiée.', $redirectedCrawler->filter('p[role="status"]')->text());
         $this->assertCount(0, $redirectedCrawler->filter('p[role="alert"]'));
@@ -88,8 +77,8 @@ class AdministrationBackupDestinationSendTest extends WebTestCase
         $client->request('GET', '/fleet');
 
         self::assertResponseIsSuccessful();
-        $this->assertSame([], $this->getAdapterFactory($client)->listStoredFileNames(self::SFTP_DESTINATION));
-        $this->assertSame([], $this->getAdapterFactory($client)->listStoredFileNames(self::S3_DESTINATION));
+        $this->assertSame([], $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->listStoredFileNames(self::SFTP_DESTINATION));
+        $this->assertSame([], $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->listStoredFileNames(self::S3_DESTINATION));
         $this->assertFileDoesNotExist($this->geolocDataDirectory . '/backup-destination-status.json');
     }
 
@@ -97,14 +86,6 @@ class AdministrationBackupDestinationSendTest extends WebTestCase
     {
         $crawler = $client->request('GET', '/admin/maps/fleet/edit');
         $client->submit($crawler->selectButton('Enregistrer')->form(['map_settings[defaultZoomLevel]' => '15']));
-    }
-
-    private function getAdapterFactory(KernelBrowser $client): InMemoryBackupDestinationFilesystemAdapterFactory
-    {
-        $adapterFactory = $client->getContainer()->get(BackupDestinationFilesystemAdapterFactoryInterface::class);
-        $this->assertInstanceOf(InMemoryBackupDestinationFilesystemAdapterFactory::class, $adapterFactory);
-
-        return $adapterFactory;
     }
 
     /**
@@ -119,9 +100,7 @@ class AdministrationBackupDestinationSendTest extends WebTestCase
         $this->createDatabaseSchema(self::bootKernel());
         $this->storeMapConfigurations([self::FLEET_WITH_A_SANDBOX_OBJECT]);
         if ($withBackupWrittenBeforehand) {
-            $recorder = static::getContainer()->get(ConfigurationBackupRecorder::class);
-            $this->assertInstanceOf(ConfigurationBackupRecorder::class, $recorder);
-            $recordingResult = $recorder->record(ConfigurationBackupReason::Manual);
+            $recordingResult = $this->getService(ConfigurationBackupRecorder::class)->record(ConfigurationBackupReason::Manual);
             $this->assertSame(ConfigurationBackupRecordingStatus::Created, $recordingResult->status);
         }
         self::ensureKernelShutdown();

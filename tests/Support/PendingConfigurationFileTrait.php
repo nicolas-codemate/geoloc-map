@@ -21,9 +21,7 @@ trait PendingConfigurationFileTrait
 
     private function readPendingImportFileContents(string $plainContents): string
     {
-        $pendingImportStore = static::getContainer()->get(PendingConfigurationImportStore::class);
-        $this->assertInstanceOf(PendingConfigurationImportStore::class, $pendingImportStore);
-        $pendingImportId = $pendingImportStore->save($plainContents);
+        $pendingImportId = $this->getService(PendingConfigurationImportStore::class)->save($plainContents);
 
         return (string) file_get_contents($this->getTemporarySqliteDirectory() . '/pending-imports/' . $pendingImportId . '.json.enc');
     }

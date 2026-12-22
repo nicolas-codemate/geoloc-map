@@ -49,22 +49,9 @@ class ScheduledConfigurationBackupConcurrencyTest extends KernelTestCase
         $this->replaceBackupRetentionCountEnvironmentValue(self::BACKUP_RETENTION_COUNT);
         $this->createDatabaseSchema(self::bootKernel());
 
-        $messageBus = static::getContainer()->get(MessageBusInterface::class);
-        $this->assertInstanceOf(MessageBusInterface::class, $messageBus);
-        $this->messageBus = $messageBus;
-        $servicesResetter = static::getContainer()->get(ServicesResetterInterface::class);
-        $this->assertInstanceOf(ServicesResetterInterface::class, $servicesResetter);
-        $this->servicesResetter = $servicesResetter;
-        $runStore = static::getContainer()->get(ScheduledConfigurationBackupRunStore::class);
-        $this->assertInstanceOf(ScheduledConfigurationBackupRunStore::class, $runStore);
-        $this->runStore = $runStore;
-    }
-
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
+        $this->messageBus = $this->getService(MessageBusInterface::class);
+        $this->servicesResetter = $this->getService(ServicesResetterInterface::class);
+        $this->runStore = $this->getService(ScheduledConfigurationBackupRunStore::class);
     }
 
     public function testScheduledBackupsDuringImportsOfAnotherProcessOnlyHoldWholeConfigurations(): void
@@ -104,7 +91,7 @@ class ScheduledConfigurationBackupConcurrencyTest extends KernelTestCase
         $this->assertSame([], $unexpectedRunStatuses, 'These scheduled runs neither created a backup nor found the configuration identical to the newest one.');
         $this->assertSame('ok', $this->fetchPragma('integrity_check'));
 
-        $backupStore = $this->getBackupStore();
+        $backupStore = $this->getService(ConfigurationBackupStore::class);
         $backups = $backupStore->list();
         $this->assertNotEmpty($backups);
         $backupIdsHoldingNeitherConfiguration = [];
@@ -154,8 +141,7 @@ class ScheduledConfigurationBackupConcurrencyTest extends KernelTestCase
 
     private function importInThisProcessAndExport(string $importFilePath): string
     {
-        $importer = static::getContainer()->get(MapConfigurationImporter::class);
-        $this->assertInstanceOf(MapConfigurationImporter::class, $importer);
+        $importer = $this->getService(MapConfigurationImporter::class);
 
         $importAnalysisResult = $importer->analyseFileContents((string) file_get_contents($importFilePath));
         $this->assertFalse($importAnalysisResult->hasErrors(), implode("\n", $importAnalysisResult->errors));
@@ -166,14 +152,9 @@ class ScheduledConfigurationBackupConcurrencyTest extends KernelTestCase
 
     private function exportCurrentConfiguration(): string
     {
-        $entityManager = static::getContainer()->get(EntityManagerInterface::class);
-        $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
-        $entityManager->clear();
+        $this->getService(EntityManagerInterface::class)->clear();
 
-        $exporter = static::getContainer()->get(MapConfigurationExporter::class);
-        $this->assertInstanceOf(MapConfigurationExporter::class, $exporter);
-
-        return $exporter->exportAsJson();
+        return $this->getService(MapConfigurationExporter::class)->exportAsJson();
     }
 
     /**
@@ -225,13 +206,5 @@ class ScheduledConfigurationBackupConcurrencyTest extends KernelTestCase
         (new Filesystem())->dumpFile($importFilePath, json_encode($mapConfigurations, JSON_THROW_ON_ERROR));
 
         return $importFilePath;
-    }
-
-    private function getBackupStore(): ConfigurationBackupStore
-    {
-        $backupStore = static::getContainer()->get(ConfigurationBackupStore::class);
-        $this->assertInstanceOf(ConfigurationBackupStore::class, $backupStore);
-
-        return $backupStore;
     }
 }

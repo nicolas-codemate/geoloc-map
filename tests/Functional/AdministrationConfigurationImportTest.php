@@ -45,13 +45,6 @@ class AdministrationConfigurationImportTest extends WebTestCase
 
     private const string PREVIEW_PATH = '/admin/configuration/import/preview';
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testPageShowsTheImportForm(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([]);
@@ -198,9 +191,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertSame(['first_map', 'second_map'], $this->fetchStoredMapNamesOrderedBy('name'));
         $rawQueryParameters = (string) $this->getDatabaseConnection()->fetchOne('SELECT query_parameters FROM geolocated_object_definition');
         $this->assertStringNotContainsString(self::SECRET_API_KEY, $rawQueryParameters);
-        $mapConfigurationExporter = static::getContainer()->get(MapConfigurationExporter::class);
-        $this->assertInstanceOf(MapConfigurationExporter::class, $mapConfigurationExporter);
-        $exportedJson = $mapConfigurationExporter->exportAsJson();
+        $exportedJson = $this->getService(MapConfigurationExporter::class)->exportAsJson();
         $this->assertStringContainsString(self::SECRET_API_KEY, $exportedJson);
         $this->assertSame([], $this->findPendingFilePaths());
 
@@ -385,9 +376,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
     {
         static::mockTime(new DateTimeImmutable('2026-12-12 09:00:00'));
         $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMap('kept_map')]);
-        $configurationBackupRecorder = static::getContainer()->get(ConfigurationBackupRecorder::class);
-        $this->assertInstanceOf(ConfigurationBackupRecorder::class, $configurationBackupRecorder);
-        $manualRecordingResult = $configurationBackupRecorder->record(ConfigurationBackupReason::Manual);
+        $manualRecordingResult = $this->getService(ConfigurationBackupRecorder::class)->record(ConfigurationBackupReason::Manual);
         $this->assertNotNull($manualRecordingResult->backup);
 
         static::mockTime(new DateTimeImmutable('2026-12-12 10:00:00'));
@@ -705,41 +694,6 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertSame(['kept_map'], $this->fetchStoredMapNamesOrderedBy('name'));
     }
 
-    /**
-     * @return iterable<string, array{string, string}>
-     */
-    public static function protectedRequestProvider(): iterable
-    {
-        yield 'POST import' => ['POST', '/admin/configuration/import'];
-        yield 'GET preview' => ['GET', '/admin/configuration/import/preview'];
-        yield 'POST confirm' => ['POST', '/admin/configuration/import/confirm'];
-        yield 'POST cancel' => ['POST', '/admin/configuration/import/cancel'];
-    }
-
-    #[DataProvider('protectedRequestProvider')]
-    public function testAnonymousVisitorIsSentToTheLoginPage(string $httpMethod, string $path): void
-    {
-        $this->useTemporarySqliteDatabase('database');
-        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
-        $client = static::createClient();
-
-        $client->request($httpMethod, $path);
-
-        self::assertResponseRedirects('/admin/login');
-    }
-
-    #[DataProvider('protectedRequestProvider')]
-    public function testJsonModeAnswersNotFound(string $httpMethod, string $path): void
-    {
-        $this->useTemporarySqliteDatabase('json');
-        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
-        $client = static::createClient();
-
-        $client->request($httpMethod, $path);
-
-        self::assertResponseStatusCodeSame(404);
-    }
-
     private function uploadConfigurationFile(KernelBrowser $client, string $fileContents): Crawler
     {
         $crawler = $client->request('GET', '/admin/configuration');
@@ -793,16 +747,6 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertFileExists($sessionFilePath);
 
         return (string) file_get_contents($sessionFilePath);
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function readPreviewMapNames(Crawler $previewCrawler, string $previewCategory): array
-    {
-        return $previewCrawler
-            ->filter(sprintf('[data-preview-maps="%s"] [data-preview-map-name]', $previewCategory))
-            ->each(static fn(Crawler $mapNameItem): string => $mapNameItem->text());
     }
 
     /**

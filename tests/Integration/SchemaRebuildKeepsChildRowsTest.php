@@ -26,13 +26,6 @@ class SchemaRebuildKeepsChildRowsTest extends KernelTestCase
         $this->useTemporarySqliteDatabase();
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testRebuildingTheMapTableDuringTheMigrationsCommandKeepsChildRows(): void
     {
         $kernel = self::bootKernel();

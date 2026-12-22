@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Support;
 
+use PHPUnit\Framework\Attributes\After;
 use Symfony\Component\Process\Process;
 
 trait SlowSmtpServerTrait
@@ -98,7 +99,8 @@ trait SlowSmtpServerTrait
         return (int) $portMatches[1];
     }
 
-    private function stopSlowSmtpServer(): void
+    #[After(priority: 10)]
+    protected function stopSlowSmtpServer(): void
     {
         $this->slowSmtpServerProcess?->stop(0);
         $this->slowSmtpServerProcess = null;

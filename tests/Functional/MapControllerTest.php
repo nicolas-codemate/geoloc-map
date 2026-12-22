@@ -6,6 +6,7 @@ namespace App\Tests\Functional;
 
 use App\Tests\Support\MutableMapConfigurationSource;
 use App\Tests\Support\ProgrammableHttpClient;
+use App\Tests\Support\TypedServiceTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -14,7 +15,7 @@ use Symfony\Component\HttpClient\Response\MockResponse;
  * Functional tests for MapController HTTP responses.
  *
  * Note: the first render of the LiveComponent calls no source: positions come with the first refreshMap request of the browser.
- * For testing time range logic, see TimeRuleIntegrationTest which tests the business logic directly.
+ * For testing time range logic, see TimeRuleContainerTest which tests the business logic directly.
  * These tests verify:
  * - Correct HTTP responses (200/404)
  * - Map configuration loading
@@ -22,6 +23,8 @@ use Symfony\Component\HttpClient\Response\MockResponse;
  */
 class MapControllerTest extends WebTestCase
 {
+    use TypedServiceTrait;
+
     public function testMapNotFoundReturns404(): void
     {
         $client = static::createClient();
@@ -75,9 +78,7 @@ class MapControllerTest extends WebTestCase
     {
         $client = static::createClient();
         $client->disableReboot();
-        $mutableSource = static::getContainer()->get(MutableMapConfigurationSource::class);
-        $this->assertInstanceOf(MutableMapConfigurationSource::class, $mutableSource);
-        $mutableSource->replaceMapConfigurations([[
+        $this->getService(MutableMapConfigurationSource::class)->replaceMapConfigurations([[
             'mapName' => 'wrong_types',
             'refresh_interval' => '5000',
             'default_latitude' => '48.8575',
@@ -96,16 +97,13 @@ class MapControllerTest extends WebTestCase
     {
         $client = static::createClient();
         $client->disableReboot();
-        $mutableSource = static::getContainer()->get(MutableMapConfigurationSource::class);
-        $this->assertInstanceOf(MutableMapConfigurationSource::class, $mutableSource);
-        $mutableSource->replaceMapConfigurations([[
+        $this->getService(MutableMapConfigurationSource::class)->replaceMapConfigurations([[
             'mapName' => 'real_source',
             'time_ranges' => [],
             'objects' => [['name' => 'Delivery van', 'url' => 'https://a.test/position', 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lng']],
         ]]);
         $sourceCallsCount = 0;
-        $programmableHttpClient = static::getContainer()->get(ProgrammableHttpClient::class);
-        $this->assertInstanceOf(ProgrammableHttpClient::class, $programmableHttpClient);
+        $programmableHttpClient = $this->getService(ProgrammableHttpClient::class);
         $programmableHttpClient->respondWith(static function () use (&$sourceCallsCount): MockResponse {
             ++$sourceCallsCount;
 

@@ -19,13 +19,6 @@ class GeolocEncryptionKeyCheckerTest extends KernelTestCase
 
     private const string MALFORMED_KEY = 'EIrQWNt_V4gzuzXBE2Z-GddNCD9oxmiuOwl1fyMpbA';
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testValidKeyFileWithOneLineBreakPassesBothChecks(): void
     {
         $this->useTemporarySqliteDatabase('database');
@@ -225,10 +218,7 @@ class GeolocEncryptionKeyCheckerTest extends KernelTestCase
     private function bootGeolocEncryptionKeyChecker(): GeolocEncryptionKeyChecker
     {
         self::bootKernel();
-        $geolocEncryptionKeyChecker = static::getContainer()->get(GeolocEncryptionKeyChecker::class);
-        $this->assertInstanceOf(GeolocEncryptionKeyChecker::class, $geolocEncryptionKeyChecker);
-
-        return $geolocEncryptionKeyChecker;
+        return $this->getService(GeolocEncryptionKeyChecker::class);
     }
 
     /**

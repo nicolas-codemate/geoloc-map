@@ -7,11 +7,13 @@ namespace App\Tests\Functional;
 use App\Enum\ConfigurationBackupReason;
 use App\Model\ConfigurationBackup;
 use App\Service\ConfigurationBackupStore;
+use App\Tests\Support\AdministrationPageAssertionsTrait;
+use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\ProgrammableHttpClient;
+use App\Tests\Support\PublicPageVisitorTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -25,9 +27,12 @@ use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
 class ConfigurationReplacementSourceStatusTest extends WebTestCase
 {
+    use AdministrationPageAssertionsTrait;
     use ClockSensitiveTrait;
+    use GeolocatedObjectsPoolCleanupTrait;
     use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
+    use PublicPageVisitorTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string MAP_NAME = 'fleet';
@@ -75,17 +80,6 @@ class ConfigurationReplacementSourceStatusTest extends WebTestCase
         'map header sources state' => "Sources\u{202F}: 1 source en échec",
         'map list sources state' => '1 source en échec',
     ];
-
-    protected function tearDown(): void
-    {
-        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
-        $geolocatedObjectsPool->clear();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
 
     public function testAdministrationImportThatTurnsTheObjectIntoASimulationForgetsTheFailureOfItsFormerSource(): void
     {
@@ -170,23 +164,14 @@ class ConfigurationReplacementSourceStatusTest extends WebTestCase
         $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET_WITH_CAR_ON_THE_FAILING_SOURCE], keepKernelBetweenRequests: true);
 
         static::mockTime(new DateTimeImmutable('2026-03-10 10:00:00'));
-        $programmableHttpClient = $client->getContainer()->get(ProgrammableHttpClient::class);
-        $this->assertInstanceOf(ProgrammableHttpClient::class, $programmableHttpClient);
+        $programmableHttpClient = $this->getService(ProgrammableHttpClient::class);
         $programmableHttpClient->respondWith(static fn (): MockResponse => new MockResponse('', ['error' => 'Host unreachable']));
-        $this->createLiveComponent('MapLive', ['mapName' => self::MAP_NAME], $this->createVisitorClient($client))->call('refreshMap');
+        $this->refreshPublicPage($client, self::MAP_NAME);
 
         static::mockTime(new DateTimeImmutable('2026-03-12 10:00:00'));
         $this->assertSame(self::STATES_BEFORE_THE_REPLACEMENT, $this->readDisplayedSourceStates($client));
 
         return $client;
-    }
-
-    private function createVisitorClient(KernelBrowser $client): KernelBrowser
-    {
-        $visitorClient = new KernelBrowser($client->getKernel());
-        $visitorClient->disableReboot();
-
-        return $visitorClient;
     }
 
     /**
@@ -229,8 +214,7 @@ class ConfigurationReplacementSourceStatusTest extends WebTestCase
      */
     private function restoreABackupThroughTheAdministration(KernelBrowser $client, array $pivotMapConfigurations): void
     {
-        $backupStore = static::getContainer()->get(ConfigurationBackupStore::class);
-        $this->assertInstanceOf(ConfigurationBackupStore::class, $backupStore);
+        $backupStore = $this->getService(ConfigurationBackupStore::class);
         $plainConfigurationJson = json_encode($pivotMapConfigurations, JSON_THROW_ON_ERROR);
         $backup = $backupStore->runExclusively(
             static fn (): ConfigurationBackup => $backupStore->write($plainConfigurationJson, ConfigurationBackupReason::Manual, count($pivotMapConfigurations)),
@@ -272,10 +256,7 @@ class ConfigurationReplacementSourceStatusTest extends WebTestCase
 
         $mapListCrawler = $client->request('GET', '/admin');
         self::assertResponseIsSuccessful();
-        $mapRow = $mapListCrawler->filter('tbody tr')->reduce(
-            static fn (Crawler $row): bool => $row->filter('th .map-list-name')->text() === self::MAP_NAME,
-        );
-        $this->assertCount(1, $mapRow);
+        $mapRow = $this->findMapRow($mapListCrawler, self::MAP_NAME);
 
         return [
             'object source type' => $objectRow->filter('[data-geolocated-object-source-type]')->text(),

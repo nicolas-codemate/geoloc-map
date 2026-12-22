@@ -21,21 +21,13 @@ class DatabaseModeMapReadingMemoryTest extends WebTestCase
 
     private const string SECRET_API_KEY = 'secret-api-key-0c6e1d';
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testTheWorkerKeepsNothingOfAMapRenamedThenDeletedFromTheAdministration(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps(
             [$this->buildDeliveryVanMap(self::SECRET_API_KEY, 'fleet')],
             keepKernelBetweenRequests: true,
         );
-        $builder = static::getContainer()->get(MapConfigBuilder::class);
-        $this->assertInstanceOf(MapConfigBuilder::class, $builder);
+        $builder = $this->getService(MapConfigBuilder::class);
 
         $client->request('GET', '/fleet');
         self::assertResponseIsSuccessful();
@@ -81,9 +73,7 @@ class DatabaseModeMapReadingMemoryTest extends WebTestCase
         $this->assertStringContainsString('refresh_interval', $logs[0][1]);
         $this->assertStringContainsString('1500 ms', $logs[0][1]);
 
-        $warningLogger = static::getContainer()->get(MapConfigurationWarningLogger::class);
-        $this->assertInstanceOf(MapConfigurationWarningLogger::class, $warningLogger);
-        $entriesKeptByTheWarningLogger = $this->readEntriesKeptByTheService($warningLogger);
+        $entriesKeptByTheWarningLogger = $this->readEntriesKeptByTheService($this->getService(MapConfigurationWarningLogger::class));
         $this->assertCount(1, $entriesKeptByTheWarningLogger);
         $this->assertStringNotContainsString('1500 ms', serialize($entriesKeptByTheWarningLogger));
     }

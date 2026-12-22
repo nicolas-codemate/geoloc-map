@@ -4,34 +4,27 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Tests\Support\AdministrationPageAssertionsTrait;
+use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use App\Tests\Support\TimeRulesPageTrait;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
-use Symfony\Component\DomCrawler\Crawler;
 use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
 class AdministrationMapScheduleStateTest extends WebTestCase
 {
+    use AdministrationPageAssertionsTrait;
     use ClockSensitiveTrait;
+    use GeolocatedObjectsPoolCleanupTrait;
     use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
-
-    protected function tearDown(): void
-    {
-        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
-        $geolocatedObjectsPool->clear();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
+    use TimeRulesPageTrait;
 
     /**
      * @return iterable<string, array{string, bool}>
@@ -63,7 +56,7 @@ class AdministrationMapScheduleStateTest extends WebTestCase
         static::mockTime(new DateTimeImmutable($instant));
 
         $listCrawler = $client->request('GET', '/admin');
-        $isOpenInTheList = 1 === $this->findFleetRow($listCrawler)->filter('.schedule-state-open')->count();
+        $isOpenInTheList = 1 === $this->findMapRow($listCrawler, 'fleet')->filter('.schedule-state-open')->count();
 
         $timeRulesCrawler = $client->request('GET', $this->timeRulesUrl('fleet'));
         $isOpenInTheSentence = str_starts_with($timeRulesCrawler->filter('[data-schedule-state]')->text(), 'Actuellement ouverte');
@@ -75,20 +68,5 @@ class AdministrationMapScheduleStateTest extends WebTestCase
         $this->assertSame($expectedIsOpen, $isOpenInTheList);
         $this->assertSame($expectedIsOpen, $isOpenInTheSentence);
         $this->assertSame($expectedIsOpen, $publicPageShowsObjects);
-    }
-
-    private function findFleetRow(Crawler $crawler): Crawler
-    {
-        $fleetRow = $crawler->filter('tbody tr')->reduce(
-            static fn (Crawler $row): bool => 'fleet' === $row->filter('th .map-list-name')->text(),
-        );
-        $this->assertCount(1, $fleetRow);
-
-        return $fleetRow;
-    }
-
-    private function timeRulesUrl(string $mapName): string
-    {
-        return '/admin/maps/' . $mapName . '/time-rules';
     }
 }

@@ -24,18 +24,10 @@ class AdministratorPasswordStaysOutOfTheConfigurationTest extends KernelTestCase
 
     protected function setUp(): void
     {
-        $this->useTemporarySqliteDatabase('database');
-        $this->createDatabaseSchema(self::bootKernel());
+        $this->useDatabaseMode();
         $this->storeMapConfigurations([['mapName' => 'delivery_fleet'], ['mapName' => 'bike_fleet']]);
         $this->storedHash = self::hashAdminPassword();
         $this->storeAdministratorPasswordHash($this->storedHash);
-    }
-
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
     }
 
     public function testImportKeepsTheStoredHash(): void
@@ -94,20 +86,5 @@ class AdministratorPasswordStaysOutOfTheConfigurationTest extends KernelTestCase
             [['id' => 1, 'password_hash' => $this->storedHash]],
             $this->getDatabaseConnection()->fetchAllAssociative('SELECT id, password_hash FROM administrator_password'),
         );
-    }
-
-    /**
-     * @template T of object
-     *
-     * @param class-string<T> $serviceClass
-     *
-     * @return T
-     */
-    private function getService(string $serviceClass): object
-    {
-        $service = static::getContainer()->get($serviceClass);
-        $this->assertInstanceOf($serviceClass, $service);
-
-        return $service;
     }
 }

@@ -18,13 +18,6 @@ class ManualClosureTableMigrationTest extends KernelTestCase
         $this->useTemporarySqliteDatabase();
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testMigrationMovesEveryClosureToItsTableAndKeepsTheMapsAndTheirChildRows(): void
     {
         $kernel = self::bootKernel();

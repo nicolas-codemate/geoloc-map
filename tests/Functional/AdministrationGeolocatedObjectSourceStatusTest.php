@@ -6,24 +6,25 @@ namespace App\Tests\Functional;
 
 use App\Model\GeolocationSourceStatus;
 use App\Service\GeolocationSourceStatusStore;
+use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\ProgrammableHttpClient;
+use App\Tests\Support\PublicPageVisitorTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
-use Psr\Cache\CacheItemPoolInterface;
-use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
-use Symfony\UX\LiveComponent\Test\TestLiveComponent;
 
 class AdministrationGeolocatedObjectSourceStatusTest extends WebTestCase
 {
     use ClockSensitiveTrait;
+    use GeolocatedObjectsPoolCleanupTrait;
     use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
+    use PublicPageVisitorTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string QUERY_PARAMETER_VALUE = 'STORED-SECRET-4f9a';
@@ -41,17 +42,6 @@ class AdministrationGeolocatedObjectSourceStatusTest extends WebTestCase
             ['name' => 'Scooter', 'enable_sandbox' => true],
         ],
     ];
-
-    protected function tearDown(): void
-    {
-        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
-        $geolocatedObjectsPool->clear();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
 
     public function testEachObjectShowsItsSourceTypeAndNoPositionBeforeAnyVisit(): void
     {
@@ -82,7 +72,7 @@ class AdministrationGeolocatedObjectSourceStatusTest extends WebTestCase
         $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET], keepKernelBetweenRequests: true);
         $receivedAt = new DateTimeImmutable('2026-03-10 10:00:00');
         static::mockTime($receivedAt);
-        $this->programSource($client, 200);
+        $this->programSource(200);
 
         $this->refreshPublicPage($client);
         $crawler = $client->request('GET', $this->objectsUrl());
@@ -98,7 +88,7 @@ class AdministrationGeolocatedObjectSourceStatusTest extends WebTestCase
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET], keepKernelBetweenRequests: true);
         static::mockTime(new DateTimeImmutable('2026-03-10 10:00:00'));
-        $this->programSource($client, 401);
+        $this->programSource(401);
         $publicPage = $this->refreshPublicPage($client);
         static::mockTime(new DateTimeImmutable('2026-03-10 10:12:00'));
         $publicPage->call('refreshMap');
@@ -128,7 +118,7 @@ class AdministrationGeolocatedObjectSourceStatusTest extends WebTestCase
     public function testRenamingAnObjectKeepsItsStatus(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET], keepKernelBetweenRequests: true);
-        $this->programSource($client, 401);
+        $this->programSource(401);
         $this->refreshPublicPage($client);
         $this->assertTrue($this->findStatus('Truck')?->isFailing());
 
@@ -146,7 +136,7 @@ class AdministrationGeolocatedObjectSourceStatusTest extends WebTestCase
     public function testChangingTheUrlOfAnObjectShowsNoPositionReceived(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET], keepKernelBetweenRequests: true);
-        $this->programSource($client, 401);
+        $this->programSource(401);
         $this->refreshPublicPage($client);
         $this->assertTrue($this->findStatus('Truck')?->isFailing());
 
@@ -164,7 +154,7 @@ class AdministrationGeolocatedObjectSourceStatusTest extends WebTestCase
     public function testObjectDeletedThenCreatedAgainUnderTheSameNameShowsNoPositionReceived(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET], keepKernelBetweenRequests: true);
-        $this->programSource($client, 401);
+        $this->programSource(401);
         $this->refreshPublicPage($client);
         $this->assertTrue($this->findStatus('Truck')?->isFailing());
 
@@ -204,38 +194,17 @@ class AdministrationGeolocatedObjectSourceStatusTest extends WebTestCase
         return $row;
     }
 
-    private function programSource(KernelBrowser $client, int $httpStatusCode): void
+    private function programSource(int $httpStatusCode): void
     {
-        $programmableHttpClient = $client->getContainer()->get(ProgrammableHttpClient::class);
-        $this->assertInstanceOf(ProgrammableHttpClient::class, $programmableHttpClient);
-
-        $programmableHttpClient->respondWith(
+        $this->getService(ProgrammableHttpClient::class)->respondWith(
             static fn (): MockResponse => 200 === $httpStatusCode
                 ? new MockResponse(json_encode(['lat' => 48.1, 'lng' => 2.1], JSON_THROW_ON_ERROR))
                 : new MockResponse('', ['http_code' => $httpStatusCode]),
         );
     }
 
-    private function refreshPublicPage(KernelBrowser $client): TestLiveComponent
-    {
-        $visitorClient = new KernelBrowser($client->getKernel());
-        $visitorClient->disableReboot();
-        $publicPage = $this->createLiveComponent('MapLive', ['mapName' => 'fleet'], $visitorClient);
-        $publicPage->call('refreshMap');
-
-        return $publicPage;
-    }
-
     private function findStatus(string $objectName): ?GeolocationSourceStatus
     {
-        $statusStore = static::getContainer()->get(GeolocationSourceStatusStore::class);
-        $this->assertInstanceOf(GeolocationSourceStatusStore::class, $statusStore);
-
-        return $statusStore->find($this->fetchSourceRevision('fleet', $objectName));
-    }
-
-    private function fetchObjectId(string $objectName): int
-    {
-        return (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM geolocated_object_definition WHERE name = ?', [$objectName]);
+        return $this->getService(GeolocationSourceStatusStore::class)->find($this->fetchSourceRevision('fleet', $objectName));
     }
 }

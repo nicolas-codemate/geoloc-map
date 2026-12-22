@@ -41,13 +41,6 @@ class CommandRefusalTest extends KernelTestCase
         'app:encryption:generate-key',
     ];
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     #[DataProvider('verbosityProvider')]
     public function testEveryCommandOfTheDatabaseRefusesTheJsonModeOnOneLineOfTheErrorOutput(int $verbosity): void
     {

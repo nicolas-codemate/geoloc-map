@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
-use App\Service\DatabaseMapConfigurationSource;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
 use App\Service\PivotTimeRulesValidator;
 use App\Tests\Support\ErrorSummaryAssertionsTrait;
+use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\MapConfigBuilderFactory;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use App\Tests\Support\TimeRulesPageTrait;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -26,9 +26,11 @@ class AdministrationTimeRulesFormTest extends WebTestCase
 {
     use ClockSensitiveTrait;
     use ErrorSummaryAssertionsTrait;
+    use GeolocatedObjectsPoolCleanupTrait;
     use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
+    use TimeRulesPageTrait;
 
     private const string SAVE_BUTTON_LABEL = 'Enregistrer les règles horaires';
 
@@ -45,17 +47,6 @@ class AdministrationTimeRulesFormTest extends WebTestCase
             ['name' => 'Truck', 'url' => 'https://api.example.com/truck', 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lng', 'enable_sandbox' => true],
         ],
     ];
-
-    protected function tearDown(): void
-    {
-        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
-        $geolocatedObjectsPool->clear();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
 
     public function testPageShowsTheStoredRulesInOrderWithTheirSummary(): void
     {
@@ -1168,17 +1159,6 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         self::assertResponseStatusCodeSame(404);
     }
 
-    public function testPageRequiresAuthentication(): void
-    {
-        $this->useTemporarySqliteDatabase('database');
-        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
-        $client = static::createClient();
-
-        $client->request('GET', '/admin/maps/fleet/time-rules');
-
-        self::assertResponseRedirects('/admin/login');
-    }
-
     public function testSubmissionWithoutCsrfTokenIsRefused(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([
@@ -1283,22 +1263,6 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertIsArray($fixtureMapConfiguration);
 
         return $fixtureMapConfiguration;
-    }
-
-    private function timeRulesUrl(string $mapName): string
-    {
-        return '/admin/maps/' . $mapName . '/time-rules';
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    private function fetchStoredTimeRules(string $mapName): array
-    {
-        $mapConfiguration = static::getContainer()->get(DatabaseMapConfigurationSource::class)->findByMapName($mapName);
-        $this->assertIsArray($mapConfiguration);
-
-        return $mapConfiguration['time_ranges'] ?? [];
     }
 
     /**

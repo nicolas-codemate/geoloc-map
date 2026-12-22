@@ -13,12 +13,8 @@ use App\Model\ConfigurationBackup;
 use App\Model\EmailConnectionSettings;
 use App\Model\S3ConnectionSettings;
 use App\Service\BackupEmailSender;
-use App\Service\ConfigurationBackupStore;
-use App\Service\ContentEncrypter;
-use App\Service\FileEncrypter;
-use App\Service\GeolocDataDirectory;
-use App\Service\OwnerOnlyFileWriter;
 use App\Tests\Support\BackupEmailSenderBuilder;
+use App\Tests\Support\ConfigurationBackupStoreBuilder;
 use App\Tests\Support\ProgrammableMailerTransport;
 use Closure;
 use DateTimeImmutable;
@@ -27,9 +23,6 @@ use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
-use Symfony\Component\Filesystem\Filesystem;
-use Symfony\Component\KeyManagement\EnvelopeDecrypterInterface;
-use Symfony\Component\KeyManagement\EnvelopeEncrypterInterface;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Transport\NullTransport;
 
@@ -181,16 +174,7 @@ class BackupEmailSenderTest extends TestCase
 
     private function createSender(ProgrammableMailerTransport $mailerTransport, string $timeZoneName = 'UTC', ?SmtpSendDeadline $smtpSendDeadline = null): BackupEmailSender
     {
-        $unusedGeolocDataDirectoryProvider = static fn (): GeolocDataDirectory => throw new LogicException('The data directory is never read.');
-        $configurationBackupStore = new ConfigurationBackupStore(
-            new FileEncrypter(new ContentEncrypter($this->createStub(EnvelopeEncrypterInterface::class), $this->createStub(EnvelopeDecrypterInterface::class)), new Filesystem()),
-            new Filesystem(),
-            new OwnerOnlyFileWriter(new Filesystem()),
-            new MockClock(),
-            $unusedGeolocDataDirectoryProvider,
-        );
-
-        return BackupEmailSenderBuilder::build($configurationBackupStore, new MockClock(self::CLOCK_NOW, $timeZoneName), $mailerTransport, $smtpSendDeadline);
+        return BackupEmailSenderBuilder::build(ConfigurationBackupStoreBuilder::buildUnused(), new MockClock(self::CLOCK_NOW, $timeZoneName), $mailerTransport, $smtpSendDeadline);
     }
 
     private function createBackup(): ConfigurationBackup

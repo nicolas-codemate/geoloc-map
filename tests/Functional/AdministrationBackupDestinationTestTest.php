@@ -6,15 +6,15 @@ namespace App\Tests\Functional;
 
 use App\Enum\BackupDestinationFailure;
 use App\Form\ExpiredFormMessage;
-use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
+use App\Tests\Support\AdministrationPageAssertionsTrait;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
+use App\Tests\Support\RateLimiterCleanupTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use League\Flysystem\PhpseclibV3\UnableToAuthenticate;
 use League\Flysystem\PhpseclibV3\UnableToConnectToSftpHost;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -23,8 +23,10 @@ use Throwable;
 
 class AdministrationBackupDestinationTestTest extends WebTestCase
 {
+    use AdministrationPageAssertionsTrait;
     use ClockSensitiveTrait;
     use LoggedInAdministrationClientTrait;
+    use RateLimiterCleanupTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SFTP_USER_NAME = 'sftp-operator-5e19';
@@ -58,17 +60,6 @@ class AdministrationBackupDestinationTestTest extends WebTestCase
         $this->probeWriteCountsByDescribedDestination = [];
     }
 
-    protected function tearDown(): void
-    {
-        $rateLimiterPool = static::getContainer()->get('cache.rate_limiter');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $rateLimiterPool);
-        $rateLimiterPool->clear();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testEachDestinationShowsItsTestButton(): void
     {
         $client = $this->createLoggedInAdministrationClientWithDestinations(self::BOTH_DESTINATION_DSNS);
@@ -98,7 +89,7 @@ class AdministrationBackupDestinationTestTest extends WebTestCase
         $this->assertSame([], $this->readFlashMessages($redirectedCrawler, 'alert'));
         $this->assertSame(1, $this->probeWriteCountsByDescribedDestination[self::S3_DESTINATION] ?? 0);
         $this->assertArrayNotHasKey(self::SFTP_DESTINATION, $this->probeWriteCountsByDescribedDestination);
-        $this->assertSame([], $this->getAdapterFactory($client)->listStoredFileNames(self::S3_DESTINATION));
+        $this->assertSame([], $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->listStoredFileNames(self::S3_DESTINATION));
         $this->assertResponseHoldsNoDestinationCredential($client);
     }
 
@@ -115,7 +106,7 @@ class AdministrationBackupDestinationTestTest extends WebTestCase
     public function testFailedTestShowsItsCauseInFrench(Throwable $connectionFailure, BackupDestinationFailure $expectedFailure): void
     {
         $client = $this->createLoggedInAdministrationClientWithDestinations(self::BOTH_DESTINATION_DSNS);
-        $this->getAdapterFactory($client)->failConnectionsTo(self::SFTP_DESTINATION, $connectionFailure);
+        $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->failConnectionsTo(self::SFTP_DESTINATION, $connectionFailure);
 
         $redirectedCrawler = $this->clickTestButtonOfDestination($client, 1);
 
@@ -127,7 +118,7 @@ class AdministrationBackupDestinationTestTest extends WebTestCase
     public function testFailedTestDoesNotChangeTheLastSendOfTheDestination(): void
     {
         $client = $this->createLoggedInAdministrationClientWithDestinations(self::SFTP_DESTINATION_DSN);
-        $this->getAdapterFactory($client)->failConnectionsTo(self::SFTP_DESTINATION, UnableToConnectToSftpHost::atHostname('backup.example.com'));
+        $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->failConnectionsTo(self::SFTP_DESTINATION, UnableToConnectToSftpHost::atHostname('backup.example.com'));
 
         $redirectedCrawler = $this->clickTestButtonOfDestination($client, 1);
 
@@ -253,30 +244,6 @@ class AdministrationBackupDestinationTestTest extends WebTestCase
         $this->assertMatchesRegularExpression('/^Trop de tests en une minute\. Réessayez dans ([1-9]|[1-5]\d|6[01]) secondes?\.$/', $refusalMessages[0]);
     }
 
-    public function testAnonymousVisitorIsSentToTheLoginPage(): void
-    {
-        $this->useTemporarySqliteDatabase('database');
-        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
-        $this->replaceBackupDestinationsEnvironmentValue(self::SFTP_DESTINATION_DSN);
-        $client = static::createClient();
-
-        $client->request('POST', self::TEST_PATH_OF_THE_FIRST_DESTINATION);
-
-        self::assertResponseRedirects('/admin/login');
-    }
-
-    public function testJsonModeAnswersNotFound(): void
-    {
-        $this->useTemporarySqliteDatabase('json');
-        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
-        $this->replaceBackupDestinationsEnvironmentValue(self::SFTP_DESTINATION_DSN);
-        $client = static::createClient();
-
-        $client->request('POST', self::TEST_PATH_OF_THE_FIRST_DESTINATION);
-
-        self::assertResponseStatusCodeSame(404);
-    }
-
     /**
      * @return Crawler the "Sauvegardes" page the test redirects to
      */
@@ -293,14 +260,6 @@ class AdministrationBackupDestinationTestTest extends WebTestCase
         return $client->followRedirect();
     }
 
-    /**
-     * @return list<string>
-     */
-    private function readFlashMessages(Crawler $crawler, string $flashRole): array
-    {
-        return $crawler->filter(sprintf('body > p[role="%s"]', $flashRole))->each(static fn (Crawler $flash): string => $flash->text());
-    }
-
     private function assertResponseHoldsNoDestinationCredential(KernelBrowser $client): void
     {
         $responseContent = (string) $client->getResponse()->getContent();
@@ -308,14 +267,6 @@ class AdministrationBackupDestinationTestTest extends WebTestCase
         foreach ([self::SFTP_USER_NAME, self::SFTP_PASSWORD, self::S3_ACCESS_KEY_ID, self::S3_SECRET_ACCESS_KEY] as $destinationCredential) {
             $this->assertStringNotContainsString($destinationCredential, $responseContent);
         }
-    }
-
-    private function getAdapterFactory(KernelBrowser $client): InMemoryBackupDestinationFilesystemAdapterFactory
-    {
-        $adapterFactory = $client->getContainer()->get(BackupDestinationFilesystemAdapterFactoryInterface::class);
-        $this->assertInstanceOf(InMemoryBackupDestinationFilesystemAdapterFactory::class, $adapterFactory);
-
-        return $adapterFactory;
     }
 
     /**
@@ -330,7 +281,7 @@ class AdministrationBackupDestinationTestTest extends WebTestCase
         );
 
         foreach ([self::SFTP_DESTINATION, self::S3_DESTINATION] as $describedDestination) {
-            $this->getAdapterFactory($client)->runBeforeEachWrite($describedDestination, function () use ($describedDestination): void {
+            $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->runBeforeEachWrite($describedDestination, function () use ($describedDestination): void {
                 $this->probeWriteCountsByDescribedDestination[$describedDestination] = ($this->probeWriteCountsByDescribedDestination[$describedDestination] ?? 0) + 1;
             });
         }

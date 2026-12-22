@@ -22,13 +22,6 @@ class AdministrationNotFoundPageTest extends WebTestCase
 
     private const string UNKNOWN_BACKUP_ID = '20261206T090000.000000Z-manual-1maps';
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     /**
      * @return iterable<string, array{string, string}>
      */
@@ -63,8 +56,7 @@ class AdministrationNotFoundPageTest extends WebTestCase
     public function testUnknownAddressIsStillLoggedByTheErrorListenerWithoutItsQueryString(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']], keepKernelBetweenRequests: true);
-        $requestLogger = static::getContainer()->get('monolog.logger.request');
-        $this->assertInstanceOf(Logger::class, $requestLogger);
+        $requestLogger = $this->getService(Logger::class, 'monolog.logger.request');
         $requestLogHandler = new TestHandler();
         $requestLogger->pushHandler($requestLogHandler);
 
@@ -108,7 +100,7 @@ class AdministrationNotFoundPageTest extends WebTestCase
                 ['name' => 'Van', 'enable_sandbox' => true],
             ],
         ]]);
-        $truckId = (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM geolocated_object_definition WHERE name = ?', ['Truck']);
+        $truckId = $this->fetchObjectId('Truck');
 
         $editPageOfFirstTab = $client->request('GET', '/admin/maps/fleet/objects/' . $truckId . '/edit');
         $sourceTestUrl = (string) $editPageOfFirstTab->filter('button[data-geolocation-source-test-url]')->attr('data-geolocation-source-test-url');

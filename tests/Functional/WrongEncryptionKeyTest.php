@@ -8,6 +8,7 @@ use App\Service\GeolocationSourceStatusStore;
 use App\Service\MapConfigBuilder;
 use App\Service\MapScheduleStateCalculator;
 use App\Service\MapScheduleStateDescriber;
+use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\LivePropsExtractionTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use App\Twig\Components\MapLive;
@@ -19,6 +20,7 @@ use Symfony\Component\ErrorHandler\BufferingLogger;
 
 class WrongEncryptionKeyTest extends WebTestCase
 {
+    use GeolocatedObjectsPoolCleanupTrait;
     use LivePropsExtractionTrait;
     use TemporarySqliteDatabaseTrait;
 
@@ -36,8 +38,7 @@ class WrongEncryptionKeyTest extends WebTestCase
 
     protected function setUp(): void
     {
-        $this->useTemporarySqliteDatabase('database');
-        $this->createDatabaseSchema(self::bootKernel());
+        $this->useDatabaseMode();
         $this->storeMapConfigurations([
             [
                 'mapName' => self::MIXED_FLEET_MAP_NAME,
@@ -50,17 +51,6 @@ class WrongEncryptionKeyTest extends WebTestCase
             ],
         ]);
         self::ensureKernelShutdown();
-    }
-
-    protected function tearDown(): void
-    {
-        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
-        $geolocatedObjectsPool->clear();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
     }
 
     /**
@@ -155,8 +145,7 @@ class WrongEncryptionKeyTest extends WebTestCase
     private function openMapLive(string $mapName): MapLive
     {
         $container = static::getContainer();
-        $geolocatedObjectsPool = $container->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
+        $geolocatedObjectsPool = $this->getService(CacheItemPoolInterface::class, 'geolocated_objects');
 
         $mapLive = new MapLive(
             $container->get(MapConfigBuilder::class),
