@@ -102,7 +102,12 @@ final readonly class ImportMapConfigurationCommand
             return Command::FAILURE;
         }
 
-        $importPreview = $mapConfigurationImporter->buildPreview($importAnalysisResult);
+        try {
+            $importPreview = $mapConfigurationImporter->buildPreview($importAnalysisResult);
+        } catch (Throwable $exception) {
+            return $this->failWithoutReplacingAnyMap($io, $exception);
+        }
+
         $this->displayPreview($io, $importPreview);
 
         if ($dryRun) {
@@ -118,10 +123,7 @@ final readonly class ImportMapConfigurationCommand
 
             return Command::FAILURE;
         } catch (Throwable $exception) {
-            $this->logger->error(sprintf(ConfigurationReplacementKind::Import->getFailureLogMessageFormat(), ThrowableLogDescriber::describe($exception)));
-            $io->error('The import failed, the error is logged: no map was replaced.');
-
-            return Command::FAILURE;
+            return $this->failWithoutReplacingAnyMap($io, $exception);
         }
 
         $backupRecordingResult = ($this->configurationBackupRecorderProvider)()->record(ConfigurationBackupReason::Import);
@@ -144,6 +146,14 @@ final readonly class ImportMapConfigurationCommand
 
         // The import is committed: a failed backup only warns, a retry would import the same file again.
         return Command::SUCCESS;
+    }
+
+    private function failWithoutReplacingAnyMap(SymfonyStyle $io, Throwable $exception): int
+    {
+        $this->logger->error(sprintf(ConfigurationReplacementKind::Import->getFailureLogMessageFormat(), ThrowableLogDescriber::describe($exception)));
+        $io->error('The import failed, the error is logged: no map was replaced.');
+
+        return Command::FAILURE;
     }
 
     private function displayPreview(SymfonyStyle $io, MapConfigurationImportPreview $preview): void

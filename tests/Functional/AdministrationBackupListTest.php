@@ -758,7 +758,7 @@ class AdministrationBackupListTest extends WebTestCase
 
         self::assertResponseRedirects('/admin/backups', 303);
         $client->followRedirect();
-        self::assertSelectorTextSame('p[role="alert"]', 'La sauvegarde ne peut pas être lue : vérifiez les droits de son fichier et du dossier des sauvegardes sur le serveur.');
+        self::assertSelectorTextSame('p[role="alert"]', 'La sauvegarde ne peut pas être lue : vérifiez les droits de son fichier sur le serveur.');
         $this->assertStringNotContainsString($this->getTemporarySqliteDirectory(), (string) $client->getResponse()->getContent());
     }
 

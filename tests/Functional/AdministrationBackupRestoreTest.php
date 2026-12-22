@@ -410,7 +410,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         self::assertResponseRedirects('/admin/backups', 303);
         $this->assertSame($fingerprintBeforeRestore, $this->computeStoredConfigurationFingerprint());
         $this->assertSame(
-            ["La sauvegarde ne peut pas être lue : vérifiez les droits de son fichier et du dossier des sauvegardes sur le serveur. La configuration n'a pas été modifiée."],
+            ["La sauvegarde ne peut pas être lue : vérifiez les droits de son fichier sur le serveur. La configuration n'a pas été modifiée."],
             $this->readFlashMessages($client->followRedirect(), 'alert'),
         );
 
@@ -418,7 +418,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         $this->assertSame(
-            ['La sauvegarde ne peut pas être lue : vérifiez les droits de son fichier et du dossier des sauvegardes sur le serveur.'],
+            ['La sauvegarde ne peut pas être lue : vérifiez les droits de son fichier sur le serveur.'],
             $previewCrawler->filter('[data-refused-file-errors] li')->each(static fn (Crawler $errorItem): string => $errorItem->text()),
         );
         $this->assertCount(0, $previewCrawler->filter('main form'));

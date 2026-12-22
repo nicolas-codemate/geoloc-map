@@ -386,6 +386,26 @@ class MapConfigurationCommandsTest extends KernelTestCase
         );
     }
 
+    public function testBaseThatCannotBeReadIsRefusedAndLoggedWithoutTheDriverMessage(): void
+    {
+        $this->useDatabaseMode();
+        $logger = new BufferingLogger();
+        static::getContainer()->set('monolog.logger.configuration_backup', $logger);
+        $importFilePath = $this->writeImportFile([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
+        $this->getDatabaseConnection()->executeStatement('DROP TABLE map_definition');
+
+        $executionResult = self::runCommand('app:configuration:import', ['file-path' => $importFilePath]);
+
+        $this->assertCommandFailed($executionResult);
+        $display = $this->flattenText($executionResult->getDisplay());
+        $this->assertStringContainsString('[ERROR] The import failed, the error is logged: no map was replaced.', $display);
+        $this->assertStringNotContainsString('no such table', $display);
+        $this->assertSame(
+            [[LogLevel::ERROR, 'Configuration import failed, nothing was replaced: Doctrine\DBAL\Exception\TableNotFoundException < Doctrine\DBAL\Driver\PDO\Exception < PDOException', []]],
+            $logger->cleanLogs(),
+        );
+    }
+
     public function testJsonModeRefusesBothCommandsWithoutCreatingTheDataDirectory(): void
     {
         $this->dataDirectory = $this->useTemporarySqliteDatabase('json');
