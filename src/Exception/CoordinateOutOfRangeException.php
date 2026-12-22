@@ -20,22 +20,23 @@ final class CoordinateOutOfRangeException extends InvalidCoordinateException
 
     public static function latitudeOutOfRange(mixed $latitudeValue, mixed $longitudeValue): self
     {
-        return self::outOfRange('latitude', Coordinates::MINIMUM_LATITUDE, Coordinates::MAXIMUM_LATITUDE, $latitudeValue, $latitudeValue, $longitudeValue);
+        return new self(
+            sprintf('the latitude is out of range (%d to %d)', Coordinates::MINIMUM_LATITUDE, Coordinates::MAXIMUM_LATITUDE),
+            coordinateLabel: 'latitude',
+            receivedValue: $latitudeValue,
+            latitudeValue: $latitudeValue,
+            longitudeValue: $longitudeValue,
+        );
     }
 
     public static function longitudeOutOfRange(mixed $latitudeValue, mixed $longitudeValue): self
     {
-        return self::outOfRange('longitude', Coordinates::MINIMUM_LONGITUDE, Coordinates::MAXIMUM_LONGITUDE, $longitudeValue, $latitudeValue, $longitudeValue);
-    }
-
-    private static function outOfRange(string $coordinateLabel, int $minimum, int $maximum, mixed $receivedValue, mixed $latitudeValue, mixed $longitudeValue): self
-    {
         return new self(
-            sprintf('the %s is out of range (%d to %d)', $coordinateLabel, $minimum, $maximum),
-            $coordinateLabel,
-            $receivedValue,
-            $latitudeValue,
-            $longitudeValue,
+            sprintf('the longitude is out of range (%d to %d)', Coordinates::MINIMUM_LONGITUDE, Coordinates::MAXIMUM_LONGITUDE),
+            coordinateLabel: 'longitude',
+            receivedValue: $longitudeValue,
+            latitudeValue: $latitudeValue,
+            longitudeValue: $longitudeValue,
         );
     }
 }

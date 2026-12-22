@@ -22,15 +22,6 @@ final class DisplayedValueFormatter
         return is_float($value) && !is_finite($value);
     }
 
-    public static function encodeNonFiniteNumberAsTextOrAsJsonText(mixed $value): string
-    {
-        if (self::isNonFiniteNumber($value)) {
-            return (string) $value;
-        }
-
-        return self::encodeAsJsonText($value);
-    }
-
     public static function truncate(string $text, int $maximumLength = self::MAXIMUM_DISPLAYED_VALUE_LENGTH): string
     {
         if (mb_strlen($text) <= $maximumLength) {
