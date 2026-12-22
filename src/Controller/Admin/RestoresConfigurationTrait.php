@@ -36,8 +36,11 @@ trait RestoresConfigurationTrait
     ): Response {
         return match ($restoreResult->status) {
             ConfigurationReplacementStatus::Replaced => $this->redirectAfterSuccessfulRestore($restoreResult, $restoredMessage),
-            // The confirmation page says why the contents are refused.
-            ConfigurationReplacementStatus::RefusedByValidation => $this->redirect($confirmationPageUrl, Response::HTTP_SEE_OTHER),
+            // The confirmation page lists the errors.
+            ConfigurationReplacementStatus::RefusedByValidation => $this->redirectWithRestoreError(
+                "La restauration a été refusée : la configuration n'a pas été modifiée.",
+                $confirmationPageUrl,
+            ),
             ConfigurationReplacementStatus::RefusedUnreadableCurrentConfiguration => $this->redirectWithRestoreError(
                 $this->describeRefusedRestoreOfUnreadableCurrentConfiguration($restoreResult),
                 $confirmationPageUrl,

@@ -101,6 +101,10 @@ class AdministrationPendingConfigurationConfirmController extends AbstractContro
             $pendingRestore->configurationFingerprint,
         );
 
+        if (ConfigurationReplacementStatus::RefusedByValidation === $restoreResult->status) {
+            return $this->discardPendingConfigurationAndRedirect(PendingConfigurationPurpose::Restore, self::REFUSED_PENDING_FILE_MESSAGE);
+        }
+
         if ($this->endsThePendingRestore($restoreResult->status)) {
             $this->pendingConfigurationImportSession->discard(PendingConfigurationPurpose::Restore);
         }
@@ -120,10 +124,9 @@ class AdministrationPendingConfigurationConfirmController extends AbstractContro
     {
         return match ($restoreStatus) {
             ConfigurationReplacementStatus::Replaced,
+            ConfigurationReplacementStatus::RefusedByValidation,
             ConfigurationReplacementStatus::ConfigurationChanged,
             ConfigurationReplacementStatus::StorageFailed => true,
-            // The preview refuses the file again and discards it.
-            ConfigurationReplacementStatus::RefusedByValidation,
             // The administrator tries again from the preview with the same file.
             ConfigurationReplacementStatus::RefusedUnreadableCurrentConfiguration,
             ConfigurationReplacementStatus::BeforeReplacementBackupFailed => false,

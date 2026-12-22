@@ -492,7 +492,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         self::assertResponseRedirects('/admin/backups/' . $backup->id . '/restore');
         $crawler = $client->followRedirect();
         self::assertResponseIsSuccessful();
-        $this->assertSame([], $this->readFlashMessages($crawler, 'alert'));
+        $this->assertSame(["La restauration a été refusée : la configuration n'a pas été modifiée."], $this->readFlashMessages($crawler, 'alert'));
         $this->assertSame('La sauvegarde a été refusée', $crawler->filter('[data-refused-file-errors] h2')->text());
         $this->assertSame(
             [self::DAYS_REFUSED_BY_THE_VALIDATION_ERROR],
@@ -818,16 +818,14 @@ class AdministrationBackupRestoreTest extends WebTestCase
 
         $client->submit($previewCrawler->selectButton('Restaurer')->form());
 
-        self::assertResponseRedirects(self::FILE_RESTORE_PREVIEW_PATH);
-        $client->followRedirect();
         self::assertResponseRedirects('/admin/backups');
+        $this->assertFileDoesNotExist($pendingFilePaths[0]);
         $listCrawler = $client->followRedirect();
         $this->assertSame(
             ['Le fichier en attente a été refusé : déposez-le à nouveau pour voir les erreurs.'],
             $this->readFlashMessages($listCrawler, 'alert'),
         );
         $this->assertSame(['fleet'], $this->fetchStoredMapNamesOrderedBy('id'));
-        $this->assertFileDoesNotExist($pendingFilePaths[0]);
         $this->assertSame([], $this->listBackupIds($this->getStore()));
     }
 
