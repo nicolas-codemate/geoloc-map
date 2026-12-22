@@ -22,8 +22,6 @@ class AdministrationBackupRestoreController extends AbstractController
 {
     use RestoresConfigurationTrait;
 
-    private const string UNDECRYPTABLE_BACKUP_MESSAGE = 'La sauvegarde ne peut pas être déchiffrée : elle est altérée ou chiffrée avec une autre clé que celle de cette instance.';
-
     public function __construct(
         private readonly ConfigurationBackupStore $configurationBackupStore,
         private readonly ConfigurationReplacer $configurationReplacer,
@@ -62,8 +60,8 @@ class AdministrationBackupRestoreController extends AbstractController
         // Read before the restore records its own backups, whose rotation may delete this file.
         try {
             $plainConfigurationJson = $this->configurationBackupStore->readDecryptedContents($backup->id);
-        } catch (UnreadableConfigurationBackupException) {
-            return $this->redirectWithRestoreError(self::UNDECRYPTABLE_BACKUP_MESSAGE . " La configuration n'a pas été modifiée.");
+        } catch (UnreadableConfigurationBackupException $exception) {
+            return $this->redirectWithRestoreError($exception->failure->describeInFrench() . " La configuration n'a pas été modifiée.");
         }
 
         // An empty or missing fingerprint matches no configuration, so the restore is refused as changed since the preview.
@@ -95,8 +93,8 @@ class AdministrationBackupRestoreController extends AbstractController
     {
         try {
             $plainConfigurationJson = $this->configurationBackupStore->readDecryptedContents($backup->id);
-        } catch (UnreadableConfigurationBackupException) {
-            return $this->renderRestorePage($backup, $timeZone, refusedBackupErrors: [self::UNDECRYPTABLE_BACKUP_MESSAGE]);
+        } catch (UnreadableConfigurationBackupException $exception) {
+            return $this->renderRestorePage($backup, $timeZone, refusedBackupErrors: [$exception->failure->describeInFrench()]);
         }
 
         $importAnalysisResult = $this->mapConfigurationImporter->analyseBackupContents($plainConfigurationJson);

@@ -5,6 +5,9 @@ declare(strict_types=1);
 
 namespace App\Exception;
 
+/**
+ * The message quotes the configured path only, never the keys received from the source, so it can be logged.
+ */
 class InvalidCoordinatePathException extends \Exception
 {
     /**
@@ -24,21 +27,18 @@ class InvalidCoordinatePathException extends \Exception
      */
     public static function segmentNotFound(string $missingSegment, string $jsonPath, array $availableKeys): self
     {
-        $availableKeys = array_map(strval(...), $availableKeys);
-        $availableKeysAsText = '"' . implode('", "', $availableKeys) . '"';
-
         return new self(
-            sprintf('Segment "%s" of path "%s" not found. Available keys at this level: %s', $missingSegment, $jsonPath, $availableKeysAsText),
+            sprintf('segment "%s" of path "%s" not found', $missingSegment, $jsonPath),
             $jsonPath,
             $missingSegment,
-            $availableKeys,
+            array_map(strval(...), $availableKeys),
         );
     }
 
     public static function valueBeforeSegmentIsNotAnArray(string $missingSegment, string $jsonPath): self
     {
         return new self(
-            sprintf('Segment "%s" of path "%s" not found: the value before it is not an object or a list.', $missingSegment, $jsonPath),
+            sprintf('segment "%s" of path "%s" not found, the value before it is not an object or a list', $missingSegment, $jsonPath),
             $jsonPath,
             $missingSegment,
             null,

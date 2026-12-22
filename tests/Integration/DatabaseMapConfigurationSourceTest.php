@@ -20,9 +20,12 @@ use App\Tests\Support\MapConfigDescriber;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use DateTimeZone;
+use Doctrine\DBAL\Types\Exception\ValueNotConvertible;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\ErrorHandler\BufferingLogger;
+use Symfony\Component\KeyManagement\Exception\DecryptionFailedException;
+use Symfony\Component\KeyManagement\Exception\InvalidArgumentException;
 
 class DatabaseMapConfigurationSourceTest extends KernelTestCase
 {
@@ -123,7 +126,7 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
 
         $this->assertNotNull($mapConfiguration);
         $this->assertSame([$this->buildFleetObject('Van'), $this->buildFleetObject('Bike')], $mapConfiguration['objects']);
-        $this->assertOneDecryptionErrorNamesTheTruckWithoutAnySecret($bufferingLogger->cleanLogs());
+        $this->assertOneDecryptionErrorNamesTheTruckWithoutAnySecret(DecryptionFailedException::class, $bufferingLogger->cleanLogs());
     }
 
     public function testFindByMapNameSkipsAnObjectWhoseParametersWereLeftInClear(): void
@@ -139,7 +142,7 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
 
         $this->assertNotNull($mapConfiguration);
         $this->assertSame([$this->buildFleetObject('Van'), $this->buildFleetObject('Bike')], $mapConfiguration['objects']);
-        $this->assertOneDecryptionErrorNamesTheTruckWithoutAnySecret($bufferingLogger->cleanLogs());
+        $this->assertOneDecryptionErrorNamesTheTruckWithoutAnySecret(ValueNotConvertible::class . ' < ' . InvalidArgumentException::class, $bufferingLogger->cleanLogs());
     }
 
     public function testFindAllSkipsAnObjectThatCannotBeDecryptedAndLogsAnError(): void
@@ -153,7 +156,7 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
         $this->assertSame([self::FLEET_MAP_NAME, 'parked_map'], $this->extractMapNames($mapConfigurations));
         $this->assertSame([$this->buildFleetObject('Van'), $this->buildFleetObject('Bike')], $mapConfigurations[0]['objects']);
         $this->assertSame([$this->buildFleetObject('Scooter')], $mapConfigurations[1]['objects']);
-        $this->assertOneDecryptionErrorNamesTheTruckWithoutAnySecret($bufferingLogger->cleanLogs());
+        $this->assertOneDecryptionErrorNamesTheTruckWithoutAnySecret(DecryptionFailedException::class, $bufferingLogger->cleanLogs());
     }
 
     public function testFindSourceRevisionsByMapNameReturnsTheRevisionOfEachObjectEvenWhenItCannotBeDecrypted(): void
@@ -296,15 +299,14 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
     /**
      * @param array<mixed> $logs BufferingLogger entries: level, message, context
      */
-    private function assertOneDecryptionErrorNamesTheTruckWithoutAnySecret(array $logs): void
+    private function assertOneDecryptionErrorNamesTheTruckWithoutAnySecret(string $expectedCause, array $logs): void
     {
         $errorLogs = array_values(array_filter($logs, static fn(array $log): bool => 'error' === $log[0]));
         $this->assertCount(1, $errorLogs);
-        $this->assertStringStartsWith(
-            sprintf('Geolocated object "Truck" (position 1) of map "%s" cannot be decrypted and is skipped: ', self::FLEET_MAP_NAME),
+        $this->assertSame(
+            sprintf('Geolocated object "Truck" (position 1) of map "%s" cannot be decrypted and is skipped: %s. Check GEOLOC_ENCRYPTION_KEY.', self::FLEET_MAP_NAME, $expectedCause),
             $errorLogs[0][1],
         );
-        $this->assertStringEndsWith(' Check GEOLOC_ENCRYPTION_KEY.', $errorLogs[0][1]);
 
         $encryptionKey = $_SERVER['GEOLOC_ENCRYPTION_KEY'];
         $this->assertIsString($encryptionKey);

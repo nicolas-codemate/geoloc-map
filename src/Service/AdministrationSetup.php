@@ -11,6 +11,7 @@ use App\Exception\AdministrationSetupRefusedException;
 use App\Exception\InvalidEncryptionKeyException;
 use App\Model\AdministrationSetupRequirements;
 use App\Repository\AdministratorPasswordRepository;
+use App\Security\ThrowableLogDescriber;
 use Closure;
 use Doctrine\DBAL\Exception as DatabaseException;
 use LogicException;
@@ -89,8 +90,8 @@ final readonly class AdministrationSetup
             );
         } catch (LockConflictedException) {
             throw AdministrationSetupRefusedException::because(AdministrationSetupRefusalReason::AnotherSetupInProgress);
-        } catch (IOException|LockExceptionInterface) {
-            $this->logger->error('Administration setup failed: the lock of the data directory cannot be taken.');
+        } catch (IOException|LockExceptionInterface $exception) {
+            $this->logger->error(sprintf('Administration setup failed: the lock of the data directory cannot be taken (%s).', ThrowableLogDescriber::describe($exception)));
 
             throw AdministrationSetupRefusedException::because(AdministrationSetupRefusalReason::NothingWritten);
         }
@@ -261,8 +262,11 @@ final readonly class AdministrationSetup
 
         try {
             $this->ownerOnlyFileWriter->writeThroughTemporaryFile($keyFilePath, self::KEY_FILE_TEMPORARY_PREFIX, $encodedEncryptionKey . "\n", overwrite: false);
-        } catch (Throwable) {
-            $this->logger->error('Administration setup failed: the encryption key file cannot be written.', ['key_file_path' => $keyFilePath]);
+        } catch (Throwable $exception) {
+            $this->logger->error(
+                sprintf('Administration setup failed: the encryption key file cannot be written (%s).', ThrowableLogDescriber::describe($exception)),
+                ['key_file_path' => $keyFilePath],
+            );
 
             throw AdministrationSetupRefusedException::because(AdministrationSetupRefusalReason::NothingWritten);
         }
@@ -275,8 +279,8 @@ final readonly class AdministrationSetup
     {
         try {
             $this->administratorPasswordRepository->insertPasswordHash($passwordHash);
-        } catch (DatabaseException) {
-            $this->logger->error('Administration setup failed: the password hash cannot be stored in the database.');
+        } catch (DatabaseException $exception) {
+            $this->logger->error(sprintf('Administration setup failed: the password hash cannot be stored in the database (%s).', ThrowableLogDescriber::describe($exception)));
 
             throw AdministrationSetupRefusedException::because(match ($encryptionKeyWasWritten) {
                 true => AdministrationSetupRefusalReason::OnlyEncryptionKeyWritten,
@@ -292,8 +296,8 @@ final readonly class AdministrationSetup
     {
         try {
             $this->administrationSetupToken->delete();
-        } catch (IOException) {
-            $this->logger->warning('Administration configured, but the setup token file cannot be deleted.');
+        } catch (IOException $exception) {
+            $this->logger->warning(sprintf('Administration configured, but the setup token file cannot be deleted (%s).', ThrowableLogDescriber::describe($exception)));
         }
     }
 }

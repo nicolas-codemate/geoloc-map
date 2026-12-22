@@ -10,9 +10,11 @@ use App\Service\ConfigurationBackupStore;
 use App\Service\MapConfigurationExporter;
 use App\Tests\Support\DeliveryVanMapTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use Psr\Log\LogLevel;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Tester\ExecutionResult;
+use Symfony\Component\ErrorHandler\BufferingLogger;
 
 class MapConfigurationCommandsTest extends KernelTestCase
 {
@@ -357,6 +359,31 @@ class MapConfigurationCommandsTest extends KernelTestCase
         $display = $this->flattenText($executionResult->getDisplay());
         $this->assertStringContainsString('1 map(s) imported: the stored configuration is replaced.', $display);
         $this->assertStringContainsString('[WARNING] The configuration is imported, but the backup failed: the error is logged.', $display);
+    }
+
+    public function testDatabaseFailureDuringTheReplacementIsRefusedAndLoggedWithoutTheDriverMessage(): void
+    {
+        $this->useDatabaseMode();
+        $this->storeMapConfigurations([['mapName' => 'kept_map']]);
+        $logger = new BufferingLogger();
+        static::getContainer()->set('monolog.logger.configuration_backup', $logger);
+        $importFilePath = $this->writeImportFile([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
+        $this->makeEveryFlushFailWithALostConnection(sprintf(
+            'An exception occurred while executing a query: INSERT INTO map_definition (name) VALUES (?) with params ["%s"]',
+            self::SECRET_API_KEY,
+        ));
+
+        $executionResult = self::runCommand('app:configuration:import', ['file-path' => $importFilePath]);
+
+        $this->assertCommandFailed($executionResult);
+        $this->assertStringContainsString('[ERROR] The import failed, the error is logged: no map was replaced.', $this->flattenText($executionResult->getDisplay()));
+        $this->assertTextHoldsNoSecret($executionResult->getDisplay());
+        $this->assertSame(['kept_map'], $this->fetchStoredMapNamesOrderedBy('id'));
+        $this->assertSame([], $this->getConfigurationBackupStore()->list());
+        $this->assertSame(
+            [[LogLevel::ERROR, 'Configuration import failed, nothing was replaced: Doctrine\DBAL\Exception\ConnectionException < Doctrine\DBAL\Driver\PDO\Exception < PDOException', []]],
+            $logger->cleanLogs(),
+        );
     }
 
     public function testJsonModeRefusesBothCommandsWithoutCreatingTheDataDirectory(): void

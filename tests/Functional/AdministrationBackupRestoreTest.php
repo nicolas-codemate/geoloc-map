@@ -15,6 +15,7 @@ use App\Service\MapConfigurationExporter;
 use App\Service\PendingConfigurationImportStore;
 use App\Tests\Support\AdministrationPageAssertionsTrait;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
+use App\Tests\Support\BackupStoreWithUnreadableFilesTrait;
 use App\Tests\Support\ConfigurationBackupIdsTrait;
 use App\Tests\Support\DeliveryVanMapTrait;
 use App\Tests\Support\ErrorSummaryAssertionsTrait;
@@ -38,6 +39,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
 {
     use AdministrationPageAssertionsTrait;
     use AdministrationSecurityHeadersAssertionsTrait;
+    use BackupStoreWithUnreadableFilesTrait;
     use ClockSensitiveTrait;
     use ConfigurationBackupIdsTrait;
     use DeliveryVanMapTrait;
@@ -392,6 +394,54 @@ class AdministrationBackupRestoreTest extends WebTestCase
             $this->readFlashMessages($listCrawler, 'alert'),
         );
         $this->assertStringNotContainsString($this->getTemporarySqliteDirectory(), (string) $client->getResponse()->getContent());
+    }
+
+    public function testBackupThatCannotBeReadTellsToCheckThePermissionsAndChangesNothing(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)], keepKernelBetweenRequests: true);
+        $backupFilesystem = $this->useBackupStoreWithUnreadableFiles();
+        $backup = $this->writeBackupOfMaps([self::DEPOT_WITHOUT_OBJECT], ConfigurationBackupReason::Manual);
+        $confirmationCrawler = $client->request('GET', '/admin/backups/' . $backup->id . '/restore');
+        $backupFilesystem->makeUnreadable($this->getBackupFilePath($backup));
+        $fingerprintBeforeRestore = $this->computeStoredConfigurationFingerprint();
+
+        $client->submit($confirmationCrawler->selectButton('Restaurer')->form());
+
+        self::assertResponseRedirects('/admin/backups', 303);
+        $this->assertSame($fingerprintBeforeRestore, $this->computeStoredConfigurationFingerprint());
+        $this->assertSame(
+            ["La sauvegarde ne peut pas être lue : vérifiez les droits de son fichier et du dossier des sauvegardes sur le serveur. La configuration n'a pas été modifiée."],
+            $this->readFlashMessages($client->followRedirect(), 'alert'),
+        );
+
+        $previewCrawler = $client->request('GET', '/admin/backups/' . $backup->id . '/restore');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame(
+            ['La sauvegarde ne peut pas être lue : vérifiez les droits de son fichier et du dossier des sauvegardes sur le serveur.'],
+            $previewCrawler->filter('[data-refused-file-errors] li')->each(static fn (Crawler $errorItem): string => $errorItem->text()),
+        );
+        $this->assertCount(0, $previewCrawler->filter('main form'));
+        $this->assertStringNotContainsString($this->getTemporarySqliteDirectory(), (string) $client->getResponse()->getContent());
+    }
+
+    public function testBackupDeletedMeanwhileSaysItNoLongerExistsAndChangesNothing(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)], keepKernelBetweenRequests: true);
+        $backupFilesystem = $this->useBackupStoreWithUnreadableFiles();
+        $backup = $this->writeBackupOfMaps([self::DEPOT_WITHOUT_OBJECT], ConfigurationBackupReason::Manual);
+        $confirmationCrawler = $client->request('GET', '/admin/backups/' . $backup->id . '/restore');
+        $backupFilesystem->deleteWhenRead($this->getBackupFilePath($backup));
+        $fingerprintBeforeRestore = $this->computeStoredConfigurationFingerprint();
+
+        $client->submit($confirmationCrawler->selectButton('Restaurer')->form());
+
+        self::assertResponseRedirects('/admin/backups', 303);
+        $this->assertSame($fingerprintBeforeRestore, $this->computeStoredConfigurationFingerprint());
+        $this->assertSame(
+            ["La sauvegarde n'existe plus : son fichier a été supprimé. La configuration n'a pas été modifiée."],
+            $this->readFlashMessages($client->followRedirect(), 'alert'),
+        );
     }
 
     public function testBackupRefusedByTheValidationShowsTheLocatedErrorsWithoutRestoreForm(): void

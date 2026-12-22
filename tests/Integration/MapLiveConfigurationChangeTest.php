@@ -313,6 +313,43 @@ class MapLiveConfigurationChangeTest extends KernelTestCase
     }
 
     /**
+     * @param array<string, mixed> $sourceAnswer
+     */
+    #[DataProvider('unreadablePositionProvider')]
+    public function testUnreadablePositionLogsTheObjectTheMapAndTheProblemWithoutAnyReceivedKeyNorValue(array $sourceAnswer, string $expectedProblem): void
+    {
+        $this->openPageOn(
+            [$this->buildObjectConfiguration(self::FIRST_OBJECT_NAME, self::FIRST_SOURCE_URL . '?format=json')],
+            sourceResponder: static fn(string $requestedUrl): MockResponse => new MockResponse(json_encode($sourceAnswer, JSON_THROW_ON_ERROR)),
+        );
+
+        $this->assertSame(
+            [[
+                'critical',
+                sprintf('Unreadable position of object "%s" on map "%s": %s', self::FIRST_OBJECT_NAME, self::MAP_NAME, $expectedProblem),
+                ['url' => self::FIRST_SOURCE_URL . '?[redacted]', 'method' => 'GET'],
+            ]],
+            $this->findCriticalLogs($this->logger->cleanLogs()),
+        );
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function unreadablePositionProvider(): iterable
+    {
+        yield 'missing key' => [[self::SECRET_API_KEY => 48.1, 'lng' => 2.2], 'Invalid coordinate path: segment "lat" of path "lat" not found'];
+        yield 'text instead of the latitude' => [['lat' => self::SECRET_API_KEY, 'lng' => 2.2], 'Invalid coordinate: the latitude is not a number (type received: string)'];
+        yield 'null instead of the longitude' => [['lat' => 48.1, 'lng' => null], 'Invalid coordinate: the longitude is not a number (type received: null)'];
+        yield 'neither coordinate is a number' => [
+            ['lat' => null, 'lng' => [self::SECRET_API_KEY]],
+            'Invalid coordinate: the latitude is not a number (type received: null), the longitude is not a number (type received: array)',
+        ];
+        yield 'latitude out of range' => [['lat' => 4810.5, 'lng' => 2.2], 'Invalid coordinate: the latitude is out of range (-90 to 90)'];
+        yield 'longitude out of range' => [['lat' => 48.1, 'lng' => 2205.5], 'Invalid coordinate: the longitude is out of range (-180 to 180)'];
+    }
+
+    /**
      * @param list<array<string, mixed>> $objectConfigurations
      * @param (Closure(string): MockResponse)|null $sourceResponder
      * @param array<string, mixed> $overriddenMapValues

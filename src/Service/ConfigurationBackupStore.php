@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Enum\ConfigurationBackupReadFailure;
 use App\Enum\ConfigurationBackupReason;
 use App\Exception\UnreadableConfigurationBackupException;
 use App\Model\BackupTimeLimits;
@@ -176,7 +177,7 @@ final readonly class ConfigurationBackupStore
     }
 
     /**
-     * @throws UnreadableConfigurationBackupException with $backupWasNotFound set when the backup does not exist, or no longer does
+     * @throws UnreadableConfigurationBackupException with the failure NotFound when the backup does not exist, or no longer does
      */
     public function readEncryptedContents(string $backupId): string
     {
@@ -205,11 +206,11 @@ final readonly class ConfigurationBackupStore
         try {
             return $this->readEncryptedContents($backupId);
         } catch (UnreadableConfigurationBackupException $exception) {
-            if ($exception->backupWasNotFound) {
-                return null;
-            }
-
-            throw $exception;
+            return match ($exception->failure) {
+                ConfigurationBackupReadFailure::NotFound => null,
+                ConfigurationBackupReadFailure::CannotBeRead,
+                ConfigurationBackupReadFailure::CannotBeDecrypted => throw $exception,
+            };
         }
     }
 

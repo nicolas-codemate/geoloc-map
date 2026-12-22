@@ -202,7 +202,7 @@ final readonly class GeolocationSourceTestResult
 
         $omittedKeysCount = count($availableKeys) - count($listedKeys);
         if ($omittedKeysCount > 0) {
-            $listedKeys[] = sprintf('… et %d autres', $omittedKeysCount);
+            $listedKeys[] = 1 === $omittedKeysCount ? '… et 1 autre' : sprintf('… et %d autres', $omittedKeysCount);
         }
 
         return $listedKeys;

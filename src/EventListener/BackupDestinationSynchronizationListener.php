@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\EventListener;
 
 use App\Enum\BackupDestinationSynchronizationTrigger;
+use App\Security\ThrowableLogDescriber;
 use App\Service\BackupDestinationSynchronizationRequest;
 use App\Service\BackupDestinationSynchronizer;
 use Closure;
@@ -47,7 +48,7 @@ final readonly class BackupDestinationSynchronizationListener
         try {
             $backupDestinationSynchronizer = ($this->backupDestinationSynchronizerProvider)();
         } catch (Throwable $exception) {
-            $this->logger->error(sprintf('Backup destinations: the synchronization after the recording failed (%s)', $exception::class));
+            $this->logger->error(sprintf('Backup destinations: the synchronization after the recording failed (%s)', ThrowableLogDescriber::describe($exception)));
 
             return;
         }

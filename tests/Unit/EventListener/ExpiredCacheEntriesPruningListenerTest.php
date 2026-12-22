@@ -10,6 +10,7 @@ use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LogLevel;
+use LogicException;
 use RuntimeException;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Cache\PruneableInterface;
@@ -146,14 +147,14 @@ class ExpiredCacheEntriesPruningListenerTest extends TestCase
         $this->assertSame($getItemCallCountAfterThePrune, $countingApplicationCachePool->getItemCallCount);
     }
 
-    public function testAFailingPoolIsLoggedWithItsClassOnlyAndDoesNotStopTheOtherPool(): void
+    public function testAFailingPoolIsLoggedWithItsClassesOnlyAndDoesNotStopTheOtherPool(): void
     {
-        [$rateLimiterCachePool, $geolocatedObjectsCachePool] = $this->createPoolsExpectingPrunes(1, rateLimiterFailure: new RuntimeException('/var/cache/pools/secret-directory'));
+        [$rateLimiterCachePool, $geolocatedObjectsCachePool] = $this->createPoolsExpectingPrunes(1, rateLimiterFailure: new RuntimeException('/var/cache/pools/secret-directory', previous: new LogicException('/var/cache/pools/secret-directory')));
 
         $this->createListener([$rateLimiterCachePool, $geolocatedObjectsCachePool])->pruneExpiredEntriesWhenDue();
 
         $this->assertSame(
-            [[LogLevel::ERROR, 'Cache: pruning the expired entries of a pool failed (RuntimeException)', []]],
+            [[LogLevel::ERROR, 'Cache: pruning the expired entries of a pool failed (RuntimeException < LogicException)', []]],
             $this->logger->cleanLogs(),
         );
     }
@@ -205,17 +206,17 @@ class ExpiredCacheEntriesPruningListenerTest extends TestCase
         $this->assertSame([], $this->logger->cleanLogs());
     }
 
-    public function testAFailingApplicationCacheIsLoggedWithItsClassOnlyAndPrunesNothing(): void
+    public function testAFailingApplicationCacheIsLoggedWithItsClassesOnlyAndPrunesNothing(): void
     {
         [$rateLimiterCachePool, $geolocatedObjectsCachePool] = $this->createPoolsExpectingPrunes(0);
         $failingApplicationCachePool = $this->createStub(CacheItemPoolInterface::class);
-        $failingApplicationCachePool->method('getItem')->willThrowException(new RuntimeException('/var/cache/pools/secret-directory'));
+        $failingApplicationCachePool->method('getItem')->willThrowException(new RuntimeException('/var/cache/pools/secret-directory', previous: new LogicException('/var/cache/pools/secret-directory')));
         $listener = $this->createListener([$rateLimiterCachePool, $geolocatedObjectsCachePool], $failingApplicationCachePool);
 
         $listener->pruneExpiredEntriesWhenDue();
 
         $this->assertSame(
-            [[LogLevel::ERROR, 'Cache: the expired entries could not be pruned (RuntimeException)', []]],
+            [[LogLevel::ERROR, 'Cache: the expired entries could not be pruned (RuntimeException < LogicException)', []]],
             $this->logger->cleanLogs(),
         );
     }

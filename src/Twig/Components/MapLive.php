@@ -357,7 +357,15 @@ final class MapLive
         if ($exception instanceof HttpClientExceptionInterface) {
             $this->logFetchFailure($exception, $httpStatusCode, $geolocatedObject, $mapConfig);
         } elseif ($exception instanceof InvalidCoordinatePathException || $exception instanceof InvalidCoordinateException) {
-            $this->logger->critical($exception->getMessage());
+            $this->logger->critical(sprintf(
+                'Unreadable position of object "%s" on map "%s": %s',
+                $geolocatedObject->name,
+                $mapConfig->mapName,
+                $exception->getMessage(),
+            ), [
+                'url' => GeolocationSourceUrlRedactor::redactConfiguredUrl($geolocatedObject->url),
+                'method' => $geolocatedObject->method,
+            ]);
         } else {
             $this->logger->critical(sprintf(
                 'Unexpected error fetching geolocation data of object "%s" on map "%s": %s',

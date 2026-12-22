@@ -6,14 +6,18 @@ namespace App\Command;
 
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
+use App\Enum\ConfigurationReplacementKind;
 use App\Exception\InvalidEncryptionKeyException;
 use App\Exception\StaleConfigurationImportException;
 use App\Model\MapConfigurationImportPreview;
+use App\Security\ThrowableLogDescriber;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\ConfiguredStorageMode;
 use App\Service\GeolocEncryptionKeyChecker;
 use App\Service\MapConfigurationImporter;
 use Closure;
+use Monolog\Attribute\WithMonologChannel;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Attribute\Argument;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Attribute\Option;
@@ -23,11 +27,13 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem;
+use Throwable;
 
 /**
  * Replaces every stored map with the maps of the file: a stored map missing from the file is deleted.
  */
 #[AsCommand(name: 'app:configuration:import', description: 'Replaces the stored configuration with the maps of a GEOLOC_OBJECTS JSON file')]
+#[WithMonologChannel('configuration_backup')]
 final readonly class ImportMapConfigurationCommand
 {
     /**
@@ -44,6 +50,7 @@ final readonly class ImportMapConfigurationCommand
         #[AutowireServiceClosure(GeolocEncryptionKeyChecker::class)]
         private Closure $geolocEncryptionKeyCheckerProvider,
         private Filesystem $filesystem,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -108,6 +115,11 @@ final readonly class ImportMapConfigurationCommand
             $mapConfigurationImporter->replaceConfiguration($importAnalysisResult, $importPreview->configurationFingerprint);
         } catch (StaleConfigurationImportException) {
             $io->error('The stored configuration changed during the import: no map was replaced. Run the import again.');
+
+            return Command::FAILURE;
+        } catch (Throwable $exception) {
+            $this->logger->error(sprintf(ConfigurationReplacementKind::Import->getFailureLogMessageFormat(), ThrowableLogDescriber::describe($exception)));
+            $io->error('The import failed, the error is logged: no map was replaced.');
 
             return Command::FAILURE;
         }

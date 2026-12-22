@@ -180,8 +180,11 @@ final readonly class AdministrationGateListener
         try {
             $this->administrationSetupToken->delete();
             $this->logger->warning('Administration setup: the setup address was opened over HTTP, so it is disabled. Serve the application over HTTPS; behind a reverse proxy that handles HTTPS, set TRUSTED_PROXIES. Then restart the container to print a new setup address.');
-        } catch (IOException) {
-            $this->logger->error('Administration setup: the setup address was opened over HTTP, but its token file cannot be deleted. Serve the application over HTTPS; behind a reverse proxy that handles HTTPS, set TRUSTED_PROXIES. Then restart the container to print a new setup address.');
+        } catch (IOException $exception) {
+            $this->logger->error(sprintf(
+                'Administration setup: the setup address was opened over HTTP, but its token file cannot be deleted (%s). Serve the application over HTTPS; behind a reverse proxy that handles HTTPS, set TRUSTED_PROXIES. Then restart the container to print a new setup address.',
+                ThrowableLogDescriber::describe($exception),
+            ));
         }
 
         $event->setResponse($this->renderForbiddenPage('admin/setup/address_disabled.html.twig'));

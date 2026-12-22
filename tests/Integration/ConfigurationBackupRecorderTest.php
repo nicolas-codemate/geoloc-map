@@ -374,6 +374,18 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
         );
     }
 
+    public function testFailedManualBackupDoesNotSayAConfigurationWasSaved(): void
+    {
+        $this->storeDeliveryVanMap(self::SECRET_API_KEY);
+
+        $this->createRecorder('1')->record(ConfigurationBackupReason::Manual);
+
+        $this->assertSame(
+            ['Configuration backup "manual" failed, the configuration is not affected: App\Exception\InvalidBackupRetentionCountException'],
+            $this->cleanLogMessages(LogLevel::ERROR),
+        );
+    }
+
     public function testFailingExportGivesAFailedRecordingWithoutThrowing(): void
     {
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);

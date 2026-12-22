@@ -15,12 +15,23 @@ final class FilesystemWithUnreadableFiles extends Filesystem
     /** @var array<string, true> */
     private array $unreadableFilePaths = [];
 
+    /** @var array<string, true> */
+    private array $filePathsDeletedWhenRead = [];
+
     /** @var array<string, int> */
     private array $readCountsByFilePath = [];
 
     public function makeUnreadable(string $filePath): void
     {
         $this->unreadableFilePaths[$filePath] = true;
+    }
+
+    /**
+     * As when another process deletes the file between its listing and its reading.
+     */
+    public function deleteWhenRead(string $filePath): void
+    {
+        $this->filePathsDeletedWhenRead[$filePath] = true;
     }
 
     /**
@@ -37,6 +48,10 @@ final class FilesystemWithUnreadableFiles extends Filesystem
 
         if (array_key_exists($filename, $this->unreadableFilePaths)) {
             throw new IOException(sprintf('Failed to read file "%s": Permission denied.', $filename), 0, null, $filename);
+        }
+
+        if (array_key_exists($filename, $this->filePathsDeletedWhenRead)) {
+            unlink($filename);
         }
 
         return parent::readFile($filename);

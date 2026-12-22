@@ -73,13 +73,13 @@ class BackupDestinationSynchronizationListenerTest extends TestCase
 
     public function testASynchronizerThatCannotBeBuiltIsLoggedWithoutThrowing(): void
     {
-        $listener = $this->createListener(static fn (): BackupDestinationSynchronizer => throw new RuntimeException('sftp://user:secret@backup.example.com'));
+        $listener = $this->createListener(static fn (): BackupDestinationSynchronizer => throw new RuntimeException('sftp://user:secret@backup.example.com', previous: new LogicException('secret')));
         $this->backupDestinationSynchronizationRequest->markAsRequested();
 
         $listener->synchronizeWhenRequested();
 
         $this->assertSame(
-            [[LogLevel::ERROR, 'Backup destinations: the synchronization after the recording failed (RuntimeException)', []]],
+            [[LogLevel::ERROR, 'Backup destinations: the synchronization after the recording failed (RuntimeException < LogicException)', []]],
             $this->logger->cleanLogs(),
         );
         $this->assertFalse($this->backupDestinationSynchronizationRequest->takeRequest());

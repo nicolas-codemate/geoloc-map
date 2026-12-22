@@ -159,7 +159,7 @@ class GeolocatedObjectTest extends TestCase
             $this->fail('An InvalidCoordinatePathException was expected.');
         } catch (InvalidCoordinatePathException $exception) {
             $this->assertSame(
-                'Invalid coordinate path: Segment "lat" of path "data.lat" not found. Available keys at this level: "latitude", "longitude"',
+                'Invalid coordinate path: segment "lat" of path "data.lat" not found',
                 $exception->getMessage(),
             );
             $this->assertSame('data.lat', $exception->jsonPath);
@@ -181,7 +181,7 @@ class GeolocatedObjectTest extends TestCase
             $this->fail('An InvalidCoordinatePathException was expected.');
         } catch (InvalidCoordinatePathException $exception) {
             $this->assertSame(
-                'Invalid coordinate path: Segment "latitude" of path "data.latitude" not found: the value before it is not an object or a list.',
+                'Invalid coordinate path: segment "latitude" of path "data.latitude" not found, the value before it is not an object or a list',
                 $exception->getMessage(),
             );
             $this->assertSame('data.latitude', $exception->jsonPath);
@@ -205,7 +205,7 @@ class GeolocatedObjectTest extends TestCase
             $this->assertSame(['latitude' => 48.1, 'longitude' => 2.2], $exception->latitudeValue);
             $this->assertSame(2.2, $exception->longitudeValue);
             $this->assertSame(
-                'Invalid coordinate: Invalid coordinate values (latitude: {"latitude":48.1,"longitude":2.2}, longitude: 2.2).',
+                'Invalid coordinate: the latitude is not a number (type received: array)',
                 $exception->getMessage(),
             );
         }
