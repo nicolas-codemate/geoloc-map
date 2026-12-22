@@ -229,6 +229,20 @@ class AdministrationSetupGateTest extends WebTestCase
         self::assertResponseNotHasHeader('Set-Cookie');
     }
 
+    public function testTokenFileThatCannotBeDeletedOverHttpIsLoggedWithItsCause(): void
+    {
+        $client = $this->createNotConfiguredClient();
+        $this->makeSetupTokenFileImpossibleToDelete();
+        $setupToken = $this->generateSetupToken();
+        $this->listenToRequestAndAdministrationLogs();
+
+        $client->request('GET', 'http://localhost' . self::SETUP_PATH . '?token=' . $setupToken);
+
+        self::assertResponseStatusCodeSame(403);
+        $this->assertTrue($this->administrationLogHandler->hasErrorThatContains('its token file cannot be deleted (Symfony\Component\Filesystem\Exception\IOException). Serve the application over HTTPS'));
+        $this->assertNoLogRecordHolds($setupToken);
+    }
+
     public function testValidTokenForwardedByAnUntrustedProxyTellsToSetTrustedProxies(): void
     {
         $client = $this->createNotConfiguredClient();

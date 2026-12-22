@@ -56,8 +56,9 @@ final readonly class ConfigurationBackupRecorder
             return $recordingResult;
         } catch (Throwable $exception) {
             $this->logger->error(sprintf(
-                'Configuration backup "%s" failed, the configuration itself is saved: %s',
+                'Configuration backup "%s" failed, %s: %s',
                 $reason->value,
+                $reason->describeConsequenceOfAFailedRecording(),
                 ThrowableLogDescriber::describe($exception),
             ));
 

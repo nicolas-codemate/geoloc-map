@@ -202,7 +202,7 @@ final readonly class GeolocationSourceTestResult
 
         $omittedKeysCount = count($availableKeys) - count($listedKeys);
         if ($omittedKeysCount > 0) {
-            $listedKeys[] = sprintf('… et %d autres', $omittedKeysCount);
+            $listedKeys[] = 1 === $omittedKeysCount ? '… et 1 autre' : sprintf('… et %d autres', $omittedKeysCount);
         }
 
         return $listedKeys;
@@ -231,15 +231,13 @@ final readonly class GeolocationSourceTestResult
      */
     private static function encodeReceivedValue(mixed $receivedValue, array $secretValuesToMask): string
     {
-        $encodedReceivedValue = DisplayedValueFormatter::encodeNonFiniteNumberAsTextOrAsJsonText($receivedValue);
-
         // INF and -INF are written by the application from the decoded number, so they cannot hold a secret echoed by the source.
         if (DisplayedValueFormatter::isNonFiniteNumber($receivedValue)) {
-            return $encodedReceivedValue;
+            return (string) $receivedValue;
         }
 
         return self::maskSecretValuesThenTruncate(
-            $encodedReceivedValue,
+            DisplayedValueFormatter::encodeAsJsonText($receivedValue),
             DisplayedValueFormatter::MAXIMUM_DISPLAYED_VALUE_LENGTH,
             $secretValuesToMask,
         );

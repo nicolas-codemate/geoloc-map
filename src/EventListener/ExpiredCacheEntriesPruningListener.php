@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\EventListener;
 
+use App\Security\ThrowableLogDescriber;
 use Monolog\Attribute\WithMonologChannel;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Clock\ClockInterface;
@@ -61,7 +62,7 @@ final class ExpiredCacheEntriesPruningListener
         try {
             $this->pruneExpiredEntriesFromOneWorkerWhenDue();
         } catch (Throwable $exception) {
-            $this->logger->error(sprintf('Cache: the expired entries could not be pruned (%s)', $exception::class));
+            $this->logger->error(sprintf('Cache: the expired entries could not be pruned (%s)', ThrowableLogDescriber::describe($exception)));
         }
     }
 
@@ -125,7 +126,7 @@ final class ExpiredCacheEntriesPruningListener
         try {
             $cachePool->prune();
         } catch (Throwable $exception) {
-            $this->logger->error(sprintf('Cache: pruning the expired entries of a pool failed (%s)', $exception::class));
+            $this->logger->error(sprintf('Cache: pruning the expired entries of a pool failed (%s)', ThrowableLogDescriber::describe($exception)));
         }
     }
 }

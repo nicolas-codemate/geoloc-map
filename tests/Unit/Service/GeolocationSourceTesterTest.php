@@ -507,6 +507,14 @@ class GeolocationSourceTesterTest extends TestCase
         $this->assertSame(65, mb_strlen($result->availableKeys[0]));
     }
 
+    public function testASingleOmittedKeyIsWrittenInTheSingular(): void
+    {
+        $result = $this->testSourceAnswering(new MockResponse(json_encode(array_fill_keys(range(1000, 1050), 'value'), JSON_THROW_ON_ERROR)));
+
+        $this->assertCount(51, $result->availableKeys ?? []);
+        $this->assertSame('… et 1 autre', $result->availableKeys[50]);
+    }
+
     /**
      * @return iterable<string, array{MockResponse}>
      */

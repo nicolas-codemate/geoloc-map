@@ -8,8 +8,12 @@ use App\Enum\ConfigurationBackupReason;
 use App\Service\AdministrationSetupToken;
 use App\Service\ConfigurationBackupStore;
 use App\Service\DatabaseConfigurationStateResolver;
+use App\Service\GeolocDataDirectory;
+use App\Service\OwnerOnlyFileWriter;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
+use Symfony\Component\Filesystem\Exception\IOException;
+use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * For test cases that use TemporarySqliteDatabaseTrait.
@@ -60,6 +64,25 @@ trait AdministrationSetupTestTrait
         foreach ($secrets as $secret) {
             $this->assertStringNotContainsString($secret, $serializedLogRecords);
         }
+    }
+
+    /**
+     * Call it before anything reads the setup token: the container refuses to replace a service in use.
+     */
+    private function makeSetupTokenFileImpossibleToDelete(): void
+    {
+        $filesystemThatDeletesNothing = new class () extends Filesystem {
+            public function remove(string|iterable $files): void
+            {
+                throw new IOException('Failed to remove file "/app/var/data/setup-token.sha256": Permission denied.');
+            }
+        };
+        $geolocDataDirectory = new GeolocDataDirectory($this->getTemporarySqliteDirectory());
+        static::getContainer()->set(AdministrationSetupToken::class, new AdministrationSetupToken(
+            new OwnerOnlyFileWriter(new Filesystem()),
+            $filesystemThatDeletesNothing,
+            static fn (): GeolocDataDirectory => $geolocDataDirectory,
+        ));
     }
 
     private function getAdministrationSetupToken(): AdministrationSetupToken

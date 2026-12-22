@@ -19,6 +19,7 @@ use Closure;
 use LogicException;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\PasswordHasher\Hasher\NativePasswordHasher;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherAwareInterface;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
@@ -159,6 +160,10 @@ class AdministrationSetupTest extends KernelTestCase
         $this->assertSame(0, $this->countRows('administrator_password'));
         $this->assertDirectoryExists($this->getEncryptionKeyFilePath());
         $this->assertSame([], glob($this->dataDirectory . '/.tmp-*'));
+        $this->assertSame(
+            ['Administration setup failed: the encryption key file cannot be written (Symfony\Component\Filesystem\Exception\IOException).'],
+            $this->listAdministrationLogMessages(),
+        );
         $this->assertLogsHoldNoSecret([self::FIRST_KEY, self::NEW_PASSWORD]);
     }
 
@@ -405,7 +410,47 @@ class AdministrationSetupTest extends KernelTestCase
         $this->assertTrue($administrationSetup->isEncryptionKeyInUse(self::FIRST_KEY));
         $this->assertFalse($administrationSetup->isEncryptionKeyInUse(self::SECOND_KEY));
         $this->assertTrue($this->getAdministrationSetupToken()->isValid($setupToken));
+        $this->assertSame(
+            ['Administration setup failed: the password hash cannot be stored in the database (Doctrine\DBAL\Exception\TableNotFoundException < Doctrine\DBAL\Driver\PDO\Exception < PDOException).'],
+            $this->listAdministrationLogMessages(),
+        );
         $this->assertLogsHoldNoSecret([self::FIRST_KEY, self::NEW_PASSWORD]);
+    }
+
+    public function testMissingDataDirectoryIsLoggedWithItsCause(): void
+    {
+        $this->bootWithoutKeyOnMigratedBase();
+        $administrationSetup = $this->getAdministrationSetup();
+        $requirements = $administrationSetup->requirements();
+        (new Filesystem())->remove($this->dataDirectory);
+
+        $this->assertRefusedBecause(
+            AdministrationSetupRefusalReason::NothingWritten,
+            static fn () => $administrationSetup->complete($requirements, self::FIRST_KEY, self::NEW_PASSWORD, null),
+        );
+
+        $this->assertSame(
+            ['Administration setup failed: the lock of the data directory cannot be taken (Symfony\Component\Filesystem\Exception\IOException).'],
+            $this->listAdministrationLogMessages(),
+        );
+    }
+
+    public function testSetupTokenFileThatCannotBeDeletedIsLoggedWithItsCauseAndKeepsTheSetup(): void
+    {
+        $this->bootWithoutKeyOnMigratedBase();
+        $this->makeSetupTokenFileImpossibleToDelete();
+        $administrationSetup = $this->getAdministrationSetup();
+
+        $administrationSetup->complete($administrationSetup->requirements(), self::FIRST_KEY, self::NEW_PASSWORD, null);
+
+        $this->assertSame(DatabaseConfigurationState::Configured, $this->getStateResolver()->resolve());
+        $this->assertSame(
+            [
+                'Administration configured, but the setup token file cannot be deleted (Symfony\Component\Filesystem\Exception\IOException).',
+                'Administration configured.',
+            ],
+            $this->listAdministrationLogMessages(),
+        );
     }
 
     public function testNoKeyIsInUseBeforeTheSetup(): void
@@ -501,6 +546,14 @@ class AdministrationSetupTest extends KernelTestCase
         $this->assertSame($expectedEncryptionKeyRequirement, $requirements->encryptionKeyRequirement);
         $this->assertSame($expectedAsksPassword, $requirements->asksPassword);
         $this->assertFalse($requirements->isClosed());
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function listAdministrationLogMessages(): array
+    {
+        return array_column($this->administrationLogHandler->getRecords(), 'message');
     }
 
     private function getAdministrationSetup(): AdministrationSetup

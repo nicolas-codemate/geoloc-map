@@ -20,6 +20,7 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Dates et dernière erreur de la destination e-mail partagées entre conteneurs](dates-et-derniere-erreur-de-la-destination-e-mail-partagees.md) | technical_debt | #82 |
 | [Déclarer `sourceStatesUrl` dans un gabarit de base de la fiche d'une carte](declarer-sourcestatesurl-dans-un-gabarit-de-base-de-la-fiche.md) | technical_debt | #87 |
 | [Dire l'âge des positions dans le badge « Sources » de la liste des cartes](dire-l-age-des-positions-dans-le-badge-sources-de-la-liste-d.md) | product | #98 |
+| [Dire que le dossier des sauvegardes est illisible au lieu de « Aucune sauvegarde pour l'instant »](dire-que-le-dossier-des-sauvegardes-est-illisible-au-lieu-de.md) | bug | #199 |
 | [Donner à DayMatcher le format français de ses dates](donner-a-daymatcher-le-format-francais-de-ses-dates.md) | technical_debt | #85 |
 | [Écrire dans le glossaire la règle des suffixes Result et Status, énumérations comprises](ecrire-dans-le-glossaire-la-regle-des-suffixes-result-et-sta.md) | technical_debt | #84 |
 | [Empêcher un POST d'un autre site de remplacer le cookie de session de l'administration](empecher-un-post-d-un-autre-site-de-remplacer-le-cookie-de-se.md) | bug | #163 |
@@ -32,7 +33,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Marquer le champ d'heure refusé dans « Règles horaires »](marquer-le-champ-d-heure-refuse-dans-regles-horaires.md) | product | #94 |
 | [Ne lire que l'identifiant de la carte pour le badge des sources](ne-lire-que-l-identifiant-de-la-carte-pour-le-badge-des-sour.md) | technical_debt | #148 |
 | [Ne plus consommer les messages en attente avec la page « Carte introuvable » d'un rafraîchissement en arrière-plan](ne-plus-consommer-les-messages-en-attente-avec-la-page-carte.md) | bug | #168 |
-| [Ne plus journaliser le message d'exception tiers d'un objet indéchiffrable](ne-plus-journaliser-le-message-d-exception-tiers-d-un-objet.md) | bug | #85 |
 | [Nommer le paramètre refusé dans « Tester la source »](nommer-le-parametre-refuse-dans-tester-la-source.md) | product | #94 |
 | [Partager l'accès au prochain changement mémorisé entre les tests de MapLive](partager-l-acces-au-prochain-changement-memorise-entre-les-t.md) | technical_debt | #145 |
 | [Partager l'échappement des listes affichées par les commandes console](partager-l-echappement-des-listes-affichees-par-les-commande.md) | technical_debt | #169 |

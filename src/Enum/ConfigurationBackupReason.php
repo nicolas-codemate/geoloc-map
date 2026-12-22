@@ -32,6 +32,20 @@ enum ConfigurationBackupReason: string
     }
 
     /**
+     * Completes the log line of a failed recording: what becomes of the change it was recorded for.
+     */
+    public function describeConsequenceOfAFailedRecording(): string
+    {
+        return match ($this) {
+            self::Modification, self::Import, self::Restore, self::Initial => 'the configuration itself is saved',
+            self::BeforeImport => 'the import goes on without it',
+            self::BeforeDeletion => 'the deletion goes on without it',
+            self::BeforeRestore => 'the restore is refused',
+            self::Manual, self::Scheduled => 'the configuration is not affected',
+        };
+    }
+
+    /**
      * A backup taken before an import, a deletion or a restore leaves the rotation to the recording after the change, so a failed change deletes no backup, not even the one a restore reads.
      */
     public function deletesBackupsBeyondTheRetention(): bool

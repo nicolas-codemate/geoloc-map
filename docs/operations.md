@@ -49,7 +49,7 @@ What the encryption covers:
 - Not covered: someone who controls the running container. The key is in its environment or its data directory, and in its memory.
 - Not covered: the other fields. The `url`, the names and the coordinate paths of the objects, and the fields of the maps, are stored in clear. Put the API keys and tokens in `query_params`, never in `url`.
 
-The query parameters and the query strings of the source URLs are never written in the logs. An error about a source logs its URL without the query string.
+The query parameters and the query strings of the source URLs are never written in the logs. An error about a source logs its URL without the query string. A position that cannot be read logs the object, the map and the problem, such as `the latitude is not a number (type received: null)`, never a key or a value received from the source.
 
 ### Generate a key
 
@@ -136,7 +136,7 @@ The file is convenient, since nothing has to be set in `.env`, but a copy of the
 When the key is valid but does not match the base (key changed, base restored from another instance), the container starts. At each read of a map, every object whose query parameters cannot be decrypted is skipped, and an error is logged:
 
 ```
-Geolocated object "Vehicle 001" (position 0) of map "fleet" cannot be decrypted and is skipped: Decryption failed. Check GEOLOC_ENCRYPTION_KEY.
+Geolocated object "Vehicle 001" (position 0) of map "fleet" cannot be decrypted and is skipped: Symfony\Component\KeyManagement\Exception\DecryptionFailedException. Check GEOLOC_ENCRYPTION_KEY.
 ```
 
 The page answers normally and shows the other objects. When no object is left, it shows the message of the map for missing data (`custom_message`, or the default message). An open page logs the error again at each refresh, until the key is fixed. An object without `query_params` is never skipped.
@@ -164,7 +164,7 @@ When every value is readable, it prints a summary and exits with code 0:
 When a value or a file cannot be read, it lists each one and exits with code 1:
 
 ```
- * Map "fleet": object "Vehicle 001" (position 0) cannot be decrypted: Decryption failed.
+ * Map "fleet": object "Vehicle 001" (position 0) cannot be decrypted: Symfony\Component\KeyManagement\Exception\DecryptionFailedException.
 
 [ERROR] Checked 4 stored geolocated object(s) and 0 file(s). 1 cannot be read. Check GEOLOC_ENCRYPTION_KEY.
 ```
@@ -204,7 +204,7 @@ No file is written when:
 - The configuration is the same as in the newest backup. The contents are compared, so saving a form without changing anything writes nothing. Default coordinates are compared rounded to 7 decimal places: a backup written before they were rounded holds the same configuration as the rounded base. This applies to every reason, `Avant suppression`, `Avant import` and `Avant restauration` included: when the newest backup already holds the configuration that a deletion, an import or a restore replaces, that backup is the one its message names. `Créer une sauvegarde` then shows `La configuration est identique à la sauvegarde du … : aucun fichier créé.`
 - The configuration holds no map, for example after the deletion of the last map. The import refuses a file without any map, so such a backup could never be restored. The `Avant suppression` backup written just before the deletion holds the map.
 
-When a backup fails (full disk, permissions, an object that cannot be decrypted), the save itself is kept and the error is logged (`docker compose logs php`). The administration shows `Les modifications sont enregistrées, mais la sauvegarde automatique a échoué : l'erreur est journalisée.`, and `app:configuration:import` shows `The configuration is imported, but the backup failed: the error is logged.` The next save tries again. An object that cannot be decrypted (see [Wrong key](#wrong-key)) stops every backup until `GEOLOC_ENCRYPTION_KEY` is fixed or the object is deleted.
+When a backup fails (full disk, permissions, an object that cannot be decrypted), the save itself is kept and the error is logged (`docker compose logs php`). The log line names the reason of the backup and says what becomes of the change, for example `Configuration backup "modification" failed, the configuration itself is saved: …`, or `the configuration is not affected` for a `Manuel` or `Planifiée` backup. The administration shows `Les modifications sont enregistrées, mais la sauvegarde automatique a échoué : l'erreur est journalisée.`, and `app:configuration:import` shows `The configuration is imported, but the backup failed: the error is logged.` The next save tries again. An object that cannot be decrypted (see [Wrong key](#wrong-key)) stops every backup until `GEOLOC_ENCRYPTION_KEY` is fixed or the object is deleted.
 
 A map deletion or an import is never refused because its `Avant suppression` or `Avant import` backup is missing. The administration then shows `Aucune sauvegarde de l'état précédent : elle n'a pas pu être écrite.`, or `Aucune sauvegarde de l'état précédent : des objets ne peuvent pas être déchiffrés (…).` A restore is refused instead (see [Restore](#restore)).
 
@@ -345,7 +345,7 @@ A restore keeps the manual closure of every map that has exactly the same name i
 
 A restore runs these steps:
 
-1. The backup is read, decrypted and checked. A backup that cannot be decrypted, or that the current rules refuse, shows its errors on the page, without the `Restaurer` button, and nothing changes. This can happen to a backup of a base filled by an earlier version, with values that the import now refuses, such as a slot that ends at `24:00` (see [A `GEOLOC_OBJECTS` that the `json` mode accepts can be refused](configuration.md#a-geoloc_objects-that-the-json-mode-accepts-can-be-refused)): download it, correct the file, and import it. The four values of [the values a restore keeps](#values-a-restore-keeps) do not refuse a backup. The warnings of the check (a key that is ignored, a value kept as it was stored, for example) are listed on the preview, and shown as `Avertissement : …` messages after the restore, as the console prints them.
+1. The backup is read, decrypted and checked. A backup that cannot be decrypted, or that the current rules refuse, shows its errors on the page, without the `Restaurer` button, and nothing changes. The page tells a backup that cannot be decrypted from a file that the application has no right to read. A backup whose file was deleted since the list was shown leads to the page `Page introuvable`. A refusal by the rules can happen to a backup of a base filled by an earlier version, with values that the import now refuses, such as a slot that ends at `24:00` (see [A `GEOLOC_OBJECTS` that the `json` mode accepts can be refused](configuration.md#a-geoloc_objects-that-the-json-mode-accepts-can-be-refused)): download it, correct the file, and import it. The four values of [the values a restore keeps](#values-a-restore-keeps) do not refuse a backup. The warnings of the check (a key that is ignored, a value kept as it was stored, for example) are listed on the preview, and shown as `Avertissement : …` messages after the restore, as the console prints them.
 2. The current configuration is saved in an `Avant restauration` backup, unless the newest backup already holds it: no file is then written. The success message names the backup that holds the previous state, with its reason (`L'état précédent est dans la sauvegarde « Avant restauration » du …`, or `« Modification »` when the newest backup is used): restore that backup to undo the restore.
    - When the current configuration holds no map, there is nothing to lose: the restore goes on without this backup.
    - When this backup cannot be written (full disk, permissions, lock file), the restore is refused and nothing changes.

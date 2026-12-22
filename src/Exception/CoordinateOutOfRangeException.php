@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Exception;
 
-use App\Security\DisplayedValueFormatter;
+use App\Model\Coordinates;
 
 final class CoordinateOutOfRangeException extends InvalidCoordinateException
 {
@@ -20,26 +20,23 @@ final class CoordinateOutOfRangeException extends InvalidCoordinateException
 
     public static function latitudeOutOfRange(mixed $latitudeValue, mixed $longitudeValue): self
     {
-        return self::outOfRange('latitude', $latitudeValue, $latitudeValue, $longitudeValue);
+        return new self(
+            sprintf('the latitude is out of range (%d to %d)', Coordinates::MINIMUM_LATITUDE, Coordinates::MAXIMUM_LATITUDE),
+            coordinateLabel: 'latitude',
+            receivedValue: $latitudeValue,
+            latitudeValue: $latitudeValue,
+            longitudeValue: $longitudeValue,
+        );
     }
 
     public static function longitudeOutOfRange(mixed $latitudeValue, mixed $longitudeValue): self
     {
-        return self::outOfRange('longitude', $longitudeValue, $latitudeValue, $longitudeValue);
-    }
-
-    private static function outOfRange(string $coordinateLabel, mixed $receivedValue, mixed $latitudeValue, mixed $longitudeValue): self
-    {
         return new self(
-            sprintf(
-                'The %s is out of range (%s).',
-                $coordinateLabel,
-                DisplayedValueFormatter::encodeNonFiniteNumberAsTextOrAsJsonText($receivedValue),
-            ),
-            $coordinateLabel,
-            $receivedValue,
-            $latitudeValue,
-            $longitudeValue,
+            sprintf('the longitude is out of range (%d to %d)', Coordinates::MINIMUM_LONGITUDE, Coordinates::MAXIMUM_LONGITUDE),
+            coordinateLabel: 'longitude',
+            receivedValue: $longitudeValue,
+            latitudeValue: $latitudeValue,
+            longitudeValue: $longitudeValue,
         );
     }
 }

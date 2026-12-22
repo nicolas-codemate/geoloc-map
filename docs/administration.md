@@ -412,7 +412,7 @@ docker compose exec php bin/console app:configuration:import /tmp/geoloc-import.
 docker compose exec php rm /tmp/geoloc-import.json
 ```
 
-Without `--dry-run`, the command does not ask for a confirmation: it shows the preview and replaces the configuration at once. It exits with code 1 when the file is refused, and nothing is written. Its preview lists the maps by name only, without the lines of each modified map.
+Without `--dry-run`, the command does not ask for a confirmation: it shows the preview and replaces the configuration at once. It exits with code 1 when the file is refused, or when the base cannot be read or written: the cause is then in the log lines, on the error output of the command. In both cases, nothing is written. Its preview lists the maps by name only, without the lines of each modified map.
 
 The command writes the `Import` backup after the import, but no `Avant import` backup before it. To keep the configuration it replaces, run `app:backup:create` first (see [Backups from the console](operations.md#backups-from-the-console)): it writes a `Manuel` backup unless the newest backup already holds the configuration.
 

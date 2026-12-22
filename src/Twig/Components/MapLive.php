@@ -357,17 +357,9 @@ final class MapLive
         if ($exception instanceof HttpClientExceptionInterface) {
             $this->logFetchFailure($exception, $httpStatusCode, $geolocatedObject, $mapConfig);
         } elseif ($exception instanceof InvalidCoordinatePathException || $exception instanceof InvalidCoordinateException) {
-            $this->logger->critical($exception->getMessage());
+            $this->logSourceFailure('Unreadable position', $exception->getMessage(), $geolocatedObject, $mapConfig);
         } else {
-            $this->logger->critical(sprintf(
-                'Unexpected error fetching geolocation data of object "%s" on map "%s": %s',
-                $geolocatedObject->name,
-                $mapConfig->mapName,
-                ThrowableLogDescriber::describe($exception),
-            ), [
-                'url' => GeolocationSourceUrlRedactor::redactConfiguredUrl($geolocatedObject->url),
-                'method' => $geolocatedObject->method,
-            ]);
+            $this->logSourceFailure('Unexpected error fetching geolocation data', ThrowableLogDescriber::describe($exception), $geolocatedObject, $mapConfig);
         }
 
         $this->geolocationSourceStatusStore->recordFailure(
@@ -415,12 +407,6 @@ final class MapLive
         GeolocatedObjectInterface $geolocatedObject,
         MapConfigInterface $mapConfig,
     ): void {
-        $logContext = [
-            'url' => GeolocationSourceUrlRedactor::redactConfiguredUrl($geolocatedObject->url),
-            'method' => $geolocatedObject->method,
-            'exceptionClass' => $exception::class,
-        ];
-
         if (null !== $httpStatusCode) {
             // HttpClient builds the message from the error body, which may echo the API key back.
             $failure = sprintf('HTTP status %d', $httpStatusCode);
@@ -428,9 +414,26 @@ final class MapLive
             $failure = ThrowableLogDescriber::describe($exception);
         }
 
+        $this->logSourceFailure('Error fetching geolocation data', $failure, $geolocatedObject, $mapConfig, ['exceptionClass' => $exception::class]);
+    }
+
+    /**
+     * @param array<string, string> $additionalLogContext
+     */
+    private function logSourceFailure(
+        string $problem,
+        string $cause,
+        GeolocatedObjectInterface $geolocatedObject,
+        MapConfigInterface $mapConfig,
+        array $additionalLogContext = [],
+    ): void {
         $this->logger->critical(
-            sprintf('Error fetching geolocation data of object "%s" on map "%s": %s', $geolocatedObject->name, $mapConfig->mapName, $failure),
-            $logContext,
+            sprintf('%s of object "%s" on map "%s": %s', $problem, $geolocatedObject->name, $mapConfig->mapName, $cause),
+            [
+                'url' => GeolocationSourceUrlRedactor::redactConfiguredUrl($geolocatedObject->url),
+                'method' => $geolocatedObject->method,
+                ...$additionalLogContext,
+            ],
         );
     }
 }

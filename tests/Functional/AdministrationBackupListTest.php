@@ -19,6 +19,7 @@ use App\Service\ScheduledConfigurationBackupRunStore;
 use App\Tests\Support\AdministrationPageAssertionsTrait;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
 use App\Tests\Support\BackupsDirectoryLockHolderTrait;
+use App\Tests\Support\BackupStoreWithUnreadableFilesTrait;
 use App\Tests\Support\DeliveryVanMapTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
@@ -36,6 +37,7 @@ class AdministrationBackupListTest extends WebTestCase
     use AdministrationPageAssertionsTrait;
     use AdministrationSecurityHeadersAssertionsTrait;
     use BackupsDirectoryLockHolderTrait;
+    use BackupStoreWithUnreadableFilesTrait;
     use ClockSensitiveTrait;
     use DeliveryVanMapTrait;
     use LoggedInAdministrationClientTrait;
@@ -742,6 +744,37 @@ class AdministrationBackupListTest extends WebTestCase
             'La sauvegarde ne peut pas être déchiffrée : elle est altérée ou chiffrée avec une autre clé que celle de cette instance.',
         );
         $this->assertStringNotContainsString($this->getTemporarySqliteDirectory(), (string) $client->getResponse()->getContent());
+    }
+
+    public function testDownloadOfABackupThatCannotBeReadTellsToCheckThePermissions(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)], keepKernelBetweenRequests: true);
+        $backupFilesystem = $this->useBackupStoreWithUnreadableFiles();
+        $backup = $this->writeBackupOfTheCurrentConfiguration(ConfigurationBackupReason::Manual);
+        $crawler = $client->request('GET', '/admin/backups');
+        $backupFilesystem->makeUnreadable($this->getBackupFilePath($backup));
+
+        $client->submit($crawler->filter('form[action="/admin/backups/' . $backup->id . '/download"]')->form());
+
+        self::assertResponseRedirects('/admin/backups', 303);
+        $client->followRedirect();
+        self::assertSelectorTextSame('p[role="alert"]', 'La sauvegarde ne peut pas être lue : vérifiez les droits de son fichier sur le serveur.');
+        $this->assertStringNotContainsString($this->getTemporarySqliteDirectory(), (string) $client->getResponse()->getContent());
+    }
+
+    public function testDownloadOfABackupDeletedMeanwhileSaysItNoLongerExists(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)], keepKernelBetweenRequests: true);
+        $backupFilesystem = $this->useBackupStoreWithUnreadableFiles();
+        $backup = $this->writeBackupOfTheCurrentConfiguration(ConfigurationBackupReason::Manual);
+        $crawler = $client->request('GET', '/admin/backups');
+        $backupFilesystem->deleteWhenRead($this->getBackupFilePath($backup));
+
+        $client->submit($crawler->filter('form[action="/admin/backups/' . $backup->id . '/download"]')->form());
+
+        self::assertResponseRedirects('/admin/backups', 303);
+        $client->followRedirect();
+        self::assertSelectorTextSame('p[role="alert"]', "La sauvegarde n'existe plus : son fichier a été supprimé.");
     }
 
     public function testDeleteConfirmationPageDeletesNothing(): void
