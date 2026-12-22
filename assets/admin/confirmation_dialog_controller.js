@@ -26,7 +26,7 @@ export default class extends Controller {
 
     // Without this, the page would save the form behind the window, or the browser would open its own save window.
     swallowSaveShortcut(keyboardEvent) {
-        if (!this.dialogTarget.open || !isSaveCombination(keyboardEvent)) {
+        if (!isSaveCombination(keyboardEvent) || !this.dialogTarget.open) {
             return;
         }
 

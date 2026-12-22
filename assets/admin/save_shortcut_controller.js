@@ -16,7 +16,7 @@ export default class extends Controller {
 
         keyboardEvent.preventDefault();
 
-        if (keyboardEvent.repeat || this.element.getAttribute('aria-busy') === 'true') {
+        if (keyboardEvent.repeat) {
             return;
         }
 

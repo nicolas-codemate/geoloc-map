@@ -29,11 +29,11 @@ use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Attribute\MapQueryParameter;
 use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationMapTimeRulesController extends AbstractController
 {
-    use ReadsQueryParameterTrait;
     use RecordsConfigurationBackupAfterSaveTrait;
     use RedirectsWithFlashTrait;
 
@@ -61,8 +61,11 @@ class AdministrationMapTimeRulesController extends AbstractController
     }
 
     #[Route('/admin/maps/{mapName}/time-rules', name: 'admin_map_time_rules', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], methods: ['GET', 'POST'])]
-    public function __invoke(string $mapName, Request $request): Response
-    {
+    public function __invoke(
+        string $mapName,
+        Request $request,
+        #[MapQueryParameter(name: self::SHOWN_WEEK_QUERY_PARAMETER, flags: FILTER_NULL_ON_FAILURE)] ?string $requestedWeek = null,
+    ): Response {
         $mapDefinition = $this->mapDefinitionRepository->getOneByName($mapName);
 
         $timeRulesSettings = TimeRulesSettings::fromMapDefinition($mapDefinition);
@@ -100,10 +103,10 @@ class AdministrationMapTimeRulesController extends AbstractController
             $form->addError(new FormError(self::STALE_PAGE_MESSAGE));
         }
 
-        return $this->renderTimeRulesPage($form, $mapDefinition, $timeRuleContainer, $timeRulesSettings, $mapSheetHeader, $manualClosure, $request);
+        return $this->renderTimeRulesPage($form, $mapDefinition, $timeRuleContainer, $timeRulesSettings, $mapSheetHeader, $manualClosure, $requestedWeek ?? '');
     }
 
-    private function renderTimeRulesPage(FormInterface $form, MapDefinition $mapDefinition, TimeRuleContainer $timeRuleContainer, TimeRulesSettings $timeRulesSettings, MapSheetHeader $mapSheetHeader, ?ManualClosure $manualClosure, Request $request): Response
+    private function renderTimeRulesPage(FormInterface $form, MapDefinition $mapDefinition, TimeRuleContainer $timeRuleContainer, TimeRulesSettings $timeRulesSettings, MapSheetHeader $mapSheetHeader, ?ManualClosure $manualClosure, string $requestedWeek): Response
     {
         $ruleSummaries = [];
         $shadowedRuleKeys = [];
@@ -118,7 +121,7 @@ class AdministrationMapTimeRulesController extends AbstractController
             $ruleSummaries = $this->summarizeRules($mapDefinition);
             $shadowedRuleKeys = $this->findShadowedRuleKeys($timeRulesSettings);
             $scheduleStateDescription = $this->describeScheduleState($mapDefinition->getName(), $timeRuleContainer, $manualClosure, $ruleSummaries, $now);
-            $weekNavigation = TimeRulesWeekNavigation::forRequestedDay($this->readQueryParameterOrEmptyText($request, self::SHOWN_WEEK_QUERY_PARAMETER), $now);
+            $weekNavigation = TimeRulesWeekNavigation::forRequestedDay($requestedWeek, $now);
             $upcomingDays = $this->dayScheduleFormatter->buildGridDays(
                 $this->mapScheduleStateCalculator->calculateDaySchedules($timeRuleContainer, $weekNavigation->mondayOfShownWeek, self::DAYS_IN_GRID),
             );

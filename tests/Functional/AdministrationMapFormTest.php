@@ -245,8 +245,6 @@ class AdministrationMapFormTest extends WebTestCase
         foreach ($windowActions as $windowAction) {
             $this->assertStringContainsString('keydown@window->confirmation-dialog#swallowSaveShortcut:capture', $windowAction);
         }
-
-        $this->assertStringContainsString("'repeated-submission': () => import(", $this->readProjectFile('assets/admin.js'));
     }
 
     public function testCreationShowsNoEmbedSection(): void

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { before, beforeEach, test } from 'node:test';
 
+import { isEventSwallowed } from './support/fake_browser.mjs';
 import { replaceStimulusWithAStub } from './support/stimulus_stub.mjs';
 
 const SUBMISSION_ANSWERED = { success: true, fetchResponse: {} };
@@ -26,15 +27,7 @@ function createForm({ isBeingSent = false } = {}) {
 }
 
 function isSubmissionRefused(form) {
-    const calls = [];
-    controller.refuse({
-        target: form,
-        preventDefault: () => calls.push('preventDefault'),
-        stopImmediatePropagation: () => calls.push('stopImmediatePropagation'),
-    });
-    assert.ok(calls.length === 0 || calls.length === 2);
-
-    return calls.length === 2;
+    return isEventSwallowed((submitEvent) => controller.refuse(submitEvent), { target: form });
 }
 
 test('a form is sent when nothing was sent before', () => {

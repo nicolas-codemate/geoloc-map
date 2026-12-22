@@ -17,8 +17,8 @@ final class HiddenIntegerType extends AbstractType
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
         $builder->addModelTransformer(new CallbackTransformer(
-            static fn (?int $number): string => null === $number ? '' : (string) $number,
-            static fn (?string $submittedNumber): ?int => null !== $submittedNumber && ctype_digit($submittedNumber) ? (int) $submittedNumber : null,
+            static fn (?int $number): string => (string) $number,
+            static fn (?string $submittedNumber): ?int => ctype_digit((string) $submittedNumber) ? (int) $submittedNumber : null,
         ));
     }
 

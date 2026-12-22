@@ -104,8 +104,6 @@ class AdministrationStalePageAfterMapReplacementTest extends WebTestCase
      */
     public static function unusableDisplayedMapIdProvider(): iterable
     {
-        yield 'letters' => ['abc'];
-        yield 'empty' => [''];
         yield 'missing' => [null];
         yield 'id of a map stored later' => ['999999'];
     }

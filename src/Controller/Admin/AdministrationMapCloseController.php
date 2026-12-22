@@ -16,11 +16,11 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Attribute\MapQueryParameter;
 use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationMapCloseController extends AbstractController
 {
-    use ReadsQueryParameterTrait;
     use RedirectsWithFlashTrait;
 
     public function __construct(
@@ -33,11 +33,11 @@ class AdministrationMapCloseController extends AbstractController
     }
 
     #[Route('/admin/maps/{mapName}/close', name: 'admin_map_close', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], methods: ['GET', 'POST'])]
-    public function __invoke(string $mapName, Request $request): Response
+    public function __invoke(string $mapName, Request $request, #[MapQueryParameter(flags: FILTER_NULL_ON_FAILURE)] ?MapSheetTab $returnTab = null): Response
     {
         $mapDefinition = $this->mapDefinitionRepository->getOneByName($mapName);
         $mapId = $mapDefinition->getStoredId();
-        $returnTab = MapSheetTab::tryFrom($this->readQueryParameterOrEmptyText($request, 'returnTab')) ?? MapSheetTab::Settings;
+        $returnTab ??= MapSheetTab::Settings;
 
         if (!$request->isMethod(Request::METHOD_POST)) {
             return $this->renderClosePage($mapId, $mapName, $returnTab, '', '', null);
