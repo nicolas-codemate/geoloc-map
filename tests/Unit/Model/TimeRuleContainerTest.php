@@ -54,6 +54,19 @@ class TimeRuleContainerTest extends TestCase
         $this->assertFalse($container->matches($bastilleDayEvening)); // Outside 10-14, but rule matched
     }
 
+    public function testFirstMatchWinsEvenWhenAMoreSpecificRuleFollows(): void
+    {
+        $container = new TimeRuleContainer(
+            $this->calculator,
+            [
+                TimeRule::fromStartTimeAndEndTime([DayMatcher::fromString('french_holidays')], 'closed'),
+                TimeRule::fromStartTimeAndEndTime([DayMatcher::fromString('bastille_day')], '10:00', '14:00'),
+            ],
+        );
+
+        $this->assertFalse($container->matches(new DatePoint('2025-07-14 11:00:00')));
+    }
+
     public function testSecondRuleMatchesWhenFirstDoesNot(): void
     {
         $bastilleDayMatchers = [DayMatcher::fromString('bastille_day')];

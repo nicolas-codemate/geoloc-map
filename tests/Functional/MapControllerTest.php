@@ -14,7 +14,7 @@ use Symfony\Component\HttpClient\Response\MockResponse;
  * Functional tests for MapController HTTP responses.
  *
  * Note: the first render of the LiveComponent calls no source: positions come with the first refreshMap request of the browser.
- * For testing time range logic, see TimeRuleIntegrationTest which tests the business logic directly.
+ * For testing time range logic, see TimeRuleContainerTest which tests the business logic directly.
  * These tests verify:
  * - Correct HTTP responses (200/404)
  * - Map configuration loading

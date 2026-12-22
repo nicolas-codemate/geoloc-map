@@ -88,13 +88,17 @@ class DayMatcherTest extends TestCase
         
         // Test some holidays
         $newYear = new DatePoint('2025-01-01');
+        $easterMonday = new DatePoint('2025-04-21');
         $laborDay = new DatePoint('2025-05-01');
+        $ascension = new DatePoint('2025-05-29');
         $bastilleDay = new DatePoint('2025-07-14');
         $christmas = new DatePoint('2025-12-25');
         $regularDay = new DatePoint('2025-06-15');
 
         $this->assertTrue($matcher->matches($newYear, $this->calculator));
+        $this->assertTrue($matcher->matches($easterMonday, $this->calculator));
         $this->assertTrue($matcher->matches($laborDay, $this->calculator));
+        $this->assertTrue($matcher->matches($ascension, $this->calculator));
         $this->assertTrue($matcher->matches($bastilleDay, $this->calculator));
         $this->assertTrue($matcher->matches($christmas, $this->calculator));
         $this->assertFalse($matcher->matches($regularDay, $this->calculator));
