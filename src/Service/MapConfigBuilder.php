@@ -24,7 +24,7 @@ use Symfony\Component\Clock\ClockInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
- * @phpstan-type MapReading array{normalizedMapConfiguration: array<int|string, mixed>, timeRules: array<int, TimeRule>}
+ * @phpstan-type MapReading array{normalizedMapConfiguration: array<int|string, mixed>, timeRuleContainer: TimeRuleContainer}
  */
 class MapConfigBuilder
 {
@@ -82,10 +82,7 @@ class MapConfigBuilder
             $normalizedConfig['default_zoom_level'],
             $normalizedConfig['refresh_interval'],
             $normalizedConfig['last_known_position_max_age'],
-            new TimeRuleContainer(
-                $this->holidayCalculator,
-                ...array_values($mapReading['timeRules']),
-            ),
+            $mapReading['timeRuleContainer'],
             $normalizedConfig['custom_message'] ?? null,
             $this->mapConfigurationSource->findManualClosureByMapName($mapName),
             ...$objects,
@@ -94,14 +91,13 @@ class MapConfigBuilder
 
     /**
      * @param mixed $pivotTimeRules the "time_ranges" value of one map in pivot format
-     * @return array<int, TimeRule> keyed by the index of the rule in the pivot format, skipped rules leave a hole
      */
-    public function buildTimeRules(mixed $pivotTimeRules, string $mapName): array
+    public function buildTimeRuleContainer(mixed $pivotTimeRules, string $mapName): TimeRuleContainer
     {
         $readingResult = $this->pivotMapConfigurationValidator->readTimeRulesTolerantly($pivotTimeRules, $mapName);
         $this->logWarnings($readingResult->warnings, $mapName);
 
-        return $this->buildTimeRulesFromNormalizedRules($readingResult->normalizedValue, $mapName);
+        return $this->buildTimeRuleContainerFromNormalizedRules($readingResult->normalizedValue, $mapName);
     }
 
     /**
@@ -135,7 +131,7 @@ class MapConfigBuilder
 
         return [
             'normalizedMapConfiguration' => $normalizedMapConfiguration,
-            'timeRules' => $this->buildTimeRulesFromNormalizedRules($normalizedMapConfiguration['time_ranges'] ?? [], $mapName),
+            'timeRuleContainer' => $this->buildTimeRuleContainerFromNormalizedRules($normalizedMapConfiguration['time_ranges'] ?? [], $mapName),
         ];
     }
 
@@ -151,9 +147,8 @@ class MapConfigBuilder
 
     /**
      * @param array<int|string, mixed> $normalizedRules
-     * @return array<int, TimeRule>
      */
-    private function buildTimeRulesFromNormalizedRules(array $normalizedRules, string $mapName): array
+    private function buildTimeRuleContainerFromNormalizedRules(array $normalizedRules, string $mapName): TimeRuleContainer
     {
         $timeRules = [];
         foreach ($normalizedRules as $index => $normalizedRule) {
@@ -167,7 +162,7 @@ class MapConfigBuilder
             }
         }
 
-        return $timeRules;
+        return new TimeRuleContainer($this->holidayCalculator, $timeRules);
     }
 
     /**

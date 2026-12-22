@@ -9,6 +9,10 @@ use App\Tests\Support\ErrorSummaryAssertionsTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
+use Monolog\Handler\TestHandler;
+use Monolog\Level;
+use Monolog\Logger;
+use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -248,6 +252,36 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertSame("jeu. 01/01, Jour de l'an : 8h à 18h (règle 1)", $exceptionLines[1]);
         $this->assertCount(7, $crawler->filter('.upcoming-day'));
         $this->assertSame("Fuseau horaire : Europe/Paris.", $crawler->filter('[data-upcoming-days] > p')->first()->text());
+    }
+
+    public function testARuleThatCannotBeReadIsReportedOncePerDisplayAndKeepsTheNumberOfTheNextRule(): void
+    {
+        static::mockTime(new DateTimeImmutable('2025-12-22 10:00:00'));
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            [
+                'mapName' => 'fleet',
+                'time_ranges' => [
+                    ['days' => ['not_a_day'], 'startTime' => 'closed'],
+                    ['days' => ['christmas', 'Monday'], 'startTime' => '08:00', 'endTime' => '18:00'],
+                ],
+            ],
+        ], keepKernelBetweenRequests: true);
+        $logger = static::getContainer()->get('logger');
+        $this->assertInstanceOf(Logger::class, $logger);
+        $warningHandler = new TestHandler(Level::Warning);
+        $logger->pushHandler($warningHandler);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        self::assertResponseIsSuccessful();
+        $ignoredRuleWarnings = array_filter(
+            $warningHandler->getRecords(),
+            static fn (LogRecord $logRecord): bool => str_ends_with($logRecord->message, 'La règle est ignorée.'),
+        );
+        $this->assertCount(1, $ignoredRuleWarnings);
+        $this->assertStringContainsString('règle n° 2', $crawler->filter('[data-schedule-state]')->text());
+        $this->assertSame("jeudi 25/12 (Noël, règle 2) : 8h à 18h", $crawler->filter('[data-upcoming-days-text] li')->eq(3)->text());
+        $this->assertSame("jeu. 25/12, Noël : 8h à 18h (règle 2)", $crawler->filter('[data-particular-days] li')->first()->text());
     }
 
     public function testExceptionLinesAreCappedAtTenAndTheHolidaysClosedFirstReadClosed(): void

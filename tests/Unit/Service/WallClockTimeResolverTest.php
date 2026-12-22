@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service;
 use App\Service\WallClockTimeResolver;
 use DateTimeImmutable;
 use DateTimeZone;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class WallClockTimeResolverTest extends TestCase
@@ -51,6 +52,36 @@ class WallClockTimeResolverTest extends TestCase
 
         $this->assertSame([3600], $utcOffsets);
         $this->assertSame([], $clockChanges);
+    }
+
+    /**
+     * America/Toronto jumped from Sunday 30/03/1919 23:30 to Monday 00:30, America/Nuuk from Saturday 28/03/2026 23:00
+     * to Sunday 00:00.
+     *
+     * @return iterable<string, array{string, string, string, ?array{int, int}}>
+     */
+    public static function skippedMinutesProvider(): iterable
+    {
+        yield 'clocks going forward' => ['Europe/Paris', '2026-03-29T01:00:00Z', '2026-03-29', [120, 180]];
+        yield 'clocks going forward, day before' => ['Europe/Paris', '2026-03-29T01:00:00Z', '2026-03-28', null];
+        yield 'clocks going back' => ['Europe/Paris', '2026-10-25T01:00:00Z', '2026-10-25', null];
+        yield 'jump ending after midnight, first day' => ['America/Toronto', '1919-03-31T04:30:00Z', '1919-03-30', [1410, 1440]];
+        yield 'jump ending after midnight, next day' => ['America/Toronto', '1919-03-31T04:30:00Z', '1919-03-31', [0, 30]];
+        yield 'jump ending at midnight, first day' => ['America/Nuuk', '2026-03-29T01:00:00Z', '2026-03-28', [1380, 1440]];
+        yield 'jump ending at midnight, next day' => ['America/Nuuk', '2026-03-29T01:00:00Z', '2026-03-29', null];
+    }
+
+    /**
+     * @param array{int, int}|null $expectedBounds
+     */
+    #[DataProvider('skippedMinutesProvider')]
+    public function testSkippedMinutesBelongToTheCalendarDateThatLosesThem(string $timeZoneName, string $clockChangeAt, string $calendarDate, ?array $expectedBounds): void
+    {
+        $clockChange = new DateTimeImmutable($clockChangeAt)->setTimezone(new DateTimeZone($timeZoneName));
+
+        $skippedMinutes = WallClockTimeResolver::findSkippedMinutesOnCalendarDate($clockChange, $calendarDate);
+
+        $this->assertSame($expectedBounds, null === $skippedMinutes ? null : [$skippedMinutes->startMinute, $skippedMinutes->endMinute]);
     }
 
     /**

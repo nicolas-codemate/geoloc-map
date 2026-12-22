@@ -12,15 +12,12 @@ use Symfony\Component\Clock\DatePoint;
 final readonly class TimeRuleContainer implements Stringable
 {
     /**
-     * @var TimeRule[]
+     * @param array<int, TimeRule> $timeRules keyed by the index of the rule in the pivot format, skipped rules leave a hole
      */
-    private array $timeRules;
-
     public function __construct(
         private FrenchHolidayCalculator $calculator,
-        TimeRule ...$timeRules,
+        private array $timeRules = [],
     ) {
-        $this->timeRules = $timeRules;
     }
 
     public function matches(DatePoint $date): bool
@@ -34,9 +31,19 @@ final readonly class TimeRuleContainer implements Stringable
 
     public function findDecidingTimeRule(DatePoint $date): ?TimeRule
     {
-        foreach ($this->timeRules as $timeRule) {
+        $decidingRulePosition = $this->findDecidingRulePosition($date);
+
+        return null === $decidingRulePosition ? null : $this->timeRules[$decidingRulePosition];
+    }
+
+    /**
+     * @return int|null 0-based index of the deciding rule in the pivot format
+     */
+    public function findDecidingRulePosition(DatePoint $date): ?int
+    {
+        foreach ($this->timeRules as $rulePosition => $timeRule) {
             if ($timeRule->appliesTo($date, $this->calculator)) {
-                return $timeRule;
+                return $rulePosition;
             }
         }
 
@@ -44,11 +51,11 @@ final readonly class TimeRuleContainer implements Stringable
     }
 
     /**
-     * @return list<TimeRule>
+     * @return array<int, TimeRule> keyed by the index of the rule in the pivot format, skipped rules leave a hole
      */
     public function getTimeRules(): array
     {
-        return array_values($this->timeRules);
+        return $this->timeRules;
     }
 
     public function __toString(): string

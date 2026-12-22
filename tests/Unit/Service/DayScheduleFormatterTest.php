@@ -179,7 +179,7 @@ class DayScheduleFormatterTest extends TestCase
             $wallClockBounds,
         );
 
-        return new DaySchedule($startOfDay, [], $wallClockIntervals, $decidingRulePosition, $particularDayName);
+        return new DaySchedule($startOfDay, $wallClockIntervals, $decidingRulePosition, $particularDayName);
     }
 
     private function convertToMinuteOfDay(string $timeOfDay): int

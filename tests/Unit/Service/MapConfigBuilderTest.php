@@ -481,7 +481,7 @@ class MapConfigBuilderTest extends TestCase
     ): void {
         $builder = $this->buildBuilderLoggingTo(new NullLogger());
 
-        $timeRules = $builder->buildTimeRules([['days' => ['Monday'], 'startTime' => $startTime, 'endTime' => $endTime]], 'test_map');
+        $timeRules = $builder->buildTimeRuleContainer([['days' => ['Monday'], 'startTime' => $startTime, 'endTime' => $endTime]], 'test_map')->getTimeRules();
 
         $this->assertSame($expectedStateChangeTimes, $timeRules[0]->getStateChangeTimesOfDay());
         foreach ($expectedStateChangeTimes as $stateChangeTime) {
@@ -494,7 +494,7 @@ class MapConfigBuilderTest extends TestCase
     {
         $logger = new BufferingLogger();
 
-        $this->buildBuilderLoggingTo($logger)->buildTimeRules([['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '24:00']], 'test_map');
+        $this->buildBuilderLoggingTo($logger)->buildTimeRuleContainer([['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '24:00']], 'test_map');
 
         $logs = array_values($logger->cleanLogs());
         $this->assertCount(1, $logs);
@@ -506,7 +506,7 @@ class MapConfigBuilderTest extends TestCase
     {
         $logger = new BufferingLogger();
 
-        $timeRules = $this->buildBuilderLoggingTo($logger)->buildTimeRules([['days' => ['Monday'], 'startTime' => '22:00', 'endTime' => '06:00']], 'test_map');
+        $timeRules = $this->buildBuilderLoggingTo($logger)->buildTimeRuleContainer([['days' => ['Monday'], 'startTime' => '22:00', 'endTime' => '06:00']], 'test_map')->getTimeRules();
 
         $this->assertSame([], $timeRules[0]->getStateChangeTimesOfDay());
         $this->assertFalse($timeRules[0]->isOpen(new DatePoint('2025-06-16 23:00')));
@@ -518,7 +518,7 @@ class MapConfigBuilderTest extends TestCase
     {
         $logger = new BufferingLogger();
 
-        $timeRules = $this->buildBuilderLoggingTo($logger)->buildTimeRules([['days' => ['Monday'], 'startTime' => '12:00', 'endTime' => '12:00']], 'test_map');
+        $timeRules = $this->buildBuilderLoggingTo($logger)->buildTimeRuleContainer([['days' => ['Monday'], 'startTime' => '12:00', 'endTime' => '12:00']], 'test_map')->getTimeRules();
 
         $this->assertSame([], $timeRules[0]->getStateChangeTimesOfDay());
         $this->assertFalse($timeRules[0]->isOpen(new DatePoint('2025-06-16 15:00')));
@@ -529,10 +529,10 @@ class MapConfigBuilderTest extends TestCase
 
     public function testDroppedRuleLeavesAHoleInTheIndexesOfTheTimeRules(): void
     {
-        $timeRules = $this->buildBuilderLoggingTo(new NullLogger())->buildTimeRules([
+        $timeRules = $this->buildBuilderLoggingTo(new NullLogger())->buildTimeRuleContainer([
             ['days' => ['Mondy'], 'startTime' => 'closed'],
             ['days' => ['Tuesday'], 'startTime' => 'open'],
-        ], 'test_map');
+        ], 'test_map')->getTimeRules();
 
         $this->assertSame([1], array_keys($timeRules));
     }

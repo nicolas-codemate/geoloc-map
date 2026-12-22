@@ -10,6 +10,7 @@ use App\Form\Model\TimeRulesSettings;
 use App\Form\TimeRulesType;
 use App\Model\ManualClosure;
 use App\Model\MapSheetHeader;
+use App\Model\TimeRuleContainer;
 use App\Model\TimeRulesWeekNavigation;
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
@@ -65,7 +66,11 @@ class AdministrationMapTimeRulesController extends AbstractController
 
         $timeRulesSettings = TimeRulesSettings::fromMapDefinition($mapDefinition);
         $manualClosure = $this->mapManualClosureRepository->findManualClosureByMapName($mapDefinition->getName());
-        $mapSheetHeader = $this->mapSheetHeaderBuilder->buildWithManualClosure($mapDefinition, $manualClosure);
+        $timeRuleContainer = $this->mapScheduleStateCalculator->buildTimeRuleContainer($mapDefinition);
+        $mapSheetHeader = $this->mapSheetHeaderBuilder->buildWithOpeningState(
+            $mapDefinition,
+            $this->mapScheduleStateCalculator->determineOpeningState($timeRuleContainer, $manualClosure, $this->clock->now()),
+        );
 
         $form = $this->createForm(TimeRulesType::class, $timeRulesSettings);
         $form->handleRequest($request);
@@ -92,10 +97,10 @@ class AdministrationMapTimeRulesController extends AbstractController
             $form->addError(new FormError(self::STALE_PAGE_MESSAGE));
         }
 
-        return $this->renderTimeRulesPage($form, $mapDefinition, $timeRulesSettings, $mapSheetHeader, $manualClosure, $request);
+        return $this->renderTimeRulesPage($form, $mapDefinition, $timeRuleContainer, $timeRulesSettings, $mapSheetHeader, $manualClosure, $request);
     }
 
-    private function renderTimeRulesPage(FormInterface $form, MapDefinition $mapDefinition, TimeRulesSettings $timeRulesSettings, MapSheetHeader $mapSheetHeader, ?ManualClosure $manualClosure, Request $request): Response
+    private function renderTimeRulesPage(FormInterface $form, MapDefinition $mapDefinition, TimeRuleContainer $timeRuleContainer, TimeRulesSettings $timeRulesSettings, MapSheetHeader $mapSheetHeader, ?ManualClosure $manualClosure, Request $request): Response
     {
         $ruleSummaries = [];
         $shadowedRuleKeys = [];
@@ -109,13 +114,13 @@ class AdministrationMapTimeRulesController extends AbstractController
             $now = $this->clock->now();
             $ruleSummaries = $this->summarizeRules($mapDefinition);
             $shadowedRuleKeys = $this->findShadowedRuleKeys($timeRulesSettings);
-            $scheduleStateDescription = $this->describeScheduleState($mapDefinition, $manualClosure, $ruleSummaries, $now);
+            $scheduleStateDescription = $this->describeScheduleState($mapDefinition->getName(), $timeRuleContainer, $manualClosure, $ruleSummaries, $now);
             $weekNavigation = TimeRulesWeekNavigation::forRequestedDay($request->query->getString(self::SHOWN_WEEK_QUERY_PARAMETER), $now);
             $upcomingDays = $this->dayScheduleFormatter->buildGridDays(
-                $this->mapScheduleStateCalculator->calculateDaySchedules($mapDefinition, $weekNavigation->mondayOfShownWeek, self::DAYS_IN_GRID),
+                $this->mapScheduleStateCalculator->calculateDaySchedules($timeRuleContainer, $weekNavigation->mondayOfShownWeek, self::DAYS_IN_GRID),
             );
             $particularDayLines = $this->dayScheduleFormatter->buildParticularDayLines(
-                $this->mapScheduleStateCalculator->calculateParticularDaySchedules($mapDefinition, $now, self::MAXIMUM_PARTICULAR_DAY_LINES),
+                $this->mapScheduleStateCalculator->calculateParticularDaySchedules($timeRuleContainer, $now, self::MAXIMUM_PARTICULAR_DAY_LINES),
             );
             $manualClosureEndDescription = $this->describeManualClosureEnd($manualClosure, $now);
         }
@@ -138,9 +143,9 @@ class AdministrationMapTimeRulesController extends AbstractController
     /**
      * @param array<int, string> $ruleSummaries
      */
-    private function describeScheduleState(MapDefinition $mapDefinition, ?ManualClosure $manualClosure, array $ruleSummaries, DateTimeImmutable $now): string
+    private function describeScheduleState(string $mapName, TimeRuleContainer $timeRuleContainer, ?ManualClosure $manualClosure, array $ruleSummaries, DateTimeImmutable $now): string
     {
-        $mapScheduleState = $this->mapScheduleStateCalculator->calculateForMapDefinition($mapDefinition, $manualClosure, $now);
+        $mapScheduleState = $this->mapScheduleStateCalculator->calculate($mapName, $timeRuleContainer, $manualClosure, $now);
 
         return $this->mapScheduleStateDescriber->describe($mapScheduleState, array_values($ruleSummaries), $now);
     }

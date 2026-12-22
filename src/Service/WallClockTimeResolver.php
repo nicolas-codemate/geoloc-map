@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Model\WallClockInterval;
 use DateTimeImmutable;
 use DateTimeZone;
 
@@ -69,6 +70,40 @@ final class WallClockTimeResolver
     }
 
     /**
+     * The skipped minutes belong to the day of the wall clock time just before the jump: in America/Nuuk the clocks
+     * go from Saturday 28/03/2026 23:00 to Sunday 00:00, so the Saturday loses 23:00-23:59 and the Sunday nothing.
+     *
+     * @return WallClockInterval|null the skipped minutes of $calendarDate, ending at 1440 when they run to the end of the day
+     */
+    public static function findSkippedMinutesOnCalendarDate(DateTimeImmutable $clockChange, string $calendarDate): ?WallClockInterval
+    {
+        $clockChangeTimestamp = $clockChange->getTimestamp();
+        $utcOffsetBeforeTheChange = $clockChange->getTimezone()->getOffset(new DateTimeImmutable('@' . ($clockChangeTimestamp - 1)));
+        $utcOffsetAfterTheChange = $clockChange->getOffset();
+        if ($utcOffsetAfterTheChange <= $utcOffsetBeforeTheChange) {
+            return null;
+        }
+
+        $wallClockTimeBeforeTheJump = new DateTimeImmutable('@' . ($clockChangeTimestamp + $utcOffsetBeforeTheChange));
+        $wallClockTimeAfterTheJump = new DateTimeImmutable('@' . ($clockChangeTimestamp + $utcOffsetAfterTheChange));
+        $jumpStartsOnCalendarDate = $wallClockTimeBeforeTheJump->format('Y-m-d') === $calendarDate;
+        $jumpEndsOnCalendarDate = $wallClockTimeAfterTheJump->format('Y-m-d') === $calendarDate;
+
+        if ($jumpStartsOnCalendarDate) {
+            $firstMinuteAfterTheJump = $jumpEndsOnCalendarDate ? self::findMinuteOfDay($wallClockTimeAfterTheJump) : WallClockInterval::MINUTES_PER_DAY;
+
+            return new WallClockInterval(self::findMinuteOfDay($wallClockTimeBeforeTheJump), $firstMinuteAfterTheJump);
+        }
+
+        $firstMinuteAfterTheJump = self::findMinuteOfDay($wallClockTimeAfterTheJump);
+        if (!$jumpEndsOnCalendarDate || 0 === $firstMinuteAfterTheJump) {
+            return null;
+        }
+
+        return new WallClockInterval(0, $firstMinuteAfterTheJump);
+    }
+
+    /**
      * @return int the timestamp at which a UTC clock shows $timeOfDay on $calendarDate
      */
     private static function calculateWallClockTimestamp(string $calendarDate, string $timeOfDay): int
@@ -77,5 +112,10 @@ final class WallClockTimeResolver
         $midnightOfCalendarDateInUtc = new DateTimeImmutable($calendarDate, new DateTimeZone('UTC'))->getTimestamp();
 
         return $midnightOfCalendarDateInUtc + (int) $hours * 3600 + (int) $minutes * 60;
+    }
+
+    private static function findMinuteOfDay(DateTimeImmutable $wallClockTime): int
+    {
+        return (int) $wallClockTime->format('G') * 60 + (int) $wallClockTime->format('i');
     }
 }

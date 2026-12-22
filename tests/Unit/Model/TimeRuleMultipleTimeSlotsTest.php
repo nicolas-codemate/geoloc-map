@@ -91,11 +91,13 @@ class TimeRuleMultipleTimeSlotsTest extends TestCase
         $calculator = new FrenchHolidayCalculator();
         $container = new TimeRuleContainer(
             $calculator,
-            TimeRule::fromStartTimeAndEndTime([DayMatcher::fromString('french_holidays')], 'closed'),
-            TimeRule::fromTimeSlots(
-                [DayMatcher::fromString('Thursday'), DayMatcher::fromString('Friday')],
-                [new TimeSlot('08:00', '12:00'), new TimeSlot('14:00', '18:00')],
-            ),
+            [
+                TimeRule::fromStartTimeAndEndTime([DayMatcher::fromString('french_holidays')], 'closed'),
+                TimeRule::fromTimeSlots(
+                    [DayMatcher::fromString('Thursday'), DayMatcher::fromString('Friday')],
+                    [new TimeSlot('08:00', '12:00'), new TimeSlot('14:00', '18:00')],
+                ),
+            ],
         );
 
         $this->assertFalse($container->matches(new DatePoint('2025-05-01 09:00')), 'Labor day, a Thursday');

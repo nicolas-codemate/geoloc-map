@@ -23,23 +23,6 @@ enum FrenchHoliday: string
         return $this->value;
     }
 
-    public function isFixedDate(): bool
-    {
-        return match ($this) {
-            self::NewYear,
-            self::LaborDay,
-            self::VictoryDay,
-            self::BastilleDay,
-            self::Assumption,
-            self::AllSaints,
-            self::Armistice,
-            self::Christmas => true,
-            self::EasterMonday,
-            self::Ascension,
-            self::WhitMonday => false,
-        };
-    }
-
     public function getFixedMonthDay(): ?string
     {
         return match ($this) {

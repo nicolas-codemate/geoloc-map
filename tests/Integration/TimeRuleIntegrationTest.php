@@ -29,33 +29,35 @@ class TimeRuleIntegrationTest extends TestCase
 
         $container = new TimeRuleContainer(
             $this->calculator,
-            TimeRule::fromStartTimeAndEndTime(
-                [DayMatcher::fromString('bastille_day')],
-                '10:00',
-                '14:00'
-            ),
-            TimeRule::fromStartTimeAndEndTime(
-                [DayMatcher::fromString('french_holidays')],
-                'closed'
-            ),
-            TimeRule::fromStartTimeAndEndTime(
-                [
-                    DayMatcher::fromString('Monday'),
-                    DayMatcher::fromString('Tuesday'),
-                    DayMatcher::fromString('Wednesday'),
-                    DayMatcher::fromString('Thursday'),
-                    DayMatcher::fromString('Friday'),
-                ],
-                '08:00',
-                '18:00'
-            ),
-            TimeRule::fromStartTimeAndEndTime(
-                [
-                    DayMatcher::fromString('Saturday'),
-                    DayMatcher::fromString('Sunday'),
-                ],
-                'closed'
-            )
+            [
+                TimeRule::fromStartTimeAndEndTime(
+                    [DayMatcher::fromString('bastille_day')],
+                    '10:00',
+                    '14:00'
+                ),
+                TimeRule::fromStartTimeAndEndTime(
+                    [DayMatcher::fromString('french_holidays')],
+                    'closed'
+                ),
+                TimeRule::fromStartTimeAndEndTime(
+                    [
+                        DayMatcher::fromString('Monday'),
+                        DayMatcher::fromString('Tuesday'),
+                        DayMatcher::fromString('Wednesday'),
+                        DayMatcher::fromString('Thursday'),
+                        DayMatcher::fromString('Friday'),
+                    ],
+                    '08:00',
+                    '18:00'
+                ),
+                TimeRule::fromStartTimeAndEndTime(
+                    [
+                        DayMatcher::fromString('Saturday'),
+                        DayMatcher::fromString('Sunday'),
+                    ],
+                    'closed'
+                ),
+            ],
         );
 
         // Test cases
@@ -74,29 +76,31 @@ class TimeRuleIntegrationTest extends TestCase
 
         $container = new TimeRuleContainer(
             $this->calculator,
-            TimeRule::fromStartTimeAndEndTime(
-                [DayMatcher::fromString('french_holidays')],
-                'closed'
-            ),
-            TimeRule::fromStartTimeAndEndTime(
-                [DayMatcher::fromString('Sunday')],
-                'closed'
-            ),
-            TimeRule::fromStartTimeAndEndTime(
-                [DayMatcher::fromString('Monday')],
-                'closed'
-            ),
-            TimeRule::fromStartTimeAndEndTime(
-                [
-                    DayMatcher::fromString('Tuesday'),
-                    DayMatcher::fromString('Wednesday'),
-                    DayMatcher::fromString('Thursday'),
-                    DayMatcher::fromString('Friday'),
-                    DayMatcher::fromString('Saturday'),
-                ],
-                '09:00',
-                '17:00'
-            )
+            [
+                TimeRule::fromStartTimeAndEndTime(
+                    [DayMatcher::fromString('french_holidays')],
+                    'closed'
+                ),
+                TimeRule::fromStartTimeAndEndTime(
+                    [DayMatcher::fromString('Sunday')],
+                    'closed'
+                ),
+                TimeRule::fromStartTimeAndEndTime(
+                    [DayMatcher::fromString('Monday')],
+                    'closed'
+                ),
+                TimeRule::fromStartTimeAndEndTime(
+                    [
+                        DayMatcher::fromString('Tuesday'),
+                        DayMatcher::fromString('Wednesday'),
+                        DayMatcher::fromString('Thursday'),
+                        DayMatcher::fromString('Friday'),
+                        DayMatcher::fromString('Saturday'),
+                    ],
+                    '09:00',
+                    '17:00'
+                ),
+            ],
         );
 
         $this->assertFalse($container->matches(new DatePoint('2025-01-01 13:00')), 'New Year should be closed');
@@ -113,26 +117,28 @@ class TimeRuleIntegrationTest extends TestCase
         
         $container = new TimeRuleContainer(
             $this->calculator,
-            TimeRule::fromStartTimeAndEndTime(
-                [DayMatcher::fromString('2025-12-24')],
-                '08:00',
-                '12:00'
-            ),
-            TimeRule::fromStartTimeAndEndTime(
-                [DayMatcher::fromString('french_holidays')],
-                'closed'
-            ),
-            TimeRule::fromStartTimeAndEndTime(
-                [
-                    DayMatcher::fromString('Monday'),
-                    DayMatcher::fromString('Tuesday'),
-                    DayMatcher::fromString('Wednesday'),
-                    DayMatcher::fromString('Thursday'),
-                    DayMatcher::fromString('Friday'),
-                ],
-                '08:00',
-                '18:00'
-            )
+            [
+                TimeRule::fromStartTimeAndEndTime(
+                    [DayMatcher::fromString('2025-12-24')],
+                    '08:00',
+                    '12:00'
+                ),
+                TimeRule::fromStartTimeAndEndTime(
+                    [DayMatcher::fromString('french_holidays')],
+                    'closed'
+                ),
+                TimeRule::fromStartTimeAndEndTime(
+                    [
+                        DayMatcher::fromString('Monday'),
+                        DayMatcher::fromString('Tuesday'),
+                        DayMatcher::fromString('Wednesday'),
+                        DayMatcher::fromString('Thursday'),
+                        DayMatcher::fromString('Friday'),
+                    ],
+                    '08:00',
+                    '18:00'
+                ),
+            ],
         );
 
         $this->assertTrue($container->matches(new DatePoint('2025-12-24 10:00')), 'Christmas Eve morning should be open');
@@ -147,24 +153,26 @@ class TimeRuleIntegrationTest extends TestCase
 
         $container = new TimeRuleContainer(
             $this->calculator,
-            TimeRule::fromStartTimeAndEndTime(
-                [
-                    DayMatcher::fromString('05-01'),
-                    DayMatcher::fromString('12-25'),
-                ],
-                'closed'
-            ),
-            TimeRule::fromStartTimeAndEndTime(
-                [
-                    DayMatcher::fromString('Monday'),
-                    DayMatcher::fromString('Tuesday'),
-                    DayMatcher::fromString('Wednesday'),
-                    DayMatcher::fromString('Thursday'),
-                    DayMatcher::fromString('Friday'),
-                ],
-                '09:00',
-                '17:00'
-            )
+            [
+                TimeRule::fromStartTimeAndEndTime(
+                    [
+                        DayMatcher::fromString('05-01'),
+                        DayMatcher::fromString('12-25'),
+                    ],
+                    'closed'
+                ),
+                TimeRule::fromStartTimeAndEndTime(
+                    [
+                        DayMatcher::fromString('Monday'),
+                        DayMatcher::fromString('Tuesday'),
+                        DayMatcher::fromString('Wednesday'),
+                        DayMatcher::fromString('Thursday'),
+                        DayMatcher::fromString('Friday'),
+                    ],
+                    '09:00',
+                    '17:00'
+                ),
+            ],
         );
 
         $this->assertFalse($container->matches(new DatePoint('2025-05-01 10:00')), 'May 1st 2025 should be closed');
@@ -180,18 +188,20 @@ class TimeRuleIntegrationTest extends TestCase
 
         $container = new TimeRuleContainer(
             $this->calculator,
-            TimeRule::fromStartTimeAndEndTime(
-                [
-                    DayMatcher::fromString('Monday'),
-                    DayMatcher::fromString('Tuesday'),
-                    DayMatcher::fromString('Wednesday'),
-                    DayMatcher::fromString('Thursday'),
-                    DayMatcher::fromString('Friday'),
-                    DayMatcher::fromString('Saturday'),
-                    DayMatcher::fromString('Sunday'),
-                ],
-                'open'
-            )
+            [
+                TimeRule::fromStartTimeAndEndTime(
+                    [
+                        DayMatcher::fromString('Monday'),
+                        DayMatcher::fromString('Tuesday'),
+                        DayMatcher::fromString('Wednesday'),
+                        DayMatcher::fromString('Thursday'),
+                        DayMatcher::fromString('Friday'),
+                        DayMatcher::fromString('Saturday'),
+                        DayMatcher::fromString('Sunday'),
+                    ],
+                    'open'
+                ),
+            ],
         );
 
         $this->assertTrue($container->matches(new DatePoint('2025-01-01 00:00')), 'Midnight New Year should be open');
@@ -205,25 +215,27 @@ class TimeRuleIntegrationTest extends TestCase
 
         $container = new TimeRuleContainer(
             $this->calculator,
-            TimeRule::fromStartTimeAndEndTime(
-                [
-                    DayMatcher::fromString('easter_monday'),
-                    DayMatcher::fromString('ascension'),
-                    DayMatcher::fromString('whit_monday'),
-                ],
-                'closed'
-            ),
-            TimeRule::fromStartTimeAndEndTime(
-                [
-                    DayMatcher::fromString('Monday'),
-                    DayMatcher::fromString('Tuesday'),
-                    DayMatcher::fromString('Wednesday'),
-                    DayMatcher::fromString('Thursday'),
-                    DayMatcher::fromString('Friday'),
-                ],
-                '08:00',
-                '18:00'
-            )
+            [
+                TimeRule::fromStartTimeAndEndTime(
+                    [
+                        DayMatcher::fromString('easter_monday'),
+                        DayMatcher::fromString('ascension'),
+                        DayMatcher::fromString('whit_monday'),
+                    ],
+                    'closed'
+                ),
+                TimeRule::fromStartTimeAndEndTime(
+                    [
+                        DayMatcher::fromString('Monday'),
+                        DayMatcher::fromString('Tuesday'),
+                        DayMatcher::fromString('Wednesday'),
+                        DayMatcher::fromString('Thursday'),
+                        DayMatcher::fromString('Friday'),
+                    ],
+                    '08:00',
+                    '18:00'
+                ),
+            ],
         );
 
         $this->assertFalse($container->matches(new DatePoint('2025-04-21 10:00')), 'Easter Monday 2025 should be closed');
@@ -239,29 +251,33 @@ class TimeRuleIntegrationTest extends TestCase
         // Configuration A: Specific holiday BEFORE general holidays
         $containerA = new TimeRuleContainer(
             $this->calculator,
-            TimeRule::fromStartTimeAndEndTime(
-                [DayMatcher::fromString('bastille_day')],
-                '10:00',
-                '14:00'
-            ),
-            TimeRule::fromStartTimeAndEndTime(
-                [DayMatcher::fromString('french_holidays')],
-                'closed'
-            )
+            [
+                TimeRule::fromStartTimeAndEndTime(
+                    [DayMatcher::fromString('bastille_day')],
+                    '10:00',
+                    '14:00'
+                ),
+                TimeRule::fromStartTimeAndEndTime(
+                    [DayMatcher::fromString('french_holidays')],
+                    'closed'
+                ),
+            ],
         );
 
         // Configuration B: General holidays BEFORE specific holiday (wrong order)
         $containerB = new TimeRuleContainer(
             $this->calculator,
-            TimeRule::fromStartTimeAndEndTime(
-                [DayMatcher::fromString('french_holidays')],
-                'closed'
-            ),
-            TimeRule::fromStartTimeAndEndTime(
-                [DayMatcher::fromString('bastille_day')],
-                '10:00',
-                '14:00'
-            )
+            [
+                TimeRule::fromStartTimeAndEndTime(
+                    [DayMatcher::fromString('french_holidays')],
+                    'closed'
+                ),
+                TimeRule::fromStartTimeAndEndTime(
+                    [DayMatcher::fromString('bastille_day')],
+                    '10:00',
+                    '14:00'
+                ),
+            ],
         );
 
         $bastilleDay = new DatePoint('2025-07-14 11:00');
@@ -279,24 +295,26 @@ class TimeRuleIntegrationTest extends TestCase
 
         $container = new TimeRuleContainer(
             $this->calculator,
-            TimeRule::fromStartTimeAndEndTime(
-                [DayMatcher::fromString('2025-12-31')], // Specific year
-                '08:00',
-                '12:00'
-            ),
-            TimeRule::fromStartTimeAndEndTime(
-                [DayMatcher::fromString('12-31')], // Every year
-                'closed'
-            ),
-            TimeRule::fromStartTimeAndEndTime(
-                [DayMatcher::fromString('labor_day')], // Holiday keyword
-                'closed'
-            ),
-            TimeRule::fromStartTimeAndEndTime(
-                [DayMatcher::fromString('Monday')], // Day of week
-                '09:00',
-                '17:00'
-            )
+            [
+                TimeRule::fromStartTimeAndEndTime(
+                    [DayMatcher::fromString('2025-12-31')], // Specific year
+                    '08:00',
+                    '12:00'
+                ),
+                TimeRule::fromStartTimeAndEndTime(
+                    [DayMatcher::fromString('12-31')], // Every year
+                    'closed'
+                ),
+                TimeRule::fromStartTimeAndEndTime(
+                    [DayMatcher::fromString('labor_day')], // Holiday keyword
+                    'closed'
+                ),
+                TimeRule::fromStartTimeAndEndTime(
+                    [DayMatcher::fromString('Monday')], // Day of week
+                    '09:00',
+                    '17:00'
+                ),
+            ],
         );
 
         $this->assertTrue($container->matches(new DatePoint('2025-12-31 10:00')), '2025 NYE morning should be open');
