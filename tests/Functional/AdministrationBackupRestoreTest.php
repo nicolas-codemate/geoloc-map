@@ -12,7 +12,6 @@ use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
 use App\Service\ConfigurationBackupStore;
 use App\Service\FileEncrypter;
 use App\Service\MapConfigurationExporter;
-use App\Service\PendingConfigurationImportStore;
 use App\Tests\Support\AdministrationPageAssertionsTrait;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
 use App\Tests\Support\BackupStoreWithUnreadableFilesTrait;
@@ -21,6 +20,7 @@ use App\Tests\Support\DeliveryVanMapTrait;
 use App\Tests\Support\ErrorSummaryAssertionsTrait;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
+use App\Tests\Support\PendingConfigurationFileTrait;
 use App\Tests\Support\ProgrammableMailerTransport;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
@@ -46,6 +46,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
     use ErrorSummaryAssertionsTrait;
     use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
+    use PendingConfigurationFileTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SECRET_API_KEY = 'secret-api-key-7d1e5a';
@@ -809,17 +810,12 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET_WITH_SANDBOX_TRUCK]);
         $this->uploadBackupFile($client, $this->encryptMaps([self::DEPOT_WITHOUT_OBJECT]));
         $previewCrawler = $client->followRedirect();
-        $pendingFilePaths = $this->findPendingFilePaths();
-        $this->assertCount(1, $pendingFilePaths);
-        file_put_contents(
-            $pendingFilePaths[0],
-            $this->readPendingImportFileContents(json_encode([self::DAYS_REFUSED_BY_THE_VALIDATION], JSON_THROW_ON_ERROR)),
-        );
+        $this->replaceThePendingFileContentsWith(json_encode([self::DAYS_REFUSED_BY_THE_VALIDATION], JSON_THROW_ON_ERROR));
 
         $client->submit($previewCrawler->selectButton('Restaurer')->form());
 
         self::assertResponseRedirects('/admin/backups');
-        $this->assertFileDoesNotExist($pendingFilePaths[0]);
+        $this->assertSame([], $this->findPendingFilePaths());
         $listCrawler = $client->followRedirect();
         $this->assertSame(
             ['Le fichier en attente a été refusé : déposez-le à nouveau pour voir les erreurs.'],
@@ -1482,23 +1478,6 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->replaceEncryptionKeyEnvironmentValue($defaultEncryptionKey);
 
         return $encryptedContents;
-    }
-
-    private function readPendingImportFileContents(string $plainContents): string
-    {
-        $pendingImportStore = static::getContainer()->get(PendingConfigurationImportStore::class);
-        $this->assertInstanceOf(PendingConfigurationImportStore::class, $pendingImportStore);
-        $pendingImportId = $pendingImportStore->save($plainContents);
-
-        return (string) file_get_contents($this->getTemporarySqliteDirectory() . '/pending-imports/' . $pendingImportId . '.json.enc');
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function findPendingFilePaths(): array
-    {
-        return glob($this->getTemporarySqliteDirectory() . '/pending-imports/*') ?: [];
     }
 
     private function alterLastByte(string $contents): string

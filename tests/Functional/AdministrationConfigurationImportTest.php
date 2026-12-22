@@ -14,6 +14,7 @@ use App\Tests\Support\AdministrationPageAssertionsTrait;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
 use App\Tests\Support\ErrorSummaryAssertionsTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
+use App\Tests\Support\PendingConfigurationFileTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -33,6 +34,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
     use ClockSensitiveTrait;
     use ErrorSummaryAssertionsTrait;
     use LoggedInAdministrationClientTrait;
+    use PendingConfigurationFileTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SECRET_API_KEY = 'secret-api-key-4c9b2f';
@@ -103,7 +105,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertStringNotContainsString(self::SECRET_API_KEY, (string) $client->getResponse()->getContent());
         $this->assertSame($fingerprintBeforeUpload, $this->computeStoredConfigurationFingerprint());
 
-        $pendingImportFilePaths = $this->findPendingImportFilePaths();
+        $pendingImportFilePaths = $this->findPendingFilePaths();
         $this->assertCount(1, $pendingImportFilePaths);
         $this->assertStringNotContainsString(self::SECRET_API_KEY, (string) file_get_contents($pendingImportFilePaths[0]));
         $this->assertStringNotContainsString(self::SECRET_API_KEY, $this->readSessionFileContents($client));
@@ -200,7 +202,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertInstanceOf(MapConfigurationExporter::class, $mapConfigurationExporter);
         $exportedJson = $mapConfigurationExporter->exportAsJson();
         $this->assertStringContainsString(self::SECRET_API_KEY, $exportedJson);
-        $this->assertSame([], $this->findPendingImportFilePaths());
+        $this->assertSame([], $this->findPendingFilePaths());
 
         $client->request('GET', self::PREVIEW_PATH);
         $this->assertRedirectedToTheConfigurationPageWithError($client, self::NO_PENDING_IMPORT_MESSAGE);
@@ -483,7 +485,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
 
         $this->assertRedirectedToTheConfigurationPageWithError($client, "La configuration a changé depuis l'aperçu : déposez à nouveau le fichier.");
         $this->assertSame(['kept_map', 'map_created_meanwhile'], $this->fetchStoredMapNamesOrderedBy('name'));
-        $this->assertSame([], $this->findPendingImportFilePaths());
+        $this->assertSame([], $this->findPendingFilePaths());
         $this->assertSame([], $this->findBackupFileNames());
     }
 
@@ -526,7 +528,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $client->request('GET', self::PREVIEW_PATH);
 
         $this->assertRedirectedToTheConfigurationPageWithError($client, 'La configuration a changé depuis le dépôt du fichier : déposez à nouveau le fichier.');
-        $this->assertSame([], $this->findPendingImportFilePaths());
+        $this->assertSame([], $this->findPendingFilePaths());
     }
 
     public function testConfirmationOfAnOlderPreviewIsRefusedOnceAnotherFileIsUploaded(): void
@@ -537,7 +539,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $firstConfirmationForm = $firstPreviewCrawler->selectButton('Remplacer la configuration')->form();
 
         $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('second_file_map')]));
-        $this->assertCount(1, $this->findPendingImportFilePaths());
+        $this->assertCount(1, $this->findPendingFilePaths());
         $client->submit($firstConfirmationForm);
 
         self::assertResponseStatusCodeSame(303);
@@ -561,12 +563,12 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertCount(0, $previewCrawler->filter('p[role="note"]'));
         $this->assertCount(1, $previewCrawler->filter('main form button'));
         $this->assertCount(1, $previewCrawler->selectButton('Retour'));
-        $this->assertCount(1, $this->findPendingImportFilePaths());
+        $this->assertCount(1, $this->findPendingFilePaths());
 
         $client->submit($previewCrawler->selectButton('Retour')->form());
 
         self::assertResponseRedirects('/admin/configuration');
-        $this->assertSame([], $this->findPendingImportFilePaths());
+        $this->assertSame([], $this->findPendingFilePaths());
     }
 
     /**
@@ -642,7 +644,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         self::assertResponseRedirects(self::PREVIEW_PATH);
         $client->followRedirect();
         self::assertSelectorTextSame('p[role="alert"]', ExpiredFormMessage::TEXT);
-        $this->assertCount(1, $this->findPendingImportFilePaths());
+        $this->assertCount(1, $this->findPendingFilePaths());
     }
 
     public function testPendingFileOlderThanOneHourIsNotPreviewed(): void
@@ -650,14 +652,14 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $clock = static::mockTime();
         $client = $this->createLoggedInAdministrationClientWithMaps([]);
         $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('new_map')]));
-        $pendingImportFilePaths = $this->findPendingImportFilePaths();
+        $pendingImportFilePaths = $this->findPendingFilePaths();
         $this->assertCount(1, $pendingImportFilePaths);
         touch($pendingImportFilePaths[0], $clock->now()->getTimestamp() - PendingConfigurationImportStore::MAXIMUM_AGE_IN_SECONDS - 1);
 
         $client->request('GET', self::PREVIEW_PATH);
 
         $this->assertRedirectedToTheConfigurationPageWithError($client, self::NO_PENDING_IMPORT_MESSAGE);
-        $this->assertSame([], $this->findPendingImportFilePaths());
+        $this->assertSame([], $this->findPendingFilePaths());
     }
 
     /**
@@ -675,7 +677,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMap('kept_map')]);
         $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('new_map')]));
         $previewCrawler = $client->followRedirect();
-        $this->replacePendingImportFileContents($this->encodeMaps([['default_zoom_level' => 'far'] + $this->buildMap('new_map')]));
+        $this->replaceThePendingFileContentsWith($this->encodeMaps([['default_zoom_level' => 'far'] + $this->buildMap('new_map')]));
 
         if ($refusedAtTheConfirmation) {
             $client->submit($previewCrawler->selectButton('Remplacer la configuration')->form());
@@ -777,32 +779,10 @@ class AdministrationConfigurationImportTest extends WebTestCase
 
     private function assertNothingIsWaitingForConfirmation(KernelBrowser $client): void
     {
-        $this->assertSame([], $this->findPendingImportFilePaths());
+        $this->assertSame([], $this->findPendingFilePaths());
 
         $client->request('GET', self::PREVIEW_PATH);
         $this->assertRedirectedToTheConfigurationPageWithError($client, self::NO_PENDING_IMPORT_MESSAGE);
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function findPendingImportFilePaths(): array
-    {
-        $pendingImportFilePaths = glob($this->getTemporarySqliteDirectory() . '/pending-imports/*');
-        $this->assertIsArray($pendingImportFilePaths);
-
-        return $pendingImportFilePaths;
-    }
-
-    private function replacePendingImportFileContents(string $fileContents): void
-    {
-        $pendingImportFilePaths = $this->findPendingImportFilePaths();
-        $this->assertCount(1, $pendingImportFilePaths);
-        $pendingImportStore = static::getContainer()->get(PendingConfigurationImportStore::class);
-        $this->assertInstanceOf(PendingConfigurationImportStore::class, $pendingImportStore);
-        $otherPendingImportId = $pendingImportStore->save($fileContents);
-
-        rename($this->getTemporarySqliteDirectory() . '/pending-imports/' . $otherPendingImportId . '.json.enc', $pendingImportFilePaths[0]);
     }
 
     private function readSessionFileContents(KernelBrowser $client): string

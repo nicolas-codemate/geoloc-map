@@ -52,7 +52,7 @@ class AdministrationBackupCreateController extends AbstractController
                 'error',
                 sprintf(
                     'La sauvegarde a été refusée : des objets ne peuvent pas être déchiffrés. Objets concernés : %s.',
-                    implode(StoredMapPivot::UNREADABLE_OBJECT_LABEL_SEPARATOR, $recordingResult->unreadableObjectLabels),
+                    StoredMapPivot::joinUnreadableObjectLabels($recordingResult->unreadableObjectLabels),
                 ),
             ],
             ConfigurationBackupRecordingStatus::Failed => [

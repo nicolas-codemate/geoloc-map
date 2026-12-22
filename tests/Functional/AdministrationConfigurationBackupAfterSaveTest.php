@@ -8,6 +8,7 @@ use App\Service\ConfigurationBackupStore;
 use App\Service\DatabaseMapConfigurationSource;
 use App\Tests\Support\BackupsDirectoryLockHolderTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
+use App\Tests\Support\PivotMapConfigurationCompleter;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -279,15 +280,7 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
     private function confirmImport(KernelBrowser $client): void
     {
         $importedFilePath = $this->getTemporarySqliteDirectory() . '/imported-configuration.json';
-        $importedMapWithoutWarning = [
-            'mapName' => 'imported_map',
-            'default_latitude' => 48.85,
-            'default_longitude' => 2.35,
-            'default_zoom_level' => 12,
-            'refresh_interval' => 5000,
-            'last_known_position_max_age' => 600,
-            'objects' => [],
-        ];
+        $importedMapWithoutWarning = PivotMapConfigurationCompleter::completeMapForStorage(['mapName' => 'imported_map']);
         file_put_contents($importedFilePath, json_encode([$importedMapWithoutWarning], JSON_THROW_ON_ERROR));
 
         $crawler = $client->request('GET', '/admin/configuration');

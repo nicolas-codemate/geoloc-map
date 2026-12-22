@@ -40,7 +40,7 @@ trait NamesThePreviousStateBackupTrait
                 ['success', $doneMessage],
                 ['warning', sprintf(
                     $unreadableConfigurationWarningFormat,
-                    implode(StoredMapPivot::UNREADABLE_OBJECT_LABEL_SEPARATOR, $beforeChangeRecordingResult->unreadableObjectLabels),
+                    StoredMapPivot::joinUnreadableObjectLabels($beforeChangeRecordingResult->unreadableObjectLabels),
                 )],
             ],
             ConfigurationBackupRecordingStatus::Failed => [

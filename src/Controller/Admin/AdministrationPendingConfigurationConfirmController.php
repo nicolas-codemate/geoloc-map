@@ -101,36 +101,25 @@ class AdministrationPendingConfigurationConfirmController extends AbstractContro
             $pendingRestore->configurationFingerprint,
         );
 
-        if (ConfigurationReplacementStatus::RefusedByValidation === $restoreResult->status) {
-            return $this->discardPendingConfigurationAndRedirect(PendingConfigurationPurpose::Restore, self::REFUSED_PENDING_FILE_MESSAGE);
-        }
-
-        if ($this->endsThePendingRestore($restoreResult->status)) {
-            $this->pendingConfigurationImportSession->discard(PendingConfigurationPurpose::Restore);
-        }
-
-        $previewUrl = $this->generateUrl(PendingConfigurationPurpose::Restore->getPreviewRouteName());
-
-        return $this->respondToConfigurationRestoreResult(
-            $restoreResult,
-            sprintf('Le fichier de sauvegarde a été restauré : %s.', $restoreResult->analysisResult->describeMapCountInFrench()),
-            $previewUrl,
-            $previewUrl,
-            configurationChangedMessage: "La configuration a changé depuis le dépôt du fichier : rien n'a été remplacé. Déposez à nouveau le fichier.",
-        );
+        return match ($restoreResult->status) {
+            ConfigurationReplacementStatus::Replaced => $this->redirectAfterSuccessfulFileRestore($restoreResult),
+            ConfigurationReplacementStatus::RefusedByValidation => $this->discardPendingConfigurationAndRedirect(PendingConfigurationPurpose::Restore, self::REFUSED_PENDING_FILE_MESSAGE),
+            ConfigurationReplacementStatus::ConfigurationChanged => $this->discardPendingConfigurationAndRedirect(PendingConfigurationPurpose::Restore, "La configuration a changé depuis le dépôt du fichier : rien n'a été remplacé. Déposez à nouveau le fichier."),
+            ConfigurationReplacementStatus::StorageFailed => $this->discardPendingConfigurationAndRedirect(PendingConfigurationPurpose::Restore, self::RESTORE_FAILED_MESSAGE),
+            // The administrator tries again from the preview with the same file.
+            ConfigurationReplacementStatus::RefusedUnreadableCurrentConfiguration => $this->redirectToPreviewWithError(PendingConfigurationPurpose::Restore, $this->describeRefusedRestoreOfUnreadableCurrentConfiguration($restoreResult)),
+            ConfigurationReplacementStatus::BeforeReplacementBackupFailed => $this->redirectToPreviewWithError(PendingConfigurationPurpose::Restore, self::BEFORE_RESTORE_BACKUP_FAILED_MESSAGE),
+        };
     }
 
-    private function endsThePendingRestore(ConfigurationReplacementStatus $restoreStatus): bool
+    private function redirectAfterSuccessfulFileRestore(ConfigurationReplacementResult $restoreResult): Response
     {
-        return match ($restoreStatus) {
-            ConfigurationReplacementStatus::Replaced,
-            ConfigurationReplacementStatus::RefusedByValidation,
-            ConfigurationReplacementStatus::ConfigurationChanged,
-            ConfigurationReplacementStatus::StorageFailed => true,
-            // The administrator tries again from the preview with the same file.
-            ConfigurationReplacementStatus::RefusedUnreadableCurrentConfiguration,
-            ConfigurationReplacementStatus::BeforeReplacementBackupFailed => false,
-        };
+        $this->pendingConfigurationImportSession->discard(PendingConfigurationPurpose::Restore);
+
+        return $this->redirectAfterSuccessfulRestore(
+            $restoreResult,
+            sprintf('Le fichier de sauvegarde a été restauré : %s.', $restoreResult->analysisResult->describeMapCountInFrench()),
+        );
     }
 
     private function redirectToPreviewWithError(PendingConfigurationPurpose $purpose, string $errorMessage): Response
