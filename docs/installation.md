@@ -651,6 +651,8 @@ The volume keeps the base and the backups. If you go back to `database` later, t
 
 3. Run `app:encryption:verify` again. If the values are readable before the update and not after, go back to the previous version in `GEOLOC_MAP_VERSION`, or import the export of step 1. Then delete the export.
 
+4. Reload the maps that stayed open during the update, on a screen or in a page that embeds them. When the new version changes the format of the live refresh, a map opened with the previous image shows `Oops! An Error Occurred` and `400 Bad Request` until it is reloaded. Going back to the previous version has the same effect.
+
 The version lives in `.env` only: `compose.yaml` stays the same from one version to the next.
 
 ### Image version
