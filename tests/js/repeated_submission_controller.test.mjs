@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { before, beforeEach, test } from 'node:test';
 
-import { runPendingPromises } from './support/fake_browser.mjs';
 import { replaceStimulusWithAStub } from './support/stimulus_stub.mjs';
+
+const SUBMISSION_ANSWERED = { success: true, fetchResponse: {} };
+const SUBMISSION_REFUSED = { success: false, fetchResponse: {} };
+const NETWORK_FAILURE = { success: false, error: new TypeError('Failed to fetch') };
 
 let RepeatedSubmissionController;
 let controller;
@@ -12,7 +15,9 @@ before(async () => {
     ({ default: RepeatedSubmissionController } = await import('../../assets/admin/repeated_submission_controller.js'));
 });
 
-beforeEach(() => {
+beforeEach((testContext) => {
+    testContext.mock.timers.enable({ apis: ['setTimeout'] });
+    globalThis.window = { setTimeout: globalThis.setTimeout };
     controller = new RepeatedSubmissionController();
 });
 
@@ -21,25 +26,15 @@ function createForm({ isBeingSent = false } = {}) {
 }
 
 function isSubmissionRefused(form) {
-    let isDefaultPrevented = false;
-    let isPropagationStopped = false;
+    const calls = [];
     controller.refuse({
         target: form,
-        preventDefault: () => {
-            isDefaultPrevented = true;
-        },
-        stopImmediatePropagation: () => {
-            isPropagationStopped = true;
-        },
+        preventDefault: () => calls.push('preventDefault'),
+        stopImmediatePropagation: () => calls.push('stopImmediatePropagation'),
     });
-    assert.equal(isPropagationStopped, isDefaultPrevented);
+    assert.ok(calls.length === 0 || calls.length === 2);
 
-    return isDefaultPrevented;
-}
-
-async function receiveAnswer(form, responseHTML) {
-    controller.waitForTheNextPage({ target: form, detail: { fetchResponse: { responseHTML } } });
-    await runPendingPromises();
+    return calls.length === 2;
 }
 
 test('a form is sent when nothing was sent before', () => {
@@ -50,42 +45,32 @@ test('a form is not sent again while its request is running', () => {
     assert.equal(isSubmissionRefused(createForm({ isBeingSent: true })), true);
 });
 
-test('a form is not sent again between its answer and the page of that answer, and another form is', async () => {
+for (const [description, detail] of [['accepted', SUBMISSION_ANSWERED], ['refused', SUBMISSION_REFUSED]]) {
+    test(`a form the server ${description} is not sent again before the next page, and another form is`, () => {
+        const form = createForm();
+
+        controller.waitForTheNextPage({ target: form, detail });
+
+        assert.equal(isSubmissionRefused(form), true);
+        assert.equal(isSubmissionRefused(createForm()), false);
+    });
+}
+
+test('a form whose request failed can be sent again at once', () => {
     const form = createForm();
 
-    controller.waitForTheNextPage({ target: form, detail: { fetchResponse: { responseHTML: new Promise(() => {}) } } });
-    assert.equal(isSubmissionRefused(form), true);
-    assert.equal(isSubmissionRefused(createForm()), false);
-
-    await receiveAnswer(form, Promise.resolve('<html></html>'));
-    assert.equal(isSubmissionRefused(form), true);
-});
-
-test('a form whose request failed can be sent again', () => {
-    const form = createForm();
-
-    controller.waitForTheNextPage({ target: form, detail: { success: false, error: new TypeError('Failed to fetch') } });
+    controller.waitForTheNextPage({ target: form, detail: NETWORK_FAILURE });
 
     assert.equal(isSubmissionRefused(form), false);
 });
 
-test('a form whose answer shows no page can be sent again', async () => {
+test('a form whose next page never comes can be sent again after two seconds', (testContext) => {
     const form = createForm();
+    controller.waitForTheNextPage({ target: form, detail: SUBMISSION_ANSWERED });
 
-    await receiveAnswer(form, Promise.resolve(undefined));
-    assert.equal(isSubmissionRefused(form), false);
-
-    await receiveAnswer(form, Promise.reject(new TypeError('network error')));
-    assert.equal(isSubmissionRefused(form), false);
-});
-
-test('a form can be sent again once the user refused to leave the page, not when the visit goes on', async () => {
-    const form = createForm();
-    await receiveAnswer(form, Promise.resolve('<html></html>'));
-
-    controller.acceptAgainWhenVisitIsCancelled({ defaultPrevented: false });
+    testContext.mock.timers.tick(1999);
     assert.equal(isSubmissionRefused(form), true);
 
-    controller.acceptAgainWhenVisitIsCancelled({ defaultPrevented: true });
+    testContext.mock.timers.tick(1);
     assert.equal(isSubmissionRefused(form), false);
 });

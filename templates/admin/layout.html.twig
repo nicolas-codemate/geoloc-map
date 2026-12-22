@@ -10,13 +10,7 @@
     <link rel="icon" href="{{ asset('images/favicon.svg') }}" type="image/svg+xml">
     {% block importmap %}{{ importmap('admin') }}{% endblock %}
 </head>
-{% set repeatedSubmissionActions = [
-    'submit->repeated-submission#refuse:capture',
-    'turbo:submit-end->repeated-submission#waitForTheNextPage',
-    'turbo:before-visit@window->repeated-submission#acceptAgainWhenVisitIsCancelled',
-    'pageshow@window->repeated-submission#acceptAgain',
-] %}
-<body data-controller="repeated-submission" data-action="{{ repeatedSubmissionActions|join(' ') }}">
+<body data-controller="repeated-submission" data-action="submit->repeated-submission#refuse:capture turbo:submit-end->repeated-submission#waitForTheNextPage">
 {% if app.user %}
     <header class="app-header">
         <nav aria-label="Administration">
