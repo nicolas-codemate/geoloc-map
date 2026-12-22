@@ -126,7 +126,7 @@ final readonly class MapScheduleStateCalculator
         bool $isOpen,
         DateTimeImmutable $now,
     ): ?MapScheduleChange {
-        $timeRulesFingerprint = hash('xxh128', serialize([$mapName, $now->getTimezone()->getName(), $timeRuleContainer->getTimeRules()]));
+        $timeRulesFingerprint = hash('xxh128', serialize([$mapName, $now->getTimezone()->getName(), array_values($timeRuleContainer->getTimeRules())]));
         $nextChangeItem = $this->geolocatedObjectsCache->getItem(self::NEXT_SCHEDULE_CHANGE_CACHE_KEY_PREFIX . $timeRulesFingerprint);
         $earlierSearch = $nextChangeItem->isHit() ? $nextChangeItem->get() : null;
         if ($this->isEarlierSearchValidAt($earlierSearch, $isOpen, $now)) {
