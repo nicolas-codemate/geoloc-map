@@ -28,7 +28,7 @@ final readonly class GeolocationSourceStatusDescriber
             return GeolocationSourceState::Failing;
         }
 
-        if (null === $status->lastReceivedPosition) {
+        if (null === $status->lastPositionReceivedAt) {
             return GeolocationSourceState::NoPositionReceived;
         }
 
@@ -77,10 +77,7 @@ final readonly class GeolocationSourceStatusDescriber
      */
     private function describeReceivedPositionInSegments(GeolocationSourceStatus $status, DateTimeImmutable $now): array
     {
-        $receivedAt = $status->lastReceivedPosition?->dateTime;
-        if (null === $receivedAt) {
-            return [new SourceStateTextSegment('Position reçue')];
-        }
+        $receivedAt = $status->lastPositionReceivedAt ?? throw new LogicException('A receiving source status always has a reception date.');
 
         return [
             new SourceStateTextSegment('Position reçue il y a '),
@@ -101,15 +98,14 @@ final readonly class GeolocationSourceStatusDescriber
             $this->describeElapsedTimeInSegment($failingSince, $now),
         ];
 
-        $lastReceivedAt = $status->lastReceivedPosition?->dateTime;
-        if (null === $lastReceivedAt) {
+        if (null === $status->lastPositionReceivedAt) {
             return $failureSegments;
         }
 
         return [
             ...$failureSegments,
             new SourceStateTextSegment(', dernière position il y a '),
-            $this->describeElapsedTimeInSegment($lastReceivedAt, $now),
+            $this->describeElapsedTimeInSegment($status->lastPositionReceivedAt, $now),
         ];
     }
 

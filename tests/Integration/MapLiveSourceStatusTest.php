@@ -57,9 +57,7 @@ class MapLiveSourceStatusTest extends KernelTestCase
 
         $status = $this->findStatus();
         $this->assertFalse($status->isFailing());
-        $this->assertNotNull($status->lastReceivedPosition);
-        $this->assertEqualsWithDelta(48.1, $status->lastReceivedPosition->latitude, 0.0001);
-        $this->assertSame($this->clock->now()->getTimestamp(), $status->lastReceivedPosition->dateTime?->getTimestamp());
+        $this->assertSame($this->clock->now()->getTimestamp(), $status->lastPositionReceivedAt?->getTimestamp());
     }
 
     public function testHttpErrorIsRecordedWithItsStatusCodeAndItsStartDate(): void
@@ -74,7 +72,7 @@ class MapLiveSourceStatusTest extends KernelTestCase
         $this->assertSame(GeolocationSourceFailure::HttpStatus, $status->lastFailure);
         $this->assertSame(401, $status->lastFailureHttpStatusCode);
         $this->assertSame($failureStart, $status->failingSince?->getTimestamp());
-        $this->assertNull($status->lastReceivedPosition);
+        $this->assertNull($status->lastPositionReceivedAt);
     }
 
     public function testSecondFailureKeepsTheStartOfTheFailingPeriod(): void
@@ -91,7 +89,7 @@ class MapLiveSourceStatusTest extends KernelTestCase
         $this->assertSame(2, $this->sourceCallsCount);
     }
 
-    public function testSuccessAfterFailuresClearsTheFailureAndKeepsTheNewPosition(): void
+    public function testSuccessAfterFailuresClearsTheFailureAndKeepsTheNewDate(): void
     {
         $this->sourceHttpStatusCode = 503;
         $mapLive = $this->openPage($this->buildMapConfiguration());
@@ -104,10 +102,10 @@ class MapLiveSourceStatusTest extends KernelTestCase
         $status = $this->findStatus();
         $this->assertFalse($status->isFailing());
         $this->assertNull($status->lastFailure);
-        $this->assertSame($this->clock->now()->getTimestamp(), $status->lastReceivedPosition?->dateTime?->getTimestamp());
+        $this->assertSame($this->clock->now()->getTimestamp(), $status->lastPositionReceivedAt?->getTimestamp());
     }
 
-    public function testFailureAfterASuccessKeepsTheLastReceivedPosition(): void
+    public function testFailureAfterASuccessKeepsTheDateOfTheLastPosition(): void
     {
         $mapLive = $this->openPage($this->buildMapConfiguration());
         $receivedAt = $this->clock->now()->getTimestamp();
@@ -118,7 +116,7 @@ class MapLiveSourceStatusTest extends KernelTestCase
 
         $status = $this->findStatus();
         $this->assertTrue($status->isFailing());
-        $this->assertSame($receivedAt, $status->lastReceivedPosition?->dateTime?->getTimestamp());
+        $this->assertSame($receivedAt, $status->lastPositionReceivedAt?->getTimestamp());
     }
 
     public function testFreshCachedPositionDoesNotRewriteTheStatus(): void
@@ -139,8 +137,7 @@ class MapLiveSourceStatusTest extends KernelTestCase
 
         $status = $this->findStatus();
         $this->assertFalse($status->isFailing());
-        $this->assertNotNull($status->lastReceivedPosition);
-        $this->assertSame($this->clock->now()->getTimestamp(), $status->lastReceivedPosition->dateTime?->getTimestamp());
+        $this->assertSame($this->clock->now()->getTimestamp(), $status->lastPositionReceivedAt?->getTimestamp());
         $this->assertSame(0, $this->sourceCallsCount);
     }
 
@@ -183,7 +180,7 @@ class MapLiveSourceStatusTest extends KernelTestCase
 
     private function findReceivedPositionTimestamp(): ?int
     {
-        return $this->findStatus()->lastReceivedPosition?->dateTime?->getTimestamp();
+        return $this->findStatus()->lastPositionReceivedAt?->getTimestamp();
     }
 
     private function findStatus(): GeolocationSourceStatus

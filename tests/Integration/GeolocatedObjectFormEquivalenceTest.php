@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Model\GeolocatedObject;
-use App\Model\GeolocatedObjectInterface;
 use App\Service\DatabaseMapConfigurationSource;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
@@ -70,7 +69,7 @@ class GeolocatedObjectFormEquivalenceTest extends WebTestCase
     /**
      * @return array<string, mixed>
      */
-    private function describeDefinitionOfObject(GeolocatedObjectInterface $geolocatedObject): array
+    private function describeDefinitionOfObject(GeolocatedObject $geolocatedObject): array
     {
         $this->assertInstanceOf(GeolocatedObject::class, $geolocatedObject);
 

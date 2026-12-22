@@ -14,12 +14,10 @@ use App\Model\DayMatcher;
 use App\Model\GeolocatedObject;
 use App\Model\GeolocatedObjectDefinitionArguments;
 use App\Model\MapConfig;
-use App\Model\MapConfigInterface;
 use App\Model\TimeRule;
 use App\Model\TimeRuleContainer;
 use App\Model\TimeSlot;
 use LogicException;
-use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -31,8 +29,8 @@ class MapConfigBuilder
     public const int SOURCE_TIMEOUT_IN_SECONDS = 5;
 
     /**
-     * Kept only for a source frozen until restart (json mode): reading such a map again for each visitor and each refresh
-     * would write the same warnings again. A database map is read at each request, so a renamed or deleted map leaves nothing in memory.
+     * Kept only for a source frozen until restart (json mode), to spare the tolerant reading for each visitor and each refresh.
+     * A database map is read at each request, so a renamed or deleted map leaves nothing in memory.
      *
      * @var array<string, MapReading>
      */
@@ -42,13 +40,13 @@ class MapConfigBuilder
         private readonly MapConfigurationSourceInterface $mapConfigurationSource,
         private readonly HttpClientInterface $httpClient,
         private readonly FrenchHolidayCalculator $holidayCalculator,
-        private readonly LoggerInterface $logger,
+        private readonly MapConfigurationWarningLogger $mapConfigurationWarningLogger,
         private readonly PivotMapConfigurationValidator $pivotMapConfigurationValidator,
         private readonly ClockInterface $clock,
     ) {
     }
 
-    public function buildMapConfig(string $mapName): MapConfigInterface
+    public function buildMapConfig(string $mapName): MapConfig
     {
         // Read before the pivot: an answer is then never recorded under a revision newer than the source it came from.
         $sourceRevisionsByObjectName = $this->mapConfigurationSource->findSourceRevisionsByMapName($mapName);
@@ -141,7 +139,7 @@ class MapConfigBuilder
     private function logWarnings(array $warnings, string $mapName): void
     {
         foreach ($warnings as $warning) {
-            $this->logger->warning(sprintf('Map "%s": configuration warning: %s', $mapName, $warning), ['map_name' => $mapName]);
+            $this->mapConfigurationWarningLogger->logOnce(sprintf('Map "%s": configuration warning: %s', $mapName, $warning), $mapName);
         }
     }
 
@@ -155,9 +153,9 @@ class MapConfigBuilder
             try {
                 $timeRules[(int) $index] = $this->buildTimeRule($normalizedRule);
             } catch (InvalidTimeRuleException|InvalidDayMatcherException $exception) {
-                $this->logger->warning(
+                $this->mapConfigurationWarningLogger->logOnce(
                     sprintf('Map "%s": time rule time_ranges[%s] is ignored: %s', $mapName, $index, $exception->getMessage()),
-                    ['map_name' => $mapName],
+                    $mapName,
                 );
             }
         }

@@ -5,10 +5,10 @@ declare(strict_types=1);
 
 namespace App\Model;
 
-final readonly class MapConfig implements MapConfigInterface
+final readonly class MapConfig
 {
     /**
-     * @var GeolocatedObjectInterface[]
+     * @var GeolocatedObject[]
      */
     public array $geolocatedObjects;
 
@@ -28,7 +28,7 @@ final readonly class MapConfig implements MapConfigInterface
         public TimeRuleContainer $timeRuleContainer,
         public ?string $customMessage = null,
         public ?ManualClosure $manualClosure = null,
-        GeolocatedObjectInterface ...$geolocatedObjects,
+        GeolocatedObject ...$geolocatedObjects,
     ) {
         $this->geolocatedObjects = $geolocatedObjects;
     }

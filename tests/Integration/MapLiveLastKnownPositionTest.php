@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Model\Coordinates;
+use App\Model\StoredGeolocationSourceStatus;
 use App\Tests\Support\MapLiveBuildingTrait;
 use App\Tests\Support\MutableMapConfigurationSource;
 use App\Service\JsonMapConfigurationSource;
 use App\Twig\Components\MapLive;
+use App\Validator\LastKnownPositionMaxAgeRequirements;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -156,6 +159,45 @@ class MapLiveLastKnownPositionTest extends KernelTestCase
 
         $this->assertSame([self::OBJECT_NAME], $this->getMarkerIds($mapLive));
         $this->assertTrue($mapLive->hasMarkers);
+    }
+
+    public function testAReceivedPositionIsWrittenInOneEntryAndTheSourceStatusHoldsNoCoordinate(): void
+    {
+        $recordingPool = new ArrayAdapter(clock: $this->clock);
+        $this->geolocatedObjectsPool = $recordingPool;
+
+        $this->openPage($this->buildMapConfiguration());
+
+        // The pool also lists the keys it looked up without finding them, with a null value.
+        $storedKeys = array_keys(array_filter($recordingPool->getValues(), static fn(mixed $value): bool => null !== $value));
+        $positionKeys = array_values(array_filter($storedKeys, static fn(string $key): bool => str_starts_with($key, 'geoloc_position_')));
+        $statusKeys = array_values(array_filter($storedKeys, static fn(string $key): bool => str_starts_with($key, 'geoloc_source_status_')));
+        $this->assertCount(1, $positionKeys);
+        $this->assertCount(1, $statusKeys);
+        $this->assertCount(2, $storedKeys);
+        $this->assertInstanceOf(Coordinates::class, $recordingPool->getItem($positionKeys[0])->get());
+
+        $storedStatus = $recordingPool->getItem($statusKeys[0])->get();
+        $this->assertInstanceOf(StoredGeolocationSourceStatus::class, $storedStatus);
+        $serializedStatus = serialize($storedStatus);
+        $this->assertStringNotContainsString(Coordinates::class, $serializedStatus);
+        $this->assertStringNotContainsString('48.1', $serializedStatus);
+    }
+
+    public function testThePositionStaysAvailableUpToTheLargestMaxAge(): void
+    {
+        $this->geolocatedObjectsPool = new ArrayAdapter(clock: $this->clock);
+        $mapLive = $this->openPage($this->buildMapConfiguration(maxAgeInSeconds: LastKnownPositionMaxAgeRequirements::MAXIMUM_IN_SECONDS));
+        $this->sourceIsFailing = true;
+
+        $this->clock->sleep(LastKnownPositionMaxAgeRequirements::MAXIMUM_IN_SECONDS - 1);
+        $mapLive->refreshMap();
+        $this->assertSame(2, $this->sourceCallsCount);
+        $this->assertSame([self::OBJECT_NAME], $this->getMarkerIds($mapLive));
+
+        $this->clock->sleep(2);
+        $mapLive->refreshMap();
+        $this->assertSame([], $this->getMarkerIds($mapLive));
     }
 
     public function testMissingMaxAgeBehavesAsTheDefaultOfTenMinutes(): void

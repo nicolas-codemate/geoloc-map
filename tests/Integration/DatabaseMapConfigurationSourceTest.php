@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
-use App\Model\GeolocatedObjectInterface;
+use App\Model\GeolocatedObject;
 use App\Model\StoredMapPivot;
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
@@ -177,7 +177,7 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
 
         $this->assertSame(
             array_values($this->fetchStoredSourceRevisionsByObjectName('tracked_map')),
-            array_map(static fn(GeolocatedObjectInterface $object): string => $object->sourceStatusKey, $databaseObjects),
+            array_map(static fn(GeolocatedObject $object): string => $object->sourceStatusKey, $databaseObjects),
         );
         $this->assertCount(2, $jsonObjects);
         foreach ($jsonObjects as $jsonObject) {

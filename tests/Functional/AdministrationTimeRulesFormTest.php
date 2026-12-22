@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Service\DatabaseMapConfigurationSource;
+use App\Service\JsonMapConfigurationSource;
+use App\Service\MapConfigBuilder;
 use App\Tests\Support\ErrorSummaryAssertionsTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
+use App\Tests\Support\MapConfigBuilderFactory;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use Monolog\Handler\TestHandler;
@@ -254,7 +257,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertSame("Fuseau horaire : Europe/Paris.", $crawler->filter('[data-upcoming-days] > p')->first()->text());
     }
 
-    public function testARuleThatCannotBeReadIsReportedOncePerDisplayAndKeepsTheNumberOfTheNextRule(): void
+    public function testTheRulesAreBuiltOncePerDisplayAndARuleThatCannotBeReadKeepsTheNumberOfTheNextRule(): void
     {
         static::mockTime(new DateTimeImmutable('2025-12-22 10:00:00'));
         $client = $this->createLoggedInAdministrationClientWithMaps([
@@ -270,6 +273,13 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertInstanceOf(Logger::class, $logger);
         $warningHandler = new TestHandler(Level::Warning);
         $logger->pushHandler($warningHandler);
+        // A warning is written once per process, so it does not tell how many times the rules are built.
+        $mapConfigBuilder = MapConfigBuilderFactory::build(new JsonMapConfigurationSource([]), logger: $logger);
+        $countedMapConfigBuilder = $this->createMock(MapConfigBuilder::class);
+        $countedMapConfigBuilder->expects($this->once())
+            ->method('buildTimeRuleContainer')
+            ->willReturnCallback($mapConfigBuilder->buildTimeRuleContainer(...));
+        static::getContainer()->set(MapConfigBuilder::class, $countedMapConfigBuilder);
 
         $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
 

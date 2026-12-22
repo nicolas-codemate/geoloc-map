@@ -13,10 +13,11 @@ use Symfony\Component\Clock\DatePoint;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
-final readonly class GeolocatedObject implements GeolocatedObjectInterface
+final readonly class GeolocatedObject
 {
     /**
      * @param array<string, mixed> $queryParams
+     * @param string $sourceStatusKey the source revision in database mode, the definition fingerprint in json mode
      */
     public function __construct(
         public string $name,
