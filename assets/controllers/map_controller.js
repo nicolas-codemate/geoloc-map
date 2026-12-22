@@ -1,7 +1,10 @@
 import {Controller} from '@hotwired/stimulus';
 import {getComponent} from '@symfony/ux-live-component';
+import {ConnectionNotice} from '../map/connection_notice.js';
 import {OffViewportIndicators} from '../map/off_viewport_indicators.js';
+import {OutdatedPageReloader, readMapPageVersion} from '../map/outdated_page_reloader.js';
 import {applyKeptPopupPlacement, computeFitPaddingForPopups, observePopupSizeChanges, placePopupsWithoutOverlap} from '../map/popup_layout.js';
+import {PositionsRefreshLoop} from '../map/positions_refresh_loop.js';
 
 // Module-level state: tracks popups manually closed by user (click on X button)
 // Persists across Live Component re-renders, cleared on page refresh
@@ -27,6 +30,10 @@ const USER_GESTURE_TO_MOVE_START_MAX_DELAY_MS = 250;
 
 const USER_GESTURE_EVENT_TYPES = ['wheel', 'keydown', 'click', 'dblclick', 'touchstart', 'touchmove'];
 
+const keepErrorWindowClosed = (backendResponse, controls) => {
+  controls.displayError = false;
+};
+
 export default class extends Controller {
   map = null;
   L = null;
@@ -42,7 +49,7 @@ export default class extends Controller {
   offViewportIndicators = null;
   pendingIndicatorsAnimationFrame = null;
   mapContainerListenersAbortController = null;
-  positionsRefreshAbortController = null;
+  positionsRefreshLoop = null;
 
   // Bound event handlers (arrow functions preserve 'this' context)
   _boundOnConnect = (event) => this._onConnect(event);
@@ -69,9 +76,9 @@ export default class extends Controller {
     this.element.removeEventListener('ux:map:marker:after-create', this._boundOnMarkerAfterCreate);
     this.element.removeEventListener('ux:map:info-window:before-create', this._boundOnInfoWindowBeforeCreate);
 
-    if (this.positionsRefreshAbortController) {
-      this.positionsRefreshAbortController.abort();
-      this.positionsRefreshAbortController = null;
+    if (this.positionsRefreshLoop) {
+      this.positionsRefreshLoop.stop();
+      this.positionsRefreshLoop = null;
     }
     if (this.liveComponent) {
       this.liveComponent.off('render:finished', this._boundOnLiveRenderFinished);
@@ -124,31 +131,19 @@ export default class extends Controller {
     this.liveComponent = liveComponent;
     this.liveComponent.on('render:finished', this._boundOnLiveRenderFinished);
 
-    this.positionsRefreshAbortController = new AbortController();
-    const { signal } = this.positionsRefreshAbortController;
-    if (this.liveComponent.getData('isLoading')) {
-      this.refreshPositionsThenScheduleNext(signal);
-    } else {
-      this.scheduleNextPositionsRefresh(signal);
-    }
-  }
+    // Kept after disconnect(): a request still running then may fail while another page is shown
+    this.liveComponent.off('response:error', keepErrorWindowClosed);
+    this.liveComponent.on('response:error', keepErrorWindowClosed);
 
-  // Counted from the end of the previous refresh, so a refresh slower than the interval is never queued behind it
-  async refreshPositionsThenScheduleNext(signal) {
-    await this.liveComponent.action('refreshMap');
-    if (signal.aborted) {
-      return;
-    }
-
-    this.scheduleNextPositionsRefresh(signal);
-  }
-
-  scheduleNextPositionsRefresh(signal) {
-    const timeoutId = setTimeout(
-      () => this.refreshPositionsThenScheduleNext(signal),
-      this.liveComponent.getData('refreshInterval'),
-    );
-    signal.addEventListener('abort', () => clearTimeout(timeoutId), { once: true });
+    const openPageVersion = readMapPageVersion(document);
+    this.positionsRefreshLoop = new PositionsRefreshLoop({
+      requestRefresh: () => liveComponent.action('refreshMap'),
+      readRefreshIntervalMs: () => liveComponent.getData('refreshInterval'),
+      openPageVersion,
+      connectionNotice: new ConnectionNotice(liveRootElement.querySelector('.map-connection-notice')),
+      outdatedPageReloader: new OutdatedPageReloader(window, openPageVersion),
+    });
+    this.positionsRefreshLoop.start({ isWaitingForFirstPositions: liveComponent.getData('isLoading') });
   }
 
   _onLiveRenderFinished() {

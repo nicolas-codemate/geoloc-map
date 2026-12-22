@@ -6,3 +6,7 @@ import './stimulus_bootstrap.js';
  * which should already be in your base.html.twig.
  */
 import './styles/app.css';
+import LiveController from '@symfony/ux-live-component';
+import { installMapRefreshBackend } from './map/map_refresh_backend.js';
+
+installMapRefreshBackend(LiveController);
