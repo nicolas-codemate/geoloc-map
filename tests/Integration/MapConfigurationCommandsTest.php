@@ -177,20 +177,6 @@ class MapConfigurationCommandsTest extends KernelTestCase
         $this->assertFileDoesNotExist($exportFilePath);
     }
 
-    public function testExportOfAnUnreadableBaseIsRefusedWithoutTheMessageOfTheDriver(): void
-    {
-        $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
-        file_put_contents($this->dataDirectory . '/geoloc-map.sqlite', 'not a SQLite base');
-        self::bootKernel();
-
-        $executionResult = self::runCommand('app:configuration:export');
-
-        $this->assertCommandFailed($executionResult);
-        $this->assertSame('', $executionResult->getOutput());
-        $this->assertStringContainsString('[ERROR] Export refused: the base cannot be read (Doctrine\\DBAL\\', $this->flattenText($executionResult->getErrorOutput()));
-        $this->assertStringNotContainsString('SQLSTATE', $executionResult->getErrorOutput());
-    }
-
     public function testImportReplacesTheStoredMapsWithTheMapsOfTheFile(): void
     {
         $this->useDatabaseMode();

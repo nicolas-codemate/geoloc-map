@@ -214,20 +214,6 @@ class VerifyEncryptedDataCommandTest extends KernelTestCase
         $this->assertFileDoesNotExist($this->dataDirectory . '/geoloc-map.sqlite');
     }
 
-    public function testUnreadableBaseChecksNothing(): void
-    {
-        $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
-        file_put_contents($this->dataDirectory . '/geoloc-map.sqlite', 'not a SQLite base');
-        self::bootKernel();
-
-        $executionResult = $this->runVerifyCommand();
-
-        $this->assertCommandFailed($executionResult);
-        $this->assertSame('', $executionResult->getOutput());
-        $this->assertStringContainsString('[ERROR] Nothing was checked: the base cannot be read (Doctrine\\DBAL\\', $this->flattenDisplay($executionResult));
-        $this->assertStringNotContainsString('SQLSTATE', $executionResult->getErrorOutput());
-    }
-
     public function testJsonModeChecksTheGivenFiles(): void
     {
         $this->dataDirectory = $this->useTemporarySqliteDatabase('json');

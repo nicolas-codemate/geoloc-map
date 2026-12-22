@@ -43,7 +43,8 @@ Every `app:` command follows the same rules:
 
 - It exits with code 0 when it did its job or had nothing to do, and with code 1 when it refuses or fails.
 - A refusal or an error goes to the error output (stderr), with the lines that explain it: the objects that cannot be decrypted, the errors of an imported file, the destinations that failed. The results go to the standard output.
-- A wrong setting, a missing key and the refusal of the `json` mode are one line, the same as in this documentation, so a search in the logs finds it.
+- The refusal of the `json` mode, a wrong setting named by the command, a missing key and a base that cannot be read are one line, not wrapped, so a search in the logs finds it. The other errors are an `[ERROR]` block.
+- `-q` keeps the errors and hides the rest.
 - Every command that reads `GEOLOC_CONFIG_STORAGE` refuses a value other than `json` and `database`:
 
   ```
@@ -184,7 +185,7 @@ When a value or a file cannot be read, it lists each one and exits with code 1:
 [ERROR] Checked 4 stored geolocated object(s) and 0 file(s). 1 cannot be read. Check GEOLOC_ENCRYPTION_KEY.
 ```
 
-These lines go to the error output. With the key file, the last line reads `Check the key file "/app/var/data/encryption.key".` instead. It also exits with code 1 when the key is missing or malformed, with the messages of [Generate a key](#generate-a-key), and when the base cannot be read: it then checks nothing, not even the files given as arguments, and the message names the classes of the error. In `json` mode, there is no base to check: without file arguments, the command prints `json mode: no database to check.` and needs no key. With file arguments, it needs the key in both modes.
+These lines go to the error output. With the key file, the last line reads `Check the key file "/app/var/data/encryption.key".` instead. It also exits with code 1 when the key is missing or malformed, with the messages of [Generate a key](#generate-a-key), and when the base cannot be read: it then stops with `Check stopped: the base cannot be read`, followed by the classes of the error, and does not check the files given as arguments. In `json` mode, there is no base to check: without file arguments, the command prints `json mode: no database to check.` and needs no key. With file arguments, it needs the key in both modes.
 
 The encryption uses the Symfony KeyManagement component. This component is experimental in Symfony 8.2, so the format of the encrypted values may change in a later version. Run `app:encryption:verify` before and after every update of the image. If values are readable before the update and not after, go back to the previous image. The JSON export is the way out: before the update, export the configuration (see [Export and import](administration.md#export-and-import)). If the values are not readable after the update, import that file: the import replaces every map and encrypts the query parameters again with the new image.
 
@@ -415,7 +416,7 @@ docker compose exec php bin/console app:backup:list
 docker compose exec php bin/console app:backup:create
 ```
 
-`app:backup:restore` restores the backup whose identifier it gets, with the steps of [Restore](#restore). Like `app:configuration:import`, it does not ask for a confirmation. It prints the warnings of the check, the values it kept as they were stored included (see [the values a restore keeps](#values-a-restore-keeps)), then the number of maps restored and the identifier of the `Avant restauration` backup. It exits with code 1 when the restore is refused, and nothing is replaced:
+`app:backup:restore` restores the backup whose identifier it gets, with the steps of [Restore](#restore). Like `app:configuration:import`, it does not ask for a confirmation. It prints the warnings of the check, the values it kept as they were stored included (see [the values a restore keeps](#values-a-restore-keeps)), then the number of maps restored and the identifier of the `Avant restauration` backup. It exits with code 1 when the restore is refused or when the base cannot be read, and nothing is replaced:
 
 ```bash
 docker compose exec php bin/console app:backup:restore 20261207T090000.123456Z-modification-2maps

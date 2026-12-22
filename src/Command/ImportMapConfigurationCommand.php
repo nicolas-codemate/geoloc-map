@@ -77,7 +77,7 @@ final readonly class ImportMapConfigurationCommand
         try {
             $fileContents = $this->filesystem->readFile($filePath);
         } catch (IOException $ioException) {
-            $errorIo->error(sprintf('Cannot read the file %s. %s', $filePath, $ioException->getMessage()));
+            CommandOutput::writeErrorBlock($errorIo, sprintf('Cannot read the file %s. %s', $filePath, $ioException->getMessage()));
 
             return Command::FAILURE;
         }
@@ -93,7 +93,7 @@ final readonly class ImportMapConfigurationCommand
         if ($importAnalysisResult->hasErrors()) {
             $errorIo->section('Errors');
             CommandOutput::writeListing($errorIo, $importAnalysisResult->errors);
-            $errorIo->error('No map was imported.');
+            CommandOutput::writeErrorBlock($errorIo, 'No map was imported.');
 
             return Command::FAILURE;
         }
@@ -115,7 +115,7 @@ final readonly class ImportMapConfigurationCommand
         try {
             $mapConfigurationImporter->replaceConfiguration($importAnalysisResult, $importPreview->configurationFingerprint);
         } catch (StaleConfigurationImportException) {
-            $errorIo->error('The stored configuration changed during the import: no map was replaced. Run the import again.');
+            CommandOutput::writeErrorBlock($errorIo, 'The stored configuration changed during the import: no map was replaced. Run the import again.');
 
             return Command::FAILURE;
         } catch (Throwable $exception) {
@@ -140,7 +140,7 @@ final readonly class ImportMapConfigurationCommand
     private function failWithoutReplacingAnyMap(SymfonyStyle $errorIo, Throwable $exception): int
     {
         $this->logger->error(sprintf(ConfigurationReplacementKind::Import->getFailureLogMessageFormat(), ThrowableLogDescriber::describe($exception)));
-        $errorIo->error('The import failed, the error is logged: no map was replaced.');
+        CommandOutput::writeErrorBlock($errorIo, 'The import failed, the error is logged: no map was replaced.');
 
         return Command::FAILURE;
     }

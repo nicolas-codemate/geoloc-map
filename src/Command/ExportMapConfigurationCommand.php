@@ -53,14 +53,14 @@ final readonly class ExportMapConfigurationCommand
             $exportedJson = ($this->mapConfigurationExporterProvider)()->exportAsJson();
         } catch (UnreadableConfigurationExportException $unreadableConfigurationExportException) {
             CommandOutput::writeListing($errorIo, $unreadableConfigurationExportException->unreadableObjectLabels);
-            $errorIo->error(sprintf(
+            CommandOutput::writeErrorBlock($errorIo, sprintf(
                 'Export refused: %d object(s) cannot be decrypted, nothing was written. Check GEOLOC_ENCRYPTION_KEY.',
                 count($unreadableConfigurationExportException->unreadableObjectLabels),
             ));
 
             return Command::FAILURE;
         } catch (DatabaseException $databaseException) {
-            $errorIo->error(sprintf('Export refused: the base cannot be read (%s), nothing was written.', ThrowableLogDescriber::describe($databaseException)));
+            CommandOutput::writeErrorLine($io, sprintf('Export refused: the base cannot be read (%s), nothing was written.', ThrowableLogDescriber::describe($databaseException)));
 
             return Command::FAILURE;
         }
@@ -76,7 +76,7 @@ final readonly class ExportMapConfigurationCommand
         try {
             $this->ownerOnlyFileWriter->write($filePath, $exportedJson);
         } catch (IOException $ioException) {
-            $errorIo->error($ioException->getMessage());
+            CommandOutput::writeErrorBlock($errorIo, $ioException->getMessage());
 
             return Command::FAILURE;
         }

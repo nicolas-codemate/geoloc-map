@@ -43,8 +43,8 @@ final readonly class SendConfigurationBackupsToDestinationsCommand
         return match ($runResult->status) {
             BackupDestinationSynchronizationRunStatus::NoDestination => $this->reportNoDestination($io),
             BackupDestinationSynchronizationRunStatus::InvalidConfiguration => $this->reportInvalidConfiguration($io, (string) $runResult->invalidConfigurationMessage),
-            BackupDestinationSynchronizationRunStatus::AlreadyRunning => $this->reportFailure($io, 'Another send to the destinations is running: the backups were not sent. Run the command again once it has ended.'),
-            BackupDestinationSynchronizationRunStatus::Failed => $this->reportFailure($io, 'The backups were not sent: the error is logged.'),
+            BackupDestinationSynchronizationRunStatus::AlreadyRunning => $this->reportFailure($io->getErrorStyle(), 'Another send to the destinations is running: the backups were not sent. Run the command again once it has ended.'),
+            BackupDestinationSynchronizationRunStatus::Failed => $this->reportFailure($io->getErrorStyle(), 'The backups were not sent: the error is logged.'),
             BackupDestinationSynchronizationRunStatus::Ran => $this->reportDestinationResults($io, $runResult->destinationResults),
         };
     }
@@ -64,9 +64,9 @@ final readonly class SendConfigurationBackupsToDestinationsCommand
         return Command::FAILURE;
     }
 
-    private function reportFailure(SymfonyStyle $io, string $message): int
+    private function reportFailure(SymfonyStyle $errorIo, string $message): int
     {
-        $io->getErrorStyle()->error($message);
+        CommandOutput::writeErrorBlock($errorIo, $message);
 
         return Command::FAILURE;
     }
@@ -91,7 +91,7 @@ final readonly class SendConfigurationBackupsToDestinationsCommand
         }
 
         if ($incompleteResultCount > 0) {
-            return $this->reportFailure($io, sprintf('%d destination(s) did not receive every backup: the errors are logged.', $incompleteResultCount));
+            return $this->reportFailure($errorIo, sprintf('%d destination(s) did not receive every backup: the errors are logged.', $incompleteResultCount));
         }
 
         $io->success('Every destination holds the backups.');

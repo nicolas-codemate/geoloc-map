@@ -19,6 +19,22 @@ final class CommandOutput
     }
 
     /**
+     * Shown with -q too, which hides every output but the errors.
+     *
+     * @param SymfonyStyle $errorIo the error style of the command, so that the block follows the lines already written on it
+     */
+    public static function writeErrorBlock(SymfonyStyle $errorIo, string $message): void
+    {
+        $verbosity = $errorIo->getVerbosity();
+        if ($errorIo->isQuiet()) {
+            $errorIo->setVerbosity(OutputInterface::VERBOSITY_NORMAL);
+        }
+
+        $errorIo->error($message);
+        $errorIo->setVerbosity($verbosity);
+    }
+
+    /**
      * SymfonyStyle::listing() does not escape its lines: a name or a value holding "<" would be read as a tag.
      *
      * @param list<string> $lines

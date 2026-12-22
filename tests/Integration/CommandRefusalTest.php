@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Service\ConfigurationBackupStore;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -69,6 +70,58 @@ class CommandRefusalTest extends KernelTestCase
             $this->assertSame("Invalid value \"databse\" for GEOLOC_CONFIG_STORAGE. Accepted values: json, database.\n", $executionResult->getErrorOutput(), $commandName);
             $this->assertDirectoryDoesNotExist($dataDirectory, $commandName);
         }
+    }
+
+    #[DataProvider('verbosityProvider')]
+    public function testUnreadableBaseIsAnErrorLineWithoutTheMessageOfTheDriver(int $verbosity): void
+    {
+        $dataDirectory = $this->useTemporarySqliteDatabase('database');
+        $this->createDatabaseSchema(self::bootKernel());
+        $this->storeMapConfigurations([['mapName' => 'stored_map']]);
+        $this->assertCommandIsSuccessful(self::runCommand('app:backup:create'));
+        $backupStore = static::getContainer()->get(ConfigurationBackupStore::class);
+        $this->assertInstanceOf(ConfigurationBackupStore::class, $backupStore);
+        $backupId = $backupStore->list()[0]->id;
+        self::ensureKernelShutdown();
+        array_map(unlink(...), glob($dataDirectory . '/geoloc-map.sqlite*') ?: []);
+        file_put_contents($dataDirectory . '/geoloc-map.sqlite', 'not a SQLite base');
+        self::bootKernel();
+
+        $expectedErrorLineStarts = [
+            'app:configuration:export' => 'Export refused: the base cannot be read (Doctrine\\DBAL\\',
+            'app:encryption:verify' => 'Check stopped: the base cannot be read (Doctrine\\DBAL\\',
+            'app:backup:restore' => 'Restore refused: the base cannot be read (Doctrine\\DBAL\\',
+        ];
+        foreach ($expectedErrorLineStarts as $commandName => $expectedErrorLineStart) {
+            $executionResult = self::runCommand($commandName, 'app:backup:restore' === $commandName ? ['backup-id' => $backupId] : [], verbosity: $verbosity);
+
+            $this->assertRefusedOnOneLineOfTheErrorOutput($executionResult, $commandName);
+            $this->assertStringStartsWith($expectedErrorLineStart, $executionResult->getErrorOutput());
+            $this->assertStringNotContainsString('SQLSTATE', $executionResult->getErrorOutput());
+        }
+    }
+
+    public function testQuietVerbosityStillShowsTheErrorOfAFailedCommand(): void
+    {
+        $this->useTemporarySqliteDatabase('database');
+        $this->createDatabaseSchema(self::bootKernel());
+
+        $executionResult = self::runCommand('app:configuration:import', ['file-path' => '/missing.json'], verbosity: OutputInterface::VERBOSITY_QUIET);
+
+        $this->assertCommandFailed($executionResult);
+        $this->assertSame('', $executionResult->getOutput());
+        $this->assertStringContainsString('[ERROR] Cannot read the file /missing.json.', $executionResult->getErrorOutput());
+    }
+
+    public function testSilentVerbosityShowsNoError(): void
+    {
+        $this->useTemporarySqliteDatabase('database');
+        $this->createDatabaseSchema(self::bootKernel());
+
+        $executionResult = self::runCommand('app:configuration:import', ['file-path' => '/missing.json'], verbosity: OutputInterface::VERBOSITY_SILENT);
+
+        $this->assertCommandFailed($executionResult);
+        $this->assertSame('', $executionResult->getDisplay());
     }
 
     /**

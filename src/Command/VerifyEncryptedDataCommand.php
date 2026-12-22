@@ -93,7 +93,7 @@ final readonly class VerifyEncryptedDataCommand
                 ConfigurationStorageMode::Database => $this->checkStoredGeolocatedObjects(),
             };
         } catch (DatabaseException $databaseException) {
-            $errorIo->error(sprintf('Nothing was checked: the base cannot be read (%s).', ThrowableLogDescriber::describe($databaseException)));
+            CommandOutput::writeErrorLine($io, sprintf('Check stopped: the base cannot be read (%s).', ThrowableLogDescriber::describe($databaseException)));
 
             return Command::FAILURE;
         }
@@ -118,7 +118,7 @@ final readonly class VerifyEncryptedDataCommand
         }
 
         CommandOutput::writeListing($errorIo, $unreadableValueLines);
-        $errorIo->error(sprintf(
+        CommandOutput::writeErrorBlock($errorIo, sprintf(
             '%s %d cannot be read. Check %s.',
             $checkedSummary,
             count($unreadableValueLines),
