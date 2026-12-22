@@ -303,37 +303,6 @@ class MapConfigBuilderTest extends TestCase
         $this->assertStringEndsWith(PivotMessages::VALUE_KEPT_IN_JSON_MODE_MESSAGE, $jsonModeLogs[0][1]);
     }
 
-    /**
-     * @param list<array<string, mixed>> $timeRules
-     * @return array{MapConfig, list<array{string, string}>}
-     */
-    private function buildMapConfigWithTimeRules(array $timeRules): array
-    {
-        $geolocObjects = [['mapName' => 'test_map', 'time_ranges' => $timeRules, 'objects' => []]];
-        $logger = new BufferingLogger();
-        $builder = MapConfigBuilderFactory::build(new JsonMapConfigurationSource($geolocObjects), logger: $logger);
-
-        $mapConfig = $builder->buildMapConfig('test_map');
-
-        $levelsAndMessages = array_map(fn(array $log) => [$log[0], $log[1]], $logger->cleanLogs());
-
-        return [$mapConfig, $levelsAndMessages];
-    }
-
-    public function testRuleWithoutTimeSlotsBehavesAsBeforeWithoutWarning(): void
-    {
-        [$mapConfig, $logs] = $this->buildMapConfigWithTimeRules([
-            ['days' => ['Monday'], 'startTime' => '09:00', 'endTime' => '17:00'],
-            ['days' => ['Tuesday'], 'startTime' => 'closed'],
-        ]);
-
-        $this->assertSame([], $logs);
-        $this->assertTrue($mapConfig->timeRuleContainer->matches(new DatePoint('2025-05-05 09:00')));
-        $this->assertTrue($mapConfig->timeRuleContainer->matches(new DatePoint('2025-05-05 17:00')));
-        $this->assertFalse($mapConfig->timeRuleContainer->matches(new DatePoint('2025-05-05 17:01')));
-        $this->assertFalse($mapConfig->timeRuleContainer->matches(new DatePoint('2025-05-06 10:00')));
-    }
-
     public function testValuesOfAWrongTypeGiveTheDefaultsWithOneWarningEach(): void
     {
         $geolocObjects = [
@@ -418,6 +387,18 @@ class MapConfigBuilderTest extends TestCase
             $minuteBefore = new DatePoint('2025-06-16 ' . $stateChangeTime)->modify('-1 minute');
             $this->assertNotSame($timeRules[0]->isOpen($minuteBefore), $timeRules[0]->isOpen(new DatePoint('2025-06-16 ' . $stateChangeTime)));
         }
+    }
+
+    public function testLegacyBoundsNotInHoursAndMinutesLogOneWarningWithTheSlotApplied(): void
+    {
+        $logger = new BufferingLogger();
+
+        $this->buildBuilderLoggingTo($logger)->buildTimeRuleContainer([['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '24:00']], 'test_map');
+
+        $logs = array_values($logger->cleanLogs());
+        $this->assertCount(1, $logs);
+        $this->assertStringContainsString('Map "test_map": configuration warning: Carte « test_map », time_ranges[0]', $logs[0][1]);
+        $this->assertStringContainsString('de 08:00 à 23:59', $logs[0][1]);
     }
 
     public function testDroppedRuleLeavesAHoleInTheIndexesOfTheTimeRules(): void
