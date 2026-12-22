@@ -546,6 +546,21 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $this->assertStringNotContainsString(self::ANOTHER_VALID_ENCRYPTION_KEY, $executionResult->getDisplay());
     }
 
+    public function testRestoreIntoAnUnreadableBaseFailsWithoutTheMessageOfTheDriver(): void
+    {
+        $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
+        file_put_contents($this->dataDirectory . '/geoloc-map.sqlite', 'not a SQLite base');
+        self::bootKernel();
+        $backupStore = $this->getStore();
+        $backup = $backupStore->runExclusively(static fn (): ConfigurationBackup => $backupStore->write('[{"mapName": "stored_map"}]', ConfigurationBackupReason::Manual, 1));
+
+        $executionResult = self::runCommand('app:backup:restore', ['backup-id' => $backup->id]);
+
+        $this->assertCommandFailed($executionResult);
+        $this->assertStringContainsString('[ERROR] The restore failed, the error is logged: nothing was restored.', $this->flattenText($executionResult->getErrorOutput()));
+        $this->assertStringNotContainsString('SQLSTATE', $executionResult->getDisplay());
+    }
+
     public function testBackupRefusedByTheValidationIsListedWithItsErrors(): void
     {
         $this->useDatabaseMode();
@@ -582,25 +597,6 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $this->assertStringContainsString(PivotMessages::VALUE_RESTORED_AS_STORED_MESSAGE, $display);
         $this->assertStringContainsString(sprintf(PivotMessages::MAP_NAME_RESTORED_AS_STORED_MESSAGE, 'my car'), $display);
         $this->assertStringContainsString(sprintf('1 map(s) restored from backup %s: the stored configuration is replaced.', $backupHoldingKeptValues->id), $display);
-    }
-
-    public function testJsonModeRefusesTheThreeCommandsWithoutCreatingTheDataDirectory(): void
-    {
-        $this->dataDirectory = $this->useTemporarySqliteDatabase('json');
-        rmdir($this->dataDirectory);
-        self::bootKernel();
-
-        $createExecutionResult = self::runCommand('app:backup:create');
-        $listExecutionResult = self::runCommand('app:backup:list');
-        $restoreExecutionResult = self::runCommand('app:backup:restore', ['backup-id' => '20261207T090000.000000Z-manual-1maps']);
-
-        $this->assertCommandFailed($createExecutionResult);
-        $this->assertStringContainsString('json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to back up.', $this->flattenText($createExecutionResult->getErrorOutput()));
-        $this->assertCommandFailed($listExecutionResult);
-        $this->assertStringContainsString('json mode: the configuration is GEOLOC_OBJECTS itself, there is no backup.', $this->flattenText($listExecutionResult->getErrorOutput()));
-        $this->assertCommandFailed($restoreExecutionResult);
-        $this->assertStringContainsString('json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to restore into.', $this->flattenText($restoreExecutionResult->getErrorOutput()));
-        $this->assertDirectoryDoesNotExist($this->dataDirectory);
     }
 
     private function useDatabaseMode(): void

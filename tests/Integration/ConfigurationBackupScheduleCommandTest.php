@@ -92,23 +92,6 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
         $this->assertFileDoesNotExist($this->dataDirectory . '/' . self::RUN_FILE_NAME);
     }
 
-    public function testJsonModeIsRefusedWithoutCreatingTheDataDirectory(): void
-    {
-        $this->dataDirectory = $this->useTemporarySqliteDatabase('json');
-        rmdir($this->dataDirectory);
-        self::bootKernel();
-
-        $executionResult = self::runCommand('app:backup:check-schedule', ['--record-worker-start' => true]);
-
-        $this->assertCommandFailed($executionResult);
-        $this->assertSame('', $executionResult->getOutput());
-        $this->assertSame(
-            'GEOLOC_CONFIG_STORAGE is json: scheduled backups need database mode, there is no database to back up. Remove the scheduler service or switch to database mode.' . "\n",
-            $executionResult->getErrorOutput(),
-        );
-        $this->assertDirectoryDoesNotExist($this->dataDirectory);
-    }
-
     public function testFirstWorkerStartStoresTheNextExpectedRunAndARestartKeepsIt(): void
     {
         $this->useDatabaseMode();

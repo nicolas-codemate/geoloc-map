@@ -47,16 +47,13 @@ final readonly class ExportMapConfigurationCommand
             return Command::FAILURE;
         }
 
-        $errorIo = $io->getErrorStyle();
-
         try {
             $exportedJson = ($this->mapConfigurationExporterProvider)()->exportAsJson();
         } catch (UnreadableConfigurationExportException $unreadableConfigurationExportException) {
-            CommandOutput::writeListing($errorIo, $unreadableConfigurationExportException->unreadableObjectLabels);
-            CommandOutput::writeErrorBlock($errorIo, sprintf(
+            CommandOutput::writeErrorBlock($io, sprintf(
                 'Export refused: %d object(s) cannot be decrypted, nothing was written. Check GEOLOC_ENCRYPTION_KEY.',
                 count($unreadableConfigurationExportException->unreadableObjectLabels),
-            ));
+            ), $unreadableConfigurationExportException->unreadableObjectLabels);
 
             return Command::FAILURE;
         } catch (DatabaseException $databaseException) {
@@ -64,6 +61,8 @@ final readonly class ExportMapConfigurationCommand
 
             return Command::FAILURE;
         }
+
+        $errorIo = $io->getErrorStyle();
 
         if (null === $filePath) {
             // Raw and at quiet level: the console formatter would alter a value holding "<info>", and -q would drop the JSON.
@@ -76,7 +75,7 @@ final readonly class ExportMapConfigurationCommand
         try {
             $this->ownerOnlyFileWriter->write($filePath, $exportedJson);
         } catch (IOException $ioException) {
-            CommandOutput::writeErrorBlock($errorIo, $ioException->getMessage());
+            CommandOutput::writeErrorBlock($io, $ioException->getMessage());
 
             return Command::FAILURE;
         }

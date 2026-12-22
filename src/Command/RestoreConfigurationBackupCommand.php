@@ -8,11 +8,9 @@ use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Enum\ConfigurationReplacementStatus;
 use App\Exception\UnreadableConfigurationBackupException;
 use App\Model\ConfigurationReplacementResult;
-use App\Security\ThrowableLogDescriber;
 use App\Service\ConfigurationBackupStore;
 use App\Service\ConfigurationReplacer;
 use Closure;
-use Doctrine\DBAL\Exception as DatabaseException;
 use LogicException;
 use Symfony\Component\Console\Attribute\Argument;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -51,23 +49,15 @@ final readonly class RestoreConfigurationBackupCommand
             return Command::FAILURE;
         }
 
-        $errorIo = $io->getErrorStyle();
-
         try {
             $backupContents = ($this->configurationBackupStoreProvider)()->readDecryptedContents($backupId);
         } catch (UnreadableConfigurationBackupException $exception) {
-            CommandOutput::writeErrorBlock($errorIo, sprintf('%s Nothing was restored.', $exception->getMessage()));
+            CommandOutput::writeErrorBlock($io, sprintf('%s Nothing was restored.', $exception->getMessage()));
 
             return Command::FAILURE;
         }
 
-        try {
-            $restoreResult = ($this->configurationReplacerProvider)()->restore($backupContents, $withoutPriorBackup);
-        } catch (DatabaseException $databaseException) {
-            CommandOutput::writeErrorLine($io, sprintf('Restore refused: the base cannot be read (%s), nothing was restored.', ThrowableLogDescriber::describe($databaseException)));
-
-            return Command::FAILURE;
-        }
+        $restoreResult = ($this->configurationReplacerProvider)()->restore($backupContents, $withoutPriorBackup);
 
         if ([] !== $restoreResult->analysisResult->warnings) {
             $io->section('Warnings');
@@ -80,30 +70,27 @@ final readonly class RestoreConfigurationBackupCommand
 
                 return Command::SUCCESS;
             case ConfigurationReplacementStatus::RefusedByValidation:
-                $errorIo->section('Errors');
-                CommandOutput::writeListing($errorIo, $restoreResult->analysisResult->errors);
-                CommandOutput::writeErrorBlock($errorIo, sprintf('Backup %s is refused: nothing was restored.', $backupId));
+                CommandOutput::writeErrorBlock($io, sprintf('Backup %s is refused: nothing was restored.', $backupId), $restoreResult->analysisResult->errors, 'Errors');
 
                 return Command::FAILURE;
             case ConfigurationReplacementStatus::RefusedUnreadableCurrentConfiguration:
                 $unreadableObjectLabels = $restoreResult->getBeforeReplacementRecordingResult()->unreadableObjectLabels;
-                CommandOutput::writeListing($errorIo, $unreadableObjectLabels);
-                CommandOutput::writeErrorBlock($errorIo, sprintf(
+                CommandOutput::writeErrorBlock($io, sprintf(
                     'Restore refused: %d object(s) of the current configuration cannot be decrypted, so it cannot be backed up first. Check GEOLOC_ENCRYPTION_KEY, or run again with --without-prior-backup to lose them.',
                     count($unreadableObjectLabels),
-                ));
+                ), $unreadableObjectLabels);
 
                 return Command::FAILURE;
             case ConfigurationReplacementStatus::BeforeReplacementBackupFailed:
-                CommandOutput::writeErrorBlock($errorIo, 'Restore refused: the current configuration could not be backed up first, the error is logged. Nothing was restored.');
+                CommandOutput::writeErrorBlock($io, 'Restore refused: the current configuration could not be backed up first, the error is logged. Nothing was restored.');
 
                 return Command::FAILURE;
             case ConfigurationReplacementStatus::ConfigurationChanged:
-                CommandOutput::writeErrorBlock($errorIo, 'The stored configuration changed during the restore: nothing was restored. Run the restore again.');
+                CommandOutput::writeErrorBlock($io, 'The stored configuration changed during the restore: nothing was restored. Run the restore again.');
 
                 return Command::FAILURE;
             case ConfigurationReplacementStatus::StorageFailed:
-                CommandOutput::writeErrorBlock($errorIo, 'The restore failed, the error is logged: nothing was restored.');
+                CommandOutput::writeErrorBlock($io, 'The restore failed, the error is logged: nothing was restored.');
 
                 return Command::FAILURE;
         }

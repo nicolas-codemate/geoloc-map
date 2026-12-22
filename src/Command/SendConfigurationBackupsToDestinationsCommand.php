@@ -43,8 +43,8 @@ final readonly class SendConfigurationBackupsToDestinationsCommand
         return match ($runResult->status) {
             BackupDestinationSynchronizationRunStatus::NoDestination => $this->reportNoDestination($io),
             BackupDestinationSynchronizationRunStatus::InvalidConfiguration => $this->reportInvalidConfiguration($io, (string) $runResult->invalidConfigurationMessage),
-            BackupDestinationSynchronizationRunStatus::AlreadyRunning => $this->reportFailure($io->getErrorStyle(), 'Another send to the destinations is running: the backups were not sent. Run the command again once it has ended.'),
-            BackupDestinationSynchronizationRunStatus::Failed => $this->reportFailure($io->getErrorStyle(), 'The backups were not sent: the error is logged.'),
+            BackupDestinationSynchronizationRunStatus::AlreadyRunning => $this->reportFailure($io, 'Another send to the destinations is running: the backups were not sent. Run the command again once it has ended.'),
+            BackupDestinationSynchronizationRunStatus::Failed => $this->reportFailure($io, 'The backups were not sent: the error is logged.'),
             BackupDestinationSynchronizationRunStatus::Ran => $this->reportDestinationResults($io, $runResult->destinationResults),
         };
     }
@@ -64,9 +64,9 @@ final readonly class SendConfigurationBackupsToDestinationsCommand
         return Command::FAILURE;
     }
 
-    private function reportFailure(SymfonyStyle $errorIo, string $message): int
+    private function reportFailure(SymfonyStyle $io, string $message): int
     {
-        CommandOutput::writeErrorBlock($errorIo, $message);
+        CommandOutput::writeErrorBlock($io, $message);
 
         return Command::FAILURE;
     }
@@ -76,22 +76,24 @@ final readonly class SendConfigurationBackupsToDestinationsCommand
      */
     private function reportDestinationResults(SymfonyStyle $io, array $synchronizationResults): int
     {
-        $errorIo = $io->getErrorStyle();
-        $incompleteResultCount = 0;
+        $incompleteResultLines = [];
         foreach ($synchronizationResults as $synchronizationResult) {
-            $escapedResultLine = OutputFormatter::escape($this->describeResult($synchronizationResult));
+            $resultLine = $this->describeResult($synchronizationResult);
             if ($this->isComplete($synchronizationResult)) {
-                $io->text($escapedResultLine);
-
-                continue;
+                $io->text(OutputFormatter::escape($resultLine));
+            } else {
+                $incompleteResultLines[] = $resultLine;
             }
-
-            $errorIo->text($escapedResultLine);
-            ++$incompleteResultCount;
         }
 
-        if ($incompleteResultCount > 0) {
-            return $this->reportFailure($errorIo, sprintf('%d destination(s) did not receive every backup: the errors are logged.', $incompleteResultCount));
+        if ([] !== $incompleteResultLines) {
+            CommandOutput::writeErrorBlock(
+                $io,
+                sprintf('%d destination(s) did not receive every backup: the errors are logged.', count($incompleteResultLines)),
+                $incompleteResultLines,
+            );
+
+            return Command::FAILURE;
         }
 
         $io->success('Every destination holds the backups.');

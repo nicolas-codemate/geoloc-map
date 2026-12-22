@@ -21,13 +21,22 @@ final class CommandOutput
     /**
      * Shown with -q too, which hides every output but the errors.
      *
-     * @param SymfonyStyle $errorIo the error style of the command, so that the block follows the lines already written on it
+     * @param list<string> $detailLines what explains the error, e.g. the objects that cannot be decrypted
      */
-    public static function writeErrorBlock(SymfonyStyle $errorIo, string $message): void
+    public static function writeErrorBlock(SymfonyStyle $io, string $message, array $detailLines = [], ?string $detailTitle = null): void
     {
+        $errorIo = $io->getErrorStyle();
         $verbosity = $errorIo->getVerbosity();
         if ($errorIo->isQuiet()) {
             $errorIo->setVerbosity(OutputInterface::VERBOSITY_NORMAL);
+        }
+
+        if (null !== $detailTitle) {
+            $errorIo->section($detailTitle);
+        }
+
+        if ([] !== $detailLines) {
+            self::writeListing($errorIo, $detailLines);
         }
 
         $errorIo->error($message);

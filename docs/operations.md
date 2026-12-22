@@ -43,8 +43,8 @@ Every `app:` command follows the same rules:
 
 - It exits with code 0 when it did its job or had nothing to do, and with code 1 when it refuses or fails.
 - A refusal or an error goes to the error output (stderr), with the lines that explain it: the objects that cannot be decrypted, the errors of an imported file, the destinations that failed. The results go to the standard output.
-- The refusal of the `json` mode, a wrong setting named by the command, a missing key and a base that cannot be read are one line, not wrapped, so a search in the logs finds it. The other errors are an `[ERROR]` block.
-- `-q` keeps the errors and hides the rest.
+- The refusal of the `json` mode, a wrong setting named by the command and a missing key are one line, not wrapped, so a search in the logs finds it. Most of the other errors are an `[ERROR]` block.
+- `-q` keeps the errors, with the lines that explain them, and hides the rest.
 - Every command that reads `GEOLOC_CONFIG_STORAGE` refuses a value other than `json` and `database`:
 
   ```
@@ -763,8 +763,9 @@ docker compose exec php bin/console app:backup:send-to-destinations
 
 ```
  sftp://backup.example.com:22/backups/geoloc-map: 2 sent, 0 deleted
- s3://s3.eu-west-3.amazonaws.com/my-backups/geoloc-map: failed (bucket_not_found)
  email://admin@example.com,backup@example.com: 1 sent, 0 deleted
+
+ * s3://s3.eu-west-3.amazonaws.com/my-backups/geoloc-map: failed (bucket_not_found)
 
  [ERROR] 1 destination(s) did not receive every backup: the errors are logged.
 ```

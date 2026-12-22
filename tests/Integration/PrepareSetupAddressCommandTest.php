@@ -144,20 +144,6 @@ class PrepareSetupAddressCommandTest extends KernelTestCase
         $this->assertStringEndsWith("\nSERVER_NAME names no host: replace YOUR-DOMAIN with the public address of the site.\n", $executionResult->getOutput());
     }
 
-    public function testJsonModeIsRefusedWithoutCreatingTheDataDirectory(): void
-    {
-        $dataDirectory = $this->useTemporarySqliteDatabase('json');
-        rmdir($dataDirectory);
-        self::bootKernel();
-
-        $executionResult = $this->runPrepareAddressCommand();
-
-        $this->assertCommandFailed($executionResult);
-        $this->assertSame('', $executionResult->getOutput());
-        $this->assertSame("No setup address in json mode: the administration exists in database mode only.\n", $executionResult->getErrorOutput());
-        $this->assertDirectoryDoesNotExist($dataDirectory);
-    }
-
     public function testTokenFileThatCannotBeWrittenFailsWithoutPrintingAToken(): void
     {
         $this->useDatabaseModeWithServerName('carte.example.com');

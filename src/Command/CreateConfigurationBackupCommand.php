@@ -32,7 +32,6 @@ final readonly class CreateConfigurationBackupCommand
             return Command::FAILURE;
         }
 
-        $errorIo = $io->getErrorStyle();
         $recordingResult = ($this->configurationBackupRecorderProvider)()->record(ConfigurationBackupReason::Manual);
 
         switch ($recordingResult->status) {
@@ -49,15 +48,14 @@ final readonly class CreateConfigurationBackupCommand
 
                 return Command::SUCCESS;
             case ConfigurationBackupRecordingStatus::UnreadableConfiguration:
-                CommandOutput::writeListing($errorIo, $recordingResult->unreadableObjectLabels);
-                CommandOutput::writeErrorBlock($errorIo, sprintf(
+                CommandOutput::writeErrorBlock($io, sprintf(
                     'No backup written: %d object(s) cannot be decrypted. Check GEOLOC_ENCRYPTION_KEY.',
                     count($recordingResult->unreadableObjectLabels),
-                ));
+                ), $recordingResult->unreadableObjectLabels);
 
                 return Command::FAILURE;
             case ConfigurationBackupRecordingStatus::Failed:
-                CommandOutput::writeErrorBlock($errorIo, 'No backup written: the error is logged.');
+                CommandOutput::writeErrorBlock($io, 'No backup written: the error is logged.');
 
                 return Command::FAILURE;
         }

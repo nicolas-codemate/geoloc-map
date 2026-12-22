@@ -6,7 +6,7 @@ namespace App\Command;
 
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationReplacementKind;
-use App\Exception\InvalidEncryptionKeyException;
+use App\Exception\ConfigurationErrorInterface;
 use App\Exception\StaleConfigurationImportException;
 use App\Model\MapConfigurationImportPreview;
 use App\Security\ThrowableLogDescriber;
@@ -62,13 +62,11 @@ final readonly class ImportMapConfigurationCommand
             return Command::FAILURE;
         }
 
-        $errorIo = $io->getErrorStyle();
-
         // Without a key, the import would fail at the first query parameter it encrypts.
         try {
             ($this->geolocEncryptionKeyCheckerProvider)()->assertKeyIsValid();
-        } catch (InvalidEncryptionKeyException $invalidEncryptionKeyException) {
-            CommandOutput::writeErrorLine($io, sprintf('%s No map was imported.', $invalidEncryptionKeyException->getMessage()));
+        } catch (ConfigurationErrorInterface $configurationError) {
+            CommandOutput::writeErrorLine($io, sprintf('%s No map was imported.', $configurationError->getMessage()));
 
             return Command::FAILURE;
         }
@@ -77,7 +75,7 @@ final readonly class ImportMapConfigurationCommand
         try {
             $fileContents = $this->filesystem->readFile($filePath);
         } catch (IOException $ioException) {
-            CommandOutput::writeErrorBlock($errorIo, sprintf('Cannot read the file %s. %s', $filePath, $ioException->getMessage()));
+            CommandOutput::writeErrorBlock($io, sprintf('Cannot read the file %s. %s', $filePath, $ioException->getMessage()));
 
             return Command::FAILURE;
         }
@@ -91,9 +89,7 @@ final readonly class ImportMapConfigurationCommand
         }
 
         if ($importAnalysisResult->hasErrors()) {
-            $errorIo->section('Errors');
-            CommandOutput::writeListing($errorIo, $importAnalysisResult->errors);
-            CommandOutput::writeErrorBlock($errorIo, 'No map was imported.');
+            CommandOutput::writeErrorBlock($io, 'No map was imported.', $importAnalysisResult->errors, 'Errors');
 
             return Command::FAILURE;
         }
@@ -101,7 +97,7 @@ final readonly class ImportMapConfigurationCommand
         try {
             $importPreview = $mapConfigurationImporter->buildPreview($importAnalysisResult);
         } catch (Throwable $exception) {
-            return $this->failWithoutReplacingAnyMap($errorIo, $exception);
+            return $this->failWithoutReplacingAnyMap($io, $exception);
         }
 
         $this->displayPreview($io, $importPreview);
@@ -115,11 +111,11 @@ final readonly class ImportMapConfigurationCommand
         try {
             $mapConfigurationImporter->replaceConfiguration($importAnalysisResult, $importPreview->configurationFingerprint);
         } catch (StaleConfigurationImportException) {
-            CommandOutput::writeErrorBlock($errorIo, 'The stored configuration changed during the import: no map was replaced. Run the import again.');
+            CommandOutput::writeErrorBlock($io, 'The stored configuration changed during the import: no map was replaced. Run the import again.');
 
             return Command::FAILURE;
         } catch (Throwable $exception) {
-            return $this->failWithoutReplacingAnyMap($errorIo, $exception);
+            return $this->failWithoutReplacingAnyMap($io, $exception);
         }
 
         $backupRecordingResult = ($this->configurationBackupRecorderProvider)()->record(ConfigurationBackupReason::Import);
@@ -137,10 +133,10 @@ final readonly class ImportMapConfigurationCommand
         return Command::SUCCESS;
     }
 
-    private function failWithoutReplacingAnyMap(SymfonyStyle $errorIo, Throwable $exception): int
+    private function failWithoutReplacingAnyMap(SymfonyStyle $io, Throwable $exception): int
     {
         $this->logger->error(sprintf(ConfigurationReplacementKind::Import->getFailureLogMessageFormat(), ThrowableLogDescriber::describe($exception)));
-        CommandOutput::writeErrorBlock($errorIo, 'The import failed, the error is logged: no map was replaced.');
+        CommandOutput::writeErrorBlock($io, 'The import failed, the error is logged: no map was replaced.');
 
         return Command::FAILURE;
     }

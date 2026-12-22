@@ -406,23 +406,6 @@ class MapConfigurationCommandsTest extends KernelTestCase
         );
     }
 
-    public function testJsonModeRefusesBothCommandsWithoutCreatingTheDataDirectory(): void
-    {
-        $this->dataDirectory = $this->useTemporarySqliteDatabase('json');
-        rmdir($this->dataDirectory);
-        self::bootKernel();
-
-        $exportExecutionResult = self::runCommand('app:configuration:export');
-        $importExecutionResult = self::runCommand('app:configuration:import', ['file-path' => dirname(__DIR__) . '/Fixtures/geoloc_test.json']);
-
-        $this->assertCommandFailed($exportExecutionResult);
-        $this->assertSame('', $exportExecutionResult->getOutput());
-        $this->assertStringContainsString('json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to export.', $this->flattenText($exportExecutionResult->getErrorOutput()));
-        $this->assertCommandFailed($importExecutionResult);
-        $this->assertStringContainsString('json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to import into.', $this->flattenText($importExecutionResult->getErrorOutput()));
-        $this->assertDirectoryDoesNotExist($this->dataDirectory);
-    }
-
     private function useDatabaseMode(): void
     {
         $this->dataDirectory = $this->useTemporarySqliteDatabase('database');

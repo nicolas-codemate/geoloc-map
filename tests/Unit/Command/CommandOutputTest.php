@@ -27,10 +27,19 @@ class CommandOutputTest extends TestCase
         $output = new BufferedOutput(OutputInterface::VERBOSITY_QUIET);
         $errorIo = new SymfonyStyle(new ArrayInput([]), $output);
 
-        CommandOutput::writeErrorBlock($errorIo, 'No map was imported.');
+        CommandOutput::writeErrorBlock($errorIo, 'No map was imported.', ['Object « <info>Van »'], 'Errors');
         $errorIo->writeln('A line that -q hides');
 
-        $this->assertStringContainsString('[ERROR] No map was imported.', $output->fetch());
+        $this->assertMatchesRegularExpression('/\A\s*Errors\n-+\n\s+\* Object « <info>Van »\n\s+\[ERROR\] No map was imported\.\s*\z/', $output->fetch());
         $this->assertSame(OutputInterface::VERBOSITY_QUIET, $output->getVerbosity());
+    }
+
+    public function testErrorBlockIsHiddenWhenSilent(): void
+    {
+        $output = new BufferedOutput(OutputInterface::VERBOSITY_SILENT);
+
+        CommandOutput::writeErrorBlock(new SymfonyStyle(new ArrayInput([]), $output), 'No map was imported.', ['Object « Van »']);
+
+        $this->assertSame('', $output->fetch());
     }
 }

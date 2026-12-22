@@ -6,8 +6,7 @@ namespace App\Command;
 
 use App\Enum\ConfigurationStorageMode;
 use App\Enum\EncryptionKeyOrigin;
-use App\Exception\InvalidConfigurationStorageModeException;
-use App\Exception\InvalidEncryptionKeyException;
+use App\Exception\ConfigurationErrorInterface;
 use App\Exception\UnreadableEncryptedFileException;
 use App\Repository\MapDefinitionRepository;
 use App\Security\ThrowableLogDescriber;
@@ -63,28 +62,19 @@ final readonly class VerifyEncryptedDataCommand
     ): int {
         try {
             $configurationStorageMode = $this->configuredStorageMode->resolve();
-        } catch (InvalidConfigurationStorageModeException $invalidConfigurationStorageModeException) {
-            CommandOutput::writeErrorLine($io, $invalidConfigurationStorageModeException->getMessage());
+
+            $encryptionKeyIsNeeded = match ($configurationStorageMode) {
+                ConfigurationStorageMode::Json => [] !== $encryptedFilePaths,
+                ConfigurationStorageMode::Database => true,
+            };
+            if ($encryptionKeyIsNeeded) {
+                ($this->geolocEncryptionKeyCheckerProvider)()->assertKeyIsValid();
+            }
+        } catch (ConfigurationErrorInterface $configurationError) {
+            CommandOutput::writeErrorLine($io, $configurationError->getMessage());
 
             return Command::FAILURE;
         }
-
-        $encryptionKeyIsNeeded = match ($configurationStorageMode) {
-            ConfigurationStorageMode::Json => [] !== $encryptedFilePaths,
-            ConfigurationStorageMode::Database => true,
-        };
-
-        if ($encryptionKeyIsNeeded) {
-            try {
-                ($this->geolocEncryptionKeyCheckerProvider)()->assertKeyIsValid();
-            } catch (InvalidEncryptionKeyException $invalidEncryptionKeyException) {
-                CommandOutput::writeErrorLine($io, $invalidEncryptionKeyException->getMessage());
-
-                return Command::FAILURE;
-            }
-        }
-
-        $errorIo = $io->getErrorStyle();
 
         try {
             [$checkedGeolocatedObjectCount, $unreadableValueLines] = match ($configurationStorageMode) {
@@ -117,13 +107,12 @@ final readonly class VerifyEncryptedDataCommand
             return Command::SUCCESS;
         }
 
-        CommandOutput::writeListing($errorIo, $unreadableValueLines);
-        CommandOutput::writeErrorBlock($errorIo, sprintf(
+        CommandOutput::writeErrorBlock($io, sprintf(
             '%s %d cannot be read. Check %s.',
             $checkedSummary,
             count($unreadableValueLines),
             $this->describeEncryptionKeyInUse(),
-        ));
+        ), $unreadableValueLines);
 
         return Command::FAILURE;
     }
