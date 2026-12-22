@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Model\GeolocatedObjectInterface;
+use App\Model\StoredMapPivot;
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
 use App\Service\DatabaseMapConfigurationSource;
@@ -104,18 +105,6 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
         $this->assertNull($this->databaseSource->findManualClosureByMapName('unknown_map'));
     }
 
-    public function testFindAllReturnsEveryMapConfigurationInInsertionOrder(): void
-    {
-        $this->storeMapConfigurations([['mapName' => 'zeta_map'], ['mapName' => 'alpha_map']]);
-
-        $this->assertSame(['zeta_map', 'alpha_map'], $this->extractMapNames($this->databaseSource->findAll()));
-    }
-
-    public function testFindAllReturnsNothingOnAnEmptyBase(): void
-    {
-        $this->assertSame([], $this->databaseSource->findAll());
-    }
-
     public function testFindByMapNameSkipsAnObjectThatCannotBeDecryptedAndLogsAnError(): void
     {
         $this->storeFleetMaps();
@@ -143,20 +132,6 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
         $this->assertNotNull($mapConfiguration);
         $this->assertSame([$this->buildFleetObject('Van'), $this->buildFleetObject('Bike')], $mapConfiguration['objects']);
         $this->assertOneDecryptionErrorNamesTheTruckWithoutAnySecret(ValueNotConvertible::class . ' < ' . InvalidArgumentException::class, $bufferingLogger->cleanLogs());
-    }
-
-    public function testFindAllSkipsAnObjectThatCannotBeDecryptedAndLogsAnError(): void
-    {
-        $this->storeFleetMaps();
-        $this->alterStoredQueryParameters('Truck');
-        $bufferingLogger = new BufferingLogger();
-
-        $mapConfigurations = $this->createDatabaseSourceLoggingTo($bufferingLogger)->findAll();
-
-        $this->assertSame([self::FLEET_MAP_NAME, 'parked_map'], $this->extractMapNames($mapConfigurations));
-        $this->assertSame([$this->buildFleetObject('Van'), $this->buildFleetObject('Bike')], $mapConfigurations[0]['objects']);
-        $this->assertSame([$this->buildFleetObject('Scooter')], $mapConfigurations[1]['objects']);
-        $this->assertOneDecryptionErrorNamesTheTruckWithoutAnySecret(DecryptionFailedException::class, $bufferingLogger->cleanLogs());
     }
 
     public function testFindSourceRevisionsByMapNameReturnsTheRevisionOfEachObjectEvenWhenItCannotBeDecrypted(): void
@@ -228,7 +203,7 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
         $this->assertSame([], $validationResult->errors);
         $this->storeMapConfigurations($validationResult->normalizedMapConfigurations);
 
-        $exportedMapConfigurations = $this->databaseSource->findAll();
+        $exportedMapConfigurations = $this->readStoredMapConfigurations();
 
         $this->assertSame($this->extractMapNames($pivotMapConfigurations), $this->extractMapNames($exportedMapConfigurations));
 
@@ -250,7 +225,7 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
         $this->deleteEveryMap();
         $this->storeMapConfigurations($exportedMapConfigurations);
 
-        $this->assertSame($exportedMapConfigurations, $this->databaseSource->findAll());
+        $this->assertSame($exportedMapConfigurations, $this->readStoredMapConfigurations());
     }
 
     private function storeFleetMaps(): void
@@ -332,10 +307,21 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
         return $sourceRevisionsByObjectName;
     }
 
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function readStoredMapConfigurations(): array
+    {
+        return array_map(
+            static fn(StoredMapPivot $storedMapPivot): array => $storedMapPivot->pivotMapConfiguration,
+            static::getContainer()->get(StoredMapPivotReader::class)->readAll(),
+        );
+    }
+
     private function deleteEveryMap(): void
     {
         $this->getDatabaseConnection()->executeStatement('DELETE FROM map_definition');
-        $this->assertSame([], $this->databaseSource->findAll());
+        $this->assertSame([], $this->readStoredMapConfigurations());
     }
 
     private function createMapConfigBuilder(MapConfigurationSourceInterface $mapConfigurationSource): MapConfigBuilder

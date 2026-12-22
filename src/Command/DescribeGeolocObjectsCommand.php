@@ -104,7 +104,7 @@ final readonly class DescribeGeolocObjectsCommand
     ): string {
         $waitingMapsSummary = sprintf(
             'GEOLOC_OBJECTS holds %d map(s) waiting for their import, with %d warning(s)',
-            count($analysisResult->normalizedMapConfigurations),
+            $analysisResult->countMaps(),
             count($analysisResult->warnings),
         );
 

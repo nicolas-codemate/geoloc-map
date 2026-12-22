@@ -7,9 +7,8 @@ namespace App\Service;
 use App\Controller\MapController;
 use App\Enum\PivotReadingMode;
 use App\Model\MapConfig;
+use App\Model\PivotMapNameRegistry;
 use App\Model\PivotMessages;
-use App\Model\PivotNameRegistry;
-use App\Model\PivotServedMapNameRegistry;
 use App\Validator\CustomMessageRequirements;
 use App\Validator\DefaultLatitudeRequirements;
 use App\Validator\DefaultLongitudeRequirements;
@@ -77,101 +76,58 @@ final readonly class PivotMapSectionValidator
     }
 
     /**
-     * @return array<string, mixed>|null null when the map is not a JSON object
-     */
-    public function validateMapInFile(mixed $mapConfiguration, int $mapRank, PivotNameRegistry $mapNameRegistry, PivotMessages $messages, PivotReadingMode $readingMode): ?array
-    {
-        $mapPositionInFile = self::describeMapPositionInFile($mapRank);
-        if (!PivotValueChecker::isJsonObject($mapConfiguration)) {
-            $messages->addError($mapPositionInFile, self::MAP_NOT_AN_OBJECT_MESSAGE);
-
-            return null;
-        }
-
-        $mapName = $mapConfiguration['mapName'] ?? null;
-        $mapNameViolations = $this->valueChecker->findViolations($mapName, new MapNameRequirements());
-        $mapNameIsValid = 0 === count($mapNameViolations);
-        $mapNameIsKept = !$mapNameIsValid && $readingMode->keepsTheValuesJsonModeKeeps() && self::isServedAndOpenedByTheAdministration($mapName);
-        $mapLabel = $mapNameIsValid && is_string($mapName)
-            ? self::describeMapInFile($mapName, $mapRank)
-            : $mapPositionInFile;
-        $mapNamePath = self::mapKeyPath($mapLabel, 'mapName');
-
-        $this->valueChecker->reportFoundViolations(
-            $mapNameViolations,
-            $mapNameIsKept ? PivotReadingMode::Tolerant : PivotReadingMode::Strict,
-            $mapNamePath,
-            $messages,
-            $mapNameIsKept && is_string($mapName) ? $messages->keptValueContext->describeConsequenceOfAKeptMapName($mapName) : '',
-        );
-
-        if (($mapNameIsValid || $mapNameIsKept) && is_string($mapName)) {
-            $mapNameRegistry->reportDuplicate($mapName, $mapNamePath, 'la ' . $mapPositionInFile, $messages);
-        }
-
-        return $this->readMap($mapConfiguration, $mapLabel, $messages, $readingMode);
-    }
-
-    /**
-     * Reads one map of the file the way json mode serves it: a map json mode never serves is dropped, and so is a map
-     * whose name differs only by case from an earlier one, since the administration does not tell such names apart.
-     * Any other map is read tolerantly and keeps its name, even one the import refuses.
+     * The import reads the whole map whatever its name, so one file reports all its errors together. The tolerant reading
+     * keeps the maps json mode serves: any other map is dropped, and so is a map whose name differs only by case from an
+     * earlier one, since the administration does not tell such names apart.
      *
-     * @return array<string, mixed>|null null when the map is dropped
+     * @return array<string, mixed>|null null when the map is not a JSON object, or when the tolerant reading drops it
      */
-    public function readMapInFileTolerantly(mixed $mapConfiguration, int $mapRank, PivotServedMapNameRegistry $servedMapNameRegistry, PivotMessages $messages): ?array
+    public function readMapInFile(mixed $mapConfiguration, int $mapRank, PivotMapNameRegistry $mapNameRegistry, PivotMessages $messages, PivotReadingMode $readingMode): ?array
     {
         $mapPositionInFile = self::describeMapPositionInFile($mapRank);
         if (!PivotValueChecker::isJsonObject($mapConfiguration)) {
-            $messages->addWarning($mapPositionInFile, self::MAP_NOT_AN_OBJECT_MESSAGE . ' ' . self::MAP_NOT_SERVED_IN_JSON_MODE_MESSAGE);
+            $messages->addErrorOrWarning($readingMode, $mapPositionInFile, self::MAP_NOT_AN_OBJECT_MESSAGE, self::MAP_NOT_SERVED_IN_JSON_MODE_MESSAGE);
 
             return null;
         }
 
         $mapName = $mapConfiguration['mapName'] ?? null;
         $mapNameViolationMessages = $this->valueChecker->listViolationMessages($mapName, new MapNameRequirements());
-        if (!is_string($mapName) || !self::isServedByTheMapRoute($mapName)) {
-            $messages->addWarning(
-                self::mapKeyPath($mapPositionInFile, 'mapName'),
-                implode(' ', [...$mapNameViolationMessages, self::MAP_NOT_SERVED_IN_JSON_MODE_MESSAGE]),
-            );
-
-            return null;
-        }
-
         $mapNameIsValid = [] === $mapNameViolationMessages;
-        $mapLabel = $mapNameIsValid ? self::describeMapInFile($mapName, $mapRank) : $mapPositionInFile;
+        $mapLabel = $mapNameIsValid && is_string($mapName) ? self::describeMapInFile($mapName, $mapRank) : $mapPositionInFile;
         $mapNamePath = self::mapKeyPath($mapLabel, 'mapName');
-        if (!self::isOpenedByTheAdministrationAddresses($mapName)) {
-            $messages->addWarning($mapNamePath, sprintf(self::MAP_NAME_OUT_OF_THE_ADMINISTRATION_ADDRESSES_MESSAGE, $mapName));
+        $keptValueContext = $messages->keptValueContext;
+        $mapNameIsRefusedButKept = !$mapNameIsValid && null !== $keptValueContext && self::isServedAndOpenedByTheAdministration($mapName);
 
+        $mapNameIsRegistered = false;
+        if (is_string($mapName) && ($mapNameIsValid || $mapNameIsRefusedButKept)) {
+            $mapNameIsRegistered = $mapNameRegistry->registerOrReportDuplicate($mapName, $mapNamePath, 'la ' . $mapPositionInFile, $messages, $readingMode);
+        } else {
+            self::reportRefusedMapName($mapName, $mapNameViolationMessages, $mapNamePath, $messages, $readingMode);
+        }
+
+        $mapIsDropped = match ($readingMode) {
+            // The import goes on to the other values, so one file reports the errors of its names and of its values together.
+            PivotReadingMode::Strict => false,
+            PivotReadingMode::Tolerant => !$mapNameIsRegistered,
+        };
+        if ($mapIsDropped) {
             return null;
         }
 
-        $mapIsKept = $servedMapNameRegistry->registerOrReportDuplicate($mapName, 'la ' . $mapPositionInFile, $mapNamePath, $messages);
-        if (!$mapIsKept) {
-            return null;
+        if ($mapNameIsRefusedButKept) {
+            $messages->addWarningWithConsequence($mapNamePath, $mapNameViolationMessages, $keptValueContext->describeConsequenceOfAKeptMapName($mapName));
         }
 
-        if (!$mapNameIsValid) {
-            $messages->addWarning(
-                $mapNamePath,
-                implode(' ', [...$mapNameViolationMessages, $messages->keptValueContext->describeConsequenceOfAKeptMapName($mapName)]),
-            );
-        }
+        $normalizedMapConfiguration = $this->readMap($mapConfiguration, $mapLabel, $messages, $readingMode);
 
-        $normalizedMapConfiguration = ['mapName' => $mapName, ...$this->readMap($mapConfiguration, $mapLabel, $messages, PivotReadingMode::Tolerant)];
-        if (!array_key_exists('time_ranges', $normalizedMapConfiguration)) {
-            return $normalizedMapConfiguration;
-        }
-
-        $normalizedMapConfiguration['time_ranges'] = array_values($normalizedMapConfiguration['time_ranges']);
-        $mapHadTimeRules = [] !== $mapConfiguration['time_ranges'];
-        if ($mapHadTimeRules && [] === $normalizedMapConfiguration['time_ranges']) {
-            $messages->addWarning(self::mapKeyPath($mapLabel, 'time_ranges'), self::EVERY_TIME_RULE_DROPPED_MESSAGE);
-        }
-
-        return $normalizedMapConfiguration;
+        return match ($readingMode) {
+            PivotReadingMode::Strict => $normalizedMapConfiguration,
+            PivotReadingMode::Tolerant => [
+                'mapName' => $mapName,
+                ...self::listKeptTimeRules($normalizedMapConfiguration, $mapConfiguration, $mapLabel, $messages),
+            ],
+        };
     }
 
     /**
@@ -197,6 +153,42 @@ final readonly class PivotMapSectionValidator
     }
 
     /**
+     * @param list<string> $mapNameViolationMessages
+     */
+    private static function reportRefusedMapName(mixed $mapName, array $mapNameViolationMessages, string $mapNamePath, PivotMessages $messages, PivotReadingMode $readingMode): void
+    {
+        match ($readingMode) {
+            PivotReadingMode::Strict => $messages->addErrors($mapNamePath, $mapNameViolationMessages),
+            PivotReadingMode::Tolerant => is_string($mapName) && self::isServedByTheMapRoute($mapName)
+                ? $messages->addWarning($mapNamePath, sprintf(self::MAP_NAME_OUT_OF_THE_ADMINISTRATION_ADDRESSES_MESSAGE, $mapName))
+                : $messages->addWarningWithConsequence($mapNamePath, $mapNameViolationMessages, self::MAP_NOT_SERVED_IN_JSON_MODE_MESSAGE),
+        };
+    }
+
+    /**
+     * The tolerant reading leaves a hole for each time rule it drops, while a stored map holds a list.
+     *
+     * @param array<string, mixed> $normalizedMapConfiguration
+     * @param array<mixed>         $mapConfiguration the map as written in the file
+     *
+     * @return array<string, mixed>
+     */
+    private static function listKeptTimeRules(array $normalizedMapConfiguration, array $mapConfiguration, string $mapLabel, PivotMessages $messages): array
+    {
+        if (!array_key_exists('time_ranges', $normalizedMapConfiguration)) {
+            return $normalizedMapConfiguration;
+        }
+
+        $normalizedMapConfiguration['time_ranges'] = array_values($normalizedMapConfiguration['time_ranges']);
+        $mapHadTimeRules = [] !== $mapConfiguration['time_ranges'];
+        if ($mapHadTimeRules && [] === $normalizedMapConfiguration['time_ranges']) {
+            $messages->addWarning(self::mapKeyPath($mapLabel, 'time_ranges'), self::EVERY_TIME_RULE_DROPPED_MESSAGE);
+        }
+
+        return $normalizedMapConfiguration;
+    }
+
+    /**
      * The import refuses the whole file on any error, so the values it returns for an invalid map are never used.
      *
      * @param array<mixed> $mapConfiguration
@@ -210,7 +202,7 @@ final readonly class PivotMapSectionValidator
 
         $normalizedMapConfiguration = match ($readingMode) {
             // The import keeps the keys in the order of the file, the tolerant reading builds the map in its own order.
-            PivotReadingMode::Strict, PivotReadingMode::StrictKeepingJsonModeValues => $knownValues,
+            PivotReadingMode::Strict => $knownValues,
             PivotReadingMode::Tolerant => [],
         };
 
@@ -301,8 +293,7 @@ final readonly class PivotMapSectionValidator
     }
 
     /**
-     * The tolerant reading keeps a whole number inside the range of the constraint but not a multiple of its unit: json
-     * mode has always served it.
+     * json mode has always served a whole number inside the range of the constraint but not a multiple of its unit.
      *
      * @param array<string, mixed> $knownValues
      */
@@ -331,15 +322,23 @@ final readonly class PivotMapSectionValidator
             return $value;
         }
 
-        $valueIsKeptInJsonMode = is_int($value) && $value >= $minimum && $value <= $maximum;
-        $valueIsKept = $valueIsKeptInJsonMode && $readingMode->keepsTheValuesJsonModeKeeps();
-        $consequenceWhenTolerant = $valueIsKeptInJsonMode
-            ? $messages->keptValueContext->describeConsequenceOfAKeptValue()
-            : sprintf(self::DEFAULT_VALUE_APPLIED_MESSAGE, $defaultValue, $defaultValueUnit);
-        $readingModeOfTheViolations = $valueIsKept ? PivotReadingMode::Tolerant : $readingMode;
-        $messages->addViolations($readingModeOfTheViolations, $mapKeyPath, $violationMessages, $consequenceWhenTolerant, [], self::describeValueRead($value, $defaultValueUnit));
+        $valueRead = self::describeValueRead($value, $defaultValueUnit);
+        $violationMessagesWithValueRead = array_map(static fn(string $violationMessage): string => $violationMessage . $valueRead, $violationMessages);
+        $keptValueContext = $messages->keptValueContext;
+        if (null !== $keptValueContext && is_int($value) && $value >= $minimum && $value <= $maximum) {
+            $messages->addWarningWithConsequence($mapKeyPath, $violationMessagesWithValueRead, $keptValueContext->describeConsequenceOfAKeptValue());
 
-        return $valueIsKeptInJsonMode ? $value : $defaultWholeNumber;
+            return $value;
+        }
+
+        $messages->addViolations(
+            $readingMode,
+            $mapKeyPath,
+            $violationMessagesWithValueRead,
+            sprintf(self::DEFAULT_VALUE_APPLIED_MESSAGE, $defaultValue, $defaultValueUnit),
+        );
+
+        return $defaultWholeNumber;
     }
 
     private static function isServedAndOpenedByTheAdministration(mixed $mapName): bool
@@ -426,7 +425,7 @@ final readonly class PivotMapSectionValidator
     private static function warnAboutAbsentValue(PivotReadingMode $readingMode, string $path, string $message, PivotMessages $messages): void
     {
         match ($readingMode) {
-            PivotReadingMode::Strict, PivotReadingMode::StrictKeepingJsonModeValues => $messages->addWarning($path, $message),
+            PivotReadingMode::Strict => $messages->addWarning($path, $message),
             PivotReadingMode::Tolerant => null,
         };
     }

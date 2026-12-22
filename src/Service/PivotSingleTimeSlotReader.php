@@ -46,13 +46,13 @@ final readonly class PivotSingleTimeSlotReader
 
         if (!self::reportBoundsThatAreNotStrings($normalizedTimeRule, $timeRulePath, $messages, $readingMode)) {
             return match ($readingMode) {
-                PivotReadingMode::Strict, PivotReadingMode::StrictKeepingJsonModeValues => $normalizedTimeRule,
+                PivotReadingMode::Strict => $normalizedTimeRule,
                 PivotReadingMode::Tolerant => null,
             };
         }
 
         return match ($readingMode) {
-            PivotReadingMode::Strict, PivotReadingMode::StrictKeepingJsonModeValues => $this->validateSingleSlot($normalizedTimeRule, $timeRulePath, $messages),
+            PivotReadingMode::Strict => $this->validateSingleSlot($normalizedTimeRule, $timeRulePath, $messages),
             PivotReadingMode::Tolerant => $this->keepSingleSlotOrReplaceItsBounds($normalizedTimeRule, $timeRulePath, $messages),
         };
     }
@@ -182,13 +182,12 @@ final readonly class PivotSingleTimeSlotReader
         string $timeRulePath,
         PivotMessages $messages,
     ): array {
-        $explanation = implode(' ', $violationMessages);
         $openMinutes = self::listMinutesOpenedByLegacyBounds($startTime, $endTime);
 
         // A slot must end after it starts, so a single open minute cannot be kept: closing the day is closer to it than opening it.
         if (count($openMinutes) <= 1) {
             $closedRuleMessage = [] === $openMinutes ? self::TIME_RULE_APPLIED_AS_CLOSED_MESSAGE : self::ONE_MINUTE_TIME_RULE_APPLIED_AS_CLOSED_MESSAGE;
-            $messages->addWarning($timeRulePath, $explanation . ' ' . $closedRuleMessage . self::suggestCorrectedBounds($startTime, $endTime));
+            $messages->addWarningWithConsequence($timeRulePath, $violationMessages, $closedRuleMessage . self::suggestCorrectedBounds($startTime, $endTime));
             unset($normalizedTimeRule['endTime']);
 
             return [...$normalizedTimeRule, 'startTime' => TimeRule::CLOSED_KEYWORD];
@@ -196,9 +195,10 @@ final readonly class PivotSingleTimeSlotReader
 
         $firstOpenMinute = $openMinutes[0];
         $lastOpenMinute = $openMinutes[count($openMinutes) - 1];
-        $messages->addWarning(
+        $messages->addWarningWithConsequence(
             $timeRulePath,
-            $explanation . ' ' . sprintf(self::TIME_SLOT_APPLIED_MESSAGE, $firstOpenMinute, $lastOpenMinute),
+            $violationMessages,
+            sprintf(self::TIME_SLOT_APPLIED_MESSAGE, $firstOpenMinute, $lastOpenMinute),
         );
 
         return [...$normalizedTimeRule, 'startTime' => $firstOpenMinute, 'endTime' => $lastOpenMinute];

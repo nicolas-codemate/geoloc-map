@@ -72,7 +72,7 @@ class AdministrationPendingConfigurationPreviewController extends AbstractContro
         MapConfigurationImportPreview $importPreview,
     ): Response {
         return $this->render('admin/configuration/preview.html.twig', [
-            'importedMapCount' => count($importAnalysisResult->normalizedMapConfigurations),
+            'importedMapCount' => $importAnalysisResult->countMaps(),
             'importWarnings' => $importAnalysisResult->warnings,
             'importPreview' => $importPreview,
             'pendingConfigurationId' => $pendingImport->id,
@@ -89,7 +89,7 @@ class AdministrationPendingConfigurationPreviewController extends AbstractContro
         return $this->render('admin/backup/restore.html.twig', [
             'restoreHeading' => 'Restaurer le fichier de sauvegarde ?',
             'restoreSource' => 'du fichier',
-            'restoredMapCount' => count($importAnalysisResult->normalizedMapConfigurations),
+            'restoredMapCount' => $importAnalysisResult->countMaps(),
             'restorePreview' => $restorePreview,
             'restoreWarnings' => $importAnalysisResult->warnings,
             'refusedBackupErrors' => [],

@@ -139,7 +139,7 @@ class GeolocEncryptionKeyFileTest extends KernelTestCase
 
         $mapDefinitionRepository = static::getContainer()->get(MapDefinitionRepository::class);
         $this->assertInstanceOf(MapDefinitionRepository::class, $mapDefinitionRepository);
-        $mapDefinition = $mapDefinitionRepository->findOneWithTimeRulesAndGeolocatedObjectsByName(self::MAP_NAME);
+        $mapDefinition = $mapDefinitionRepository->findOneWithTimeRulesByName(self::MAP_NAME);
         $this->assertInstanceOf(MapDefinition::class, $mapDefinition);
 
         $geolocatedObjects = $mapDefinition->getGeolocatedObjects()->getValues();

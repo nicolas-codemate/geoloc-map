@@ -27,32 +27,6 @@ class MapDefinitionRepository extends ServiceEntityRepository
         parent::__construct($registry, MapDefinition::class);
     }
 
-    public function findOneWithTimeRulesAndGeolocatedObjectsByName(string $mapName): ?MapDefinition
-    {
-        /** @var MapDefinition|null $mapDefinition */
-        $mapDefinition = $this->createQueryBuilderWithTimeRulesAndGeolocatedObjects()
-            ->where('mapDefinition.name = :mapName')
-            ->setParameter('mapName', $mapName)
-            ->getQuery()
-            ->getOneOrNullResult();
-
-        return $mapDefinition;
-    }
-
-    /**
-     * @return list<MapDefinition>
-     */
-    public function findAllWithTimeRulesAndGeolocatedObjects(): array
-    {
-        /** @var list<MapDefinition> $mapDefinitions */
-        $mapDefinitions = $this->createQueryBuilderWithTimeRulesAndGeolocatedObjects()
-            ->orderBy('mapDefinition.id', SortDirection::Ascending)
-            ->getQuery()
-            ->getResult();
-
-        return $mapDefinitions;
-    }
-
     public function findOneWithTimeRulesByName(string $mapName): ?MapDefinition
     {
         /** @var MapDefinition|null $mapDefinition */
@@ -487,14 +461,6 @@ class MapDefinitionRepository extends ServiceEntityRepository
             ->andWhere('IDENTITY(geolocatedObject.mapDefinition) = :mapDefinitionId')
             ->setParameter('geolocatedObjectId', $geolocatedObjectId)
             ->setParameter('mapDefinitionId', $mapDefinitionId);
-    }
-
-    private function createQueryBuilderWithTimeRulesAndGeolocatedObjects(): QueryBuilder
-    {
-        return $this->createQueryBuilder('mapDefinition')
-            ->addSelect('timeRule', 'geolocatedObject')
-            ->leftJoin('mapDefinition.timeRules', 'timeRule')
-            ->leftJoin('mapDefinition.geolocatedObjects', 'geolocatedObject');
     }
 
     private function createQueryBuilderWithTimeRules(): QueryBuilder

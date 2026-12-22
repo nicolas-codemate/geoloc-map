@@ -10,24 +10,36 @@ namespace App\Model;
 final class PivotNameRegistry
 {
     /**
-     * @var array<string, string>
+     * @var array<string, array{name: string, ownerDescription: string}>
      */
-    private array $ownerDescriptionsByLowercasedName = [];
+    private array $firstHoldersByLowercasedName = [];
+
+    /**
+     * @return bool true when the name is registered, false when it is already used
+     */
+    public function registerOrReportDuplicate(string $name, string $namePath, string $ownerDescription, PivotMessages $messages): bool
+    {
+        $earlierHolder = $this->registerOrFindEarlierHolder($name, $ownerDescription);
+        if (null === $earlierHolder) {
+            return true;
+        }
+
+        $messages->addError($namePath, sprintf('le nom « %s » est déjà utilisé par %s.', $name, $earlierHolder['ownerDescription']));
+
+        return false;
+    }
 
     /**
      * Names are compared ignoring case, like the forms do, so « Car » and « car » are duplicates.
+     *
+     * @return array{name: string, ownerDescription: string}|null null when the name is registered
      */
-    public function reportDuplicate(string $name, string $namePath, string $ownerDescription, PivotMessages $messages): void
+    public function registerOrFindEarlierHolder(string $name, string $ownerDescription): ?array
     {
         $lowercasedName = mb_strtolower($name);
-        $earlierOwnerDescription = $this->ownerDescriptionsByLowercasedName[$lowercasedName] ?? null;
+        $earlierHolder = $this->firstHoldersByLowercasedName[$lowercasedName] ?? null;
+        $this->firstHoldersByLowercasedName[$lowercasedName] ??= ['name' => $name, 'ownerDescription' => $ownerDescription];
 
-        if (null === $earlierOwnerDescription) {
-            $this->ownerDescriptionsByLowercasedName[$lowercasedName] = $ownerDescription;
-
-            return;
-        }
-
-        $messages->addError($namePath, sprintf('le nom « %s » est déjà utilisé par %s.', $name, $earlierOwnerDescription));
+        return $earlierHolder;
     }
 }

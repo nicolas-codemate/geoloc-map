@@ -28,11 +28,6 @@ final readonly class JsonMapConfigurationSource implements MapConfigurationSourc
         );
     }
 
-    public function findAll(): array
-    {
-        return array_values(array_filter($this->mapConfigurations, is_array(...)));
-    }
-
     public function hasMapNamed(string $mapName): bool
     {
         return null !== $this->findByMapName($mapName);

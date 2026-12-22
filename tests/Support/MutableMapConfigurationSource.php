@@ -35,11 +35,6 @@ final class MutableMapConfigurationSource implements MapConfigurationSourceInter
         return $this->currentSource()->findByMapName($mapName);
     }
 
-    public function findAll(): array
-    {
-        return $this->currentSource()->findAll();
-    }
-
     public function hasMapNamed(string $mapName): bool
     {
         return $this->currentSource()->hasMapNamed($mapName);

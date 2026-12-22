@@ -56,12 +56,12 @@ class MapDefinition
     private int $timeRulesVersion = 1;
 
     /** @var Collection<int, TimeRuleDefinition> */
-    #[ORM\OneToMany(targetEntity: TimeRuleDefinition::class, mappedBy: 'mapDefinition', cascade: ['persist', 'remove'], orphanRemoval: true)]
+    #[ORM\OneToMany(targetEntity: TimeRuleDefinition::class, mappedBy: 'mapDefinition', cascade: ['persist'])]
     #[ORM\OrderBy(['position' => SortDirection::Ascending])]
     private Collection $timeRules;
 
     /** @var Collection<int, GeolocatedObjectDefinition> */
-    #[ORM\OneToMany(targetEntity: GeolocatedObjectDefinition::class, mappedBy: 'mapDefinition', cascade: ['persist', 'remove'], orphanRemoval: true)]
+    #[ORM\OneToMany(targetEntity: GeolocatedObjectDefinition::class, mappedBy: 'mapDefinition', cascade: ['persist'])]
     #[ORM\OrderBy(['position' => SortDirection::Ascending])]
     private Collection $geolocatedObjects;
 

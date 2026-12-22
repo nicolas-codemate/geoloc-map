@@ -12,6 +12,7 @@ use App\Validator\GeolocatedObjectNameRequirements;
 use App\Validator\GeolocatedObjectUrlRequirements;
 use App\Validator\HttpSourceRequirements;
 use App\Validator\QueryParameterKeyRequirements;
+use Symfony\Component\Validator\Constraint;
 use Symfony\Component\Validator\Constraints\Url;
 
 /**
@@ -51,7 +52,7 @@ final readonly class PivotObjectsValidator
         }
 
         return match ($readingMode) {
-            PivotReadingMode::Strict, PivotReadingMode::StrictKeepingJsonModeValues => $this->validateEveryObject($objects, $objectsPath, $messages, $readingMode),
+            PivotReadingMode::Strict => $this->validateEveryObject($objects, $objectsPath, $messages),
             PivotReadingMode::Tolerant => $this->keepReadableObjects($objects, $objectsPath, $messages),
         };
     }
@@ -61,17 +62,13 @@ final readonly class PivotObjectsValidator
      *
      * @return list<array<string, mixed>>
      */
-    private function validateEveryObject(array $objects, string $objectsPath, PivotMessages $messages, PivotReadingMode $readingMode): array
+    private function validateEveryObject(array $objects, string $objectsPath, PivotMessages $messages): array
     {
         $normalizedObjects = [];
         $objectNameRegistry = new PivotNameRegistry();
         foreach ($objects as $objectIndex => $object) {
             $objectPath = sprintf('%s[%d]', $objectsPath, $objectIndex);
             $normalizedObjects[] = $this->validateObject($object, $objectPath, $objectIndex, $objectNameRegistry, $messages);
-
-            if ($readingMode->keepsTheValuesJsonModeKeeps()) {
-                self::turnUrlFormatErrorsIntoWarnings($messages, $messages, $objectPath . '.url');
-            }
         }
 
         return $normalizedObjects;
@@ -88,13 +85,11 @@ final readonly class PivotObjectsValidator
         $objectNameRegistry = new PivotNameRegistry();
         foreach ($objects as $objectIndex => $object) {
             $objectPath = sprintf('%s[%d]', $objectsPath, $objectIndex);
-            $urlPath = $objectPath . '.url';
             $objectNameRegistryBeforeThisObject = clone $objectNameRegistry;
-            $objectMessages = new PivotMessages();
+            $objectMessages = new PivotMessages($messages->keptValueContext);
             $normalizedObject = $this->validateObject($object, $objectPath, $objectIndex, $objectNameRegistry, $objectMessages);
 
             $messages->appendWarningsFrom($objectMessages);
-            self::turnUrlFormatErrorsIntoWarnings($objectMessages, $messages, $urlPath);
 
             if (!$objectMessages->hasErrors()) {
                 $keptObjects[] = $normalizedObject;
@@ -107,23 +102,6 @@ final readonly class PivotObjectsValidator
         }
 
         return $keptObjects;
-    }
-
-    /**
-     * A text that is not an absolute URL, for example one holding a space, has always been requested as it is in json mode.
-     */
-    private static function turnUrlFormatErrorsIntoWarnings(PivotMessages $messagesHoldingTheErrors, PivotMessages $messagesReceivingTheWarnings, string $urlPath): void
-    {
-        $urlFormatMessages = $messagesHoldingTheErrors->removeErrorsWithViolationCode($urlPath, Url::INVALID_URL_ERROR);
-
-        foreach ($urlFormatMessages as $urlFormatMessage) {
-            $messagesReceivingTheWarnings->addViolations(
-                PivotReadingMode::Tolerant,
-                $urlPath,
-                [$urlFormatMessage],
-                $messagesReceivingTheWarnings->keptValueContext->describeConsequenceOfAKeptValue(),
-            );
-        }
     }
 
     /**
@@ -143,7 +121,7 @@ final readonly class PivotObjectsValidator
         $objectName = $normalizedObject['name'] ?? null;
         $objectNameIsValid = $this->valueChecker->reportViolations($objectName, new GeolocatedObjectNameRequirements(), $objectPath . '.name', $messages);
         if ($objectNameIsValid && is_string($objectName)) {
-            $objectNameRegistry->reportDuplicate($objectName, $objectPath . '.name', sprintf('objects[%d]', $objectIndex), $messages);
+            $objectNameRegistry->registerOrReportDuplicate($objectName, $objectPath . '.name', sprintf('objects[%d]', $objectIndex), $messages);
         }
 
         $this->validateSource($normalizedObject, $objectPath, $messages);
@@ -183,7 +161,27 @@ final readonly class PivotObjectsValidator
         }
 
         foreach (HttpSourceRequirements::constraintsByPivotKey() as $pivotKey => $constraint) {
-            $this->valueChecker->reportViolations($normalizedObject[$pivotKey] ?? null, $constraint, $objectPath . '.' . $pivotKey, $messages);
+            $this->validateSourceValue($normalizedObject[$pivotKey] ?? null, $constraint, $objectPath . '.' . $pivotKey, $messages);
+        }
+    }
+
+    /**
+     * A text that is not an absolute URL, for example one holding a space, has always been requested as it is in json mode.
+     */
+    private function validateSourceValue(mixed $sourceValue, Constraint $constraint, string $sourceValuePath, PivotMessages $messages): void
+    {
+        $keptValueContext = $messages->keptValueContext;
+
+        foreach ($this->valueChecker->findViolations($sourceValue, $constraint) as $violation) {
+            $violationMessage = (string) $violation->getMessage();
+
+            if (null !== $keptValueContext && Url::INVALID_URL_ERROR === $violation->getCode()) {
+                $messages->addWarningWithConsequence($sourceValuePath, [$violationMessage], $keptValueContext->describeConsequenceOfAKeptValue());
+
+                continue;
+            }
+
+            $messages->addError($sourceValuePath, $violationMessage);
         }
     }
 

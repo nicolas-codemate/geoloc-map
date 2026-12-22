@@ -129,7 +129,7 @@ final readonly class ImportMapConfigurationCommand
 
         $io->success(sprintf(
             '%d map(s) imported: the stored configuration is replaced.',
-            count($importAnalysisResult->normalizedMapConfigurations),
+            $importAnalysisResult->countMaps(),
         ));
 
         if ($backupRecordingResult->status->hasFailed()) {
