@@ -260,6 +260,24 @@ class VerifyEncryptedDataCommandTest extends KernelTestCase
         $this->assertDisplayHoldsNoSecretAndNoKey($executionResult);
     }
 
+    public function testKeyFilePathHoldingAConsoleTagIsPrintedAsItIs(): void
+    {
+        $this->dataDirectory = $this->useTemporarySqliteDatabase('database') . '/<info>data';
+        mkdir($this->dataDirectory);
+        $this->setTestEnvironmentVariable('GEOLOC_DATA_DIR', $this->dataDirectory);
+        $this->removeEncryptionKeyEnvironmentValue();
+        file_put_contents($this->dataDirectory . '/encryption.key', $this->testSuiteEncryptionKey);
+        $this->createDatabaseSchema(self::bootKernel());
+        $alteredFilePath = $this->writeEncryptedFile('altered.enc');
+        $this->flipLastByteOfFile($alteredFilePath);
+
+        $executionResult = $this->runVerifyCommand([$alteredFilePath]);
+
+        $this->assertCommandFailed($executionResult);
+        $displayWithoutSpaces = (string) preg_replace('/\s+/', '', $executionResult->getErrorOutput());
+        $this->assertStringContainsString(sprintf('Checkthekeyfile"%s/encryption.key".', $this->dataDirectory), $displayWithoutSpaces);
+    }
+
     public function testBaseWrittenWithAnotherKeyNamesTheKeyFileInUse(): void
     {
         $this->storeFleetMapsInDatabaseMode($this->testSuiteEncryptionKey);
