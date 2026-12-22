@@ -44,6 +44,7 @@ class WallClockIntervalListTest extends TestCase
         yield 'open before the jump only' => [[[30, 136]], [[120, 180]], [[30, 120]]];
         yield 'open after the jump only' => [[[150, 601]], [[120, 180]], [[180, 601]]];
         yield 'open on both sides of the jump' => [[[60, 131], [160, 1081]], [[120, 180]], [[60, 1081]]];
+        yield 'opening one minute before the jump' => [[[119, 1081]], [[120, 180]], [[119, 1081]]];
         yield 'jump ending after midnight, first day open when the clocks jump' => [[[600, 1420]], [[1410, 1440]], [[600, 1440]]];
         yield 'jump ending after midnight, first day closed when the clocks jump' => [[[1410, 1440]], [[1410, 1440]], []];
         yield 'jump ending after midnight, next day' => [[[0, 720]], [[0, 30]], [[30, 720]]];

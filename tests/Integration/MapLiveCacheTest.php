@@ -17,6 +17,7 @@ class MapLiveCacheTest extends KernelTestCase
     use MapLiveBuildingTrait;
 
     private const MAP_NAME = 'cache_test_map';
+    private const float LARGEST_SANDBOX_MOVE_IN_DEGREES = 0.002;
 
     private int $sourceCallsCount = 0;
     private MapLive $mapLive;
@@ -84,7 +85,15 @@ class MapLiveCacheTest extends KernelTestCase
         $this->assertEqualsWithDelta(self::FIRST_SOURCE_LATITUDE, $realPosition['lat'], self::LATITUDE_TOLERANCE);
     }
 
-    private function buildMapLiveOnSource(string $mapName, string $sourceUrl, bool $isSandboxed = false): MapLive
+    public function testASandboxedObjectMovesFromItsCachedPositionNotFromTheDefaultCoordinates(): void
+    {
+        $firstPosition = $this->getFirstMarkerPosition($this->buildMapLiveOnSource(self::MAP_NAME, self::FIRST_SOURCE_URL, isSandboxed: true));
+        $nextPosition = $this->getFirstMarkerPosition($this->buildMapLiveOnSource(self::MAP_NAME, self::FIRST_SOURCE_URL, isSandboxed: true, defaultLatitude: 10.0));
+
+        $this->assertEqualsWithDelta($firstPosition['lat'], $nextPosition['lat'], self::LARGEST_SANDBOX_MOVE_IN_DEGREES);
+    }
+
+    private function buildMapLiveOnSource(string $mapName, string $sourceUrl, bool $isSandboxed = false, float $defaultLatitude = 48.8575): MapLive
     {
         $countingHttpClient = new MockHttpClient(function (string $method, string $url): MockResponse {
             ++$this->sourceCallsCount;
@@ -95,7 +104,7 @@ class MapLiveCacheTest extends KernelTestCase
         $mapConfigurationSource = new JsonMapConfigurationSource([
             [
                 'mapName' => $mapName,
-                'default_latitude' => 48.8575,
+                'default_latitude' => $defaultLatitude,
                 'default_longitude' => 2.3514,
                 'default_zoom_level' => 12,
                 'refresh_interval' => 5000,

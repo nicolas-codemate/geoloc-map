@@ -61,6 +61,10 @@ class GeolocationSourceStatusTest extends TestCase
             ->withFailure($this->createUtcDate('2026-12-12 10:00:00'), GeolocationSourceFailure::Unreachable, null);
 
         $this->assertSame($receivedAt, $status->lastPositionReceivedAt);
+
+        $statusAfterASecondFailure = $status->withFailure($this->createUtcDate('2026-12-12 10:12:00'), GeolocationSourceFailure::Unreachable, null);
+
+        $this->assertSame($receivedAt, $statusAfterASecondFailure->lastPositionReceivedAt);
     }
 
     public function testReceivedPositionClearsTheFailure(): void

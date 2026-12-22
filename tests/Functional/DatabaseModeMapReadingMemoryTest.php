@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Service\MapConfigBuilder;
+use App\Service\MapConfigurationWarningLogger;
 use App\Tests\Support\DeliveryVanMapTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
@@ -39,7 +40,7 @@ class DatabaseModeMapReadingMemoryTest extends WebTestCase
 
         $client->request('GET', '/fleet');
         self::assertResponseIsSuccessful();
-        $this->assertSame([], $this->readEntriesKeptByTheBuilder($builder));
+        $this->assertSame([], $this->readEntriesKeptByTheService($builder));
 
         $crawler = $client->request('GET', '/admin/maps/fleet/edit');
         $editForm = $crawler->selectButton('Enregistrer')->form(['map_settings[name]' => 'renamed']);
@@ -49,7 +50,7 @@ class DatabaseModeMapReadingMemoryTest extends WebTestCase
         $client->request('GET', '/renamed');
         self::assertResponseIsSuccessful();
 
-        $this->assertSame([], $this->readEntriesKeptByTheBuilder($builder));
+        $this->assertSame([], $this->readEntriesKeptByTheService($builder));
 
         $crawler = $client->request('GET', '/admin/maps/renamed/delete');
         $client->submit($crawler->selectButton('Supprimer la carte')->form());
@@ -57,7 +58,7 @@ class DatabaseModeMapReadingMemoryTest extends WebTestCase
         $client->request('GET', '/renamed');
         self::assertResponseStatusCodeSame(404);
 
-        $this->assertSame([], $this->readEntriesKeptByTheBuilder($builder));
+        $this->assertSame([], $this->readEntriesKeptByTheService($builder));
     }
 
     public function testAFaultyMapWritesItsWarningOnceOnTheChannelWrittenAtOnceInProduction(): void
@@ -79,23 +80,30 @@ class DatabaseModeMapReadingMemoryTest extends WebTestCase
         $this->assertCount(1, $logs);
         $this->assertStringStartsWith('Map "fleet": configuration warning: ', $logs[0][1]);
         $this->assertStringContainsString('refresh_interval', $logs[0][1]);
+        $this->assertStringContainsString('1500 ms', $logs[0][1]);
+
+        $warningLogger = static::getContainer()->get(MapConfigurationWarningLogger::class);
+        $this->assertInstanceOf(MapConfigurationWarningLogger::class, $warningLogger);
+        $entriesKeptByTheWarningLogger = $this->readEntriesKeptByTheService($warningLogger);
+        $this->assertCount(1, $entriesKeptByTheWarningLogger);
+        $this->assertStringNotContainsString('1500 ms', serialize($entriesKeptByTheWarningLogger));
     }
 
     /**
-     * Every array the builder holds between two requests, whatever the name of its property.
+     * Every array the service holds between two requests, whatever the name of its property.
      *
      * @return array<int|string, mixed>
      */
-    private function readEntriesKeptByTheBuilder(MapConfigBuilder $builder): array
+    private function readEntriesKeptByTheService(object $service): array
     {
-        $entriesKeptByTheBuilder = [];
-        foreach ((new ReflectionObject($builder))->getProperties() as $property) {
-            $propertyValue = $property->getValue($builder);
+        $entriesKeptByTheService = [];
+        foreach ((new ReflectionObject($service))->getProperties() as $property) {
+            $propertyValue = $property->getValue($service);
             if (is_array($propertyValue)) {
-                $entriesKeptByTheBuilder += $propertyValue;
+                $entriesKeptByTheService += $propertyValue;
             }
         }
 
-        return $entriesKeptByTheBuilder;
+        return $entriesKeptByTheService;
     }
 }

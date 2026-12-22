@@ -623,6 +623,16 @@ class MapScheduleStateCalculatorTest extends TestCase
 
         $this->assertSame('2026-10-25', $autumnClockChangeDay->startOfDay->format('Y-m-d'));
         $this->assertSame([[480, 1081]], $this->listBoundsOfWallClockIntervals($autumnClockChangeDay));
+
+        $mapDefinitionOpenOnTheNextSpringChange = $this->buildMapDefinitionWithRules([
+            [['2027-03-28'], TimeRuleMode::TimeSlots, [['startTime' => '02:00', 'endTime' => '03:30']]],
+        ]);
+
+        $particularDaySchedules = $this->calculator->calculateParticularDaySchedules($this->calculator->buildTimeRuleContainer($mapDefinitionOpenOnTheNextSpringChange), $this->at('2026-06-01 10:00'), 10);
+
+        $this->assertCount(1, $particularDaySchedules);
+        $this->assertSame('2027-03-28', $particularDaySchedules[0]->startOfDay->format('Y-m-d'));
+        $this->assertSame([[180, 211]], $this->listBoundsOfWallClockIntervals($particularDaySchedules[0]));
     }
 
     /**
