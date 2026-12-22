@@ -6,12 +6,11 @@ namespace App\Command;
 
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationReplacementKind;
-use App\Exception\InvalidEncryptionKeyException;
+use App\Exception\ConfigurationErrorInterface;
 use App\Exception\StaleConfigurationImportException;
 use App\Model\MapConfigurationImportPreview;
 use App\Security\ThrowableLogDescriber;
 use App\Service\ConfigurationBackupRecorder;
-use App\Service\ConfiguredStorageMode;
 use App\Service\GeolocEncryptionKeyChecker;
 use App\Service\MapConfigurationImporter;
 use Closure;
@@ -21,7 +20,6 @@ use Symfony\Component\Console\Attribute\Argument;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Attribute\Option;
 use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\Filesystem\Exception\IOException;
@@ -41,7 +39,7 @@ final readonly class ImportMapConfigurationCommand
      * @param Closure(): GeolocEncryptionKeyChecker $geolocEncryptionKeyCheckerProvider
      */
     public function __construct(
-        private ConfiguredStorageMode $configuredStorageMode,
+        private DatabaseModeRequirement $databaseModeRequirement,
         #[AutowireServiceClosure(MapConfigurationImporter::class)]
         private Closure $mapConfigurationImporterProvider,
         #[AutowireServiceClosure(ConfigurationBackupRecorder::class)]
@@ -60,18 +58,15 @@ final readonly class ImportMapConfigurationCommand
         #[Option(description: 'Checks the file and shows the preview without writing anything')]
         bool $dryRun = false,
     ): int {
-        $configurationStorageMode = $this->configuredStorageMode->resolve();
-        if (!$configurationStorageMode->storesConfigurationInDatabase()) {
-            $io->error('json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to import into.');
-
+        if ($this->databaseModeRequirement->refuses($io, 'json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to import into.')) {
             return Command::FAILURE;
         }
 
         // Without a key, the import would fail at the first query parameter it encrypts.
         try {
             ($this->geolocEncryptionKeyCheckerProvider)()->assertKeyIsValid();
-        } catch (InvalidEncryptionKeyException $invalidEncryptionKeyException) {
-            $io->error(sprintf('%s No map was imported.', $invalidEncryptionKeyException->getMessage()));
+        } catch (ConfigurationErrorInterface $configurationError) {
+            CommandOutput::writeErrorLine($io, sprintf('%s No map was imported.', $configurationError->getMessage()));
 
             return Command::FAILURE;
         }
@@ -80,7 +75,7 @@ final readonly class ImportMapConfigurationCommand
         try {
             $fileContents = $this->filesystem->readFile($filePath);
         } catch (IOException $ioException) {
-            $io->error(sprintf('Cannot read the file %s. %s', $filePath, $ioException->getMessage()));
+            CommandOutput::writeErrorBlock($io, sprintf('Cannot read the file %s. %s', $filePath, $ioException->getMessage()));
 
             return Command::FAILURE;
         }
@@ -90,13 +85,11 @@ final readonly class ImportMapConfigurationCommand
 
         if ([] !== $importAnalysisResult->warnings) {
             $io->section('Warnings');
-            $io->listing($this->escapeLines($importAnalysisResult->warnings));
+            CommandOutput::writeListing($io, $importAnalysisResult->warnings);
         }
 
         if ($importAnalysisResult->hasErrors()) {
-            $io->section('Errors');
-            $io->listing($this->escapeLines($importAnalysisResult->errors));
-            $io->error('No map was imported.');
+            CommandOutput::writeErrorBlock($io, 'No map was imported.', $importAnalysisResult->errors, 'Errors');
 
             return Command::FAILURE;
         }
@@ -118,7 +111,7 @@ final readonly class ImportMapConfigurationCommand
         try {
             $mapConfigurationImporter->replaceConfiguration($importAnalysisResult, $importPreview->configurationFingerprint);
         } catch (StaleConfigurationImportException) {
-            $io->error('The stored configuration changed during the import: no map was replaced. Run the import again.');
+            CommandOutput::writeErrorBlock($io, 'The stored configuration changed during the import: no map was replaced. Run the import again.');
 
             return Command::FAILURE;
         } catch (Throwable $exception) {
@@ -143,7 +136,7 @@ final readonly class ImportMapConfigurationCommand
     private function failWithoutReplacingAnyMap(SymfonyStyle $io, Throwable $exception): int
     {
         $this->logger->error(sprintf(ConfigurationReplacementKind::Import->getFailureLogMessageFormat(), ThrowableLogDescriber::describe($exception)));
-        $io->error('The import failed, the error is logged: no map was replaced.');
+        CommandOutput::writeErrorBlock($io, 'The import failed, the error is logged: no map was replaced.');
 
         return Command::FAILURE;
     }
@@ -151,7 +144,7 @@ final readonly class ImportMapConfigurationCommand
     private function displayPreview(SymfonyStyle $io, MapConfigurationImportPreview $preview): void
     {
         $io->section('Preview');
-        $io->listing([
+        CommandOutput::writeListing($io, [
             $this->formatMapNamesLine('Added', $preview->addedMapNames),
             $this->formatMapNamesLine('Modified', $preview->listModifiedMapNames()),
             $this->formatMapNamesLine('Deleted', $preview->deletedMapNames),
@@ -170,18 +163,6 @@ final readonly class ImportMapConfigurationCommand
     {
         $mapNamesText = [] === $mapNames ? '-' : implode(', ', $mapNames);
 
-        return sprintf('%s (%d): %s', $label, count($mapNames), OutputFormatter::escape($mapNamesText));
-    }
-
-    /**
-     * Object names and values quoted in the messages may hold "<", which the console formatter would read as a tag.
-     *
-     * @param list<string> $lines
-     *
-     * @return list<string>
-     */
-    private function escapeLines(array $lines): array
-    {
-        return array_map(OutputFormatter::escape(...), $lines);
+        return sprintf('%s (%d): %s', $label, count($mapNames), $mapNamesText);
     }
 }

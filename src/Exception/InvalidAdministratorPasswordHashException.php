@@ -8,7 +8,7 @@ use App\Entity\AdministratorPassword;
 use App\Enum\DocumentationSection;
 use InvalidArgumentException;
 
-class InvalidAdministratorPasswordHashException extends InvalidArgumentException
+class InvalidAdministratorPasswordHashException extends InvalidArgumentException implements ConfigurationErrorInterface
 {
     public static function malformed(): self
     {

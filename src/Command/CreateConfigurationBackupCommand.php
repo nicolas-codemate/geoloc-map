@@ -7,11 +7,9 @@ namespace App\Command;
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Service\ConfigurationBackupRecorder;
-use App\Service\ConfiguredStorageMode;
 use Closure;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 
@@ -22,7 +20,7 @@ final readonly class CreateConfigurationBackupCommand
      * @param Closure(): ConfigurationBackupRecorder $configurationBackupRecorderProvider
      */
     public function __construct(
-        private ConfiguredStorageMode $configuredStorageMode,
+        private DatabaseModeRequirement $databaseModeRequirement,
         #[AutowireServiceClosure(ConfigurationBackupRecorder::class)]
         private Closure $configurationBackupRecorderProvider,
     ) {
@@ -30,10 +28,7 @@ final readonly class CreateConfigurationBackupCommand
 
     public function __invoke(SymfonyStyle $io): int
     {
-        $configurationStorageMode = $this->configuredStorageMode->resolve();
-        if (!$configurationStorageMode->storesConfigurationInDatabase()) {
-            $io->error('json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to back up.');
-
+        if ($this->databaseModeRequirement->refuses($io, 'json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to back up.')) {
             return Command::FAILURE;
         }
 
@@ -53,15 +48,14 @@ final readonly class CreateConfigurationBackupCommand
 
                 return Command::SUCCESS;
             case ConfigurationBackupRecordingStatus::UnreadableConfiguration:
-                $io->listing(array_map(OutputFormatter::escape(...), $recordingResult->unreadableObjectLabels));
-                $io->error(sprintf(
+                CommandOutput::writeErrorBlock($io, sprintf(
                     'No backup written: %d object(s) cannot be decrypted. Check GEOLOC_ENCRYPTION_KEY.',
                     count($recordingResult->unreadableObjectLabels),
-                ));
+                ), $recordingResult->unreadableObjectLabels);
 
                 return Command::FAILURE;
             case ConfigurationBackupRecordingStatus::Failed:
-                $io->error('No backup written: the error is logged.');
+                CommandOutput::writeErrorBlock($io, 'No backup written: the error is logged.');
 
                 return Command::FAILURE;
         }

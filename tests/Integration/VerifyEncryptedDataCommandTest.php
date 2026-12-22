@@ -64,6 +64,7 @@ class VerifyEncryptedDataCommandTest extends KernelTestCase
             ['Map "delivery_fleet": object "Truck" (position 1) cannot be decrypted'],
             $this->extractListedLineStarts($executionResult),
         );
+        $this->assertSame('', $executionResult->getOutput());
         $this->assertStringContainsString('Checked 4 stored geolocated object(s) and 0 file(s). 1 cannot be read.', $this->flattenDisplay($executionResult));
         $this->assertDisplayHoldsNoSecretAndNoKey($executionResult);
     }
@@ -259,6 +260,24 @@ class VerifyEncryptedDataCommandTest extends KernelTestCase
         $this->assertDisplayHoldsNoSecretAndNoKey($executionResult);
     }
 
+    public function testKeyFilePathHoldingAConsoleTagIsPrintedAsItIs(): void
+    {
+        $this->dataDirectory = $this->useTemporarySqliteDatabase('database') . '/<info>data';
+        mkdir($this->dataDirectory);
+        $this->setTestEnvironmentVariable('GEOLOC_DATA_DIR', $this->dataDirectory);
+        $this->removeEncryptionKeyEnvironmentValue();
+        file_put_contents($this->dataDirectory . '/encryption.key', $this->testSuiteEncryptionKey);
+        $this->createDatabaseSchema(self::bootKernel());
+        $alteredFilePath = $this->writeEncryptedFile('altered.enc');
+        $this->flipLastByteOfFile($alteredFilePath);
+
+        $executionResult = $this->runVerifyCommand([$alteredFilePath]);
+
+        $this->assertCommandFailed($executionResult);
+        $displayWithoutSpaces = (string) preg_replace('/\s+/', '', $executionResult->getErrorOutput());
+        $this->assertStringContainsString(sprintf('Checkthekeyfile"%s/encryption.key".', $this->dataDirectory), $displayWithoutSpaces);
+    }
+
     public function testBaseWrittenWithAnotherKeyNamesTheKeyFileInUse(): void
     {
         $this->storeFleetMapsInDatabaseMode($this->testSuiteEncryptionKey);
@@ -405,7 +424,7 @@ class VerifyEncryptedDataCommandTest extends KernelTestCase
      */
     private function extractListedLineStarts(ExecutionResult $executionResult): array
     {
-        preg_match_all('/^ \* (.+? cannot be (?:decrypted|read))/m', $executionResult->getDisplay(), $matches);
+        preg_match_all('/^ \* (.+? cannot be (?:decrypted|read))/m', $executionResult->getErrorOutput(), $matches);
 
         return $matches[1];
     }

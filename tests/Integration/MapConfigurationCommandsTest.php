@@ -237,8 +237,8 @@ class MapConfigurationCommandsTest extends KernelTestCase
         $executionResult = self::runCommand('app:configuration:import', ['file-path' => $importFilePath]);
 
         $this->assertCommandFailed($executionResult);
-        $this->assertStringContainsString(" * Carte « second_map » (2e du fichier), time_ranges[0].days[2] : « Mondy » n'est pas un jour reconnu.", $executionResult->getDisplay());
-        $this->assertStringContainsString('No map was imported.', $executionResult->getDisplay());
+        $this->assertStringContainsString(" * Carte « second_map » (2e du fichier), time_ranges[0].days[2] : « Mondy » n'est pas un jour reconnu.", $executionResult->getErrorOutput());
+        $this->assertStringContainsString('No map was imported.', $executionResult->getErrorOutput());
         $this->assertSame($rowCountsBeforeImport, $this->countConfigurationRows());
     }
 
@@ -261,7 +261,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
         $executionResult = self::runCommand('app:configuration:import', ['file-path' => $missingFilePath]);
 
         $this->assertCommandFailed($executionResult);
-        $this->assertStringContainsString(sprintf('Cannot read the file %s.', $missingFilePath), $this->flattenText($executionResult->getDisplay()));
+        $this->assertStringContainsString(sprintf('Cannot read the file %s.', $missingFilePath), $this->flattenText($executionResult->getErrorOutput()));
     }
 
     public function testMissingFileIsRefusedWithItsPathHoldingAConsoleTagPrintedAsGiven(): void
@@ -272,7 +272,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
         $executionResult = self::runCommand('app:configuration:import', ['file-path' => $missingFilePath]);
 
         $this->assertCommandFailed($executionResult);
-        $this->assertStringContainsString(sprintf('Cannot read the file %s.', $missingFilePath), $this->flattenText($executionResult->getDisplay()));
+        $this->assertStringContainsString(sprintf('Cannot read the file %s.', $missingFilePath), $this->flattenText($executionResult->getErrorOutput()));
     }
 
     public function testDryRunNotePrintsAnObjectNameHoldingAConsoleTagAsStored(): void
@@ -376,7 +376,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
         $executionResult = self::runCommand('app:configuration:import', ['file-path' => $importFilePath]);
 
         $this->assertCommandFailed($executionResult);
-        $this->assertStringContainsString('[ERROR] The import failed, the error is logged: no map was replaced.', $this->flattenText($executionResult->getDisplay()));
+        $this->assertStringContainsString('[ERROR] The import failed, the error is logged: no map was replaced.', $this->flattenText($executionResult->getErrorOutput()));
         $this->assertTextHoldsNoSecret($executionResult->getDisplay());
         $this->assertSame(['kept_map'], $this->fetchStoredMapNamesOrderedBy('id'));
         $this->assertSame([], $this->getConfigurationBackupStore()->list());
@@ -397,30 +397,13 @@ class MapConfigurationCommandsTest extends KernelTestCase
         $executionResult = self::runCommand('app:configuration:import', ['file-path' => $importFilePath]);
 
         $this->assertCommandFailed($executionResult);
-        $display = $this->flattenText($executionResult->getDisplay());
+        $display = $this->flattenText($executionResult->getErrorOutput());
         $this->assertStringContainsString('[ERROR] The import failed, the error is logged: no map was replaced.', $display);
         $this->assertStringNotContainsString('no such table', $display);
         $this->assertSame(
             [[LogLevel::ERROR, 'Configuration import failed, nothing was replaced: Doctrine\DBAL\Exception\TableNotFoundException < Doctrine\DBAL\Driver\PDO\Exception < PDOException', []]],
             $logger->cleanLogs(),
         );
-    }
-
-    public function testJsonModeRefusesBothCommandsWithoutCreatingTheDataDirectory(): void
-    {
-        $this->dataDirectory = $this->useTemporarySqliteDatabase('json');
-        rmdir($this->dataDirectory);
-        self::bootKernel();
-
-        $exportExecutionResult = self::runCommand('app:configuration:export');
-        $importExecutionResult = self::runCommand('app:configuration:import', ['file-path' => dirname(__DIR__) . '/Fixtures/geoloc_test.json']);
-
-        $this->assertCommandFailed($exportExecutionResult);
-        $this->assertSame('', $exportExecutionResult->getOutput());
-        $this->assertStringContainsString('json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to export.', $this->flattenText($exportExecutionResult->getErrorOutput()));
-        $this->assertCommandFailed($importExecutionResult);
-        $this->assertStringContainsString('json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to import into.', $this->flattenText($importExecutionResult->getDisplay()));
-        $this->assertDirectoryDoesNotExist($this->dataDirectory);
     }
 
     private function useDatabaseMode(): void

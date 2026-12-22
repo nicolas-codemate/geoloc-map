@@ -67,9 +67,10 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
         $executionResult = self::runCommand('app:backup:check-schedule', ['--record-worker-start' => true]);
 
         $this->assertCommandFailed($executionResult);
-        $this->assertStringContainsString(
-            'GEOLOC_BACKUP_SCHEDULE is "61 * * * *": a cron expression is expected, such as "0 3 * * *" (default, every day at 03:00 in the time zone of the server). It sets when the scheduler service writes a configuration backup.',
-            $this->flattenText($executionResult->getDisplay()),
+        $this->assertSame('', $executionResult->getOutput());
+        $this->assertSame(
+            'GEOLOC_BACKUP_SCHEDULE is "61 * * * *": a cron expression is expected, such as "0 3 * * *" (default, every day at 03:00 in the time zone of the server). It sets when the scheduler service writes a configuration backup.' . "\n",
+            $executionResult->getErrorOutput(),
         );
         $this->assertFileDoesNotExist($this->dataDirectory . '/' . self::RUN_FILE_NAME);
     }
@@ -83,27 +84,12 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
         $executionResult = self::runCommand('app:backup:check-schedule', ['--record-worker-start' => true]);
 
         $this->assertCommandFailed($executionResult);
-        $this->assertStringContainsString(
-            'GEOLOC_BACKUP_SCHEDULE is "0 0 31 2 *": this cron expression matches no date, such as 31 February, so the scheduler service would never write a configuration backup. Give a date that exists, such as "0 3 * * *" (default, every day at 03:00 in the time zone of the server).',
-            $this->flattenText($executionResult->getDisplay()),
+        $this->assertSame('', $executionResult->getOutput());
+        $this->assertSame(
+            'GEOLOC_BACKUP_SCHEDULE is "0 0 31 2 *": this cron expression matches no date, such as 31 February, so the scheduler service would never write a configuration backup. Give a date that exists, such as "0 3 * * *" (default, every day at 03:00 in the time zone of the server).' . "\n",
+            $executionResult->getErrorOutput(),
         );
         $this->assertFileDoesNotExist($this->dataDirectory . '/' . self::RUN_FILE_NAME);
-    }
-
-    public function testJsonModeIsRefusedWithoutCreatingTheDataDirectory(): void
-    {
-        $this->dataDirectory = $this->useTemporarySqliteDatabase('json');
-        rmdir($this->dataDirectory);
-        self::bootKernel();
-
-        $executionResult = self::runCommand('app:backup:check-schedule', ['--record-worker-start' => true]);
-
-        $this->assertCommandFailed($executionResult);
-        $this->assertStringContainsString(
-            'GEOLOC_CONFIG_STORAGE is json: scheduled backups need database mode, there is no database to back up. Remove the scheduler service or switch to database mode.',
-            $this->flattenText($executionResult->getDisplay()),
-        );
-        $this->assertDirectoryDoesNotExist($this->dataDirectory);
     }
 
     public function testFirstWorkerStartStoresTheNextExpectedRunAndARestartKeepsIt(): void

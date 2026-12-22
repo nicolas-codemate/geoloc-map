@@ -6,7 +6,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 
 | Entry | Category | Origin |
 |---|---|---|
-| [Afficher sur une ligne les erreurs de démarrage du service scheduler](afficher-sur-une-ligne-les-erreurs-de-demarrage-du-service-sc.md) | bug | #170 |
 | [Annoncer l'échec réseau de la restauration depuis un fichier et de l'aperçu d'import](annoncer-l-echec-reseau-de-la-restauration-depuis-un-fichier.md) | product | #94 |
 | [Annoncer la réouverture suivante quand une fermeture manuelle se termine à la dernière minute d'une plage](annoncer-la-reouverture-suivante-quand-une-fermeture-manuell.md) | product | #120 |
 | [Arbitrer le diagnostic TLS des handshakes refusés sans certificat et des redirections](arbitrer-le-diagnostic-tls-des-handshakes-refuses-sans-certi.md) | product | #148 |
@@ -35,7 +34,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Ne plus consommer les messages en attente avec la page « Carte introuvable » d'un rafraîchissement en arrière-plan](ne-plus-consommer-les-messages-en-attente-avec-la-page-carte.md) | bug | #168 |
 | [Nommer le paramètre refusé dans « Tester la source »](nommer-le-parametre-refuse-dans-tester-la-source.md) | product | #94 |
 | [Partager l'accès au prochain changement mémorisé entre les tests de MapLive](partager-l-acces-au-prochain-changement-memorise-entre-les-t.md) | technical_debt | #145 |
-| [Partager l'échappement des listes affichées par les commandes console](partager-l-echappement-des-listes-affichees-par-les-commande.md) | technical_debt | #169 |
 | [Placer tous les objets d'une carte quand une source lente en sert plus de douze](placer-tous-les-objets-d-une-carte-quand-une-source-lente-en.md) | bug | #206 |
 | [Porter les contrôleurs de l'administration sur des éléments existants plutôt que sur des `div` en `display: contents`](porter-les-controleurs-de-l-administration-sur-des-elements.md) | technical_debt | #87 |
 | [Précharger les contrôleurs de l'administration utilisés par la page](precharger-les-controleurs-de-l-administration-utilises-par.md) | technical_debt | #87 |
@@ -43,8 +41,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Proposer de ne pas restaurer une sauvegarde identique à la configuration actuelle](proposer-de-ne-pas-restaurer-une-sauvegarde-identique-a-la-c.md) | product | #103 |
 | [Ramener un message personnalisé vide à null dans MapConfigBuilder](ramener-un-message-personnalise-vide-a-null-dans-mapconfigbu.md) | technical_debt | #147 |
 | [Ranger les noms des champs du formulaire de fermeture hors de ManualClosureReopeningResult](ranger-les-noms-des-champs-du-formulaire-de-fermeture-hors-d.md) | technical_debt | #84 |
-| [Reconnaître une erreur de configuration par une interface commune dans `prepare-source`](reconnaitre-une-erreur-de-configuration-par-une-interface-co.md) | technical_debt | #87 |
-| [Refuser le mode `json` en un seul endroit pour toutes les commandes de la base](refuser-le-mode-json-en-un-seul-endroit-pour-toutes-les-comm.md) | technical_debt | #87 |
 | [Regrouper les avertissements affichés après un import ou une restauration](regrouper-les-avertissements-affiches-apres-un-import-ou-un.md) | product | #200 |
 | [Relire une carte en mode database réécrit ses avertissements de configuration à chaque requête](relire-une-carte-en-mode-database-reecrit-ses-avertissements.md) | bug | #184 |
 | [Remplacer l'icône Symfony par défaut de la page publique](remplacer-l-icone-symfony-par-defaut-de-la-page-publique.md) | product | #103 |

@@ -8,7 +8,6 @@ use App\Enum\DatabaseConfigurationState;
 use App\Enum\GeolocObjectsImportProposalStatus;
 use App\Exception\UnreadableDatabaseException;
 use App\Model\MapConfigurationImportAnalysisResult;
-use App\Service\ConfiguredStorageMode;
 use App\Service\DatabaseConfigurationStateResolver;
 use App\Service\GeolocObjectsImportProposalReader;
 use Closure;
@@ -30,7 +29,7 @@ final readonly class DescribeGeolocObjectsCommand
      * @param Closure(): GeolocObjectsImportProposalReader  $geolocObjectsImportProposalReaderProvider
      */
     public function __construct(
-        private ConfiguredStorageMode $configuredStorageMode,
+        private DatabaseModeRequirement $databaseModeRequirement,
         #[AutowireServiceClosure(DatabaseConfigurationStateResolver::class)]
         private Closure $databaseConfigurationStateResolverProvider,
         #[AutowireServiceClosure(GeolocObjectsImportProposalReader::class)]
@@ -40,10 +39,7 @@ final readonly class DescribeGeolocObjectsCommand
 
     public function __invoke(SymfonyStyle $io): int
     {
-        $configurationStorageMode = $this->configuredStorageMode->resolve();
-        if (!$configurationStorageMode->storesConfigurationInDatabase()) {
-            $io->error('json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to import into.');
-
+        if ($this->databaseModeRequirement->refuses($io, 'json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to import into.')) {
             return Command::FAILURE;
         }
 
@@ -56,7 +52,7 @@ final readonly class DescribeGeolocObjectsCommand
                 DatabaseConfigurationState::EncryptionKeyAndPasswordHashMissing => $this->skipWithoutEncryptionKey($io),
             };
         } catch (UnreadableDatabaseException|DatabaseException) {
-            $io->writeln('GEOLOC_OBJECTS not checked: the base cannot be read.');
+            CommandOutput::writeErrorLine($io, 'GEOLOC_OBJECTS not checked: the base cannot be read.');
 
             return Command::FAILURE;
         }

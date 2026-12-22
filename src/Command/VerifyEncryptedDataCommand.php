@@ -4,22 +4,22 @@ declare(strict_types=1);
 
 namespace App\Command;
 
-use App\Entity\MapDefinition;
 use App\Enum\ConfigurationStorageMode;
 use App\Enum\EncryptionKeyOrigin;
-use App\Exception\InvalidEncryptionKeyException;
+use App\Exception\ConfigurationErrorInterface;
 use App\Exception\UnreadableEncryptedFileException;
 use App\Repository\MapDefinitionRepository;
+use App\Security\ThrowableLogDescriber;
 use App\Service\ConfiguredStorageMode;
 use App\Service\FileEncrypter;
 use App\Service\GeolocatedObjectDefinitionLoader;
 use App\Service\GeolocEncryptionKeyChecker;
 use App\Service\GeolocEncryptionKeySource;
 use Closure;
+use Doctrine\DBAL\Exception as DatabaseException;
 use Symfony\Component\Console\Attribute\Argument;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 
@@ -60,47 +60,32 @@ final readonly class VerifyEncryptedDataCommand
         #[Argument(description: 'Paths of encrypted files to check, such as backups')]
         array $encryptedFilePaths = [],
     ): int {
-        $configurationStorageMode = $this->configuredStorageMode->resolve();
+        try {
+            $configurationStorageMode = $this->configuredStorageMode->resolve();
 
-        $encryptionKeyIsNeeded = match ($configurationStorageMode) {
-            ConfigurationStorageMode::Json => [] !== $encryptedFilePaths,
-            ConfigurationStorageMode::Database => true,
-        };
-
-        if ($encryptionKeyIsNeeded) {
-            try {
+            $encryptionKeyIsNeeded = match ($configurationStorageMode) {
+                ConfigurationStorageMode::Json => [] !== $encryptedFilePaths,
+                ConfigurationStorageMode::Database => true,
+            };
+            if ($encryptionKeyIsNeeded) {
                 ($this->geolocEncryptionKeyCheckerProvider)()->assertKeyIsValid();
-            } catch (InvalidEncryptionKeyException $invalidEncryptionKeyException) {
-                $io->error($invalidEncryptionKeyException->getMessage());
-
-                return Command::FAILURE;
             }
+        } catch (ConfigurationErrorInterface $configurationError) {
+            CommandOutput::writeErrorLine($io, $configurationError->getMessage());
+
+            return Command::FAILURE;
         }
 
-        $mapDefinitions = match ($configurationStorageMode) {
-            // json mode is not refused here, unlike the other database commands: its encrypted files are still checked below.
-            ConfigurationStorageMode::Json => $this->noteThatJsonModeStoresNoValue($io),
-            ConfigurationStorageMode::Database => ($this->mapDefinitionRepositoryProvider)()->findAllWithTimeRules(),
-        };
+        try {
+            [$checkedGeolocatedObjectCount, $unreadableValueLines] = match ($configurationStorageMode) {
+                // json mode is not refused here, unlike the other database commands: its encrypted files are still checked below.
+                ConfigurationStorageMode::Json => $this->noteThatJsonModeStoresNoValue($io),
+                ConfigurationStorageMode::Database => $this->checkStoredGeolocatedObjects(),
+            };
+        } catch (DatabaseException $databaseException) {
+            CommandOutput::writeErrorLine($io, sprintf('Check stopped: the base cannot be read (%s).', ThrowableLogDescriber::describe($databaseException)));
 
-        $unreadableValueLines = [];
-        $checkedGeolocatedObjectCount = 0;
-
-        foreach ($mapDefinitions as $mapDefinition) {
-            $geolocatedObjectsLoadResult = ($this->geolocatedObjectDefinitionLoaderProvider)()->loadGeolocatedObjectsOfMap($mapDefinition);
-
-            $checkedGeolocatedObjectCount += count($geolocatedObjectsLoadResult->readableGeolocatedObjects);
-            $checkedGeolocatedObjectCount += count($geolocatedObjectsLoadResult->unreadableGeolocatedObjects);
-
-            foreach ($geolocatedObjectsLoadResult->unreadableGeolocatedObjects as $unreadableGeolocatedObject) {
-                $unreadableValueLines[] = sprintf(
-                    'Map "%s": object "%s" (position %d) cannot be decrypted: %s',
-                    $mapDefinition->getName(),
-                    $unreadableGeolocatedObject->name,
-                    $unreadableGeolocatedObject->position,
-                    $unreadableGeolocatedObject->failureReason,
-                );
-            }
+            return Command::FAILURE;
         }
 
         foreach ($encryptedFilePaths as $encryptedFilePath) {
@@ -122,25 +107,54 @@ final readonly class VerifyEncryptedDataCommand
             return Command::SUCCESS;
         }
 
-        $io->listing(array_map(OutputFormatter::escape(...), $unreadableValueLines));
-        $io->error(sprintf(
+        CommandOutput::writeErrorBlock($io, sprintf(
             '%s %d cannot be read. Check %s.',
             $checkedSummary,
             count($unreadableValueLines),
-            OutputFormatter::escape($this->describeEncryptionKeyInUse()),
-        ));
+            $this->describeEncryptionKeyInUse(),
+        ), $unreadableValueLines);
 
         return Command::FAILURE;
     }
 
     /**
-     * @return list<MapDefinition>
+     * @return array{int, list<string>} the number of checked objects and one line per unreadable object
      */
     private function noteThatJsonModeStoresNoValue(SymfonyStyle $io): array
     {
         $io->note('json mode: no database to check.');
 
-        return [];
+        return [0, []];
+    }
+
+    /**
+     * @return array{int, list<string>} the number of checked objects and one line per unreadable object
+     *
+     * @throws DatabaseException
+     */
+    private function checkStoredGeolocatedObjects(): array
+    {
+        $checkedGeolocatedObjectCount = 0;
+        $unreadableValueLines = [];
+
+        foreach (($this->mapDefinitionRepositoryProvider)()->findAllWithTimeRules() as $mapDefinition) {
+            $geolocatedObjectsLoadResult = ($this->geolocatedObjectDefinitionLoaderProvider)()->loadGeolocatedObjectsOfMap($mapDefinition);
+
+            $checkedGeolocatedObjectCount += count($geolocatedObjectsLoadResult->readableGeolocatedObjects);
+            $checkedGeolocatedObjectCount += count($geolocatedObjectsLoadResult->unreadableGeolocatedObjects);
+
+            foreach ($geolocatedObjectsLoadResult->unreadableGeolocatedObjects as $unreadableGeolocatedObject) {
+                $unreadableValueLines[] = sprintf(
+                    'Map "%s": object "%s" (position %d) cannot be decrypted: %s',
+                    $mapDefinition->getName(),
+                    $unreadableGeolocatedObject->name,
+                    $unreadableGeolocatedObject->position,
+                    $unreadableGeolocatedObject->failureReason,
+                );
+            }
+        }
+
+        return [$checkedGeolocatedObjectCount, $unreadableValueLines];
     }
 
     /**

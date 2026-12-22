@@ -6,7 +6,7 @@ namespace App\Exception;
 
 use InvalidArgumentException;
 
-class InvalidBackupRetentionCountException extends InvalidArgumentException
+class InvalidBackupRetentionCountException extends InvalidArgumentException implements ConfigurationErrorInterface
 {
     public static function notAWholeNumberOfAtLeastTwo(string $configuredValue): self
     {

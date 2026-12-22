@@ -7,7 +7,7 @@ namespace App\Exception;
 use App\Enum\DocumentationSection;
 use InvalidArgumentException;
 
-class InvalidEncryptionKeyException extends InvalidArgumentException
+class InvalidEncryptionKeyException extends InvalidArgumentException implements ConfigurationErrorInterface
 {
     public static function missing(): self
     {

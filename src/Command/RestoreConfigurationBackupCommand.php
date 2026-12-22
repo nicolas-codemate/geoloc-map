@@ -10,14 +10,12 @@ use App\Exception\UnreadableConfigurationBackupException;
 use App\Model\ConfigurationReplacementResult;
 use App\Service\ConfigurationBackupStore;
 use App\Service\ConfigurationReplacer;
-use App\Service\ConfiguredStorageMode;
 use Closure;
 use LogicException;
 use Symfony\Component\Console\Attribute\Argument;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Attribute\Option;
 use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 
@@ -32,7 +30,7 @@ final readonly class RestoreConfigurationBackupCommand
      * @param Closure(): ConfigurationReplacer $configurationReplacerProvider
      */
     public function __construct(
-        private ConfiguredStorageMode $configuredStorageMode,
+        private DatabaseModeRequirement $databaseModeRequirement,
         #[AutowireServiceClosure(ConfigurationBackupStore::class)]
         private Closure $configurationBackupStoreProvider,
         #[AutowireServiceClosure(ConfigurationReplacer::class)]
@@ -47,17 +45,14 @@ final readonly class RestoreConfigurationBackupCommand
         #[Option(description: 'Restores even when the current configuration cannot be backed up because an object cannot be decrypted: that object is lost')]
         bool $withoutPriorBackup = false,
     ): int {
-        $configurationStorageMode = $this->configuredStorageMode->resolve();
-        if (!$configurationStorageMode->storesConfigurationInDatabase()) {
-            $io->error('json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to restore into.');
-
+        if ($this->databaseModeRequirement->refuses($io, 'json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to restore into.')) {
             return Command::FAILURE;
         }
 
         try {
             $backupContents = ($this->configurationBackupStoreProvider)()->readDecryptedContents($backupId);
         } catch (UnreadableConfigurationBackupException $exception) {
-            $io->error(sprintf('%s Nothing was restored.', $exception->getMessage()));
+            CommandOutput::writeErrorBlock($io, sprintf('%s Nothing was restored.', $exception->getMessage()));
 
             return Command::FAILURE;
         }
@@ -66,7 +61,7 @@ final readonly class RestoreConfigurationBackupCommand
 
         if ([] !== $restoreResult->analysisResult->warnings) {
             $io->section('Warnings');
-            $io->listing($this->escapeLines($restoreResult->analysisResult->warnings));
+            CommandOutput::writeListing($io, $restoreResult->analysisResult->warnings);
         }
 
         switch ($restoreResult->status) {
@@ -75,30 +70,27 @@ final readonly class RestoreConfigurationBackupCommand
 
                 return Command::SUCCESS;
             case ConfigurationReplacementStatus::RefusedByValidation:
-                $io->section('Errors');
-                $io->listing($this->escapeLines($restoreResult->analysisResult->errors));
-                $io->error(sprintf('Backup %s is refused: nothing was restored.', $backupId));
+                CommandOutput::writeErrorBlock($io, sprintf('Backup %s is refused: nothing was restored.', $backupId), $restoreResult->analysisResult->errors, 'Errors');
 
                 return Command::FAILURE;
             case ConfigurationReplacementStatus::RefusedUnreadableCurrentConfiguration:
                 $unreadableObjectLabels = $restoreResult->getBeforeReplacementRecordingResult()->unreadableObjectLabels;
-                $io->listing($this->escapeLines($unreadableObjectLabels));
-                $io->error(sprintf(
+                CommandOutput::writeErrorBlock($io, sprintf(
                     'Restore refused: %d object(s) of the current configuration cannot be decrypted, so it cannot be backed up first. Check GEOLOC_ENCRYPTION_KEY, or run again with --without-prior-backup to lose them.',
                     count($unreadableObjectLabels),
-                ));
+                ), $unreadableObjectLabels);
 
                 return Command::FAILURE;
             case ConfigurationReplacementStatus::BeforeReplacementBackupFailed:
-                $io->error('Restore refused: the current configuration could not be backed up first, the error is logged. Nothing was restored.');
+                CommandOutput::writeErrorBlock($io, 'Restore refused: the current configuration could not be backed up first, the error is logged. Nothing was restored.');
 
                 return Command::FAILURE;
             case ConfigurationReplacementStatus::ConfigurationChanged:
-                $io->error('The stored configuration changed during the restore: nothing was restored. Run the restore again.');
+                CommandOutput::writeErrorBlock($io, 'The stored configuration changed during the restore: nothing was restored. Run the restore again.');
 
                 return Command::FAILURE;
             case ConfigurationReplacementStatus::StorageFailed:
-                $io->error('The restore failed, the error is logged: nothing was restored.');
+                CommandOutput::writeErrorBlock($io, 'The restore failed, the error is logged: nothing was restored.');
 
                 return Command::FAILURE;
         }
@@ -134,17 +126,5 @@ final readonly class RestoreConfigurationBackupCommand
         if ($restoreResult->getAfterReplacementRecordingResult()->status->hasFailed()) {
             $io->warning('The configuration is restored, but its backup failed: the error is logged.');
         }
-    }
-
-    /**
-     * Object names and values quoted in the messages may hold "<", which the console formatter would read as a tag.
-     *
-     * @param list<string> $lines
-     *
-     * @return list<string>
-     */
-    private function escapeLines(array $lines): array
-    {
-        return array_map(OutputFormatter::escape(...), $lines);
     }
 }

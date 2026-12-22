@@ -6,7 +6,6 @@ namespace App\Command;
 
 use App\Model\ConfigurationBackup;
 use App\Service\ConfigurationBackupStore;
-use App\Service\ConfiguredStorageMode;
 use Closure;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -20,7 +19,7 @@ final readonly class ListConfigurationBackupsCommand
      * @param Closure(): ConfigurationBackupStore $configurationBackupStoreProvider
      */
     public function __construct(
-        private ConfiguredStorageMode $configuredStorageMode,
+        private DatabaseModeRequirement $databaseModeRequirement,
         #[AutowireServiceClosure(ConfigurationBackupStore::class)]
         private Closure $configurationBackupStoreProvider,
     ) {
@@ -28,10 +27,7 @@ final readonly class ListConfigurationBackupsCommand
 
     public function __invoke(SymfonyStyle $io): int
     {
-        $configurationStorageMode = $this->configuredStorageMode->resolve();
-        if (!$configurationStorageMode->storesConfigurationInDatabase()) {
-            $io->error('json mode: the configuration is GEOLOC_OBJECTS itself, there is no backup.');
-
+        if ($this->databaseModeRequirement->refuses($io, 'json mode: the configuration is GEOLOC_OBJECTS itself, there is no backup.')) {
             return Command::FAILURE;
         }
 

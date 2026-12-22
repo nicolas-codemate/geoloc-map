@@ -221,22 +221,6 @@ class DescribeGeolocObjectsCommandTest extends KernelTestCase
         $this->assertNothingWasWritten();
     }
 
-    public function testJsonModeIsRefusedWithoutCreatingTheDataDirectory(): void
-    {
-        $this->setTestEnvironmentVariable('GEOLOC_CONFIG_STORAGE', 'json');
-        rmdir($this->dataDirectory);
-        self::bootKernel();
-
-        $executionResult = $this->runDescribeCommand();
-
-        $this->assertCommandFailed($executionResult);
-        $this->assertStringContainsString(
-            'json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to import into.',
-            preg_replace('/\s+/', ' ', $executionResult->getDisplay()) ?? '',
-        );
-        $this->assertDirectoryDoesNotExist($this->dataDirectory);
-    }
-
     private function bootKernelWithEmptyDatabase(): void
     {
         $this->createDatabaseSchema(self::bootKernel());

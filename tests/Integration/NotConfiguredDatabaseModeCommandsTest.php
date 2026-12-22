@@ -66,7 +66,7 @@ class NotConfiguredDatabaseModeCommandsTest extends KernelTestCase
     private function assertRefusedWithoutSecret(ExecutionResult $executionResult, string $expectedMessage): void
     {
         $this->assertCommandFailed($executionResult);
-        $this->assertStringContainsString($expectedMessage, $this->flattenText($executionResult->getDisplay()));
+        $this->assertStringContainsString($expectedMessage, $this->flattenText($executionResult->getErrorOutput()));
         $this->assertStringNotContainsString(self::SECRET_API_KEY, $executionResult->getDisplay());
     }
 

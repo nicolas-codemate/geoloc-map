@@ -6,7 +6,7 @@ namespace App\Exception;
 
 use InvalidArgumentException;
 
-class InvalidBackupScheduleException extends InvalidArgumentException
+class InvalidBackupScheduleException extends InvalidArgumentException implements ConfigurationErrorInterface
 {
     public static function notACronExpression(string $configuredValue): self
     {

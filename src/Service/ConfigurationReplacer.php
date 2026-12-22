@@ -12,6 +12,7 @@ use App\Model\ConfigurationReplacementResult;
 use App\Model\MapConfigurationImportAnalysisResult;
 use App\Repository\MapDefinitionRepository;
 use App\Security\ThrowableLogDescriber;
+use Doctrine\DBAL\Exception as DatabaseException;
 use Monolog\Attribute\WithMonologChannel;
 use Psr\Log\LoggerInterface;
 use Throwable;
@@ -95,7 +96,14 @@ final readonly class ConfigurationReplacer
         }
 
         // Taken before the backup of the current configuration, so a change saved in between makes the replacement fail.
-        $currentConfigurationFingerprint = $this->mapDefinitionRepository->computeConfigurationFingerprint();
+        try {
+            $currentConfigurationFingerprint = $this->mapDefinitionRepository->computeConfigurationFingerprint();
+        } catch (DatabaseException $exception) {
+            $this->logFailure($replacementKind, $exception);
+
+            return new ConfigurationReplacementResult(ConfigurationReplacementStatus::StorageFailed, $importAnalysisResult);
+        }
+
         if (null !== $expectedConfigurationFingerprint && $expectedConfigurationFingerprint !== $currentConfigurationFingerprint) {
             return new ConfigurationReplacementResult(ConfigurationReplacementStatus::ConfigurationChanged, $importAnalysisResult);
         }
@@ -128,7 +136,7 @@ final readonly class ConfigurationReplacer
         } catch (StaleConfigurationImportException) {
             return new ConfigurationReplacementResult(ConfigurationReplacementStatus::ConfigurationChanged, $importAnalysisResult, $beforeReplacementRecordingResult);
         } catch (Throwable $exception) {
-            $this->logger->error(sprintf($replacementKind->getFailureLogMessageFormat(), ThrowableLogDescriber::describe($exception)));
+            $this->logFailure($replacementKind, $exception);
 
             return new ConfigurationReplacementResult(ConfigurationReplacementStatus::StorageFailed, $importAnalysisResult, $beforeReplacementRecordingResult);
         }
@@ -141,5 +149,10 @@ final readonly class ConfigurationReplacer
             $beforeReplacementRecordingResult,
             $afterReplacementRecordingResult,
         );
+    }
+
+    private function logFailure(ConfigurationReplacementKind $replacementKind, Throwable $exception): void
+    {
+        $this->logger->error(sprintf($replacementKind->getFailureLogMessageFormat(), ThrowableLogDescriber::describe($exception)));
     }
 }

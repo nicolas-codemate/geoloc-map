@@ -105,15 +105,6 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
         $this->assertStringNotContainsString('not-a-directory', $errorOutput);
     }
 
-    public function testUnknownStorageModeFailsWithTheAcceptedValues(): void
-    {
-        $this->useMissingDataDirectory('sqlite');
-
-        $errorOutput = $this->runPrepareCommandExpectingAFailure();
-
-        $this->assertStringContainsString('Invalid value "sqlite" for GEOLOC_CONFIG_STORAGE. Accepted values: json, database.', $errorOutput);
-    }
-
     /**
      * @return iterable<string, array{string}>
      */

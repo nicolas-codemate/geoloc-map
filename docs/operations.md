@@ -2,7 +2,7 @@
 
 This guide covers a running installation: its logs, the encryption key, the backups of the configuration and of the server files, and the security settings. Every command runs in the folder of `compose.yaml` (see the [Installation guide](installation.md)). The screens under `/admin` are described in the [Administration guide](administration.md).
 
-- [Logs and health](#logs-and-health): the logs of the containers and the certificate.
+- [Logs and health](#logs-and-health): the logs of the containers, the certificate and the [errors of the console commands](#errors-of-the-console-commands).
 - [Encryption key](#encryption-key): generate it, the [key file](#key-file), keep it, check the encrypted values.
 - [Backups](#backups): the backups of the configuration, their [retention](#retention), the optional [scheduled backups](#scheduled-backups), [Restore](#restore), and the [Copies outside the server](#copies-outside-the-server), on SFTP, S3 or [by e-mail](#by-e-mail).
 - [Back up the server files](#back-up-the-server-files): `.env`, the `config` folder, the base and the certificates.
@@ -36,6 +36,22 @@ The certificate of the domain and its dates:
 ```bash
 docker compose exec php sh -c 'find /data/caddy/certificates -name "*.crt" -exec openssl x509 -noout -subject -dates -in {} \;'
 ```
+
+### Errors of the console commands
+
+Every `app:` command follows the same rules:
+
+- It exits with code 0 when it did its job or had nothing to do, and with code 1 when it refuses or fails.
+- A refusal or an error goes to the error output (stderr), with the lines that explain it: the objects that cannot be decrypted, the errors of an imported file, the destinations that failed. The results go to the standard output.
+- The refusal of the `json` mode, a wrong setting named by the command and a missing key are one line, not wrapped, so a search in the logs finds it. Most of the other errors are an `[ERROR]` block.
+- `-q` keeps the errors, with the lines that explain them, and hides the rest.
+- Every command that reads `GEOLOC_CONFIG_STORAGE` refuses a value other than `json` and `database`:
+
+  ```
+  Invalid value "databse" for GEOLOC_CONFIG_STORAGE. Accepted values: json, database.
+  ```
+
+An earlier image printed most of these errors on the standard output. A script that reads them there must now read the error output. To keep both outputs in one file, end the command with `2>&1`. To keep them apart, pass `-T` to `docker compose exec`: without it, Docker merges them.
 
 ## Encryption key
 
@@ -169,7 +185,7 @@ When a value or a file cannot be read, it lists each one and exits with code 1:
 [ERROR] Checked 4 stored geolocated object(s) and 0 file(s). 1 cannot be read. Check GEOLOC_ENCRYPTION_KEY.
 ```
 
-With the key file, the last line reads `Check the key file "/app/var/data/encryption.key".` instead. It also exits with code 1 when the key is missing or malformed, with the messages of [Generate a key](#generate-a-key). In `json` mode, there is no base to check: without file arguments, the command prints `json mode: no database to check.` and needs no key. With file arguments, it needs the key in both modes.
+These lines go to the error output. With the key file, the last line reads `Check the key file "/app/var/data/encryption.key".` instead. It also exits with code 1 when the key is missing or malformed, with the messages of [Generate a key](#generate-a-key), and when the base cannot be read: it then stops with `Check stopped: the base cannot be read`, followed by the classes of the error, and does not check the files given as arguments. In `json` mode, there is no base to check: without file arguments, the command prints `json mode: no database to check.` and needs no key. With file arguments, it needs the key in both modes.
 
 The encryption uses the Symfony KeyManagement component. This component is experimental in Symfony 8.2, so the format of the encrypted values may change in a later version. Run `app:encryption:verify` before and after every update of the image. If values are readable before the update and not after, go back to the previous image. The JSON export is the way out: before the update, export the configuration (see [Export and import](administration.md#export-and-import)). If the values are not readable after the update, import that file: the import replaces every map and encrypts the query parameters again with the new image.
 
@@ -267,7 +283,7 @@ The `scheduler` service starts once the `php` service is healthy. It never runs 
 Scheduled backups: "0 3 * * *", next run on 08/12/2026 03:00:00 (Europe/Paris).
 ```
 
-A value that is not a cron expression stops the `scheduler` service with exit code 1 and this message, then Docker starts it again and again until the value is fixed:
+A value that is not a cron expression stops the `scheduler` service with exit code 1 and this message, on one line of the error output, then Docker starts it again and again until the value is fixed:
 
 ```
 GEOLOC_BACKUP_SCHEDULE is "61 * * * *": a cron expression is expected, such as "0 3 * * *" (default, every day at 03:00 in the time zone of the server). It sets when the scheduler service writes a configuration backup.
@@ -386,7 +402,7 @@ Choose the file, then click `Voir l'aperçu`. The file is checked like a backup 
 
 ### Backups from the console
 
-The commands of this section run in `database` mode only. In `json` mode, they stop with an error. `app:backup:send-to-destinations`, which sends the backups to the destinations, is described in [Send from the console](#send-from-the-console).
+The commands of this section run in `database` mode only. In `json` mode, they stop with an error (see [Errors of the console commands](#errors-of-the-console-commands)). `app:backup:send-to-destinations`, which sends the backups to the destinations, is described in [Send from the console](#send-from-the-console).
 
 `app:backup:list` lists the backups from the newest to the oldest, with their identifier, date in UTC, reason (as in the file name), number of maps and size in bytes:
 
@@ -400,7 +416,7 @@ docker compose exec php bin/console app:backup:list
 docker compose exec php bin/console app:backup:create
 ```
 
-`app:backup:restore` restores the backup whose identifier it gets, with the steps of [Restore](#restore). Like `app:configuration:import`, it does not ask for a confirmation. It prints the warnings of the check, the values it kept as they were stored included (see [the values a restore keeps](#values-a-restore-keeps)), then the number of maps restored and the identifier of the `Avant restauration` backup. It exits with code 1 when the restore is refused, and nothing is replaced:
+`app:backup:restore` restores the backup whose identifier it gets, with the steps of [Restore](#restore). Like `app:configuration:import`, it does not ask for a confirmation. It prints the warnings of the check, the values it kept as they were stored included (see [the values a restore keeps](#values-a-restore-keeps)), then the number of maps restored and the identifier of the `Avant restauration` backup. It exits with code 1 when the restore is refused or when the base cannot be read, and nothing is replaced:
 
 ```bash
 docker compose exec php bin/console app:backup:restore 20261207T090000.123456Z-modification-2maps
@@ -747,11 +763,14 @@ docker compose exec php bin/console app:backup:send-to-destinations
 
 ```
  sftp://backup.example.com:22/backups/geoloc-map: 2 sent, 0 deleted
- s3://s3.eu-west-3.amazonaws.com/my-backups/geoloc-map: failed (bucket_not_found)
  email://admin@example.com,backup@example.com: 1 sent, 0 deleted
+
+ * s3://s3.eu-west-3.amazonaws.com/my-backups/geoloc-map: failed (bucket_not_found)
 
  [ERROR] 1 destination(s) did not receive every backup: the errors are logged.
 ```
+
+The lines of the destinations that did not receive every backup and the final error go to the error output, the other lines to the standard output.
 
 - Exit code 0: every destination holds the backups of its rotation (`Every destination holds the backups.`), or `GEOLOC_BACKUP_DESTINATIONS` and `GEOLOC_BACKUP_EMAIL_RECIPIENTS` are both empty (`GEOLOC_BACKUP_DESTINATIONS and GEOLOC_BACKUP_EMAIL_RECIPIENTS are empty: there is no destination to send the backups to.`). An e-mail destination always counts `0 deleted`: nothing is rotated.
 - Exit code 1: a destination failed, a backup written during the send is missing on a destination (`…: 3 sent, 0 deleted, a backup recorded during the send is missing, the next run sends it`), an entry of `GEOLOC_BACKUP_DESTINATIONS` or an e-mail setting cannot be read (the message of [Checks at startup](#checks-at-startup) or of [By e-mail](#by-e-mail)), the send could not run at all (`The backups were not sent: the error is logged.`), another send still runs after the 60 seconds of waiting (`Another send to the destinations is running: the backups were not sent. Run the command again once it has ended.`), or the mode is `json`.

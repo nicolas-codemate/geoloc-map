@@ -10,7 +10,7 @@ use LogicException;
 final readonly class ConfigurationReplacementResult
 {
     /**
-     * @param ConfigurationBackupRecordingResult|null $beforeReplacementRecordingResult null when the contents are refused by the validation, or when the configuration changed since the preview
+     * @param ConfigurationBackupRecordingResult|null $beforeReplacementRecordingResult null when the contents are refused by the validation, when the configuration changed since the preview, or when the base cannot be read
      * @param ConfigurationBackupRecordingResult|null $afterReplacementRecordingResult  set only when the configuration is replaced
      */
     public function __construct(

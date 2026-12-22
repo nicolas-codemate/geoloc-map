@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Unit\DependencyInjection;
 
 use App\DependencyInjection\ProjectPathEnvVarProcessor;
+use App\Exception\InvalidPathEnvironmentVariableException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\DependencyInjection\Exception\RuntimeException;
 
 class ProjectPathEnvVarProcessorTest extends TestCase
 {
@@ -45,7 +45,7 @@ class ProjectPathEnvVarProcessorTest extends TestCase
     #[DataProvider('invalidValuesProvider')]
     public function testThrowsWhenTheValueIsNotAPath(mixed $environmentValue): void
     {
-        $this->expectException(RuntimeException::class);
+        $this->expectException(InvalidPathEnvironmentVariableException::class);
         $this->expectExceptionMessage('GEOLOC_DATA_DIR');
 
         $this->processor->getEnv('project_path', 'GEOLOC_DATA_DIR', fn () => $environmentValue);

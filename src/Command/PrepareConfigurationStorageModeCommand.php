@@ -8,11 +8,7 @@ use App\Entity\AdministratorPassword;
 use App\Enum\ConfigurationStorageMode;
 use App\Enum\DatabaseConfigurationState;
 use App\Enum\DocumentationSection;
-use App\Exception\InvalidAdministratorPasswordHashException;
-use App\Exception\InvalidBackupDestinationException;
-use App\Exception\InvalidBackupRetentionCountException;
-use App\Exception\InvalidConfigurationStorageModeException;
-use App\Exception\InvalidEncryptionKeyException;
+use App\Exception\ConfigurationErrorInterface;
 use App\Exception\UnreadableDatabaseException;
 use App\Security\AdministratorPasswordHash;
 use App\Service\ConfigurationBackupRetentionCount;
@@ -30,7 +26,6 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
-use Symfony\Component\DependencyInjection\Exception\RuntimeException;
 use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem;
 
@@ -78,29 +73,19 @@ final readonly class PrepareConfigurationStorageModeCommand
 
     public function __invoke(SymfonyStyle $io): int
     {
-        $errorIo = $io->getErrorStyle();
-
         try {
             $configurationStorageMode = $this->configuredStorageMode->resolve();
 
             match ($configurationStorageMode) {
                 ConfigurationStorageMode::Json => null,
-                ConfigurationStorageMode::Database => $this->prepareDatabaseStorageMode($errorIo),
+                ConfigurationStorageMode::Database => $this->prepareDatabaseStorageMode($io->getErrorStyle()),
             };
-        } catch (
-            InvalidConfigurationStorageModeException
-            |InvalidEncryptionKeyException
-            |InvalidAdministratorPasswordHashException
-            |InvalidBackupRetentionCountException
-            |InvalidBackupDestinationException
-            |UnreadableDatabaseException
-            |RuntimeException $configurationException
-        ) {
-            $errorIo->writeln($configurationException->getMessage(), OutputInterface::OUTPUT_RAW);
+        } catch (ConfigurationErrorInterface|UnreadableDatabaseException $exception) {
+            CommandOutput::writeErrorLine($io, $exception->getMessage());
 
             return Command::FAILURE;
         } catch (IOException) {
-            $errorIo->writeln('GEOLOC_DATA_DIR cannot be created: check that its parent directory exists and is writable.', OutputInterface::OUTPUT_RAW);
+            CommandOutput::writeErrorLine($io, 'GEOLOC_DATA_DIR cannot be created: check that its parent directory exists and is writable.');
 
             return Command::FAILURE;
         }

@@ -9,7 +9,6 @@ use App\Enum\BackupDestinationSynchronizationStatus;
 use App\Enum\BackupDestinationSynchronizationTrigger;
 use App\Model\BackupDestinationSynchronizationResult;
 use App\Service\BackupDestinationSynchronizer;
-use App\Service\ConfiguredStorageMode;
 use Closure;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -27,7 +26,7 @@ final readonly class SendConfigurationBackupsToDestinationsCommand
      * @param Closure(): BackupDestinationSynchronizer $backupDestinationSynchronizerProvider
      */
     public function __construct(
-        private ConfiguredStorageMode $configuredStorageMode,
+        private DatabaseModeRequirement $databaseModeRequirement,
         #[AutowireServiceClosure(BackupDestinationSynchronizer::class)]
         private Closure $backupDestinationSynchronizerProvider,
     ) {
@@ -35,10 +34,7 @@ final readonly class SendConfigurationBackupsToDestinationsCommand
 
     public function __invoke(SymfonyStyle $io): int
     {
-        $configurationStorageMode = $this->configuredStorageMode->resolve();
-        if (!$configurationStorageMode->storesConfigurationInDatabase()) {
-            $io->error('json mode: the configuration is GEOLOC_OBJECTS itself, there is no backup to send.');
-
+        if ($this->databaseModeRequirement->refuses($io, 'json mode: the configuration is GEOLOC_OBJECTS itself, there is no backup to send.')) {
             return Command::FAILURE;
         }
 
@@ -46,7 +42,7 @@ final readonly class SendConfigurationBackupsToDestinationsCommand
 
         return match ($runResult->status) {
             BackupDestinationSynchronizationRunStatus::NoDestination => $this->reportNoDestination($io),
-            BackupDestinationSynchronizationRunStatus::InvalidConfiguration => $this->reportFailure($io, (string) $runResult->invalidConfigurationMessage),
+            BackupDestinationSynchronizationRunStatus::InvalidConfiguration => $this->reportInvalidConfiguration($io, (string) $runResult->invalidConfigurationMessage),
             BackupDestinationSynchronizationRunStatus::AlreadyRunning => $this->reportFailure($io, 'Another send to the destinations is running: the backups were not sent. Run the command again once it has ended.'),
             BackupDestinationSynchronizationRunStatus::Failed => $this->reportFailure($io, 'The backups were not sent: the error is logged.'),
             BackupDestinationSynchronizationRunStatus::Ran => $this->reportDestinationResults($io, $runResult->destinationResults),
@@ -61,9 +57,16 @@ final readonly class SendConfigurationBackupsToDestinationsCommand
         return Command::SUCCESS;
     }
 
+    private function reportInvalidConfiguration(SymfonyStyle $io, string $message): int
+    {
+        CommandOutput::writeErrorLine($io, $message);
+
+        return Command::FAILURE;
+    }
+
     private function reportFailure(SymfonyStyle $io, string $message): int
     {
-        $io->error($message);
+        CommandOutput::writeErrorBlock($io, $message);
 
         return Command::FAILURE;
     }
@@ -73,16 +76,24 @@ final readonly class SendConfigurationBackupsToDestinationsCommand
      */
     private function reportDestinationResults(SymfonyStyle $io, array $synchronizationResults): int
     {
-        $incompleteResultCount = 0;
+        $incompleteResultLines = [];
         foreach ($synchronizationResults as $synchronizationResult) {
-            $io->text(OutputFormatter::escape($this->describeResult($synchronizationResult)));
-            if (!$this->isComplete($synchronizationResult)) {
-                ++$incompleteResultCount;
+            $resultLine = $this->describeResult($synchronizationResult);
+            if ($this->isComplete($synchronizationResult)) {
+                $io->text(OutputFormatter::escape($resultLine));
+            } else {
+                $incompleteResultLines[] = $resultLine;
             }
         }
 
-        if ($incompleteResultCount > 0) {
-            return $this->reportFailure($io, sprintf('%d destination(s) did not receive every backup: the errors are logged.', $incompleteResultCount));
+        if ([] !== $incompleteResultLines) {
+            CommandOutput::writeErrorBlock(
+                $io,
+                sprintf('%d destination(s) did not receive every backup: the errors are logged.', count($incompleteResultLines)),
+                $incompleteResultLines,
+            );
+
+            return Command::FAILURE;
         }
 
         $io->success('Every destination holds the backups.');

@@ -7,7 +7,7 @@ namespace App\Exception;
 use App\Enum\ConfigurationStorageMode;
 use InvalidArgumentException;
 
-class InvalidConfigurationStorageModeException extends InvalidArgumentException
+class InvalidConfigurationStorageModeException extends InvalidArgumentException implements ConfigurationErrorInterface
 {
     public function __construct(string $invalidValue)
     {

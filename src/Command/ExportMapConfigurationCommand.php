@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace App\Command;
 
 use App\Exception\UnreadableConfigurationExportException;
-use App\Service\ConfiguredStorageMode;
+use App\Security\ThrowableLogDescriber;
 use App\Service\MapConfigurationExporter;
 use App\Service\OwnerOnlyFileWriter;
 use Closure;
+use Doctrine\DBAL\Exception as DatabaseException;
 use Symfony\Component\Console\Attribute\Argument;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
@@ -30,7 +30,7 @@ final readonly class ExportMapConfigurationCommand
      * @param Closure(): MapConfigurationExporter $mapConfigurationExporterProvider
      */
     public function __construct(
-        private ConfiguredStorageMode $configuredStorageMode,
+        private DatabaseModeRequirement $databaseModeRequirement,
         #[AutowireServiceClosure(MapConfigurationExporter::class)]
         private Closure $mapConfigurationExporterProvider,
         private OwnerOnlyFileWriter $ownerOnlyFileWriter,
@@ -43,26 +43,26 @@ final readonly class ExportMapConfigurationCommand
         #[Argument(description: 'Path of the file to write; without it, the JSON is printed on the standard output')]
         ?string $filePath = null,
     ): int {
-        $errorIo = $io->getErrorStyle();
-
-        $configurationStorageMode = $this->configuredStorageMode->resolve();
-        if (!$configurationStorageMode->storesConfigurationInDatabase()) {
-            $errorIo->error('json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to export.');
-
+        if ($this->databaseModeRequirement->refuses($io, 'json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to export.')) {
             return Command::FAILURE;
         }
 
         try {
             $exportedJson = ($this->mapConfigurationExporterProvider)()->exportAsJson();
         } catch (UnreadableConfigurationExportException $unreadableConfigurationExportException) {
-            $errorIo->listing(array_map(OutputFormatter::escape(...), $unreadableConfigurationExportException->unreadableObjectLabels));
-            $errorIo->error(sprintf(
+            CommandOutput::writeErrorBlock($io, sprintf(
                 'Export refused: %d object(s) cannot be decrypted, nothing was written. Check GEOLOC_ENCRYPTION_KEY.',
                 count($unreadableConfigurationExportException->unreadableObjectLabels),
-            ));
+            ), $unreadableConfigurationExportException->unreadableObjectLabels);
+
+            return Command::FAILURE;
+        } catch (DatabaseException $databaseException) {
+            CommandOutput::writeErrorLine($io, sprintf('Export refused: the base cannot be read (%s), nothing was written.', ThrowableLogDescriber::describe($databaseException)));
 
             return Command::FAILURE;
         }
+
+        $errorIo = $io->getErrorStyle();
 
         if (null === $filePath) {
             // Raw and at quiet level: the console formatter would alter a value holding "<info>", and -q would drop the JSON.
@@ -75,7 +75,7 @@ final readonly class ExportMapConfigurationCommand
         try {
             $this->ownerOnlyFileWriter->write($filePath, $exportedJson);
         } catch (IOException $ioException) {
-            $errorIo->error($ioException->getMessage());
+            CommandOutput::writeErrorBlock($io, $ioException->getMessage());
 
             return Command::FAILURE;
         }
