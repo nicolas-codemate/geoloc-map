@@ -8,7 +8,7 @@ use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Service\ConfigurationBackupRecorder;
 use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
-use App\Tests\Support\InMemoryBackupDestinationsTrait;
+use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use League\Flysystem\PhpseclibV3\UnableToConnectToSftpHost;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -18,7 +18,6 @@ use Symfony\Component\Security\Core\User\InMemoryUser;
 class AdministrationBackupDestinationSendTest extends WebTestCase
 {
     use GeolocatedObjectsPoolCleanupTrait;
-    use InMemoryBackupDestinationsTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SFTP_DESTINATION_DSN = 'sftp://geoloc:Sftp-Password-Admin-Send-1d7a@backup.example.com/srv/geoloc';
@@ -50,21 +49,21 @@ class AdministrationBackupDestinationSendTest extends WebTestCase
         self::assertResponseStatusCodeSame(303);
         $backupFileNames = $this->findBackupFileNames();
         $this->assertCount(1, $backupFileNames);
-        $this->assertSame($backupFileNames, $this->getAdapterFactory()->listStoredFileNames(self::SFTP_DESTINATION));
-        $this->assertSame($backupFileNames, $this->getAdapterFactory()->listStoredFileNames(self::S3_DESTINATION));
+        $this->assertSame($backupFileNames, $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->listStoredFileNames(self::SFTP_DESTINATION));
+        $this->assertSame($backupFileNames, $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->listStoredFileNames(self::S3_DESTINATION));
         $this->assertSame($this->maximumExecutionTimeBeforeTest, ini_get('max_execution_time'), 'The time limit of the send does not outlive the send.');
     }
 
     public function testFailingDestinationKeepsTheSuccessMessageAndTheOtherDestinationReceivesTheBackup(): void
     {
         $client = $this->createLoggedInAdministrationClientWithTwoDestinations();
-        $this->getAdapterFactory()->failConnectionsTo(self::SFTP_DESTINATION, UnableToConnectToSftpHost::atHostname('backup.example.com'));
+        $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->failConnectionsTo(self::SFTP_DESTINATION, UnableToConnectToSftpHost::atHostname('backup.example.com'));
 
         $this->saveFleetZoomLevel($client);
 
         self::assertResponseStatusCodeSame(303);
-        $this->assertSame([], $this->getAdapterFactory()->listStoredFileNames(self::SFTP_DESTINATION));
-        $this->assertSame($this->findBackupFileNames(), $this->getAdapterFactory()->listStoredFileNames(self::S3_DESTINATION));
+        $this->assertSame([], $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->listStoredFileNames(self::SFTP_DESTINATION));
+        $this->assertSame($this->findBackupFileNames(), $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->listStoredFileNames(self::S3_DESTINATION));
         $redirectedCrawler = $client->followRedirect();
         $this->assertSame('La carte « fleet » a été modifiée.', $redirectedCrawler->filter('p[role="status"]')->text());
         $this->assertCount(0, $redirectedCrawler->filter('p[role="alert"]'));
@@ -78,8 +77,8 @@ class AdministrationBackupDestinationSendTest extends WebTestCase
         $client->request('GET', '/fleet');
 
         self::assertResponseIsSuccessful();
-        $this->assertSame([], $this->getAdapterFactory()->listStoredFileNames(self::SFTP_DESTINATION));
-        $this->assertSame([], $this->getAdapterFactory()->listStoredFileNames(self::S3_DESTINATION));
+        $this->assertSame([], $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->listStoredFileNames(self::SFTP_DESTINATION));
+        $this->assertSame([], $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->listStoredFileNames(self::S3_DESTINATION));
         $this->assertFileDoesNotExist($this->geolocDataDirectory . '/backup-destination-status.json');
     }
 
@@ -101,8 +100,7 @@ class AdministrationBackupDestinationSendTest extends WebTestCase
         $this->createDatabaseSchema(self::bootKernel());
         $this->storeMapConfigurations([self::FLEET_WITH_A_SANDBOX_OBJECT]);
         if ($withBackupWrittenBeforehand) {
-            $recorder = $this->getService(ConfigurationBackupRecorder::class);
-            $recordingResult = $recorder->record(ConfigurationBackupReason::Manual);
+            $recordingResult = $this->getService(ConfigurationBackupRecorder::class)->record(ConfigurationBackupReason::Manual);
             $this->assertSame(ConfigurationBackupRecordingStatus::Created, $recordingResult->status);
         }
         self::ensureKernelShutdown();

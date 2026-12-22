@@ -126,8 +126,7 @@ class PendingConfigurationImportStoreTest extends KernelTestCase
     {
         $pendingImportId = $this->createStore()->save('placeholder');
 
-        $fileEncrypter = $this->getService(FileEncrypter::class);
-        file_put_contents($this->pendingImportFilePath($pendingImportId), $fileEncrypter->encryptContents($this->buildFileContentsWithSecret()));
+        file_put_contents($this->pendingImportFilePath($pendingImportId), $this->getService(FileEncrypter::class)->encryptContents($this->buildFileContentsWithSecret()));
 
         $this->assertNull($this->createStore()->read($pendingImportId));
     }

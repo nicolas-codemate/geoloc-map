@@ -74,11 +74,6 @@ class BackupDestinationTesterTest extends TestCase
         );
     }
 
-    protected function tearDown(): void
-    {
-        $this->logger->cleanLogs();
-    }
-
     /**
      * @return iterable<string, array{string, string}>
      */

@@ -191,8 +191,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertSame(['first_map', 'second_map'], $this->fetchStoredMapNamesOrderedBy('name'));
         $rawQueryParameters = (string) $this->getDatabaseConnection()->fetchOne('SELECT query_parameters FROM geolocated_object_definition');
         $this->assertStringNotContainsString(self::SECRET_API_KEY, $rawQueryParameters);
-        $mapConfigurationExporter = $this->getService(MapConfigurationExporter::class);
-        $exportedJson = $mapConfigurationExporter->exportAsJson();
+        $exportedJson = $this->getService(MapConfigurationExporter::class)->exportAsJson();
         $this->assertStringContainsString(self::SECRET_API_KEY, $exportedJson);
         $this->assertSame([], $this->findPendingFilePaths());
 
@@ -377,8 +376,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
     {
         static::mockTime(new DateTimeImmutable('2026-12-12 09:00:00'));
         $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMap('kept_map')]);
-        $configurationBackupRecorder = $this->getService(ConfigurationBackupRecorder::class);
-        $manualRecordingResult = $configurationBackupRecorder->record(ConfigurationBackupReason::Manual);
+        $manualRecordingResult = $this->getService(ConfigurationBackupRecorder::class)->record(ConfigurationBackupReason::Manual);
         $this->assertNotNull($manualRecordingResult->backup);
 
         static::mockTime(new DateTimeImmutable('2026-12-12 10:00:00'));

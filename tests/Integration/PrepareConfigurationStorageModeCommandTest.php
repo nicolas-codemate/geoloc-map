@@ -68,7 +68,7 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
     {
         yield 'empty data directory' => [['GEOLOC_DATA_DIR' => '']];
         yield 'blank data directory' => [['GEOLOC_DATA_DIR' => '  ']];
-        foreach ([...iterator_to_array(self::missingEncryptionKeyProvider()), ...iterator_to_array(self::malformedEncryptionKeyProvider())] as $label => [$invalidEncryptionKey]) {
+        foreach ([...self::missingEncryptionKeyProvider(), ...self::malformedEncryptionKeyProvider()] as $label => [$invalidEncryptionKey]) {
             yield 'encryption key, ' . $label => [['GEOLOC_ENCRYPTION_KEY' => $invalidEncryptionKey]];
         }
         foreach (AdministratorPasswordHashTest::malformedHashProvider() as $label => [$malformedHash]) {

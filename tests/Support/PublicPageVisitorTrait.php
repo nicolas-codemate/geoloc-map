@@ -23,9 +23,9 @@ trait PublicPageVisitorTrait
         return $visitorClient;
     }
 
-    private function refreshPublicPage(KernelBrowser $client): TestLiveComponent
+    private function refreshPublicPage(KernelBrowser $client, string $mapName = 'fleet'): TestLiveComponent
     {
-        $publicPage = $this->createLiveComponent('MapLive', ['mapName' => 'fleet'], $this->createVisitorClient($client));
+        $publicPage = $this->createLiveComponent('MapLive', ['mapName' => $mapName], $this->createVisitorClient($client));
         $publicPage->call('refreshMap');
 
         return $publicPage;

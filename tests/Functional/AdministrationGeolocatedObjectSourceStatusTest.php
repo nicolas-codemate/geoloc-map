@@ -196,9 +196,7 @@ class AdministrationGeolocatedObjectSourceStatusTest extends WebTestCase
 
     private function programSource(int $httpStatusCode): void
     {
-        $programmableHttpClient = $this->getService(ProgrammableHttpClient::class);
-
-        $programmableHttpClient->respondWith(
+        $this->getService(ProgrammableHttpClient::class)->respondWith(
             static fn (): MockResponse => 200 === $httpStatusCode
                 ? new MockResponse(json_encode(['lat' => 48.1, 'lng' => 2.1], JSON_THROW_ON_ERROR))
                 : new MockResponse('', ['http_code' => $httpStatusCode]),
@@ -207,8 +205,6 @@ class AdministrationGeolocatedObjectSourceStatusTest extends WebTestCase
 
     private function findStatus(string $objectName): ?GeolocationSourceStatus
     {
-        $statusStore = $this->getService(GeolocationSourceStatusStore::class);
-
-        return $statusStore->find($this->fetchSourceRevision('fleet', $objectName));
+        return $this->getService(GeolocationSourceStatusStore::class)->find($this->fetchSourceRevision('fleet', $objectName));
     }
 }

@@ -47,13 +47,6 @@ class GeolocObjectsImportProposalReaderTest extends KernelTestCase
         $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
     }
 
-    protected function tearDown(): void
-    {
-        $this->logger->cleanLogs();
-
-        parent::tearDown();
-    }
-
     public function testDeviationFixtureIsImportableWithOneWarningPerDeviation(): void
     {
         $this->replaceGeolocObjectsEnvironmentValue(self::DEVIATION_FIXTURE_PATH);
@@ -335,8 +328,7 @@ class GeolocObjectsImportProposalReaderTest extends KernelTestCase
         $proposal = $this->createReader()->read();
         $replacementResult = $this->getService(ConfigurationReplacer::class)->importGeolocObjects($proposal->getAnalysisResult(), $proposal->getConfigurationFingerprint());
         $this->assertSame(ConfigurationReplacementStatus::Replaced, $replacementResult->status);
-        $entityManager = $this->getService(EntityManagerInterface::class);
-        $entityManager->clear();
+        $this->getService(EntityManagerInterface::class)->clear();
         $databaseMapConfigurationSource = $this->getService(DatabaseMapConfigurationSource::class);
 
         $jsonMapConfigBuilder = MapConfigBuilderFactory::build(new JsonMapConfigurationSource($this->readDeviationFixture()));
@@ -411,11 +403,9 @@ class GeolocObjectsImportProposalReaderTest extends KernelTestCase
 
     private function createReader(?MapDefinitionRepository $mapDefinitionRepository = null): GeolocObjectsImportProposalReader
     {
-        $container = static::getContainer();
-        $projectDirectory = $container->getParameter('kernel.project_dir');
+        $projectDirectory = static::getContainer()->getParameter('kernel.project_dir');
         $this->assertIsString($projectDirectory);
-        $mapDefinitionRepository ??= $container->get(MapDefinitionRepository::class);
-        $this->assertInstanceOf(MapDefinitionRepository::class, $mapDefinitionRepository);
+        $mapDefinitionRepository ??= $this->getService(MapDefinitionRepository::class);
         $mapConfigurationImporter = $this->getService(MapConfigurationImporter::class);
 
         return new GeolocObjectsImportProposalReader(

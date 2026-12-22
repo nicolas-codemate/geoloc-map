@@ -171,8 +171,7 @@ class AdministrationMapDeleteTest extends WebTestCase
     {
         static::mockTime(new DateTimeImmutable('2026-12-12 09:00:00'));
         $client = $this->createLoggedInAdministrationClientWithTwoMaps();
-        $configurationBackupRecorder = $this->getService(ConfigurationBackupRecorder::class);
-        $manualRecordingResult = $configurationBackupRecorder->record(ConfigurationBackupReason::Manual);
+        $manualRecordingResult = $this->getService(ConfigurationBackupRecorder::class)->record(ConfigurationBackupReason::Manual);
         $this->assertNotNull($manualRecordingResult->backup);
 
         static::mockTime(new DateTimeImmutable('2026-12-12 10:00:00'));

@@ -31,7 +31,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\KernelInterface;
 
 /**
- * Points GEOLOC_DATA_DIR to a fresh directory for one test. Call it before booting the kernel.
+ * Points GEOLOC_DATA_DIR to a fresh directory for one test. Call it before booting the kernel. It also gives getService().
  */
 trait TemporarySqliteDatabaseTrait
 {
@@ -372,8 +372,7 @@ trait TemporarySqliteDatabaseTrait
 
     protected function makeEveryFlushFailWithALostConnection(string $driverMessage = 'Simulated lost connection'): void
     {
-        $entityManager = $this->getService(EntityManagerInterface::class);
-        $entityManager->getEventManager()->addEventListener(
+        $this->getService(EntityManagerInterface::class)->getEventManager()->addEventListener(
             OrmEvents::onFlush,
             new class ($driverMessage) {
                 public function __construct(private readonly string $driverMessage)
@@ -390,10 +389,7 @@ trait TemporarySqliteDatabaseTrait
 
     protected function getDatabaseConnection(): Connection
     {
-        $connection = static::getContainer()->get('doctrine.dbal.default_connection');
-        $this->assertInstanceOf(Connection::class, $connection);
-
-        return $connection;
+        return $this->getService(Connection::class, 'doctrine.dbal.default_connection');
     }
 
     protected function getTemporarySqliteDirectory(): string
@@ -411,6 +407,16 @@ trait TemporarySqliteDatabaseTrait
     protected function fetchObjectId(string $objectName): int
     {
         return (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM geolocated_object_definition WHERE name = ?', [$objectName]);
+    }
+
+    /**
+     * @return list<array{string, int}>
+     */
+    protected function fetchStoredNamesAndPositions(): array
+    {
+        $rows = $this->getDatabaseConnection()->fetchAllNumeric('SELECT name, position FROM geolocated_object_definition ORDER BY position');
+
+        return array_map(static fn (array $row): array => [(string) $row[0], (int) $row[1]], $rows);
     }
 
     protected function fetchSourceRevision(string $mapName, string $geolocatedObjectName): string
@@ -474,9 +480,7 @@ trait TemporarySqliteDatabaseTrait
 
     protected function computeStoredConfigurationFingerprint(): string
     {
-        $mapDefinitionRepository = $this->getService(MapDefinitionRepository::class);
-
-        return $mapDefinitionRepository->computeConfigurationFingerprint();
+        return $this->getService(MapDefinitionRepository::class)->computeConfigurationFingerprint();
     }
 
     protected function readProjectFile(string $projectFileRelativePath): string

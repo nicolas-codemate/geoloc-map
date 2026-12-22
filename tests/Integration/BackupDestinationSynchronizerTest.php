@@ -28,7 +28,6 @@ use App\Tests\Support\ConfigurationBackupStoreBuilder;
 use App\Tests\Support\ConfiguredBackupEmailDestinationBuilder;
 use App\Tests\Support\FilesystemWithUnreadableFiles;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
-use App\Tests\Support\InMemoryBackupDestinationsTrait;
 use App\Tests\Support\ProgrammableMailerTransport;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use League\Flysystem\FileAttributes;
@@ -51,7 +50,6 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
 {
     use BackupsDirectoryLockHolderTrait;
     use BufferedLogMessagesTrait;
-    use InMemoryBackupDestinationsTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SFTP_USER_NAME = 'geoloc-sftp-user';
@@ -102,19 +100,12 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->mailerTransport = new ProgrammableMailerTransport(new NullTransport());
 
         $geolocDataDirectory = $this->getService(GeolocDataDirectory::class);
-        $this->adapterFactory = $this->getAdapterFactory();
+        $this->adapterFactory = $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class);
 
         $geolocDataDirectoryProvider = static fn (): GeolocDataDirectory => $geolocDataDirectory;
         $this->backupFilesystem = new FilesystemWithUnreadableFiles();
         $this->backupStore = ConfigurationBackupStoreBuilder::build($this->getService(FileEncrypter::class), $geolocDataDirectory, $this->clock, $this->backupFilesystem);
         $this->statusStore = new BackupDestinationStatusStore(new DataDirectoryJsonFile(new Filesystem(), new OwnerOnlyFileWriter(new Filesystem())), $geolocDataDirectoryProvider, $this->backupStore);
-    }
-
-    protected function tearDown(): void
-    {
-        $this->logger->cleanLogs();
-
-        parent::tearDown();
     }
 
     public function testNoDestinationLogsNothingAndWritesNeitherStatusNorLockFile(): void

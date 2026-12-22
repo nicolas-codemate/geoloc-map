@@ -64,13 +64,6 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
         $this->createDatabaseSchema(self::bootKernel());
     }
 
-    protected function tearDown(): void
-    {
-        $this->logger->cleanLogs();
-
-        parent::tearDown();
-    }
-
     public function testFirstRecordWritesTheExportedConfiguration(): void
     {
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);

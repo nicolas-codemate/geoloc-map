@@ -56,7 +56,7 @@ class AdministrationMapScheduleStateTest extends WebTestCase
         static::mockTime(new DateTimeImmutable($instant));
 
         $listCrawler = $client->request('GET', '/admin');
-        $isOpenInTheList = 1 === $this->findFleetRow($listCrawler)->filter('.schedule-state-open')->count();
+        $isOpenInTheList = 1 === $this->findMapRow($listCrawler, 'fleet')->filter('.schedule-state-open')->count();
 
         $timeRulesCrawler = $client->request('GET', $this->timeRulesUrl('fleet'));
         $isOpenInTheSentence = str_starts_with($timeRulesCrawler->filter('[data-schedule-state]')->text(), 'Actuellement ouverte');

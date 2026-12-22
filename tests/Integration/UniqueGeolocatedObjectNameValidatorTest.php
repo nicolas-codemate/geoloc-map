@@ -27,8 +27,7 @@ class UniqueGeolocatedObjectNameValidatorTest extends KernelTestCase
 
     protected function setUp(): void
     {
-        $this->useTemporarySqliteDatabase('database');
-        $this->createDatabaseSchema(self::bootKernel());
+        $this->useDatabaseMode();
         $this->storeMapConfigurations([
             $this->createPivotMapConfiguration('fleet', ['Truck', 'Van']),
             $this->createPivotMapConfiguration('trucks', ['Bike']),

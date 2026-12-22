@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Tests\Support\AdministrationPageAssertionsTrait;
 use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\ProgrammableHttpClient;
@@ -20,6 +21,7 @@ use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
 class AdministrationMapListTest extends WebTestCase
 {
+    use AdministrationPageAssertionsTrait;
     use ClockSensitiveTrait;
     use GeolocatedObjectsPoolCleanupTrait;
     use InteractsWithLiveComponents;
@@ -274,7 +276,7 @@ class AdministrationMapListTest extends WebTestCase
         $client = $this->createLoggedInAdministrationClientWithMaps([
             ['mapName' => 'simulated_map', 'objects' => [['name' => 'Scooter', 'enable_sandbox' => true]]],
         ], keepKernelBetweenRequests: true);
-        $this->createLiveComponent('MapLive', ['mapName' => 'simulated_map'], $this->createVisitorClient($client))->call('refreshMap');
+        $this->refreshPublicPage($client, 'simulated_map');
 
         $listCrawler = $client->request('GET', '/admin');
         $headerCrawler = $client->request('GET', '/admin/maps/simulated_map/edit');
@@ -315,16 +317,6 @@ class AdministrationMapListTest extends WebTestCase
         $programmableHttpClient = $this->getService(ProgrammableHttpClient::class);
         $programmableHttpClient->respondWith(static fn (): MockResponse => new MockResponse('', ['http_code' => 401]));
 
-        $this->createLiveComponent('MapLive', ['mapName' => $mapName], $this->createVisitorClient($client))->call('refreshMap');
-    }
-
-    private function findMapRow(Crawler $crawler, string $mapName): Crawler
-    {
-        $mapRow = $crawler->filter('tbody tr')->reduce(
-            static fn (Crawler $row): bool => $row->filter('th .map-list-name')->text() === $mapName,
-        );
-        $this->assertCount(1, $mapRow);
-
-        return $mapRow;
+        $this->refreshPublicPage($client, $mapName);
     }
 }

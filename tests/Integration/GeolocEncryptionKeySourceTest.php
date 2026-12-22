@@ -106,8 +106,6 @@ class GeolocEncryptionKeySourceTest extends KernelTestCase
     private function findEncryptionKey(): ?GeolocEncryptionKey
     {
         self::bootKernel();
-        $geolocEncryptionKeySource = $this->getService(GeolocEncryptionKeySource::class);
-
-        return $geolocEncryptionKeySource->find();
+        return $this->getService(GeolocEncryptionKeySource::class)->find();
     }
 }

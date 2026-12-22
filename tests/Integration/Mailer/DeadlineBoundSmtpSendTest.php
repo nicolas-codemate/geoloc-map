@@ -37,13 +37,6 @@ class DeadlineBoundSmtpSendTest extends KernelTestCase
         static::bootKernel();
     }
 
-    protected function tearDown(): void
-    {
-        $this->stopSlowSmtpServer();
-
-        parent::tearDown();
-    }
-
     #[Group('slow')]
     public function testAnEmailIsAcceptedByAFastServerInsideTheDeadline(): void
     {
@@ -217,10 +210,7 @@ class DeadlineBoundSmtpSendTest extends KernelTestCase
 
     private function createTransportFromDsn(string $dsn): EsmtpTransport
     {
-        $mailerTransportFactory = static::getContainer()->get('mailer.transport_factory');
-        $this->assertInstanceOf(Transport::class, $mailerTransportFactory);
-
-        $createdTransport = $mailerTransportFactory->fromString($dsn);
+        $createdTransport = $this->getService(Transport::class, 'mailer.transport_factory')->fromString($dsn);
         $this->assertInstanceOf(EsmtpTransport::class, $createdTransport);
 
         return $createdTransport;

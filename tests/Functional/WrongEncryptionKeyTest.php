@@ -38,8 +38,7 @@ class WrongEncryptionKeyTest extends WebTestCase
 
     protected function setUp(): void
     {
-        $this->useTemporarySqliteDatabase('database');
-        $this->createDatabaseSchema(self::bootKernel());
+        $this->useDatabaseMode();
         $this->storeMapConfigurations([
             [
                 'mapName' => self::MIXED_FLEET_MAP_NAME,
@@ -146,8 +145,7 @@ class WrongEncryptionKeyTest extends WebTestCase
     private function openMapLive(string $mapName): MapLive
     {
         $container = static::getContainer();
-        $geolocatedObjectsPool = $container->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
+        $geolocatedObjectsPool = $this->getService(CacheItemPoolInterface::class, 'geolocated_objects');
 
         $mapLive = new MapLive(
             $container->get(MapConfigBuilder::class),

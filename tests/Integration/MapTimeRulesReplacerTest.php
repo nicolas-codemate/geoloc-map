@@ -154,8 +154,7 @@ class MapTimeRulesReplacerTest extends KernelTestCase
         $this->assertSame(2, $mapDefinition->getTimeRulesVersion());
         $this->assertSame('2026-12-08 09:00:00', $mapDefinition->getUpdatedAt()->format('Y-m-d H:i:s'));
 
-        $mapDefinitionRepository = $this->getService(MapDefinitionRepository::class);
-        $this->assertSame([$mapDefinition], $mapDefinitionRepository->findAllWithTimeRules());
+        $this->assertSame([$mapDefinition], $this->getService(MapDefinitionRepository::class)->findAllWithTimeRules());
     }
 
     public function testUnknownMapIsRefused(): void

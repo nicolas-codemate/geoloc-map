@@ -1025,9 +1025,7 @@ class AdministrationBackupListTest extends WebTestCase
      */
     private function saveBackupDestinationStatuses(array $statusesByDescribedDestination): void
     {
-        $statusStore = $this->getService(BackupDestinationStatusStore::class);
-
-        $statusStore->saveAll($statusesByDescribedDestination);
+        $this->getService(BackupDestinationStatusStore::class)->saveAll($statusesByDescribedDestination);
     }
 
     private function assertResponseHoldsNoDestinationCredential(string $responseContent): void

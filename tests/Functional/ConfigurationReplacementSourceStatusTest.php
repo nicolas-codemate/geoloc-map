@@ -7,6 +7,7 @@ namespace App\Tests\Functional;
 use App\Enum\ConfigurationBackupReason;
 use App\Model\ConfigurationBackup;
 use App\Service\ConfigurationBackupStore;
+use App\Tests\Support\AdministrationPageAssertionsTrait;
 use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\ProgrammableHttpClient;
@@ -26,6 +27,7 @@ use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
 class ConfigurationReplacementSourceStatusTest extends WebTestCase
 {
+    use AdministrationPageAssertionsTrait;
     use ClockSensitiveTrait;
     use GeolocatedObjectsPoolCleanupTrait;
     use InteractsWithLiveComponents;
@@ -164,7 +166,7 @@ class ConfigurationReplacementSourceStatusTest extends WebTestCase
         static::mockTime(new DateTimeImmutable('2026-03-10 10:00:00'));
         $programmableHttpClient = $this->getService(ProgrammableHttpClient::class);
         $programmableHttpClient->respondWith(static fn (): MockResponse => new MockResponse('', ['error' => 'Host unreachable']));
-        $this->createLiveComponent('MapLive', ['mapName' => self::MAP_NAME], $this->createVisitorClient($client))->call('refreshMap');
+        $this->refreshPublicPage($client, self::MAP_NAME);
 
         static::mockTime(new DateTimeImmutable('2026-03-12 10:00:00'));
         $this->assertSame(self::STATES_BEFORE_THE_REPLACEMENT, $this->readDisplayedSourceStates($client));
@@ -254,10 +256,7 @@ class ConfigurationReplacementSourceStatusTest extends WebTestCase
 
         $mapListCrawler = $client->request('GET', '/admin');
         self::assertResponseIsSuccessful();
-        $mapRow = $mapListCrawler->filter('tbody tr')->reduce(
-            static fn (Crawler $row): bool => $row->filter('th .map-list-name')->text() === self::MAP_NAME,
-        );
-        $this->assertCount(1, $mapRow);
+        $mapRow = $this->findMapRow($mapListCrawler, self::MAP_NAME);
 
         return [
             'object source type' => $objectRow->filter('[data-geolocated-object-source-type]')->text(),

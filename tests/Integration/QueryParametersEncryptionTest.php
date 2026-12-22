@@ -187,11 +187,9 @@ class QueryParametersEncryptionTest extends KernelTestCase
      */
     private function findStoredGeolocatedObjects(): array
     {
-        $entityManager = $this->getService(EntityManagerInterface::class);
-        $entityManager->clear();
+        $this->getService(EntityManagerInterface::class)->clear();
 
-        $mapDefinitionRepository = $this->getService(MapDefinitionRepository::class);
-        $mapDefinition = $mapDefinitionRepository->findOneWithTimeRulesByName(self::MAP_NAME);
+        $mapDefinition = $this->getService(MapDefinitionRepository::class)->findOneWithTimeRulesByName(self::MAP_NAME);
         $this->assertInstanceOf(MapDefinition::class, $mapDefinition);
 
         return $mapDefinition->getGeolocatedObjects()->getValues();

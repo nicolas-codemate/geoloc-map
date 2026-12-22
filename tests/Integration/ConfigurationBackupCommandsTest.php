@@ -17,7 +17,7 @@ use App\Service\MapDefinitionConverter;
 use App\Tests\Support\BackupsDirectoryLockHolderTrait;
 use App\Tests\Support\ConsoleTextTrait;
 use App\Tests\Support\DeliveryVanMapTrait;
-use App\Tests\Support\InMemoryBackupDestinationsTrait;
+use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
 use App\Tests\Support\PivotMapConfigurationCompleter;
 use App\Tests\Support\ProgrammableMailerTransport;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
@@ -40,7 +40,6 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
     use ClockSensitiveTrait;
     use ConsoleTextTrait;
     use DeliveryVanMapTrait;
-    use InMemoryBackupDestinationsTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SECRET_API_KEY = 'secret-api-key-backup-commands-9a4d62';
@@ -106,20 +105,20 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $exitCode = $this->runCommandThroughTheConsoleApplication('app:backup:create');
 
         $this->assertSame(0, $exitCode);
-        $this->assertSame([$this->getNewestBackup()->id . '.json.enc'], $this->getAdapterFactory()->listStoredFileNames(self::SFTP_DESTINATION));
+        $this->assertSame([$this->getNewestBackup()->id . '.json.enc'], $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->listStoredFileNames(self::SFTP_DESTINATION));
     }
 
     public function testCreateStillSucceedsWhenTheDestinationFails(): void
     {
         $this->useDatabaseModeWithOneDestination();
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
-        $this->getAdapterFactory()->failConnectionsTo(self::SFTP_DESTINATION, UnableToConnectToSftpHost::atHostname('backup.example.com'));
+        $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->failConnectionsTo(self::SFTP_DESTINATION, UnableToConnectToSftpHost::atHostname('backup.example.com'));
 
         $exitCode = $this->runCommandThroughTheConsoleApplication('app:backup:create');
 
         $this->assertSame(0, $exitCode);
         $this->assertCount(1, $this->getService(ConfigurationBackupStore::class)->list());
-        $this->assertSame([], $this->getAdapterFactory()->listStoredFileNames(self::SFTP_DESTINATION));
+        $this->assertSame([], $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->listStoredFileNames(self::SFTP_DESTINATION));
         $this->assertSame(BackupDestinationFailure::Unreachable, $this->getService(BackupDestinationStatusStore::class)->findAll()[self::SFTP_DESTINATION]->lastFailure);
     }
 
@@ -128,12 +127,12 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $this->useDatabaseModeWithOneDestination();
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         self::runCommand('app:backup:create');
-        $this->assertSame([], $this->getAdapterFactory()->listStoredFileNames(self::SFTP_DESTINATION));
+        $this->assertSame([], $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->listStoredFileNames(self::SFTP_DESTINATION));
 
         $executionResult = self::runCommand('app:backup:send-to-destinations');
 
         $this->assertCommandIsSuccessful($executionResult);
-        $this->assertSame([$this->getNewestBackup()->id . '.json.enc'], $this->getAdapterFactory()->listStoredFileNames(self::SFTP_DESTINATION));
+        $this->assertSame([$this->getNewestBackup()->id . '.json.enc'], $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->listStoredFileNames(self::SFTP_DESTINATION));
         $display = $this->flattenText($executionResult->getDisplay());
         $this->assertStringContainsString(self::SFTP_DESTINATION . ': 1 sent, 0 deleted', $display);
         $this->assertStringContainsString('Every destination holds the backups.', $display);
@@ -183,13 +182,13 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $this->createDatabaseSchema(self::bootKernel());
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         self::runCommand('app:backup:create');
-        $this->getAdapterFactory()->failConnectionsTo(self::SFTP_DESTINATION, UnableToConnectToSftpHost::atHostname('backup.example.com'));
+        $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->failConnectionsTo(self::SFTP_DESTINATION, UnableToConnectToSftpHost::atHostname('backup.example.com'));
 
         $executionResult = self::runCommand('app:backup:send-to-destinations');
 
         $this->assertCommandFailed($executionResult);
-        $this->assertSame([], $this->getAdapterFactory()->listStoredFileNames(self::SFTP_DESTINATION));
-        $this->assertSame([$this->getNewestBackup()->id . '.json.enc'], $this->getAdapterFactory()->listStoredFileNames(self::S3_DESTINATION));
+        $this->assertSame([], $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->listStoredFileNames(self::SFTP_DESTINATION));
+        $this->assertSame([$this->getNewestBackup()->id . '.json.enc'], $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->listStoredFileNames(self::S3_DESTINATION));
         $display = $this->flattenText($executionResult->getErrorOutput());
         $this->assertStringContainsString(self::SFTP_DESTINATION . ': failed (unreachable)', $display);
         $this->assertStringContainsString(self::S3_DESTINATION . ': 1 sent, 0 deleted', $executionResult->getOutput());
@@ -204,7 +203,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         self::runCommand('app:backup:create');
         $backupStore = self::getContainer()->get(ConfigurationBackupStore::class);
-        $this->getAdapterFactory()->runBeforeEachWrite(self::SFTP_DESTINATION, static function () use ($backupStore): void {
+        $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->runBeforeEachWrite(self::SFTP_DESTINATION, static function () use ($backupStore): void {
             $plainConfigurationJson = json_encode([['mapName' => 'delivery_van_' . bin2hex(random_bytes(4))]], JSON_THROW_ON_ERROR);
             $backupStore->runExclusively(static fn (): ConfigurationBackup => $backupStore->write($plainConfigurationJson, ConfigurationBackupReason::Manual, 1));
         });
@@ -263,7 +262,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
             'Another send to the destinations is running: the backups were not sent. Run the command again once it has ended.',
             $this->flattenText($executionResult->getErrorOutput()),
         );
-        $this->assertSame([], $this->getAdapterFactory()->listStoredFileNames(self::SFTP_DESTINATION));
+        $this->assertSame([], $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->listStoredFileNames(self::SFTP_DESTINATION));
         $this->assertSame('2026-12-07 10:01:00', Clock::get()->now()->format('Y-m-d H:i:s'));
     }
 
@@ -492,7 +491,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         self::runCommand('app:backup:create');
         $manualBackupId = $this->getNewestBackup()->id;
-        $backupFilePath = $this->getTemporarySqliteDirectory() . '/backups/' . $manualBackupId . '.json.enc';
+        $backupFilePath = $this->getBackupFilePath($manualBackupId);
         $encryptedContents = (string) file_get_contents($backupFilePath);
         $encryptedContents[-1] = chr(ord($encryptedContents[-1]) ^ 0x01);
         file_put_contents($backupFilePath, $encryptedContents);

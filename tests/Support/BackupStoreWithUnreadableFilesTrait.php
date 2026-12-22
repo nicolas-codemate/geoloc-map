@@ -14,8 +14,6 @@ use Symfony\Component\Clock\ClockInterface;
  */
 trait BackupStoreWithUnreadableFilesTrait
 {
-    use TypedServiceTrait;
-
     /**
      * Call it before anything uses the backup store: the container refuses to replace a service in use.
      */

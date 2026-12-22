@@ -81,9 +81,7 @@ class OutdatedMapPageTest extends WebTestCase
     public function testAnOutdatedPageIsNotLoggedAsAProblem(): void
     {
         $requestLogHandler = new TestHandler();
-        $requestLogger = static::getContainer()->get('monolog.logger.request');
-        $this->assertInstanceOf(Logger::class, $requestLogger);
-        $requestLogger->pushHandler($requestLogHandler);
+        $this->getService(Logger::class, 'monolog.logger.request')->pushHandler($requestLogHandler);
 
         $this->refreshMap(['mapName' => self::MAP_NAME, '@checksum' => self::REFUSED_CHECKSUM]);
 
@@ -118,8 +116,7 @@ class OutdatedMapPageTest extends WebTestCase
 
     public function testAMapNamedLikeTheAdministrationIsNotRedirectedToIt(): void
     {
-        $mutableSource = $this->getService(MutableMapConfigurationSource::class);
-        $mutableSource->replaceMapConfigurations([['mapName' => 'admin']]);
+        $this->getService(MutableMapConfigurationSource::class)->replaceMapConfigurations([['mapName' => 'admin']]);
 
         $this->refreshMap(['mapName' => 'admin', '@checksum' => self::REFUSED_CHECKSUM]);
 

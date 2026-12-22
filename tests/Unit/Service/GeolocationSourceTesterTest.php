@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service;
 use App\Enum\GeolocationSourceTestFailure;
 use App\Model\GeolocationSourceTestResult;
 use App\Service\GeolocationSourceTester;
+use App\Tests\Support\BufferedLogMessagesTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\Clock;
@@ -17,6 +18,8 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 
 class GeolocationSourceTesterTest extends TestCase
 {
+    use BufferedLogMessagesTrait;
+
     private const string SOURCE_URL = 'https://tracker.example.test/position';
     private const string SECRET_VALUE = 'SECRET-VALUE-4f9a';
     private const string URL_PASSWORD = 'S3cretPass';
@@ -28,11 +31,6 @@ class GeolocationSourceTesterTest extends TestCase
     protected function setUp(): void
     {
         $this->logger = new BufferingLogger();
-    }
-
-    protected function tearDown(): void
-    {
-        $this->logger->cleanLogs();
     }
 
     public function testValidSourceReturnsCoordinatesStatusAndOpenStreetMapLink(): void

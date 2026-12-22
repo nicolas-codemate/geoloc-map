@@ -241,9 +241,7 @@ class AdministrationSourceStatesEndpointTest extends WebTestCase
 
     private function programSource(int $httpStatusCode): void
     {
-        $programmableHttpClient = $this->getService(ProgrammableHttpClient::class);
-
-        $programmableHttpClient->respondWith(
+        $this->getService(ProgrammableHttpClient::class)->respondWith(
             static fn (): MockResponse => new MockResponse('', ['http_code' => $httpStatusCode]),
         );
     }

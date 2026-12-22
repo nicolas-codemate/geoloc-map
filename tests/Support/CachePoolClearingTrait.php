@@ -11,10 +11,10 @@ use Psr\Cache\CacheItemPoolInterface;
  */
 trait CachePoolClearingTrait
 {
+    use TypedServiceTrait;
+
     protected function clearCachePool(string $poolServiceId): void
     {
-        $cachePool = static::getContainer()->get($poolServiceId);
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $cachePool);
-        $cachePool->clear();
+        $this->getService(CacheItemPoolInterface::class, $poolServiceId)->clear();
     }
 }

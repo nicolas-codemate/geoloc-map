@@ -94,8 +94,7 @@ class AdministrationUnknownMapPageTest extends WebTestCase
     public function testUnknownMapIsNotLoggedAsAnError(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']], keepKernelBetweenRequests: true);
-        $requestLogger = static::getContainer()->get('monolog.logger.request');
-        $this->assertInstanceOf(Logger::class, $requestLogger);
+        $requestLogger = $this->getService(Logger::class, 'monolog.logger.request');
         $requestLogHandler = new TestHandler(Level::Notice);
         $requestLogger->pushHandler($requestLogHandler);
 

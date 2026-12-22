@@ -21,8 +21,7 @@ class UniqueMapNameValidatorTest extends KernelTestCase
 
     protected function setUp(): void
     {
-        $this->useTemporarySqliteDatabase('database');
-        $this->createDatabaseSchema(self::bootKernel());
+        $this->useDatabaseMode();
         $this->storeMapConfigurations([
             $this->createPivotMapConfiguration('fleet'),
             $this->createPivotMapConfiguration('trucks'),

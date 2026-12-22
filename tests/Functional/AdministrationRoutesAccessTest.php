@@ -54,8 +54,7 @@ class AdministrationRoutesAccessTest extends WebTestCase
      */
     private function listProtectedRequests(): array
     {
-        $router = static::getContainer()->get('router');
-        $this->assertInstanceOf(RouterInterface::class, $router);
+        $router = $this->getService(RouterInterface::class, 'router');
         $administrationRoutes = array_filter(
             $router->getRouteCollection()->all(),
             static fn (Route $route): bool => 1 === preg_match('~^/admin(?:/|\z)~', $route->getPath()),

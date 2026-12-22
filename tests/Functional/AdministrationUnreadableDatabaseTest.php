@@ -35,8 +35,7 @@ class AdministrationUnreadableDatabaseTest extends WebTestCase
         $this->client = static::createClient();
         $this->client->disableReboot();
 
-        $requestLogger = static::getContainer()->get('monolog.logger.request');
-        $this->assertInstanceOf(Logger::class, $requestLogger);
+        $requestLogger = $this->getService(Logger::class, 'monolog.logger.request');
         $this->requestLogHandler = new TestHandler();
         $requestLogger->pushHandler($this->requestLogHandler);
     }

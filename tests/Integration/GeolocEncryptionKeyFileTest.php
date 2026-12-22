@@ -93,12 +93,9 @@ class GeolocEncryptionKeyFileTest extends KernelTestCase
         $this->removeEncryptionKeyFile();
         mkdir($keyFilePath);
 
-        $mapDefinitionRepository = $this->getService(MapDefinitionRepository::class);
-        $mapDefinition = $mapDefinitionRepository->findOneWithTimeRulesByName(self::MAP_NAME);
+        $mapDefinition = $this->getService(MapDefinitionRepository::class)->findOneWithTimeRulesByName(self::MAP_NAME);
         $this->assertInstanceOf(MapDefinition::class, $mapDefinition);
-        $geolocatedObjectDefinitionLoader = $this->getService(GeolocatedObjectDefinitionLoader::class);
-
-        $geolocatedObjectsLoadResult = $geolocatedObjectDefinitionLoader->loadGeolocatedObjectsOfMap($mapDefinition);
+        $geolocatedObjectsLoadResult = $this->getService(GeolocatedObjectDefinitionLoader::class)->loadGeolocatedObjectsOfMap($mapDefinition);
 
         $this->assertSame([], $geolocatedObjectsLoadResult->readableGeolocatedObjects);
         $this->assertCount(1, $geolocatedObjectsLoadResult->unreadableGeolocatedObjects);
@@ -123,11 +120,9 @@ class GeolocEncryptionKeyFileTest extends KernelTestCase
      */
     private function readStoredQueryParameters(): ?array
     {
-        $entityManager = $this->getService(EntityManagerInterface::class);
-        $entityManager->clear();
+        $this->getService(EntityManagerInterface::class)->clear();
 
-        $mapDefinitionRepository = $this->getService(MapDefinitionRepository::class);
-        $mapDefinition = $mapDefinitionRepository->findOneWithTimeRulesByName(self::MAP_NAME);
+        $mapDefinition = $this->getService(MapDefinitionRepository::class)->findOneWithTimeRulesByName(self::MAP_NAME);
         $this->assertInstanceOf(MapDefinition::class, $mapDefinition);
 
         $geolocatedObjects = $mapDefinition->getGeolocatedObjects()->getValues();

@@ -15,6 +15,7 @@ use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
 use App\Tests\Support\BackupDestinationSynchronizerBuilder;
 use App\Tests\Support\BackupEmailSenderBuilder;
+use App\Tests\Support\BufferedLogMessagesTrait;
 use App\Tests\Support\ConfigurationBackupStoreBuilder;
 use App\Tests\Support\ConfiguredBackupEmailDestinationBuilder;
 use Closure;
@@ -28,6 +29,8 @@ use Symfony\Component\Filesystem\Filesystem;
 
 class BackupDestinationSynchronizationListenerTest extends TestCase
 {
+    use BufferedLogMessagesTrait;
+
     private BufferingLogger $logger;
 
     private BackupDestinationSynchronizationRequest $backupDestinationSynchronizationRequest;
@@ -38,11 +41,6 @@ class BackupDestinationSynchronizationListenerTest extends TestCase
     {
         $this->logger = new BufferingLogger();
         $this->backupDestinationSynchronizationRequest = new BackupDestinationSynchronizationRequest();
-    }
-
-    protected function tearDown(): void
-    {
-        $this->logger->cleanLogs();
     }
 
     public function testNothingRunsWithoutARequest(): void

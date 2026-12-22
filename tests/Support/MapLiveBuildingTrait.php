@@ -35,9 +35,7 @@ trait MapLiveBuildingTrait
 
     protected function useClearedGeolocatedObjectsPool(): void
     {
-        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
-        $this->geolocatedObjectsPool = $geolocatedObjectsPool;
+        $this->geolocatedObjectsPool = $this->getService(CacheItemPoolInterface::class, 'geolocated_objects');
         $this->geolocatedObjectsPool->clear();
     }
 

@@ -49,12 +49,9 @@ class ScheduledConfigurationBackupConcurrencyTest extends KernelTestCase
         $this->replaceBackupRetentionCountEnvironmentValue(self::BACKUP_RETENTION_COUNT);
         $this->createDatabaseSchema(self::bootKernel());
 
-        $messageBus = $this->getService(MessageBusInterface::class);
-        $this->messageBus = $messageBus;
-        $servicesResetter = $this->getService(ServicesResetterInterface::class);
-        $this->servicesResetter = $servicesResetter;
-        $runStore = $this->getService(ScheduledConfigurationBackupRunStore::class);
-        $this->runStore = $runStore;
+        $this->messageBus = $this->getService(MessageBusInterface::class);
+        $this->servicesResetter = $this->getService(ServicesResetterInterface::class);
+        $this->runStore = $this->getService(ScheduledConfigurationBackupRunStore::class);
     }
 
     public function testScheduledBackupsDuringImportsOfAnotherProcessOnlyHoldWholeConfigurations(): void
@@ -155,12 +152,9 @@ class ScheduledConfigurationBackupConcurrencyTest extends KernelTestCase
 
     private function exportCurrentConfiguration(): string
     {
-        $entityManager = $this->getService(EntityManagerInterface::class);
-        $entityManager->clear();
+        $this->getService(EntityManagerInterface::class)->clear();
 
-        $exporter = $this->getService(MapConfigurationExporter::class);
-
-        return $exporter->exportAsJson();
+        return $this->getService(MapConfigurationExporter::class)->exportAsJson();
     }
 
     /**

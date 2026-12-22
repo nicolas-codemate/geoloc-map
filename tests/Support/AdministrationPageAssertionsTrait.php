@@ -48,13 +48,13 @@ trait AdministrationPageAssertionsTrait
             ->each(static fn (Crawler $mapNameItem): string => $mapNameItem->text());
     }
 
-    private function findFleetRow(Crawler $crawler): Crawler
+    private function findMapRow(Crawler $crawler, string $mapName): Crawler
     {
-        $fleetRow = $crawler->filter('tbody tr')->reduce(
-            static fn (Crawler $row): bool => 'fleet' === $row->filter('th .map-list-name')->text(),
+        $mapRow = $crawler->filter('tbody tr')->reduce(
+            static fn (Crawler $row): bool => $row->filter('th .map-list-name')->text() === $mapName,
         );
-        $this->assertCount(1, $fleetRow);
+        $this->assertCount(1, $mapRow);
 
-        return $fleetRow;
+        return $mapRow;
     }
 }

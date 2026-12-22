@@ -54,13 +54,6 @@ class AdministrationBackupEmailTest extends WebTestCase
         ],
     ];
 
-    protected function tearDown(): void
-    {
-        $this->stopSlowSmtpServer();
-
-        parent::tearDown();
-    }
-
     public function testWithoutRecipientSavingAMapSendsNoEmailAndThePageHasNoEmailBlock(): void
     {
         $client = $this->createLoggedInAdministrationClientWithEmailRecipients(emailRecipients: '');

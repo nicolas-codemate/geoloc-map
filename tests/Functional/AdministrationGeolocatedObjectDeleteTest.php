@@ -6,7 +6,6 @@ namespace App\Tests\Functional;
 
 use App\Form\ExpiredFormMessage;
 use App\Tests\Support\AdministrationPageAssertionsTrait;
-use App\Tests\Support\GeolocatedObjectPagesTrait;
 use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
@@ -17,7 +16,6 @@ use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 class AdministrationGeolocatedObjectDeleteTest extends WebTestCase
 {
     use AdministrationPageAssertionsTrait;
-    use GeolocatedObjectPagesTrait;
     use GeolocatedObjectsPoolCleanupTrait;
     use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;

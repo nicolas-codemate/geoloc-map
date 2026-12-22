@@ -49,13 +49,6 @@ class ConfigurationReplacerTest extends KernelTestCase
         $this->createDatabaseSchema(self::bootKernel());
     }
 
-    protected function tearDown(): void
-    {
-        $this->logger->cleanLogs();
-
-        parent::tearDown();
-    }
-
     public function testRestoringThePreviousBackupGivesBackItsExactConfiguration(): void
     {
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
@@ -429,12 +422,12 @@ class ConfigurationReplacerTest extends KernelTestCase
 
     private function createReplacer(?MapDefinitionRepository $mapDefinitionRepository = null): ConfigurationReplacer
     {
-        $container = static::getContainer();
-        $importer = $this->getService(MapConfigurationImporter::class);
-        $mapDefinitionRepository ??= $container->get(MapDefinitionRepository::class);
-        $this->assertInstanceOf(MapDefinitionRepository::class, $mapDefinitionRepository);
-
-        return new ConfigurationReplacer($importer, $mapDefinitionRepository, $this->getService(ConfigurationBackupRecorder::class), $this->logger);
+        return new ConfigurationReplacer(
+            $this->getService(MapConfigurationImporter::class),
+            $mapDefinitionRepository ?? $this->getService(MapDefinitionRepository::class),
+            $this->getService(ConfigurationBackupRecorder::class),
+            $this->logger,
+        );
     }
 
     private function rebootKernelWithBackupRetentionCount(string $backupRetentionCount): void

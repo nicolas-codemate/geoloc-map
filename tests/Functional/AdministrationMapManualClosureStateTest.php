@@ -30,8 +30,8 @@ class AdministrationMapManualClosureStateTest extends WebTestCase
 
         $listCrawler = $client->request('GET', '/admin');
 
-        $this->assertSame('Fermée manuellement', $this->findFleetRow($listCrawler)->filter('.schedule-state')->text());
-        $this->assertSame(1, $this->findFleetRow($listCrawler)->filter('.schedule-state-closed')->count());
+        $this->assertSame('Fermée manuellement', $this->findMapRow($listCrawler, 'fleet')->filter('.schedule-state')->text());
+        $this->assertSame(1, $this->findMapRow($listCrawler, 'fleet')->filter('.schedule-state-closed')->count());
         $this->assertStringContainsString("«\u{202F}Fermée manuellement\u{202F}»", $listCrawler->filter('[data-schedule-state-legend]')->text());
         foreach (['/edit', '/objects', '/time-rules'] as $tabPath) {
             $tabCrawler = $client->request('GET', '/admin/maps/fleet' . $tabPath);
@@ -63,12 +63,12 @@ class AdministrationMapManualClosureStateTest extends WebTestCase
         $clock = static::mockTime(new DateTimeImmutable(self::FRIDAY_AT_NOON, new DateTimeZone('Europe/Paris')));
         $this->closeStoredMapManually('fleet', $clock->now(), new DateTimeImmutable('2025-06-13 14:00:00', new DateTimeZone('Europe/Paris')));
         $this->assertSame("Carte fermée, réouverture aujourd'hui à 14h", $this->openPublicPage($client)->closingNotice);
-        $this->assertSame('Fermée manuellement', $this->findFleetRow($client->request('GET', '/admin'))->filter('.schedule-state')->text());
+        $this->assertSame('Fermée manuellement', $this->findMapRow($client->request('GET', '/admin'), 'fleet')->filter('.schedule-state')->text());
 
         $clock->sleep(2 * 3600);
 
         $listCrawler = $client->request('GET', '/admin');
-        $this->assertSame('Ouverte', $this->findFleetRow($listCrawler)->filter('.schedule-state')->text());
+        $this->assertSame('Ouverte', $this->findMapRow($listCrawler, 'fleet')->filter('.schedule-state')->text());
         $headerCrawler = $client->request('GET', '/admin/maps/fleet/edit');
         $this->assertSame("Horaires\u{202F}: ouverte", $headerCrawler->filter('.map-sheet-title .schedule-state')->text());
         $this->assertStringStartsWith('Actuellement ouverte', $this->readTimeRulesSentence($client));
@@ -94,7 +94,7 @@ class AdministrationMapManualClosureStateTest extends WebTestCase
         $clock->sleep(18 * 3600);
 
         $this->assertStringStartsWith('Actuellement fermée, aucune règle ne s\'applique à ce jour.', $this->readTimeRulesSentence($client));
-        $this->assertSame('Fermée', $this->findFleetRow($client->request('GET', '/admin'))->filter('.schedule-state')->text());
+        $this->assertSame('Fermée', $this->findMapRow($client->request('GET', '/admin'), 'fleet')->filter('.schedule-state')->text());
     }
 
     private function createClientWithAMapOpenByItsRules(): KernelBrowser

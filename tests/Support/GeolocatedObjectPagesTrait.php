@@ -18,14 +18,4 @@ trait GeolocatedObjectPagesTrait
     {
         return '/admin/maps/' . $mapName . '/objects/' . $this->fetchObjectId($objectName) . '/edit';
     }
-
-    /**
-     * @return list<array{string, int}>
-     */
-    private function fetchStoredNamesAndPositions(): array
-    {
-        $rows = $this->getDatabaseConnection()->fetchAllNumeric('SELECT name, position FROM geolocated_object_definition ORDER BY position');
-
-        return array_map(static fn (array $row): array => [(string) $row[0], (int) $row[1]], $rows);
-    }
 }

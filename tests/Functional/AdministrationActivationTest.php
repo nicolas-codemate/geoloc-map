@@ -103,8 +103,7 @@ class AdministrationActivationTest extends WebTestCase
     public function testAdminIsNeverRoutedAsAMapName(string $httpMethod, string $reservedPath): void
     {
         self::bootKernel();
-        $router = static::getContainer()->get('router');
-        $this->assertInstanceOf(RequestMatcherInterface::class, $router);
+        $router = $this->getService(RequestMatcherInterface::class, 'router');
 
         try {
             $matchedRouteName = $router->matchRequest(Request::create($reservedPath, $httpMethod))['_route'] ?? null;
@@ -118,8 +117,7 @@ class AdministrationActivationTest extends WebTestCase
 
     public function testMapNamedAdminIsNotServedWhileOtherMapsAre(): void
     {
-        $this->useTemporarySqliteDatabase('database');
-        $this->createDatabaseSchema(self::bootKernel());
+        $this->useDatabaseMode();
         $sandboxObject = ['name' => 'Sandbox car', 'enable_sandbox' => true];
         $this->storeMapConfigurations([
             ['mapName' => 'admin', 'objects' => [$sandboxObject]],

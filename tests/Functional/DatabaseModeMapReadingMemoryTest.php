@@ -73,8 +73,7 @@ class DatabaseModeMapReadingMemoryTest extends WebTestCase
         $this->assertStringContainsString('refresh_interval', $logs[0][1]);
         $this->assertStringContainsString('1500 ms', $logs[0][1]);
 
-        $warningLogger = $this->getService(MapConfigurationWarningLogger::class);
-        $entriesKeptByTheWarningLogger = $this->readEntriesKeptByTheService($warningLogger);
+        $entriesKeptByTheWarningLogger = $this->readEntriesKeptByTheService($this->getService(MapConfigurationWarningLogger::class));
         $this->assertCount(1, $entriesKeptByTheWarningLogger);
         $this->assertStringNotContainsString('1500 ms', serialize($entriesKeptByTheWarningLogger));
     }

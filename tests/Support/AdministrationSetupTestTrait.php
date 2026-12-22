@@ -19,8 +19,6 @@ use Symfony\Component\Filesystem\Filesystem;
  */
 trait AdministrationSetupTestTrait
 {
-    use TypedServiceTrait;
-
     private TestHandler $administrationLogHandler;
 
     private function bootWithoutKeyOnMigratedBase(): void
@@ -32,8 +30,7 @@ trait AdministrationSetupTestTrait
 
     private function listenToAdministrationLogs(): void
     {
-        $administrationLogger = static::getContainer()->get('monolog.logger.admin_authentication');
-        $this->assertInstanceOf(Logger::class, $administrationLogger);
+        $administrationLogger = $this->getService(Logger::class, 'monolog.logger.admin_authentication');
         $this->administrationLogHandler = new TestHandler();
         $administrationLogger->pushHandler($this->administrationLogHandler);
     }

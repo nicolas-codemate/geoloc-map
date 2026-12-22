@@ -18,7 +18,7 @@ use App\Tests\Support\ConfigurationBackupIdsTrait;
 use App\Tests\Support\DeliveryVanMapTrait;
 use App\Tests\Support\ErrorSummaryAssertionsTrait;
 use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
-use App\Tests\Support\InMemoryBackupDestinationsTrait;
+use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\PendingConfigurationFileTrait;
 use App\Tests\Support\ProgrammableMailerTransport;
@@ -45,7 +45,6 @@ class AdministrationBackupRestoreTest extends WebTestCase
     use DeliveryVanMapTrait;
     use ErrorSummaryAssertionsTrait;
     use GeolocatedObjectsPoolCleanupTrait;
-    use InMemoryBackupDestinationsTrait;
     use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
     use PendingConfigurationFileTrait;
@@ -894,7 +893,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $client->submit($listCrawler->selectButton('Créer une sauvegarde')->form());
         self::assertResponseRedirects('/admin/backups');
         $backedUpConfigurationJson = $this->getService(MapConfigurationExporter::class)->exportAsJson();
-        $adapterFactory = $this->getAdapterFactory();
+        $adapterFactory = $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class);
         $remoteFileNames = $adapterFactory->listStoredFileNames(self::SFTP_DESTINATION);
         $this->assertCount(1, $remoteFileNames);
         $fetchedBackupContents = $adapterFactory->getAdapter(self::SFTP_DESTINATION)->read($remoteFileNames[0]);
@@ -922,8 +921,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $client->submit($listCrawler->selectButton('Créer une sauvegarde')->form());
         self::assertResponseRedirects('/admin/backups');
         $backedUpConfigurationJson = $this->getService(MapConfigurationExporter::class)->exportAsJson();
-        $mailerTransport = $this->getService(ProgrammableMailerTransport::class);
-        $sentEmails = $mailerTransport->listSentEmails();
+        $sentEmails = $this->getService(ProgrammableMailerTransport::class)->listSentEmails();
         $this->assertCount(1, $sentEmails);
         $attachments = $sentEmails[0]->getAttachments();
         $this->assertCount(1, $attachments);

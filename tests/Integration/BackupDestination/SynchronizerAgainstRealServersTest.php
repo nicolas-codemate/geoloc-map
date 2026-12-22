@@ -83,7 +83,6 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
             foreach ([$this->sftpDestinationDsn, $this->s3DestinationDsn] as $destinationDsn) {
                 $this->createRealFilesystem($this->resolveRealDestination($destinationDsn))->deleteDirectory($this->testDirectoryName);
             }
-            $this->logger->cleanLogs();
         }
 
         parent::tearDown();

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Service\GeolocationSourceStatusStore;
+use App\Tests\Support\AdministrationPageAssertionsTrait;
 use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\ProgrammableHttpClient;
@@ -20,6 +21,7 @@ use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
 class AdministrationMapChangeSourceStatusTest extends WebTestCase
 {
+    use AdministrationPageAssertionsTrait;
     use ClockSensitiveTrait;
     use GeolocatedObjectsPoolCleanupTrait;
     use InteractsWithLiveComponents;
@@ -107,8 +109,7 @@ class AdministrationMapChangeSourceStatusTest extends WebTestCase
         $programmableHttpClient = $this->getService(ProgrammableHttpClient::class);
         $programmableHttpClient->respondWith(static fn (): MockResponse => new MockResponse('', ['http_code' => 401]));
 
-        $visitorClient = $this->createVisitorClient($client);
-        $this->createLiveComponent('MapLive', ['mapName' => $mapName], $visitorClient)->call('refreshMap');
+        $this->refreshPublicPage($client, $mapName);
 
         $statusStore = $this->getService(GeolocationSourceStatusStore::class);
         $this->assertTrue($statusStore->find($this->fetchSourceRevision($mapName, self::OBJECT_NAME))?->isFailing(), 'The public visit must have recorded the failure of the source.');
@@ -172,10 +173,7 @@ class AdministrationMapChangeSourceStatusTest extends WebTestCase
 
         $mapListCrawler = $client->request('GET', '/admin');
         self::assertResponseIsSuccessful();
-        $mapRow = $mapListCrawler->filter('tbody tr')->reduce(
-            static fn (Crawler $candidate): bool => $candidate->filter('th .map-list-name')->text() === $mapName,
-        );
-        $this->assertCount(1, $mapRow);
+        $mapRow = $this->findMapRow($mapListCrawler, $mapName);
 
         return [
             'state of the object in the objects list' => $objectRow->filter('[data-geolocated-object-source-state]')->text(),

@@ -78,8 +78,7 @@ class MapControllerTest extends WebTestCase
     {
         $client = static::createClient();
         $client->disableReboot();
-        $mutableSource = $this->getService(MutableMapConfigurationSource::class);
-        $mutableSource->replaceMapConfigurations([[
+        $this->getService(MutableMapConfigurationSource::class)->replaceMapConfigurations([[
             'mapName' => 'wrong_types',
             'refresh_interval' => '5000',
             'default_latitude' => '48.8575',
@@ -98,8 +97,7 @@ class MapControllerTest extends WebTestCase
     {
         $client = static::createClient();
         $client->disableReboot();
-        $mutableSource = $this->getService(MutableMapConfigurationSource::class);
-        $mutableSource->replaceMapConfigurations([[
+        $this->getService(MutableMapConfigurationSource::class)->replaceMapConfigurations([[
             'mapName' => 'real_source',
             'time_ranges' => [],
             'objects' => [['name' => 'Delivery van', 'url' => 'https://a.test/position', 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lng']],

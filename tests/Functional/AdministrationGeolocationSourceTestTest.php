@@ -417,9 +417,7 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
      */
     private function programSource(callable $buildResponse): void
     {
-        $programmableHttpClient = $this->getService(ProgrammableHttpClient::class);
-
-        $programmableHttpClient->respondWith(function (string $method, string $url) use ($buildResponse): MockResponse {
+        $this->getService(ProgrammableHttpClient::class)->respondWith(function (string $method, string $url) use ($buildResponse): MockResponse {
             $this->requestedUrls[] = $url;
 
             return $buildResponse($url);

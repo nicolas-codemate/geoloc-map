@@ -24,8 +24,7 @@ class AdministratorPasswordStaysOutOfTheConfigurationTest extends KernelTestCase
 
     protected function setUp(): void
     {
-        $this->useTemporarySqliteDatabase('database');
-        $this->createDatabaseSchema(self::bootKernel());
+        $this->useDatabaseMode();
         $this->storeMapConfigurations([['mapName' => 'delivery_fleet'], ['mapName' => 'bike_fleet']]);
         $this->storedHash = self::hashAdminPassword();
         $this->storeAdministratorPasswordHash($this->storedHash);

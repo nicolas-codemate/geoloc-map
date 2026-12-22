@@ -18,7 +18,7 @@ use App\Service\GeolocEncryptionKeyChecker;
 use App\Service\ScheduledConfigurationBackupRunStore;
 use App\Tests\Support\BufferedLogMessagesTrait;
 use App\Tests\Support\DeliveryVanMapTrait;
-use App\Tests\Support\InMemoryBackupDestinationsTrait;
+use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
 use App\Tests\Support\ProgrammableMailerTransport;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
@@ -42,7 +42,6 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
     use BufferedLogMessagesTrait;
     use ClockSensitiveTrait;
     use DeliveryVanMapTrait;
-    use InMemoryBackupDestinationsTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SECRET_API_KEY = 'secret-api-key-scheduled-backup-5e8a17';
@@ -62,13 +61,6 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
         $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
         $this->logger = new BufferingLogger();
         $this->createDatabaseSchema(self::bootKernel());
-    }
-
-    protected function tearDown(): void
-    {
-        $this->logger->cleanLogs();
-
-        parent::tearDown();
     }
 
     public function testFirstRunWritesAScheduledBackupAndStoresItsDateAndResult(): void
@@ -175,7 +167,7 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
         self::bootKernel();
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $clock = $this->mockParisTime('2026-12-07 03:00:00');
-        $adapterFactory = $this->getAdapterFactory();
+        $adapterFactory = $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class);
         $adapterFactory->failConnectionsTo(self::SFTP_DESTINATION, UnableToConnectToSftpHost::atHostname('backup.example.com'));
         $handler = $this->createHandler($clock);
         $handler(new RunScheduledConfigurationBackup());
@@ -206,8 +198,7 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
         $clock->modify('2026-12-08 03:00:00');
         $handler(new RunScheduledConfigurationBackup());
 
-        $mailerTransport = $this->getService(ProgrammableMailerTransport::class);
-        $this->assertCount(1, $mailerTransport->listSentEmails());
+        $this->assertCount(1, $this->getService(ProgrammableMailerTransport::class)->listSentEmails());
         $this->assertStoredRun('2026-12-08 03:00:00', ConfigurationBackupRecordingStatus::IdenticalToNewest, '2026-12-09 03:00:00');
     }
 
@@ -345,9 +336,7 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
 
     private function getSchedulerReceiver(): ReceiverInterface
     {
-        $receiverLocator = static::getContainer()->get('messenger.receiver_locator');
-        $this->assertInstanceOf(ContainerInterface::class, $receiverLocator);
-        $schedulerReceiver = $receiverLocator->get(self::SCHEDULER_TRANSPORT_NAME);
+        $schedulerReceiver = $this->getService(ContainerInterface::class, 'messenger.receiver_locator')->get(self::SCHEDULER_TRANSPORT_NAME);
         $this->assertInstanceOf(ReceiverInterface::class, $schedulerReceiver);
 
         return $schedulerReceiver;

@@ -11,6 +11,7 @@ use App\Service\BackupDestinationFilesystemAdapterFactory;
 use App\Service\BackupDestinationTester;
 use App\Service\BackupEmailRecipientLoop;
 use App\Tests\Support\BackupEmailSenderBuilder;
+use App\Tests\Support\BufferedLogMessagesTrait;
 use App\Tests\Support\ConfigurationBackupStoreBuilder;
 use App\Tests\Support\RealBackupDestinationTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -22,6 +23,7 @@ use Symfony\Component\ErrorHandler\BufferingLogger;
 #[Group('backup-destinations')]
 class TesterAgainstRealServersTest extends TestCase
 {
+    use BufferedLogMessagesTrait;
     use RealBackupDestinationTrait;
 
     private const string WRONG_PASSWORD = 'wrong-password-4e9a2b';
@@ -41,11 +43,6 @@ class TesterAgainstRealServersTest extends TestCase
             BackupEmailSenderBuilder::build($unusedConfigurationBackupStore, new MockClock()),
             $this->logger,
         );
-    }
-
-    protected function tearDown(): void
-    {
-        $this->logger->cleanLogs();
     }
 
     /**

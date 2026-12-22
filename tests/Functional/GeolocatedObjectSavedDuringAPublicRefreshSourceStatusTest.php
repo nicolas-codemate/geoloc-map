@@ -199,8 +199,6 @@ class GeolocatedObjectSavedDuringAPublicRefreshSourceStatusTest extends WebTestC
 
     private function findStatusInThePoolOfTheContainer(): ?GeolocationSourceStatus
     {
-        $statusStore = $this->getService(GeolocationSourceStatusStore::class);
-
-        return $statusStore->find($this->fetchSourceRevision(self::MAP_NAME, self::OBJECT_NAME));
+        return $this->getService(GeolocationSourceStatusStore::class)->find($this->fetchSourceRevision(self::MAP_NAME, self::OBJECT_NAME));
     }
 }

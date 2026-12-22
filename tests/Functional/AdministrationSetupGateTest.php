@@ -489,18 +489,14 @@ class AdministrationSetupGateTest extends WebTestCase
 
     private function getSessionCookieName(): string
     {
-        $sessionFactory = static::getContainer()->get('session.factory');
-        $this->assertInstanceOf(SessionFactoryInterface::class, $sessionFactory);
-
-        return $sessionFactory->createSession()->getName();
+        return $this->getService(SessionFactoryInterface::class, 'session.factory')->createSession()->getName();
     }
 
     private function listenToRequestAndAdministrationLogs(): void
     {
         $this->listenToAdministrationLogs();
 
-        $requestLogger = static::getContainer()->get('monolog.logger.request');
-        $this->assertInstanceOf(Logger::class, $requestLogger);
+        $requestLogger = $this->getService(Logger::class, 'monolog.logger.request');
         $this->requestLogHandler = new TestHandler();
         $requestLogger->pushHandler($this->requestLogHandler);
     }
