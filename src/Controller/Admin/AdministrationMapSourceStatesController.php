@@ -12,7 +12,6 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationMapSourceStatesController extends AbstractController
 {
-    use RendersUnknownMapPageTrait;
 
     public const string FRAGMENT_MARKER_HEADER = 'X-Source-States-Fragment';
 
@@ -22,18 +21,15 @@ class AdministrationMapSourceStatesController extends AbstractController
     ) {
     }
 
-    #[Route('/admin/maps/{mapName}/source-states', name: 'admin_map_source_states', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], methods: ['GET'], priority: 1)]
+    #[Route('/admin/maps/{mapName}/source-states', name: 'admin_map_source_states', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], methods: ['GET'])]
     public function __invoke(string $mapName): Response
     {
-        $mapDefinition = $this->mapDefinitionRepository->findOneBy(['name' => $mapName]);
-        if (null === $mapDefinition) {
-            return $this->renderUnknownMapPage();
-        }
+        $mapDefinition = $this->mapDefinitionRepository->getOneByName($mapName);
 
         $sourceStateVariables = $this->geolocatedObjectSourceStateVariables->build($mapDefinition);
 
         $response = $this->render('admin/map/_source_states_fragment.html.twig', [
-            'mapId' => $mapDefinition->getId() ?? throw $this->createNotFoundException(),
+            'mapId' => $mapDefinition->getStoredId(),
             'sourcesSummary' => $sourceStateVariables['sourcesSummary'],
             'geolocatedObjectRows' => $sourceStateVariables['geolocatedObjectRows'],
         ]);

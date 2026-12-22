@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Enum\ConfigurationBackupReason;
+use App\Form\ExpiredFormMessage;
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
 use App\Service\ConfigurationBackupRecorder;
@@ -20,8 +21,7 @@ class AdministrationMapDeleteController extends AbstractController
 {
     use NamesThePreviousStateBackupTrait;
     use RecordsConfigurationBackupAfterSaveTrait;
-    use RedirectsExpiredFormTrait;
-    use RendersUnknownMapPageTrait;
+    use RedirectsWithFlashTrait;
 
     public function __construct(
         private readonly MapDefinitionRepository $mapDefinitionRepository,
@@ -32,30 +32,28 @@ class AdministrationMapDeleteController extends AbstractController
     ) {
     }
 
-    #[Route('/admin/maps/{mapName}/delete', name: 'admin_map_delete', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], methods: ['GET', 'POST'], priority: 1)]
+    #[Route('/admin/maps/{mapName}/delete', name: 'admin_map_delete', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], methods: ['GET', 'POST'])]
     public function __invoke(string $mapName, Request $request): Response
     {
-        $mapSummary = $this->mapDefinitionRepository->findMapSummaryByName($mapName);
-        if (null === $mapSummary) {
-            return $this->renderUnknownMapPage();
-        }
+        $mapDefinition = $this->mapDefinitionRepository->getOneByName($mapName);
+        $mapId = $mapDefinition->getStoredId();
 
         if (!$request->isMethod(Request::METHOD_POST)) {
-            return $this->render('admin/map/delete.html.twig', ['mapSummary' => $mapSummary]);
+            return $this->render('admin/map/delete.html.twig', ['mapSummary' => $this->mapDefinitionRepository->getMapSummary($mapId)]);
         }
 
         $submittedToken = $request->getPayload()->getString('_token');
-        if (!$this->isCsrfTokenValid('delete-map-' . $mapSummary['id'], $submittedToken)) {
-            return $this->redirectToRouteWithExpiredFormMessage('admin_map_delete', ['mapName' => $mapName]);
+        if (!$this->isCsrfTokenValid('delete-map-' . $mapId, $submittedToken)) {
+            return $this->redirectWithFlash('error', ExpiredFormMessage::TEXT, 'admin_map_delete', ['mapName' => $mapName]);
         }
 
         $beforeDeletionRecordingResult = $this->configurationBackupRecorder->record(ConfigurationBackupReason::BeforeDeletion);
-        $this->entityManager->wrapInTransaction(function () use ($mapSummary): void {
-            $this->mapDefinitionRepository->deleteMapDefinition($mapSummary['id']);
-            $this->mapManualClosureRepository->deleteManualClosureOfMap($mapSummary['name']);
+        $this->entityManager->wrapInTransaction(function () use ($mapId, $mapName): void {
+            $this->mapDefinitionRepository->deleteMapDefinition($mapId);
+            $this->mapManualClosureRepository->deleteManualClosureOfMap($mapName);
         });
         $this->addFlashesNamingThePreviousState(
-            sprintf('La carte « %s » a été supprimée.', $mapSummary['name']),
+            sprintf('La carte « %s » a été supprimée.', $mapName),
             $beforeDeletionRecordingResult,
         );
         $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);

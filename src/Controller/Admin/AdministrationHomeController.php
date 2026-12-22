@@ -32,7 +32,7 @@ class AdministrationHomeController extends AbstractController
     ) {
     }
 
-    #[Route('/admin', name: 'admin_map_list', methods: ['GET'], priority: 1)]
+    #[Route('/admin', name: 'admin_map_list', methods: ['GET'])]
     public function __invoke(): Response
     {
         $now = $this->clock->now();
@@ -70,12 +70,7 @@ class AdministrationHomeController extends AbstractController
         $manualClosuresByMapName = $this->mapManualClosureRepository->findManualClosuresKeyedByMapName();
 
         foreach ($this->mapDefinitionRepository->findAllWithTimeRules() as $mapDefinition) {
-            $mapDefinitionId = $mapDefinition->getId();
-            if (null === $mapDefinitionId) {
-                continue;
-            }
-
-            $openingStateByMapId[$mapDefinitionId] = $this->mapScheduleStateCalculator->determineOpeningStateForMapDefinition(
+            $openingStateByMapId[$mapDefinition->getStoredId()] = $this->mapScheduleStateCalculator->determineOpeningStateForMapDefinition(
                 $mapDefinition,
                 $manualClosuresByMapName[$mapDefinition->getName()] ?? null,
                 $now,

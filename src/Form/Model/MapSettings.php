@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Form\Model;
 
 use App\Entity\MapDefinition;
+use App\Model\MapConfig;
+use App\Model\NewMapStartView;
 use App\Validator\CustomMessageRequirements;
 use App\Validator\DefaultLatitudeRequirements;
 use App\Validator\DefaultLongitudeRequirements;
@@ -13,6 +15,7 @@ use App\Validator\LastKnownPositionMaxAgeRequirements;
 use App\Validator\MapNameRequirements;
 use App\Validator\RefreshIntervalRequirements;
 use App\Validator\UniqueMapName;
+use DateTimeImmutable;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
@@ -55,6 +58,18 @@ final class MapSettings
         return str_replace('{{ originalName }}', $originalName, self::RENAME_WARNING);
     }
 
+    public static function forNewMap(): self
+    {
+        $mapSettings = new self();
+        $mapSettings->defaultLatitude = NewMapStartView::LATITUDE;
+        $mapSettings->defaultLongitude = NewMapStartView::LONGITUDE;
+        $mapSettings->defaultZoomLevel = MapConfig::DEFAULT_ZOOM_LEVEL;
+        $mapSettings->refreshIntervalInSeconds = intdiv(MapConfig::DEFAULT_REFRESH_INTERVAL, RefreshIntervalRequirements::MILLISECONDS_PER_SECOND);
+        $mapSettings->lastKnownPositionMaxAgeInMinutes = intdiv(MapConfig::DEFAULT_LAST_KNOWN_POSITION_MAX_AGE, LastKnownPositionMaxAgeRequirements::SECONDS_PER_MINUTE);
+
+        return $mapSettings;
+    }
+
     public static function fromMapDefinition(MapDefinition $mapDefinition): self
     {
         $mapSettings = new self();
@@ -71,6 +86,34 @@ final class MapSettings
         $mapSettings->customMessage = $mapDefinition->getCustomMessage();
 
         return $mapSettings;
+    }
+
+    public function createMapDefinition(DateTimeImmutable $createdAt): MapDefinition
+    {
+        return new MapDefinition(
+            (string) $this->name,
+            (float) $this->defaultLatitude,
+            (float) $this->defaultLongitude,
+            (int) $this->defaultZoomLevel,
+            (int) $this->getRefreshInterval(),
+            (int) $this->getLastKnownPositionMaxAge(),
+            $this->getCustomMessageOrNull(),
+            $createdAt,
+        );
+    }
+
+    public function applyTo(MapDefinition $mapDefinition, DateTimeImmutable $updatedAt): void
+    {
+        $mapDefinition->updateSettings(
+            (string) $this->name,
+            (float) $this->defaultLatitude,
+            (float) $this->defaultLongitude,
+            (int) $this->defaultZoomLevel,
+            (int) $this->getRefreshInterval(),
+            (int) $this->getLastKnownPositionMaxAge(),
+            $this->getCustomMessageOrNull(),
+            $updatedAt,
+        );
     }
 
     #[RefreshIntervalRequirements]

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller\Admin;
 
+use App\Form\ExpiredFormMessage;
 use App\Model\BackupDestination;
 use App\Service\BackupDestinationTester;
 use App\Service\ConfiguredBackupDestinations;
@@ -22,7 +23,7 @@ use Symfony\Component\Routing\Attribute\Route;
 class AdministrationBackupDestinationTestController extends AbstractController
 {
     use DescribesTestRateLimitRefusalTrait;
-    use RedirectsExpiredFormTrait;
+    use RedirectsWithFlashTrait;
 
     /**
      * @param Closure(): ConfiguredBackupDestinations $configuredBackupDestinationsProvider
@@ -38,12 +39,12 @@ class AdministrationBackupDestinationTestController extends AbstractController
     ) {
     }
 
-    #[Route('/admin/backups/destinations/{position}/test', name: 'admin_backup_destination_test', requirements: ['position' => '[1-9]\d{0,2}'], methods: ['POST'], priority: 1)]
+    #[Route('/admin/backups/destinations/{position}/test', name: 'admin_backup_destination_test', requirements: ['position' => '[1-9]\d{0,2}'], methods: ['POST'])]
     public function __invoke(int $position, Request $request): Response
     {
         $submittedToken = $request->getPayload()->getString('_token');
         if (!$this->isCsrfTokenValid('test-backup-destination-' . $position, $submittedToken)) {
-            return $this->redirectToRouteWithExpiredFormMessage('admin_backups');
+            return $this->redirectWithFlash('error', ExpiredFormMessage::TEXT, 'admin_backups');
         }
 
         $destination = $this->findDestinationAtPosition($position) ?? throw $this->createNotFoundException();
@@ -52,17 +53,15 @@ class AdministrationBackupDestinationTestController extends AbstractController
         $rateLimit = $this->backupDestinationTestLimiter->create($administratorIdentifier)->consume();
         if (!$rateLimit->isAccepted()) {
             $secondsBeforeRetry = $this->computeSecondsBeforeRetry($rateLimit->getRetryAfter());
-            $this->addFlash('error', $this->describeTestRateLimitRefusal($secondsBeforeRetry));
 
-            return $this->redirectToRoute('admin_backups', [], Response::HTTP_SEE_OTHER);
+            return $this->redirectWithFlash('error', $this->describeTestRateLimitRefusal($secondsBeforeRetry), 'admin_backups');
         }
 
         $result = $this->backupDestinationTester->test($destination);
 
         $flashMessage = sprintf('Test de la destination %s. %s', $destination->getFrenchLabel(), $result->describeInFrench());
-        $this->addFlash($result->isSuccessful() ? 'success' : 'error', $flashMessage);
 
-        return $this->redirectToRoute('admin_backups', [], Response::HTTP_SEE_OTHER);
+        return $this->redirectWithFlash($result->isSuccessful() ? 'success' : 'error', $flashMessage, 'admin_backups');
     }
 
     private function findDestinationAtPosition(int $position): ?BackupDestination

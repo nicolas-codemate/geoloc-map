@@ -6,6 +6,7 @@ namespace App\Controller\Admin;
 
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
+use App\Form\ExpiredFormMessage;
 use App\Model\ConfigurationBackupRecordingResult;
 use App\Model\StoredMapPivot;
 use App\Service\ConfigurationBackupRecorder;
@@ -17,7 +18,7 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationBackupCreateController extends AbstractController
 {
-    use RedirectsExpiredFormTrait;
+    use RedirectsWithFlashTrait;
 
     public function __construct(
         private readonly ConfigurationBackupRecorder $configurationBackupRecorder,
@@ -25,12 +26,12 @@ class AdministrationBackupCreateController extends AbstractController
     ) {
     }
 
-    #[Route('/admin/backups/create', name: 'admin_backup_create', methods: ['POST'], priority: 1)]
+    #[Route('/admin/backups/create', name: 'admin_backup_create', methods: ['POST'])]
     public function __invoke(Request $request): Response
     {
         $submittedToken = $request->getPayload()->getString('_token');
         if (!$this->isCsrfTokenValid('create-backup', $submittedToken)) {
-            return $this->redirectToRouteWithExpiredFormMessage('admin_backups');
+            return $this->redirectWithFlash('error', ExpiredFormMessage::TEXT, 'admin_backups');
         }
 
         $recordingResult = $this->configurationBackupRecorder->record(ConfigurationBackupReason::Manual);
@@ -60,9 +61,8 @@ class AdministrationBackupCreateController extends AbstractController
                 "La sauvegarde a échoué : l'erreur est journalisée.",
             ],
         };
-        $this->addFlash($flashType, $flashMessage);
 
-        return $this->redirectToRoute('admin_backups', [], Response::HTTP_SEE_OTHER);
+        return $this->redirectWithFlash($flashType, $flashMessage, 'admin_backups');
     }
 
     private function formatBackupCreatedAt(ConfigurationBackupRecordingResult $recordingResult): string

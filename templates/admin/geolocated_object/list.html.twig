@@ -1,7 +1,7 @@
 {% extends 'admin/layout.html.twig' %}
 
 {% set currentTab = constant('App\\Enum\\MapSheetTab::GeolocatedObjects') %}
-{% set sourceStatesUrl = path(currentTab.sourceStatesRouteName, {mapName: mapSheetHeader.name}) %}
+{% set sourceStatesUrl = path('admin_map_source_states', {mapName: mapSheetHeader.name}) %}
 
 {% block title %}Objets géolocalisés de la carte « {{ mapSheetHeader.name }} »{% endblock %}
 

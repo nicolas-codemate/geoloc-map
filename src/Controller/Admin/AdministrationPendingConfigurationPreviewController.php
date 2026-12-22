@@ -29,14 +29,12 @@ class AdministrationPendingConfigurationPreviewController extends AbstractContro
         name: 'admin_configuration_import_preview',
         defaults: ['purpose' => PendingConfigurationPurpose::Import->value],
         methods: ['GET'],
-        priority: 1,
     )]
     #[Route(
         '/admin/backups/restore-from-file/preview',
         name: 'admin_backup_restore_from_file_preview',
         defaults: ['purpose' => PendingConfigurationPurpose::Restore->value],
         methods: ['GET'],
-        priority: 1,
     )]
     public function __invoke(PendingConfigurationPurpose $purpose): Response
     {

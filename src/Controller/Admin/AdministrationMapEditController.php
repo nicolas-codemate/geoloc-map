@@ -5,10 +5,9 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Enum\ConfigurationBackupReason;
-use App\Enum\MapOpeningState;
 use App\Form\MapSettingsType;
 use App\Form\Model\MapSettings;
-use App\Model\MapGeolocationSourcesSummary;
+use App\Model\MapSheetHeader;
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
 use App\Service\ConfigurationBackupRecorder;
@@ -26,7 +25,7 @@ use Symfony\Component\Routing\Attribute\Route;
 class AdministrationMapEditController extends AbstractController
 {
     use RecordsConfigurationBackupAfterSaveTrait;
-    use RendersUnknownMapPageTrait;
+    use RedirectsWithFlashTrait;
 
     public function __construct(
         private readonly MapDefinitionRepository $mapDefinitionRepository,
@@ -34,36 +33,24 @@ class AdministrationMapEditController extends AbstractController
         private readonly EntityManagerInterface $entityManager,
         private readonly ClockInterface $clock,
         private readonly ConfigurationBackupRecorder $configurationBackupRecorder,
-        private readonly MapSheetHeaderVariables $mapSheetHeaderVariables,
+        private readonly MapSheetHeaderBuilder $mapSheetHeaderBuilder,
     ) {
     }
 
-    #[Route('/admin/maps/{mapName}/edit', name: 'admin_map_edit', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], methods: ['GET', 'POST'], priority: 1)]
+    #[Route('/admin/maps/{mapName}/edit', name: 'admin_map_edit', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], methods: ['GET', 'POST'])]
     public function __invoke(string $mapName, Request $request): Response
     {
-        $mapDefinition = $this->mapDefinitionRepository->findOneBy(['name' => $mapName]);
-        if (null === $mapDefinition) {
-            return $this->renderUnknownMapPage();
-        }
+        $mapDefinition = $this->mapDefinitionRepository->getOneByName($mapName);
 
         $mapSettings = MapSettings::fromMapDefinition($mapDefinition);
-        $mapSheetHeader = $this->mapSheetHeaderVariables->build($mapDefinition);
+        $mapSheetHeader = $this->mapSheetHeaderBuilder->build($mapDefinition);
 
         $form = $this->createForm(MapSettingsType::class, $mapSettings, ['is_edit' => true]);
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
             $nameBeforeEdit = $mapDefinition->getName();
-            $mapDefinition->updateSettings(
-                (string) $mapSettings->name,
-                (float) $mapSettings->defaultLatitude,
-                (float) $mapSettings->defaultLongitude,
-                (int) $mapSettings->defaultZoomLevel,
-                (int) $mapSettings->getRefreshInterval(),
-                (int) $mapSettings->getLastKnownPositionMaxAge(),
-                $mapSettings->getCustomMessageOrNull(),
-                $this->clock->now(),
-            );
+            $mapSettings->applyTo($mapDefinition, $this->clock->now());
 
             try {
                 $this->entityManager->wrapInTransaction(function () use ($nameBeforeEdit, $mapDefinition): void {
@@ -79,18 +66,14 @@ class AdministrationMapEditController extends AbstractController
             }
 
             $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
-            $this->addFlash('success', sprintf('La carte « %s » a été modifiée.', $mapDefinition->getName()));
 
-            return $this->redirectToRoute('admin_map_edit', ['mapName' => $mapDefinition->getName()], Response::HTTP_SEE_OTHER);
+            return $this->redirectWithFlash('success', sprintf('La carte « %s » a été modifiée.', $mapDefinition->getName()), 'admin_map_edit', ['mapName' => $mapDefinition->getName()]);
         }
 
         return $this->renderMapForm($form, $mapSettings, $mapSheetHeader);
     }
 
-    /**
-     * @param array{id: int, name: string, openingState: MapOpeningState, publicUrl: string|null, geolocatedObjectCount: int, timeRuleCount: int, sourcesSummary: MapGeolocationSourcesSummary} $mapSheetHeader
-     */
-    private function renderMapForm(FormInterface $form, MapSettings $mapSettings, array $mapSheetHeader): Response
+    private function renderMapForm(FormInterface $form, MapSettings $mapSettings, MapSheetHeader $mapSheetHeader): Response
     {
         return $this->render('admin/map/form.html.twig', [
             'form' => $form,

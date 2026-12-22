@@ -26,7 +26,7 @@ class AdministrationConfigurationImportController extends AbstractController
     ) {
     }
 
-    #[Route('/admin/configuration/import', name: 'admin_configuration_import', methods: ['POST'], priority: 1)]
+    #[Route('/admin/configuration/import', name: 'admin_configuration_import', methods: ['POST'])]
     public function __invoke(Request $request): Response
     {
         $importForm = $this->createForm(ConfigurationImportType::class, null, [
@@ -55,7 +55,7 @@ class AdministrationConfigurationImportController extends AbstractController
                 $importForm->get('configurationFile')->addError(new FormError($refusedFileError));
             }
 
-            return $this->render('admin/configuration/index.html.twig', ['importForm' => $importForm], new Response(status: Response::HTTP_UNPROCESSABLE_ENTITY));
+            return $this->render('admin/configuration/index.html.twig', ['importForm' => $importForm]);
         }
 
         $this->pendingConfigurationImportSession->start(PendingConfigurationPurpose::Import, $fileContents, $this->mapDefinitionRepository->computeConfigurationFingerprint());

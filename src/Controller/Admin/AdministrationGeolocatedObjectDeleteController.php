@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Enum\ConfigurationBackupReason;
+use App\Form\ExpiredFormMessage;
 use App\Repository\MapDefinitionRepository;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\MapAdministrationUrlGenerator;
@@ -16,8 +17,7 @@ use Symfony\Component\Routing\Attribute\Route;
 class AdministrationGeolocatedObjectDeleteController extends AbstractController
 {
     use RecordsConfigurationBackupAfterSaveTrait;
-    use RedirectsExpiredFormTrait;
-    use RendersUnknownMapPageTrait;
+    use RedirectsWithFlashTrait;
 
     public function __construct(
         private readonly MapDefinitionRepository $mapDefinitionRepository,
@@ -25,35 +25,36 @@ class AdministrationGeolocatedObjectDeleteController extends AbstractController
     ) {
     }
 
-    #[Route('/admin/maps/{mapName}/objects/{objectId}/delete', name: 'admin_map_geolocated_object_delete', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT, 'objectId' => '\d+'], methods: ['GET', 'POST'], priority: 1)]
+    #[Route('/admin/maps/{mapName}/objects/{objectId}/delete', name: 'admin_map_geolocated_object_delete', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT, 'objectId' => '\d+'], methods: ['GET', 'POST'])]
     public function __invoke(string $mapName, int $objectId, Request $request): Response
     {
-        $mapSummary = $this->mapDefinitionRepository->findMapSummaryByName($mapName);
-        if (null === $mapSummary) {
-            return $this->renderUnknownMapPage();
-        }
+        $mapDefinition = $this->mapDefinitionRepository->getOneByName($mapName);
 
-        $geolocatedObjectSummary = $this->mapDefinitionRepository->findGeolocatedObjectSummaryOfMap($mapSummary['id'], $objectId);
+        $geolocatedObjectSummary = $this->mapDefinitionRepository->findGeolocatedObjectSummaryOfMap($mapDefinition->getStoredId(), $objectId);
         if (null === $geolocatedObjectSummary) {
             throw $this->createNotFoundException();
         }
 
         if (!$request->isMethod(Request::METHOD_POST)) {
             return $this->render('admin/geolocated_object/delete.html.twig', [
-                'mapSummary' => $mapSummary,
+                'mapName' => $mapName,
                 'geolocatedObjectSummary' => $geolocatedObjectSummary,
             ]);
         }
 
         $submittedToken = $request->getPayload()->getString('_token');
         if (!$this->isCsrfTokenValid('delete-geolocated-object-' . $objectId, $submittedToken)) {
-            return $this->redirectToRouteWithExpiredFormMessage('admin_map_geolocated_object_delete', ['mapName' => $mapName, 'objectId' => $objectId]);
+            return $this->redirectWithFlash('error', ExpiredFormMessage::TEXT, 'admin_map_geolocated_object_delete', ['mapName' => $mapName, 'objectId' => $objectId]);
         }
 
-        $this->mapDefinitionRepository->deleteGeolocatedObjectOfMap($mapSummary['id'], $objectId);
+        $this->mapDefinitionRepository->deleteGeolocatedObjectOfMap($mapDefinition->getStoredId(), $objectId);
         $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
-        $this->addFlash('success', sprintf('L\'objet « %s » a été supprimé de la carte « %s ».', $geolocatedObjectSummary['name'], $mapSummary['name']));
 
-        return $this->redirectToRoute('admin_map_geolocated_objects', ['mapName' => $mapName], Response::HTTP_SEE_OTHER);
+        return $this->redirectWithFlash(
+            'success',
+            sprintf('L\'objet « %s » a été supprimé de la carte « %s ».', $geolocatedObjectSummary['name'], $mapDefinition->getName()),
+            'admin_map_geolocated_objects',
+            ['mapName' => $mapName],
+        );
     }
 }

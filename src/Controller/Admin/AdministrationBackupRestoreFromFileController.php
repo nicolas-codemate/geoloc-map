@@ -31,7 +31,7 @@ class AdministrationBackupRestoreFromFileController extends AbstractController
     ) {
     }
 
-    #[Route('/admin/backups/restore-from-file', name: 'admin_backup_restore_from_file', methods: ['POST'], priority: 1)]
+    #[Route('/admin/backups/restore-from-file', name: 'admin_backup_restore_from_file', methods: ['POST'])]
     public function __invoke(Request $request): Response
     {
         $restoreForm = $this->createForm(ConfigurationBackupRestoreType::class, null, [
@@ -90,10 +90,6 @@ class AdministrationBackupRestoreFromFileController extends AbstractController
 
     private function renderBackupList(FormInterface $restoreForm): Response
     {
-        return $this->render(
-            'admin/backup/index.html.twig',
-            $this->backupListPageVariables->build($restoreForm),
-            new Response(status: Response::HTTP_UNPROCESSABLE_ENTITY),
-        );
+        return $this->render('admin/backup/index.html.twig', $this->backupListPageVariables->build($restoreForm));
     }
 }

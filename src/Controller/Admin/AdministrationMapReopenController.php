@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Enum\MapSheetTab;
+use App\Form\ExpiredFormMessage;
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
 use App\Service\MapAdministrationUrlGenerator;
@@ -15,8 +16,7 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationMapReopenController extends AbstractController
 {
-    use RedirectsExpiredFormTrait;
-    use RendersUnknownMapPageTrait;
+    use RedirectsWithFlashTrait;
 
     public function __construct(
         private readonly MapDefinitionRepository $mapDefinitionRepository,
@@ -24,15 +24,11 @@ class AdministrationMapReopenController extends AbstractController
     ) {
     }
 
-    #[Route('/admin/maps/{mapName}/reopen', name: 'admin_map_reopen', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], methods: ['GET', 'POST'], priority: 1)]
+    #[Route('/admin/maps/{mapName}/reopen', name: 'admin_map_reopen', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], methods: ['GET', 'POST'])]
     public function __invoke(string $mapName, Request $request): Response
     {
-        $mapDefinition = $this->mapDefinitionRepository->findOneBy(['name' => $mapName]);
-        if (null === $mapDefinition) {
-            return $this->renderUnknownMapPage();
-        }
-
-        $mapId = (int) $mapDefinition->getId();
+        $mapDefinition = $this->mapDefinitionRepository->getOneByName($mapName);
+        $mapId = $mapDefinition->getStoredId();
         $returnTab = MapSheetTab::tryFrom($request->query->getString('returnTab')) ?? MapSheetTab::Settings;
 
         if (!$request->isMethod(Request::METHOD_POST)) {
@@ -44,13 +40,16 @@ class AdministrationMapReopenController extends AbstractController
         }
 
         if (!$this->isCsrfTokenValid('reopen-map-' . $mapId, $request->getPayload()->getString('_token'))) {
-            return $this->redirectToRouteWithExpiredFormMessage('admin_map_reopen', ['mapName' => $mapName, 'returnTab' => $returnTab->value]);
+            return $this->redirectWithFlash('error', ExpiredFormMessage::TEXT, 'admin_map_reopen', ['mapName' => $mapName, 'returnTab' => $returnTab->value]);
         }
 
         $this->mapManualClosureRepository->deleteManualClosureOfMap($mapName);
 
-        $this->addFlash('success', sprintf('La carte « %s » est rouverte : elle suit de nouveau ses règles horaires.', $mapName));
-
-        return $this->redirectToRoute($returnTab->getRouteName(), ['mapName' => $mapName], Response::HTTP_SEE_OTHER);
+        return $this->redirectWithFlash(
+            'success',
+            sprintf('La carte « %s » est rouverte : elle suit de nouveau ses règles horaires.', $mapName),
+            $returnTab->getRouteName(),
+            ['mapName' => $mapName],
+        );
     }
 }

@@ -161,6 +161,14 @@ class MapDefinition
         return $this->id;
     }
 
+    /**
+     * @throws LogicException when the map is not stored yet
+     */
+    public function getStoredId(): int
+    {
+        return $this->id ?? throw new LogicException('A map that is not stored yet has no id.');
+    }
+
     public function getName(): string
     {
         return $this->name;

@@ -21,6 +21,7 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationBackupRestoreController extends AbstractController
 {
+    use RedirectsWithFlashTrait;
     use RestoresConfigurationTrait;
 
     public function __construct(
@@ -36,7 +37,6 @@ class AdministrationBackupRestoreController extends AbstractController
         name: 'admin_backup_restore',
         requirements: ['backupId' => ConfigurationBackupStore::BACKUP_ID_REQUIREMENT],
         methods: ['GET', 'POST'],
-        priority: 1,
     )]
     public function __invoke(string $backupId, Request $request): Response
     {
@@ -51,18 +51,16 @@ class AdministrationBackupRestoreController extends AbstractController
             return $this->renderRestorePreview($backup, $timeZone);
         }
 
-        $restorePageUrl = $this->generateRestorePageUrl($backup);
-
         $payload = $request->getPayload();
         if (!$this->isCsrfTokenValid('restore-backup-' . $backup->id, $payload->getString('_token'))) {
-            return $this->redirectWithRestoreError(ExpiredFormMessage::TEXT, $restorePageUrl);
+            return $this->redirectToRestorePageWithError($backup, ExpiredFormMessage::TEXT);
         }
 
         // Read before the restore records its own backups, whose rotation may delete this file.
         try {
             $plainConfigurationJson = $this->configurationBackupStore->readDecryptedContents($backup->id);
         } catch (UnreadableConfigurationBackupException $exception) {
-            return $this->redirectWithRestoreError($exception->failure->describeInFrench() . " La configuration n'a pas été modifiée.");
+            return $this->redirectWithFlash('error', $exception->failure->describeInFrench() . " La configuration n'a pas été modifiée.", 'admin_backups');
         }
 
         // An empty or missing fingerprint matches no configuration, so the restore is refused as changed since the preview.
@@ -80,19 +78,17 @@ class AdministrationBackupRestoreController extends AbstractController
                 $restoreResult->analysisResult->describeMapCountInFrench(),
             )),
             // The restore page lists the errors.
-            ConfigurationReplacementStatus::RefusedByValidation => $this->redirectWithRestoreError("La restauration a été refusée : la configuration n'a pas été modifiée.", $restorePageUrl),
-            ConfigurationReplacementStatus::RefusedUnreadableCurrentConfiguration => $this->redirectWithRestoreError($this->describeRefusedRestoreOfUnreadableCurrentConfiguration($restoreResult), $restorePageUrl),
-            ConfigurationReplacementStatus::BeforeReplacementBackupFailed => $this->redirectWithRestoreError(self::BEFORE_RESTORE_BACKUP_FAILED_MESSAGE),
-            ConfigurationReplacementStatus::ConfigurationChanged => $this->redirectWithRestoreError("La configuration a changé depuis l'aperçu : rien n'a été remplacé. Recommencez pour voir le nouvel aperçu."),
-            ConfigurationReplacementStatus::StorageFailed => $this->redirectWithRestoreError(self::RESTORE_FAILED_MESSAGE),
+            ConfigurationReplacementStatus::RefusedByValidation => $this->redirectToRestorePageWithError($backup, "La restauration a été refusée : la configuration n'a pas été modifiée."),
+            ConfigurationReplacementStatus::RefusedUnreadableCurrentConfiguration => $this->redirectToRestorePageWithError($backup, $this->describeRefusedRestoreOfUnreadableCurrentConfiguration($restoreResult)),
+            ConfigurationReplacementStatus::BeforeReplacementBackupFailed => $this->redirectWithFlash('error', self::BEFORE_RESTORE_BACKUP_FAILED_MESSAGE, 'admin_backups'),
+            ConfigurationReplacementStatus::ConfigurationChanged => $this->redirectWithFlash('error', "La configuration a changé depuis l'aperçu : rien n'a été remplacé. Recommencez pour voir le nouvel aperçu.", 'admin_backups'),
+            ConfigurationReplacementStatus::StorageFailed => $this->redirectWithFlash('error', self::RESTORE_FAILED_MESSAGE, 'admin_backups'),
         };
     }
 
-    private function redirectWithRestoreError(string $errorMessage, ?string $redirectUrl = null): Response
+    private function redirectToRestorePageWithError(ConfigurationBackup $backup, string $errorMessage): Response
     {
-        $this->addFlash('error', $errorMessage);
-
-        return $this->redirect($redirectUrl ?? $this->generateUrl('admin_backups'), Response::HTTP_SEE_OTHER);
+        return $this->redirectWithFlash('error', $errorMessage, 'admin_backup_restore', ['backupId' => $backup->id]);
     }
 
     private function renderRestorePreview(ConfigurationBackup $backup, DateTimeZone $timeZone): Response
@@ -138,15 +134,10 @@ class AdministrationBackupRestoreController extends AbstractController
             'restorePreview' => $restorePreview,
             'restoreWarnings' => $restoreWarnings,
             'refusedBackupErrors' => $refusedBackupErrors,
-            'restoreFormAction' => $this->generateRestorePageUrl($backup),
+            'restoreFormAction' => $this->generateUrl('admin_backup_restore', ['backupId' => $backup->id]),
             'restoreTokenId' => 'restore-backup-' . $backup->id,
             'restoreHiddenFields' => $restoreHiddenFields,
             'restoreCancelForm' => null,
         ]);
-    }
-
-    private function generateRestorePageUrl(ConfigurationBackup $backup): string
-    {
-        return $this->generateUrl('admin_backup_restore', ['backupId' => $backup->id]);
     }
 }

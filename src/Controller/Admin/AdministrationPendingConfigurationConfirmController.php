@@ -6,6 +6,7 @@ namespace App\Controller\Admin;
 
 use App\Enum\ConfigurationReplacementStatus;
 use App\Enum\PendingConfigurationPurpose;
+use App\Form\ExpiredFormMessage;
 use App\Model\ConfigurationReplacementResult;
 use App\Model\PendingConfigurationImport;
 use App\Service\ConfigurationReplacer;
@@ -20,7 +21,7 @@ use Symfony\Component\Routing\Attribute\Route;
 class AdministrationPendingConfigurationConfirmController extends AbstractController
 {
     use DiscardsPendingConfigurationTrait;
-    use RedirectsExpiredFormTrait;
+    use RedirectsWithFlashTrait;
     use RestoresConfigurationTrait;
 
     private const string CONFIGURATION_CHANGED_SINCE_PREVIEW_MESSAGE = "La configuration a changé depuis l'aperçu : déposez à nouveau le fichier.";
@@ -37,20 +38,18 @@ class AdministrationPendingConfigurationConfirmController extends AbstractContro
         name: 'admin_configuration_import_confirm',
         defaults: ['purpose' => PendingConfigurationPurpose::Import->value],
         methods: ['POST'],
-        priority: 1,
     )]
     #[Route(
         '/admin/backups/restore-from-file/confirm',
         name: 'admin_backup_restore_from_file_confirm',
         defaults: ['purpose' => PendingConfigurationPurpose::Restore->value],
         methods: ['POST'],
-        priority: 1,
     )]
     public function __invoke(Request $request, PendingConfigurationPurpose $purpose): Response
     {
         $payload = $request->getPayload();
         if (!$this->isCsrfTokenValid($purpose->getConfirmationTokenId(), $payload->getString('_token'))) {
-            return $this->redirectToRouteWithExpiredFormMessage($purpose->getPreviewRouteName());
+            return $this->redirectToPreviewWithError($purpose, ExpiredFormMessage::TEXT);
         }
 
         $pendingConfiguration = $this->pendingConfigurationImportSession->findReadable($purpose);
@@ -124,8 +123,6 @@ class AdministrationPendingConfigurationConfirmController extends AbstractContro
 
     private function redirectToPreviewWithError(PendingConfigurationPurpose $purpose, string $errorMessage): Response
     {
-        $this->addFlash('error', $errorMessage);
-
-        return $this->redirectToRoute($purpose->getPreviewRouteName(), [], Response::HTTP_SEE_OTHER);
+        return $this->redirectWithFlash('error', $errorMessage, $purpose->getPreviewRouteName());
     }
 }
