@@ -8,6 +8,7 @@ use App\Service\ConfigurationBackupStore;
 use App\Service\DatabaseMapConfigurationSource;
 use App\Tests\Support\BackupsDirectoryLockHolderTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
+use App\Tests\Support\PivotMapConfigurationCompleter;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -279,7 +280,8 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
     private function confirmImport(KernelBrowser $client): void
     {
         $importedFilePath = $this->getTemporarySqliteDirectory() . '/imported-configuration.json';
-        file_put_contents($importedFilePath, json_encode([['mapName' => 'imported_map', 'objects' => []]], JSON_THROW_ON_ERROR));
+        $importedMapWithoutWarning = PivotMapConfigurationCompleter::completeMapForStorage(['mapName' => 'imported_map']);
+        file_put_contents($importedFilePath, json_encode([$importedMapWithoutWarning], JSON_THROW_ON_ERROR));
 
         $crawler = $client->request('GET', '/admin/configuration');
         $importForm = $crawler->selectButton("Voir l'aperçu")->form();

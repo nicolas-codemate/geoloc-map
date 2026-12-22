@@ -20,9 +20,8 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationGeolocObjectsImportConfirmController extends AbstractController
 {
-    use NamesThePreviousStateBackupTrait;
+    use AnnouncesConfigurationReplacementTrait;
     use RedirectsExpiredFormTrait;
-    use WarnsWhenConfigurationBackupFailedTrait;
 
     public const string NO_PREVIEWED_IMPORT_MESSAGE = "Aucun aperçu de l'import de GEOLOC_OBJECTS : vérifiez cet aperçu avant d'importer.";
 
@@ -90,19 +89,11 @@ class AdministrationGeolocObjectsImportConfirmController extends AbstractControl
     {
         $this->geolocObjectsImportPreviewSession->forget();
 
-        // The preview is gone once the base holds maps: each deviation stays visible after the import, to be corrected in the administration.
-        foreach ($replacementResult->analysisResult->warnings as $analysisWarning) {
-            $this->addFlash('warning', sprintf('Avertissement : %s', $analysisWarning));
-        }
-
-        $importedMapCount = count($replacementResult->analysisResult->normalizedMapConfigurations);
-        $this->addFlashesNamingThePreviousState(
-            sprintf('GEOLOC_OBJECTS a été importé : %d %s.', $importedMapCount, $importedMapCount > 1 ? 'cartes' : 'carte'),
-            $replacementResult->getBeforeReplacementRecordingResult(),
+        return $this->redirectAfterSuccessfulReplacement(
+            $replacementResult,
+            sprintf('GEOLOC_OBJECTS a été importé : %s.', $replacementResult->analysisResult->describeMapCountInFrench()),
+            'admin_map_list',
         );
-        $this->warnWhenConfigurationBackupFailed($replacementResult->getAfterReplacementRecordingResult());
-
-        return $this->redirectToRoute('admin_map_list', [], Response::HTTP_SEE_OTHER);
     }
 
     private function forgetPreviewAndRedirectWithError(string $route, string $errorMessage): Response

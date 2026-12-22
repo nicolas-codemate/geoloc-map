@@ -27,14 +27,14 @@
 
     <div class="button-row align-end">
         <form method="post" action="{{ path('admin_configuration_import_cancel') }}">
-            <input type="hidden" name="_token" value="{{ csrf_token('cancel-configuration-import') }}">
+            <input type="hidden" name="_token" value="{{ csrf_token(cancellationTokenId) }}">
             <button type="submit">{{ importChangesNothing ? 'Retour' : 'Annuler' }}</button>
         </form>
 
         {% if not importChangesNothing %}
             <form method="post" action="{{ path('admin_configuration_import_confirm') }}">
-                <input type="hidden" name="_token" value="{{ csrf_token('confirm-configuration-import') }}">
-                <input type="hidden" name="pendingImportId" value="{{ pendingImportId }}">
+                <input type="hidden" name="_token" value="{{ csrf_token(confirmationTokenId) }}">
+                <input type="hidden" name="pendingConfigurationId" value="{{ pendingConfigurationId }}">
                 <button type="submit" class="danger">Remplacer la configuration</button>
             </form>
         {% endif %}

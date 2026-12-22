@@ -36,6 +36,11 @@ final readonly class MapConfigurationImportPreview
         return [] !== $this->unreadableStoredObjectLabels;
     }
 
+    public function joinUnreadableStoredObjectLabels(): string
+    {
+        return StoredMapPivot::joinUnreadableObjectLabels($this->unreadableStoredObjectLabels);
+    }
+
     /**
      * @return list<string>
      */

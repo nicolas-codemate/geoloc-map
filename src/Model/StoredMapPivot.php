@@ -6,6 +6,8 @@ namespace App\Model;
 
 final readonly class StoredMapPivot
 {
+    private const string UNREADABLE_OBJECT_LABEL_SEPARATOR = "\u{202F}; ";
+
     /**
      * @param array<string, mixed>              $pivotMapConfiguration
      * @param list<UnreadableGeolocatedObject> $unreadableGeolocatedObjects
@@ -23,5 +25,13 @@ final readonly class StoredMapPivot
     public static function formatUnreadableObjectLabel(string $mapName, string $unreadableObjectName): string
     {
         return sprintf("carte «\u{202F}%s\u{202F}», objet «\u{202F}%s\u{202F}»", $mapName, $unreadableObjectName);
+    }
+
+    /**
+     * @param list<string> $unreadableObjectLabels
+     */
+    public static function joinUnreadableObjectLabels(array $unreadableObjectLabels): string
+    {
+        return implode(self::UNREADABLE_OBJECT_LABEL_SEPARATOR, $unreadableObjectLabels);
     }
 }

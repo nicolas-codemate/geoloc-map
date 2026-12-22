@@ -12,6 +12,17 @@ enum ConfigurationBackupRecordingStatus: string
     case UnreadableConfiguration = 'unreadable-configuration';
     case Failed = 'failed';
 
+    public function hasFailed(): bool
+    {
+        return match ($this) {
+            self::Created,
+            self::IdenticalToNewest,
+            self::EmptyConfiguration => false,
+            self::UnreadableConfiguration,
+            self::Failed => true,
+        };
+    }
+
     public function getFrenchLabel(): string
     {
         return match ($this) {

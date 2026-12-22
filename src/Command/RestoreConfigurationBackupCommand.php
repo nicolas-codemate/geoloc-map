@@ -112,7 +112,7 @@ final readonly class RestoreConfigurationBackupCommand
             ConfigurationBackupRecordingStatus::Created,
             ConfigurationBackupRecordingStatus::IdenticalToNewest => sprintf(
                 'The previous configuration is saved as backup %s.',
-                $beforeReplacementRecordingResult->backup->id ?? '',
+                $beforeReplacementRecordingResult->getBackup()->id,
             ),
             ConfigurationBackupRecordingStatus::EmptyConfiguration => 'The previous configuration held no map: no backup of it was written.',
             ConfigurationBackupRecordingStatus::UnreadableConfiguration => sprintf(
@@ -131,17 +131,7 @@ final readonly class RestoreConfigurationBackupCommand
             $beforeRestoreLine,
         ]);
 
-        $afterReplacementRecordingStatus = $restoreResult->afterReplacementRecordingResult?->status;
-        $afterRestoreBackupFailed = match ($afterReplacementRecordingStatus) {
-            ConfigurationBackupRecordingStatus::Created,
-            ConfigurationBackupRecordingStatus::IdenticalToNewest,
-            ConfigurationBackupRecordingStatus::EmptyConfiguration => false,
-            ConfigurationBackupRecordingStatus::UnreadableConfiguration,
-            ConfigurationBackupRecordingStatus::Failed,
-            null => true,
-        };
-
-        if ($afterRestoreBackupFailed) {
+        if ($restoreResult->getAfterReplacementRecordingResult()->status->hasFailed()) {
             $io->warning('The configuration is restored, but its backup failed: the error is logged.');
         }
     }

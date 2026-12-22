@@ -14,6 +14,7 @@ use App\Tests\Support\AdministrationPageAssertionsTrait;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
 use App\Tests\Support\ErrorSummaryAssertionsTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
+use App\Tests\Support\PendingConfigurationFileTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -33,6 +34,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
     use ClockSensitiveTrait;
     use ErrorSummaryAssertionsTrait;
     use LoggedInAdministrationClientTrait;
+    use PendingConfigurationFileTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SECRET_API_KEY = 'secret-api-key-4c9b2f';
@@ -93,6 +95,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
             "La configuration importée remplacera toute la configuration actuelle. La configuration actuelle est d'abord sauvegardée, sauf si des objets ne peuvent pas être déchiffrés : pour annuler l'import, restaurez cette sauvegarde depuis Sauvegardes.",
         );
         $this->assertSame('/admin/backups', $previewCrawler->filter('p[role="note"] a')->attr('href'));
+        $this->assertStringContainsString('Le fichier contient 3 cartes.', $previewCrawler->filter('main')->text());
         $this->assertSame(['new_map'], $this->readPreviewMapNames($previewCrawler, 'added'));
         $this->assertSame(['changed_map'], $this->readPreviewMapNames($previewCrawler, 'modified'));
         $this->assertSame(['removed_map'], $this->readPreviewMapNames($previewCrawler, 'deleted'));
@@ -102,7 +105,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertStringNotContainsString(self::SECRET_API_KEY, (string) $client->getResponse()->getContent());
         $this->assertSame($fingerprintBeforeUpload, $this->computeStoredConfigurationFingerprint());
 
-        $pendingImportFilePaths = $this->findPendingImportFilePaths();
+        $pendingImportFilePaths = $this->findPendingFilePaths();
         $this->assertCount(1, $pendingImportFilePaths);
         $this->assertStringNotContainsString(self::SECRET_API_KEY, (string) file_get_contents($pendingImportFilePaths[0]));
         $this->assertStringNotContainsString(self::SECRET_API_KEY, $this->readSessionFileContents($client));
@@ -199,7 +202,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertInstanceOf(MapConfigurationExporter::class, $mapConfigurationExporter);
         $exportedJson = $mapConfigurationExporter->exportAsJson();
         $this->assertStringContainsString(self::SECRET_API_KEY, $exportedJson);
-        $this->assertSame([], $this->findPendingImportFilePaths());
+        $this->assertSame([], $this->findPendingFilePaths());
 
         $client->request('GET', self::PREVIEW_PATH);
         $this->assertRedirectedToTheConfigurationPageWithError($client, self::NO_PENDING_IMPORT_MESSAGE);
@@ -318,6 +321,29 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertStringNotContainsString('<b>color</b>', (string) $client->getResponse()->getContent());
     }
 
+    public function testWarningsAreShownAgainAfterTheConfirmation(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+        $this->uploadConfigurationFile($client, $this->encodeMaps([
+            $this->buildMap('first_map') + ['colour' => 'red'],
+            $this->buildMap('second_map') + ['<b>size</b>' => 'big'],
+        ]));
+        $previewCrawler = $client->followRedirect();
+        $previewWarnings = $previewCrawler->filter('[data-import-warnings] li')->each(static fn(Crawler $warningItem): string => $warningItem->text());
+        $this->assertCount(2, $previewWarnings);
+
+        $client->submit($previewCrawler->selectButton('Remplacer la configuration')->form());
+
+        self::assertResponseRedirects('/admin');
+        $listCrawler = $client->followRedirect();
+        $this->assertSame(
+            array_map(static fn(string $previewWarning): string => "Avertissement\u{202F}: " . $previewWarning, $previewWarnings),
+            $listCrawler->filter('p[role="alert"]')->each(static fn(Crawler $flash): string => $flash->text()),
+        );
+        self::assertSelectorTextSame('p[role="status"]', "La configuration importée a remplacé la configuration précédente\u{202F}: 2 cartes.");
+        $this->assertStringNotContainsString('<b>size</b>', (string) $client->getResponse()->getContent());
+    }
+
     public function testStoredObjectThatCannotBeDecryptedIsNotedAndTheConfirmationStillReplacesIt(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMapWithSecretObject('broken_map')]);
@@ -337,6 +363,22 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $client->followRedirect();
         self::assertSelectorTextSame('p[role="status"]', 'La configuration importée a remplacé la configuration précédente : 1 carte.');
         self::assertSelectorTextSame('p[role="alert"]', "Aucune sauvegarde de l'état précédent : des objets ne peuvent pas être déchiffrés (carte « broken_map », objet « Van »).");
+    }
+
+    public function testEveryObjectThatCannotBeDecryptedIsNamedAfterTheConfirmation(): void
+    {
+        $brokenMap = $this->buildMapWithSecretObject('broken_map');
+        $brokenMap['objects'][] = ['name' => 'Truck'] + $brokenMap['objects'][0];
+        $client = $this->createLoggedInAdministrationClientWithMaps([$brokenMap]);
+        $this->alterStoredQueryParameters('Van');
+        $this->alterStoredQueryParameters('Truck');
+        $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('new_map')]));
+        $previewCrawler = $client->followRedirect();
+
+        $client->submit($previewCrawler->selectButton('Remplacer la configuration')->form());
+
+        $client->followRedirect();
+        self::assertSelectorTextSame('p[role="alert"]', "Aucune sauvegarde de l'état précédent : des objets ne peuvent pas être déchiffrés (carte « broken_map », objet « Van » ; carte « broken_map », objet « Truck »).");
     }
 
     public function testConfirmationNamesTheNewestBackupWhenItAlreadyHoldsTheCurrentConfiguration(): void
@@ -421,9 +463,9 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMap('kept_map')]);
         $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('new_map')]));
         $previewCrawler = $client->followRedirect();
-        $pendingImportId = (string) $previewCrawler->filter('input[name="pendingImportId"]')->attr('value');
+        $pendingImportId = (string) $previewCrawler->filter('input[name="pendingConfigurationId"]')->attr('value');
 
-        $client->request('POST', '/admin/configuration/import/confirm', $postedTokenParameters + ['pendingImportId' => $pendingImportId]);
+        $client->request('POST', '/admin/configuration/import/confirm', $postedTokenParameters + ['pendingConfigurationId' => $pendingImportId]);
 
         self::assertResponseStatusCodeSame(303);
         self::assertResponseRedirects(self::PREVIEW_PATH);
@@ -443,7 +485,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
 
         $this->assertRedirectedToTheConfigurationPageWithError($client, "La configuration a changé depuis l'aperçu : déposez à nouveau le fichier.");
         $this->assertSame(['kept_map', 'map_created_meanwhile'], $this->fetchStoredMapNamesOrderedBy('name'));
-        $this->assertSame([], $this->findPendingImportFilePaths());
+        $this->assertSame([], $this->findPendingFilePaths());
         $this->assertSame([], $this->findBackupFileNames());
     }
 
@@ -473,6 +515,8 @@ class AdministrationConfigurationImportTest extends WebTestCase
             ['Configuration import failed, nothing was replaced: Doctrine\DBAL\Exception\ConnectionException < Doctrine\DBAL\Driver\PDO\Exception < PDOException'],
             $errorMessages,
         );
+        $client->followRedirect();
+        self::assertSelectorTextSame('p[role="alert"]', "L'import a échoué : aucune modification n'a été enregistrée.");
     }
 
     public function testConfigurationChangedBetweenUploadAndPreviewIsNotPreviewed(): void
@@ -484,7 +528,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $client->request('GET', self::PREVIEW_PATH);
 
         $this->assertRedirectedToTheConfigurationPageWithError($client, 'La configuration a changé depuis le dépôt du fichier : déposez à nouveau le fichier.');
-        $this->assertSame([], $this->findPendingImportFilePaths());
+        $this->assertSame([], $this->findPendingFilePaths());
     }
 
     public function testConfirmationOfAnOlderPreviewIsRefusedOnceAnotherFileIsUploaded(): void
@@ -495,7 +539,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $firstConfirmationForm = $firstPreviewCrawler->selectButton('Remplacer la configuration')->form();
 
         $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('second_file_map')]));
-        $this->assertCount(1, $this->findPendingImportFilePaths());
+        $this->assertCount(1, $this->findPendingFilePaths());
         $client->submit($firstConfirmationForm);
 
         self::assertResponseStatusCodeSame(303);
@@ -519,12 +563,12 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertCount(0, $previewCrawler->filter('p[role="note"]'));
         $this->assertCount(1, $previewCrawler->filter('main form button'));
         $this->assertCount(1, $previewCrawler->selectButton('Retour'));
-        $this->assertCount(1, $this->findPendingImportFilePaths());
+        $this->assertCount(1, $this->findPendingFilePaths());
 
         $client->submit($previewCrawler->selectButton('Retour')->form());
 
         self::assertResponseRedirects('/admin/configuration');
-        $this->assertSame([], $this->findPendingImportFilePaths());
+        $this->assertSame([], $this->findPendingFilePaths());
     }
 
     /**
@@ -600,7 +644,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         self::assertResponseRedirects(self::PREVIEW_PATH);
         $client->followRedirect();
         self::assertSelectorTextSame('p[role="alert"]', ExpiredFormMessage::TEXT);
-        $this->assertCount(1, $this->findPendingImportFilePaths());
+        $this->assertCount(1, $this->findPendingFilePaths());
     }
 
     public function testPendingFileOlderThanOneHourIsNotPreviewed(): void
@@ -608,14 +652,43 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $clock = static::mockTime();
         $client = $this->createLoggedInAdministrationClientWithMaps([]);
         $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('new_map')]));
-        $pendingImportFilePaths = $this->findPendingImportFilePaths();
+        $pendingImportFilePaths = $this->findPendingFilePaths();
         $this->assertCount(1, $pendingImportFilePaths);
         touch($pendingImportFilePaths[0], $clock->now()->getTimestamp() - PendingConfigurationImportStore::MAXIMUM_AGE_IN_SECONDS - 1);
 
         $client->request('GET', self::PREVIEW_PATH);
 
         $this->assertRedirectedToTheConfigurationPageWithError($client, self::NO_PENDING_IMPORT_MESSAGE);
-        $this->assertSame([], $this->findPendingImportFilePaths());
+        $this->assertSame([], $this->findPendingFilePaths());
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function refusalOfThePendingFileProvider(): iterable
+    {
+        yield 'at the preview' => [false];
+        yield 'at the confirmation' => [true];
+    }
+
+    #[DataProvider('refusalOfThePendingFileProvider')]
+    public function testPendingFileRefusedByTheValidationIsDiscardedAndChangesNothing(bool $refusedAtTheConfirmation): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMap('kept_map')]);
+        $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('new_map')]));
+        $previewCrawler = $client->followRedirect();
+        $this->replaceThePendingFileContentsWith($this->encodeMaps([['default_zoom_level' => 'far'] + $this->buildMap('new_map')]));
+
+        if ($refusedAtTheConfirmation) {
+            $client->submit($previewCrawler->selectButton('Remplacer la configuration')->form());
+        } else {
+            $client->request('GET', self::PREVIEW_PATH);
+        }
+
+        $this->assertRedirectedToTheConfigurationPageWithError($client, 'Le fichier en attente a été refusé : déposez-le à nouveau pour voir les erreurs.');
+        $this->assertNothingIsWaitingForConfirmation($client);
+        $this->assertSame(['kept_map'], $this->fetchStoredMapNamesOrderedBy('name'));
+        $this->assertSame([], $this->findBackupFileNames());
     }
 
     public function testConfirmationAfterCancellationIsRefused(): void
@@ -706,21 +779,10 @@ class AdministrationConfigurationImportTest extends WebTestCase
 
     private function assertNothingIsWaitingForConfirmation(KernelBrowser $client): void
     {
-        $this->assertSame([], $this->findPendingImportFilePaths());
+        $this->assertSame([], $this->findPendingFilePaths());
 
         $client->request('GET', self::PREVIEW_PATH);
         $this->assertRedirectedToTheConfigurationPageWithError($client, self::NO_PENDING_IMPORT_MESSAGE);
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function findPendingImportFilePaths(): array
-    {
-        $pendingImportFilePaths = glob($this->getTemporarySqliteDirectory() . '/pending-imports/*');
-        $this->assertIsArray($pendingImportFilePaths);
-
-        return $pendingImportFilePaths;
     }
 
     private function readSessionFileContents(KernelBrowser $client): string

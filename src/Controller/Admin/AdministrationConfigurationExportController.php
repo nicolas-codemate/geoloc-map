@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Exception\UnreadableConfigurationExportException;
+use App\Model\StoredMapPivot;
 use App\Service\MapConfigurationExporter;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\HeaderUtils;
@@ -31,7 +32,7 @@ class AdministrationConfigurationExportController extends AbstractController
         try {
             $exportedJson = $this->mapConfigurationExporter->exportAsJson();
         } catch (UnreadableConfigurationExportException $exception) {
-            $this->addFlash('error', sprintf('%s Objets concernés : %s.', $exception->getMessage(), implode(' ; ', $exception->unreadableObjectLabels)));
+            $this->addFlash('error', sprintf('%s Objets concernés : %s.', $exception->getMessage(), StoredMapPivot::joinUnreadableObjectLabels($exception->unreadableObjectLabels)));
 
             return $this->redirectToRoute('admin_configuration', [], Response::HTTP_SEE_OTHER);
         }

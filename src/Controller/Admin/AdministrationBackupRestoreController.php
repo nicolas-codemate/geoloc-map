@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller\Admin;
 
+use App\Enum\ConfigurationReplacementStatus;
 use App\Exception\UnreadableConfigurationBackupException;
 use App\Form\ExpiredFormMessage;
 use App\Model\ConfigurationBackup;
@@ -71,22 +72,27 @@ class AdministrationBackupRestoreController extends AbstractController
             $payload->getString('configurationFingerprint'),
         );
 
-        return $this->respondToConfigurationRestoreResult(
-            $restoreResult,
-            sprintf(
-                'La sauvegarde du %s a été restaurée : %d %s.',
+        // Every answer is a redirect: after a failed replacement the EntityManager is closed.
+        return match ($restoreResult->status) {
+            ConfigurationReplacementStatus::Replaced => $this->redirectAfterSuccessfulRestore($restoreResult, sprintf(
+                'La sauvegarde du %s a été restaurée : %s.',
                 $backup->formatCreatedAt($timeZone),
-                count($restoreResult->analysisResult->normalizedMapConfigurations),
-                count($restoreResult->analysisResult->normalizedMapConfigurations) > 1 ? 'cartes' : 'carte',
-            ),
-            fn (): Response => $this->renderRestorePage(
-                $backup,
-                $timeZone,
-                refusedBackupErrors: $restoreResult->analysisResult->errors,
-                response: new Response(status: Response::HTTP_UNPROCESSABLE_ENTITY),
-            ),
-            $restorePageUrl,
-        );
+                $restoreResult->analysisResult->describeMapCountInFrench(),
+            )),
+            // The restore page lists the errors.
+            ConfigurationReplacementStatus::RefusedByValidation => $this->redirectWithRestoreError("La restauration a été refusée : la configuration n'a pas été modifiée.", $restorePageUrl),
+            ConfigurationReplacementStatus::RefusedUnreadableCurrentConfiguration => $this->redirectWithRestoreError($this->describeRefusedRestoreOfUnreadableCurrentConfiguration($restoreResult), $restorePageUrl),
+            ConfigurationReplacementStatus::BeforeReplacementBackupFailed => $this->redirectWithRestoreError(self::BEFORE_RESTORE_BACKUP_FAILED_MESSAGE),
+            ConfigurationReplacementStatus::ConfigurationChanged => $this->redirectWithRestoreError("La configuration a changé depuis l'aperçu : rien n'a été remplacé. Recommencez pour voir le nouvel aperçu."),
+            ConfigurationReplacementStatus::StorageFailed => $this->redirectWithRestoreError(self::RESTORE_FAILED_MESSAGE),
+        };
+    }
+
+    private function redirectWithRestoreError(string $errorMessage, ?string $redirectUrl = null): Response
+    {
+        $this->addFlash('error', $errorMessage);
+
+        return $this->redirect($redirectUrl ?? $this->generateUrl('admin_backups'), Response::HTTP_SEE_OTHER);
     }
 
     private function renderRestorePreview(ConfigurationBackup $backup, DateTimeZone $timeZone): Response
@@ -122,7 +128,6 @@ class AdministrationBackupRestoreController extends AbstractController
         ?MapConfigurationImportPreview $restorePreview = null,
         array $restoreWarnings = [],
         array $refusedBackupErrors = [],
-        ?Response $response = null,
     ): Response {
         $restoreHiddenFields = null === $restorePreview ? [] : ['configurationFingerprint' => $restorePreview->configurationFingerprint];
 
@@ -137,7 +142,7 @@ class AdministrationBackupRestoreController extends AbstractController
             'restoreTokenId' => 'restore-backup-' . $backup->id,
             'restoreHiddenFields' => $restoreHiddenFields,
             'restoreCancelForm' => null,
-        ], $response);
+        ]);
     }
 
     private function generateRestorePageUrl(ConfigurationBackup $backup): string

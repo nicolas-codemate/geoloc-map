@@ -12,7 +12,6 @@ use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
 use App\Service\ConfigurationBackupStore;
 use App\Service\FileEncrypter;
 use App\Service\MapConfigurationExporter;
-use App\Service\PendingConfigurationImportStore;
 use App\Tests\Support\AdministrationPageAssertionsTrait;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
 use App\Tests\Support\BackupStoreWithUnreadableFilesTrait;
@@ -21,6 +20,7 @@ use App\Tests\Support\DeliveryVanMapTrait;
 use App\Tests\Support\ErrorSummaryAssertionsTrait;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
+use App\Tests\Support\PendingConfigurationFileTrait;
 use App\Tests\Support\ProgrammableMailerTransport;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
@@ -46,6 +46,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
     use ErrorSummaryAssertionsTrait;
     use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
+    use PendingConfigurationFileTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SECRET_API_KEY = 'secret-api-key-7d1e5a';
@@ -478,7 +479,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->assertStringNotContainsString($this->getTemporarySqliteDirectory(), (string) $client->getResponse()->getContent());
     }
 
-    public function testBackupRefusedByTheValidationAnswers422WithTheLocatedErrors(): void
+    public function testBackupRefusedByTheValidationAtTheConfirmationGoesBackToItsPageWithTheLocatedErrors(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $backup = $this->writeBackupOfMaps([self::DEPOT_WITHOUT_OBJECT], ConfigurationBackupReason::Manual);
@@ -486,9 +487,13 @@ class AdministrationBackupRestoreTest extends WebTestCase
         file_put_contents($this->getBackupFilePath($backup), $this->encryptMaps([self::DAYS_REFUSED_BY_THE_VALIDATION]));
         $fingerprintBeforeRestore = $this->computeStoredConfigurationFingerprint();
 
-        $crawler = $client->submit($confirmationCrawler->selectButton('Restaurer')->form());
+        $client->submit($confirmationCrawler->selectButton('Restaurer')->form());
 
-        self::assertResponseStatusCodeSame(422);
+        self::assertResponseStatusCodeSame(303);
+        self::assertResponseRedirects('/admin/backups/' . $backup->id . '/restore');
+        $crawler = $client->followRedirect();
+        self::assertResponseIsSuccessful();
+        $this->assertSame(["La restauration a été refusée : la configuration n'a pas été modifiée."], $this->readFlashMessages($crawler, 'alert'));
         $this->assertSame('La sauvegarde a été refusée', $crawler->filter('[data-refused-file-errors] h2')->text());
         $this->assertSame(
             [self::DAYS_REFUSED_BY_THE_VALIDATION_ERROR],
@@ -730,7 +735,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->assertCount(0, $previewCrawler->filter('input[name="allowRestoreWithoutPriorBackup"]'));
         $restoreForm = $previewCrawler->filter('main > section > form.form-stack');
         $this->assertSame('/admin/backups/restore-from-file/confirm', $restoreForm->attr('action'));
-        $this->assertMatchesRegularExpression('/^[a-f0-9]{32}\z/', (string) $restoreForm->filter('input[type="hidden"][name="pendingRestoreId"]')->attr('value'));
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{32}\z/', (string) $restoreForm->filter('input[type="hidden"][name="pendingConfigurationId"]')->attr('value'));
         $this->assertSame('Restaurer', $restoreForm->filter('.button-row button.danger')->text());
         $this->assertSame('restoreCancelForm', $restoreForm->filter('.button-row')->selectButton('Annuler')->attr('form'));
         $this->assertCancelIsTheFirstControlOfTheEndAlignedButtonRow($restoreForm);
@@ -800,6 +805,26 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->assertSame([self::FILE_CHANGED_CONFIGURATION_ERROR], $this->readFlashMessages($listCrawler, 'alert'));
     }
 
+    public function testFileRefusedByTheValidationAtTheConfirmationIsDiscardedAndChangesNothing(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET_WITH_SANDBOX_TRUCK]);
+        $this->uploadBackupFile($client, $this->encryptMaps([self::DEPOT_WITHOUT_OBJECT]));
+        $previewCrawler = $client->followRedirect();
+        $this->replaceThePendingFileContentsWith(json_encode([self::DAYS_REFUSED_BY_THE_VALIDATION], JSON_THROW_ON_ERROR));
+
+        $client->submit($previewCrawler->selectButton('Restaurer')->form());
+
+        self::assertResponseRedirects('/admin/backups');
+        $this->assertSame([], $this->findPendingFilePaths());
+        $listCrawler = $client->followRedirect();
+        $this->assertSame(
+            ['Le fichier en attente a été refusé : déposez-le à nouveau pour voir les erreurs.'],
+            $this->readFlashMessages($listCrawler, 'alert'),
+        );
+        $this->assertSame(['fleet'], $this->fetchStoredMapNamesOrderedBy('id'));
+        $this->assertSame([], $this->listBackupIds($this->getStore()));
+    }
+
     public function testFileUploadedSinceThePreviewIsNotRestoredFromTheOlderPreview(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
@@ -822,11 +847,11 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $this->uploadBackupFile($client, $this->encryptMaps([self::DEPOT_WITHOUT_OBJECT]));
         $previewCrawler = $client->followRedirect();
-        $pendingRestoreId = (string) $previewCrawler->filter('input[name="pendingRestoreId"]')->attr('value');
+        $pendingRestoreId = (string) $previewCrawler->filter('input[name="pendingConfigurationId"]')->attr('value');
 
         $client->request('POST', '/admin/backups/restore-from-file/confirm', [
             '_token' => 'forged',
-            'pendingRestoreId' => $pendingRestoreId,
+            'pendingConfigurationId' => $pendingRestoreId,
         ]);
 
         self::assertResponseRedirects(self::FILE_RESTORE_PREVIEW_PATH);
@@ -858,6 +883,14 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $restorePreviewCrawler = $client->request('GET', self::FILE_RESTORE_PREVIEW_PATH);
         self::assertResponseIsSuccessful();
         $this->assertSame(['fleet'], $this->readPreviewMapNames($restorePreviewCrawler, 'added'));
+
+        $importTokenOfTheOtherFile = $importPreviewCrawler->selectButton('Remplacer la configuration')->form()->getPhpValues()['_token'];
+        $client->submit($restorePreviewCrawler->selectButton('Restaurer')->form(['_token' => $importTokenOfTheOtherFile]));
+
+        self::assertResponseRedirects(self::FILE_RESTORE_PREVIEW_PATH);
+        $this->assertSame([ExpiredFormMessage::TEXT], $this->readFlashMessages($client->followRedirect(), 'alert'));
+        $this->assertSame(['delivery_van'], $this->fetchStoredMapNamesOrderedBy('id'));
+        $this->assertCount(2, $this->findPendingFilePaths());
     }
 
     public function testRestoringABackupFetchedFromABackupDestinationAfterTheLossOfTheLocalOnes(): void
@@ -1445,23 +1478,6 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->replaceEncryptionKeyEnvironmentValue($defaultEncryptionKey);
 
         return $encryptedContents;
-    }
-
-    private function readPendingImportFileContents(string $plainContents): string
-    {
-        $pendingImportStore = static::getContainer()->get(PendingConfigurationImportStore::class);
-        $this->assertInstanceOf(PendingConfigurationImportStore::class, $pendingImportStore);
-        $pendingImportId = $pendingImportStore->save($plainContents);
-
-        return (string) file_get_contents($this->getTemporarySqliteDirectory() . '/pending-imports/' . $pendingImportId . '.json.enc');
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function findPendingFilePaths(): array
-    {
-        return glob($this->getTemporarySqliteDirectory() . '/pending-imports/*') ?: [];
     }
 
     private function alterLastByte(string $contents): string

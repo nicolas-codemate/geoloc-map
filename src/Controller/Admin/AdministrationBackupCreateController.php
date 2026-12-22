@@ -7,8 +7,8 @@ namespace App\Controller\Admin;
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Model\ConfigurationBackupRecordingResult;
+use App\Model\StoredMapPivot;
 use App\Service\ConfigurationBackupRecorder;
-use LogicException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -52,7 +52,7 @@ class AdministrationBackupCreateController extends AbstractController
                 'error',
                 sprintf(
                     'La sauvegarde a été refusée : des objets ne peuvent pas être déchiffrés. Objets concernés : %s.',
-                    implode(' ; ', $recordingResult->unreadableObjectLabels),
+                    StoredMapPivot::joinUnreadableObjectLabels($recordingResult->unreadableObjectLabels),
                 ),
             ],
             ConfigurationBackupRecordingStatus::Failed => [
@@ -67,8 +67,6 @@ class AdministrationBackupCreateController extends AbstractController
 
     private function formatBackupCreatedAt(ConfigurationBackupRecordingResult $recordingResult): string
     {
-        $backup = $recordingResult->backup ?? throw new LogicException('A created or identical backup recording always holds its backup.');
-
-        return $backup->formatCreatedAt($this->clock->now()->getTimezone());
+        return $recordingResult->getBackup()->formatCreatedAt($this->clock->now()->getTimezone());
     }
 }

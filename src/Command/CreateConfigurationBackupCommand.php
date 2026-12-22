@@ -6,11 +6,9 @@ namespace App\Command;
 
 use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
-use App\Model\ConfigurationBackupRecordingResult;
 use App\Service\ConfigurationBackupRecorder;
 use App\Service\ConfiguredStorageMode;
 use Closure;
-use LogicException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Formatter\OutputFormatter;
@@ -43,11 +41,11 @@ final readonly class CreateConfigurationBackupCommand
 
         switch ($recordingResult->status) {
             case ConfigurationBackupRecordingStatus::Created:
-                $io->success(sprintf('Backup %s created.', $this->getBackupId($recordingResult)));
+                $io->success(sprintf('Backup %s created.', $recordingResult->getBackup()->id));
 
                 return Command::SUCCESS;
             case ConfigurationBackupRecordingStatus::IdenticalToNewest:
-                $io->note(sprintf('The configuration is identical to backup %s: no file written.', $this->getBackupId($recordingResult)));
+                $io->note(sprintf('The configuration is identical to backup %s: no file written.', $recordingResult->getBackup()->id));
 
                 return Command::SUCCESS;
             case ConfigurationBackupRecordingStatus::EmptyConfiguration:
@@ -67,10 +65,5 @@ final readonly class CreateConfigurationBackupCommand
 
                 return Command::FAILURE;
         }
-    }
-
-    private function getBackupId(ConfigurationBackupRecordingResult $recordingResult): string
-    {
-        return $recordingResult->backup->id ?? throw new LogicException('A created or identical backup recording always holds its backup.');
     }
 }

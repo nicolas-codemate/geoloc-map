@@ -36,7 +36,6 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Nommer le paramètre refusé dans « Tester la source »](nommer-le-parametre-refuse-dans-tester-la-source.md) | product | #94 |
 | [Partager l'accès au prochain changement mémorisé entre les tests de MapLive](partager-l-acces-au-prochain-changement-memorise-entre-les-t.md) | technical_debt | #145 |
 | [Partager l'échappement des listes affichées par les commandes console](partager-l-echappement-des-listes-affichees-par-les-commande.md) | technical_debt | #169 |
-| [Partager la fin d'un remplacement réussi entre l'import, l'import de GEOLOC_OBJECTS et la restauration](partager-la-fin-d-un-remplacement-reussi-entre-l-import-l-im.md) | technical_debt | #184 |
 | [Placer tous les objets d'une carte quand une source lente en sert plus de douze](placer-tous-les-objets-d-une-carte-quand-une-source-lente-en.md) | bug | #206 |
 | [Porter les contrôleurs de l'administration sur des éléments existants plutôt que sur des `div` en `display: contents`](porter-les-controleurs-de-l-administration-sur-des-elements.md) | technical_debt | #87 |
 | [Précharger les contrôleurs de l'administration utilisés par la page](precharger-les-controleurs-de-l-administration-utilises-par.md) | technical_debt | #87 |
@@ -46,10 +45,10 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Ranger les noms des champs du formulaire de fermeture hors de ManualClosureReopeningResult](ranger-les-noms-des-champs-du-formulaire-de-fermeture-hors-d.md) | technical_debt | #84 |
 | [Reconnaître une erreur de configuration par une interface commune dans `prepare-source`](reconnaitre-une-erreur-de-configuration-par-une-interface-co.md) | technical_debt | #87 |
 | [Refuser le mode `json` en un seul endroit pour toutes les commandes de la base](refuser-le-mode-json-en-un-seul-endroit-pour-toutes-les-comm.md) | technical_debt | #87 |
+| [Regrouper les avertissements affichés après un import ou une restauration](regrouper-les-avertissements-affiches-apres-un-import-ou-un.md) | product | #200 |
 | [Relire une carte en mode database réécrit ses avertissements de configuration à chaque requête](relire-une-carte-en-mode-database-reecrit-ses-avertissements.md) | bug | #184 |
 | [Remplacer l'icône Symfony par défaut de la page publique](remplacer-l-icone-symfony-par-defaut-de-la-page-publique.md) | product | #103 |
 | [Renommer les dates annuelles et précises du JavaScript de l'administration](renommer-les-dates-annuelles-et-precises-du-javascript-de-l.md) | technical_debt | #85 |
-| [Résumé d'erreurs sur la confirmation de restauration d'une sauvegarde stockée](resume-d-erreurs-sur-la-confirmation-de-restauration-d-une-s.md) | product | #94 |
 | [Retirer les périodes d'ouverture calculées pour rien dans DaySchedule](retirer-les-periodes-d-ouverture-calculees-pour-rien-dans-da.md) | technical_debt | #145 |
 | [Réutiliser une seule session SMTP pour tous les destinataires d'un envoi](reutiliser-une-seule-session-smtp-pour-tous-les-destinataire.md) | technical_debt | #79 |
 | [Signaler une date inexistante déjà présente dans le champ Dates d'une règle horaire](signaler-une-date-inexistante-deja-presente-dans-le-champ-da.md) | bug | #165 |
