@@ -33,7 +33,7 @@ function createFailedAnswer(status = null, receivedHeaders = new Headers()) {
 }
 
 async function readRefreshAnswer(response) {
-  const isLiveComponentAnswer = response.ok && (response.headers.get('Content-Type')?.includes(LIVE_COMPONENT_CONTENT_TYPE) ?? false);
+  const isLiveComponentAnswer = response.ok && response.headers.get('Content-Type')?.includes(LIVE_COMPONENT_CONTENT_TYPE);
   // Live Component follows the Location header, even without X-Live-Redirect
   const isRedirect = response.headers.has(LIVE_REDIRECT_HEADER) || response.headers.has('Location');
   if (!isLiveComponentAnswer || isRedirect) {

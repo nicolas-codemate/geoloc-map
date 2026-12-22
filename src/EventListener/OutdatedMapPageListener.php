@@ -6,7 +6,9 @@ namespace App\EventListener;
 
 use App\Security\ThrowableLogDescriber;
 use App\Service\MapConfigurationSourceInterface;
-use App\Service\MapPageAddress;
+use App\Service\MapHeight;
+use App\Service\MapPublicUrlGenerator;
+use App\Twig\Components\MapLive;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -27,7 +29,7 @@ final readonly class OutdatedMapPageListener
 {
     public function __construct(
         private MapConfigurationSourceInterface $mapConfigurationSource,
-        private MapPageAddress $mapPageAddress,
+        private MapPublicUrlGenerator $mapPublicUrlGenerator,
         private LoggerInterface $logger,
     ) {
     }
@@ -35,7 +37,7 @@ final readonly class OutdatedMapPageListener
     public function __invoke(ExceptionEvent $event): void
     {
         $request = $event->getRequest();
-        if (!$event->isMainRequest() || !$event->getThrowable() instanceof HydrationException || 'MapLive' !== $request->attributes->get('_live_component')) {
+        if (!$event->isMainRequest() || !$event->getThrowable() instanceof HydrationException || MapLive::COMPONENT_NAME !== $request->attributes->get('_live_component')) {
             return;
         }
 
@@ -65,7 +67,7 @@ final readonly class OutdatedMapPageListener
                 return null;
             }
 
-            return $this->mapPageAddress->findPath($mapName, MapPageAddress::readHeightInPixels($refusedProps['height'] ?? null));
+            return $this->mapPublicUrlGenerator->generatePathOrNull($mapName, MapHeight::readInPixels($refusedProps['height'] ?? null));
         } catch (Throwable $exception) {
             $this->logger->error(sprintf('The address of an outdated map page could not be found (%s)', ThrowableLogDescriber::describe($exception)));
 

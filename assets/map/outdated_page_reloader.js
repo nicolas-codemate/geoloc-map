@@ -24,20 +24,6 @@ function holdsMap(pageDocument) {
   return pageDocument.querySelector('[data-live-name-value="MapLive"]') !== null;
 }
 
-// An iframe whose storage is blocked throws as soon as sessionStorage is read
-function openWritableSessionStorage(pageWindow, storageKey) {
-  try {
-    const storage = pageWindow.sessionStorage;
-    const writeTestKey = `${storageKey}:write-test`;
-    storage.setItem(writeTestKey, '1');
-    storage.removeItem(writeTestKey);
-
-    return storage;
-  } catch {
-    return null;
-  }
-}
-
 function parseReloads(storedReloads) {
   try {
     const { count, lastReloadAt } = JSON.parse(storedReloads);
@@ -45,7 +31,7 @@ function parseReloads(storedReloads) {
       return { count, lastReloadAt };
     }
   } catch {
-    return NO_RELOAD;
+    // Written by another version, or by hand
   }
 
   return NO_RELOAD;
@@ -74,8 +60,7 @@ export class OutdatedPageReloader {
     this.pageWindow = pageWindow;
     this.openPageVersion = openPageVersion;
     this.storageKey = `${STORAGE_KEY_PREFIX}${pageWindow.location.pathname}${pageWindow.location.search}`;
-    this.storage = openWritableSessionStorage(pageWindow, this.storageKey);
-    this.reloadsWithoutStorage = this.guessReloadsWithoutStorage();
+    this.reloads = this.loadReloads();
   }
 
   async canReload(outdatedPageReason) {
@@ -97,22 +82,14 @@ export class OutdatedPageReloader {
   // A refresh accepted between two refusals must not bring back the reloads without a delay
   forgetOldReloads() {
     const { count, lastReloadAt } = this.readReloads();
-    if (count === 0 || Date.now() - lastReloadAt < LONGEST_DELAY_SINCE_PREVIOUS_RELOAD_MS) {
-      return;
-    }
-
-    this.reloadsWithoutStorage = NO_RELOAD;
-    try {
-      this.storage?.removeItem(this.storageKey);
-    } catch {
-      this.storage = null;
+    if (count > 0 && Date.now() - lastReloadAt >= LONGEST_DELAY_SINCE_PREVIOUS_RELOAD_MS) {
+      this.saveReloads(NO_RELOAD);
     }
   }
 
   isReloadDelayElapsed() {
     const { count, lastReloadAt } = this.readReloads();
-    const lastDelayIndex = MINIMUM_DELAYS_SINCE_PREVIOUS_RELOAD_MS.length - 1;
-    const minimumDelayMs = MINIMUM_DELAYS_SINCE_PREVIOUS_RELOAD_MS[Math.min(count, lastDelayIndex)];
+    const minimumDelayMs = MINIMUM_DELAYS_SINCE_PREVIOUS_RELOAD_MS[count] ?? LONGEST_DELAY_SINCE_PREVIOUS_RELOAD_MS;
 
     return Date.now() - lastReloadAt >= minimumDelayMs;
   }
@@ -142,41 +119,34 @@ export class OutdatedPageReloader {
     return { count: MINIMUM_DELAYS_SINCE_PREVIOUS_RELOAD_MS.length - 1, lastReloadAt: performance.timeOrigin };
   }
 
-  readReloads() {
-    const reloads = this.readSavedReloads();
-    // The clock of the screen went back since: without this, the page would wait until the clock catches up
-    if (reloads.lastReloadAt > Date.now()) {
-      const correctedReloads = { ...reloads, lastReloadAt: Date.now() };
-      this.saveReloads(correctedReloads);
+  loadReloads() {
+    try {
+      const { sessionStorage } = this.pageWindow;
+      const reloads = parseReloads(sessionStorage.getItem(this.storageKey));
+      // Throws when the storage can be read but not written
+      sessionStorage.setItem(this.storageKey, JSON.stringify(reloads));
 
-      return correctedReloads;
+      return reloads;
+    } catch {
+      return this.guessReloadsWithoutStorage();
     }
-
-    return reloads;
   }
 
-  readSavedReloads() {
-    if (this.storage === null) {
-      return this.reloadsWithoutStorage;
+  readReloads() {
+    // The clock of the screen went back since: without this, the page would wait until the clock catches up
+    if (this.reloads.lastReloadAt > Date.now()) {
+      this.saveReloads({ ...this.reloads, lastReloadAt: Date.now() });
     }
 
-    try {
-      const storedReloads = this.storage.getItem(this.storageKey);
-
-      return storedReloads === null ? NO_RELOAD : parseReloads(storedReloads);
-    } catch {
-      this.storage = null;
-
-      return this.reloadsWithoutStorage;
-    }
+    return this.reloads;
   }
 
   saveReloads(reloads) {
-    this.reloadsWithoutStorage = reloads;
+    this.reloads = reloads;
     try {
-      this.storage?.setItem(this.storageKey, JSON.stringify(reloads));
+      this.pageWindow.sessionStorage.setItem(this.storageKey, JSON.stringify(reloads));
     } catch {
-      this.storage = null;
+      // The storage is blocked: the next page guesses its reloads from the way it was loaded
     }
   }
 }

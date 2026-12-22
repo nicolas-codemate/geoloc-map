@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\EventListener;
 
 use App\Service\MapPageVersion;
+use App\Twig\Components\MapLive;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
@@ -26,10 +27,7 @@ final readonly class MapPageVersionHeaderListener
             return;
         }
 
-        $requestAttributes = $event->getRequest()->attributes;
-        $isMapPage = 'map' === $requestAttributes->get('_route');
-        $isMapRefresh = 'MapLive' === $requestAttributes->get('_live_component');
-        if (!$isMapPage && !$isMapRefresh) {
+        if (MapLive::COMPONENT_NAME !== $event->getRequest()->attributes->get('_live_component')) {
             return;
         }
 

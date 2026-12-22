@@ -34,7 +34,6 @@ class OutdatedMapPageTest extends WebTestCase
         self::assertResponseIsSuccessful();
         $pageVersion = $crawler->filter('meta[name="geoloc-map-version"]')->attr('content');
         $this->assertNotSame('', (string) $pageVersion);
-        self::assertResponseHeaderSame(MapPageVersion::HEADER_NAME, (string) $pageVersion);
 
         $this->refreshMap($this->extractLiveProps($crawler));
 

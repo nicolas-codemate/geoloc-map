@@ -23,7 +23,7 @@ function findOutdatedPageReason(response, openPageVersion) {
 
 export function describeRefreshAnswer(response, openPageVersion) {
   return {
-    hasNewPositions: response.headers.get('Content-Type')?.includes(LIVE_COMPONENT_CONTENT_TYPE) ?? false,
+    hasNewPositions: response.ok,
     outdatedPageReason: findOutdatedPageReason(response, openPageVersion),
   };
 }

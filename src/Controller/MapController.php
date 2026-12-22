@@ -7,7 +7,7 @@ namespace App\Controller;
 use App\Exception\MapConfigNotFoundException;
 use App\Service\MapConfigBuilder;
 use App\Service\MapConfigurationSourceInterface;
-use App\Service\MapPageAddress;
+use App\Service\MapHeight;
 use App\Service\MapPageVersion;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -46,7 +46,7 @@ class MapController extends AbstractController
         try {
             return $this->render('map.html.twig', [
                 'mapName' => $mapName,
-                'height' => MapPageAddress::readHeightInPixels($request->query->all()[MapPageAddress::HEIGHT_QUERY_PARAMETER] ?? null),
+                'height' => MapHeight::readInPixels($request->query->all()[MapHeight::QUERY_PARAMETER] ?? null),
                 'mapPageVersion' => $mapPageVersion->value,
             ]);
 

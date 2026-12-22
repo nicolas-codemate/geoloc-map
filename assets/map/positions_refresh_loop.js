@@ -9,8 +9,7 @@ const FROZEN_COMPONENT_MARGIN_MS = 10_000;
 
 // Screens cut off together must not all come back at the same instant
 export function computeDelayAfterFailureMs(consecutiveFailures) {
-  const lastDelayIndex = DELAYS_AFTER_FAILURE_MS.length - 1;
-  const delayMs = DELAYS_AFTER_FAILURE_MS[Math.min(consecutiveFailures - 1, lastDelayIndex)];
+  const delayMs = DELAYS_AFTER_FAILURE_MS[consecutiveFailures - 1] ?? DELAYS_AFTER_FAILURE_MS.at(-1);
   const randomFactor = 1 - RANDOM_PART_OF_DELAY + 2 * RANDOM_PART_OF_DELAY * Math.random();
 
   return Math.round(delayMs * randomFactor);
@@ -85,9 +84,7 @@ export class PositionsRefreshLoop {
       // Two timers in a row: after a sleep of the computer, the abandoned request still has the margin to end normally
       let giveUpTimeoutId = setTimeout(() => {
         giveUpTimeoutId = setTimeout(giveUp, FROZEN_COMPONENT_MARGIN_MS);
-        this.timeoutId = giveUpTimeoutId;
       }, REFRESH_TIMEOUT_MS);
-      this.timeoutId = giveUpTimeoutId;
 
       this.requestRefresh().then((backendResponse) => {
         clearTimeout(giveUpTimeoutId);
@@ -126,7 +123,7 @@ export class PositionsRefreshLoop {
 
   // The answer of another version may no longer hold this value, and a timer without a delay would flood the server
   readUsableRefreshIntervalMs() {
-    const longestDelayMs = DELAYS_AFTER_FAILURE_MS[DELAYS_AFTER_FAILURE_MS.length - 1];
+    const longestDelayMs = DELAYS_AFTER_FAILURE_MS.at(-1);
     try {
       const refreshIntervalMs = this.readRefreshIntervalMs();
 
