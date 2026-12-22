@@ -20,6 +20,7 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Dates et dernière erreur de la destination e-mail partagées entre conteneurs](dates-et-derniere-erreur-de-la-destination-e-mail-partagees.md) | technical_debt | #82 |
 | [Déclarer `sourceStatesUrl` dans un gabarit de base de la fiche d'une carte](declarer-sourcestatesurl-dans-un-gabarit-de-base-de-la-fiche.md) | technical_debt | #87 |
 | [Dire l'âge des positions dans le badge « Sources » de la liste des cartes](dire-l-age-des-positions-dans-le-badge-sources-de-la-liste-d.md) | product | #98 |
+| [Dire que le dossier des sauvegardes est illisible au lieu de « Aucune sauvegarde pour l'instant »](dire-que-le-dossier-des-sauvegardes-est-illisible-au-lieu-de.md) | bug | #199 |
 | [Donner à DayMatcher le format français de ses dates](donner-a-daymatcher-le-format-francais-de-ses-dates.md) | technical_debt | #85 |
 | [Écrire dans le glossaire la règle des suffixes Result et Status, énumérations comprises](ecrire-dans-le-glossaire-la-regle-des-suffixes-result-et-sta.md) | technical_debt | #84 |
 | [Empêcher un POST d'un autre site de remplacer le cookie de session de l'administration](empecher-un-post-d-un-autre-site-de-remplacer-le-cookie-de-se.md) | bug | #163 |
