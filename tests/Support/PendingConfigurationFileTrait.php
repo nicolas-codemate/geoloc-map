@@ -11,6 +11,8 @@ use App\Service\PendingConfigurationImportStore;
  */
 trait PendingConfigurationFileTrait
 {
+    use TypedServiceTrait;
+
     /**
      * @return list<string>
      */
@@ -21,8 +23,7 @@ trait PendingConfigurationFileTrait
 
     private function readPendingImportFileContents(string $plainContents): string
     {
-        $pendingImportStore = static::getContainer()->get(PendingConfigurationImportStore::class);
-        $this->assertInstanceOf(PendingConfigurationImportStore::class, $pendingImportStore);
+        $pendingImportStore = $this->getService(PendingConfigurationImportStore::class);
         $pendingImportId = $pendingImportStore->save($plainContents);
 
         return (string) file_get_contents($this->getTemporarySqliteDirectory() . '/pending-imports/' . $pendingImportId . '.json.enc');

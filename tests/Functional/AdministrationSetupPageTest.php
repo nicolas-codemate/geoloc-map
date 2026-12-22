@@ -6,6 +6,8 @@ namespace App\Tests\Functional;
 
 use App\Enum\DatabaseConfigurationState;
 use App\Security\AdministrationSetupSession;
+use App\Service\AdministrationSetupToken;
+use App\Service\DatabaseConfigurationStateResolver;
 use App\Tests\Support\AdministrationSetupClientTrait;
 use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
@@ -57,7 +59,7 @@ class AdministrationSetupPageTest extends WebTestCase
         $this->assertFalse($this->getClientSession($client)->has(AdministrationSetupSession::PROOF_ATTRIBUTE_NAME));
         $this->assertSame($shownKey . "\n", file_get_contents($this->getEncryptionKeyFilePath()));
         $this->assertSame(0o600, fileperms($this->getEncryptionKeyFilePath()) & 0o777);
-        $this->assertSame(DatabaseConfigurationState::Configured, $this->getStateResolver()->resolve());
+        $this->assertSame(DatabaseConfigurationState::Configured, $this->getService(DatabaseConfigurationStateResolver::class)->resolve());
         $this->assertFileDoesNotExist($this->getSetupTokenHashFilePath());
 
         $client->followRedirect();
@@ -264,7 +266,7 @@ class AdministrationSetupPageTest extends WebTestCase
 
         self::assertResponseRedirects('/admin', 303);
         $this->assertSame($shownKey . "\n", file_get_contents($this->getEncryptionKeyFilePath()));
-        $this->assertSame(DatabaseConfigurationState::Configured, $this->getStateResolver()->resolve());
+        $this->assertSame(DatabaseConfigurationState::Configured, $this->getService(DatabaseConfigurationStateResolver::class)->resolve());
     }
 
     public function testKeySavedFromAnotherBrowserIsReportedAndTheFormAsksWhatRemains(): void
@@ -354,7 +356,7 @@ class AdministrationSetupPageTest extends WebTestCase
 
     private function openSetupPage(KernelBrowser $client): void
     {
-        $this->setupToken = $this->getAdministrationSetupToken()->generate();
+        $this->setupToken = $this->getService(AdministrationSetupToken::class)->generate();
 
         $client->request('GET', self::SETUP_PATH . '?token=' . $this->setupToken);
         self::assertResponseRedirects(self::SETUP_PATH, 303);

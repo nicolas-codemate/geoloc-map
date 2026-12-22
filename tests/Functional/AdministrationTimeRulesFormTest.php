@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
-use App\Service\DatabaseMapConfigurationSource;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
 use App\Service\PivotTimeRulesValidator;
@@ -13,6 +12,7 @@ use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\MapConfigBuilderFactory;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use App\Tests\Support\TimeRulesPageTrait;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -30,6 +30,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
     use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
+    use TimeRulesPageTrait;
 
     private const string SAVE_BUTTON_LABEL = 'Enregistrer les règles horaires';
 
@@ -1262,22 +1263,6 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertIsArray($fixtureMapConfiguration);
 
         return $fixtureMapConfiguration;
-    }
-
-    private function timeRulesUrl(string $mapName): string
-    {
-        return '/admin/maps/' . $mapName . '/time-rules';
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    private function fetchStoredTimeRules(string $mapName): array
-    {
-        $mapConfiguration = static::getContainer()->get(DatabaseMapConfigurationSource::class)->findByMapName($mapName);
-        $this->assertIsArray($mapConfiguration);
-
-        return $mapConfiguration['time_ranges'] ?? [];
     }
 
     /**

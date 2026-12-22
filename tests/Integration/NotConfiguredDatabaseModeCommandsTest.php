@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Service\ConfigurationBackupStore;
+use App\Tests\Support\ConsoleTextTrait;
 use App\Tests\Support\DeliveryVanMapTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -12,6 +13,7 @@ use Symfony\Component\Console\Tester\ExecutionResult;
 
 class NotConfiguredDatabaseModeCommandsTest extends KernelTestCase
 {
+    use ConsoleTextTrait;
     use DeliveryVanMapTrait;
     use TemporarySqliteDatabaseTrait;
 
@@ -35,7 +37,7 @@ class NotConfiguredDatabaseModeCommandsTest extends KernelTestCase
         $this->createDatabaseSchema(self::bootKernel());
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
         $this->assertCommandIsSuccessful(self::runCommand('app:backup:create'));
-        $backupId = $this->getConfigurationBackupStore()->list()[0]->id;
+        $backupId = $this->getService(ConfigurationBackupStore::class)->list()[0]->id;
         $importFilePath = $dataDirectory . '/import.json';
         file_put_contents($importFilePath, json_encode([$this->buildDeliveryVanMap(self::SECRET_API_KEY, 'imported_van')], JSON_THROW_ON_ERROR));
         self::ensureKernelShutdown();
@@ -53,7 +55,7 @@ class NotConfiguredDatabaseModeCommandsTest extends KernelTestCase
         $this->assertRefusedWithoutSecret($createExecutionResult, 'No backup written: 1 object(s) cannot be decrypted.');
         $this->assertRefusedWithoutSecret($restoreExecutionResult, sprintf('Configuration backup "%s" cannot be decrypted', $backupId));
         $this->assertSame(['delivery_van'], $this->fetchStoredMapNamesOrderedBy('name'));
-        $this->assertCount(1, $this->getConfigurationBackupStore()->list());
+        $this->assertCount(1, $this->getService(ConfigurationBackupStore::class)->list());
     }
 
     private function assertRefusedWithoutSecret(ExecutionResult $executionResult, string $expectedMessage): void
@@ -61,21 +63,5 @@ class NotConfiguredDatabaseModeCommandsTest extends KernelTestCase
         $this->assertCommandFailed($executionResult);
         $this->assertStringContainsString($expectedMessage, $this->flattenText($executionResult->getErrorOutput()));
         $this->assertStringNotContainsString(self::SECRET_API_KEY, $executionResult->getDisplay());
-    }
-
-    private function getConfigurationBackupStore(): ConfigurationBackupStore
-    {
-        $configurationBackupStore = static::getContainer()->get(ConfigurationBackupStore::class);
-        $this->assertInstanceOf(ConfigurationBackupStore::class, $configurationBackupStore);
-
-        return $configurationBackupStore;
-    }
-
-    /**
-     * The blocks of the console style wrap long lines, which would split a sentence.
-     */
-    private function flattenText(string $text): string
-    {
-        return (string) preg_replace('/\s+/', ' ', $text);
     }
 }

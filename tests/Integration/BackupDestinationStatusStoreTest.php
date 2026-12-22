@@ -321,15 +321,10 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
         $this->assertSame([], $this->createStore()->findAll());
     }
 
-    /**
-     * The store has no consumer yet, so the container removes it: build it from its dependencies.
-     */
     private function createStore(): BackupDestinationStatusStore
     {
-        $geolocDataDirectory = static::getContainer()->get(GeolocDataDirectory::class);
-        $this->assertInstanceOf(GeolocDataDirectory::class, $geolocDataDirectory);
-        $configurationBackupStore = static::getContainer()->get(ConfigurationBackupStore::class);
-        $this->assertInstanceOf(ConfigurationBackupStore::class, $configurationBackupStore);
+        $geolocDataDirectory = $this->getService(GeolocDataDirectory::class);
+        $configurationBackupStore = $this->getService(ConfigurationBackupStore::class);
 
         return new BackupDestinationStatusStore(
             new DataDirectoryJsonFile(new Filesystem(), new OwnerOnlyFileWriter(new Filesystem())),

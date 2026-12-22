@@ -10,22 +10,14 @@ use App\Service\BackupDestinationFailureClassifier;
 use App\Service\BackupDestinationFilesystemAdapterFactory;
 use App\Service\BackupDestinationTester;
 use App\Service\BackupEmailRecipientLoop;
-use App\Service\ConfigurationBackupStore;
-use App\Service\ContentEncrypter;
-use App\Service\FileEncrypter;
-use App\Service\GeolocDataDirectory;
-use App\Service\OwnerOnlyFileWriter;
 use App\Tests\Support\BackupEmailSenderBuilder;
+use App\Tests\Support\ConfigurationBackupStoreBuilder;
 use App\Tests\Support\RealBackupDestinationTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
-use LogicException;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\ErrorHandler\BufferingLogger;
-use Symfony\Component\Filesystem\Filesystem;
-use Symfony\Component\KeyManagement\EnvelopeDecrypterInterface;
-use Symfony\Component\KeyManagement\EnvelopeEncrypterInterface;
 
 #[Group('backup-destinations')]
 class TesterAgainstRealServersTest extends TestCase
@@ -41,13 +33,7 @@ class TesterAgainstRealServersTest extends TestCase
     protected function setUp(): void
     {
         $this->logger = new BufferingLogger();
-        $unusedConfigurationBackupStore = new ConfigurationBackupStore(
-            new FileEncrypter(new ContentEncrypter($this->createStub(EnvelopeEncrypterInterface::class), $this->createStub(EnvelopeDecrypterInterface::class)), new Filesystem()),
-            new Filesystem(),
-            new OwnerOnlyFileWriter(new Filesystem()),
-            new MockClock(),
-            static fn (): GeolocDataDirectory => throw new LogicException('A destination test never reads the data directory.'),
-        );
+        $unusedConfigurationBackupStore = ConfigurationBackupStoreBuilder::buildUnused();
         $this->tester = new BackupDestinationTester(
             new BackupDestinationFilesystemAdapterFactory(),
             new BackupDestinationFailureClassifier(),

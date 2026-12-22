@@ -8,6 +8,7 @@ use App\Enum\BackupDestinationFailure;
 use App\Model\BackupDestinationStatus;
 use App\Model\EmailRecipientDeliveryStatus;
 use App\Service\BackupDestinationStatusStore;
+use App\Tests\Support\AdministrationPageAssertionsTrait;
 use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\ProgrammableMailerTransport;
@@ -26,6 +27,7 @@ use Symfony\Component\Mime\Email;
 
 class AdministrationBackupEmailTest extends WebTestCase
 {
+    use AdministrationPageAssertionsTrait;
     use ClockSensitiveTrait;
     use GeolocatedObjectsPoolCleanupTrait;
     use LoggedInAdministrationClientTrait;
@@ -67,7 +69,7 @@ class AdministrationBackupEmailTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(303);
         $this->assertCount(1, $this->findBackupFileNames());
-        $this->assertSame([], $this->getMailerTransport($client)->listSentEmails());
+        $this->assertSame([], $this->getService(ProgrammableMailerTransport::class)->listSentEmails());
         $crawler = $client->request('GET', '/admin/backups');
         self::assertResponseIsSuccessful();
         $this->assertCount(0, $crawler->filter('[data-backup-destination]'));
@@ -82,7 +84,7 @@ class AdministrationBackupEmailTest extends WebTestCase
         self::assertResponseStatusCodeSame(303);
         $backupFileNames = $this->findBackupFileNames();
         $this->assertCount(1, $backupFileNames);
-        $sentEmails = $this->getMailerTransport($client)->listSentEmails();
+        $sentEmails = $this->getService(ProgrammableMailerTransport::class)->listSentEmails();
         $this->assertCount(1, $sentEmails);
         $this->assertSame(['ops@example.com'], ProgrammableMailerTransport::listRecipientAddresses($sentEmails[0]));
         $attachments = $sentEmails[0]->getAttachments();
@@ -98,7 +100,7 @@ class AdministrationBackupEmailTest extends WebTestCase
         $this->createManualBackupTwice($client);
 
         $this->assertCount(1, $this->findBackupFileNames());
-        $this->assertCount(1, $this->getMailerTransport($client)->listSentEmails());
+        $this->assertCount(1, $this->getService(ProgrammableMailerTransport::class)->listSentEmails());
     }
 
     public function testNeitherTheAttachmentNorTheBodyHoldsAPlaintextSecret(): void
@@ -107,7 +109,7 @@ class AdministrationBackupEmailTest extends WebTestCase
 
         $this->saveFleetZoomLevel($client);
 
-        $sentEmails = $this->getMailerTransport($client)->listSentEmails();
+        $sentEmails = $this->getService(ProgrammableMailerTransport::class)->listSentEmails();
         $this->assertCount(1, $sentEmails);
         $this->assertStringNotContainsString(self::SECRET_API_KEY, (string) $sentEmails[0]->getTextBody());
         $this->assertStringNotContainsString(self::SECRET_API_KEY, (string) $sentEmails[0]->getSubject());
@@ -118,13 +120,13 @@ class AdministrationBackupEmailTest extends WebTestCase
     public function testAMailServerThatIsDownKeepsTheSaveAndTheLocalBackupAndShowsTheCauseWithoutTheServerAddress(): void
     {
         $client = $this->createLoggedInAdministrationClientWithEmailRecipients();
-        $this->getMailerTransport($client)->failSendsWith(new TransportException(sprintf('Connection could not be established with host "%s:587"', self::MAILER_HOST)));
+        $this->getService(ProgrammableMailerTransport::class)->failSendsWith(new TransportException(sprintf('Connection could not be established with host "%s:587"', self::MAILER_HOST)));
 
         $this->saveFleetZoomLevel($client);
 
         self::assertResponseStatusCodeSame(303);
         $this->assertCount(1, $this->findBackupFileNames());
-        $this->assertSame([], $this->getMailerTransport($client)->listSentEmails());
+        $this->assertSame([], $this->getService(ProgrammableMailerTransport::class)->listSentEmails());
         $redirectedCrawler = $client->followRedirect();
         $this->assertSame('La carte « fleet » a été modifiée.', $redirectedCrawler->filter('p[role="status"]')->text());
         $this->assertCount(0, $redirectedCrawler->filter('p[role="alert"]'));
@@ -151,7 +153,7 @@ class AdministrationBackupEmailTest extends WebTestCase
         $this->assertGreaterThan(7.5, $secondsTheSaveTook);
         $this->assertLessThan($secondsTheServerNeedsToFinish, $secondsTheSaveTook);
         $this->assertCount(1, $this->findBackupFileNames());
-        $this->assertSame([], $this->getMailerTransport($client)->listSentEmails());
+        $this->assertSame([], $this->getService(ProgrammableMailerTransport::class)->listSentEmails());
         $this->assertTheOnlyDestinationWarningIsAnUnreachableMailServer($client);
         $this->assertResponseHoldsNoMailerSetting($client, [$slowServerAddress]);
     }
@@ -162,15 +164,15 @@ class AdministrationBackupEmailTest extends WebTestCase
         $mockClock = static::mockTime();
         $slowServerPort = $this->startSlowSmtpServer(secondsBeforeEachReply: 0.2);
         $client = $this->createLoggedInAdministrationClientWithEmailRecipients(mailerDsn: 'smtp://127.0.0.1:' . $slowServerPort);
-        $this->getMailerTransport($client)->failSendsWith(new TransportException('Connection could not be established'));
+        $this->getService(ProgrammableMailerTransport::class)->failSendsWith(new TransportException('Connection could not be established'));
         $backupsCrawler = $client->request('GET', '/admin/backups');
         $client->submit($backupsCrawler->selectButton('Créer une sauvegarde')->form());
-        $this->getStatusStore($client)->saveAll([self::EMAIL_STATUS_FILE_KEY => new BackupDestinationStatus(null, null, null, null, ['ops@example.com' => new EmailRecipientDeliveryStatus('20260101T000000.000000Z-manual-1maps', null, null)])]);
-        $this->getMailerTransport($client)->failSendsWith(null);
+        $this->getService(BackupDestinationStatusStore::class)->saveAll([self::EMAIL_STATUS_FILE_KEY => new BackupDestinationStatus(null, null, null, null, ['ops@example.com' => new EmailRecipientDeliveryStatus('20260101T000000.000000Z-manual-1maps', null, null)])]);
+        $this->getService(ProgrammableMailerTransport::class)->failSendsWith(null);
         $mockClock->sleep(60);
         // The first e-mail uses 9.5 s of the 10 s budget, so the second one has 0.5 s, less than the server needs.
         $sendCount = 0;
-        $this->getMailerTransport($client)->runBeforeEachSend(static function () use ($mockClock, &$sendCount): void {
+        $this->getService(ProgrammableMailerTransport::class)->runBeforeEachSend(static function () use ($mockClock, &$sendCount): void {
             if (1 === ++$sendCount) {
                 $mockClock->sleep(9.5);
             }
@@ -182,8 +184,8 @@ class AdministrationBackupEmailTest extends WebTestCase
         $backupFileNames = $this->findBackupFileNames();
         $this->assertCount(2, $backupFileNames);
         $this->assertSame(2, $sendCount);
-        $this->assertCount(1, $this->getMailerTransport($client)->listSentEmails());
-        $emailDestinationStatus = $this->getStatusStore($client)->findAll()[self::EMAIL_STATUS_FILE_KEY];
+        $this->assertCount(1, $this->getService(ProgrammableMailerTransport::class)->listSentEmails());
+        $emailDestinationStatus = $this->getService(BackupDestinationStatusStore::class)->findAll()[self::EMAIL_STATUS_FILE_KEY];
         $this->assertSame(basename($backupFileNames[0], '.json.enc'), $emailDestinationStatus->findRecipientStatus('ops@example.com')?->lastSentBackupId);
         $this->assertSame(BackupDestinationFailure::MailServerUnreachable, $emailDestinationStatus->lastFailure);
         $this->assertTheOnlyDestinationWarningIsAnUnreachableMailServer($client);
@@ -192,14 +194,14 @@ class AdministrationBackupEmailTest extends WebTestCase
     public function testARecipientTheMailServerRefusesDoesNotKeepTheOtherRecipientFromTheBackupAndTheBackupsPageNamesIt(): void
     {
         $client = $this->createLoggedInAdministrationClientWithEmailRecipients('ops@example.com, zz-typo@example.org');
-        $this->getMailerTransport($client)->refuseRecipient('zz-typo@example.org', new UnexpectedResponseException(sprintf('Expected response code "250/251/252" but got code "550" from "%s"', self::MAILER_HOST), 550));
+        $this->getService(ProgrammableMailerTransport::class)->refuseRecipient('zz-typo@example.org', new UnexpectedResponseException(sprintf('Expected response code "250/251/252" but got code "550" from "%s"', self::MAILER_HOST), 550));
 
         $this->saveFleetZoomLevel($client);
 
         self::assertResponseStatusCodeSame(303);
         $backupFileNames = $this->findBackupFileNames();
         $this->assertCount(1, $backupFileNames);
-        $sentEmails = $this->getMailerTransport($client)->listSentEmails();
+        $sentEmails = $this->getService(ProgrammableMailerTransport::class)->listSentEmails();
         $this->assertCount(1, $sentEmails);
         $this->assertSame(['ops@example.com'], ProgrammableMailerTransport::listRecipientAddresses($sentEmails[0]));
         $this->assertSame($backupFileNames[0], $sentEmails[0]->getAttachments()[0]->getFilename());
@@ -219,7 +221,7 @@ class AdministrationBackupEmailTest extends WebTestCase
         $this->saveFleetZoomLevel($client);
         $firstBackupFileNames = $this->findBackupFileNames();
         $this->assertCount(1, $firstBackupFileNames);
-        $emailsSentBeforeTheChange = $this->listSentEmailRecipientsAndAttachments($client);
+        $emailsSentBeforeTheChange = $this->listSentEmailRecipientsAndAttachments();
         $this->assertCount(2, $emailsSentBeforeTheChange);
         $pageLinesBeforeTheChange = $this->readEmailDestinationLines($client);
         $this->assertStringNotContainsString('jamais', $pageLinesBeforeTheChange[0]);
@@ -234,19 +236,19 @@ class AdministrationBackupEmailTest extends WebTestCase
         $backupFileNames = $this->findBackupFileNames();
         $this->assertCount(2, $backupFileNames);
         $newestBackupFileName = array_values(array_diff($backupFileNames, $firstBackupFileNames))[0];
-        $emailsSentAfterTheChange = $this->listSentEmailRecipientsAndAttachments($clientWithTheNewRecipients);
+        $emailsSentAfterTheChange = $this->listSentEmailRecipientsAndAttachments();
         $this->assertEqualsCanonicalizing([['ops@example.com', $newestBackupFileName], ['new@example.com', $newestBackupFileName]], $emailsSentAfterTheChange);
         $allSentEmails = [...$emailsSentBeforeTheChange, ...$emailsSentAfterTheChange];
         $this->assertCount(4, array_unique(array_map(implode(...), $allSentEmails)));
-        $this->assertSame([self::EMAIL_STATUS_FILE_KEY], array_keys($this->getStatusStore($clientWithTheNewRecipients)->findAll()));
+        $this->assertSame([self::EMAIL_STATUS_FILE_KEY], array_keys($this->getService(BackupDestinationStatusStore::class)->findAll()));
     }
 
     public function testRemovingTheRefusedRecipientFromTheListRemovesTheWarningsOfTheBackupsPageBeforeTheNextSend(): void
     {
         $client = $this->createLoggedInAdministrationClientWithEmailRecipients('ops@example.com, zz-typo@example.org');
-        $this->getMailerTransport($client)->refuseRecipient('zz-typo@example.org', new UnexpectedResponseException('Expected response code "250/251/252" but got code "550"', 550));
+        $this->getService(ProgrammableMailerTransport::class)->refuseRecipient('zz-typo@example.org', new UnexpectedResponseException('Expected response code "250/251/252" but got code "550"', 550));
         $this->saveFleetZoomLevel($client);
-        $this->assertSame(BackupDestinationFailure::RecipientRejected, $this->getStatusStore($client)->findAll()[self::EMAIL_STATUS_FILE_KEY]->lastFailure);
+        $this->assertSame(BackupDestinationFailure::RecipientRejected, $this->getService(BackupDestinationStatusStore::class)->findAll()[self::EMAIL_STATUS_FILE_KEY]->lastFailure);
 
         $this->replaceBackupEmailRecipientsEnvironmentValue('ops@example.com');
         self::ensureKernelShutdown();
@@ -274,12 +276,12 @@ class AdministrationBackupEmailTest extends WebTestCase
     public function testAnAnswerOfTheMailServerAboutNoRecipientFailsTheWholeDestinationAndNamesNoRecipient(UnexpectedResponseException $mailServerAnswer): void
     {
         $client = $this->createLoggedInAdministrationClientWithEmailRecipients('ops@example.com, boss@example.com');
-        $this->getMailerTransport($client)->failSendsWith($mailServerAnswer);
+        $this->getService(ProgrammableMailerTransport::class)->failSendsWith($mailServerAnswer);
 
         $this->saveFleetZoomLevel($client);
 
         self::assertResponseStatusCodeSame(303);
-        $emailDestinationStatus = $this->getStatusStore($client)->findAll()[self::EMAIL_STATUS_FILE_KEY];
+        $emailDestinationStatus = $this->getService(BackupDestinationStatusStore::class)->findAll()[self::EMAIL_STATUS_FILE_KEY];
         $this->assertSame(BackupDestinationFailure::MailRejected, $emailDestinationStatus->lastFailure);
         $this->assertSame([], $emailDestinationStatus->listRefusedRecipientAddresses());
         $backupsCrawler = $client->request('GET', '/admin/backups');
@@ -294,8 +296,8 @@ class AdministrationBackupEmailTest extends WebTestCase
     {
         $client = $this->createLoggedInAdministrationClientWithEmailRecipients('a-typo@example.org, b-typo@example.org, ops@example.com');
         $refusal = new UnexpectedResponseException('Expected response code "250/251/252" but got code "550"', 550);
-        $this->getMailerTransport($client)->refuseRecipient('a-typo@example.org', $refusal);
-        $this->getMailerTransport($client)->refuseRecipient('b-typo@example.org', $refusal);
+        $this->getService(ProgrammableMailerTransport::class)->refuseRecipient('a-typo@example.org', $refusal);
+        $this->getService(ProgrammableMailerTransport::class)->refuseRecipient('b-typo@example.org', $refusal);
 
         $this->saveFleetZoomLevel($client);
 
@@ -310,7 +312,7 @@ class AdministrationBackupEmailTest extends WebTestCase
     public function testTheTestButtonSendsOneTestEmailPerRecipientAndNamesTheRefusedOne(): void
     {
         $client = $this->createLoggedInAdministrationClientWithEmailRecipients('ops@example.com, zz-typo@example.org');
-        $this->getMailerTransport($client)->refuseRecipient('zz-typo@example.org', new UnexpectedResponseException('Expected response code "250/251/252" but got code "550"', 550));
+        $this->getService(ProgrammableMailerTransport::class)->refuseRecipient('zz-typo@example.org', new UnexpectedResponseException('Expected response code "250/251/252" but got code "550"', 550));
 
         $redirectedCrawler = $this->clickTestButton($client);
 
@@ -318,10 +320,10 @@ class AdministrationBackupEmailTest extends WebTestCase
             ['Test de la destination E-mail – ops@example.com, zz-typo@example.org. Destinataire refusé par le serveur d\'envoi : zz-typo@example.org. ' . BackupDestinationFailure::RecipientRejected->describeInFrench()],
             $this->readFlashMessages($redirectedCrawler, 'alert'),
         );
-        $sentEmails = $this->getMailerTransport($client)->listSentEmails();
+        $sentEmails = $this->getService(ProgrammableMailerTransport::class)->listSentEmails();
         $this->assertCount(1, $sentEmails);
         $this->assertSame(['ops@example.com'], ProgrammableMailerTransport::listRecipientAddresses($sentEmails[0]));
-        $this->assertSame([], $this->getStatusStore($client)->findAll());
+        $this->assertSame([], $this->getService(BackupDestinationStatusStore::class)->findAll());
     }
 
     public function testTheTestButtonSendsATestEmailWithoutAttachmentAndSaysSo(): void
@@ -335,7 +337,7 @@ class AdministrationBackupEmailTest extends WebTestCase
             $this->readFlashMessages($redirectedCrawler, 'status'),
         );
         $this->assertSame([], $this->readFlashMessages($redirectedCrawler, 'alert'));
-        $sentEmails = $this->getMailerTransport($client)->listSentEmails();
+        $sentEmails = $this->getService(ProgrammableMailerTransport::class)->listSentEmails();
         $this->assertCount(1, $sentEmails);
         $this->assertStringContainsString('Test', (string) $sentEmails[0]->getSubject());
         $this->assertSame([], $sentEmails[0]->getAttachments());
@@ -345,7 +347,7 @@ class AdministrationBackupEmailTest extends WebTestCase
     public function testAFailedTestShowsTheCauseAndLeavesTheStatusOfTheDestinationUnchanged(): void
     {
         $client = $this->createLoggedInAdministrationClientWithEmailRecipients();
-        $this->getMailerTransport($client)->failSendsWith(new TransportException(sprintf('Failed to authenticate on SMTP server at "%s"', self::MAILER_HOST), 535));
+        $this->getService(ProgrammableMailerTransport::class)->failSendsWith(new TransportException(sprintf('Failed to authenticate on SMTP server at "%s"', self::MAILER_HOST), 535));
 
         $redirectedCrawler = $this->clickTestButton($client);
 
@@ -358,7 +360,7 @@ class AdministrationBackupEmailTest extends WebTestCase
             ['Dernier envoi réussi : jamais', 'Dernière erreur : aucune'],
             $redirectedCrawler->filter('[data-backup-destination] p')->each(static fn (Crawler $line): string => $line->text()),
         );
-        $this->assertSame([], $this->getStatusStore($client)->findAll());
+        $this->assertSame([], $this->getService(BackupDestinationStatusStore::class)->findAll());
         $this->assertResponseHoldsNoMailerSetting($client);
     }
 
@@ -390,11 +392,11 @@ class AdministrationBackupEmailTest extends WebTestCase
     /**
      * @return list<list<string>> the recipient and the attachment name of each e-mail the transport of this client accepted
      */
-    private function listSentEmailRecipientsAndAttachments(KernelBrowser $client): array
+    private function listSentEmailRecipientsAndAttachments(): array
     {
         return array_map(
             static fn (Email $email): array => [...ProgrammableMailerTransport::listRecipientAddresses($email), (string) $email->getAttachments()[0]->getFilename()],
-            $this->getMailerTransport($client)->listSentEmails(),
+            $this->getService(ProgrammableMailerTransport::class)->listSentEmails(),
         );
     }
 
@@ -412,14 +414,6 @@ class AdministrationBackupEmailTest extends WebTestCase
         self::assertResponseRedirects('/admin/backups');
 
         return $client->followRedirect();
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function readFlashMessages(Crawler $crawler, string $flashRole): array
-    {
-        return $crawler->filter(sprintf('body > p[role="%s"]', $flashRole))->each(static fn (Crawler $flash): string => $flash->text());
     }
 
     private function assertTheOnlyDestinationWarningIsAnUnreachableMailServer(KernelBrowser $client): void
@@ -441,22 +435,6 @@ class AdministrationBackupEmailTest extends WebTestCase
         foreach ([self::MAILER_HOST, 'geoloc-map@example.fr', ...$additionalMailerSettings] as $mailerSetting) {
             $this->assertStringNotContainsString($mailerSetting, $responseContent);
         }
-    }
-
-    private function getMailerTransport(KernelBrowser $client): ProgrammableMailerTransport
-    {
-        $mailerTransport = $client->getContainer()->get(ProgrammableMailerTransport::class);
-        $this->assertInstanceOf(ProgrammableMailerTransport::class, $mailerTransport);
-
-        return $mailerTransport;
-    }
-
-    private function getStatusStore(KernelBrowser $client): BackupDestinationStatusStore
-    {
-        $statusStore = $client->getContainer()->get(BackupDestinationStatusStore::class);
-        $this->assertInstanceOf(BackupDestinationStatusStore::class, $statusStore);
-
-        return $statusStore;
     }
 
     /**

@@ -35,6 +35,8 @@ use Symfony\Component\HttpKernel\KernelInterface;
  */
 trait TemporarySqliteDatabaseTrait
 {
+    use TypedServiceTrait;
+
     private const array OVERRIDDEN_ENVIRONMENT_VARIABLES = ['GEOLOC_DATA_DIR', 'GEOLOC_CONFIG_STORAGE', 'GEOLOC_OBJECTS', 'GEOLOC_ENCRYPTION_KEY', 'GEOLOC_BACKUP_RETENTION_COUNT', 'GEOLOC_BACKUP_SCHEDULE', 'GEOLOC_BACKUP_DESTINATIONS', 'GEOLOC_BACKUP_EMAIL_RECIPIENTS', 'GEOLOC_BACKUP_EMAIL_SENDER', 'MAILER_DSN', 'SERVER_NAME', 'ADMIN_PASSWORD_HASH', 'TRUSTED_PROXIES', 'SYMFONY_TRUSTED_PROXIES'];
 
     private const string LAST_MIGRATION_WITH_CLOSURE_COLUMNS = 'App\Migrations\Version20261213170000';
@@ -193,6 +195,20 @@ trait TemporarySqliteDatabaseTrait
     }
 
     /**
+     * A null key means the variable is not set at all.
+     */
+    protected function useEncryptionKey(?string $encryptionKey): void
+    {
+        if (null === $encryptionKey) {
+            $this->removeEncryptionKeyEnvironmentValue();
+
+            return;
+        }
+
+        $this->replaceEncryptionKeyEnvironmentValue($encryptionKey);
+    }
+
+    /**
      * Writes the key file of the temporary data directory, readable by its owner only, and returns its path.
      */
     protected function writeEncryptionKeyFile(string $keyFileContents): string
@@ -229,6 +245,12 @@ trait TemporarySqliteDatabaseTrait
         return password_hash(self::ADMIN_PASSWORD, PASSWORD_BCRYPT, ['cost' => 4]);
     }
 
+    protected function useDatabaseMode(): void
+    {
+        $this->useTemporarySqliteDatabase('database');
+        $this->createDatabaseSchema(self::bootKernel());
+    }
+
     protected function createDatabaseSchema(KernelInterface $kernel): void
     {
         $this->migrateDatabaseSuccessfully($kernel);
@@ -262,6 +284,11 @@ trait TemporarySqliteDatabaseTrait
         $this->assertIsArray($backupFilePaths);
 
         return array_map(basename(...), $backupFilePaths);
+    }
+
+    protected function getBackupFilePath(string $backupId): string
+    {
+        return $this->getTemporarySqliteDirectory() . '/backups/' . $backupId . '.json.enc';
     }
 
     /**
@@ -345,8 +372,7 @@ trait TemporarySqliteDatabaseTrait
 
     protected function makeEveryFlushFailWithALostConnection(string $driverMessage = 'Simulated lost connection'): void
     {
-        $entityManager = static::getContainer()->get(EntityManagerInterface::class);
-        $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
+        $entityManager = $this->getService(EntityManagerInterface::class);
         $entityManager->getEventManager()->addEventListener(
             OrmEvents::onFlush,
             new class ($driverMessage) {
@@ -380,6 +406,11 @@ trait TemporarySqliteDatabaseTrait
     protected function fetchMapId(string $mapName): int
     {
         return (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM map_definition WHERE name = ?', [$mapName]);
+    }
+
+    protected function fetchObjectId(string $objectName): int
+    {
+        return (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM geolocated_object_definition WHERE name = ?', [$objectName]);
     }
 
     protected function fetchSourceRevision(string $mapName, string $geolocatedObjectName): string
@@ -443,8 +474,7 @@ trait TemporarySqliteDatabaseTrait
 
     protected function computeStoredConfigurationFingerprint(): string
     {
-        $mapDefinitionRepository = static::getContainer()->get(MapDefinitionRepository::class);
-        $this->assertInstanceOf(MapDefinitionRepository::class, $mapDefinitionRepository);
+        $mapDefinitionRepository = $this->getService(MapDefinitionRepository::class);
 
         return $mapDefinitionRepository->computeConfigurationFingerprint();
     }

@@ -29,4 +29,32 @@ trait AdministrationPageAssertionsTrait
 
         return $firstControl;
     }
+
+    /**
+     * @return list<string>
+     */
+    private function readFlashMessages(Crawler $crawler, string $flashRole): array
+    {
+        return $crawler->filter(sprintf('body > p[role="%s"]', $flashRole))->each(static fn (Crawler $flash): string => $flash->text());
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function readPreviewMapNames(Crawler $previewCrawler, string $previewCategory): array
+    {
+        return $previewCrawler
+            ->filter(sprintf('[data-preview-maps="%s"] > li > [data-preview-map-name]', $previewCategory))
+            ->each(static fn (Crawler $mapNameItem): string => $mapNameItem->text());
+    }
+
+    private function findFleetRow(Crawler $crawler): Crawler
+    {
+        $fleetRow = $crawler->filter('tbody tr')->reduce(
+            static fn (Crawler $row): bool => 'fleet' === $row->filter('th .map-list-name')->text(),
+        );
+        $this->assertCount(1, $fleetRow);
+
+        return $fleetRow;
+    }
 }

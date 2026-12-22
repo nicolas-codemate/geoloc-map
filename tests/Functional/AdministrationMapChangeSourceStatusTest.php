@@ -8,6 +8,7 @@ use App\Service\GeolocationSourceStatusStore;
 use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\ProgrammableHttpClient;
+use App\Tests\Support\PublicPageVisitorTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -23,6 +24,7 @@ class AdministrationMapChangeSourceStatusTest extends WebTestCase
     use GeolocatedObjectsPoolCleanupTrait;
     use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
+    use PublicPageVisitorTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string OBJECT_NAME = 'Car';
@@ -102,16 +104,13 @@ class AdministrationMapChangeSourceStatusTest extends WebTestCase
     private function recordAFailureThenLetThreeDaysPass(KernelBrowser $client, string $mapName): void
     {
         static::mockTime(new DateTimeImmutable('2026-03-10 10:00:00'));
-        $programmableHttpClient = $client->getContainer()->get(ProgrammableHttpClient::class);
-        $this->assertInstanceOf(ProgrammableHttpClient::class, $programmableHttpClient);
+        $programmableHttpClient = $this->getService(ProgrammableHttpClient::class);
         $programmableHttpClient->respondWith(static fn (): MockResponse => new MockResponse('', ['http_code' => 401]));
 
-        $visitorClient = new KernelBrowser($client->getKernel());
-        $visitorClient->disableReboot();
+        $visitorClient = $this->createVisitorClient($client);
         $this->createLiveComponent('MapLive', ['mapName' => $mapName], $visitorClient)->call('refreshMap');
 
-        $statusStore = static::getContainer()->get(GeolocationSourceStatusStore::class);
-        $this->assertInstanceOf(GeolocationSourceStatusStore::class, $statusStore);
+        $statusStore = $this->getService(GeolocationSourceStatusStore::class);
         $this->assertTrue($statusStore->find($this->fetchSourceRevision($mapName, self::OBJECT_NAME))?->isFailing(), 'The public visit must have recorded the failure of the source.');
 
         static::mockTime(new DateTimeImmutable('2026-03-13 10:00:00'));

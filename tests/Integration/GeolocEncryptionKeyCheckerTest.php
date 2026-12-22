@@ -218,8 +218,7 @@ class GeolocEncryptionKeyCheckerTest extends KernelTestCase
     private function bootGeolocEncryptionKeyChecker(): GeolocEncryptionKeyChecker
     {
         self::bootKernel();
-        $geolocEncryptionKeyChecker = static::getContainer()->get(GeolocEncryptionKeyChecker::class);
-        $this->assertInstanceOf(GeolocEncryptionKeyChecker::class, $geolocEncryptionKeyChecker);
+        $geolocEncryptionKeyChecker = $this->getService(GeolocEncryptionKeyChecker::class);
 
         return $geolocEncryptionKeyChecker;
     }

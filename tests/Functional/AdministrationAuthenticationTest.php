@@ -8,7 +8,7 @@ use App\Form\ExpiredFormMessage;
 use App\Security\AdministrationLoginEntryPoint;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
 use App\Tests\Support\ImportmapReadingTrait;
-use App\Tests\Support\RateLimiterCleanupTrait;
+use App\Tests\Support\LoginFormTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -24,7 +24,7 @@ class AdministrationAuthenticationTest extends WebTestCase
 {
     use AdministrationSecurityHeadersAssertionsTrait;
     use ImportmapReadingTrait;
-    use RateLimiterCleanupTrait;
+    use LoginFormTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string WRONG_PASSWORD_MESSAGE = 'Mot de passe incorrect.';
@@ -690,12 +690,6 @@ class AdministrationAuthenticationTest extends WebTestCase
         self::ensureKernelShutdown();
 
         return static::createClient(server: ['HTTP_ACCEPT' => self::TURBO_FORM_ACCEPT_HEADER]);
-    }
-
-    private function submitLoginForm(KernelBrowser $client, string $password): void
-    {
-        $client->request('GET', '/admin/login');
-        $client->submitForm('Se connecter', ['_password' => $password]);
     }
 
     private function getSingleResponseCookie(KernelBrowser $client): Cookie

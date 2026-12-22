@@ -9,15 +9,13 @@ use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
 use App\Service\BackupDestinationStatusStore;
 use App\Service\BackupDestinationSynchronizationRequest;
 use App\Service\BackupDestinationSynchronizer;
-use App\Service\ConfigurationBackupStore;
 use App\Service\ConfiguredBackupDestinations;
-use App\Service\ContentEncrypter;
 use App\Service\DataDirectoryJsonFile;
-use App\Service\FileEncrypter;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
 use App\Tests\Support\BackupDestinationSynchronizerBuilder;
 use App\Tests\Support\BackupEmailSenderBuilder;
+use App\Tests\Support\ConfigurationBackupStoreBuilder;
 use App\Tests\Support\ConfiguredBackupEmailDestinationBuilder;
 use Closure;
 use LogicException;
@@ -27,8 +25,6 @@ use RuntimeException;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Component\Filesystem\Filesystem;
-use Symfony\Component\KeyManagement\EnvelopeDecrypterInterface;
-use Symfony\Component\KeyManagement\EnvelopeEncrypterInterface;
 
 class BackupDestinationSynchronizationListenerTest extends TestCase
 {
@@ -103,13 +99,7 @@ class BackupDestinationSynchronizationListenerTest extends TestCase
     private function createCountingSynchronizerProvider(): Closure
     {
         $unusedGeolocDataDirectoryProvider = static fn (): GeolocDataDirectory => throw new LogicException('No destination: the data directory is never read.');
-        $unusedConfigurationBackupStore = new ConfigurationBackupStore(
-            new FileEncrypter(new ContentEncrypter($this->createStub(EnvelopeEncrypterInterface::class), $this->createStub(EnvelopeDecrypterInterface::class)), new Filesystem()),
-            new Filesystem(),
-            new OwnerOnlyFileWriter(new Filesystem()),
-            new MockClock(),
-            $unusedGeolocDataDirectoryProvider,
-        );
+        $unusedConfigurationBackupStore = ConfigurationBackupStoreBuilder::buildUnused();
         $synchronizerWithoutDestination = BackupDestinationSynchronizerBuilder::build(
             static fn (): ConfiguredBackupDestinations => new ConfiguredBackupDestinations('', ConfiguredBackupEmailDestinationBuilder::buildInactive()),
             $unusedConfigurationBackupStore,

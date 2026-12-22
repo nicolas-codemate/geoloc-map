@@ -88,19 +88,4 @@ class AdministratorPasswordStaysOutOfTheConfigurationTest extends KernelTestCase
             $this->getDatabaseConnection()->fetchAllAssociative('SELECT id, password_hash FROM administrator_password'),
         );
     }
-
-    /**
-     * @template T of object
-     *
-     * @param class-string<T> $serviceClass
-     *
-     * @return T
-     */
-    private function getService(string $serviceClass): object
-    {
-        $service = static::getContainer()->get($serviceClass);
-        $this->assertInstanceOf($serviceClass, $service);
-
-        return $service;
-    }
 }

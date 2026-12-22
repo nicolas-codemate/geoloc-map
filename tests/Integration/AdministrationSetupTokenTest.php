@@ -23,7 +23,7 @@ class AdministrationSetupTokenTest extends KernelTestCase
 
     public function testGeneratedTokenIsValidAndOnlyItsHashIsStoredReadableByItsOwnerOnly(): void
     {
-        $administrationSetupToken = $this->getAdministrationSetupToken();
+        $administrationSetupToken = $this->getService(AdministrationSetupToken::class);
 
         $token = $administrationSetupToken->generate();
 
@@ -39,7 +39,7 @@ class AdministrationSetupTokenTest extends KernelTestCase
 
     public function testNewTokenInvalidatesThePreviousOne(): void
     {
-        $administrationSetupToken = $this->getAdministrationSetupToken();
+        $administrationSetupToken = $this->getService(AdministrationSetupToken::class);
         $previousToken = $administrationSetupToken->generate();
 
         $currentToken = $administrationSetupToken->generate();
@@ -51,7 +51,7 @@ class AdministrationSetupTokenTest extends KernelTestCase
 
     public function testNoTokenFileValidatesNothing(): void
     {
-        $administrationSetupToken = $this->getAdministrationSetupToken();
+        $administrationSetupToken = $this->getService(AdministrationSetupToken::class);
 
         $this->assertNull($administrationSetupToken->currentTokenHash());
         $this->assertFalse($administrationSetupToken->isValid(''));
@@ -59,7 +59,7 @@ class AdministrationSetupTokenTest extends KernelTestCase
 
     public function testFileThatHoldsNoHashValidatesNothing(): void
     {
-        $administrationSetupToken = $this->getAdministrationSetupToken();
+        $administrationSetupToken = $this->getService(AdministrationSetupToken::class);
         file_put_contents($this->tokenHashFilePath, 'not-a-hash');
 
         $this->assertNull($administrationSetupToken->currentTokenHash());
@@ -68,7 +68,7 @@ class AdministrationSetupTokenTest extends KernelTestCase
 
     public function testDeletedTokenIsNoLongerValid(): void
     {
-        $administrationSetupToken = $this->getAdministrationSetupToken();
+        $administrationSetupToken = $this->getService(AdministrationSetupToken::class);
         $token = $administrationSetupToken->generate();
 
         $administrationSetupToken->delete();
@@ -76,13 +76,5 @@ class AdministrationSetupTokenTest extends KernelTestCase
 
         $this->assertFileDoesNotExist($this->tokenHashFilePath);
         $this->assertFalse($administrationSetupToken->isValid($token));
-    }
-
-    private function getAdministrationSetupToken(): AdministrationSetupToken
-    {
-        $administrationSetupToken = static::getContainer()->get(AdministrationSetupToken::class);
-        $this->assertInstanceOf(AdministrationSetupToken::class, $administrationSetupToken);
-
-        return $administrationSetupToken;
     }
 }

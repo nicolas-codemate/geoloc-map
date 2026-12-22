@@ -489,8 +489,7 @@ class AdministrationMapFormTest extends WebTestCase
         $this->assertSame(48.857512, (float) $crawler->filter('#map_settings_defaultLatitude')->attr('value'));
         $this->assertSame(2.351423, (float) $crawler->filter('#map_settings_defaultLongitude')->attr('value'));
 
-        $configurationBackupRecorder = static::getContainer()->get(ConfigurationBackupRecorder::class);
-        $this->assertInstanceOf(ConfigurationBackupRecorder::class, $configurationBackupRecorder);
+        $configurationBackupRecorder = $this->getService(ConfigurationBackupRecorder::class);
         $configurationBackupRecorder->record(ConfigurationBackupReason::Modification);
         $backupFileNamesBeforeSave = $this->findBackupFileNames();
         $this->assertCount(1, $backupFileNamesBeforeSave);
@@ -507,8 +506,7 @@ class AdministrationMapFormTest extends WebTestCase
         $client = $this->createLoggedInAdministrationClientWithMaps([
             ['mapName' => 'fleet', 'default_latitude' => 48.123456789, 'default_longitude' => 2.987654321],
         ]);
-        $configurationBackupRecorder = static::getContainer()->get(ConfigurationBackupRecorder::class);
-        $this->assertInstanceOf(ConfigurationBackupRecorder::class, $configurationBackupRecorder);
+        $configurationBackupRecorder = $this->getService(ConfigurationBackupRecorder::class);
         $configurationBackupRecorder->record(ConfigurationBackupReason::Modification);
         $backupFileNamesBeforeSave = $this->findBackupFileNames();
         $this->assertCount(1, $backupFileNamesBeforeSave);

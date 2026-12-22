@@ -6,8 +6,9 @@ namespace App\Tests\Functional;
 
 use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
+use App\Tests\Support\LoginFormTrait;
 use App\Tests\Support\ProgrammableHttpClient;
-use App\Tests\Support\RateLimiterCleanupTrait;
+use App\Tests\Support\PublicPageVisitorTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -16,7 +17,6 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
-use Symfony\UX\LiveComponent\Test\TestLiveComponent;
 
 class AdministrationSourceStatesEndpointTest extends WebTestCase
 {
@@ -24,7 +24,8 @@ class AdministrationSourceStatesEndpointTest extends WebTestCase
     use GeolocatedObjectsPoolCleanupTrait;
     use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
-    use RateLimiterCleanupTrait;
+    use LoginFormTrait;
+    use PublicPageVisitorTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string QUERY_PARAMETER_VALUE = 'STORED-SECRET-4f9a';
@@ -54,7 +55,7 @@ class AdministrationSourceStatesEndpointTest extends WebTestCase
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET, ['mapName' => 'other_map']], keepKernelBetweenRequests: true);
         static::mockTime(new DateTimeImmutable('2026-03-10 10:00:00'));
-        $this->programSource($client, 401);
+        $this->programSource(401);
         $publicPage = $this->refreshPublicPage($client);
         static::mockTime(new DateTimeImmutable('2026-03-10 10:12:00'));
         $publicPage->call('refreshMap');
@@ -96,8 +97,7 @@ class AdministrationSourceStatesEndpointTest extends WebTestCase
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET], keepKernelBetweenRequests: true);
         $sourceRequestCount = 0;
-        $programmableHttpClient = $client->getContainer()->get(ProgrammableHttpClient::class);
-        $this->assertInstanceOf(ProgrammableHttpClient::class, $programmableHttpClient);
+        $programmableHttpClient = $this->getService(ProgrammableHttpClient::class);
         $programmableHttpClient->respondWith(static function () use (&$sourceRequestCount): MockResponse {
             ++$sourceRequestCount;
 
@@ -164,7 +164,7 @@ class AdministrationSourceStatesEndpointTest extends WebTestCase
     public function testMapListEndpointGivesOneBadgeWithoutPrefixPerMap(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET, ['mapName' => 'empty_map']], keepKernelBetweenRequests: true);
-        $this->programSource($client, 401);
+        $this->programSource(401);
         $this->refreshPublicPage($client);
 
         $crawler = $client->request('GET', '/admin/source-states');
@@ -208,7 +208,7 @@ class AdministrationSourceStatesEndpointTest extends WebTestCase
         $client->request('GET', $endpointPath, server: [...self::REFRESH_REQUEST_HEADERS, 'HTTP_REFERER' => $refreshedPageUrl]);
         self::assertResponseRedirects('/admin/login');
 
-        $this->submitLoginForm($client);
+        $this->submitLoginForm($client, self::ADMIN_PASSWORD);
         self::assertResponseRedirects('/admin');
     }
 
@@ -222,7 +222,7 @@ class AdministrationSourceStatesEndpointTest extends WebTestCase
         $client->request('POST', '/admin/maps/fleet/edit');
         self::assertResponseRedirects('/admin/login');
 
-        $this->submitLoginForm($client);
+        $this->submitLoginForm($client, self::ADMIN_PASSWORD);
         self::assertResponseRedirects('/admin');
     }
 
@@ -239,29 +239,12 @@ class AdministrationSourceStatesEndpointTest extends WebTestCase
         return $client;
     }
 
-    private function submitLoginForm(KernelBrowser $client): void
+    private function programSource(int $httpStatusCode): void
     {
-        $client->request('GET', '/admin/login');
-        $client->submitForm('Se connecter', ['_password' => self::ADMIN_PASSWORD]);
-    }
-
-    private function programSource(KernelBrowser $client, int $httpStatusCode): void
-    {
-        $programmableHttpClient = $client->getContainer()->get(ProgrammableHttpClient::class);
-        $this->assertInstanceOf(ProgrammableHttpClient::class, $programmableHttpClient);
+        $programmableHttpClient = $this->getService(ProgrammableHttpClient::class);
 
         $programmableHttpClient->respondWith(
             static fn (): MockResponse => new MockResponse('', ['http_code' => $httpStatusCode]),
         );
-    }
-
-    private function refreshPublicPage(KernelBrowser $client): TestLiveComponent
-    {
-        $visitorClient = new KernelBrowser($client->getKernel());
-        $visitorClient->disableReboot();
-        $publicPage = $this->createLiveComponent('MapLive', ['mapName' => 'fleet'], $visitorClient);
-        $publicPage->call('refreshMap');
-
-        return $publicPage;
     }
 }

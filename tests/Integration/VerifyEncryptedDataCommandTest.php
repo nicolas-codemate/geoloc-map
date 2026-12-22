@@ -375,8 +375,7 @@ class VerifyEncryptedDataCommandTest extends KernelTestCase
     private function writeEncryptedFile(string $fileName): string
     {
         $encryptedFilePath = $this->dataDirectory . '/' . $fileName;
-        $fileEncrypter = static::getContainer()->get(FileEncrypter::class);
-        $this->assertInstanceOf(FileEncrypter::class, $fileEncrypter);
+        $fileEncrypter = $this->getService(FileEncrypter::class);
         file_put_contents($encryptedFilePath, $fileEncrypter->encryptContents('api_key: ' . self::SECRET_BACKUP_MARKER));
 
         return $encryptedFilePath;
@@ -389,17 +388,6 @@ class VerifyEncryptedDataCommandTest extends KernelTestCase
 
         $contents[-1] = chr(ord($contents[-1]) ^ 0x01);
         file_put_contents($filePath, $contents);
-    }
-
-    private function useEncryptionKey(?string $encryptionKey): void
-    {
-        if (null === $encryptionKey) {
-            $this->removeEncryptionKeyEnvironmentValue();
-
-            return;
-        }
-
-        $this->replaceEncryptionKeyEnvironmentValue($encryptionKey);
     }
 
     /**

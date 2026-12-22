@@ -5,18 +5,20 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\EventListener\ExpiredCacheEntriesPruningListener;
+use App\Tests\Support\TypedServiceTrait;
 use ReflectionProperty;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Cache\PruneableInterface;
 
 class PruneableCachePoolsTest extends KernelTestCase
 {
+    use TypedServiceTrait;
+
     public function testTheListenerPrunesEveryPruneablePoolOfTheApplication(): void
     {
         self::bootKernel();
 
-        $listener = static::getContainer()->get(ExpiredCacheEntriesPruningListener::class);
-        $this->assertInstanceOf(ExpiredCacheEntriesPruningListener::class, $listener);
+        $listener = $this->getService(ExpiredCacheEntriesPruningListener::class);
         $pruneableCachePoolsProperty = new ReflectionProperty(ExpiredCacheEntriesPruningListener::class, 'pruneableCachePools');
         $pruneableCachePools = iterator_to_array($pruneableCachePoolsProperty->getValue($listener), false);
 

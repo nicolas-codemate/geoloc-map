@@ -593,17 +593,6 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
         $this->assertSame("database\n", $commandTester->getDisplay());
     }
 
-    private function useEncryptionKey(?string $encryptionKey): void
-    {
-        if (null === $encryptionKey) {
-            $this->removeEncryptionKeyEnvironmentValue();
-
-            return;
-        }
-
-        $this->replaceEncryptionKeyEnvironmentValue($encryptionKey);
-    }
-
     private function useMissingDataDirectory(string $configurationStorageMode): string
     {
         $dataDirectory = $this->useTemporarySqliteDatabase($configurationStorageMode);

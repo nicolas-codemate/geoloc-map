@@ -707,7 +707,7 @@ class AdministrationBackupListTest extends WebTestCase
     {
         $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $backup = $this->writeBackupOfTheCurrentConfiguration(ConfigurationBackupReason::Manual);
-        $exportedJson = $this->getExporter()->exportAsJson();
+        $exportedJson = $this->getService(MapConfigurationExporter::class)->exportAsJson();
 
         $crawler = $client->request('GET', '/admin/backups');
         $client->submit($crawler->filter('form[action="/admin/backups/' . $backup->id . '/download"]')->form());
@@ -725,7 +725,7 @@ class AdministrationBackupListTest extends WebTestCase
         $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $backup = $this->writeBackupOfTheCurrentConfiguration(ConfigurationBackupReason::Manual);
         $crawler = $client->request('GET', '/admin/backups');
-        file_put_contents($this->getBackupFilePath($backup), 'altered contents');
+        file_put_contents($this->getBackupFilePath($backup->id), 'altered contents');
 
         $client->submit($crawler->filter('form[action="/admin/backups/' . $backup->id . '/download"]')->form());
 
@@ -745,7 +745,7 @@ class AdministrationBackupListTest extends WebTestCase
         $backupFilesystem = $this->useBackupStoreWithUnreadableFiles();
         $backup = $this->writeBackupOfTheCurrentConfiguration(ConfigurationBackupReason::Manual);
         $crawler = $client->request('GET', '/admin/backups');
-        $backupFilesystem->makeUnreadable($this->getBackupFilePath($backup));
+        $backupFilesystem->makeUnreadable($this->getBackupFilePath($backup->id));
 
         $client->submit($crawler->filter('form[action="/admin/backups/' . $backup->id . '/download"]')->form());
 
@@ -761,7 +761,7 @@ class AdministrationBackupListTest extends WebTestCase
         $backupFilesystem = $this->useBackupStoreWithUnreadableFiles();
         $backup = $this->writeBackupOfTheCurrentConfiguration(ConfigurationBackupReason::Manual);
         $crawler = $client->request('GET', '/admin/backups');
-        $backupFilesystem->deleteWhenRead($this->getBackupFilePath($backup));
+        $backupFilesystem->deleteWhenRead($this->getBackupFilePath($backup->id));
 
         $client->submit($crawler->filter('form[action="/admin/backups/' . $backup->id . '/download"]')->form());
 
@@ -974,10 +974,10 @@ class AdministrationBackupListTest extends WebTestCase
 
     private function writeBackupOfTheCurrentConfiguration(ConfigurationBackupReason $reason): ConfigurationBackup
     {
-        $plainConfigurationJson = $this->getExporter()->exportAsJson();
+        $plainConfigurationJson = $this->getService(MapConfigurationExporter::class)->exportAsJson();
         /** @var list<mixed> $exportedMapConfigurations */
         $exportedMapConfigurations = json_decode($plainConfigurationJson, true, flags: JSON_THROW_ON_ERROR);
-        $store = $this->getStore();
+        $store = $this->getService(ConfigurationBackupStore::class);
 
         return $store->runExclusively(
             static fn (): ConfigurationBackup => $store->write($plainConfigurationJson, $reason, count($exportedMapConfigurations)),
@@ -986,8 +986,7 @@ class AdministrationBackupListTest extends WebTestCase
 
     private function saveScheduledBackupRun(?string $ranAt, ?ConfigurationBackupRecordingStatus $status, string $nextRunAt, string $scheduleExpression = '0 3 * * *'): void
     {
-        $runStore = static::getContainer()->get(ScheduledConfigurationBackupRunStore::class);
-        $this->assertInstanceOf(ScheduledConfigurationBackupRunStore::class, $runStore);
+        $runStore = $this->getService(ScheduledConfigurationBackupRunStore::class);
 
         $ranAtDate = null === $ranAt ? null : new DateTimeImmutable($ranAt);
         $runStore->save(new ScheduledConfigurationBackupRun($ranAtDate, $status, new DateTimeImmutable($nextRunAt), $scheduleExpression));
@@ -1026,8 +1025,7 @@ class AdministrationBackupListTest extends WebTestCase
      */
     private function saveBackupDestinationStatuses(array $statusesByDescribedDestination): void
     {
-        $statusStore = static::getContainer()->get(BackupDestinationStatusStore::class);
-        $this->assertInstanceOf(BackupDestinationStatusStore::class, $statusStore);
+        $statusStore = $this->getService(BackupDestinationStatusStore::class);
 
         $statusStore->saveAll($statusesByDescribedDestination);
     }
@@ -1056,27 +1054,6 @@ class AdministrationBackupListTest extends WebTestCase
     private function formatSizeInKilobytes(ConfigurationBackup $backup): string
     {
         return number_format($backup->sizeInBytes / 1024, 1, ',', ' ') . ' Ko';
-    }
-
-    private function getBackupFilePath(ConfigurationBackup $backup): string
-    {
-        return $this->getTemporarySqliteDirectory() . '/backups/' . $backup->id . '.json.enc';
-    }
-
-    private function getStore(): ConfigurationBackupStore
-    {
-        $store = static::getContainer()->get(ConfigurationBackupStore::class);
-        $this->assertInstanceOf(ConfigurationBackupStore::class, $store);
-
-        return $store;
-    }
-
-    private function getExporter(): MapConfigurationExporter
-    {
-        $exporter = static::getContainer()->get(MapConfigurationExporter::class);
-        $this->assertInstanceOf(MapConfigurationExporter::class, $exporter);
-
-        return $exporter;
     }
 
     /**

@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Service\ConfigurationBackupStore;
-use App\Service\DatabaseMapConfigurationSource;
 use App\Tests\Support\BackupsDirectoryLockHolderTrait;
 use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\PivotMapConfigurationCompleter;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use App\Tests\Support\TimeRulesPageTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -26,10 +26,9 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
     use GeolocatedObjectsPoolCleanupTrait;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
+    use TimeRulesPageTrait;
 
     private const string BACKUP_FAILED_WARNING = "Les modifications sont enregistrées, mais la sauvegarde automatique a échoué : l'erreur est journalisée.";
-
-    private const string SAVE_TIME_RULES_BUTTON_LABEL = 'Enregistrer les règles horaires';
 
     private const string MAP_DELETE_BUTTON_LABEL = 'Supprimer la carte';
 
@@ -312,18 +311,6 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
     }
 
     /**
-     * @param array<int|string, array<string, mixed>> $timeRules
-     */
-    private function submitTimeRules(KernelBrowser $client, Crawler $crawler, array $timeRules): void
-    {
-        $form = $crawler->selectButton(self::SAVE_TIME_RULES_BUTTON_LABEL)->form();
-        $phpValues = $form->getPhpValues();
-        $phpValues['time_rules']['timeRules'] = $timeRules;
-
-        $client->request('POST', $form->getUri(), $phpValues);
-    }
-
-    /**
      * @return array<int|string, array<string, mixed>>
      */
     private function readSubmittedTimeRules(Crawler $crawler): array
@@ -335,22 +322,6 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
             static fn (int|string $ruleKey): bool => '__rule__' !== $ruleKey,
             ARRAY_FILTER_USE_KEY,
         );
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    private function fetchStoredTimeRules(string $mapName): array
-    {
-        $mapConfiguration = static::getContainer()->get(DatabaseMapConfigurationSource::class)->findByMapName($mapName);
-        $this->assertIsArray($mapConfiguration);
-
-        return $mapConfiguration['time_ranges'] ?? [];
-    }
-
-    private function timeRulesUrl(string $mapName): string
-    {
-        return '/admin/maps/' . $mapName . '/time-rules';
     }
 
     private function geolocatedObjectUrl(string $mapName, string $objectName): string

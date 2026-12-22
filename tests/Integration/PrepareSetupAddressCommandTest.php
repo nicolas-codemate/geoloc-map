@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Service\AdministrationSetupToken;
 use App\Tests\Support\AdministrationSetupTestTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -40,7 +41,7 @@ class PrepareSetupAddressCommandTest extends KernelTestCase
         $tokenHashFilePath = $this->getSetupTokenHashFilePath();
         $this->assertSame(hash('sha256', $token), file_get_contents($tokenHashFilePath));
         $this->assertSame(0o600, fileperms($tokenHashFilePath) & 0o777);
-        $this->assertTrue($this->getAdministrationSetupToken()->isValid($token));
+        $this->assertTrue($this->getService(AdministrationSetupToken::class)->isValid($token));
     }
 
     public function testSecondRunInvalidatesTheFirstToken(): void
@@ -52,8 +53,8 @@ class PrepareSetupAddressCommandTest extends KernelTestCase
         $secondToken = $this->extractToken($this->runPrepareAddressCommand());
 
         $this->assertNotSame($firstToken, $secondToken);
-        $this->assertFalse($this->getAdministrationSetupToken()->isValid($firstToken));
-        $this->assertTrue($this->getAdministrationSetupToken()->isValid($secondToken));
+        $this->assertFalse($this->getService(AdministrationSetupToken::class)->isValid($firstToken));
+        $this->assertTrue($this->getService(AdministrationSetupToken::class)->isValid($secondToken));
     }
 
     public function testKeyFileWithoutHashSaysThePageAsksThePasswordOnly(): void

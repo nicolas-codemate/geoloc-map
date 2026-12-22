@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Tests\Support\AdministrationPageAssertionsTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\PublicMapPageAfterManualClosureTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
@@ -12,10 +13,10 @@ use DateTimeZone;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
-use Symfony\Component\DomCrawler\Crawler;
 
 class AdministrationMapManualClosureStateTest extends WebTestCase
 {
+    use AdministrationPageAssertionsTrait;
     use ClockSensitiveTrait;
     use LoggedInAdministrationClientTrait;
     use PublicMapPageAfterManualClosureTrait;
@@ -120,15 +121,5 @@ class AdministrationMapManualClosureStateTest extends WebTestCase
     private function askPublicPageForMarkers(KernelBrowser $client): bool
     {
         return $this->openPublicPage($client)->hasMarkers;
-    }
-
-    private function findFleetRow(Crawler $crawler): Crawler
-    {
-        $fleetRow = $crawler->filter('tbody tr')->reduce(
-            static fn (Crawler $row): bool => 'fleet' === $row->filter('th .map-list-name')->text(),
-        );
-        $this->assertCount(1, $fleetRow);
-
-        return $fleetRow;
     }
 }

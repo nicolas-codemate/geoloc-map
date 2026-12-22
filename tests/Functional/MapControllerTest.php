@@ -6,6 +6,7 @@ namespace App\Tests\Functional;
 
 use App\Tests\Support\MutableMapConfigurationSource;
 use App\Tests\Support\ProgrammableHttpClient;
+use App\Tests\Support\TypedServiceTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -22,6 +23,8 @@ use Symfony\Component\HttpClient\Response\MockResponse;
  */
 class MapControllerTest extends WebTestCase
 {
+    use TypedServiceTrait;
+
     public function testMapNotFoundReturns404(): void
     {
         $client = static::createClient();
@@ -75,8 +78,7 @@ class MapControllerTest extends WebTestCase
     {
         $client = static::createClient();
         $client->disableReboot();
-        $mutableSource = static::getContainer()->get(MutableMapConfigurationSource::class);
-        $this->assertInstanceOf(MutableMapConfigurationSource::class, $mutableSource);
+        $mutableSource = $this->getService(MutableMapConfigurationSource::class);
         $mutableSource->replaceMapConfigurations([[
             'mapName' => 'wrong_types',
             'refresh_interval' => '5000',
@@ -96,16 +98,14 @@ class MapControllerTest extends WebTestCase
     {
         $client = static::createClient();
         $client->disableReboot();
-        $mutableSource = static::getContainer()->get(MutableMapConfigurationSource::class);
-        $this->assertInstanceOf(MutableMapConfigurationSource::class, $mutableSource);
+        $mutableSource = $this->getService(MutableMapConfigurationSource::class);
         $mutableSource->replaceMapConfigurations([[
             'mapName' => 'real_source',
             'time_ranges' => [],
             'objects' => [['name' => 'Delivery van', 'url' => 'https://a.test/position', 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lng']],
         ]]);
         $sourceCallsCount = 0;
-        $programmableHttpClient = static::getContainer()->get(ProgrammableHttpClient::class);
-        $this->assertInstanceOf(ProgrammableHttpClient::class, $programmableHttpClient);
+        $programmableHttpClient = $this->getService(ProgrammableHttpClient::class);
         $programmableHttpClient->respondWith(static function () use (&$sourceCallsCount): MockResponse {
             ++$sourceCallsCount;
 

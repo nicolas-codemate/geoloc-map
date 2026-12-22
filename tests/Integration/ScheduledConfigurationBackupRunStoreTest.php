@@ -45,7 +45,7 @@ class ScheduledConfigurationBackupRunStoreTest extends KernelTestCase
 
     public function testSavedRunIsFoundWithItsDatesInUtcToTheMicrosecondAndItsResult(): void
     {
-        $store = $this->createStore();
+        $store = $this->getService(ScheduledConfigurationBackupRunStore::class);
 
         $store->save(new ScheduledConfigurationBackupRun(
             new DateTimeImmutable('2026-12-07 03:00:00.123456', new DateTimeZone('Europe/Paris')),
@@ -64,7 +64,7 @@ class ScheduledConfigurationBackupRunStoreTest extends KernelTestCase
 
     public function testRunFileHoldsTheDocumentedJson(): void
     {
-        $this->createStore()->save(new ScheduledConfigurationBackupRun(
+        $this->getService(ScheduledConfigurationBackupRunStore::class)->save(new ScheduledConfigurationBackupRun(
             new DateTimeImmutable('2026-12-07 02:00:00', new DateTimeZone('UTC')),
             ConfigurationBackupRecordingStatus::IdenticalToNewest,
             new DateTimeImmutable('2026-12-08 02:00:00', new DateTimeZone('UTC')),
@@ -79,7 +79,7 @@ class ScheduledConfigurationBackupRunStoreTest extends KernelTestCase
 
     public function testSavedScheduleExpressionIsFound(): void
     {
-        $store = $this->createStore();
+        $store = $this->getService(ScheduledConfigurationBackupRunStore::class);
 
         $store->save($this->buildRun(ConfigurationBackupRecordingStatus::Created));
 
@@ -92,19 +92,19 @@ class ScheduledConfigurationBackupRunStoreTest extends KernelTestCase
     {
         file_put_contents($this->runFilePath(), '{"ranAt":"2026-12-07T02:00:00.000000Z","status":"created","nextRunAt":"2026-12-08T02:00:00.000000Z"}');
 
-        $this->assertNull($this->createStore()->findLast());
+        $this->assertNull($this->getService(ScheduledConfigurationBackupRunStore::class)->findLast());
     }
 
     public function testRunFileWithAScheduleExpressionThatIsNotAStringIsNotFound(): void
     {
         file_put_contents($this->runFilePath(), '{"ranAt":"2026-12-07T02:00:00.000000Z","status":"created","nextRunAt":"2026-12-08T02:00:00.000000Z","scheduleExpression":null}');
 
-        $this->assertNull($this->createStore()->findLast());
+        $this->assertNull($this->getService(ScheduledConfigurationBackupRunStore::class)->findLast());
     }
 
     public function testStartedRunWithoutAnyRunYetIsFound(): void
     {
-        $store = $this->createStore();
+        $store = $this->getService(ScheduledConfigurationBackupRunStore::class);
 
         $store->save(new ScheduledConfigurationBackupRun(null, null, new DateTimeImmutable('2026-12-08 02:00:00', new DateTimeZone('UTC')), '0 3 * * *'));
 
@@ -117,12 +117,12 @@ class ScheduledConfigurationBackupRunStoreTest extends KernelTestCase
 
     public function testNoStoredRunIsFoundAsNothing(): void
     {
-        $this->assertNull($this->createStore()->findLast());
+        $this->assertNull($this->getService(ScheduledConfigurationBackupRunStore::class)->findLast());
     }
 
     public function testRunFileIsReadableByItsOwnerOnlyAndNoTemporaryFileIsLeft(): void
     {
-        $this->createStore()->save($this->buildRun(ConfigurationBackupRecordingStatus::Created));
+        $this->getService(ScheduledConfigurationBackupRunStore::class)->save($this->buildRun(ConfigurationBackupRecordingStatus::Created));
 
         $this->assertSame(0o600, fileperms($this->runFilePath()) & 0o777);
         $this->assertSame([], glob($this->dataDirectory . '/.scheduled-backup-run.json.tmp-*'));
@@ -130,7 +130,7 @@ class ScheduledConfigurationBackupRunStoreTest extends KernelTestCase
 
     public function testSecondSaveReplacesTheFirst(): void
     {
-        $store = $this->createStore();
+        $store = $this->getService(ScheduledConfigurationBackupRunStore::class);
         $store->save($this->buildRun(ConfigurationBackupRecordingStatus::Created));
 
         $store->save(new ScheduledConfigurationBackupRun(
@@ -153,19 +153,19 @@ class ScheduledConfigurationBackupRunStoreTest extends KernelTestCase
         mkdir($this->runFilePath());
 
         try {
-            $this->createStore()->save($this->buildRun(ConfigurationBackupRecordingStatus::Created));
+            $this->getService(ScheduledConfigurationBackupRunStore::class)->save($this->buildRun(ConfigurationBackupRecordingStatus::Created));
             $this->fail('A run file path that is a directory must refuse the save.');
         } catch (IOException) {
         }
 
         $this->assertDirectoryExists($this->runFilePath());
         $this->assertSame([], glob($this->dataDirectory . '/.scheduled-backup-run.json.tmp-*'));
-        $this->assertNull($this->createStore()->findLast());
+        $this->assertNull($this->getService(ScheduledConfigurationBackupRunStore::class)->findLast());
     }
 
     public function testReplacementIsBuiltFromTheStoredRunAndWritten(): void
     {
-        $store = $this->createStore();
+        $store = $this->getService(ScheduledConfigurationBackupRunStore::class);
         $store->save($this->buildRun(ConfigurationBackupRecordingStatus::Created));
         $runGivenToTheClosure = null;
 
@@ -181,7 +181,7 @@ class ScheduledConfigurationBackupRunStoreTest extends KernelTestCase
 
     public function testStoredRunStaysWhenTheClosureReplacesNothing(): void
     {
-        $store = $this->createStore();
+        $store = $this->getService(ScheduledConfigurationBackupRunStore::class);
         $store->save($this->buildRun(ConfigurationBackupRecordingStatus::Created));
 
         $store->replaceLastRun(static fn (?ScheduledConfigurationBackupRun $lastRun): ?ScheduledConfigurationBackupRun => null);
@@ -288,7 +288,7 @@ class ScheduledConfigurationBackupRunStoreTest extends KernelTestCase
     {
         file_put_contents($this->runFilePath(), $runFileContents);
 
-        $this->assertNull($this->createStore()->findLast());
+        $this->assertNull($this->getService(ScheduledConfigurationBackupRunStore::class)->findLast());
     }
 
     /**
@@ -314,14 +314,6 @@ class ScheduledConfigurationBackupRunStoreTest extends KernelTestCase
         yield 'date that does not exist' => ['{"ranAt":"2026-13-07T02:00:00.000000Z","status":"created",' . $nextRunAt . '}'];
         yield 'next run date as a number' => ['{"ranAt":null,"status":null,"nextRunAt":1765159200}'];
         yield 'next run date that does not exist' => ['{"ranAt":null,"status":null,"nextRunAt":"2026-02-30T02:00:00.000000Z"}'];
-    }
-
-    private function createStore(): ScheduledConfigurationBackupRunStore
-    {
-        $store = static::getContainer()->get(ScheduledConfigurationBackupRunStore::class);
-        $this->assertInstanceOf(ScheduledConfigurationBackupRunStore::class, $store);
-
-        return $store;
     }
 
     private function createStoreOnDataDirectory(string $dataDirectory, ClockInterface $clock): ScheduledConfigurationBackupRunStore

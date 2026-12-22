@@ -27,8 +27,7 @@ class DatabaseModeMapReadingMemoryTest extends WebTestCase
             [$this->buildDeliveryVanMap(self::SECRET_API_KEY, 'fleet')],
             keepKernelBetweenRequests: true,
         );
-        $builder = static::getContainer()->get(MapConfigBuilder::class);
-        $this->assertInstanceOf(MapConfigBuilder::class, $builder);
+        $builder = $this->getService(MapConfigBuilder::class);
 
         $client->request('GET', '/fleet');
         self::assertResponseIsSuccessful();
@@ -74,8 +73,7 @@ class DatabaseModeMapReadingMemoryTest extends WebTestCase
         $this->assertStringContainsString('refresh_interval', $logs[0][1]);
         $this->assertStringContainsString('1500 ms', $logs[0][1]);
 
-        $warningLogger = static::getContainer()->get(MapConfigurationWarningLogger::class);
-        $this->assertInstanceOf(MapConfigurationWarningLogger::class, $warningLogger);
+        $warningLogger = $this->getService(MapConfigurationWarningLogger::class);
         $entriesKeptByTheWarningLogger = $this->readEntriesKeptByTheService($warningLogger);
         $this->assertCount(1, $entriesKeptByTheWarningLogger);
         $this->assertStringNotContainsString('1500 ms', serialize($entriesKeptByTheWarningLogger));

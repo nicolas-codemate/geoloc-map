@@ -8,6 +8,7 @@ use App\Enum\EncryptionKeySetupRequirement;
 use App\Model\AdministrationSetupRequirements;
 use App\Model\PendingAdministrationSetup;
 use App\Security\AdministrationSetupSession;
+use App\Service\AdministrationSetupToken;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
 use App\Tests\Support\AdministrationSetupClientTrait;
 use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
@@ -437,7 +438,7 @@ class AdministrationSetupGateTest extends WebTestCase
 
     private function generateSetupToken(): string
     {
-        return $this->getAdministrationSetupToken()->generate();
+        return $this->getService(AdministrationSetupToken::class)->generate();
     }
 
     private function openSetupPage(KernelBrowser $client, string $setupToken): void

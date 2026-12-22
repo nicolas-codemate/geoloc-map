@@ -10,6 +10,7 @@ use App\Service\ConfigurationBackupStore;
 use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\ProgrammableHttpClient;
+use App\Tests\Support\PublicPageVisitorTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -29,6 +30,7 @@ class ConfigurationReplacementSourceStatusTest extends WebTestCase
     use GeolocatedObjectsPoolCleanupTrait;
     use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
+    use PublicPageVisitorTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string MAP_NAME = 'fleet';
@@ -160,8 +162,7 @@ class ConfigurationReplacementSourceStatusTest extends WebTestCase
         $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET_WITH_CAR_ON_THE_FAILING_SOURCE], keepKernelBetweenRequests: true);
 
         static::mockTime(new DateTimeImmutable('2026-03-10 10:00:00'));
-        $programmableHttpClient = $client->getContainer()->get(ProgrammableHttpClient::class);
-        $this->assertInstanceOf(ProgrammableHttpClient::class, $programmableHttpClient);
+        $programmableHttpClient = $this->getService(ProgrammableHttpClient::class);
         $programmableHttpClient->respondWith(static fn (): MockResponse => new MockResponse('', ['error' => 'Host unreachable']));
         $this->createLiveComponent('MapLive', ['mapName' => self::MAP_NAME], $this->createVisitorClient($client))->call('refreshMap');
 
@@ -169,14 +170,6 @@ class ConfigurationReplacementSourceStatusTest extends WebTestCase
         $this->assertSame(self::STATES_BEFORE_THE_REPLACEMENT, $this->readDisplayedSourceStates($client));
 
         return $client;
-    }
-
-    private function createVisitorClient(KernelBrowser $client): KernelBrowser
-    {
-        $visitorClient = new KernelBrowser($client->getKernel());
-        $visitorClient->disableReboot();
-
-        return $visitorClient;
     }
 
     /**
@@ -219,8 +212,7 @@ class ConfigurationReplacementSourceStatusTest extends WebTestCase
      */
     private function restoreABackupThroughTheAdministration(KernelBrowser $client, array $pivotMapConfigurations): void
     {
-        $backupStore = static::getContainer()->get(ConfigurationBackupStore::class);
-        $this->assertInstanceOf(ConfigurationBackupStore::class, $backupStore);
+        $backupStore = $this->getService(ConfigurationBackupStore::class);
         $plainConfigurationJson = json_encode($pivotMapConfigurations, JSON_THROW_ON_ERROR);
         $backup = $backupStore->runExclusively(
             static fn (): ConfigurationBackup => $backupStore->write($plainConfigurationJson, ConfigurationBackupReason::Manual, count($pivotMapConfigurations)),

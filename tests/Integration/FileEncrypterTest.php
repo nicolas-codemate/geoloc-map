@@ -32,22 +32,22 @@ class FileEncrypterTest extends KernelTestCase
     public function testBinaryFileIsDecryptedBackToTheSameBytes(): void
     {
         $plainBytes = random_bytes(100_000);
-        $encryptedFilePath = $this->writeWorkingFile('plain.bin.enc', $this->getFileEncrypter()->encryptContents($plainBytes));
+        $encryptedFilePath = $this->writeWorkingFile('plain.bin.enc', $this->getService(FileEncrypter::class)->encryptContents($plainBytes));
 
-        $this->assertSame($plainBytes, $this->getFileEncrypter()->decryptFileContents($encryptedFilePath));
+        $this->assertSame($plainBytes, $this->getService(FileEncrypter::class)->decryptFileContents($encryptedFilePath));
     }
 
     public function testTextFileIsStoredWithoutItsSecretAndDecryptedBack(): void
     {
         $plainContents = "map: delivery_van\napi_key: " . self::SECRET_MARKER . "\n";
-        $encryptedFilePath = $this->writeWorkingFile('plain.txt.enc', $this->getFileEncrypter()->encryptContents($plainContents));
+        $encryptedFilePath = $this->writeWorkingFile('plain.txt.enc', $this->getService(FileEncrypter::class)->encryptContents($plainContents));
 
         $encryptedContents = file_get_contents($encryptedFilePath);
         $this->assertIsString($encryptedContents);
         // assertStringNotContainsString() would print the whole binary file on failure.
         $this->assertSame(0, substr_count($encryptedContents, self::SECRET_MARKER), 'The secret is readable in the encrypted file.');
 
-        $this->assertSame($plainContents, $this->getFileEncrypter()->decryptFileContents($encryptedFilePath));
+        $this->assertSame($plainContents, $this->getService(FileEncrypter::class)->decryptFileContents($encryptedFilePath));
     }
 
     /**
@@ -56,7 +56,7 @@ class FileEncrypterTest extends KernelTestCase
     #[DataProvider('alteredEncryptedContentsProvider')]
     public function testAlteredFileIsRefused(Closure $alterEncryptedContents): void
     {
-        $encryptedContents = $this->getFileEncrypter()->encryptContents('api_key: ' . self::SECRET_MARKER);
+        $encryptedContents = $this->getService(FileEncrypter::class)->encryptContents('api_key: ' . self::SECRET_MARKER);
         $encryptedFilePath = $this->writeWorkingFile('plain.txt.enc', $alterEncryptedContents($encryptedContents));
 
         $this->assertDecryptionIsRefused($encryptedFilePath);
@@ -87,7 +87,7 @@ class FileEncrypterTest extends KernelTestCase
 
     public function testFileEncryptedWithAnotherKeyIsRefused(): void
     {
-        $encryptedContents = $this->getFileEncrypter()->encryptContents('api_key: ' . self::SECRET_MARKER);
+        $encryptedContents = $this->getService(FileEncrypter::class)->encryptContents('api_key: ' . self::SECRET_MARKER);
         $encryptedFilePath = $this->writeWorkingFile('plain.txt.enc', $encryptedContents);
 
         self::ensureKernelShutdown();
@@ -117,7 +117,7 @@ class FileEncrypterTest extends KernelTestCase
         $missingFilePath = $this->workingFilePath('missing.enc');
 
         try {
-            $this->getFileEncrypter()->decryptFileContents($missingFilePath);
+            $this->getService(FileEncrypter::class)->decryptFileContents($missingFilePath);
             $this->fail('A missing encrypted file was accepted.');
         } catch (UnreadableEncryptedFileException $exception) {
             $this->assertSame(
@@ -131,19 +131,19 @@ class FileEncrypterTest extends KernelTestCase
     {
         $plainContents = '[{"mapName":"delivery_van","query_params":{"api_key":"' . self::SECRET_MARKER . '"}}]';
 
-        $encryptedContents = $this->getFileEncrypter()->encryptContents($plainContents);
+        $encryptedContents = $this->getService(FileEncrypter::class)->encryptContents($plainContents);
 
         // assertStringNotContainsString() would print the whole binary contents on failure.
         $this->assertSame(0, substr_count($encryptedContents, self::SECRET_MARKER), 'The secret is readable in the encrypted contents.');
-        $this->assertSame($plainContents, $this->getFileEncrypter()->decryptContents($encryptedContents));
+        $this->assertSame($plainContents, $this->getService(FileEncrypter::class)->decryptContents($encryptedContents));
     }
 
     public function testContentsEncryptedInMemoryAreReadAsAnEncryptedFile(): void
     {
         $plainContents = 'api_key: ' . self::SECRET_MARKER;
-        $encryptedFilePath = $this->writeWorkingFile('contents.enc', $this->getFileEncrypter()->encryptContents($plainContents));
+        $encryptedFilePath = $this->writeWorkingFile('contents.enc', $this->getService(FileEncrypter::class)->encryptContents($plainContents));
 
-        $this->assertSame($plainContents, $this->getFileEncrypter()->decryptFileContents($encryptedFilePath));
+        $this->assertSame($plainContents, $this->getService(FileEncrypter::class)->decryptFileContents($encryptedFilePath));
     }
 
     /**
@@ -152,16 +152,16 @@ class FileEncrypterTest extends KernelTestCase
     #[DataProvider('alteredEncryptedContentsProvider')]
     public function testAlteredContentsAreRefusedInMemory(Closure $alterEncryptedContents): void
     {
-        $encryptedContents = $this->getFileEncrypter()->encryptContents('api_key: ' . self::SECRET_MARKER);
+        $encryptedContents = $this->getService(FileEncrypter::class)->encryptContents('api_key: ' . self::SECRET_MARKER);
 
         $this->expectException(KeyManagementExceptionInterface::class);
 
-        $this->getFileEncrypter()->decryptContents($alterEncryptedContents($encryptedContents));
+        $this->getService(FileEncrypter::class)->decryptContents($alterEncryptedContents($encryptedContents));
     }
 
     public function testContentsEncryptedWithAnotherKeyAreRefusedInMemory(): void
     {
-        $encryptedContents = $this->getFileEncrypter()->encryptContents('api_key: ' . self::SECRET_MARKER);
+        $encryptedContents = $this->getService(FileEncrypter::class)->encryptContents('api_key: ' . self::SECRET_MARKER);
 
         self::ensureKernelShutdown();
         $this->replaceEncryptionKeyEnvironmentValue(self::ANOTHER_VALID_ENCRYPTION_KEY);
@@ -169,13 +169,13 @@ class FileEncrypterTest extends KernelTestCase
 
         $this->expectException(KeyManagementExceptionInterface::class);
 
-        $this->getFileEncrypter()->decryptContents($encryptedContents);
+        $this->getService(FileEncrypter::class)->decryptContents($encryptedContents);
     }
 
     private function assertDecryptionIsRefused(string $encryptedFilePath): void
     {
         try {
-            $this->getFileEncrypter()->decryptFileContents($encryptedFilePath);
+            $this->getService(FileEncrypter::class)->decryptFileContents($encryptedFilePath);
             $this->fail('An unreadable encrypted file was decrypted.');
         } catch (UnreadableEncryptedFileException $exception) {
             $this->assertSame(
@@ -183,14 +183,6 @@ class FileEncrypterTest extends KernelTestCase
                 $exception->getMessage(),
             );
         }
-    }
-
-    private function getFileEncrypter(): FileEncrypter
-    {
-        $fileEncrypter = static::getContainer()->get(FileEncrypter::class);
-        $this->assertInstanceOf(FileEncrypter::class, $fileEncrypter);
-
-        return $fileEncrypter;
     }
 
     private function writeWorkingFile(string $fileName, string $contents): string

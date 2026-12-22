@@ -16,7 +16,6 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
-use Symfony\Component\DomCrawler\Crawler;
 
 class AdministrationMapManualClosureTest extends WebTestCase
 {
@@ -581,13 +580,5 @@ class AdministrationMapManualClosureTest extends WebTestCase
         }
 
         return ['startedAt' => $storedClosure['started_at'], 'reopensAt' => $storedClosure['reopens_at']];
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function readFlashMessages(Crawler $crawler, string $flashRole): array
-    {
-        return $crawler->filter(sprintf('body > p[role="%s"]', $flashRole))->each(static fn (Crawler $flash): string => $flash->text());
     }
 }

@@ -67,8 +67,7 @@ class GeolocEncryptionKeyFileTest extends KernelTestCase
     {
         $this->removeEncryptionKeyEnvironmentValue();
         self::bootKernel();
-        $contentEncrypter = static::getContainer()->get(ContentEncrypter::class);
-        $this->assertInstanceOf(ContentEncrypter::class, $contentEncrypter);
+        $contentEncrypter = $this->getService(ContentEncrypter::class);
 
         try {
             $contentEncrypter->encrypt('secret-api-key-4f9c2b', 'geoloc-map/test/v1');
@@ -94,12 +93,10 @@ class GeolocEncryptionKeyFileTest extends KernelTestCase
         $this->removeEncryptionKeyFile();
         mkdir($keyFilePath);
 
-        $mapDefinitionRepository = static::getContainer()->get(MapDefinitionRepository::class);
-        $this->assertInstanceOf(MapDefinitionRepository::class, $mapDefinitionRepository);
+        $mapDefinitionRepository = $this->getService(MapDefinitionRepository::class);
         $mapDefinition = $mapDefinitionRepository->findOneWithTimeRulesByName(self::MAP_NAME);
         $this->assertInstanceOf(MapDefinition::class, $mapDefinition);
-        $geolocatedObjectDefinitionLoader = static::getContainer()->get(GeolocatedObjectDefinitionLoader::class);
-        $this->assertInstanceOf(GeolocatedObjectDefinitionLoader::class, $geolocatedObjectDefinitionLoader);
+        $geolocatedObjectDefinitionLoader = $this->getService(GeolocatedObjectDefinitionLoader::class);
 
         $geolocatedObjectsLoadResult = $geolocatedObjectDefinitionLoader->loadGeolocatedObjectsOfMap($mapDefinition);
 
@@ -126,12 +123,10 @@ class GeolocEncryptionKeyFileTest extends KernelTestCase
      */
     private function readStoredQueryParameters(): ?array
     {
-        $entityManager = static::getContainer()->get(EntityManagerInterface::class);
-        $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
+        $entityManager = $this->getService(EntityManagerInterface::class);
         $entityManager->clear();
 
-        $mapDefinitionRepository = static::getContainer()->get(MapDefinitionRepository::class);
-        $this->assertInstanceOf(MapDefinitionRepository::class, $mapDefinitionRepository);
+        $mapDefinitionRepository = $this->getService(MapDefinitionRepository::class);
         $mapDefinition = $mapDefinitionRepository->findOneWithTimeRulesByName(self::MAP_NAME);
         $this->assertInstanceOf(MapDefinition::class, $mapDefinition);
 

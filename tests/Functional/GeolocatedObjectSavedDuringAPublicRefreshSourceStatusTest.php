@@ -106,7 +106,7 @@ class GeolocatedObjectSavedDuringAPublicRefreshSourceStatusTest extends WebTestC
         $this->clearGeolocatedObjectsPool();
         $objectsUrl = '/admin/maps/' . self::MAP_NAME . '/objects';
 
-        $editCrawler = $client->request('GET', sprintf('%s/%d/edit', $objectsUrl, $this->fetchObjectId()));
+        $editCrawler = $client->request('GET', sprintf('%s/%d/edit', $objectsUrl, $this->fetchObjectId(self::OBJECT_NAME)));
         self::assertResponseIsSuccessful();
         $editForm = $editCrawler->selectButton("Enregistrer l'objet")->form();
         $editForm['geolocated_object[url]'] = self::NEW_SOURCE_URL;
@@ -117,8 +117,7 @@ class GeolocatedObjectSavedDuringAPublicRefreshSourceStatusTest extends WebTestC
             $this->statusRightAfterTheSave = $this->describeStatus($this->findStatusInThePoolOfTheContainer());
         };
 
-        $programmableHttpClient = $client->getContainer()->get(ProgrammableHttpClient::class);
-        $this->assertInstanceOf(ProgrammableHttpClient::class, $programmableHttpClient);
+        $programmableHttpClient = $this->getService(ProgrammableHttpClient::class);
         $programmableHttpClient->respondWith(function (string $method, string $url) use ($saveTheObject, $adminSavesWhileTheRefreshIsInFlight): MockResponse {
             if (str_starts_with($url, self::NEW_SOURCE_URL)) {
                 ++$this->newSourceCallsCount;
@@ -178,8 +177,7 @@ class GeolocatedObjectSavedDuringAPublicRefreshSourceStatusTest extends WebTestC
 
     private function refreshThePublicPage(): void
     {
-        $mapLive = static::getContainer()->get(MapLive::class);
-        $this->assertInstanceOf(MapLive::class, $mapLive);
+        $mapLive = $this->getService(MapLive::class);
         $mapLive->mapName = self::MAP_NAME;
 
         $this->openMapPage($mapLive);
@@ -201,14 +199,8 @@ class GeolocatedObjectSavedDuringAPublicRefreshSourceStatusTest extends WebTestC
 
     private function findStatusInThePoolOfTheContainer(): ?GeolocationSourceStatus
     {
-        $statusStore = static::getContainer()->get(GeolocationSourceStatusStore::class);
-        $this->assertInstanceOf(GeolocationSourceStatusStore::class, $statusStore);
+        $statusStore = $this->getService(GeolocationSourceStatusStore::class);
 
         return $statusStore->find($this->fetchSourceRevision(self::MAP_NAME, self::OBJECT_NAME));
-    }
-
-    private function fetchObjectId(): int
-    {
-        return (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM geolocated_object_definition WHERE name = ?', [self::OBJECT_NAME]);
     }
 }

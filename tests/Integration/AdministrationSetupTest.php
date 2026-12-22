@@ -11,7 +11,9 @@ use App\Exception\AdministrationSetupRefusedException;
 use App\Model\AdministrationSetupRequirements;
 use App\Security\AdministratorPasswordHash;
 use App\Service\AdministrationSetup;
+use App\Service\AdministrationSetupToken;
 use App\Service\ContentEncrypter;
+use App\Service\DatabaseConfigurationStateResolver;
 use App\Tests\Support\AdministrationSetupTestTrait;
 use App\Tests\Support\BackupsDirectoryLockHolderTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
@@ -54,7 +56,7 @@ class AdministrationSetupTest extends KernelTestCase
     {
         $this->bootWithoutKeyOnMigratedBase();
 
-        $this->assertRequirements(EncryptionKeySetupRequirement::GenerateNew, true, $this->getAdministrationSetup()->requirements());
+        $this->assertRequirements(EncryptionKeySetupRequirement::GenerateNew, true, $this->getService(AdministrationSetup::class)->requirements());
     }
 
     public function testNoKeyNoHashAndEncryptedQueryParametersAskTheExistingKey(): void
@@ -62,7 +64,7 @@ class AdministrationSetupTest extends KernelTestCase
         $this->storeMapWithEncryptedQueryParametersUnderKey(self::FIRST_KEY);
         $this->bootWithoutKey();
 
-        $this->assertRequirements(EncryptionKeySetupRequirement::AskExisting, true, $this->getAdministrationSetup()->requirements());
+        $this->assertRequirements(EncryptionKeySetupRequirement::AskExisting, true, $this->getService(AdministrationSetup::class)->requirements());
     }
 
     public function testHashWithoutKeyAndOnlyABackupFileAskTheExistingKeyAlone(): void
@@ -71,7 +73,7 @@ class AdministrationSetupTest extends KernelTestCase
         $this->storeBackupUnderKey(self::FIRST_KEY);
         $this->storeAdministratorPasswordHash(self::hashAdminPassword());
 
-        $this->assertRequirements(EncryptionKeySetupRequirement::AskExisting, false, $this->getAdministrationSetup()->requirements());
+        $this->assertRequirements(EncryptionKeySetupRequirement::AskExisting, false, $this->getService(AdministrationSetup::class)->requirements());
     }
 
     public function testHashWithoutKeyNorEncryptedDataAskANewKeyAlone(): void
@@ -79,7 +81,7 @@ class AdministrationSetupTest extends KernelTestCase
         $this->bootWithoutKeyOnMigratedBase();
         $this->storeAdministratorPasswordHash(self::hashAdminPassword());
 
-        $this->assertRequirements(EncryptionKeySetupRequirement::GenerateNew, false, $this->getAdministrationSetup()->requirements());
+        $this->assertRequirements(EncryptionKeySetupRequirement::GenerateNew, false, $this->getService(AdministrationSetup::class)->requirements());
     }
 
     public function testKeyFileWithoutHashAsksThePasswordAlone(): void
@@ -88,7 +90,7 @@ class AdministrationSetupTest extends KernelTestCase
         $this->writeEncryptionKeyFile(self::FIRST_KEY . "\n");
         $this->createDatabaseSchema(self::bootKernel());
 
-        $this->assertRequirements(EncryptionKeySetupRequirement::NotNeeded, true, $this->getAdministrationSetup()->requirements());
+        $this->assertRequirements(EncryptionKeySetupRequirement::NotNeeded, true, $this->getService(AdministrationSetup::class)->requirements());
     }
 
     public function testKeyAndHashCloseTheSetup(): void
@@ -97,7 +99,7 @@ class AdministrationSetupTest extends KernelTestCase
         $this->createDatabaseSchema(self::bootKernel());
         $this->storeAdministratorPasswordHash(self::hashAdminPassword());
 
-        $requirements = $this->getAdministrationSetup()->requirements();
+        $requirements = $this->getService(AdministrationSetup::class)->requirements();
 
         $this->assertTrue($requirements->isClosed());
         $this->assertTrue($requirements->equals(AdministrationSetupRequirements::closed()));
@@ -106,28 +108,27 @@ class AdministrationSetupTest extends KernelTestCase
     public function testFullSetupWritesTheKeyFileThenARecognizedHashAndConfiguresTheSameKernel(): void
     {
         $this->bootWithoutKeyOnMigratedBase();
-        $administrationSetup = $this->getAdministrationSetup();
+        $administrationSetup = $this->getService(AdministrationSetup::class);
         $requirements = $administrationSetup->requirements();
-        $this->assertSame(DatabaseConfigurationState::EncryptionKeyAndPasswordHashMissing, $this->getStateResolver()->resolve());
-        $setupToken = $this->getAdministrationSetupToken()->generate();
+        $this->assertSame(DatabaseConfigurationState::EncryptionKeyAndPasswordHashMissing, $this->getService(DatabaseConfigurationStateResolver::class)->resolve());
+        $setupToken = $this->getService(AdministrationSetupToken::class)->generate();
 
         $administrationSetup->complete($requirements, self::FIRST_KEY, self::NEW_PASSWORD, '203.0.113.7');
 
         $keyFilePath = $this->getEncryptionKeyFilePath();
         $this->assertSame(self::FIRST_KEY . "\n", file_get_contents($keyFilePath));
         $this->assertSame(0o600, fileperms($keyFilePath) & 0o777);
-        $storedHash = $this->getAdministratorPasswordHash()->findRecognizedHash();
+        $storedHash = $this->getService(AdministratorPasswordHash::class)->findRecognizedHash();
         $this->assertNotNull($storedHash);
         $this->assertTrue(password_verify(self::NEW_PASSWORD, $storedHash));
-        $this->assertSame(DatabaseConfigurationState::Configured, $this->getStateResolver()->resolve());
+        $this->assertSame(DatabaseConfigurationState::Configured, $this->getService(DatabaseConfigurationStateResolver::class)->resolve());
         $this->assertTrue($administrationSetup->requirements()->isClosed());
         $this->assertTrue($administrationSetup->isEncryptionKeyInUse(self::FIRST_KEY));
         $this->assertSame([], glob($this->dataDirectory . '/.tmp-*'));
         $this->assertFileDoesNotExist($this->getSetupTokenHashFilePath());
-        $this->assertFalse($this->getAdministrationSetupToken()->isValid($setupToken));
+        $this->assertFalse($this->getService(AdministrationSetupToken::class)->isValid($setupToken));
 
-        $contentEncrypter = static::getContainer()->get(ContentEncrypter::class);
-        $this->assertInstanceOf(ContentEncrypter::class, $contentEncrypter);
+        $contentEncrypter = $this->getService(ContentEncrypter::class);
         $this->assertSame('secret', $contentEncrypter->decrypt($contentEncrypter->encrypt('secret', 'geoloc-map/test/v1'), 'geoloc-map/test/v1'));
 
         $logRecords = $this->administrationLogHandler->getRecords();
@@ -141,7 +142,7 @@ class AdministrationSetupTest extends KernelTestCase
     {
         $this->bootWithoutKeyOnMigratedBase();
         mkdir($this->getEncryptionKeyFilePath());
-        $administrationSetup = $this->getAdministrationSetup();
+        $administrationSetup = $this->getService(AdministrationSetup::class);
         $requirements = $administrationSetup->requirements();
         $this->assertRequirements(EncryptionKeySetupRequirement::GenerateNew, true, $requirements);
 
@@ -164,7 +165,7 @@ class AdministrationSetupTest extends KernelTestCase
     {
         $this->writeEncryptionKeyFile("not a key\n");
         $this->bootWithoutKeyOnMigratedBase();
-        $administrationSetup = $this->getAdministrationSetup();
+        $administrationSetup = $this->getService(AdministrationSetup::class);
         $requirements = $administrationSetup->requirements();
         $this->assertRequirements(EncryptionKeySetupRequirement::UnusableKeyFile, true, $requirements);
 
@@ -181,7 +182,7 @@ class AdministrationSetupTest extends KernelTestCase
     public function testKeyFileLinkThatAppearedSinceThePageWasShownIsNotReplaced(): void
     {
         $this->bootWithoutKeyOnMigratedBase();
-        $administrationSetup = $this->getAdministrationSetup();
+        $administrationSetup = $this->getService(AdministrationSetup::class);
         $requirements = $administrationSetup->requirements();
         $this->assertRequirements(EncryptionKeySetupRequirement::GenerateNew, true, $requirements);
         $keyFilePath = $this->getEncryptionKeyFilePath();
@@ -204,7 +205,7 @@ class AdministrationSetupTest extends KernelTestCase
         static::getContainer()->set('security.password_hasher_factory', $this->createPasswordHasherFactoryThatFirstRuns(
             fn () => $this->writeEncryptionKeyFile(self::SECOND_KEY . "\n"),
         ));
-        $administrationSetup = $this->getAdministrationSetup();
+        $administrationSetup = $this->getService(AdministrationSetup::class);
         $requirements = $administrationSetup->requirements();
         $this->assertRequirements(EncryptionKeySetupRequirement::GenerateNew, true, $requirements);
 
@@ -221,7 +222,7 @@ class AdministrationSetupTest extends KernelTestCase
     public function testPasswordHashStoredSinceThePageWasShownRefusesTheSetup(): void
     {
         $this->bootWithoutKeyOnMigratedBase();
-        $administrationSetup = $this->getAdministrationSetup();
+        $administrationSetup = $this->getService(AdministrationSetup::class);
         $requirements = $administrationSetup->requirements();
         $this->assertRequirements(EncryptionKeySetupRequirement::GenerateNew, true, $requirements);
         $this->storeAdministratorPasswordHash(self::hashAdminPassword());
@@ -240,10 +241,10 @@ class AdministrationSetupTest extends KernelTestCase
         $this->replaceEncryptionKeyEnvironmentValue(self::FIRST_KEY);
         $this->createDatabaseSchema(self::bootKernel());
 
-        $requirements = $this->getAdministrationSetup()->requirements();
+        $requirements = $this->getService(AdministrationSetup::class)->requirements();
 
         $this->assertTrue($requirements->isClosed());
-        $this->assertSame(DatabaseConfigurationState::PasswordHashMissingWithKeyVariable, $this->getStateResolver()->resolve());
+        $this->assertSame(DatabaseConfigurationState::PasswordHashMissingWithKeyVariable, $this->getService(DatabaseConfigurationStateResolver::class)->resolve());
     }
 
     public function testKeyVariableWinsOverAKeyFileWithoutHashAndClosesTheSetup(): void
@@ -252,7 +253,7 @@ class AdministrationSetupTest extends KernelTestCase
         $this->writeEncryptionKeyFile(self::SECOND_KEY . "\n");
         $this->createDatabaseSchema(self::bootKernel());
 
-        $this->assertTrue($this->getAdministrationSetup()->requirements()->isClosed());
+        $this->assertTrue($this->getService(AdministrationSetup::class)->requirements()->isClosed());
     }
 
     public function testExistingKeyFileIsNeverOverwritten(): void
@@ -260,7 +261,7 @@ class AdministrationSetupTest extends KernelTestCase
         $this->removeEncryptionKeyEnvironmentValue();
         $this->writeEncryptionKeyFile(self::FIRST_KEY);
         $this->createDatabaseSchema(self::bootKernel());
-        $administrationSetup = $this->getAdministrationSetup();
+        $administrationSetup = $this->getService(AdministrationSetup::class);
         $requirements = $administrationSetup->requirements();
 
         try {
@@ -272,14 +273,14 @@ class AdministrationSetupTest extends KernelTestCase
         $administrationSetup->complete($requirements, null, self::NEW_PASSWORD, null);
 
         $this->assertSame(self::FIRST_KEY, file_get_contents($this->getEncryptionKeyFilePath()));
-        $this->assertSame(DatabaseConfigurationState::Configured, $this->getStateResolver()->resolve());
+        $this->assertSame(DatabaseConfigurationState::Configured, $this->getService(DatabaseConfigurationStateResolver::class)->resolve());
     }
 
     public function testWrongExistingKeyWritesNothingAndTheRightOneIsWritten(): void
     {
         $this->storeMapWithEncryptedQueryParametersUnderKey(self::FIRST_KEY);
         $this->bootWithoutKey();
-        $administrationSetup = $this->getAdministrationSetup();
+        $administrationSetup = $this->getService(AdministrationSetup::class);
         $requirements = $administrationSetup->requirements();
 
         $refusedException = $this->assertRefusedBecause(
@@ -293,7 +294,7 @@ class AdministrationSetupTest extends KernelTestCase
         $administrationSetup->complete($requirements, self::FIRST_KEY, self::NEW_PASSWORD, null);
 
         $this->assertSame(self::FIRST_KEY . "\n", file_get_contents($this->getEncryptionKeyFilePath()));
-        $this->assertSame(DatabaseConfigurationState::Configured, $this->getStateResolver()->resolve());
+        $this->assertSame(DatabaseConfigurationState::Configured, $this->getService(DatabaseConfigurationStateResolver::class)->resolve());
     }
 
     public function testOneAlteredQueryParametersValueRefusesTheRightKey(): void
@@ -301,7 +302,7 @@ class AdministrationSetupTest extends KernelTestCase
         $this->storeMapWithEncryptedQueryParametersUnderKey(self::FIRST_KEY, ['Van', 'Truck']);
         $this->bootWithoutKey();
         $this->alterStoredQueryParameters('Truck');
-        $administrationSetup = $this->getAdministrationSetup();
+        $administrationSetup = $this->getService(AdministrationSetup::class);
 
         $this->assertRefusedBecause(
             AdministrationSetupRefusalReason::EncryptionKeyDoesNotDecryptStoredData,
@@ -315,7 +316,7 @@ class AdministrationSetupTest extends KernelTestCase
         $this->storeBackupUnderKey(self::FIRST_KEY);
         $this->storeBackupUnderKey(self::SECOND_KEY);
         $this->storeAdministratorPasswordHash(self::hashAdminPassword());
-        $administrationSetup = $this->getAdministrationSetup();
+        $administrationSetup = $this->getService(AdministrationSetup::class);
         $requirements = $administrationSetup->requirements();
         $this->assertRequirements(EncryptionKeySetupRequirement::AskExisting, false, $requirements);
 
@@ -327,7 +328,7 @@ class AdministrationSetupTest extends KernelTestCase
         $administrationSetup->complete($requirements, self::FIRST_KEY, null, null);
 
         $this->assertSame(self::FIRST_KEY . "\n", file_get_contents($this->getEncryptionKeyFilePath()));
-        $this->assertSame(DatabaseConfigurationState::Configured, $this->getStateResolver()->resolve());
+        $this->assertSame(DatabaseConfigurationState::Configured, $this->getService(DatabaseConfigurationStateResolver::class)->resolve());
     }
 
     public function testObjectsWithoutQueryParametersNextToABackupRefuseAKeyThatDecryptsNoBackup(): void
@@ -336,7 +337,7 @@ class AdministrationSetupTest extends KernelTestCase
         $this->storeBackupUnderKey(self::FIRST_KEY);
         $this->storeMapConfigurations([['mapName' => self::MAP_NAME, 'objects' => [['name' => 'Van', 'url' => 'https://api.example.com/van']]]]);
         $this->storeAdministratorPasswordHash(self::hashAdminPassword());
-        $administrationSetup = $this->getAdministrationSetup();
+        $administrationSetup = $this->getService(AdministrationSetup::class);
         $requirements = $administrationSetup->requirements();
         $this->assertRequirements(EncryptionKeySetupRequirement::AskExisting, false, $requirements);
 
@@ -354,10 +355,10 @@ class AdministrationSetupTest extends KernelTestCase
     public function testSecondCompletionWithTheSameRequirementsIsRefused(): void
     {
         $this->bootWithoutKeyOnMigratedBase();
-        $administrationSetup = $this->getAdministrationSetup();
+        $administrationSetup = $this->getService(AdministrationSetup::class);
         $requirements = $administrationSetup->requirements();
         $administrationSetup->complete($requirements, self::FIRST_KEY, self::NEW_PASSWORD, null);
-        $storedHash = $this->getAdministratorPasswordHash()->findRecognizedHash();
+        $storedHash = $this->getService(AdministratorPasswordHash::class)->findRecognizedHash();
 
         $this->assertRefusedBecause(
             AdministrationSetupRefusalReason::RequirementsChanged,
@@ -365,13 +366,13 @@ class AdministrationSetupTest extends KernelTestCase
         );
 
         $this->assertSame(self::FIRST_KEY . "\n", file_get_contents($this->getEncryptionKeyFilePath()));
-        $this->assertSame($storedHash, $this->getAdministratorPasswordHash()->findRecognizedHash());
+        $this->assertSame($storedHash, $this->getService(AdministratorPasswordHash::class)->findRecognizedHash());
     }
 
     public function testMalformedKeyIsRefusedAndNothingIsWritten(): void
     {
         $this->bootWithoutKeyOnMigratedBase();
-        $administrationSetup = $this->getAdministrationSetup();
+        $administrationSetup = $this->getService(AdministrationSetup::class);
         $requirements = $administrationSetup->requirements();
 
         foreach (['not a key', substr(self::FIRST_KEY, 0, -1), self::FIRST_KEY . 'A', ''] as $malformedKey) {
@@ -389,9 +390,9 @@ class AdministrationSetupTest extends KernelTestCase
     {
         $this->bootWithoutKeyOnMigratedBase();
         $this->getDatabaseConnection()->executeStatement('DROP TABLE administrator_password');
-        $administrationSetup = $this->getAdministrationSetup();
+        $administrationSetup = $this->getService(AdministrationSetup::class);
         $requirements = $administrationSetup->requirements();
-        $setupToken = $this->getAdministrationSetupToken()->generate();
+        $setupToken = $this->getService(AdministrationSetupToken::class)->generate();
 
         $this->assertRefusedBecause(
             AdministrationSetupRefusalReason::OnlyEncryptionKeyWritten,
@@ -402,7 +403,7 @@ class AdministrationSetupTest extends KernelTestCase
         $this->assertRequirements(EncryptionKeySetupRequirement::NotNeeded, true, $administrationSetup->requirements());
         $this->assertTrue($administrationSetup->isEncryptionKeyInUse(self::FIRST_KEY));
         $this->assertFalse($administrationSetup->isEncryptionKeyInUse(self::SECOND_KEY));
-        $this->assertTrue($this->getAdministrationSetupToken()->isValid($setupToken));
+        $this->assertTrue($this->getService(AdministrationSetupToken::class)->isValid($setupToken));
         $this->assertSame(
             ['Administration setup failed: the password hash cannot be stored in the database (Doctrine\DBAL\Exception\TableNotFoundException < Doctrine\DBAL\Driver\PDO\Exception < PDOException).'],
             $this->listAdministrationLogMessages(),
@@ -413,7 +414,7 @@ class AdministrationSetupTest extends KernelTestCase
     public function testMissingDataDirectoryIsLoggedWithItsCause(): void
     {
         $this->bootWithoutKeyOnMigratedBase();
-        $administrationSetup = $this->getAdministrationSetup();
+        $administrationSetup = $this->getService(AdministrationSetup::class);
         $requirements = $administrationSetup->requirements();
         (new Filesystem())->remove($this->dataDirectory);
 
@@ -432,11 +433,11 @@ class AdministrationSetupTest extends KernelTestCase
     {
         $this->bootWithoutKeyOnMigratedBase();
         $this->makeSetupTokenFileImpossibleToDelete();
-        $administrationSetup = $this->getAdministrationSetup();
+        $administrationSetup = $this->getService(AdministrationSetup::class);
 
         $administrationSetup->complete($administrationSetup->requirements(), self::FIRST_KEY, self::NEW_PASSWORD, null);
 
-        $this->assertSame(DatabaseConfigurationState::Configured, $this->getStateResolver()->resolve());
+        $this->assertSame(DatabaseConfigurationState::Configured, $this->getService(DatabaseConfigurationStateResolver::class)->resolve());
         $this->assertSame(
             [
                 'Administration configured, but the setup token file cannot be deleted (Symfony\Component\Filesystem\Exception\IOException).',
@@ -450,14 +451,14 @@ class AdministrationSetupTest extends KernelTestCase
     {
         $this->bootWithoutKeyOnMigratedBase();
 
-        $this->assertFalse($this->getAdministrationSetup()->isEncryptionKeyInUse(self::FIRST_KEY));
+        $this->assertFalse($this->getService(AdministrationSetup::class)->isEncryptionKeyInUse(self::FIRST_KEY));
     }
 
     public function testSetupLockHeldByAnotherProcessRefusesAfterTheWait(): void
     {
         $this->bootWithoutKeyOnMigratedBase();
         self::mockTime();
-        $administrationSetup = $this->getAdministrationSetup();
+        $administrationSetup = $this->getService(AdministrationSetup::class);
         $requirements = $administrationSetup->requirements();
         $lockHolderProcess = $this->startBackupsDirectoryLockHolderProcess($this->dataDirectory, 'administration-setup');
 
@@ -547,21 +548,5 @@ class AdministrationSetupTest extends KernelTestCase
     private function listAdministrationLogMessages(): array
     {
         return array_column($this->administrationLogHandler->getRecords(), 'message');
-    }
-
-    private function getAdministrationSetup(): AdministrationSetup
-    {
-        $administrationSetup = static::getContainer()->get(AdministrationSetup::class);
-        $this->assertInstanceOf(AdministrationSetup::class, $administrationSetup);
-
-        return $administrationSetup;
-    }
-
-    private function getAdministratorPasswordHash(): AdministratorPasswordHash
-    {
-        $administratorPasswordHash = static::getContainer()->get(AdministratorPasswordHash::class);
-        $this->assertInstanceOf(AdministratorPasswordHash::class, $administratorPasswordHash);
-
-        return $administratorPasswordHash;
     }
 }

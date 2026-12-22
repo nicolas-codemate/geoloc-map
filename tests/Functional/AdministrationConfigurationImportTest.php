@@ -191,8 +191,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertSame(['first_map', 'second_map'], $this->fetchStoredMapNamesOrderedBy('name'));
         $rawQueryParameters = (string) $this->getDatabaseConnection()->fetchOne('SELECT query_parameters FROM geolocated_object_definition');
         $this->assertStringNotContainsString(self::SECRET_API_KEY, $rawQueryParameters);
-        $mapConfigurationExporter = static::getContainer()->get(MapConfigurationExporter::class);
-        $this->assertInstanceOf(MapConfigurationExporter::class, $mapConfigurationExporter);
+        $mapConfigurationExporter = $this->getService(MapConfigurationExporter::class);
         $exportedJson = $mapConfigurationExporter->exportAsJson();
         $this->assertStringContainsString(self::SECRET_API_KEY, $exportedJson);
         $this->assertSame([], $this->findPendingFilePaths());
@@ -378,8 +377,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
     {
         static::mockTime(new DateTimeImmutable('2026-12-12 09:00:00'));
         $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMap('kept_map')]);
-        $configurationBackupRecorder = static::getContainer()->get(ConfigurationBackupRecorder::class);
-        $this->assertInstanceOf(ConfigurationBackupRecorder::class, $configurationBackupRecorder);
+        $configurationBackupRecorder = $this->getService(ConfigurationBackupRecorder::class);
         $manualRecordingResult = $configurationBackupRecorder->record(ConfigurationBackupReason::Manual);
         $this->assertNotNull($manualRecordingResult->backup);
 
@@ -751,16 +749,6 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertFileExists($sessionFilePath);
 
         return (string) file_get_contents($sessionFilePath);
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function readPreviewMapNames(Crawler $previewCrawler, string $previewCategory): array
-    {
-        return $previewCrawler
-            ->filter(sprintf('[data-preview-maps="%s"] [data-preview-map-name]', $previewCategory))
-            ->each(static fn(Crawler $mapNameItem): string => $mapNameItem->text());
     }
 
     /**

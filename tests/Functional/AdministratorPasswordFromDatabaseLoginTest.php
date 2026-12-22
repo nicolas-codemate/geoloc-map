@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
-use App\Tests\Support\RateLimiterCleanupTrait;
+use App\Tests\Support\LoginFormTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 class AdministratorPasswordFromDatabaseLoginTest extends WebTestCase
 {
-    use RateLimiterCleanupTrait;
+    use LoginFormTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string VARIABLE_PASSWORD = 'password of the environment variable';
@@ -130,12 +130,6 @@ class AdministratorPasswordFromDatabaseLoginTest extends WebTestCase
         self::ensureKernelShutdown();
 
         return static::createClient();
-    }
-
-    private function submitLoginForm(KernelBrowser $client, string $password): void
-    {
-        $client->request('GET', '/admin/login');
-        $client->submitForm('Se connecter', ['_password' => $password]);
     }
 
     private function assertLoginIsRefused(KernelBrowser $client): void

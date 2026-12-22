@@ -18,10 +18,10 @@ use App\Service\GeolocDataDirectory;
 use App\Service\MapConfigurationExporter;
 use App\Service\MapConfigurationImporter;
 use App\Service\MapDefinitionConverter;
-use App\Service\OwnerOnlyFileWriter;
 use App\Service\StoredMapPivotReader;
 use App\Tests\Support\BufferedLogMessagesTrait;
 use App\Tests\Support\ConfigurationBackupIdsTrait;
+use App\Tests\Support\ConfigurationBackupStoreBuilder;
 use App\Tests\Support\DeliveryVanMapTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Doctrine\Persistence\ManagerRegistry;
@@ -271,7 +271,7 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
         $recorder = $this->createRecorder();
         $firstRecordingResult = $recorder->record(ConfigurationBackupReason::Modification);
         $this->assertNotNull($firstRecordingResult->backup);
-        $firstBackupFilePath = $this->backupFilePath($firstRecordingResult->backup->id);
+        $firstBackupFilePath = $this->getBackupFilePath($firstRecordingResult->backup->id);
         $encryptedContents = $this->readBackupFile($firstRecordingResult->backup->id);
         $encryptedContents[-1] = chr(ord($encryptedContents[-1]) ^ 0x01);
         file_put_contents($firstBackupFilePath, $encryptedContents);
@@ -303,7 +303,7 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
             $recordingResults,
         );
         $this->assertSame(array_reverse(array_slice($writtenBackupIds, 1)), $this->listBackupIds($this->createStore()));
-        $this->assertFileDoesNotExist($this->backupFilePath($writtenBackupIds[0]));
+        $this->assertFileDoesNotExist($this->getBackupFilePath($writtenBackupIds[0]));
         $this->assertFileExists($foreignFilePath);
         $this->assertContains(
             sprintf('Configuration backup "%s" created, deleted by rotation: %s', $writtenBackupIds[3], $writtenBackupIds[0]),
@@ -387,7 +387,7 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
     public function testFailingExportGivesAFailedRecordingWithoutThrowing(): void
     {
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
-        $failingRepository = new class (self::getManagerRegistry()) extends MapDefinitionRepository {
+        $failingRepository = new class ($this->getService(ManagerRegistry::class)) extends MapDefinitionRepository {
             public function findAllWithTimeRules(): array
             {
                 throw new RuntimeException('Simulated export failure');
@@ -408,7 +408,7 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
     public function testExportRunsWhileTheLockIsHeld(): void
     {
         $this->storeDeliveryVanMap(self::SECRET_API_KEY);
-        $lockProbingRepository = new class (self::getManagerRegistry(), $this->backupsDirectory) extends MapDefinitionRepository {
+        $lockProbingRepository = new class ($this->getService(ManagerRegistry::class), $this->backupsDirectory) extends MapDefinitionRepository {
             public ?bool $lockWasFreeDuringExport = null;
 
             public function __construct(ManagerRegistry $registry, private readonly string $backupsDirectory)
@@ -519,39 +519,14 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
 
     private function createStore(): ConfigurationBackupStore
     {
-        $container = static::getContainer();
-        $fileEncrypter = $container->get(FileEncrypter::class);
-        $this->assertInstanceOf(FileEncrypter::class, $fileEncrypter);
-        $geolocDataDirectory = $container->get(GeolocDataDirectory::class);
-        $this->assertInstanceOf(GeolocDataDirectory::class, $geolocDataDirectory);
-
-        return new ConfigurationBackupStore(
-            $fileEncrypter,
-            new Filesystem(),
-            new OwnerOnlyFileWriter(new Filesystem()),
-            $this->clock,
-            static fn (): GeolocDataDirectory => $geolocDataDirectory,
-        );
-    }
-
-    private static function getManagerRegistry(): ManagerRegistry
-    {
-        $managerRegistry = static::getContainer()->get('doctrine');
-        self::assertInstanceOf(ManagerRegistry::class, $managerRegistry);
-
-        return $managerRegistry;
+        return ConfigurationBackupStoreBuilder::build($this->getService(FileEncrypter::class), $this->getService(GeolocDataDirectory::class), $this->clock);
     }
 
     private function readBackupFile(string $backupId): string
     {
-        $encryptedContents = file_get_contents($this->backupFilePath($backupId));
+        $encryptedContents = file_get_contents($this->getBackupFilePath($backupId));
         $this->assertIsString($encryptedContents);
 
         return $encryptedContents;
-    }
-
-    private function backupFilePath(string $backupId): string
-    {
-        return $this->backupsDirectory . '/' . $backupId . '.json.enc';
     }
 }

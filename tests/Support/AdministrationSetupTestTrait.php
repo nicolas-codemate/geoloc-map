@@ -7,7 +7,6 @@ namespace App\Tests\Support;
 use App\Enum\ConfigurationBackupReason;
 use App\Service\AdministrationSetupToken;
 use App\Service\ConfigurationBackupStore;
-use App\Service\DatabaseConfigurationStateResolver;
 use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
 use Monolog\Handler\TestHandler;
@@ -20,6 +19,8 @@ use Symfony\Component\Filesystem\Filesystem;
  */
 trait AdministrationSetupTestTrait
 {
+    use TypedServiceTrait;
+
     private TestHandler $administrationLogHandler;
 
     private function bootWithoutKeyOnMigratedBase(): void
@@ -44,8 +45,7 @@ trait AdministrationSetupTestTrait
     {
         $this->writeEncryptionKeyFile($encryptionKey . "\n");
 
-        $configurationBackupStore = static::getContainer()->get(ConfigurationBackupStore::class);
-        $this->assertInstanceOf(ConfigurationBackupStore::class, $configurationBackupStore);
+        $configurationBackupStore = $this->getService(ConfigurationBackupStore::class);
         $configurationBackupStore->runExclusively(static fn () => $configurationBackupStore->write('[]', ConfigurationBackupReason::Manual, 0));
 
         $this->removeEncryptionKeyFile();
@@ -85,24 +85,8 @@ trait AdministrationSetupTestTrait
         ));
     }
 
-    private function getAdministrationSetupToken(): AdministrationSetupToken
-    {
-        $administrationSetupToken = static::getContainer()->get(AdministrationSetupToken::class);
-        $this->assertInstanceOf(AdministrationSetupToken::class, $administrationSetupToken);
-
-        return $administrationSetupToken;
-    }
-
     private function getSetupTokenHashFilePath(): string
     {
         return $this->getTemporarySqliteDirectory() . '/' . AdministrationSetupToken::TOKEN_HASH_FILE_NAME;
-    }
-
-    private function getStateResolver(): DatabaseConfigurationStateResolver
-    {
-        $databaseConfigurationStateResolver = static::getContainer()->get(DatabaseConfigurationStateResolver::class);
-        $this->assertInstanceOf(DatabaseConfigurationStateResolver::class, $databaseConfigurationStateResolver);
-
-        return $databaseConfigurationStateResolver;
     }
 }

@@ -286,8 +286,7 @@ class AdministrationGeolocObjectsImportTest extends WebTestCase
     public function testMapStoredWhileThePreviewIsBuiltRedirectsToTheMapList(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([], keepKernelBetweenRequests: true);
-        $managerRegistry = static::getContainer()->get('doctrine');
-        $this->assertInstanceOf(ManagerRegistry::class, $managerRegistry);
+        $managerRegistry = $this->getService(ManagerRegistry::class);
         static::getContainer()->set(MapDefinitionRepository::class, $this->createRepositoryStoringAMapOnceTheBaseIsFoundEmpty(
             $managerRegistry,
             fn () => $this->storeMapConfigurations([['mapName' => 'map_created_meanwhile']]),
@@ -431,15 +430,5 @@ class AdministrationGeolocObjectsImportTest extends WebTestCase
     private function readWarnings(Crawler $previewCrawler): array
     {
         return $previewCrawler->filter('[data-import-warnings] li')->each(static fn (Crawler $warningItem): string => $warningItem->text());
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function readPreviewMapNames(Crawler $previewCrawler, string $previewCategory): array
-    {
-        return $previewCrawler
-            ->filter(sprintf('[data-preview-maps="%s"] [data-preview-map-name]', $previewCategory))
-            ->each(static fn (Crawler $mapNameItem): string => $mapNameItem->text());
     }
 }

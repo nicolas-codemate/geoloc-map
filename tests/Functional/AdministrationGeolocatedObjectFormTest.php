@@ -6,6 +6,7 @@ namespace App\Tests\Functional;
 
 use App\Service\DatabaseMapConfigurationSource;
 use App\Tests\Support\ErrorSummaryAssertionsTrait;
+use App\Tests\Support\GeolocatedObjectPagesTrait;
 use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
@@ -18,6 +19,7 @@ use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 class AdministrationGeolocatedObjectFormTest extends WebTestCase
 {
     use ErrorSummaryAssertionsTrait;
+    use GeolocatedObjectPagesTrait;
     use GeolocatedObjectsPoolCleanupTrait;
     use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
@@ -743,30 +745,5 @@ class AdministrationGeolocatedObjectFormTest extends WebTestCase
         $this->assertIsArray($mapConfiguration);
 
         return $mapConfiguration['objects'] ?? [];
-    }
-
-    /**
-     * @return list<array{string, int}>
-     */
-    private function fetchStoredNamesAndPositions(): array
-    {
-        $rows = $this->getDatabaseConnection()->fetchAllNumeric('SELECT name, position FROM geolocated_object_definition ORDER BY position');
-
-        return array_map(static fn (array $row): array => [(string) $row[0], (int) $row[1]], $rows);
-    }
-
-    private function newObjectUrl(string $mapName): string
-    {
-        return '/admin/maps/' . $mapName . '/objects/new';
-    }
-
-    private function editObjectUrl(string $mapName, string $objectName): string
-    {
-        return '/admin/maps/' . $mapName . '/objects/' . $this->fetchObjectId($objectName) . '/edit';
-    }
-
-    private function fetchObjectId(string $objectName): int
-    {
-        return (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM geolocated_object_definition WHERE name = ?', [$objectName]);
     }
 }

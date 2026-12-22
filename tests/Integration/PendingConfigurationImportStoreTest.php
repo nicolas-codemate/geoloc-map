@@ -126,8 +126,7 @@ class PendingConfigurationImportStoreTest extends KernelTestCase
     {
         $pendingImportId = $this->createStore()->save('placeholder');
 
-        $fileEncrypter = static::getContainer()->get(FileEncrypter::class);
-        $this->assertInstanceOf(FileEncrypter::class, $fileEncrypter);
+        $fileEncrypter = $this->getService(FileEncrypter::class);
         file_put_contents($this->pendingImportFilePath($pendingImportId), $fileEncrypter->encryptContents($this->buildFileContentsWithSecret()));
 
         $this->assertNull($this->createStore()->read($pendingImportId));
@@ -157,18 +156,11 @@ class PendingConfigurationImportStoreTest extends KernelTestCase
         $this->assertNull($this->createStore()->read($pendingImportId));
     }
 
-    /**
-     * The store has no consumer yet, so the container removes it: build it from its dependencies.
-     */
     private function createStore(): PendingConfigurationImportStore
     {
-        $container = static::getContainer();
-        $envelopeEncrypter = $container->get(EnvelopeEncrypterInterface::class);
-        $this->assertInstanceOf(EnvelopeEncrypterInterface::class, $envelopeEncrypter);
-        $envelopeDecrypter = $container->get(EnvelopeDecrypterInterface::class);
-        $this->assertInstanceOf(EnvelopeDecrypterInterface::class, $envelopeDecrypter);
-        $geolocDataDirectory = $container->get(GeolocDataDirectory::class);
-        $this->assertInstanceOf(GeolocDataDirectory::class, $geolocDataDirectory);
+        $envelopeEncrypter = $this->getService(EnvelopeEncrypterInterface::class);
+        $envelopeDecrypter = $this->getService(EnvelopeDecrypterInterface::class);
+        $geolocDataDirectory = $this->getService(GeolocDataDirectory::class);
 
         return new PendingConfigurationImportStore(
             new ContentEncrypter($envelopeEncrypter, $envelopeDecrypter),

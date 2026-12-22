@@ -12,6 +12,7 @@ use App\Service\GeolocDataDirectory;
 use App\Service\OwnerOnlyFileWriter;
 use App\Service\ScheduledConfigurationBackupRunStore;
 use App\Tests\Support\BackupsDirectoryLockHolderTrait;
+use App\Tests\Support\ConsoleTextTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Closure;
 use DateTimeImmutable;
@@ -28,13 +29,12 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
 {
     use BackupsDirectoryLockHolderTrait;
     use ClockSensitiveTrait;
+    use ConsoleTextTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string RUN_FILE_NAME = 'scheduled-backup-run.json';
 
     private const string LOCK_NAME = 'scheduled-backup-run';
-
-    private string $dataDirectory;
 
     public function testDefaultSchedulePrintsTheNextRunInTheServerTimeZoneAndWritesNothing(): void
     {
@@ -48,12 +48,12 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
             'Scheduled backups: "0 3 * * *", next run on 08/12/2026 03:00:00 (Europe/Paris).',
             $this->flattenText($executionResult->getDisplay()),
         );
-        $this->assertFileDoesNotExist($this->dataDirectory . '/' . self::RUN_FILE_NAME);
+        $this->assertFileDoesNotExist($this->getTemporarySqliteDirectory() . '/' . self::RUN_FILE_NAME);
     }
 
     public function testInvalidScheduleIsRefusedWithAnExplicitMessage(): void
     {
-        $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
+        $this->useTemporarySqliteDatabase('database');
         $this->replaceBackupScheduleEnvironmentValue('61 * * * *');
         self::bootKernel();
 
@@ -65,12 +65,12 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
             'GEOLOC_BACKUP_SCHEDULE is "61 * * * *": a cron expression is expected, such as "0 3 * * *" (default, every day at 03:00 in the time zone of the server). It sets when the scheduler service writes a configuration backup.' . "\n",
             $executionResult->getErrorOutput(),
         );
-        $this->assertFileDoesNotExist($this->dataDirectory . '/' . self::RUN_FILE_NAME);
+        $this->assertFileDoesNotExist($this->getTemporarySqliteDirectory() . '/' . self::RUN_FILE_NAME);
     }
 
     public function testScheduleThatNeverRunsIsRefusedWithAMessageQuotingIt(): void
     {
-        $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
+        $this->useTemporarySqliteDatabase('database');
         $this->replaceBackupScheduleEnvironmentValue('0 0 31 2 *');
         self::bootKernel();
 
@@ -82,7 +82,7 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
             'GEOLOC_BACKUP_SCHEDULE is "0 0 31 2 *": this cron expression matches no date, such as 31 February, so the scheduler service would never write a configuration backup. Give a date that exists, such as "0 3 * * *" (default, every day at 03:00 in the time zone of the server).' . "\n",
             $executionResult->getErrorOutput(),
         );
-        $this->assertFileDoesNotExist($this->dataDirectory . '/' . self::RUN_FILE_NAME);
+        $this->assertFileDoesNotExist($this->getTemporarySqliteDirectory() . '/' . self::RUN_FILE_NAME);
     }
 
     public function testFirstWorkerStartStoresTheNextExpectedRunAndARestartKeepsIt(): void
@@ -93,12 +93,12 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
         $firstStartExecutionResult = self::runCommand('app:backup:check-schedule', ['--record-worker-start' => true]);
 
         $this->assertCommandIsSuccessful($firstStartExecutionResult);
-        $storedRunAfterFirstStart = $this->getRunStore()->findLast();
+        $storedRunAfterFirstStart = $this->getService(ScheduledConfigurationBackupRunStore::class)->findLast();
         $this->assertNotNull($storedRunAfterFirstStart);
         $this->assertNull($storedRunAfterFirstStart->ranAt);
         $this->assertNull($storedRunAfterFirstStart->status);
         $this->assertEquals(new DateTimeImmutable('2026-12-08 03:00:00'), $storedRunAfterFirstStart->nextRunAt);
-        $runFileContentsAfterFirstStart = file_get_contents($this->dataDirectory . '/' . self::RUN_FILE_NAME);
+        $runFileContentsAfterFirstStart = file_get_contents($this->getTemporarySqliteDirectory() . '/' . self::RUN_FILE_NAME);
 
         static::mockTime(new DateTimeImmutable('2026-12-10 08:00:00'));
         $restartExecutionResult = self::runCommand('app:backup:check-schedule', ['--record-worker-start' => true]);
@@ -108,7 +108,7 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
             'Scheduled backups: "0 3 * * *", next run on 11/12/2026 03:00:00 (Europe/Paris).',
             $this->flattenText($restartExecutionResult->getDisplay()),
         );
-        $this->assertSame($runFileContentsAfterFirstStart, file_get_contents($this->dataDirectory . '/' . self::RUN_FILE_NAME));
+        $this->assertSame($runFileContentsAfterFirstStart, file_get_contents($this->getTemporarySqliteDirectory() . '/' . self::RUN_FILE_NAME));
     }
 
     public function testScheduleChangeMovesTheExpectedRunToTheNewScheduleWithoutOverdueWarning(): void
@@ -116,7 +116,7 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
         $this->useDatabaseMode();
         static::mockTime(new DateTimeImmutable('2026-12-07 10:15:00'));
         $this->assertCommandIsSuccessful(self::runCommand('app:backup:check-schedule', ['--record-worker-start' => true]));
-        $runAfterFirstStart = $this->getRunStore()->findLast();
+        $runAfterFirstStart = $this->getService(ScheduledConfigurationBackupRunStore::class)->findLast();
         $this->assertNotNull($runAfterFirstStart);
         $this->assertEquals(new DateTimeImmutable('2026-12-08 03:00:00'), $runAfterFirstStart->nextRunAt);
 
@@ -131,7 +131,7 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
             'Scheduled backups: "0 3 * * 0", next run on 13/12/2026 03:00:00 (Europe/Paris).',
             $this->flattenText($restartExecutionResult->getDisplay()),
         );
-        $runAfterRestart = $this->getRunStore()->findLast();
+        $runAfterRestart = $this->getService(ScheduledConfigurationBackupRunStore::class)->findLast();
         $this->assertNotNull($runAfterRestart);
         $this->assertEquals(new DateTimeImmutable('2026-12-13 03:00:00'), $runAfterRestart->nextRunAt);
         $this->assertSame('0 3 * * 0', $runAfterRestart->scheduleExpression);
@@ -142,7 +142,7 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
     {
         $this->useDatabaseMode();
         $lastRanAt = new DateTimeImmutable('2026-12-07 03:00:00');
-        $this->getRunStore()->save(new ScheduledConfigurationBackupRun(
+        $this->getService(ScheduledConfigurationBackupRunStore::class)->save(new ScheduledConfigurationBackupRun(
             $lastRanAt,
             ConfigurationBackupRecordingStatus::Created,
             new DateTimeImmutable('2026-12-08 03:00:00'),
@@ -154,7 +154,7 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
 
         $this->assertCommandIsSuccessful(self::runCommand('app:backup:check-schedule', ['--record-worker-start' => true]));
 
-        $runAfterRestart = $this->getRunStore()->findLast();
+        $runAfterRestart = $this->getService(ScheduledConfigurationBackupRunStore::class)->findLast();
         $this->assertNotNull($runAfterRestart);
         $this->assertEquals($lastRanAt, $runAfterRestart->ranAt);
         $this->assertSame(ConfigurationBackupRecordingStatus::Created, $runAfterRestart->status);
@@ -165,7 +165,7 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
     public function testWorkerStartThatCannotStoreTheExpectedRunOnlyWarns(): void
     {
         $this->useDatabaseMode();
-        mkdir($this->dataDirectory . '/' . self::RUN_FILE_NAME);
+        mkdir($this->getTemporarySqliteDirectory() . '/' . self::RUN_FILE_NAME);
 
         $executionResult = self::runCommand('app:backup:check-schedule', ['--record-worker-start' => true]);
 
@@ -180,7 +180,7 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
     public function testWorkerStartThatCannotReplaceTheStoredRunOnlyWarnsAndKeepsIt(): void
     {
         $this->useDatabaseMode();
-        $runFilePath = $this->dataDirectory . '/' . self::RUN_FILE_NAME;
+        $runFilePath = $this->getTemporarySqliteDirectory() . '/' . self::RUN_FILE_NAME;
         $storedRunFileContents = '{"ranAt":"2026-12-03T02:00:00.000000Z","status":"created","nextRunAt":"2026-12-06T02:00:00.000000Z","scheduleExpression":"0 3 * * 0"}';
         file_put_contents($runFilePath, $storedRunFileContents);
         static::getContainer()->set(ScheduledConfigurationBackupRunStore::class, $this->buildRunStoreWhoseWritesFail());
@@ -199,8 +199,8 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
 
     public function testWorkerStartOnAMissingDataDirectoryOnlyWarnsAndCreatesNothing(): void
     {
-        $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
-        rmdir($this->dataDirectory);
+        $this->useTemporarySqliteDatabase('database');
+        rmdir($this->getTemporarySqliteDirectory());
         self::bootKernel();
 
         $executionResult = self::runCommand('app:backup:check-schedule', ['--record-worker-start' => true]);
@@ -211,7 +211,7 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
             $this->flattenText($executionResult->getDisplay()),
         );
         $this->assertDisplayNamesNeitherTheDataDirectoryNorAnExceptionMessage($executionResult->getDisplay());
-        $this->assertDirectoryDoesNotExist($this->dataDirectory);
+        $this->assertDirectoryDoesNotExist($this->getTemporarySqliteDirectory());
     }
 
     #[Group('slow')]
@@ -220,10 +220,10 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
         $this->useDatabaseMode();
         static::mockTime(new DateTimeImmutable('2026-12-07 10:15:00'));
         $this->assertCommandIsSuccessful(self::runCommand('app:backup:check-schedule', ['--record-worker-start' => true]));
-        $runFileContentsAfterFirstStart = file_get_contents($this->dataDirectory . '/' . self::RUN_FILE_NAME);
+        $runFileContentsAfterFirstStart = file_get_contents($this->getTemporarySqliteDirectory() . '/' . self::RUN_FILE_NAME);
         $restartTime = new DateTimeImmutable('2026-12-10 08:00:00');
         $clock = static::mockTime($restartTime);
-        $lockHolderProcess = $this->startBackupsDirectoryLockHolderProcess($this->dataDirectory, self::LOCK_NAME);
+        $lockHolderProcess = $this->startBackupsDirectoryLockHolderProcess($this->getTemporarySqliteDirectory(), self::LOCK_NAME);
 
         try {
             $restartExecutionResult = self::runCommand('app:backup:check-schedule', ['--record-worker-start' => true]);
@@ -236,14 +236,14 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
             'Scheduled backups: "0 3 * * *", next run on 11/12/2026 03:00:00 (Europe/Paris).',
             trim($this->flattenText($restartExecutionResult->getDisplay())),
         );
-        $this->assertSame($runFileContentsAfterFirstStart, file_get_contents($this->dataDirectory . '/' . self::RUN_FILE_NAME));
+        $this->assertSame($runFileContentsAfterFirstStart, file_get_contents($this->getTemporarySqliteDirectory() . '/' . self::RUN_FILE_NAME));
         $this->assertEquals($restartTime, $clock->now());
     }
 
     public function testScheduleChangeReadsAndReplacesTheStoredRunUnderTheLockSoARunStoredMeanwhileIsKept(): void
     {
         $this->useDatabaseMode();
-        $runFilePath = $this->dataDirectory . '/' . self::RUN_FILE_NAME;
+        $runFilePath = $this->getTemporarySqliteDirectory() . '/' . self::RUN_FILE_NAME;
         file_put_contents($runFilePath, '{"ranAt":"2026-12-03T02:00:00.000000Z","status":"created","nextRunAt":"2026-12-06T02:00:00.000000Z","scheduleExpression":"0 3 * * 0"}');
         $storeOfTheSchedulerOfThePreviousSchedule = $this->buildRunStore(new Filesystem());
         $runOfTheSchedulerOfThePreviousSchedule = new ScheduledConfigurationBackupRun(
@@ -293,7 +293,7 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
     public function testScheduleChangeKeepsTheExpectedRunThatAnotherStartOfTheSameScheduleStoredMeanwhile(): void
     {
         $this->useDatabaseMode();
-        $runFilePath = $this->dataDirectory . '/' . self::RUN_FILE_NAME;
+        $runFilePath = $this->getTemporarySqliteDirectory() . '/' . self::RUN_FILE_NAME;
         file_put_contents($runFilePath, '{"ranAt":"2026-12-03T02:00:00.000000Z","status":"created","nextRunAt":"2026-12-06T02:00:00.000000Z","scheduleExpression":"0 3 * * 0"}');
         $storeOfAnotherStartOfTheSameSchedule = $this->buildRunStore(new Filesystem());
         $expectedRunStoredByTheOtherStart = new ScheduledConfigurationBackupRun(
@@ -344,27 +344,13 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
     {
         $displayWithoutWhitespace = (string) preg_replace('/\s+/', '', $display);
 
-        $this->assertStringNotContainsString((string) preg_replace('/\s+/', '', $this->dataDirectory), $displayWithoutWhitespace);
+        $this->assertStringNotContainsString((string) preg_replace('/\s+/', '', $this->getTemporarySqliteDirectory()), $displayWithoutWhitespace);
         $this->assertStringNotContainsString('Diskfull', $displayWithoutWhitespace);
-    }
-
-    private function useDatabaseMode(): void
-    {
-        $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
-        $this->createDatabaseSchema(self::bootKernel());
-    }
-
-    private function getRunStore(): ScheduledConfigurationBackupRunStore
-    {
-        $runStore = static::getContainer()->get(ScheduledConfigurationBackupRunStore::class);
-        $this->assertInstanceOf(ScheduledConfigurationBackupRunStore::class, $runStore);
-
-        return $runStore;
     }
 
     private function buildRunStore(Filesystem $filesystemUsedToRead): ScheduledConfigurationBackupRunStore
     {
-        $dataDirectory = $this->dataDirectory;
+        $dataDirectory = $this->getTemporarySqliteDirectory();
         $geolocDataDirectoryProvider = static fn (): GeolocDataDirectory => new GeolocDataDirectory($dataDirectory);
 
         return new ScheduledConfigurationBackupRunStore(
@@ -382,7 +368,7 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
                 throw new IOException('Disk full', path: $filename);
             }
         };
-        $dataDirectory = $this->dataDirectory;
+        $dataDirectory = $this->getTemporarySqliteDirectory();
         $geolocDataDirectoryProvider = static fn (): GeolocDataDirectory => new GeolocDataDirectory($dataDirectory);
 
         return new ScheduledConfigurationBackupRunStore(
@@ -390,13 +376,5 @@ class ConfigurationBackupScheduleCommandTest extends KernelTestCase
             new DataDirectoryLock(new MockClock(), $geolocDataDirectoryProvider),
             $geolocDataDirectoryProvider,
         );
-    }
-
-    /**
-     * The blocks of the console style wrap long lines, which would split a sentence.
-     */
-    private function flattenText(string $text): string
-    {
-        return (string) preg_replace('/\s+/', ' ', $text);
     }
 }
