@@ -29,12 +29,12 @@ afterEach(() => {
     delete globalThis.DOMParser;
 });
 
-function openPage({ sessionStorage = createFakeSessionStorage(), navigationType = 'navigate' } = {}) {
-    const { pathname, search } = new URL(MAP_ADDRESS);
+function openPage({ sessionStorage = createFakeSessionStorage(), navigationType = 'navigate', address = MAP_ADDRESS } = {}) {
+    const { pathname, search } = new URL(address);
     const pageOpenedAt = Date.now();
     const reload = mock.fn();
     const pageWindow = {
-        location: { href: MAP_ADDRESS, pathname, search, reload },
+        location: { href: address, pathname, search, reload },
         performance: {
             timeOrigin: pageOpenedAt,
             now: () => Date.now() - pageOpenedAt,
@@ -167,10 +167,37 @@ test('a page accepted once after each reload, then refused, still spaces out its
 
     for (const delayMinutes of [1, 5, 15]) {
         const { reloader } = openPage({ sessionStorage, navigationType: 'reload' });
+        const lastMomentRefusedMs = delayMinutes * MINUTE_MS - 1;
+        mock.timers.tick(lastMomentRefusedMs);
         reloader.forgetOldReloads();
-        await assertNextReloadIsAllowedAfter(reloader, delayMinutes * MINUTE_MS);
+        assert.equal(await reloader.canReload(REFUSED_BY_SERVER), false);
+        mock.timers.tick(1);
+        assert.equal(await reloader.canReload(REFUSED_BY_SERVER), true);
         reloader.reload();
     }
+});
+
+test('two maps, or one map at two heights, do not share their reloads', async () => {
+    const sessionStorage = createFakeSessionStorage();
+    openPage({ sessionStorage }).reloader.reload();
+
+    const otherAddresses = ['https://cartes.example/demo?height=500', 'https://cartes.example/depot?height=300&theme=nuit'];
+    for (const address of otherAddresses) {
+        assert.equal(await openPage({ sessionStorage, address }).reloader.canReload(REFUSED_BY_SERVER), true);
+    }
+});
+
+test('a map page that takes 9 s to answer is still loaded', async () => {
+    globalThis.fetch.mock.mockImplementation((address, { signal }) => new Promise((resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason));
+        setTimeout(() => resolve(answerMapPage(NEW_VERSION)()), 9_000);
+    }));
+
+    const pendingCheck = openPage().reloader.canReload(ANOTHER_VERSION);
+    await runPendingPromises();
+    mock.timers.tick(9_000);
+
+    assert.equal(await pendingCheck, true);
 });
 
 const refusedStorages = [

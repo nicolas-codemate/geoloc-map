@@ -216,3 +216,27 @@ test('a loop stopped while the map page is checked never reloads', async () => {
     assert.equal(outdatedPageReloader.reload.mock.callCount(), 0);
     assert.equal(refresh.mock.callCount(), 1);
 });
+
+test('a loop that starts removes the notice left by a previous one', async () => {
+    const { connectionNotice } = await startLoop({ requestRefresh: neverAnswer });
+
+    assert.equal(connectionNotice.hide.mock.callCount(), 1);
+});
+
+test('no refresh is sent while the map page is checked', async () => {
+    const { refresh } = await startLoop({ requestRefresh: answerRefusal, canReload: () => new Promise(() => {}) });
+
+    await tick(60_000);
+
+    assert.equal(refresh.mock.callCount(), 1);
+});
+
+test('the notice is written again at each failure, since its text changes after midnight', async () => {
+    const { refresh, connectionNotice, outdatedPageReloader } = await startLoop({ requestRefresh: answerFailure });
+
+    await assertNextRefreshAfter(refresh, 5_000);
+    await assertNextRefreshAfter(refresh, 10_000);
+
+    assert.equal(connectionNotice.show.mock.callCount(), 2);
+    assert.equal(outdatedPageReloader.forgetOldReloads.mock.callCount(), 0);
+});

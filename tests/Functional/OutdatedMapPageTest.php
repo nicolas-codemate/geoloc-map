@@ -7,6 +7,8 @@ namespace App\Tests\Functional;
 use App\Service\MapPageVersion;
 use App\Tests\Support\LivePropsExtractionTrait;
 use App\Tests\Support\MutableMapConfigurationSource;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -73,6 +75,20 @@ class OutdatedMapPageTest extends WebTestCase
         self::assertResponseHeaderSame('X-Live-Redirect', '1');
         self::assertResponseHeaderSame('Location', $expectedLocation);
         self::assertResponseHasHeader(MapPageVersion::HEADER_NAME);
+    }
+
+    public function testAnOutdatedPageIsNotLoggedAsAProblem(): void
+    {
+        $requestLogHandler = new TestHandler();
+        $requestLogger = static::getContainer()->get('monolog.logger.request');
+        $this->assertInstanceOf(Logger::class, $requestLogger);
+        $requestLogger->pushHandler($requestLogHandler);
+
+        $this->refreshMap(['mapName' => self::MAP_NAME, '@checksum' => self::REFUSED_CHECKSUM]);
+
+        self::assertResponseStatusCodeSame(Response::HTTP_NO_CONTENT);
+        $this->assertFalse($requestLogHandler->hasWarningRecords());
+        $this->assertFalse($requestLogHandler->hasErrorRecords());
     }
 
     /**

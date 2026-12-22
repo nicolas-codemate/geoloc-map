@@ -96,6 +96,20 @@ test('positions of another version are shown and tell that the page is outdated'
     assert.deepEqual(describeRefreshAnswer(answer, OPEN_VERSION), { hasNewPositions: true, outdatedPageReason: OutdatedPageReason.ANOTHER_VERSION });
 });
 
+test('a page without a version is never outdated because of a version', async () => {
+    answerWith(200, { 'Content-Type': LIVE_CONTENT_TYPE, 'X-Geoloc-Map-Version': OTHER_VERSION }, LIVE_HTML);
+
+    const answer = await sendRefresh().promise;
+
+    assert.deepEqual(describeRefreshAnswer(answer, null), { hasNewPositions: true, outdatedPageReason: null });
+});
+
+test('a refresh waits longer than a server whose name server does not answer', () => {
+    const slowestServerAnswerMs = 24_100;
+
+    assert.ok(REFRESH_TIMEOUT_MS > slowestServerAnswerMs);
+});
+
 test('a connection closed before the answer becomes an error answer', async () => {
     answerRequest = (request) => request.socket.destroy();
 
