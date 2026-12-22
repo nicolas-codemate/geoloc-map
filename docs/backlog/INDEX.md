@@ -14,6 +14,7 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Conclure une tentative de synchronisation au même endroit pour SFTP/S3 et pour l'e-mail](conclure-une-tentative-de-synchronisation-au-meme-endroit-po.md) | technical_debt | #86 |
 | [Confier la relecture des champs restaurés à chaque contrôleur plutôt qu'à des événements rejoués](confier-la-relecture-des-champs-restaures-a-chaque-controleu.md) | technical_debt | #87 |
 | [Construire les champs du formulaire du test de parité avec TimeRuleSettings](construire-les-champs-du-formulaire-du-test-de-parite-avec-t.md) | technical_debt | #145 |
+| [Construire les règles d'une carte de la base hors de MapScheduleStateCalculator](construire-les-regles-d-une-carte-de-la-base-hors-de-mapsche.md) | technical_debt | #204 |
 | [Couper le suivi sur tout déplacement non programmatique, sans fenêtre de temps](couper-le-suivi-sur-tout-deplacement-non-programmatique-sans.md) | technical_debt | #147 |
 | [Couvrir le retrait des en-têtes des Early Hints par un test sur un vrai serveur](couvrir-le-retrait-des-en-tetes-des-early-hints-par-un-test.md) | test_gap | #172 |
 | [Dates et dernière erreur de la destination e-mail partagées entre conteneurs](dates-et-derniere-erreur-de-la-destination-e-mail-partagees.md) | technical_debt | #82 |
@@ -23,7 +24,9 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Dire que le dossier des sauvegardes est illisible au lieu de « Aucune sauvegarde pour l'instant »](dire-que-le-dossier-des-sauvegardes-est-illisible-au-lieu-de.md) | bug | #199 |
 | [Donner à DayMatcher le format français de ses dates](donner-a-daymatcher-le-format-francais-de-ses-dates.md) | technical_debt | #85 |
 | [Écrire dans le glossaire la règle des suffixes Result et Status, énumérations comprises](ecrire-dans-le-glossaire-la-regle-des-suffixes-result-et-sta.md) | technical_debt | #84 |
+| [Écrire une seule fois l'erreur d'un objet qui ne se déchiffre pas en mode database](ecrire-une-seule-fois-l-erreur-d-un-objet-qui-ne-se-dechiffr.md) | bug | #204 |
 | [Empêcher un POST d'un autre site de remplacer le cookie de session de l'administration](empecher-un-post-d-un-autre-site-de-remplacer-le-cookie-de-se.md) | bug | #163 |
+| [Espacer les appels à une source qui échoue](espacer-les-appels-a-une-source-qui-echoue.md) | technical_debt | #204 |
 | [Griser tous les boutons d'envoi d'un formulaire occupé, pas seulement « Enregistrer »](griser-tous-les-boutons-d-envoi-d-un-formulaire-occupe-pas-se.md) | technical_debt | #150 |
 | [Le budget de 10 s de l'envoi après une sauvegarde dure une heure de plus au passage à l'heure d'hiver](le-budget-de-10-s-de-l-envoi-apres-une-sauvegarde-dure-une-h.md) | bug | #86 |
 | [Les autres messages « Check GEOLOC_ENCRYPTION_KEY » ne nomment pas le fichier de clé](les-autres-messages-check-geoloc-encryption-key-ne-nomment-p.md) | product | #182 |
