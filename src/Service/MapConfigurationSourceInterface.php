@@ -13,11 +13,6 @@ interface MapConfigurationSourceInterface
      */
     public function findByMapName(string $mapName): ?array;
 
-    /**
-     * @return list<array<string, mixed>>
-     */
-    public function findAll(): array;
-
     public function hasMapNamed(string $mapName): bool;
 
     /**

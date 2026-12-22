@@ -38,7 +38,10 @@ final readonly class PivotValueChecker
 
     public function reportViolations(mixed $value, Constraint $constraint, string $path, PivotMessages $messages): bool
     {
-        return $this->reportFoundViolations($this->findViolations($value, $constraint), PivotReadingMode::Strict, $path, $messages, '');
+        $violationMessages = $this->listViolationMessages($value, $constraint);
+        $messages->addErrors($path, $violationMessages);
+
+        return [] === $violationMessages;
     }
 
     /**
@@ -52,24 +55,8 @@ final readonly class PivotValueChecker
         PivotMessages $messages,
         string $consequenceWhenTolerant,
     ): bool {
-        return $this->reportFoundViolations($this->findViolations($value, $constraint), $readingMode, $path, $messages, $consequenceWhenTolerant);
-    }
-
-    public function reportFoundViolations(
-        ConstraintViolationListInterface $violations,
-        PivotReadingMode $readingMode,
-        string $path,
-        PivotMessages $messages,
-        string $consequenceWhenTolerant,
-    ): bool {
-        $violationMessages = [];
-        $violationCodes = [];
-        foreach ($violations as $violation) {
-            $violationMessages[] = (string) $violation->getMessage();
-            $violationCodes[] = $violation->getCode();
-        }
-
-        $messages->addViolations($readingMode, $path, $violationMessages, $consequenceWhenTolerant, $violationCodes);
+        $violationMessages = $this->listViolationMessages($value, $constraint);
+        $messages->addViolations($readingMode, $path, $violationMessages, $consequenceWhenTolerant);
 
         return [] === $violationMessages;
     }

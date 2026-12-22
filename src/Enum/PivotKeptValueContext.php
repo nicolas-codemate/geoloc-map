@@ -7,7 +7,8 @@ namespace App\Enum;
 use App\Model\PivotMessages;
 
 /**
- * Where a tolerant reading keeps a value the import refuses, which decides what its warning tells the reader to do.
+ * Where a reading keeps the four values json mode serves as they are although the import refuses them (a map name, a
+ * refresh interval, a last known position max age, an object URL), which decides what their warning tells the reader to do.
  */
 enum PivotKeptValueContext
 {

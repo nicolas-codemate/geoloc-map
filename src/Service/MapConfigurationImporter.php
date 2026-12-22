@@ -8,7 +8,6 @@ use App\Exception\StaleConfigurationImportException;
 use App\Model\MapConfigurationImportAnalysisResult;
 use App\Model\MapConfigurationImportPreview;
 use App\Model\ModifiedMapPreview;
-use App\Model\PivotValidationResult;
 use App\Model\StoredMapPivot;
 use App\Model\UnreadableGeolocatedObject;
 use App\Repository\MapDefinitionRepository;
@@ -53,7 +52,7 @@ final readonly class MapConfigurationImporter
     }
 
     /**
-     * @see \App\Enum\PivotReadingMode::StrictKeepingJsonModeValues
+     * @see PivotMapConfigurationValidator::validateBackup()
      */
     public function analyseBackupContents(string $fileContents): MapConfigurationImportAnalysisResult
     {
@@ -62,12 +61,12 @@ final readonly class MapConfigurationImporter
 
     public function analyseDecodedConfiguration(mixed $decodedConfiguration): MapConfigurationImportAnalysisResult
     {
-        return self::toAnalysisResult($this->pivotMapConfigurationValidator->validate($decodedConfiguration));
+        return $this->pivotMapConfigurationValidator->validate($decodedConfiguration);
     }
 
     public function analyseDecodedBackup(mixed $decodedConfiguration): MapConfigurationImportAnalysisResult
     {
-        return self::toAnalysisResult($this->pivotMapConfigurationValidator->validateBackup($decodedConfiguration));
+        return $this->pivotMapConfigurationValidator->validateBackup($decodedConfiguration);
     }
 
     /**
@@ -76,7 +75,7 @@ final readonly class MapConfigurationImporter
      */
     public function analyseDecodedConfigurationTolerantly(mixed $decodedConfiguration): MapConfigurationImportAnalysisResult
     {
-        return self::toAnalysisResult($this->pivotMapConfigurationValidator->readFileTolerantly($decodedConfiguration));
+        return $this->pivotMapConfigurationValidator->readFileTolerantly($decodedConfiguration);
     }
 
     /**
@@ -219,13 +218,13 @@ final readonly class MapConfigurationImporter
     private function analyseContentsWith(string $fileContents, callable $analyseDecodedContents): MapConfigurationImportAnalysisResult
     {
         if ($this->startsWithByteOrderMark($fileContents)) {
-            return $this->refuseFile(self::BYTE_ORDER_MARK_MESSAGE);
+            return PivotMapConfigurationValidator::refuseFile(self::BYTE_ORDER_MARK_MESSAGE);
         }
 
         try {
             $decodedConfiguration = json_decode($fileContents, true, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException $jsonException) {
-            return $this->refuseFile(self::describeJsonError($jsonException));
+            return PivotMapConfigurationValidator::refuseFile(self::describeJsonError($jsonException));
         }
 
         return $analyseDecodedContents($decodedConfiguration);
@@ -258,24 +257,6 @@ final readonly class MapConfigurationImporter
         }
 
         return sprintf("Le fichier n'est pas un JSON valide\u{202F}: %s%s.", $cause, $position);
-    }
-
-    private static function toAnalysisResult(PivotValidationResult $validationResult): MapConfigurationImportAnalysisResult
-    {
-        return new MapConfigurationImportAnalysisResult(
-            errors: $validationResult->errors,
-            warnings: $validationResult->warnings,
-            normalizedMapConfigurations: $validationResult->normalizedMapConfigurations,
-        );
-    }
-
-    private function refuseFile(string $message): MapConfigurationImportAnalysisResult
-    {
-        return new MapConfigurationImportAnalysisResult(
-            errors: [PivotMapConfigurationValidator::formatFileMessage($message)],
-            warnings: [],
-            normalizedMapConfigurations: [],
-        );
     }
 
     /**

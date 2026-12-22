@@ -16,11 +16,6 @@ final readonly class EmptyMapConfigurationSource implements MapConfigurationSour
         return null;
     }
 
-    public function findAll(): array
-    {
-        return [];
-    }
-
     public function hasMapNamed(string $mapName): bool
     {
         return false;

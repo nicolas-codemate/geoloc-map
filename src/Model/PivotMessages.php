@@ -25,7 +25,7 @@ final class PivotMessages
     public const string MAP_NAME_RESTORED_AS_STORED_MESSAGE = "Le nom « %s » est restauré tel qu'il était enregistré, avec la même adresse publique : renommer la carte dans l'administration change cette adresse.";
 
     /**
-     * @var list<array{path: string, message: string, violationCode: ?string}>
+     * @var list<string>
      */
     private array $errors = [];
 
@@ -34,19 +34,30 @@ final class PivotMessages
      */
     private array $warnings = [];
 
+    /**
+     * @param PivotKeptValueContext|null $keptValueContext null when the reading refuses or replaces the values json mode keeps
+     */
     public function __construct(
-        public readonly PivotKeptValueContext $keptValueContext = PivotKeptValueContext::JsonModeLog,
+        public readonly ?PivotKeptValueContext $keptValueContext = null,
     ) {
     }
 
-    public function addError(string $path, string $message, ?string $violationCode = null): void
+    public function addError(string $path, string $message): void
     {
-        $this->errors[] = ['path' => $path, 'message' => $message, 'violationCode' => $violationCode];
+        $this->errors[] = self::formatMessage($path, $message);
     }
 
     public function addWarning(string $path, string $message): void
     {
         $this->warnings[] = self::formatMessage($path, $message);
+    }
+
+    /**
+     * @param list<string> $violationMessages
+     */
+    public function addWarningWithConsequence(string $path, array $violationMessages, string $consequence, string $messageSuffix = ''): void
+    {
+        $this->addWarning($path, implode(' ', $violationMessages) . $messageSuffix . ' ' . $consequence);
     }
 
     public function addErrorOrWarning(PivotReadingMode $readingMode, string $path, string $message, string $consequenceWhenTolerant): void
@@ -59,14 +70,12 @@ final class PivotMessages
      * and states the consequence.
      *
      * @param list<string> $violationMessages
-     * @param list<?string> $violationCodes the code of each violation, in the order of the messages
      */
     public function addViolations(
         PivotReadingMode $readingMode,
         string $path,
         array $violationMessages,
         string $consequenceWhenTolerant,
-        array $violationCodes = [],
         string $messageSuffix = '',
     ): void {
         if ([] === $violationMessages) {
@@ -74,9 +83,19 @@ final class PivotMessages
         }
 
         match ($readingMode) {
-            PivotReadingMode::Strict, PivotReadingMode::StrictKeepingJsonModeValues => $this->addErrorsWithCodes($path, $violationMessages, $violationCodes, $messageSuffix),
-            PivotReadingMode::Tolerant => $this->addWarning($path, implode(' ', $violationMessages) . $messageSuffix . ' ' . $consequenceWhenTolerant),
+            PivotReadingMode::Strict => $this->addErrors($path, $violationMessages, $messageSuffix),
+            PivotReadingMode::Tolerant => $this->addWarningWithConsequence($path, $violationMessages, $consequenceWhenTolerant, $messageSuffix),
         };
+    }
+
+    /**
+     * @param list<string> $violationMessages
+     */
+    public function addErrors(string $path, array $violationMessages, string $messageSuffix = ''): void
+    {
+        foreach ($violationMessages as $violationMessage) {
+            $this->addError($path, $violationMessage . $messageSuffix);
+        }
     }
 
     public function appendWarningsFrom(self $source): void
@@ -88,32 +107,9 @@ final class PivotMessages
 
     public function appendErrorsAsWarnings(self $source, string $consequence): void
     {
-        foreach ($source->getErrors() as $error) {
+        foreach ($source->errors as $error) {
             $this->warnings[] = $error . ' ' . $consequence;
         }
-    }
-
-    /**
-     * @return list<string> the messages removed, without their path
-     */
-    public function removeErrorsWithViolationCode(string $path, string $violationCode): array
-    {
-        $removedMessages = [];
-        $keptErrors = [];
-
-        foreach ($this->errors as $error) {
-            if ($error['path'] === $path && $error['violationCode'] === $violationCode) {
-                $removedMessages[] = $error['message'];
-
-                continue;
-            }
-
-            $keptErrors[] = $error;
-        }
-
-        $this->errors = $keptErrors;
-
-        return $removedMessages;
     }
 
     public function hasErrors(): bool
@@ -126,10 +122,7 @@ final class PivotMessages
      */
     public function getErrors(): array
     {
-        return array_map(
-            static fn(array $error): string => self::formatMessage($error['path'], $error['message']),
-            $this->errors,
-        );
+        return $this->errors;
     }
 
     /**
@@ -138,17 +131,6 @@ final class PivotMessages
     public function getWarnings(): array
     {
         return $this->warnings;
-    }
-
-    /**
-     * @param list<string> $violationMessages
-     * @param list<?string> $violationCodes
-     */
-    private function addErrorsWithCodes(string $path, array $violationMessages, array $violationCodes, string $messageSuffix): void
-    {
-        foreach ($violationMessages as $violationIndex => $violationMessage) {
-            $this->addError($path, $violationMessage . $messageSuffix, $violationCodes[$violationIndex] ?? null);
-        }
     }
 
     public static function formatMessage(string $path, string $message): string

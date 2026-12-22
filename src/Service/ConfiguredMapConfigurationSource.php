@@ -36,11 +36,6 @@ final readonly class ConfiguredMapConfigurationSource implements MapConfiguratio
         return $this->activeSource()->findByMapName($mapName);
     }
 
-    public function findAll(): array
-    {
-        return $this->activeSource()->findAll();
-    }
-
     public function hasMapNamed(string $mapName): bool
     {
         return $this->activeSource()->hasMapNamed($mapName);

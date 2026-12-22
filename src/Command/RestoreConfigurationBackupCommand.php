@@ -125,7 +125,7 @@ final readonly class RestoreConfigurationBackupCommand
         $io->success([
             sprintf(
                 '%d map(s) restored from backup %s: the stored configuration is replaced.',
-                count($restoreResult->analysisResult->normalizedMapConfigurations),
+                $restoreResult->analysisResult->countMaps(),
                 $backupId,
             ),
             $beforeRestoreLine,

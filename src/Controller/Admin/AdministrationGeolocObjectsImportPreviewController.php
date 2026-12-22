@@ -56,7 +56,7 @@ class AdministrationGeolocObjectsImportPreviewController extends AbstractControl
         $this->geolocObjectsImportPreviewSession->remember($proposal->getContentFingerprint(), $configurationFingerprint);
 
         return $this->render('admin/configuration/geoloc_objects_preview.html.twig', [
-            'importedMapCount' => count($tolerantAnalysisResult->normalizedMapConfigurations),
+            'importedMapCount' => $tolerantAnalysisResult->countMaps(),
             'importWarnings' => $tolerantAnalysisResult->warnings,
             'importPreview' => $importPreview,
         ]);

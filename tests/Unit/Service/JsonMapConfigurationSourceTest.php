@@ -54,20 +54,6 @@ class JsonMapConfigurationSourceTest extends TestCase
         $this->assertFalse($source->hasMapNamed(''));
     }
 
-    public function testFindAllReturnsEveryMapConfigurationInOrder(): void
-    {
-        $source = new JsonMapConfigurationSource([
-            ['mapName' => 'first_map'],
-            'not an array',
-            ['mapName' => 'second_map'],
-        ]);
-
-        $this->assertSame(
-            [['mapName' => 'first_map'], ['mapName' => 'second_map']],
-            $source->findAll(),
-        );
-    }
-
     public function testJsonModeHasNoManualClosure(): void
     {
         $source = new JsonMapConfigurationSource([['mapName' => 'first_map']]);

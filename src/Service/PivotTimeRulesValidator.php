@@ -79,7 +79,7 @@ final readonly class PivotTimeRulesValidator
             $messages->addErrorOrWarning($readingMode, $timeRulePath, self::TIME_RULE_NOT_AN_OBJECT_MESSAGE, self::TIME_RULE_IGNORED_MESSAGE);
 
             return match ($readingMode) {
-                PivotReadingMode::Strict, PivotReadingMode::StrictKeepingJsonModeValues => [],
+                PivotReadingMode::Strict => [],
                 PivotReadingMode::Tolerant => null,
             };
         }
@@ -93,7 +93,7 @@ final readonly class PivotTimeRulesValidator
 
         $ruleIsDropped = match ($readingMode) {
             // The import goes on to the slots, so one file reports the errors of its days and of its slots together.
-            PivotReadingMode::Strict, PivotReadingMode::StrictKeepingJsonModeValues => false,
+            PivotReadingMode::Strict => false,
             PivotReadingMode::Tolerant => null === $keptDays,
         };
         if ($ruleIsDropped) {
@@ -156,7 +156,7 @@ final readonly class PivotTimeRulesValidator
         }
 
         $keptDays = match ($readingMode) {
-            PivotReadingMode::Strict, PivotReadingMode::StrictKeepingJsonModeValues => $days,
+            PivotReadingMode::Strict => $days,
             PivotReadingMode::Tolerant => $validDays,
         };
         if ([] === $keptDays) {
@@ -194,13 +194,13 @@ final readonly class PivotTimeRulesValidator
             $messages->addErrorOrWarning($readingMode, $timeSlotsPath, self::TIME_SLOTS_NOT_A_LIST_MESSAGE, self::TIME_RULE_IGNORED_MESSAGE);
 
             return match ($readingMode) {
-                PivotReadingMode::Strict, PivotReadingMode::StrictKeepingJsonModeValues => [...$normalizedTimeRule, 'timeSlots' => []],
+                PivotReadingMode::Strict => [...$normalizedTimeRule, 'timeSlots' => []],
                 PivotReadingMode::Tolerant => null,
             };
         }
 
         $keptTimeSlots = match ($readingMode) {
-            PivotReadingMode::Strict, PivotReadingMode::StrictKeepingJsonModeValues => $this->validateEveryTimeSlot($timeSlots, $timeSlotsPath, $messages),
+            PivotReadingMode::Strict => $this->validateEveryTimeSlot($timeSlots, $timeSlotsPath, $messages),
             PivotReadingMode::Tolerant => $this->keepTimeSlotsThatFitTogether($timeSlots, $timeSlotsPath, $messages),
         };
         if (null === $keptTimeSlots) {
@@ -278,7 +278,7 @@ final readonly class PivotTimeRulesValidator
 
             $violationMessages = $this->valueChecker->listViolationMessages([...$keptTimeSlots, $normalizedTimeSlot], new TimeSlotsRequirements());
             if ([] !== $violationMessages) {
-                $messages->addViolations(PivotReadingMode::Tolerant, $timeSlotPath, $violationMessages, self::TIME_SLOT_IGNORED_MESSAGE);
+                $messages->addWarningWithConsequence($timeSlotPath, $violationMessages, self::TIME_SLOT_IGNORED_MESSAGE);
 
                 continue;
             }
@@ -287,7 +287,7 @@ final readonly class PivotTimeRulesValidator
         }
 
         if ([] === $keptTimeSlots) {
-            $messages->addViolations(PivotReadingMode::Tolerant, $timeSlotsPath, [new TimeSlotsRequirements()->noTimeSlotMessage], self::TIME_RULE_IGNORED_MESSAGE);
+            $messages->addWarningWithConsequence($timeSlotsPath, [new TimeSlotsRequirements()->noTimeSlotMessage], self::TIME_RULE_IGNORED_MESSAGE);
 
             return null;
         }

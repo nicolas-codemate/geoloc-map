@@ -24,7 +24,7 @@
         <section>
             <h2>Aucune carte pour l'instant.</h2>
             {% if proposalStatus == constant('App\\Enum\\GeolocObjectsImportProposalStatus::Importable') %}
-                <p data-geoloc-objects-import-proposal>GEOLOC_OBJECTS contient {{ count_with_noun(geolocObjectsImportProposal.analysisResult.normalizedMapConfigurations|length, 'carte', 'cartes') }} : importez-les pour retrouver les cartes que le mode json servait. L'aperçu montre, avant l'import, chaque valeur à corriger ensuite.</p>
+                <p data-geoloc-objects-import-proposal>GEOLOC_OBJECTS contient {{ count_with_noun(geolocObjectsImportProposal.analysisResult.countMaps, 'carte', 'cartes') }} : importez-les pour retrouver les cartes que le mode json servait. L'aperçu montre, avant l'import, chaque valeur à corriger ensuite.</p>
                 {{ _self.firstMapActions(path('admin_geoloc_objects_import_preview')) }}
             {% elseif proposalStatus == constant('App\\Enum\\GeolocObjectsImportProposalStatus::NoImportableMap') %}
                 <p data-geoloc-objects-no-importable-map>GEOLOC_OBJECTS ne contient aucune carte importable : le mode json n'en servait aucune. <a href="{{ path('admin_geoloc_objects_import_preview') }}">Voir le détail</a></p>

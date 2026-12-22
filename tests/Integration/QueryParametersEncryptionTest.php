@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Entity\GeolocatedObjectDefinition;
 use App\Entity\MapDefinition;
 use App\Repository\MapDefinitionRepository;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
@@ -65,7 +66,7 @@ class QueryParametersEncryptionTest extends KernelTestCase
             ],
         ]]);
 
-        $geolocatedObjects = $this->findStoredMap()->getGeolocatedObjects()->getValues();
+        $geolocatedObjects = $this->findStoredGeolocatedObjects();
 
         $this->assertCount(3, $geolocatedObjects);
         $this->assertSame(self::QUERY_PARAMETERS_WITH_SECRETS, $geolocatedObjects[0]->getQueryParameters());
@@ -82,7 +83,7 @@ class QueryParametersEncryptionTest extends KernelTestCase
 
         $this->expectException(DecryptionFailedException::class);
 
-        $this->findStoredMap();
+        $this->findStoredGeolocatedObjects();
     }
 
     public function testValueStoredWithAnotherKeyIsRefused(): void
@@ -96,7 +97,7 @@ class QueryParametersEncryptionTest extends KernelTestCase
 
         $this->expectException(DecryptionFailedException::class);
 
-        $this->findStoredMap();
+        $this->findStoredGeolocatedObjects();
     }
 
     public function testMigrationEncryptsQueryParametersStoredBefore(): void
@@ -110,7 +111,7 @@ class QueryParametersEncryptionTest extends KernelTestCase
         $this->migrateDatabaseSuccessfully($kernel);
 
         $this->assertDatabaseFilesHoldTheMapNameButNoSecret();
-        $geolocatedObjects = $this->findStoredMap()->getGeolocatedObjects()->getValues();
+        $geolocatedObjects = $this->findStoredGeolocatedObjects();
         $this->assertCount(3, $geolocatedObjects);
         foreach ($geolocatedObjects as $geolocatedObject) {
             $this->assertSame(self::QUERY_PARAMETERS_WITH_SECRETS, $geolocatedObject->getQueryParameters());
@@ -188,7 +189,10 @@ class QueryParametersEncryptionTest extends KernelTestCase
         }
     }
 
-    private function findStoredMap(): MapDefinition
+    /**
+     * @return list<GeolocatedObjectDefinition>
+     */
+    private function findStoredGeolocatedObjects(): array
     {
         $entityManager = static::getContainer()->get(EntityManagerInterface::class);
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
@@ -196,10 +200,10 @@ class QueryParametersEncryptionTest extends KernelTestCase
 
         $mapDefinitionRepository = static::getContainer()->get(MapDefinitionRepository::class);
         $this->assertInstanceOf(MapDefinitionRepository::class, $mapDefinitionRepository);
-        $mapDefinition = $mapDefinitionRepository->findOneWithTimeRulesAndGeolocatedObjectsByName(self::MAP_NAME);
+        $mapDefinition = $mapDefinitionRepository->findOneWithTimeRulesByName(self::MAP_NAME);
         $this->assertInstanceOf(MapDefinition::class, $mapDefinition);
 
-        return $mapDefinition;
+        return array_values($mapDefinition->getGeolocatedObjects()->toArray());
     }
 
     private function fetchRawQueryParameters(string $geolocatedObjectName): string

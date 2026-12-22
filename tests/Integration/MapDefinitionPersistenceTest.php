@@ -168,7 +168,7 @@ class MapDefinitionPersistenceTest extends KernelTestCase
         $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
         $this->entityManager->clear();
 
-        $reloadedMapDefinition = $this->mapDefinitionRepository->findOneWithTimeRulesAndGeolocatedObjectsByName('delivery_van');
+        $reloadedMapDefinition = $this->mapDefinitionRepository->findOneWithTimeRulesByName('delivery_van');
 
         $this->assertInstanceOf(MapDefinition::class, $reloadedMapDefinition);
         $this->assertSame('delivery_van', $reloadedMapDefinition->getName());
@@ -221,7 +221,7 @@ class MapDefinitionPersistenceTest extends KernelTestCase
         $this->getDatabaseConnection()->executeStatement('UPDATE geolocated_object_definition SET position = position + 10');
         $this->getDatabaseConnection()->executeStatement('UPDATE geolocated_object_definition SET position = 11 - position');
 
-        $reloadedMapDefinition = $this->mapDefinitionRepository->findOneWithTimeRulesAndGeolocatedObjectsByName('delivery_van');
+        $reloadedMapDefinition = $this->mapDefinitionRepository->findOneWithTimeRulesByName('delivery_van');
 
         $this->assertInstanceOf(MapDefinition::class, $reloadedMapDefinition);
         $reloadedTimeRuleDays = array_map(
@@ -240,7 +240,7 @@ class MapDefinitionPersistenceTest extends KernelTestCase
     {
         $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
 
-        $this->assertNull($this->mapDefinitionRepository->findOneWithTimeRulesAndGeolocatedObjectsByName('unknown_map'));
+        $this->assertNull($this->mapDefinitionRepository->findOneWithTimeRulesByName('unknown_map'));
     }
 
     public function testAllMapsAreReloadedOnceEachInInsertionOrder(): void
@@ -250,7 +250,7 @@ class MapDefinitionPersistenceTest extends KernelTestCase
         $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('alpha_map');
         $this->entityManager->clear();
 
-        $reloadedMapDefinitions = $this->mapDefinitionRepository->findAllWithTimeRulesAndGeolocatedObjects();
+        $reloadedMapDefinitions = $this->mapDefinitionRepository->findAllWithTimeRules();
 
         $this->assertTrue($this->mapDefinitionRepository->hasAnyMapDefinition());
         $reloadedMapNames = array_map(
@@ -283,7 +283,7 @@ class MapDefinitionPersistenceTest extends KernelTestCase
         $this->entityManager->clear();
 
         $this->assertTrue($isReplaced);
-        $reloadedMapDefinition = $this->mapDefinitionRepository->findOneWithTimeRulesAndGeolocatedObjectsByName('delivery_van');
+        $reloadedMapDefinition = $this->mapDefinitionRepository->findOneWithTimeRulesByName('delivery_van');
         $this->assertInstanceOf(MapDefinition::class, $reloadedMapDefinition);
         $timeRules = $reloadedMapDefinition->getTimeRules()->getValues();
         $this->assertSame([['Sunday'], ['labor_day'], ['Monday']], array_map(static fn (TimeRuleDefinition $timeRule): array => $timeRule->getDays(), $timeRules));

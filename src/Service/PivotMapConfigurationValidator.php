@@ -6,11 +6,10 @@ namespace App\Service;
 
 use App\Enum\PivotKeptValueContext;
 use App\Enum\PivotReadingMode;
+use App\Model\MapConfigurationImportAnalysisResult;
+use App\Model\PivotMapNameRegistry;
 use App\Model\PivotMessages;
-use App\Model\PivotNameRegistry;
-use App\Model\PivotServedMapNameRegistry;
 use App\Model\PivotTolerantReadingResult;
-use App\Model\PivotValidationResult;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
@@ -49,19 +48,19 @@ final readonly class PivotMapConfigurationValidator
         );
     }
 
-    public function validate(mixed $decodedMapConfigurations): PivotValidationResult
+    public function validate(mixed $decodedMapConfigurations): MapConfigurationImportAnalysisResult
     {
-        return $this->validateFile($decodedMapConfigurations, PivotReadingMode::Strict, new PivotMessages());
+        return $this->readFile($decodedMapConfigurations, PivotReadingMode::Strict, new PivotMessages());
     }
 
     /**
-     * @see PivotReadingMode::StrictKeepingJsonModeValues
+     * The restoration of a backup refuses what the import refuses, except the values json mode keeps, which are warnings.
      */
-    public function validateBackup(mixed $decodedMapConfigurations): PivotValidationResult
+    public function validateBackup(mixed $decodedMapConfigurations): MapConfigurationImportAnalysisResult
     {
-        return $this->validateFile(
+        return $this->readFile(
             $decodedMapConfigurations,
-            PivotReadingMode::StrictKeepingJsonModeValues,
+            PivotReadingMode::Strict,
             new PivotMessages(PivotKeptValueContext::BackupRestore),
         );
     }
@@ -71,36 +70,9 @@ final readonly class PivotMapConfigurationValidator
      * is every value json mode replaces, drops or keeps although the import refuses it. Refuses the file only when no
      * map is left.
      */
-    public function readFileTolerantly(mixed $decodedMapConfigurations): PivotValidationResult
+    public function readFileTolerantly(mixed $decodedMapConfigurations): MapConfigurationImportAnalysisResult
     {
-        if (!is_array($decodedMapConfigurations)) {
-            return new PivotValidationResult([], [self::formatFileMessage(self::ROOT_NOT_A_LIST_MESSAGE)], []);
-        }
-
-        if ([] === $decodedMapConfigurations) {
-            return new PivotValidationResult([], [self::formatFileMessage(self::NO_MAP_MESSAGE)], []);
-        }
-
-        $messages = new PivotMessages(PivotKeptValueContext::GeolocObjectsImport);
-        if (!array_is_list($decodedMapConfigurations)) {
-            $messages->addWarning(self::ROOT_PATH, self::ROOT_NOT_A_LIST_MESSAGE . ' ' . self::ROOT_OBJECT_READ_AS_A_LIST_MESSAGE);
-        }
-
-        $normalizedMapConfigurations = [];
-        $servedMapNameRegistry = new PivotServedMapNameRegistry();
-
-        foreach (array_values($decodedMapConfigurations) as $mapIndex => $mapConfiguration) {
-            $normalizedMapConfiguration = $this->mapSectionValidator->readMapInFileTolerantly($mapConfiguration, $mapIndex + 1, $servedMapNameRegistry, $messages);
-            if (null !== $normalizedMapConfiguration) {
-                $normalizedMapConfigurations[] = $normalizedMapConfiguration;
-            }
-        }
-
-        if ([] === $normalizedMapConfigurations) {
-            return new PivotValidationResult([], [self::formatFileMessage(self::NO_MAP_SERVED_IN_JSON_MODE_MESSAGE)], $messages->getWarnings());
-        }
-
-        return new PivotValidationResult($normalizedMapConfigurations, [], $messages->getWarnings());
+        return $this->readFile($decodedMapConfigurations, PivotReadingMode::Tolerant, new PivotMessages(PivotKeptValueContext::GeolocObjectsImport));
     }
 
     public static function describeMapByName(string $mapName): string
@@ -139,35 +111,62 @@ final readonly class PivotMapConfigurationValidator
         return new PivotTolerantReadingResult($normalizedTimeRules, $messages->getWarnings());
     }
 
-    public static function formatFileMessage(string $message): string
+    /**
+     * @param list<string> $warnings
+     */
+    public static function refuseFile(string $message, array $warnings = []): MapConfigurationImportAnalysisResult
     {
-        return PivotMessages::formatMessage(self::ROOT_PATH, $message);
+        return new MapConfigurationImportAnalysisResult(
+            errors: [PivotMessages::formatMessage(self::ROOT_PATH, $message)],
+            warnings: $warnings,
+            normalizedMapConfigurations: [],
+        );
     }
 
-    private function validateFile(mixed $decodedMapConfigurations, PivotReadingMode $readingMode, PivotMessages $messages): PivotValidationResult
+    private function readFile(mixed $decodedMapConfigurations, PivotReadingMode $readingMode, PivotMessages $messages): MapConfigurationImportAnalysisResult
     {
-        if (!is_array($decodedMapConfigurations) || !array_is_list($decodedMapConfigurations)) {
-            return new PivotValidationResult([], [self::formatFileMessage(self::ROOT_NOT_A_LIST_MESSAGE)], []);
+        $rootIsRefused = !is_array($decodedMapConfigurations) || match ($readingMode) {
+            PivotReadingMode::Strict => !array_is_list($decodedMapConfigurations),
+            PivotReadingMode::Tolerant => false,
+        };
+        if ($rootIsRefused) {
+            return self::refuseFile(self::ROOT_NOT_A_LIST_MESSAGE);
         }
 
         if ([] === $decodedMapConfigurations) {
-            return new PivotValidationResult([], [self::formatFileMessage(self::NO_MAP_MESSAGE)], []);
+            return self::refuseFile(self::NO_MAP_MESSAGE);
+        }
+
+        if (!array_is_list($decodedMapConfigurations)) {
+            $messages->addWarningWithConsequence(self::ROOT_PATH, [self::ROOT_NOT_A_LIST_MESSAGE], self::ROOT_OBJECT_READ_AS_A_LIST_MESSAGE);
         }
 
         $normalizedMapConfigurations = [];
-        $mapNameRegistry = new PivotNameRegistry();
+        $mapNameRegistry = new PivotMapNameRegistry();
 
-        foreach ($decodedMapConfigurations as $mapIndex => $mapConfiguration) {
-            $normalizedMapConfiguration = $this->mapSectionValidator->validateMapInFile($mapConfiguration, $mapIndex + 1, $mapNameRegistry, $messages, $readingMode);
+        foreach (array_values($decodedMapConfigurations) as $mapIndex => $mapConfiguration) {
+            $normalizedMapConfiguration = $this->mapSectionValidator->readMapInFile($mapConfiguration, $mapIndex + 1, $mapNameRegistry, $messages, $readingMode);
             if (null !== $normalizedMapConfiguration) {
                 $normalizedMapConfigurations[] = $normalizedMapConfiguration;
             }
         }
 
         if ($messages->hasErrors()) {
-            return new PivotValidationResult([], $messages->getErrors(), $messages->getWarnings());
+            return new MapConfigurationImportAnalysisResult(
+                errors: $messages->getErrors(),
+                warnings: $messages->getWarnings(),
+                normalizedMapConfigurations: [],
+            );
         }
 
-        return new PivotValidationResult($normalizedMapConfigurations, [], $messages->getWarnings());
+        if ([] === $normalizedMapConfigurations) {
+            return self::refuseFile(self::NO_MAP_SERVED_IN_JSON_MODE_MESSAGE, $messages->getWarnings());
+        }
+
+        return new MapConfigurationImportAnalysisResult(
+            errors: [],
+            warnings: $messages->getWarnings(),
+            normalizedMapConfigurations: $normalizedMapConfigurations,
+        );
     }
 }

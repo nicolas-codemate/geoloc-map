@@ -9,7 +9,7 @@ final readonly class MapConfigurationImportAnalysisResult
     /**
      * @param list<string>               $errors
      * @param list<string>               $warnings
-     * @param list<array<string, mixed>> $normalizedMapConfigurations empty whenever errors is not
+     * @param list<array<string, mixed>> $normalizedMapConfigurations the maps with their defaults applied and their unknown keys dropped, empty whenever errors is not
      */
     public function __construct(
         public array $errors,
@@ -23,12 +23,17 @@ final readonly class MapConfigurationImportAnalysisResult
         return [] !== $this->errors;
     }
 
+    public function countMaps(): int
+    {
+        return count($this->normalizedMapConfigurations);
+    }
+
     /**
      * e.g. 2 cartes
      */
     public function describeMapCountInFrench(): string
     {
-        $mapCount = count($this->normalizedMapConfigurations);
+        $mapCount = $this->countMaps();
 
         return sprintf('%d %s', $mapCount, $mapCount > 1 ? 'cartes' : 'carte');
     }
