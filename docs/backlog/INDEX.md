@@ -37,6 +37,7 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Partager l'accès au prochain changement mémorisé entre les tests de MapLive](partager-l-acces-au-prochain-changement-memorise-entre-les-t.md) | technical_debt | #145 |
 | [Partager l'échappement des listes affichées par les commandes console](partager-l-echappement-des-listes-affichees-par-les-commande.md) | technical_debt | #169 |
 | [Partager la fin d'un remplacement réussi entre l'import, l'import de GEOLOC_OBJECTS et la restauration](partager-la-fin-d-un-remplacement-reussi-entre-l-import-l-im.md) | technical_debt | #184 |
+| [Placer tous les objets d'une carte quand une source lente en sert plus de douze](placer-tous-les-objets-d-une-carte-quand-une-source-lente-en.md) | bug | #206 |
 | [Porter les contrôleurs de l'administration sur des éléments existants plutôt que sur des `div` en `display: contents`](porter-les-controleurs-de-l-administration-sur-des-elements.md) | technical_debt | #87 |
 | [Précharger les contrôleurs de l'administration utilisés par la page](precharger-les-controleurs-de-l-administration-utilises-par.md) | technical_debt | #87 |
 | [Préciser le sens de « depuis » quand la source n'a pas été appelée pendant une période](preciser-le-sens-de-depuis-quand-la-source-n-a-pas-ete-appel.md) | product | #98 |

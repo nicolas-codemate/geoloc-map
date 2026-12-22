@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Controller;
 
 use App\Service\JsonMapConfigurationSource;
+use App\Service\MapPageVersion;
 use App\Tests\Support\EarlyHintsRecordingMapController;
 use App\Tests\Support\MapConfigBuilderFactory;
 use PHPUnit\Framework\TestCase;
@@ -12,6 +13,7 @@ use Psr\Log\NullLogger;
 use Symfony\Component\Asset\Package;
 use Symfony\Component\Asset\Packages;
 use Symfony\Component\Asset\VersionStrategy\EmptyVersionStrategy;
+use Symfony\Component\DependencyInjection\ParameterBag\ParameterBag;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -57,6 +59,7 @@ class MapControllerEarlyHintsTest extends TestCase
             new Request(),
             new Packages(new Package(new EmptyVersionStrategy())),
             $mapConfigurationSource,
+            new MapPageVersion(new ParameterBag(['container.build_id' => 'a1b2c3d4'])),
         );
     }
 }

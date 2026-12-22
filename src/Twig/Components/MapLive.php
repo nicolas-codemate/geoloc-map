@@ -45,12 +45,14 @@ use Symfony\UX\Map\Marker;
 use Symfony\UX\Map\Point;
 use Throwable;
 
-#[AsLiveComponent]
+#[AsLiveComponent(self::COMPONENT_NAME)]
 final class MapLive
 {
     use DefaultActionTrait;
     use ComponentWithMapTrait;
     use ClockAwareTrait;
+
+    public const string COMPONENT_NAME = 'MapLive';
 
     private const string POSITION_CACHE_KEY_PREFIX = 'geoloc_position_';
     private const string LAST_KNOWN_CACHE_KEY_PREFIX = 'geoloc_last_known_';
