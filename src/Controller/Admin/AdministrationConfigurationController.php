@@ -11,7 +11,7 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationConfigurationController extends AbstractController
 {
-    #[Route('/admin/configuration', name: 'admin_configuration', methods: ['GET'], priority: 1)]
+    #[Route('/admin/configuration', name: 'admin_configuration', methods: ['GET'])]
     public function __invoke(): Response
     {
         $importForm = $this->createForm(ConfigurationImportType::class, null, [

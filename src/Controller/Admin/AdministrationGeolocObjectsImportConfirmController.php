@@ -6,6 +6,7 @@ namespace App\Controller\Admin;
 
 use App\Enum\ConfigurationReplacementStatus;
 use App\Enum\GeolocObjectsImportProposalStatus;
+use App\Form\ExpiredFormMessage;
 use App\Model\ConfigurationReplacementResult;
 use App\Model\GeolocObjectsImportProposal;
 use App\Service\ConfigurationReplacer;
@@ -21,7 +22,7 @@ use Symfony\Component\Routing\Attribute\Route;
 class AdministrationGeolocObjectsImportConfirmController extends AbstractController
 {
     use AnnouncesConfigurationReplacementTrait;
-    use RedirectsExpiredFormTrait;
+    use RedirectsWithFlashTrait;
 
     public const string NO_PREVIEWED_IMPORT_MESSAGE = "Aucun aperçu de l'import de GEOLOC_OBJECTS : vérifiez cet aperçu avant d'importer.";
 
@@ -37,16 +38,16 @@ class AdministrationGeolocObjectsImportConfirmController extends AbstractControl
     ) {
     }
 
-    #[Route('/admin/configuration/geoloc-objects/confirm', name: 'admin_geoloc_objects_import_confirm', methods: ['POST'], priority: 1)]
+    #[Route('/admin/configuration/geoloc-objects/confirm', name: 'admin_geoloc_objects_import_confirm', methods: ['POST'])]
     public function __invoke(Request $request): Response
     {
         if (!$this->isCsrfTokenValid('confirm-geoloc-objects-import', $request->getPayload()->getString('_token'))) {
-            return $this->redirectToRouteWithExpiredFormMessage('admin_geoloc_objects_import_preview');
+            return $this->redirectWithFlash('error', ExpiredFormMessage::TEXT, 'admin_geoloc_objects_import_preview');
         }
 
         $previewedFingerprints = $this->geolocObjectsImportPreviewSession->findPreviewedFingerprints();
         if (null === $previewedFingerprints) {
-            return $this->redirectWithError('admin_geoloc_objects_import_preview', self::NO_PREVIEWED_IMPORT_MESSAGE);
+            return $this->redirectWithFlash('error', self::NO_PREVIEWED_IMPORT_MESSAGE, 'admin_geoloc_objects_import_preview');
         }
 
         $proposal = $this->geolocObjectsImportProposalReader->read();
@@ -78,7 +79,7 @@ class AdministrationGeolocObjectsImportConfirmController extends AbstractControl
         return match ($replacementResult->status) {
             ConfigurationReplacementStatus::Replaced => $this->redirectAfterSuccessfulImport($replacementResult),
             ConfigurationReplacementStatus::ConfigurationChanged => $this->forgetPreviewAndRedirectWithError('admin_map_list', self::CONFIGURATION_CHANGED_MESSAGE),
-            ConfigurationReplacementStatus::StorageFailed => $this->redirectWithError('admin_geoloc_objects_import_preview', "L'import a échoué : aucune modification n'a été enregistrée."),
+            ConfigurationReplacementStatus::StorageFailed => $this->redirectWithFlash('error', "L'import a échoué : aucune modification n'a été enregistrée.", 'admin_geoloc_objects_import_preview'),
             ConfigurationReplacementStatus::RefusedByValidation => throw new LogicException('An importable GEOLOC_OBJECTS proposal has no error.'),
             ConfigurationReplacementStatus::RefusedUnreadableCurrentConfiguration,
             ConfigurationReplacementStatus::BeforeReplacementBackupFailed => throw new LogicException('An import is never refused because of its before-import backup.'),
@@ -100,13 +101,6 @@ class AdministrationGeolocObjectsImportConfirmController extends AbstractControl
     {
         $this->geolocObjectsImportPreviewSession->forget();
 
-        return $this->redirectWithError($route, $errorMessage);
-    }
-
-    private function redirectWithError(string $route, string $errorMessage): Response
-    {
-        $this->addFlash('error', $errorMessage);
-
-        return $this->redirectToRoute($route, [], Response::HTTP_SEE_OTHER);
+        return $this->redirectWithFlash('error', $errorMessage, $route);
     }
 }

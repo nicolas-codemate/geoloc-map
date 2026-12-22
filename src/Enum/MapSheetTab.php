@@ -19,14 +19,6 @@ enum MapSheetTab: string
         };
     }
 
-    public function getSourceStatesRouteName(): string
-    {
-        return match ($this) {
-            self::Settings, self::TimeRules => 'admin_map_sources_state',
-            self::GeolocatedObjects => 'admin_map_source_states',
-        };
-    }
-
     public function getLabel(): string
     {
         return match ($this) {

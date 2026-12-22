@@ -310,7 +310,7 @@ trait TemporarySqliteDatabaseTrait
     protected function closeStoredMapManually(string $mapName, DateTimeImmutable $closedAt, ?DateTimeImmutable $reopensAt): void
     {
         $container = static::getContainer();
-        $this->assertNotNull($container->get(MapDefinitionRepository::class)->findMapSummaryByName($mapName));
+        $this->assertNotNull($container->get(MapDefinitionRepository::class)->findOneBy(['name' => $mapName]));
 
         $container->get(MapManualClosureRepository::class)->storeManualClosureOfExistingMap($mapName, $closedAt, $reopensAt);
         $container->get(EntityManagerInterface::class)->clear();
@@ -338,7 +338,7 @@ trait TemporarySqliteDatabaseTrait
     protected function reopenStoredMap(string $mapName): void
     {
         $container = static::getContainer();
-        $this->assertNotNull($container->get(MapDefinitionRepository::class)->findMapSummaryByName($mapName));
+        $this->assertNotNull($container->get(MapDefinitionRepository::class)->findOneBy(['name' => $mapName]));
 
         $container->get(MapManualClosureRepository::class)->deleteManualClosureOfMap($mapName);
         $container->get(EntityManagerInterface::class)->clear();

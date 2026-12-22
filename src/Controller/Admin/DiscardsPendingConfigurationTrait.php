@@ -12,14 +12,15 @@ use Symfony\Component\HttpFoundation\Response;
  */
 trait DiscardsPendingConfigurationTrait
 {
+    use RedirectsWithFlashTrait;
+
     private const string REFUSED_PENDING_FILE_MESSAGE = 'Le fichier en attente a été refusé : déposez-le à nouveau pour voir les erreurs.';
 
     private function discardPendingConfigurationAndRedirect(PendingConfigurationPurpose $purpose, string $errorMessage): Response
     {
         $this->pendingConfigurationImportSession->discard($purpose);
-        $this->addFlash('error', $errorMessage);
 
-        return $this->redirectToRoute($purpose->getUploadPageRouteName(), [], Response::HTTP_SEE_OTHER);
+        return $this->redirectWithFlash('error', $errorMessage, $purpose->getUploadPageRouteName());
     }
 
     private function discardMissingPendingConfigurationAndRedirect(PendingConfigurationPurpose $purpose): Response

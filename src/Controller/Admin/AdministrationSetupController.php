@@ -31,6 +31,8 @@ use Symfony\Component\Routing\Attribute\Route;
  */
 class AdministrationSetupController extends AbstractController
 {
+    use RedirectsWithFlashTrait;
+
     public function __construct(
         private readonly AdministrationSetup $administrationSetup,
         private readonly AdministrationSetupSession $administrationSetupSession,
@@ -40,7 +42,7 @@ class AdministrationSetupController extends AbstractController
     ) {
     }
 
-    #[Route(AdministrationSetupAddress::PATH, name: 'admin_setup', methods: ['GET', 'POST'], priority: 1)]
+    #[Route(AdministrationSetupAddress::PATH, name: 'admin_setup', methods: ['GET', 'POST'])]
     public function __invoke(Request $request): Response
     {
         $currentRequirements = $this->administrationSetup->requirements();
@@ -80,15 +82,12 @@ class AdministrationSetupController extends AbstractController
         $this->administrationSetupSession->clear();
 
         if (!$pendingSetup->requirements->asksPassword) {
-            $this->addFlash('success', "La clé de chiffrement est enregistrée. Connectez-vous avec le mot de passe de l'administration.");
-
-            return $this->redirectToRoute('admin_login', [], Response::HTTP_SEE_OTHER);
+            return $this->redirectWithFlash('success', "La clé de chiffrement est enregistrée. Connectez-vous avec le mot de passe de l'administration.", 'admin_login');
         }
 
         $this->security->login($this->administratorUserProvider->loadUserByIdentifier(AdministratorUserProvider::ADMINISTRATOR_IDENTIFIER), 'form_login');
-        $this->addFlash('success', "La configuration de l'administration est enregistrée.");
 
-        return $this->redirectToRoute('admin_map_list', [], Response::HTTP_SEE_OTHER);
+        return $this->redirectWithFlash('success', "La configuration de l'administration est enregistrée.", 'admin_map_list');
     }
 
     /**
@@ -173,7 +172,7 @@ class AdministrationSetupController extends AbstractController
             AdministrationSetupRefusalReason::OnlyEncryptionKeyWritten => $setupForm->addError($refusalError),
         };
 
-        return $this->renderSetupPage($setupForm, $pendingSetup, [], Response::HTTP_UNPROCESSABLE_ENTITY);
+        return $this->renderSetupPage($setupForm, $pendingSetup, []);
     }
 
     /**

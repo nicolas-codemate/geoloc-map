@@ -16,6 +16,8 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationGeolocObjectsImportPreviewController extends AbstractController
 {
+    use RedirectsWithFlashTrait;
+
     public const string BASE_HOLDS_MAPS_MESSAGE = "La base contient déjà des cartes : l'import de GEOLOC_OBJECTS n'est proposé que pour une base vide.";
 
     private const string NOTHING_TO_IMPORT_MESSAGE = 'GEOLOC_OBJECTS ne contient aucune carte : rien à importer.';
@@ -27,14 +29,14 @@ class AdministrationGeolocObjectsImportPreviewController extends AbstractControl
     ) {
     }
 
-    #[Route('/admin/configuration/geoloc-objects', name: 'admin_geoloc_objects_import_preview', methods: ['GET'], priority: 1)]
+    #[Route('/admin/configuration/geoloc-objects', name: 'admin_geoloc_objects_import_preview', methods: ['GET'])]
     public function __invoke(): Response
     {
         $proposal = $this->geolocObjectsImportProposalReader->read();
 
         return match ($proposal->status) {
-            GeolocObjectsImportProposalStatus::BaseHoldsMaps => $this->redirectToTheMapListWithFlash('error', self::BASE_HOLDS_MAPS_MESSAGE),
-            GeolocObjectsImportProposalStatus::NothingToImport => $this->redirectToTheMapListWithFlash('info', self::NOTHING_TO_IMPORT_MESSAGE),
+            GeolocObjectsImportProposalStatus::BaseHoldsMaps => $this->redirectWithFlash('error', self::BASE_HOLDS_MAPS_MESSAGE, 'admin_map_list'),
+            GeolocObjectsImportProposalStatus::NothingToImport => $this->redirectWithFlash('info', self::NOTHING_TO_IMPORT_MESSAGE, 'admin_map_list'),
             // The map list explains why GEOLOC_OBJECTS cannot be read and what to do.
             GeolocObjectsImportProposalStatus::Unreadable => $this->redirectToRoute('admin_map_list', [], Response::HTTP_SEE_OTHER),
             GeolocObjectsImportProposalStatus::NoImportableMap => $this->renderNoImportableMap($proposal->getAnalysisResult()),
@@ -50,7 +52,7 @@ class AdministrationGeolocObjectsImportPreviewController extends AbstractControl
 
         // A map stored since the proposal was read: the base is no longer empty, so nothing is proposed any more.
         if ($importPreview->configurationFingerprint !== $configurationFingerprint) {
-            return $this->redirectToTheMapListWithFlash('error', self::BASE_HOLDS_MAPS_MESSAGE);
+            return $this->redirectWithFlash('error', self::BASE_HOLDS_MAPS_MESSAGE, 'admin_map_list');
         }
 
         $this->geolocObjectsImportPreviewSession->remember($proposal->getContentFingerprint(), $configurationFingerprint);
@@ -71,12 +73,5 @@ class AdministrationGeolocObjectsImportPreviewController extends AbstractControl
             'importWarnings' => $tolerantAnalysisResult->warnings,
             'importPreview' => null,
         ]);
-    }
-
-    private function redirectToTheMapListWithFlash(string $flashType, string $flashMessage): Response
-    {
-        $this->addFlash($flashType, $flashMessage);
-
-        return $this->redirectToRoute('admin_map_list', [], Response::HTTP_SEE_OTHER);
     }
 }

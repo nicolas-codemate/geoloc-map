@@ -15,7 +15,7 @@ use Symfony\Component\Security\Http\Authentication\AuthenticationUtils;
 
 class AdministrationLoginController extends AbstractController
 {
-    #[Route('/admin/login', name: 'admin_login', methods: ['GET', 'POST'], priority: 1)]
+    #[Route('/admin/login', name: 'admin_login', methods: ['GET', 'POST'])]
     public function __invoke(AuthenticationUtils $authenticationUtils): Response
     {
         // Read before the redirect of an open session, since reading it is what removes it from the session:

@@ -19,7 +19,7 @@ use Symfony\Component\Routing\Attribute\Route;
 class AdministrationGeolocatedObjectCreateController extends AbstractController
 {
     use RecordsConfigurationBackupAfterSaveTrait;
-    use RendersUnknownMapPageTrait;
+    use RedirectsWithFlashTrait;
 
     public function __construct(
         private readonly MapDefinitionRepository $mapDefinitionRepository,
@@ -28,13 +28,10 @@ class AdministrationGeolocatedObjectCreateController extends AbstractController
     ) {
     }
 
-    #[Route('/admin/maps/{mapName}/objects/new', name: 'admin_map_geolocated_object_create', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], methods: ['GET', 'POST'], priority: 1)]
+    #[Route('/admin/maps/{mapName}/objects/new', name: 'admin_map_geolocated_object_create', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], methods: ['GET', 'POST'])]
     public function __invoke(string $mapName, Request $request): Response
     {
-        $mapDefinition = $this->mapDefinitionRepository->findOneBy(['name' => $mapName]);
-        if (null === $mapDefinition) {
-            return $this->renderUnknownMapPage();
-        }
+        $mapDefinition = $this->mapDefinitionRepository->getOneByName($mapName);
 
         $geolocatedObjectSettings = GeolocatedObjectSettings::forNewObject($mapDefinition);
 
@@ -50,9 +47,12 @@ class AdministrationGeolocatedObjectCreateController extends AbstractController
             $this->entityManager->flush();
             $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
 
-            $this->addFlash('success', sprintf('L\'objet « %s » a été ajouté à la carte « %s ».', $geolocatedObject->getName(), $mapDefinition->getName()));
-
-            return $this->redirectToRoute('admin_map_geolocated_objects', ['mapName' => $mapName], Response::HTTP_SEE_OTHER);
+            return $this->redirectWithFlash(
+                'success',
+                sprintf('L\'objet « %s » a été ajouté à la carte « %s ».', $geolocatedObject->getName(), $mapDefinition->getName()),
+                'admin_map_geolocated_objects',
+                ['mapName' => $mapName],
+            );
         }
 
         return $this->render('admin/geolocated_object/form.html.twig', [

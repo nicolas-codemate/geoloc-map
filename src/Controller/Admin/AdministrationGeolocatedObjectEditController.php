@@ -22,7 +22,7 @@ use Symfony\Component\Routing\Attribute\Route;
 class AdministrationGeolocatedObjectEditController extends AbstractController
 {
     use RecordsConfigurationBackupAfterSaveTrait;
-    use RendersUnknownMapPageTrait;
+    use RedirectsWithFlashTrait;
 
     public function __construct(
         private readonly MapDefinitionRepository $mapDefinitionRepository,
@@ -31,25 +31,21 @@ class AdministrationGeolocatedObjectEditController extends AbstractController
     ) {
     }
 
-    #[Route('/admin/maps/{mapName}/objects/{objectId}/edit', name: 'admin_map_geolocated_object_edit', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT, 'objectId' => '\d+'], methods: ['GET', 'POST'], priority: 1)]
+    #[Route('/admin/maps/{mapName}/objects/{objectId}/edit', name: 'admin_map_geolocated_object_edit', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT, 'objectId' => '\d+'], methods: ['GET', 'POST'])]
     public function __invoke(string $mapName, int $objectId, Request $request): Response
     {
-        $mapSummary = $this->mapDefinitionRepository->findMapSummaryByName($mapName);
-        if (null === $mapSummary) {
-            return $this->renderUnknownMapPage();
-        }
+        $mapDefinition = $this->mapDefinitionRepository->getOneByName($mapName);
 
         try {
-            $geolocatedObject = $this->mapDefinitionRepository->findGeolocatedObjectOfMap($mapSummary['id'], $objectId);
+            $geolocatedObject = $this->mapDefinitionRepository->findGeolocatedObjectOfMap($mapDefinition->getStoredId(), $objectId);
         } catch (KeyManagementExceptionInterface|ValueNotConvertible) {
-            return $this->redirectBecauseObjectIsUnreadable($mapSummary['id'], $mapName, $objectId);
+            return $this->redirectBecauseObjectIsUnreadable($mapDefinition->getStoredId(), $mapName, $objectId);
         }
 
         if (!$geolocatedObject instanceof GeolocatedObjectDefinition) {
             throw $this->createNotFoundException();
         }
 
-        $mapDefinition = $geolocatedObject->getMapDefinition();
         $geolocatedObjectSettings = GeolocatedObjectSettings::fromGeolocatedObjectDefinition($mapDefinition, $geolocatedObject);
 
         $form = $this->createForm(GeolocatedObjectType::class, $geolocatedObjectSettings);
@@ -60,9 +56,7 @@ class AdministrationGeolocatedObjectEditController extends AbstractController
             $this->entityManager->flush();
             $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
 
-            $this->addFlash('success', sprintf('L\'objet « %s » a été modifié.', $geolocatedObject->getName()));
-
-            return $this->redirectToRoute('admin_map_geolocated_objects', ['mapName' => $mapName], Response::HTTP_SEE_OTHER);
+            return $this->redirectWithFlash('success', sprintf('L\'objet « %s » a été modifié.', $geolocatedObject->getName()), 'admin_map_geolocated_objects', ['mapName' => $mapName]);
         }
 
         return $this->render('admin/geolocated_object/form.html.twig', [
@@ -80,11 +74,14 @@ class AdministrationGeolocatedObjectEditController extends AbstractController
             throw $this->createNotFoundException();
         }
 
-        $this->addFlash('error', sprintf(
-            'L\'objet « %s » ne peut pas être modifié : ses paramètres de requête n\'ont pas pu être déchiffrés. Vérifiez la clé de chiffrement, ou supprimez l\'objet et recréez-le.',
-            $geolocatedObjectSummary['name'],
-        ));
-
-        return $this->redirectToRoute('admin_map_geolocated_objects', ['mapName' => $mapName], Response::HTTP_SEE_OTHER);
+        return $this->redirectWithFlash(
+            'error',
+            sprintf(
+                'L\'objet « %s » ne peut pas être modifié : ses paramètres de requête n\'ont pas pu être déchiffrés. Vérifiez la clé de chiffrement, ou supprimez l\'objet et recréez-le.',
+                $geolocatedObjectSummary['name'],
+            ),
+            'admin_map_geolocated_objects',
+            ['mapName' => $mapName],
+        );
     }
 }

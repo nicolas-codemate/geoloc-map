@@ -16,7 +16,7 @@ class AdministrationBackupListController extends AbstractController
     ) {
     }
 
-    #[Route('/admin/backups', name: 'admin_backups', methods: ['GET'], priority: 1)]
+    #[Route('/admin/backups', name: 'admin_backups', methods: ['GET'])]
     public function __invoke(): Response
     {
         $restoreForm = $this->createForm(ConfigurationBackupRestoreType::class, null, [

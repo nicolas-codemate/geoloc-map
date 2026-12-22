@@ -4,7 +4,7 @@
 {% set hasEditedForm = true %}
 {% set isEdit = mapSettings.originalName is not null %}
 {% set currentTab = constant('App\\Enum\\MapSheetTab::Settings') %}
-{% set sourceStatesUrl = isEdit ? path(currentTab.sourceStatesRouteName, {mapName: mapSheetHeader.name}) : null %}
+{% set sourceStatesUrl = isEdit ? path('admin_map_source_states', {mapName: mapSheetHeader.name}) : null %}
 {% set pageTitle = isEdit ? 'Réglages de la carte « ' ~ mapSheetHeader.name ~ ' »' : 'Nouvelle carte' %}
 
 {% block title %}{{ pageTitle }}{% endblock %}

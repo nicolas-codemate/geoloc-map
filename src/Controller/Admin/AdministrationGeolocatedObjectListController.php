@@ -12,27 +12,23 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationGeolocatedObjectListController extends AbstractController
 {
-    use RendersUnknownMapPageTrait;
 
     public function __construct(
         private readonly MapDefinitionRepository $mapDefinitionRepository,
-        private readonly MapSheetHeaderVariables $mapSheetHeaderVariables,
+        private readonly MapSheetHeaderBuilder $mapSheetHeaderBuilder,
         private readonly GeolocatedObjectSourceStateVariables $geolocatedObjectSourceStateVariables,
     ) {
     }
 
-    #[Route('/admin/maps/{mapName}/objects', name: 'admin_map_geolocated_objects', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], methods: ['GET'], priority: 1)]
+    #[Route('/admin/maps/{mapName}/objects', name: 'admin_map_geolocated_objects', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], methods: ['GET'])]
     public function __invoke(string $mapName): Response
     {
-        $mapDefinition = $this->mapDefinitionRepository->findOneBy(['name' => $mapName]);
-        if (null === $mapDefinition) {
-            return $this->renderUnknownMapPage();
-        }
+        $mapDefinition = $this->mapDefinitionRepository->getOneByName($mapName);
 
         $sourceStateVariables = $this->geolocatedObjectSourceStateVariables->build($mapDefinition);
 
         return $this->render('admin/geolocated_object/list.html.twig', [
-            'mapSheetHeader' => $this->mapSheetHeaderVariables->build($mapDefinition, $sourceStateVariables['sourcesSummary']),
+            'mapSheetHeader' => $this->mapSheetHeaderBuilder->build($mapDefinition, $sourceStateVariables['sourcesSummary']),
             'geolocatedObjectRows' => $sourceStateVariables['geolocatedObjectRows'],
         ]);
     }

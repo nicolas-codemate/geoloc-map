@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller\Admin;
 
+use App\Form\ExpiredFormMessage;
 use App\Service\ConfigurationBackupStore;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Clock\ClockInterface;
@@ -14,7 +15,7 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationBackupDeleteController extends AbstractController
 {
-    use RedirectsExpiredFormTrait;
+    use RedirectsWithFlashTrait;
 
     public function __construct(
         private readonly ConfigurationBackupStore $configurationBackupStore,
@@ -27,7 +28,6 @@ class AdministrationBackupDeleteController extends AbstractController
         name: 'admin_backup_delete',
         requirements: ['backupId' => ConfigurationBackupStore::BACKUP_ID_REQUIREMENT],
         methods: ['GET', 'POST'],
-        priority: 1,
     )]
     public function __invoke(string $backupId, Request $request): Response
     {
@@ -44,23 +44,24 @@ class AdministrationBackupDeleteController extends AbstractController
 
         $submittedToken = $request->getPayload()->getString('_token');
         if (!$this->isCsrfTokenValid('delete-backup-' . $backup->id, $submittedToken)) {
-            return $this->redirectToRouteWithExpiredFormMessage('admin_backup_delete', ['backupId' => $backup->id]);
+            return $this->redirectWithFlash('error', ExpiredFormMessage::TEXT, 'admin_backup_delete', ['backupId' => $backup->id]);
         }
 
         try {
             $deleted = $this->configurationBackupStore->delete($backup->id);
         } catch (LockConflictedException) {
-            $this->addFlash('error', 'La suppression a échoué : une autre opération sur les sauvegardes est en cours. Réessayez dans un instant.');
-
-            return $this->redirectToRoute('admin_backup_delete', ['backupId' => $backup->id], Response::HTTP_SEE_OTHER);
+            return $this->redirectWithFlash(
+                'error',
+                'La suppression a échoué : une autre opération sur les sauvegardes est en cours. Réessayez dans un instant.',
+                'admin_backup_delete',
+                ['backupId' => $backup->id],
+            );
         }
 
         if (!$deleted) {
             throw $this->createNotFoundException();
         }
 
-        $this->addFlash('success', sprintf('La sauvegarde du %s a été supprimée.', $backup->formatCreatedAt($timeZone)));
-
-        return $this->redirectToRoute('admin_backups', [], Response::HTTP_SEE_OTHER);
+        return $this->redirectWithFlash('success', sprintf('La sauvegarde du %s a été supprimée.', $backup->formatCreatedAt($timeZone)), 'admin_backups');
     }
 }

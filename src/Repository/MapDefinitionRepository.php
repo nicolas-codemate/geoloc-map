@@ -7,6 +7,7 @@ namespace App\Repository;
 use App\Entity\GeolocatedObjectDefinition;
 use App\Entity\MapDefinition;
 use App\Entity\TimeRuleDefinition;
+use App\Exception\UnknownMapException;
 use DateTimeImmutable;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\Types\Types;
@@ -25,6 +26,16 @@ class MapDefinitionRepository extends ServiceEntityRepository
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, MapDefinition::class);
+    }
+
+    /**
+     * Matches the name case-sensitively, like the public address of the map.
+     *
+     * @throws UnknownMapException
+     */
+    public function getOneByName(string $mapName): MapDefinition
+    {
+        return $this->findOneBy(['name' => $mapName]) ?? throw new UnknownMapException();
     }
 
     public function findOneWithTimeRulesByName(string $mapName): ?MapDefinition
@@ -320,20 +331,6 @@ class MapDefinitionRepository extends ServiceEntityRepository
             $this->createMapSummaryQueryBuilder()
                 ->where('mapDefinition.id = :mapDefinitionId')
                 ->setParameter('mapDefinitionId', $mapDefinitionId),
-        );
-    }
-
-    /**
-     * Matches the name case-sensitively, like the public address of the map.
-     *
-     * @return array{id: int, name: string, timeRuleCount: int, geolocatedObjectCount: int}|null
-     */
-    public function findMapSummaryByName(string $mapName): ?array
-    {
-        return $this->findOneMapSummary(
-            $this->createMapSummaryQueryBuilder()
-                ->where('mapDefinition.name = :mapName')
-                ->setParameter('mapName', $mapName),
         );
     }
 

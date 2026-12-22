@@ -18,7 +18,7 @@ class AdministrationMapListSourceStatesController extends AbstractController
     ) {
     }
 
-    #[Route('/admin/source-states', name: 'admin_source_states', methods: ['GET'], priority: 1)]
+    #[Route('/admin/source-states', name: 'admin_source_states', methods: ['GET'])]
     public function __invoke(): Response
     {
         $sourcesSummariesByMapId = $this->mapGeolocationSourcesSummarizer->summarizeEachMap(

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Enum\MapSheetTab;
+use App\Form\ExpiredFormMessage;
 use App\Model\ManualClosureReopeningResult;
 use App\Repository\MapDefinitionRepository;
 use App\Repository\MapManualClosureRepository;
@@ -19,8 +20,7 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationMapCloseController extends AbstractController
 {
-    use RedirectsExpiredFormTrait;
-    use RendersUnknownMapPageTrait;
+    use RedirectsWithFlashTrait;
 
     public function __construct(
         private readonly MapDefinitionRepository $mapDefinitionRepository,
@@ -31,15 +31,11 @@ class AdministrationMapCloseController extends AbstractController
     ) {
     }
 
-    #[Route('/admin/maps/{mapName}/close', name: 'admin_map_close', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], methods: ['GET', 'POST'], priority: 1)]
+    #[Route('/admin/maps/{mapName}/close', name: 'admin_map_close', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], methods: ['GET', 'POST'])]
     public function __invoke(string $mapName, Request $request): Response
     {
-        $mapDefinition = $this->mapDefinitionRepository->findOneBy(['name' => $mapName]);
-        if (null === $mapDefinition) {
-            return $this->renderUnknownMapPage();
-        }
-
-        $mapId = (int) $mapDefinition->getId();
+        $mapDefinition = $this->mapDefinitionRepository->getOneByName($mapName);
+        $mapId = $mapDefinition->getStoredId();
         $returnTab = MapSheetTab::tryFrom($request->query->getString('returnTab')) ?? MapSheetTab::Settings;
 
         if (!$request->isMethod(Request::METHOD_POST)) {
@@ -48,7 +44,7 @@ class AdministrationMapCloseController extends AbstractController
 
         $payload = $request->getPayload();
         if (!$this->isCsrfTokenValid('close-map-' . $mapId, $payload->getString('_token'))) {
-            return $this->redirectToRouteWithExpiredFormMessage('admin_map_close', ['mapName' => $mapName, 'returnTab' => $returnTab->value]);
+            return $this->redirectWithFlash('error', ExpiredFormMessage::TEXT, 'admin_map_close', ['mapName' => $mapName, 'returnTab' => $returnTab->value]);
         }
 
         $typedDate = $payload->getString(ManualClosureReopeningResult::DATE_FIELD_NAME);
@@ -61,13 +57,12 @@ class AdministrationMapCloseController extends AbstractController
 
         $this->mapManualClosureRepository->storeManualClosureOfExistingMap($mapName, $now, $reopeningResult->reopensAt);
 
-        $this->addFlash('success', sprintf(
-            'La carte « %s » est fermée %s.',
-            $mapName,
-            $this->mapScheduleStateDescriber->describeManualClosureEnd($reopeningResult->reopensAt, $now),
-        ));
-
-        return $this->redirectToRoute($returnTab->getRouteName(), ['mapName' => $mapName], Response::HTTP_SEE_OTHER);
+        return $this->redirectWithFlash(
+            'success',
+            sprintf('La carte « %s » est fermée %s.', $mapName, $this->mapScheduleStateDescriber->describeManualClosureEnd($reopeningResult->reopensAt, $now)),
+            $returnTab->getRouteName(),
+            ['mapName' => $mapName],
+        );
     }
 
     private function renderClosePage(int $mapId, string $mapName, MapSheetTab $returnTab, string $typedDate, string $typedTime, ?ManualClosureReopeningResult $refusedResult): Response

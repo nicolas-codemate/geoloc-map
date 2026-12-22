@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Exception\UnreadableConfigurationExportException;
+use App\Form\ExpiredFormMessage;
 use App\Model\StoredMapPivot;
 use App\Service\MapConfigurationExporter;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -15,26 +16,28 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationConfigurationExportController extends AbstractController
 {
-    use RedirectsExpiredFormTrait;
+    use RedirectsWithFlashTrait;
 
     public function __construct(private readonly MapConfigurationExporter $mapConfigurationExporter)
     {
     }
 
-    #[Route('/admin/configuration/export', name: 'admin_configuration_export', methods: ['POST'], priority: 1)]
+    #[Route('/admin/configuration/export', name: 'admin_configuration_export', methods: ['POST'])]
     public function __invoke(Request $request): Response
     {
         $submittedToken = $request->getPayload()->getString('_token');
         if (!$this->isCsrfTokenValid('export-configuration', $submittedToken)) {
-            return $this->redirectToRouteWithExpiredFormMessage('admin_configuration');
+            return $this->redirectWithFlash('error', ExpiredFormMessage::TEXT, 'admin_configuration');
         }
 
         try {
             $exportedJson = $this->mapConfigurationExporter->exportAsJson();
         } catch (UnreadableConfigurationExportException $exception) {
-            $this->addFlash('error', sprintf('%s Objets concernés : %s.', $exception->getMessage(), StoredMapPivot::joinUnreadableObjectLabels($exception->unreadableObjectLabels)));
-
-            return $this->redirectToRoute('admin_configuration', [], Response::HTTP_SEE_OTHER);
+            return $this->redirectWithFlash(
+                'error',
+                sprintf('%s Objets concernés : %s.', $exception->getMessage(), StoredMapPivot::joinUnreadableObjectLabels($exception->unreadableObjectLabels)),
+                'admin_configuration',
+            );
         }
 
         $contentDisposition = HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, $this->mapConfigurationExporter->buildExportFileName());

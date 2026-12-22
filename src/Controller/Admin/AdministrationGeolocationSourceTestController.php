@@ -45,29 +45,27 @@ class AdministrationGeolocationSourceTestController extends AbstractController
     ) {
     }
 
-    #[Route('/admin/maps/{mapName}/objects/source-test', name: 'admin_map_geolocated_object_source_test_create', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], defaults: ['objectId' => null], methods: ['POST'], priority: 1)]
-    #[Route('/admin/maps/{mapName}/objects/{objectId}/source-test', name: 'admin_map_geolocated_object_source_test_edit', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT, 'objectId' => '\d+'], methods: ['POST'], priority: 1)]
+    #[Route('/admin/maps/{mapName}/objects/source-test', name: 'admin_map_geolocated_object_source_test_create', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT], defaults: ['objectId' => null], methods: ['POST'])]
+    #[Route('/admin/maps/{mapName}/objects/{objectId}/source-test', name: 'admin_map_geolocated_object_source_test_edit', requirements: ['mapName' => MapAdministrationUrlGenerator::MAP_NAME_ROUTE_REQUIREMENT, 'objectId' => '\d+'], methods: ['POST'])]
     public function __invoke(string $mapName, ?int $objectId, Request $request): Response
     {
         if (!$this->isCsrfTokenValid(self::FORM_NAME, $this->readSubmittedCsrfToken($request))) {
             return $this->renderErrorMessages([ExpiredFormMessage::TEXT], Response::HTTP_FORBIDDEN);
         }
 
+        $mapDefinition = $this->mapDefinitionRepository->findOneBy(['name' => $mapName]) ?? throw $this->createNotFoundException();
         $storedGeolocatedObject = null;
         if (null === $objectId) {
-            $mapDefinition = $this->mapDefinitionRepository->findOneBy(['name' => $mapName]) ?? throw $this->createNotFoundException();
             $geolocatedObjectSettings = GeolocatedObjectSettings::forNewObject($mapDefinition);
         } else {
-            $mapSummary = $this->mapDefinitionRepository->findMapSummaryByName($mapName) ?? throw $this->createNotFoundException();
             try {
-                $storedGeolocatedObject = $this->mapDefinitionRepository->findGeolocatedObjectOfMap($mapSummary['id'], $objectId);
+                $storedGeolocatedObject = $this->mapDefinitionRepository->findGeolocatedObjectOfMap($mapDefinition->getStoredId(), $objectId);
             } catch (KeyManagementExceptionInterface|ValueNotConvertible) {
                 return $this->renderErrorMessages(['Les paramètres enregistrés de cet objet n\'ont pas pu être déchiffrés : le test est impossible.'], Response::HTTP_UNPROCESSABLE_ENTITY);
             }
             if (!$storedGeolocatedObject instanceof GeolocatedObjectDefinition) {
                 throw $this->createNotFoundException();
             }
-            $mapDefinition = $storedGeolocatedObject->getMapDefinition();
             $geolocatedObjectSettings = GeolocatedObjectSettings::fromGeolocatedObjectDefinition($mapDefinition, $storedGeolocatedObject);
         }
 

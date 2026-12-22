@@ -3,7 +3,7 @@
 
 {% set hasEditedForm = true %}
 {% set currentTab = constant('App\\Enum\\MapSheetTab::TimeRules') %}
-{% set sourceStatesUrl = path(currentTab.sourceStatesRouteName, {mapName: mapSheetHeader.name}) %}
+{% set sourceStatesUrl = path('admin_map_source_states', {mapName: mapSheetHeader.name}) %}
 {# The editor script reads each mode by its case name starting in lower case, e.g. timeSlots. #}
 {% set timeRuleModeValues = enum_cases('App\\Enum\\TimeRuleMode')|reduce(
     (modeValuesByKey, mode) => modeValuesByKey|merge({(mode.name|first|lower ~ mode.name|slice(1)): mode.value}),
