@@ -41,10 +41,7 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Ramener un message personnalisé vide à null dans MapConfigBuilder](ramener-un-message-personnalise-vide-a-null-dans-mapconfigbu.md) | technical_debt | #147 |
 | [Ranger les noms des champs du formulaire de fermeture hors de ManualClosureReopeningResult](ranger-les-noms-des-champs-du-formulaire-de-fermeture-hors-d.md) | technical_debt | #84 |
 | [Regrouper les avertissements affichés après un import ou une restauration](regrouper-les-avertissements-affiches-apres-un-import-ou-un.md) | product | #200 |
-| [Relire une carte en mode database réécrit ses avertissements de configuration à chaque requête](relire-une-carte-en-mode-database-reecrit-ses-avertissements.md) | bug | #184 |
 | [Remplacer l'icône Symfony par défaut de la page publique](remplacer-l-icone-symfony-par-defaut-de-la-page-publique.md) | product | #103 |
 | [Renommer les dates annuelles et précises du JavaScript de l'administration](renommer-les-dates-annuelles-et-precises-du-javascript-de-l.md) | technical_debt | #85 |
-| [Retirer les périodes d'ouverture calculées pour rien dans DaySchedule](retirer-les-periodes-d-ouverture-calculees-pour-rien-dans-da.md) | technical_debt | #145 |
 | [Réutiliser une seule session SMTP pour tous les destinataires d'un envoi](reutiliser-une-seule-session-smtp-pour-tous-les-destinataire.md) | technical_debt | #79 |
 | [Signaler une date inexistante déjà présente dans le champ Dates d'une règle horaire](signaler-une-date-inexistante-deja-presente-dans-le-champ-da.md) | bug | #165 |
-| [Sortir le calcul des minutes sautées et des intervalles de MapScheduleStateCalculator](sortir-le-calcul-des-minutes-sautees-et-des-intervalles-de-m.md) | technical_debt | #145 |

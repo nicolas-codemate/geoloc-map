@@ -8,6 +8,9 @@ asset_mapper:
     minimum_release_age: 604800
     # A page lists the entries its own entrypoint imports: the public pages do not name the administration assets.
     importmap_entries: reachable
+    # Turbo keeps the scripts of an open administration page across visits: this makes it reload the page after an update.
+    importmap_script_attributes:
+        data-turbo-track: reload
 
 when@prod:
     asset_mapper:

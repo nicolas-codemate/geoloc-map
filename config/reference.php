@@ -947,19 +947,6 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         ...<string, mixed>
  *     },
  * }
- * @psalm-type TurboConfig = array{
- *     broadcast?: bool|array{
- *         enabled?: bool|Param, // Resolved at compile time // Default: true
- *         entity_template_prefixes?: list<scalar|Param|null>,
- *         doctrine_orm?: bool|array{ // Enable the Doctrine ORM integration
- *             enabled?: bool|Param, // Resolved at compile time // Default: true
- *         },
- *     },
- *     default_transport?: scalar|Param|null, // Default: "default"
- *     mercure?: array{
- *         ignore_cookie_domain_errors?: bool|Param, // Render nothing and log a warning, instead of failing, when the authorization cookie of a private stream source cannot be created because the page is served on another domain than the hub // Default: false
- *     },
- * }
  * @psalm-type TwigComponentConfig = array{
  *     defaults?: array<Param|string|array{ // Default: []
  *         template_directory?: scalar|Param|null, // Default: "components"
@@ -1869,7 +1856,6 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     stimulus?: StimulusConfig,
  *     ux_map?: UxMapConfig,
  *     twig_extra?: TwigExtraConfig,
- *     turbo?: TurboConfig,
  *     twig_component?: TwigComponentConfig,
  *     live_component?: LiveComponentConfig,
  *     doctrine?: DoctrineConfig,
@@ -1904,7 +1890,6 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         stimulus?: StimulusConfig,
  *         ux_map?: UxMapConfig,
  *         twig_extra?: TwigExtraConfig,
- *         turbo?: TurboConfig,
  *         twig_component?: TwigComponentConfig,
  *         live_component?: LiveComponentConfig,
  *         doctrine?: DoctrineConfig,
@@ -1938,7 +1923,6 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         stimulus?: StimulusConfig,
  *         ux_map?: UxMapConfig,
  *         twig_extra?: TwigExtraConfig,
- *         turbo?: TurboConfig,
  *         twig_component?: TwigComponentConfig,
  *         live_component?: LiveComponentConfig,
  *         doctrine?: DoctrineConfig,
@@ -1973,7 +1957,6 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         stimulus?: StimulusConfig,
  *         ux_map?: UxMapConfig,
  *         twig_extra?: TwigExtraConfig,
- *         turbo?: TurboConfig,
  *         twig_component?: TwigComponentConfig,
  *         live_component?: LiveComponentConfig,
  *         doctrine?: DoctrineConfig,

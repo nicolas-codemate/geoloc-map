@@ -41,7 +41,6 @@
         "symfony/ux-leaflet-map": "^3.8",
         "symfony/ux-live-component": "^3.8.1",
         "symfony/ux-map": "^3.8",
-        "symfony/ux-turbo": "^3.8",
         "symfony/validator": "8.2.*",
         "symfony/web-link": "8.2.*",
         "symfony/yaml": "8.2.*",

@@ -8,6 +8,7 @@ use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
 class PublicPagesIsolationTest extends WebTestCase
@@ -58,17 +59,28 @@ class PublicPagesIsolationTest extends WebTestCase
         $this->assertCount(0, $crawler->filter('link[rel="modulepreload"][href^="/assets/admin-"]'));
         $this->assertStringNotContainsString("import 'admin';", $crawler->filter('script[type="module"]')->text());
 
-        $importmap = json_decode($crawler->filter('script[type="importmap"]')->text(null, false), true, flags: JSON_THROW_ON_ERROR);
-        $this->assertIsArray($importmap);
-        $this->assertIsArray($importmap['imports']);
-        $this->assertArrayHasKey('app', $importmap['imports']);
+        $imports = $this->readImportmapImports($crawler);
+        $this->assertArrayHasKey('app', $imports);
 
         $administrationImports = array_filter(
-            $importmap['imports'],
+            $imports,
             static fn (string $assetUrl, string $importName): bool => str_contains($importName, 'admin') || str_contains($assetUrl, 'admin'),
             ARRAY_FILTER_USE_BOTH,
         );
         $this->assertSame([], $administrationImports);
+    }
+
+    public function testMapPageLoadsNoTurbo(): void
+    {
+        $client = static::createClient();
+        $crawler = $client->request('GET', '/test_map_always_open');
+
+        self::assertResponseIsSuccessful();
+        $imports = $this->readImportmapImports($crawler);
+        $preloadedUrls = $crawler->filter('link[rel="modulepreload"]')->each(static fn (Crawler $link): string => (string) $link->attr('href'));
+        $loadedNames = [...array_keys($imports), ...array_values($imports), ...$preloadedUrls];
+        $this->assertContains('app', $loadedNames);
+        $this->assertSame([], array_values(array_filter($loadedNames, static fn (string $name): bool => str_contains(strtolower($name), 'turbo'))));
     }
 
     public function testLiveComponentRefreshSendsNoCookie(): void
@@ -96,5 +108,17 @@ class PublicPagesIsolationTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         self::assertResponseNotHasHeader('Set-Cookie');
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function readImportmapImports(Crawler $crawler): array
+    {
+        $importmap = json_decode($crawler->filter('script[type="importmap"]')->text(null, false), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertIsArray($importmap);
+        $this->assertIsArray($importmap['imports']);
+
+        return $importmap['imports'];
     }
 }

@@ -312,6 +312,8 @@ class AdministrationAuthenticationTest extends WebTestCase
         $this->assertIsArray($importmap);
         $this->assertIsArray($importmap['imports']);
         $this->assertArrayHasKey('@hotwired/stimulus', $importmap['imports']);
+        $this->assertArrayHasKey('@hotwired/turbo', $importmap['imports']);
+        $this->assertSame('reload', $crawler->filter('script[type="importmap"]')->attr('data-turbo-track'));
         $this->assertNotEmpty(array_filter(array_keys($importmap['imports']), static fn (string $name): bool => str_ends_with($name, 'admin/form_error_summary_controller.js')));
     }
 

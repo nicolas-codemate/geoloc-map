@@ -149,7 +149,6 @@ html, body {
     font-family: Arial, sans-serif;
     font-size: 18px;
     font-weight: bold;
-    animation: fadeIn 1s forwards;
     text-align: center;
     max-width: 90%;
 }
@@ -174,10 +173,4 @@ html, body {
     line-height: 1.3;
     text-align: center;
     pointer-events: none;
-}
-
-@keyframes fadeIn {
-    to {
-        opacity: 1;
-    }
 }
