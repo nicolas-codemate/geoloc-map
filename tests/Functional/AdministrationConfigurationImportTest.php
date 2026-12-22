@@ -318,6 +318,29 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertStringNotContainsString('<b>color</b>', (string) $client->getResponse()->getContent());
     }
 
+    public function testWarningsAreShownAgainAfterTheConfirmation(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([]);
+        $this->uploadConfigurationFile($client, $this->encodeMaps([
+            $this->buildMap('first_map') + ['colour' => 'red'],
+            $this->buildMap('second_map') + ['<b>size</b>' => 'big'],
+        ]));
+        $previewCrawler = $client->followRedirect();
+        $previewWarnings = $previewCrawler->filter('[data-import-warnings] li')->each(static fn(Crawler $warningItem): string => $warningItem->text());
+        $this->assertCount(2, $previewWarnings);
+
+        $client->submit($previewCrawler->selectButton('Remplacer la configuration')->form());
+
+        self::assertResponseRedirects('/admin');
+        $listCrawler = $client->followRedirect();
+        $this->assertSame(
+            array_map(static fn(string $previewWarning): string => "Avertissement\u{202F}: " . $previewWarning, $previewWarnings),
+            $listCrawler->filter('p[role="alert"]')->each(static fn(Crawler $flash): string => $flash->text()),
+        );
+        self::assertSelectorTextSame('p[role="status"]', "La configuration importée a remplacé la configuration précédente\u{202F}: 2 cartes.");
+        $this->assertStringNotContainsString('<b>size</b>', (string) $client->getResponse()->getContent());
+    }
+
     public function testStoredObjectThatCannotBeDecryptedIsNotedAndTheConfirmationStillReplacesIt(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMapWithSecretObject('broken_map')]);
@@ -421,9 +444,9 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMap('kept_map')]);
         $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('new_map')]));
         $previewCrawler = $client->followRedirect();
-        $pendingImportId = (string) $previewCrawler->filter('input[name="pendingImportId"]')->attr('value');
+        $pendingImportId = (string) $previewCrawler->filter('input[name="pendingConfigurationId"]')->attr('value');
 
-        $client->request('POST', '/admin/configuration/import/confirm', $postedTokenParameters + ['pendingImportId' => $pendingImportId]);
+        $client->request('POST', '/admin/configuration/import/confirm', $postedTokenParameters + ['pendingConfigurationId' => $pendingImportId]);
 
         self::assertResponseStatusCodeSame(303);
         self::assertResponseRedirects(self::PREVIEW_PATH);

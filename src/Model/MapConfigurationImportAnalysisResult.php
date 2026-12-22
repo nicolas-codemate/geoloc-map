@@ -22,4 +22,14 @@ final readonly class MapConfigurationImportAnalysisResult
     {
         return [] !== $this->errors;
     }
+
+    /**
+     * e.g. 2 cartes
+     */
+    public function describeMapCountInFrench(): string
+    {
+        $mapCount = count($this->normalizedMapConfigurations);
+
+        return sprintf('%d %s', $mapCount, $mapCount > 1 ? 'cartes' : 'carte');
+    }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Model;
 
 use App\Enum\ConfigurationBackupRecordingStatus;
+use LogicException;
 
 final readonly class ConfigurationBackupRecordingResult
 {
@@ -17,5 +18,11 @@ final readonly class ConfigurationBackupRecordingResult
         public ?ConfigurationBackup $backup = null,
         public array $unreadableObjectLabels = [],
     ) {
+    }
+
+    public function getBackup(): ConfigurationBackup
+    {
+        return $this->backup
+            ?? throw new LogicException(sprintf('A backup recording with the status %s has no backup.', $this->status->name));
     }
 }

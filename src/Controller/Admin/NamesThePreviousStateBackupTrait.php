@@ -6,7 +6,7 @@ namespace App\Controller\Admin;
 
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Model\ConfigurationBackupRecordingResult;
-use LogicException;
+use App\Model\StoredMapPivot;
 
 /**
  * For an AbstractController that holds the ClockInterface in $clock.
@@ -40,7 +40,7 @@ trait NamesThePreviousStateBackupTrait
                 ['success', $doneMessage],
                 ['warning', sprintf(
                     $unreadableConfigurationWarningFormat,
-                    implode(' ; ', $beforeChangeRecordingResult->unreadableObjectLabels),
+                    implode(StoredMapPivot::UNREADABLE_OBJECT_LABEL_SEPARATOR, $beforeChangeRecordingResult->unreadableObjectLabels),
                 )],
             ],
             ConfigurationBackupRecordingStatus::Failed => [
@@ -56,8 +56,7 @@ trait NamesThePreviousStateBackupTrait
 
     private function buildPreviousStateMessage(string $doneMessage, ConfigurationBackupRecordingResult $beforeChangeRecordingResult): string
     {
-        $previousStateBackup = $beforeChangeRecordingResult->backup
-            ?? throw new LogicException('A created or identical backup recording always holds its backup.');
+        $previousStateBackup = $beforeChangeRecordingResult->getBackup();
 
         return sprintf(
             "%s L'état précédent est dans la sauvegarde « %s » du %s.",

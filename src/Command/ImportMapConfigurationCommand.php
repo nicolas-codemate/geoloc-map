@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Command;
 
 use App\Enum\ConfigurationBackupReason;
-use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Enum\ConfigurationReplacementKind;
 use App\Exception\InvalidEncryptionKeyException;
 use App\Exception\StaleConfigurationImportException;
@@ -133,14 +132,7 @@ final readonly class ImportMapConfigurationCommand
             count($importAnalysisResult->normalizedMapConfigurations),
         ));
 
-        $backupFailed = match ($backupRecordingResult->status) {
-            ConfigurationBackupRecordingStatus::Created,
-            ConfigurationBackupRecordingStatus::IdenticalToNewest,
-            ConfigurationBackupRecordingStatus::EmptyConfiguration => false,
-            ConfigurationBackupRecordingStatus::UnreadableConfiguration,
-            ConfigurationBackupRecordingStatus::Failed => true,
-        };
-        if ($backupFailed) {
+        if ($backupRecordingResult->status->hasFailed()) {
             $io->warning('The configuration is imported, but the backup failed: the error is logged.');
         }
 

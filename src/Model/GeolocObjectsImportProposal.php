@@ -24,35 +24,17 @@ final readonly class GeolocObjectsImportProposal
 
     public function getAnalysisResult(): MapConfigurationImportAnalysisResult
     {
-        return match ($this->status) {
-            GeolocObjectsImportProposalStatus::NoImportableMap,
-            GeolocObjectsImportProposalStatus::Importable => $this->analysisResult,
-            GeolocObjectsImportProposalStatus::BaseHoldsMaps,
-            GeolocObjectsImportProposalStatus::NothingToImport,
-            GeolocObjectsImportProposalStatus::Unreadable => null,
-        } ?? throw $this->createAbsentValueException('analysis result');
+        return $this->analysisResult ?? throw $this->createAbsentValueException('analysis result');
     }
 
     public function getContentFingerprint(): string
     {
-        return match ($this->status) {
-            GeolocObjectsImportProposalStatus::Importable => $this->contentFingerprint,
-            GeolocObjectsImportProposalStatus::BaseHoldsMaps,
-            GeolocObjectsImportProposalStatus::NothingToImport,
-            GeolocObjectsImportProposalStatus::Unreadable,
-            GeolocObjectsImportProposalStatus::NoImportableMap => null,
-        } ?? throw $this->createAbsentValueException('content fingerprint');
+        return $this->contentFingerprint ?? throw $this->createAbsentValueException('content fingerprint');
     }
 
     public function getConfigurationFingerprint(): string
     {
-        return match ($this->status) {
-            GeolocObjectsImportProposalStatus::NothingToImport,
-            GeolocObjectsImportProposalStatus::Unreadable,
-            GeolocObjectsImportProposalStatus::NoImportableMap,
-            GeolocObjectsImportProposalStatus::Importable => $this->configurationFingerprint,
-            GeolocObjectsImportProposalStatus::BaseHoldsMaps => null,
-        } ?? throw $this->createAbsentValueException('configuration fingerprint');
+        return $this->configurationFingerprint ?? throw $this->createAbsentValueException('configuration fingerprint');
     }
 
     private function createAbsentValueException(string $valueDescription): LogicException

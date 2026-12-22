@@ -279,7 +279,16 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
     private function confirmImport(KernelBrowser $client): void
     {
         $importedFilePath = $this->getTemporarySqliteDirectory() . '/imported-configuration.json';
-        file_put_contents($importedFilePath, json_encode([['mapName' => 'imported_map', 'objects' => []]], JSON_THROW_ON_ERROR));
+        $importedMapWithoutWarning = [
+            'mapName' => 'imported_map',
+            'default_latitude' => 48.85,
+            'default_longitude' => 2.35,
+            'default_zoom_level' => 12,
+            'refresh_interval' => 5000,
+            'last_known_position_max_age' => 600,
+            'objects' => [],
+        ];
+        file_put_contents($importedFilePath, json_encode([$importedMapWithoutWarning], JSON_THROW_ON_ERROR));
 
         $crawler = $client->request('GET', '/admin/configuration');
         $importForm = $crawler->selectButton("Voir l'aperçu")->form();

@@ -478,7 +478,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->assertStringNotContainsString($this->getTemporarySqliteDirectory(), (string) $client->getResponse()->getContent());
     }
 
-    public function testBackupRefusedByTheValidationAnswers422WithTheLocatedErrors(): void
+    public function testBackupRefusedByTheValidationAtTheConfirmationGoesBackToItsPageWithTheLocatedErrors(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $backup = $this->writeBackupOfMaps([self::DEPOT_WITHOUT_OBJECT], ConfigurationBackupReason::Manual);
@@ -486,9 +486,13 @@ class AdministrationBackupRestoreTest extends WebTestCase
         file_put_contents($this->getBackupFilePath($backup), $this->encryptMaps([self::DAYS_REFUSED_BY_THE_VALIDATION]));
         $fingerprintBeforeRestore = $this->computeStoredConfigurationFingerprint();
 
-        $crawler = $client->submit($confirmationCrawler->selectButton('Restaurer')->form());
+        $client->submit($confirmationCrawler->selectButton('Restaurer')->form());
 
-        self::assertResponseStatusCodeSame(422);
+        self::assertResponseStatusCodeSame(303);
+        self::assertResponseRedirects('/admin/backups/' . $backup->id . '/restore');
+        $crawler = $client->followRedirect();
+        self::assertResponseIsSuccessful();
+        $this->assertSame([], $this->readFlashMessages($crawler, 'alert'));
         $this->assertSame('La sauvegarde a été refusée', $crawler->filter('[data-refused-file-errors] h2')->text());
         $this->assertSame(
             [self::DAYS_REFUSED_BY_THE_VALIDATION_ERROR],
@@ -730,7 +734,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->assertCount(0, $previewCrawler->filter('input[name="allowRestoreWithoutPriorBackup"]'));
         $restoreForm = $previewCrawler->filter('main > section > form.form-stack');
         $this->assertSame('/admin/backups/restore-from-file/confirm', $restoreForm->attr('action'));
-        $this->assertMatchesRegularExpression('/^[a-f0-9]{32}\z/', (string) $restoreForm->filter('input[type="hidden"][name="pendingRestoreId"]')->attr('value'));
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{32}\z/', (string) $restoreForm->filter('input[type="hidden"][name="pendingConfigurationId"]')->attr('value'));
         $this->assertSame('Restaurer', $restoreForm->filter('.button-row button.danger')->text());
         $this->assertSame('restoreCancelForm', $restoreForm->filter('.button-row')->selectButton('Annuler')->attr('form'));
         $this->assertCancelIsTheFirstControlOfTheEndAlignedButtonRow($restoreForm);
@@ -800,6 +804,33 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->assertSame([self::FILE_CHANGED_CONFIGURATION_ERROR], $this->readFlashMessages($listCrawler, 'alert'));
     }
 
+    public function testFileRefusedByTheValidationAtTheConfirmationIsDiscardedAndChangesNothing(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([self::FLEET_WITH_SANDBOX_TRUCK]);
+        $this->uploadBackupFile($client, $this->encryptMaps([self::DEPOT_WITHOUT_OBJECT]));
+        $previewCrawler = $client->followRedirect();
+        $pendingFilePaths = $this->findPendingFilePaths();
+        $this->assertCount(1, $pendingFilePaths);
+        file_put_contents(
+            $pendingFilePaths[0],
+            $this->readPendingImportFileContents(json_encode([self::DAYS_REFUSED_BY_THE_VALIDATION], JSON_THROW_ON_ERROR)),
+        );
+
+        $client->submit($previewCrawler->selectButton('Restaurer')->form());
+
+        self::assertResponseRedirects(self::FILE_RESTORE_PREVIEW_PATH);
+        $client->followRedirect();
+        self::assertResponseRedirects('/admin/backups');
+        $listCrawler = $client->followRedirect();
+        $this->assertSame(
+            ['Le fichier en attente a été refusé : déposez-le à nouveau pour voir les erreurs.'],
+            $this->readFlashMessages($listCrawler, 'alert'),
+        );
+        $this->assertSame(['fleet'], $this->fetchStoredMapNamesOrderedBy('id'));
+        $this->assertFileDoesNotExist($pendingFilePaths[0]);
+        $this->assertSame([], $this->listBackupIds($this->getStore()));
+    }
+
     public function testFileUploadedSinceThePreviewIsNotRestoredFromTheOlderPreview(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
@@ -822,11 +853,11 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildDeliveryVanMap(self::SECRET_API_KEY)]);
         $this->uploadBackupFile($client, $this->encryptMaps([self::DEPOT_WITHOUT_OBJECT]));
         $previewCrawler = $client->followRedirect();
-        $pendingRestoreId = (string) $previewCrawler->filter('input[name="pendingRestoreId"]')->attr('value');
+        $pendingRestoreId = (string) $previewCrawler->filter('input[name="pendingConfigurationId"]')->attr('value');
 
         $client->request('POST', '/admin/backups/restore-from-file/confirm', [
             '_token' => 'forged',
-            'pendingRestoreId' => $pendingRestoreId,
+            'pendingConfigurationId' => $pendingRestoreId,
         ]);
 
         self::assertResponseRedirects(self::FILE_RESTORE_PREVIEW_PATH);

@@ -6,6 +6,8 @@ namespace App\Model;
 
 final readonly class StoredMapPivot
 {
+    public const string UNREADABLE_OBJECT_LABEL_SEPARATOR = "\u{202F}; ";
+
     /**
      * @param array<string, mixed>              $pivotMapConfiguration
      * @param list<UnreadableGeolocatedObject> $unreadableGeolocatedObjects

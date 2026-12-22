@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Controller\Admin;
 
-use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Model\ConfigurationBackupRecordingResult;
 
 /**
@@ -16,15 +15,7 @@ trait WarnsWhenConfigurationBackupFailedTrait
 
     private function warnWhenConfigurationBackupFailed(ConfigurationBackupRecordingResult $configurationBackupRecordingResult): void
     {
-        $backupFailed = match ($configurationBackupRecordingResult->status) {
-            ConfigurationBackupRecordingStatus::Created,
-            ConfigurationBackupRecordingStatus::IdenticalToNewest,
-            ConfigurationBackupRecordingStatus::EmptyConfiguration => false,
-            ConfigurationBackupRecordingStatus::UnreadableConfiguration,
-            ConfigurationBackupRecordingStatus::Failed => true,
-        };
-
-        if ($backupFailed) {
+        if ($configurationBackupRecordingResult->status->hasFailed()) {
             $this->addFlash('warning', self::BACKUP_FAILED_AFTER_SAVE_MESSAGE);
         }
     }
