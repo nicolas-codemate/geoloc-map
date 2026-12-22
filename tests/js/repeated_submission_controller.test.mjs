@@ -74,3 +74,16 @@ test('a form whose next page never comes can be sent again after two seconds', (
     testContext.mock.timers.tick(1);
     assert.equal(isSubmissionRefused(form), false);
 });
+
+test('the end of the wait of a form does not free another one answered later', (testContext) => {
+    const firstForm = createForm();
+    const secondForm = createForm();
+    controller.waitForTheNextPage({ target: firstForm, detail: SUBMISSION_ANSWERED });
+    testContext.mock.timers.tick(1500);
+    controller.waitForTheNextPage({ target: secondForm, detail: SUBMISSION_ANSWERED });
+
+    testContext.mock.timers.tick(500);
+
+    assert.equal(isSubmissionRefused(firstForm), false);
+    assert.equal(isSubmissionRefused(secondForm), true);
+});

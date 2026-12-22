@@ -107,6 +107,7 @@ class AdministrationStalePageAfterMapReplacementTest extends WebTestCase
         yield 'letters' => ['abc'];
         yield 'empty' => [''];
         yield 'missing' => [null];
+        yield 'id of a map stored later' => ['999999'];
     }
 
     #[DataProvider('unusableDisplayedMapIdProvider')]

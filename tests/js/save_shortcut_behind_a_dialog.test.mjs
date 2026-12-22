@@ -41,4 +41,5 @@ test('any other key works in the open window', () => {
     assert.equal(isKeySwallowed({ isDialogOpen: true, key: 's' }), false);
     assert.equal(isKeySwallowed({ isDialogOpen: true, key: 'Escape' }), false);
     assert.equal(isKeySwallowed({ isDialogOpen: true, ctrlKey: true, shiftKey: true, key: 's' }), false);
+    assert.equal(isKeySwallowed({ isDialogOpen: true, ctrlKey: true, altKey: true, key: 's' }), false);
 });
