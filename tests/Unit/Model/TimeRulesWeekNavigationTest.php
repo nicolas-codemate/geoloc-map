@@ -68,6 +68,8 @@ class TimeRulesWeekNavigationTest extends TestCase
         $this->assertSame('2026-12-21', $lastWeek->getShownMonday());
         $this->assertSame('2026-12-14', $lastWeek->getPreviousMonday());
         $this->assertNull($lastWeek->getNextMonday());
+        $this->assertSame('2024-12-23', TimeRulesWeekNavigation::forRequestedDay('2024-12-30', $now)->getPreviousMonday());
+        $this->assertSame('2026-12-21', TimeRulesWeekNavigation::forRequestedDay('2026-12-14', $now)->getNextMonday());
         $this->assertSame('2024-12-23', $firstWeek->getEarliestDay());
         $this->assertSame('2026-12-27', $firstWeek->getLatestDay());
     }
