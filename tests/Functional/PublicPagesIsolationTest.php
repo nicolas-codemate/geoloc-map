@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Tests\Support\ImportmapReadingTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Psr\Cache\CacheItemPoolInterface;
@@ -13,6 +14,7 @@ use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
 class PublicPagesIsolationTest extends WebTestCase
 {
+    use ImportmapReadingTrait;
     use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
@@ -108,17 +110,5 @@ class PublicPagesIsolationTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         self::assertResponseNotHasHeader('Set-Cookie');
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    private function readImportmapImports(Crawler $crawler): array
-    {
-        $importmap = json_decode($crawler->filter('script[type="importmap"]')->text(null, false), true, flags: JSON_THROW_ON_ERROR);
-        $this->assertIsArray($importmap);
-        $this->assertIsArray($importmap['imports']);
-
-        return $importmap['imports'];
     }
 }

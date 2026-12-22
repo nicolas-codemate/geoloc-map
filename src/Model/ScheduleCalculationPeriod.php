@@ -7,15 +7,14 @@ namespace App\Model;
 use DateTimeImmutable;
 use DateTimeZone;
 
-final readonly class DayScheduleCalculationContext
+final readonly class ScheduleCalculationPeriod
 {
     /**
-     * @param list<int>               $utcOffsets       every UTC offset of the zone during the calculated days
+     * @param list<int>               $utcOffsets       every UTC offset of the zone during the period
      * @param list<DateTimeImmutable> $clockChanges
-     * @param DateTimeImmutable       $firstCalendarDay midnight UTC of the calendar date of the first calculated day
+     * @param DateTimeImmutable       $firstCalendarDay midnight UTC of the calendar date of the first day
      */
     public function __construct(
-        public TimeRuleContainer $timeRuleContainer,
         public array $utcOffsets,
         public array $clockChanges,
         public DateTimeZone $timeZone,

@@ -29,6 +29,18 @@ final readonly class TimeRuleContainer implements Stringable
         return $this->findDecidingTimeRule($date)?->isOpen($date) ?? false;
     }
 
+    /**
+     * @return list<WallClockInterval> the minutes that the rules open on a day, before any clock change of that day
+     */
+    public function listOpenWallClockIntervals(DatePoint $startOfDay): array
+    {
+        if ([] === $this->timeRules) {
+            return [WallClockInterval::wholeDay()];
+        }
+
+        return $this->findDecidingTimeRule($startOfDay)?->listOpenWallClockIntervals() ?? [];
+    }
+
     public function findDecidingTimeRule(DatePoint $date): ?TimeRule
     {
         $decidingRulePosition = $this->findDecidingRulePosition($date);

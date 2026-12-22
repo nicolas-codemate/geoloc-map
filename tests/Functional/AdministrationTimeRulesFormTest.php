@@ -7,21 +7,19 @@ namespace App\Tests\Functional;
 use App\Service\DatabaseMapConfigurationSource;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
+use App\Service\PivotTimeRulesValidator;
 use App\Tests\Support\ErrorSummaryAssertionsTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\MapConfigBuilderFactory;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
-use Monolog\Handler\TestHandler;
-use Monolog\Level;
-use Monolog\Logger;
-use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
 class AdministrationTimeRulesFormTest extends WebTestCase
@@ -269,10 +267,7 @@ class AdministrationTimeRulesFormTest extends WebTestCase
                 ],
             ],
         ], keepKernelBetweenRequests: true);
-        $logger = static::getContainer()->get('logger');
-        $this->assertInstanceOf(Logger::class, $logger);
-        $warningHandler = new TestHandler(Level::Warning);
-        $logger->pushHandler($warningHandler);
+        $logger = new BufferingLogger();
         // A warning is written once per process, so it does not tell how many times the rules are built.
         $mapConfigBuilder = MapConfigBuilderFactory::build(new JsonMapConfigurationSource([]), logger: $logger);
         $countedMapConfigBuilder = $this->createMock(MapConfigBuilder::class);
@@ -285,8 +280,8 @@ class AdministrationTimeRulesFormTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         $ignoredRuleWarnings = array_filter(
-            $warningHandler->getRecords(),
-            static fn (LogRecord $logRecord): bool => str_ends_with($logRecord->message, 'La règle est ignorée.'),
+            $logger->cleanLogs(),
+            static fn (array $log): bool => str_ends_with($log[1], PivotTimeRulesValidator::TIME_RULE_IGNORED_MESSAGE),
         );
         $this->assertCount(1, $ignoredRuleWarnings);
         $this->assertStringContainsString('règle n° 2', $crawler->filter('[data-schedule-state]')->text());

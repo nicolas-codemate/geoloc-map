@@ -24,6 +24,7 @@ use App\Service\MapScheduleStateDescriber;
 use App\Validator\LastKnownPositionMaxAgeRequirements;
 use App\Validator\RefreshIntervalRequirements;
 use DateTimeImmutable;
+use Psr\Cache\CacheItemInterface;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\ClockAwareTrait;
@@ -320,12 +321,7 @@ final class MapLive
         }
 
         // A fresh cached position spares the API: the cache is shared across all instances.
-        $refreshIntervalInSeconds = $this->refreshIntervalInWholeSeconds($mapConfig->refreshInterval);
-        if ($positionItem->isHit() && $this->ageInSeconds($positionItem->get()) < $refreshIntervalInSeconds) {
-            return $positionItem->get();
-        }
-
-        return null;
+        return $this->readPositionYoungerThan($this->refreshIntervalInWholeSeconds($mapConfig->refreshInterval), $positionItem);
     }
 
     private function saveFetchedPosition(Coordinates $coordinates, GeolocatedObject $geolocatedObject): void
@@ -365,22 +361,21 @@ final class MapLive
             $httpStatusCode,
         );
 
-        return $this->findLastKnownPosition($geolocatedObject, $mapConfig);
+        return $this->readPositionYoungerThan(
+            $mapConfig->lastKnownPositionMaxAge,
+            $this->geolocatedObjectsCache->getItem($this->buildPositionCacheKey($geolocatedObject)),
+        );
     }
 
-    private function findLastKnownPosition(GeolocatedObject $geolocatedObject, MapConfig $mapConfig): ?Coordinates
+    private function readPositionYoungerThan(int $maximumAgeInSeconds, CacheItemInterface $positionItem): ?Coordinates
     {
-        $positionItem = $this->geolocatedObjectsCache->getItem($this->buildPositionCacheKey($geolocatedObject));
         if (!$positionItem->isHit()) {
             return null;
         }
 
-        $lastKnownCoordinates = $positionItem->get();
-        if ($this->ageInSeconds($lastKnownCoordinates) < $mapConfig->lastKnownPositionMaxAge) {
-            return $lastKnownCoordinates;
-        }
+        $cachedCoordinates = $positionItem->get();
 
-        return null;
+        return $this->ageInSeconds($cachedCoordinates) < $maximumAgeInSeconds ? $cachedCoordinates : null;
     }
 
     private function ageInSeconds(Coordinates $coordinates): float

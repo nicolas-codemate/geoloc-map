@@ -9,7 +9,6 @@ use App\Service\MapConfigurationWarningLogger;
 use App\Tests\Support\DeliveryVanMapTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
-use Doctrine\DBAL\Connection;
 use ReflectionObject;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\ErrorHandler\BufferingLogger;
@@ -67,7 +66,7 @@ class DatabaseModeMapReadingMemoryTest extends WebTestCase
             [$this->buildDeliveryVanMap(self::SECRET_API_KEY, 'fleet')],
             keepKernelBetweenRequests: true,
         );
-        static::getContainer()->get(Connection::class)->executeStatement('UPDATE map_definition SET refresh_interval = 1500');
+        $this->getDatabaseConnection()->executeStatement('UPDATE map_definition SET refresh_interval = 1500');
         $mapConfigurationLogger = new BufferingLogger();
         static::getContainer()->set('monolog.logger.map_configuration', $mapConfigurationLogger);
 

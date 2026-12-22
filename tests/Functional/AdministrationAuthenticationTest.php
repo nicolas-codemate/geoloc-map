@@ -7,6 +7,7 @@ namespace App\Tests\Functional;
 use App\Form\ExpiredFormMessage;
 use App\Security\AdministrationLoginEntryPoint;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
+use App\Tests\Support\ImportmapReadingTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Cache\CacheItemPoolInterface;
@@ -22,6 +23,7 @@ use Symfony\Component\Security\Http\SecurityRequestAttributes;
 class AdministrationAuthenticationTest extends WebTestCase
 {
     use AdministrationSecurityHeadersAssertionsTrait;
+    use ImportmapReadingTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string WRONG_PASSWORD_MESSAGE = 'Mot de passe incorrect.';
@@ -308,13 +310,11 @@ class AdministrationAuthenticationTest extends WebTestCase
         $this->assertCount(0, $crawler->filter('link[rel="stylesheet"][href^="/assets/styles/app-"]'));
         $this->assertStringContainsString("import 'admin';", $crawler->filter('script[type="module"]')->text());
         $this->assertCount(0, $crawler->filter('link[rel="modulepreload"][href*="_controller"]'));
-        $importmap = json_decode($crawler->filter('script[type="importmap"]')->text(null, false), true, flags: JSON_THROW_ON_ERROR);
-        $this->assertIsArray($importmap);
-        $this->assertIsArray($importmap['imports']);
-        $this->assertArrayHasKey('@hotwired/stimulus', $importmap['imports']);
-        $this->assertArrayHasKey('@hotwired/turbo', $importmap['imports']);
+        $imports = $this->readImportmapImports($crawler);
+        $this->assertArrayHasKey('@hotwired/stimulus', $imports);
+        $this->assertArrayHasKey('@hotwired/turbo', $imports);
         $this->assertSame('reload', $crawler->filter('script[type="importmap"]')->attr('data-turbo-track'));
-        $this->assertNotEmpty(array_filter(array_keys($importmap['imports']), static fn (string $name): bool => str_ends_with($name, 'admin/form_error_summary_controller.js')));
+        $this->assertNotEmpty(array_filter(array_keys($imports), static fn (string $name): bool => str_ends_with($name, 'admin/form_error_summary_controller.js')));
     }
 
     public function testLoginPageTellsWhoCanResetALostPassword(): void
