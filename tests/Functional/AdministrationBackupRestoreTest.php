@@ -887,6 +887,14 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $restorePreviewCrawler = $client->request('GET', self::FILE_RESTORE_PREVIEW_PATH);
         self::assertResponseIsSuccessful();
         $this->assertSame(['fleet'], $this->readPreviewMapNames($restorePreviewCrawler, 'added'));
+
+        $importTokenOfTheOtherFile = $importPreviewCrawler->selectButton('Remplacer la configuration')->form()->getPhpValues()['_token'];
+        $client->submit($restorePreviewCrawler->selectButton('Restaurer')->form(['_token' => $importTokenOfTheOtherFile]));
+
+        self::assertResponseRedirects(self::FILE_RESTORE_PREVIEW_PATH);
+        $this->assertSame([ExpiredFormMessage::TEXT], $this->readFlashMessages($client->followRedirect(), 'alert'));
+        $this->assertSame(['delivery_van'], $this->fetchStoredMapNamesOrderedBy('id'));
+        $this->assertCount(2, $this->findPendingFilePaths());
     }
 
     public function testRestoringABackupFetchedFromABackupDestinationAfterTheLossOfTheLocalOnes(): void

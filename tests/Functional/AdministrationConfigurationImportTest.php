@@ -93,6 +93,7 @@ class AdministrationConfigurationImportTest extends WebTestCase
             "La configuration importée remplacera toute la configuration actuelle. La configuration actuelle est d'abord sauvegardée, sauf si des objets ne peuvent pas être déchiffrés : pour annuler l'import, restaurez cette sauvegarde depuis Sauvegardes.",
         );
         $this->assertSame('/admin/backups', $previewCrawler->filter('p[role="note"] a')->attr('href'));
+        $this->assertStringContainsString('Le fichier contient 3 cartes.', $previewCrawler->filter('main')->text());
         $this->assertSame(['new_map'], $this->readPreviewMapNames($previewCrawler, 'added'));
         $this->assertSame(['changed_map'], $this->readPreviewMapNames($previewCrawler, 'modified'));
         $this->assertSame(['removed_map'], $this->readPreviewMapNames($previewCrawler, 'deleted'));
@@ -362,6 +363,22 @@ class AdministrationConfigurationImportTest extends WebTestCase
         self::assertSelectorTextSame('p[role="alert"]', "Aucune sauvegarde de l'état précédent : des objets ne peuvent pas être déchiffrés (carte « broken_map », objet « Van »).");
     }
 
+    public function testEveryObjectThatCannotBeDecryptedIsNamedAfterTheConfirmation(): void
+    {
+        $brokenMap = $this->buildMapWithSecretObject('broken_map');
+        $brokenMap['objects'][] = ['name' => 'Truck'] + $brokenMap['objects'][0];
+        $client = $this->createLoggedInAdministrationClientWithMaps([$brokenMap]);
+        $this->alterStoredQueryParameters('Van');
+        $this->alterStoredQueryParameters('Truck');
+        $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('new_map')]));
+        $previewCrawler = $client->followRedirect();
+
+        $client->submit($previewCrawler->selectButton('Remplacer la configuration')->form());
+
+        $client->followRedirect();
+        self::assertSelectorTextSame('p[role="alert"]', "Aucune sauvegarde de l'état précédent : des objets ne peuvent pas être déchiffrés (carte « broken_map », objet « Van » ; carte « broken_map », objet « Truck »).");
+    }
+
     public function testConfirmationNamesTheNewestBackupWhenItAlreadyHoldsTheCurrentConfiguration(): void
     {
         static::mockTime(new DateTimeImmutable('2026-12-12 09:00:00'));
@@ -496,6 +513,8 @@ class AdministrationConfigurationImportTest extends WebTestCase
             ['Configuration import failed, nothing was replaced: Doctrine\DBAL\Exception\ConnectionException < Doctrine\DBAL\Driver\PDO\Exception < PDOException'],
             $errorMessages,
         );
+        $client->followRedirect();
+        self::assertSelectorTextSame('p[role="alert"]', "L'import a échoué : aucune modification n'a été enregistrée.");
     }
 
     public function testConfigurationChangedBetweenUploadAndPreviewIsNotPreviewed(): void
@@ -641,6 +660,35 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertSame([], $this->findPendingImportFilePaths());
     }
 
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function refusalOfThePendingFileProvider(): iterable
+    {
+        yield 'at the preview' => [false];
+        yield 'at the confirmation' => [true];
+    }
+
+    #[DataProvider('refusalOfThePendingFileProvider')]
+    public function testPendingFileRefusedByTheValidationIsDiscardedAndChangesNothing(bool $refusedAtTheConfirmation): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMap('kept_map')]);
+        $this->uploadConfigurationFile($client, $this->encodeMaps([$this->buildMap('new_map')]));
+        $previewCrawler = $client->followRedirect();
+        $this->replacePendingImportFileContents($this->encodeMaps([['default_zoom_level' => 'far'] + $this->buildMap('new_map')]));
+
+        if ($refusedAtTheConfirmation) {
+            $client->submit($previewCrawler->selectButton('Remplacer la configuration')->form());
+        } else {
+            $client->request('GET', self::PREVIEW_PATH);
+        }
+
+        $this->assertRedirectedToTheConfigurationPageWithError($client, 'Le fichier en attente a été refusé : déposez-le à nouveau pour voir les erreurs.');
+        $this->assertNothingIsWaitingForConfirmation($client);
+        $this->assertSame(['kept_map'], $this->fetchStoredMapNamesOrderedBy('name'));
+        $this->assertSame([], $this->findBackupFileNames());
+    }
+
     public function testConfirmationAfterCancellationIsRefused(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([$this->buildMap('kept_map')]);
@@ -744,6 +792,17 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertIsArray($pendingImportFilePaths);
 
         return $pendingImportFilePaths;
+    }
+
+    private function replacePendingImportFileContents(string $fileContents): void
+    {
+        $pendingImportFilePaths = $this->findPendingImportFilePaths();
+        $this->assertCount(1, $pendingImportFilePaths);
+        $pendingImportStore = static::getContainer()->get(PendingConfigurationImportStore::class);
+        $this->assertInstanceOf(PendingConfigurationImportStore::class, $pendingImportStore);
+        $otherPendingImportId = $pendingImportStore->save($fileContents);
+
+        rename($this->getTemporarySqliteDirectory() . '/pending-imports/' . $otherPendingImportId . '.json.enc', $pendingImportFilePaths[0]);
     }
 
     private function readSessionFileContents(KernelBrowser $client): string

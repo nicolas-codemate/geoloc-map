@@ -23,6 +23,7 @@ use App\Tests\Support\ProgrammableMailerTransport;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Events;
 use League\Flysystem\PhpseclibV3\UnableToConnectToSftpHost;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -442,6 +443,25 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $this->assertTextHoldsNoSecret($refusedExecutionResult->getDisplay() . $allowedExecutionResult->getDisplay());
     }
 
+    public function testRestoreWhoseOwnBackupCannotBeWrittenKeepsTheMapsAndWarns(): void
+    {
+        $this->useDatabaseMode();
+        $this->storeMapConfigurations([['mapName' => 'bike_fleet']]);
+        self::runCommand('app:backup:create');
+        $manualBackupId = $this->getNewestBackup()->id;
+        $this->storeMapConfigurations([['mapName' => 'depot']]);
+        $this->makeTheBackupsDirectoryUnusableOnceTheConfigurationIsReplaced();
+
+        $executionResult = self::runCommand('app:backup:restore', ['backup-id' => $manualBackupId]);
+
+        $this->assertCommandIsSuccessful($executionResult);
+        $this->assertSame(['bike_fleet'], $this->fetchStoredMapNamesOrderedBy('id'));
+        $this->assertStringContainsString(
+            'The configuration is restored, but its backup failed: the error is logged.',
+            $this->flattenText($executionResult->getDisplay()),
+        );
+    }
+
     /**
      * @return iterable<string, array{string}>
      */
@@ -621,6 +641,27 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $this->assertInstanceOf(BackupDestinationStatusStore::class, $statusStore);
 
         return $statusStore;
+    }
+
+    private function makeTheBackupsDirectoryUnusableOnceTheConfigurationIsReplaced(): void
+    {
+        $backupsDirectory = $this->dataDirectory . '/backups';
+        static::getContainer()->get(EntityManagerInterface::class)->getEventManager()->addEventListener(
+            Events::postFlush,
+            new class($backupsDirectory) {
+                public function __construct(private readonly string $backupsDirectory)
+                {
+                }
+
+                public function postFlush(): void
+                {
+                    if (is_dir($this->backupsDirectory)) {
+                        rename($this->backupsDirectory, $this->backupsDirectory . '-moved');
+                        touch($this->backupsDirectory);
+                    }
+                }
+            },
+        );
     }
 
     private function getNewestBackup(): ConfigurationBackup
