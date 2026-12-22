@@ -402,7 +402,7 @@ Both commands run in `database` mode only. In `json` mode, they stop with an err
 (umask 077 && docker compose exec -T php bin/console app:configuration:export > geoloc-export.json)
 ```
 
-With a path as argument, the command writes the file inside the container instead, readable by its owner only. It fails, and writes nothing, when an object cannot be decrypted or when the path is a directory.
+With a path as argument, the command writes the file inside the container instead, readable by its owner only. It fails, and writes nothing, when an object cannot be decrypted, when the base cannot be read or when the path is a directory.
 
 `app:configuration:import` reads a file inside the container, of any size: the 1 MB limit applies to the administration upload only. Copy the file into the container, check it with `--dry-run`, which shows the errors, the warnings and the preview without writing anything, then import it and delete the copy:
 

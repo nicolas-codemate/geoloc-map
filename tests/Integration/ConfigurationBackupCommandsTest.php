@@ -198,9 +198,10 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $this->assertCommandFailed($executionResult);
         $this->assertSame([], $this->getAdapterFactory()->listStoredFileNames(self::SFTP_DESTINATION));
         $this->assertSame([$this->getNewestBackup()->id . '.json.enc'], $this->getAdapterFactory()->listStoredFileNames(self::S3_DESTINATION));
-        $display = $this->flattenText($executionResult->getDisplay());
+        $display = $this->flattenText($executionResult->getErrorOutput());
         $this->assertStringContainsString(self::SFTP_DESTINATION . ': failed (unreachable)', $display);
-        $this->assertStringContainsString(self::S3_DESTINATION . ': 1 sent, 0 deleted', $display);
+        $this->assertStringContainsString(self::S3_DESTINATION . ': 1 sent, 0 deleted', $executionResult->getOutput());
+        $this->assertStringNotContainsString(self::SFTP_DESTINATION, $executionResult->getOutput());
         $this->assertStringContainsString('1 destination(s) did not receive every backup: the errors are logged.', $display);
         $this->assertDisplayHoldsNoDestinationSecret($executionResult->getDisplay());
     }
@@ -219,7 +220,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $executionResult = self::runCommand('app:backup:send-to-destinations');
 
         $this->assertCommandFailed($executionResult);
-        $display = $this->flattenText($executionResult->getDisplay());
+        $display = $this->flattenText($executionResult->getErrorOutput());
         $this->assertStringContainsString(self::SFTP_DESTINATION . ': 3 sent, 0 deleted, a backup recorded during the send is missing, the next run sends it', $display);
         $this->assertStringContainsString('1 destination(s) did not receive every backup: the errors are logged.', $display);
     }
@@ -233,7 +234,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $executionResult = self::runCommand('app:backup:send-to-destinations');
 
         $this->assertCommandFailed($executionResult);
-        $this->assertStringContainsString('GEOLOC_BACKUP_DESTINATIONS entry 1:', $this->flattenText($executionResult->getDisplay()));
+        $this->assertStringContainsString('GEOLOC_BACKUP_DESTINATIONS entry 1:', $this->flattenText($executionResult->getErrorOutput()));
         $this->assertDisplayHoldsNoDestinationSecret($executionResult->getDisplay());
         $this->assertFileDoesNotExist($this->dataDirectory . '/backup-destination-status.json');
     }
@@ -247,7 +248,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $executionResult = self::runCommand('app:backup:send-to-destinations');
 
         $this->assertCommandFailed($executionResult);
-        $this->assertStringContainsString('The backups were not sent: the error is logged.', $this->flattenText($executionResult->getDisplay()));
+        $this->assertStringContainsString('The backups were not sent: the error is logged.', $this->flattenText($executionResult->getErrorOutput()));
     }
 
     #[Group('slow')]
@@ -268,7 +269,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $this->assertCommandFailed($executionResult);
         $this->assertStringContainsString(
             'Another send to the destinations is running: the backups were not sent. Run the command again once it has ended.',
-            $this->flattenText($executionResult->getDisplay()),
+            $this->flattenText($executionResult->getErrorOutput()),
         );
         $this->assertSame([], $this->getAdapterFactory()->listStoredFileNames(self::SFTP_DESTINATION));
         $this->assertSame('2026-12-07 10:01:00', Clock::get()->now()->format('Y-m-d H:i:s'));
@@ -286,7 +287,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $this->assertCommandFailed($executionResult);
         $this->assertStringContainsString(
             'json mode: the configuration is GEOLOC_OBJECTS itself, there is no backup to send.',
-            $this->flattenText($executionResult->getDisplay()),
+            $this->flattenText($executionResult->getErrorOutput()),
         );
         $this->assertDirectoryDoesNotExist($this->dataDirectory);
     }
@@ -397,8 +398,8 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
 
         $this->assertCommandFailed($executionResult);
         $this->assertSame([], $this->getStore()->list());
-        $this->assertStringContainsString(' * carte « delivery_van », objet « Van »', $executionResult->getDisplay());
-        $this->assertStringContainsString('No backup written: 1 object(s) cannot be decrypted. Check GEOLOC_ENCRYPTION_KEY.', $this->flattenText($executionResult->getDisplay()));
+        $this->assertStringContainsString(' * carte « delivery_van », objet « Van »', $executionResult->getErrorOutput());
+        $this->assertStringContainsString('No backup written: 1 object(s) cannot be decrypted. Check GEOLOC_ENCRYPTION_KEY.', $this->flattenText($executionResult->getErrorOutput()));
     }
 
     public function testListWithoutAnyBackupPrintsANote(): void
@@ -425,10 +426,10 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
 
         $this->assertCommandFailed($refusedExecutionResult);
         $this->assertSame($fingerprintBeforeRestore, $this->computeStoredConfigurationFingerprint());
-        $this->assertStringContainsString(' * carte « delivery_van », objet « Van »', $refusedExecutionResult->getDisplay());
+        $this->assertStringContainsString(' * carte « delivery_van », objet « Van »', $refusedExecutionResult->getErrorOutput());
         $this->assertStringContainsString(
             'Restore refused: 1 object(s) of the current configuration cannot be decrypted, so it cannot be backed up first. Check GEOLOC_ENCRYPTION_KEY, or run again with --without-prior-backup to lose them.',
-            $this->flattenText($refusedExecutionResult->getDisplay()),
+            $this->flattenText($refusedExecutionResult->getErrorOutput()),
         );
 
         $allowedExecutionResult = self::runCommand('app:backup:restore', ['backup-id' => $manualBackupId, '--without-prior-backup' => true]);
@@ -484,7 +485,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $executionResult = self::runCommand('app:backup:restore', ['backup-id' => $forgedBackupId]);
 
         $this->assertCommandFailed($executionResult);
-        $this->assertStringContainsString('does not exist. Nothing was restored.', $this->flattenText($executionResult->getDisplay()));
+        $this->assertStringContainsString('does not exist. Nothing was restored.', $this->flattenText($executionResult->getErrorOutput()));
         $this->assertSame($rowCountsBeforeRestore, $this->countConfigurationRows());
         $this->assertSame([], $this->getStore()->list());
     }
@@ -496,7 +497,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $executionResult = self::runCommand('app:backup:restore', ['backup-id' => '<fg=red>backup']);
 
         $this->assertCommandFailed($executionResult);
-        $this->assertStringContainsString('Configuration backup "<fg=red>backup" does not exist. Nothing was restored.', $this->flattenText($executionResult->getDisplay()));
+        $this->assertStringContainsString('Configuration backup "<fg=red>backup" does not exist. Nothing was restored.', $this->flattenText($executionResult->getErrorOutput()));
     }
 
     public function testAlteredBackupIsRefusedAndChangesNothing(): void
@@ -517,7 +518,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $this->assertCommandFailed($executionResult);
         $this->assertStringContainsString(
             sprintf('Configuration backup "%s" cannot be decrypted: it is altered, truncated, or encrypted with another key than GEOLOC_ENCRYPTION_KEY. Nothing was restored.', $manualBackupId),
-            $this->flattenText($executionResult->getDisplay()),
+            $this->flattenText($executionResult->getErrorOutput()),
         );
         $this->assertSame($fingerprintBeforeRestore, $this->computeStoredConfigurationFingerprint());
         $this->assertCount(1, $this->getStore()->list());
@@ -539,7 +540,7 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $this->assertCommandFailed($executionResult);
         $this->assertStringContainsString(
             sprintf('Configuration backup "%s" cannot be decrypted: it is altered, truncated, or encrypted with another key than GEOLOC_ENCRYPTION_KEY. Nothing was restored.', $manualBackupId),
-            $this->flattenText($executionResult->getDisplay()),
+            $this->flattenText($executionResult->getErrorOutput()),
         );
         $this->assertSame($fingerprintBeforeRestore, $this->computeStoredConfigurationFingerprint());
         $this->assertStringNotContainsString(self::ANOTHER_VALID_ENCRYPTION_KEY, $executionResult->getDisplay());
@@ -558,8 +559,8 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $executionResult = self::runCommand('app:backup:restore', ['backup-id' => $invalidBackup->id]);
 
         $this->assertCommandFailed($executionResult);
-        $this->assertStringContainsString(' * 2e carte du fichier, default_zoom_level', $executionResult->getDisplay());
-        $this->assertStringContainsString(sprintf('Backup %s is refused: nothing was restored.', $invalidBackup->id), $this->flattenText($executionResult->getDisplay()));
+        $this->assertStringContainsString(' * 2e carte du fichier, default_zoom_level', $executionResult->getErrorOutput());
+        $this->assertStringContainsString(sprintf('Backup %s is refused: nothing was restored.', $invalidBackup->id), $this->flattenText($executionResult->getErrorOutput()));
         $this->assertSame($rowCountsBeforeRestore, $this->countConfigurationRows());
         $this->assertCount(1, $this->getStore()->list());
     }
@@ -594,11 +595,11 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
         $restoreExecutionResult = self::runCommand('app:backup:restore', ['backup-id' => '20261207T090000.000000Z-manual-1maps']);
 
         $this->assertCommandFailed($createExecutionResult);
-        $this->assertStringContainsString('json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to back up.', $this->flattenText($createExecutionResult->getDisplay()));
+        $this->assertStringContainsString('json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to back up.', $this->flattenText($createExecutionResult->getErrorOutput()));
         $this->assertCommandFailed($listExecutionResult);
-        $this->assertStringContainsString('json mode: the configuration is GEOLOC_OBJECTS itself, there is no backup.', $this->flattenText($listExecutionResult->getDisplay()));
+        $this->assertStringContainsString('json mode: the configuration is GEOLOC_OBJECTS itself, there is no backup.', $this->flattenText($listExecutionResult->getErrorOutput()));
         $this->assertCommandFailed($restoreExecutionResult);
-        $this->assertStringContainsString('json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to restore into.', $this->flattenText($restoreExecutionResult->getDisplay()));
+        $this->assertStringContainsString('json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to restore into.', $this->flattenText($restoreExecutionResult->getErrorOutput()));
         $this->assertDirectoryDoesNotExist($this->dataDirectory);
     }
 

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Scheduler;
 
 use App\Exception\InvalidBackupScheduleException;
-use App\Exception\ScheduledConfigurationBackupUnavailableException;
 use App\Scheduler\Message\RunScheduledConfigurationBackup;
 use App\Service\ConfigurationBackupScheduleExpression;
 use App\Service\ConfiguredStorageMode;
@@ -18,7 +17,6 @@ use Symfony\Component\Scheduler\Attribute\AsSchedule;
 use Symfony\Component\Scheduler\RecurringMessage;
 use Symfony\Component\Scheduler\Schedule;
 use Symfony\Component\Scheduler\ScheduleProviderInterface;
-use Symfony\Component\Scheduler\Trigger\TriggerInterface;
 
 #[AsSchedule('configuration_backup')]
 final readonly class ConfigurationBackupScheduleProvider implements ScheduleProviderInterface
@@ -41,7 +39,7 @@ final readonly class ConfigurationBackupScheduleProvider implements ScheduleProv
      */
     public function getSchedule(): Schedule
     {
-        if (!$this->storesConfigurationInDatabase()) {
+        if (!$this->configuredStorageMode->resolve()->storesConfigurationInDatabase()) {
             return new Schedule();
         }
 
@@ -51,29 +49,15 @@ final readonly class ConfigurationBackupScheduleProvider implements ScheduleProv
     /**
      * @return array{string, DateTimeImmutable} the schedule expression and its first run after $after
      *
-     * @throws ScheduledConfigurationBackupUnavailableException
      * @throws InvalidBackupScheduleException
      */
     public function findNextRun(DateTimeImmutable $after): array
     {
-        $configurationBackupTrigger = $this->getConfigurationBackupTrigger();
+        $configurationBackupTrigger = $this->buildRecurringMessage()->getTrigger();
         $nextRunAt = $configurationBackupTrigger->getNextRunDate($after)
             ?? throw new LogicException('A cron expression always has a next run date.');
 
         return [(string) $configurationBackupTrigger, $nextRunAt];
-    }
-
-    /**
-     * @throws ScheduledConfigurationBackupUnavailableException
-     * @throws InvalidBackupScheduleException
-     */
-    private function getConfigurationBackupTrigger(): TriggerInterface
-    {
-        if (!$this->storesConfigurationInDatabase()) {
-            throw ScheduledConfigurationBackupUnavailableException::inJsonMode();
-        }
-
-        return $this->buildRecurringMessage()->getTrigger();
     }
 
     /**
@@ -86,10 +70,5 @@ final readonly class ConfigurationBackupScheduleProvider implements ScheduleProv
         $serverTimeZone = $this->clock->now()->getTimezone();
 
         return RecurringMessage::cron($scheduleExpression, new RunScheduledConfigurationBackup(), $serverTimeZone);
-    }
-
-    private function storesConfigurationInDatabase(): bool
-    {
-        return $this->configuredStorageMode->resolve()->storesConfigurationInDatabase();
     }
 }

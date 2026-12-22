@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Command;
 
 use App\Exception\InvalidBackupScheduleException;
-use App\Exception\ScheduledConfigurationBackupUnavailableException;
 use App\Model\DisplayedDateTime;
 use App\Model\ScheduledConfigurationBackupRun;
 use App\Scheduler\ConfigurationBackupScheduleProvider;
@@ -32,6 +31,7 @@ final readonly class CheckConfigurationBackupScheduleCommand
      * @param Closure(): ScheduledConfigurationBackupRunStore $scheduledConfigurationBackupRunStoreProvider
      */
     public function __construct(
+        private DatabaseModeRequirement $databaseModeRequirement,
         private ConfigurationBackupScheduleProvider $configurationBackupScheduleProvider,
         #[AutowireServiceClosure(ScheduledConfigurationBackupRunStore::class)]
         private Closure $scheduledConfigurationBackupRunStoreProvider,
@@ -44,10 +44,14 @@ final readonly class CheckConfigurationBackupScheduleCommand
         #[Option(description: 'Stores the next expected run for the "Sauvegardes" page, unless it is stored for the same schedule. Passed by the scheduler service only')]
         bool $recordWorkerStart = false,
     ): int {
+        if ($this->databaseModeRequirement->refuses($io, 'GEOLOC_CONFIG_STORAGE is json: scheduled backups need database mode, there is no database to back up. Remove the scheduler service or switch to database mode.')) {
+            return Command::FAILURE;
+        }
+
         try {
             [$scheduleExpression, $nextRunAt] = $this->configurationBackupScheduleProvider->findNextRun($this->clock->now());
-        } catch (InvalidBackupScheduleException|ScheduledConfigurationBackupUnavailableException $exception) {
-            $io->error($exception->getMessage());
+        } catch (InvalidBackupScheduleException $exception) {
+            CommandOutput::writeErrorLine($io, $exception->getMessage());
 
             return Command::FAILURE;
         }

@@ -177,6 +177,20 @@ class MapConfigurationCommandsTest extends KernelTestCase
         $this->assertFileDoesNotExist($exportFilePath);
     }
 
+    public function testExportOfAnUnreadableBaseIsRefusedWithoutTheMessageOfTheDriver(): void
+    {
+        $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
+        file_put_contents($this->dataDirectory . '/geoloc-map.sqlite', 'not a SQLite base');
+        self::bootKernel();
+
+        $executionResult = self::runCommand('app:configuration:export');
+
+        $this->assertCommandFailed($executionResult);
+        $this->assertSame('', $executionResult->getOutput());
+        $this->assertStringContainsString('[ERROR] Export refused: the base cannot be read (Doctrine\\DBAL\\', $this->flattenText($executionResult->getErrorOutput()));
+        $this->assertStringNotContainsString('SQLSTATE', $executionResult->getErrorOutput());
+    }
+
     public function testImportReplacesTheStoredMapsWithTheMapsOfTheFile(): void
     {
         $this->useDatabaseMode();
@@ -237,8 +251,8 @@ class MapConfigurationCommandsTest extends KernelTestCase
         $executionResult = self::runCommand('app:configuration:import', ['file-path' => $importFilePath]);
 
         $this->assertCommandFailed($executionResult);
-        $this->assertStringContainsString(" * Carte « second_map » (2e du fichier), time_ranges[0].days[2] : « Mondy » n'est pas un jour reconnu.", $executionResult->getDisplay());
-        $this->assertStringContainsString('No map was imported.', $executionResult->getDisplay());
+        $this->assertStringContainsString(" * Carte « second_map » (2e du fichier), time_ranges[0].days[2] : « Mondy » n'est pas un jour reconnu.", $executionResult->getErrorOutput());
+        $this->assertStringContainsString('No map was imported.', $executionResult->getErrorOutput());
         $this->assertSame($rowCountsBeforeImport, $this->countConfigurationRows());
     }
 
@@ -261,7 +275,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
         $executionResult = self::runCommand('app:configuration:import', ['file-path' => $missingFilePath]);
 
         $this->assertCommandFailed($executionResult);
-        $this->assertStringContainsString(sprintf('Cannot read the file %s.', $missingFilePath), $this->flattenText($executionResult->getDisplay()));
+        $this->assertStringContainsString(sprintf('Cannot read the file %s.', $missingFilePath), $this->flattenText($executionResult->getErrorOutput()));
     }
 
     public function testMissingFileIsRefusedWithItsPathHoldingAConsoleTagPrintedAsGiven(): void
@@ -272,7 +286,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
         $executionResult = self::runCommand('app:configuration:import', ['file-path' => $missingFilePath]);
 
         $this->assertCommandFailed($executionResult);
-        $this->assertStringContainsString(sprintf('Cannot read the file %s.', $missingFilePath), $this->flattenText($executionResult->getDisplay()));
+        $this->assertStringContainsString(sprintf('Cannot read the file %s.', $missingFilePath), $this->flattenText($executionResult->getErrorOutput()));
     }
 
     public function testDryRunNotePrintsAnObjectNameHoldingAConsoleTagAsStored(): void
@@ -376,7 +390,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
         $executionResult = self::runCommand('app:configuration:import', ['file-path' => $importFilePath]);
 
         $this->assertCommandFailed($executionResult);
-        $this->assertStringContainsString('[ERROR] The import failed, the error is logged: no map was replaced.', $this->flattenText($executionResult->getDisplay()));
+        $this->assertStringContainsString('[ERROR] The import failed, the error is logged: no map was replaced.', $this->flattenText($executionResult->getErrorOutput()));
         $this->assertTextHoldsNoSecret($executionResult->getDisplay());
         $this->assertSame(['kept_map'], $this->fetchStoredMapNamesOrderedBy('id'));
         $this->assertSame([], $this->getConfigurationBackupStore()->list());
@@ -397,7 +411,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
         $executionResult = self::runCommand('app:configuration:import', ['file-path' => $importFilePath]);
 
         $this->assertCommandFailed($executionResult);
-        $display = $this->flattenText($executionResult->getDisplay());
+        $display = $this->flattenText($executionResult->getErrorOutput());
         $this->assertStringContainsString('[ERROR] The import failed, the error is logged: no map was replaced.', $display);
         $this->assertStringNotContainsString('no such table', $display);
         $this->assertSame(
@@ -419,7 +433,7 @@ class MapConfigurationCommandsTest extends KernelTestCase
         $this->assertSame('', $exportExecutionResult->getOutput());
         $this->assertStringContainsString('json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to export.', $this->flattenText($exportExecutionResult->getErrorOutput()));
         $this->assertCommandFailed($importExecutionResult);
-        $this->assertStringContainsString('json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to import into.', $this->flattenText($importExecutionResult->getDisplay()));
+        $this->assertStringContainsString('json mode: the configuration is GEOLOC_OBJECTS itself, there is no database to import into.', $this->flattenText($importExecutionResult->getErrorOutput()));
         $this->assertDirectoryDoesNotExist($this->dataDirectory);
     }
 

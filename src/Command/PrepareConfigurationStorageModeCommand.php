@@ -73,21 +73,19 @@ final readonly class PrepareConfigurationStorageModeCommand
 
     public function __invoke(SymfonyStyle $io): int
     {
-        $errorIo = $io->getErrorStyle();
-
         try {
             $configurationStorageMode = $this->configuredStorageMode->resolve();
 
             match ($configurationStorageMode) {
                 ConfigurationStorageMode::Json => null,
-                ConfigurationStorageMode::Database => $this->prepareDatabaseStorageMode($errorIo),
+                ConfigurationStorageMode::Database => $this->prepareDatabaseStorageMode($io->getErrorStyle()),
             };
         } catch (ConfigurationErrorInterface|UnreadableDatabaseException $exception) {
-            $errorIo->writeln($exception->getMessage(), OutputInterface::OUTPUT_RAW);
+            CommandOutput::writeErrorLine($io, $exception->getMessage());
 
             return Command::FAILURE;
         } catch (IOException) {
-            $errorIo->writeln('GEOLOC_DATA_DIR cannot be created: check that its parent directory exists and is writable.', OutputInterface::OUTPUT_RAW);
+            CommandOutput::writeErrorLine($io, 'GEOLOC_DATA_DIR cannot be created: check that its parent directory exists and is writable.');
 
             return Command::FAILURE;
         }

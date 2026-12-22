@@ -64,6 +64,7 @@ class VerifyEncryptedDataCommandTest extends KernelTestCase
             ['Map "delivery_fleet": object "Truck" (position 1) cannot be decrypted'],
             $this->extractListedLineStarts($executionResult),
         );
+        $this->assertSame('', $executionResult->getOutput());
         $this->assertStringContainsString('Checked 4 stored geolocated object(s) and 0 file(s). 1 cannot be read.', $this->flattenDisplay($executionResult));
         $this->assertDisplayHoldsNoSecretAndNoKey($executionResult);
     }
@@ -211,6 +212,20 @@ class VerifyEncryptedDataCommandTest extends KernelTestCase
         $this->assertStringContainsString('json mode: no database to check.', $this->flattenDisplay($executionResult));
         $this->assertStringContainsString('Checked 0 stored geolocated object(s) and 0 file(s). Every value is readable.', $this->flattenDisplay($executionResult));
         $this->assertFileDoesNotExist($this->dataDirectory . '/geoloc-map.sqlite');
+    }
+
+    public function testUnreadableBaseChecksNothing(): void
+    {
+        $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
+        file_put_contents($this->dataDirectory . '/geoloc-map.sqlite', 'not a SQLite base');
+        self::bootKernel();
+
+        $executionResult = $this->runVerifyCommand();
+
+        $this->assertCommandFailed($executionResult);
+        $this->assertSame('', $executionResult->getOutput());
+        $this->assertStringContainsString('[ERROR] Nothing was checked: the base cannot be read (Doctrine\\DBAL\\', $this->flattenDisplay($executionResult));
+        $this->assertStringNotContainsString('SQLSTATE', $executionResult->getErrorOutput());
     }
 
     public function testJsonModeChecksTheGivenFiles(): void
@@ -405,7 +420,7 @@ class VerifyEncryptedDataCommandTest extends KernelTestCase
      */
     private function extractListedLineStarts(ExecutionResult $executionResult): array
     {
-        preg_match_all('/^ \* (.+? cannot be (?:decrypted|read))/m', $executionResult->getDisplay(), $matches);
+        preg_match_all('/^ \* (.+? cannot be (?:decrypted|read))/m', $executionResult->getErrorOutput(), $matches);
 
         return $matches[1];
     }

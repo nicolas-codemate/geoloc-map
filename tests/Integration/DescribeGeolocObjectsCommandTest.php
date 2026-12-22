@@ -237,6 +237,18 @@ class DescribeGeolocObjectsCommandTest extends KernelTestCase
         $this->assertDirectoryDoesNotExist($this->dataDirectory);
     }
 
+    public function testUnreadableBaseFailsOnTheErrorOutput(): void
+    {
+        file_put_contents($this->dataDirectory . '/geoloc-map.sqlite', 'not a SQLite base');
+        self::bootKernel();
+
+        $executionResult = $this->runDescribeCommand();
+
+        $this->assertCommandFailed($executionResult);
+        $this->assertSame('', $executionResult->getOutput());
+        $this->assertSame("GEOLOC_OBJECTS not checked: the base cannot be read.\n", $executionResult->getErrorOutput());
+    }
+
     private function bootKernelWithEmptyDatabase(): void
     {
         $this->createDatabaseSchema(self::bootKernel());

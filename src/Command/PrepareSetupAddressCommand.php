@@ -4,16 +4,13 @@ declare(strict_types=1);
 
 namespace App\Command;
 
-use App\Enum\ConfigurationStorageMode;
 use App\Enum\EncryptionKeySetupRequirement;
-use App\Exception\InvalidConfigurationStorageModeException;
 use App\Exception\UnreadableDatabaseException;
 use App\Model\AdministrationSetupAddress;
 use App\Model\AdministrationSetupRequirements;
 use App\Model\ServerAddress;
 use App\Service\AdministrationSetup;
 use App\Service\AdministrationSetupToken;
-use App\Service\ConfiguredStorageMode;
 use App\Service\GeolocEncryptionKeySource;
 use Closure;
 use Doctrine\DBAL\Exception as DatabaseException;
@@ -38,7 +35,7 @@ final readonly class PrepareSetupAddressCommand
      * @param Closure(): AdministrationSetupToken $administrationSetupTokenProvider
      */
     public function __construct(
-        private ConfiguredStorageMode $configuredStorageMode,
+        private DatabaseModeRequirement $databaseModeRequirement,
         #[AutowireServiceClosure(AdministrationSetup::class)]
         private Closure $administrationSetupProvider,
         #[AutowireServiceClosure(AdministrationSetupToken::class)]
@@ -48,35 +45,14 @@ final readonly class PrepareSetupAddressCommand
 
     public function __invoke(SymfonyStyle $io): int
     {
-        $errorIo = $io->getErrorStyle();
-
-        try {
-            $configurationStorageMode = $this->configuredStorageMode->resolve();
-        } catch (InvalidConfigurationStorageModeException $invalidConfigurationStorageModeException) {
-            $errorIo->writeln($invalidConfigurationStorageModeException->getMessage(), self::ALWAYS_SHOWN_RAW_LINE);
-
+        if ($this->databaseModeRequirement->refuses($io, 'No setup address in json mode: the administration exists in database mode only.')) {
             return Command::FAILURE;
         }
 
-        return match ($configurationStorageMode) {
-            ConfigurationStorageMode::Json => $this->refuseInJsonMode($errorIo),
-            ConfigurationStorageMode::Database => $this->prepareInDatabaseMode($io, $errorIo),
-        };
-    }
-
-    private function refuseInJsonMode(SymfonyStyle $errorIo): int
-    {
-        $errorIo->writeln('No setup address in json mode: the administration exists in database mode only.', self::ALWAYS_SHOWN_RAW_LINE);
-
-        return Command::FAILURE;
-    }
-
-    private function prepareInDatabaseMode(SymfonyStyle $io, SymfonyStyle $errorIo): int
-    {
         try {
             $requirements = ($this->administrationSetupProvider)()->requirements();
         } catch (UnreadableDatabaseException|DatabaseException) {
-            $errorIo->writeln('No setup address: the base cannot be read.', self::ALWAYS_SHOWN_RAW_LINE);
+            CommandOutput::writeErrorLine($io, 'No setup address: the base cannot be read.');
 
             return Command::FAILURE;
         }
@@ -84,16 +60,16 @@ final readonly class PrepareSetupAddressCommand
         $administrationSetupToken = ($this->administrationSetupTokenProvider)();
 
         if ($requirements->isClosed()) {
-            return $this->deleteLeftoverToken($administrationSetupToken, $errorIo);
+            return $this->deleteLeftoverToken($administrationSetupToken, $io);
         }
 
         try {
             $token = $administrationSetupToken->generate();
         } catch (IOException) {
-            $errorIo->writeln(sprintf(
+            CommandOutput::writeErrorLine($io, sprintf(
                 'No setup address: the file "%s" cannot be written in the data directory.',
                 AdministrationSetupToken::TOKEN_HASH_FILE_NAME,
-            ), self::ALWAYS_SHOWN_RAW_LINE);
+            ));
 
             return Command::FAILURE;
         }
@@ -112,15 +88,15 @@ final readonly class PrepareSetupAddressCommand
         return Command::SUCCESS;
     }
 
-    private function deleteLeftoverToken(AdministrationSetupToken $administrationSetupToken, SymfonyStyle $errorIo): int
+    private function deleteLeftoverToken(AdministrationSetupToken $administrationSetupToken, SymfonyStyle $io): int
     {
         try {
             $administrationSetupToken->delete();
         } catch (IOException) {
-            $errorIo->writeln(sprintf(
+            CommandOutput::writeErrorLine($io, sprintf(
                 'No setup address is needed, but the file "%s" of the data directory cannot be deleted.',
                 AdministrationSetupToken::TOKEN_HASH_FILE_NAME,
-            ), self::ALWAYS_SHOWN_RAW_LINE);
+            ));
 
             return Command::FAILURE;
         }
