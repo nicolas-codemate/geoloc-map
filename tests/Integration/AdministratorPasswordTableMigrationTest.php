@@ -18,13 +18,6 @@ class AdministratorPasswordTableMigrationTest extends KernelTestCase
         $this->useTemporarySqliteDatabase('database');
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testMigrationCreatesTheTableWithASingleRowKey(): void
     {
         $this->migrateDatabaseSuccessfully(self::bootKernel());

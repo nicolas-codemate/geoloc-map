@@ -22,13 +22,6 @@ class AdministrationNotFoundPageTest extends WebTestCase
 
     private const string UNKNOWN_BACKUP_ID = '20261206T090000.000000Z-manual-1maps';
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     /**
      * @return iterable<string, array{string, string}>
      */

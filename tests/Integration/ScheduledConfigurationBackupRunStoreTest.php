@@ -43,13 +43,6 @@ class ScheduledConfigurationBackupRunStoreTest extends KernelTestCase
         self::bootKernel();
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testSavedRunIsFoundWithItsDatesInUtcToTheMicrosecondAndItsResult(): void
     {
         $store = $this->createStore();

@@ -41,13 +41,6 @@ class MapDefinitionPersistenceTest extends KernelTestCase
         $this->mapManualClosureRepository = $container->get(MapManualClosureRepository::class);
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testManualClosureRoundTripKeepsTheSameInstantsWhateverTheirZone(): void
     {
         $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');

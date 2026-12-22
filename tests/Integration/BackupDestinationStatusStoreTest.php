@@ -59,13 +59,6 @@ class BackupDestinationStatusStoreTest extends KernelTestCase
         self::bootKernel();
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testSavedStatusIsFoundWithItsThreeDatesInUtcToTheMicrosecondAndItsCause(): void
     {
         $parisTimeZone = new DateTimeZone('Europe/Paris');

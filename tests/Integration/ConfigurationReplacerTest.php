@@ -54,8 +54,6 @@ class ConfigurationReplacerTest extends KernelTestCase
         $this->logger->cleanLogs();
 
         parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
     }
 
     public function testRestoringThePreviousBackupGivesBackItsExactConfiguration(): void

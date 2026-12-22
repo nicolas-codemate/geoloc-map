@@ -59,13 +59,6 @@ class ConfigurationBackupCommandsTest extends KernelTestCase
 
     private string $dataDirectory;
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testCreateListAndRestoreRoundTrip(): void
     {
         $this->useDatabaseMode();

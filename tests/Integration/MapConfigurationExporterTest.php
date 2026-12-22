@@ -33,13 +33,6 @@ class MapConfigurationExporterTest extends KernelTestCase
         $this->createDatabaseSchema(self::bootKernel());
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testEmptyBaseIsExportedAsAnEmptyList(): void
     {
         $this->assertSame("[]\n", $this->createExporter()->exportAsJson());

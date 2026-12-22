@@ -90,8 +90,6 @@ class SynchronizerAgainstRealServersTest extends KernelTestCase
         }
 
         parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
     }
 
     public function testSendsTheBackupsToEachServerThenRotatesThemThereLeavingAForeignFile(): void

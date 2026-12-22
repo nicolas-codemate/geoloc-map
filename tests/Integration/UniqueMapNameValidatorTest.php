@@ -34,13 +34,6 @@ class UniqueMapNameValidatorTest extends KernelTestCase
         $this->fleetMapDefinitionId = $fleetMapDefinition->getId();
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testExistingNameIsRefused(): void
     {
         $this->assertSame(['name' => ['Une carte porte déjà ce nom.']], $this->collectUniquenessMessagesByPath('fleet', null));

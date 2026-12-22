@@ -49,8 +49,6 @@ class MapTimeRulesReplacerTest extends KernelTestCase
         $this->secondEntityManager->close();
 
         parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
     }
 
     public function testTwoSavesMadeFromTheSameVersionKeepOnlyTheFirstOne(): void

@@ -26,13 +26,6 @@ class DescribeGeolocObjectsCommandTest extends KernelTestCase
         $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testWaitingMapsWithAPasswordHashPointToTheAdministration(): void
     {
         $this->replaceGeolocObjectsEnvironmentValue(self::DEVIATION_FIXTURE_PATH);

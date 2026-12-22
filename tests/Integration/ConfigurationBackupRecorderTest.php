@@ -69,8 +69,6 @@ class ConfigurationBackupRecorderTest extends KernelTestCase
         $this->logger->cleanLogs();
 
         parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
     }
 
     public function testFirstRecordWritesTheExportedConfiguration(): void

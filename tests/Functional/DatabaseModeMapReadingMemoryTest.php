@@ -21,13 +21,6 @@ class DatabaseModeMapReadingMemoryTest extends WebTestCase
 
     private const string SECRET_API_KEY = 'secret-api-key-0c6e1d';
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testTheWorkerKeepsNothingOfAMapRenamedThenDeletedFromTheAdministration(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps(

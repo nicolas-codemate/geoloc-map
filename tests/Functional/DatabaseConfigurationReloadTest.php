@@ -15,13 +15,6 @@ class DatabaseConfigurationReloadTest extends WebTestCase
     use LivePropsExtractionTrait;
     use TemporarySqliteDatabaseTrait;
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testDatabaseChangeShowsAtTheNextRequestOfTheSameKernel(): void
     {
         $this->useTemporarySqliteDatabase('database');

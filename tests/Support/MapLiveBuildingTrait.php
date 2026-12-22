@@ -19,10 +19,12 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
- * For KernelTestCase classes: call useClearedGeolocatedObjectsPool() in setUp() after booting the kernel. The trait clears the pool again in tearDown().
+ * For KernelTestCase classes: call useClearedGeolocatedObjectsPool() in setUp() after booting the kernel. The trait clears the pool again after each test.
  */
 trait MapLiveBuildingTrait
 {
+    use GeolocatedObjectsPoolCleanupTrait;
+
     private const string FIRST_SOURCE_URL = 'https://a.test/position';
     private const float FIRST_SOURCE_LATITUDE = 48.1;
     private const string SECOND_SOURCE_URL = 'https://b.test/position';
@@ -37,13 +39,6 @@ trait MapLiveBuildingTrait
         $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
         $this->geolocatedObjectsPool = $geolocatedObjectsPool;
         $this->geolocatedObjectsPool->clear();
-    }
-
-    protected function tearDown(): void
-    {
-        $this->geolocatedObjectsPool->clear();
-
-        parent::tearDown();
     }
 
     protected function answerWithThePositionOfTheRequestedSource(string $requestedUrl): MockResponse

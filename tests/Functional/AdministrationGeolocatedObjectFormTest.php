@@ -6,10 +6,10 @@ namespace App\Tests\Functional;
 
 use App\Service\DatabaseMapConfigurationSource;
 use App\Tests\Support\ErrorSummaryAssertionsTrait;
+use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\DomCrawler\Crawler;
@@ -18,6 +18,7 @@ use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 class AdministrationGeolocatedObjectFormTest extends WebTestCase
 {
     use ErrorSummaryAssertionsTrait;
+    use GeolocatedObjectsPoolCleanupTrait;
     use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
@@ -44,17 +45,6 @@ class AdministrationGeolocatedObjectFormTest extends WebTestCase
             ],
         ],
     ];
-
-    protected function tearDown(): void
-    {
-        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
-        $geolocatedObjectsPool->clear();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
 
     public function testCreatingASimulationObjectMakesItsMarkerAppearOnAnOpenPageAtItsNextRefresh(): void
     {

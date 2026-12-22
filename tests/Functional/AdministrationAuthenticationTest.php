@@ -8,9 +8,9 @@ use App\Form\ExpiredFormMessage;
 use App\Security\AdministrationLoginEntryPoint;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
 use App\Tests\Support\ImportmapReadingTrait;
+use App\Tests\Support\RateLimiterCleanupTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\BrowserKit\Cookie as BrowserKitCookie;
@@ -24,6 +24,7 @@ class AdministrationAuthenticationTest extends WebTestCase
 {
     use AdministrationSecurityHeadersAssertionsTrait;
     use ImportmapReadingTrait;
+    use RateLimiterCleanupTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string WRONG_PASSWORD_MESSAGE = 'Mot de passe incorrect.';
@@ -52,17 +53,8 @@ class AdministrationAuthenticationTest extends WebTestCase
     {
         parent::setUp();
 
-        $this->clearLoginAttempts();
+        $this->clearRateLimiterPool();
         self::ensureKernelShutdown();
-    }
-
-    protected function tearDown(): void
-    {
-        $this->clearLoginAttempts();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
     }
 
     /**
@@ -755,12 +747,5 @@ class AdministrationAuthenticationTest extends WebTestCase
         $client->request('GET', '/admin');
 
         self::assertResponseRedirects('/admin/login');
-    }
-
-    private function clearLoginAttempts(): void
-    {
-        $rateLimiterPool = static::getContainer()->get('cache.rate_limiter');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $rateLimiterPool);
-        $rateLimiterPool->clear();
     }
 }

@@ -21,13 +21,6 @@ class AdministrationSetupTokenTest extends KernelTestCase
         self::bootKernel();
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testGeneratedTokenIsValidAndOnlyItsHashIsStoredReadableByItsOwnerOnly(): void
     {
         $administrationSetupToken = $this->getAdministrationSetupToken();

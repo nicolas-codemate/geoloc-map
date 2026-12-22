@@ -15,7 +15,6 @@ use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use App\Twig\Components\MapLive;
 use DateTimeImmutable;
 use Generator;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
@@ -66,7 +65,6 @@ class GeolocatedObjectSavedDuringAPublicRefreshSourceStatusTest extends WebTestC
         'state of the object after the next public refresh' => "Position reçue il y a moins d'une minute",
     ];
 
-    private bool $usesThePoolOfTheContainer = false;
     private int $previousSourceCallsCount = 0;
     private int $newSourceCallsCount = 0;
     private ?int $saveResponseStatusCode = null;
@@ -74,22 +72,10 @@ class GeolocatedObjectSavedDuringAPublicRefreshSourceStatusTest extends WebTestC
 
     protected function setUp(): void
     {
-        $this->usesThePoolOfTheContainer = false;
         $this->previousSourceCallsCount = 0;
         $this->newSourceCallsCount = 0;
         $this->saveResponseStatusCode = null;
         $this->statusRightAfterTheSave = self::NOT_READ;
-    }
-
-    protected function tearDown(): void
-    {
-        if ($this->usesThePoolOfTheContainer) {
-            $this->clearThePoolOfTheContainer();
-        }
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
     }
 
     public function testObjectSavedWhileARefreshIsInFlightReadsNoPositionReceivedUntilTheNextVisit(): void
@@ -117,8 +103,7 @@ class GeolocatedObjectSavedDuringAPublicRefreshSourceStatusTest extends WebTestC
     private function saveTheObjectAndReadItsState(bool $adminSavesWhileTheRefreshIsInFlight): array
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP], keepKernelBetweenRequests: true);
-        $this->usesThePoolOfTheContainer = true;
-        $this->clearThePoolOfTheContainer();
+        $this->clearGeolocatedObjectsPool();
         $objectsUrl = '/admin/maps/' . self::MAP_NAME . '/objects';
 
         $editCrawler = $client->request('GET', sprintf('%s/%d/edit', $objectsUrl, $this->fetchObjectId()));
@@ -225,12 +210,5 @@ class GeolocatedObjectSavedDuringAPublicRefreshSourceStatusTest extends WebTestC
     private function fetchObjectId(): int
     {
         return (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM geolocated_object_definition WHERE name = ?', [self::OBJECT_NAME]);
-    }
-
-    private function clearThePoolOfTheContainer(): void
-    {
-        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
-        $geolocatedObjectsPool->clear();
     }
 }

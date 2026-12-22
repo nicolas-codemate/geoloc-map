@@ -6,9 +6,9 @@ namespace App\Tests\Functional;
 
 use App\Form\ExpiredFormMessage;
 use App\Tests\Support\AdministrationPageAssertionsTrait;
+use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
@@ -16,6 +16,7 @@ use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 class AdministrationGeolocatedObjectDeleteTest extends WebTestCase
 {
     use AdministrationPageAssertionsTrait;
+    use GeolocatedObjectsPoolCleanupTrait;
     use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
@@ -30,17 +31,6 @@ class AdministrationGeolocatedObjectDeleteTest extends WebTestCase
             ['name' => 'Bike', 'enable_sandbox' => true],
         ],
     ];
-
-    protected function tearDown(): void
-    {
-        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
-        $geolocatedObjectsPool->clear();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
 
     public function testConfirmationPageShowsTheNamesAndDeletesNothing(): void
     {

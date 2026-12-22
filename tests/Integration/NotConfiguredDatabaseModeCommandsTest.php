@@ -17,13 +17,6 @@ class NotConfiguredDatabaseModeCommandsTest extends KernelTestCase
 
     private const string SECRET_API_KEY = 'secret-api-key-not-configured-commands-61c4';
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testMigrationsRunOnAnEmptyBaseWithoutKey(): void
     {
         $this->useTemporarySqliteDatabase('database');

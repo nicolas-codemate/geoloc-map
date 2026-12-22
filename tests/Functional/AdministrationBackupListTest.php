@@ -65,13 +65,6 @@ class AdministrationBackupListTest extends WebTestCase
     private const string AWS_S3_DESTINATION = 's3://s3.eu-west-3.amazonaws.com/geoloc-backups/production';
     private const string S3_COMPATIBLE_DESTINATION = 's3://storage.example.com:9000/geoloc';
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testListShowsEachBackupNewestFirstWithoutAnySecret(): void
     {
         $client = $this->createLoggedInAdministrationClientWithBackupSettings([$this->buildDeliveryVanMap(self::SECRET_API_KEY)], '12');

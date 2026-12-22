@@ -41,13 +41,6 @@ class AdministrationUnreadableDatabaseTest extends WebTestCase
         $requestLogger->pushHandler($this->requestLogHandler);
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testBaseFileThatIsNotASqliteBaseWithoutHashInTheVariableAnswersAServerErrorOnEveryAdministrationPath(): void
     {
         foreach (self::ADMINISTRATION_PATHS as $administrationPath) {

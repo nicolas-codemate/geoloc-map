@@ -7,12 +7,12 @@ namespace App\Tests\Functional;
 use App\Service\ConfigurationBackupStore;
 use App\Service\DatabaseMapConfigurationSource;
 use App\Tests\Support\BackupsDirectoryLockHolderTrait;
+use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\PivotMapConfigurationCompleter;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -23,6 +23,7 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
 {
     use BackupsDirectoryLockHolderTrait;
     use ClockSensitiveTrait;
+    use GeolocatedObjectsPoolCleanupTrait;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
 
@@ -43,17 +44,6 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
     ];
 
     private const array DEPOT_WITHOUT_OBJECT = ['mapName' => 'depot'];
-
-    protected function tearDown(): void
-    {
-        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
-        $geolocatedObjectsPool->clear();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
 
     public function testChangingOneTimeRuleWritesOneBackupAndSavingItUnchangedWritesNone(): void
     {

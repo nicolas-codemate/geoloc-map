@@ -21,13 +21,6 @@ class ManualClosureUtcStorageMigrationTest extends KernelTestCase
         $this->useTemporarySqliteDatabase();
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testMigrationConvertsTheStoredWallTimesToUtcWithoutShiftingTheInstants(): void
     {
         $kernel = self::bootKernel();

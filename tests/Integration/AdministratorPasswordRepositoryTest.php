@@ -23,13 +23,6 @@ class AdministratorPasswordRepositoryTest extends KernelTestCase
         $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testMissingDataDirectoryGivesNoStoredHashAndIsNotCreated(): void
     {
         rmdir($this->dataDirectory);

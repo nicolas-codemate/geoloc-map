@@ -38,13 +38,6 @@ class QueryParametersEncryptionTest extends KernelTestCase
         $this->dataDirectory = $this->useTemporarySqliteDatabase('database');
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testStoredQueryParametersAppearInNoDatabaseFile(): void
     {
         $this->createDatabaseSchema(self::bootKernel());

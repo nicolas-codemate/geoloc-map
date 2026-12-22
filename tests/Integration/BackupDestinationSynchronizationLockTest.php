@@ -66,13 +66,6 @@ class BackupDestinationSynchronizationLockTest extends KernelTestCase
         $this->synchronizationLock = new BackupDestinationSynchronizationLock($this->store, $this->clock);
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testSynchronizationHoldsItsOwnLockWithoutBlockingSaves(): void
     {
         $operationRan = $this->synchronizationLock->runWhileHeld(function (): void {

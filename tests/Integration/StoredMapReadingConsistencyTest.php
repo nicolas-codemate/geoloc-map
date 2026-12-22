@@ -34,13 +34,6 @@ class StoredMapReadingConsistencyTest extends KernelTestCase
         ]]);
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testPublicMapExportAndImportPreviewReadTheSameStoredMap(): void
     {
         $publicPivotMapConfiguration = $this->getDatabaseMapConfigurationSource()->findByMapName(self::MAP_NAME);

@@ -21,6 +21,7 @@ use Doctrine\Migrations\Events;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Events as OrmEvents;
 use PDOException;
+use PHPUnit\Framework\Attributes\After;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
@@ -472,6 +473,10 @@ trait TemporarySqliteDatabaseTrait
         return (string) $pragmaValue;
     }
 
+    /**
+     * The negative priority runs it after tearDown(), which stops the kernel that uses the database.
+     */
+    #[After(priority: -10)]
     protected function removeTemporarySqliteDatabase(): void
     {
         foreach ($this->environmentValuesBeforeTemporaryDatabase as $variableName => $previousValues) {

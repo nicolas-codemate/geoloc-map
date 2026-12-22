@@ -9,12 +9,12 @@ use App\Form\ExpiredFormMessage;
 use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
+use App\Tests\Support\RateLimiterCleanupTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use League\Flysystem\PhpseclibV3\UnableToAuthenticate;
 use League\Flysystem\PhpseclibV3\UnableToConnectToSftpHost;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -25,6 +25,7 @@ class AdministrationBackupDestinationTestTest extends WebTestCase
 {
     use ClockSensitiveTrait;
     use LoggedInAdministrationClientTrait;
+    use RateLimiterCleanupTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SFTP_USER_NAME = 'sftp-operator-5e19';
@@ -56,17 +57,6 @@ class AdministrationBackupDestinationTestTest extends WebTestCase
     protected function setUp(): void
     {
         $this->probeWriteCountsByDescribedDestination = [];
-    }
-
-    protected function tearDown(): void
-    {
-        $rateLimiterPool = static::getContainer()->get('cache.rate_limiter');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $rateLimiterPool);
-        $rateLimiterPool->clear();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
     }
 
     public function testEachDestinationShowsItsTestButton(): void

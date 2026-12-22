@@ -29,13 +29,6 @@ class GeolocEncryptionKeyFileTest extends KernelTestCase
         $this->useTemporarySqliteDatabase('database');
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testMapStoredWithTheKeyFileReadsBackWithTheVariableRemoved(): void
     {
         $testSuiteEncryptionKey = $this->readTestSuiteEncryptionKey();

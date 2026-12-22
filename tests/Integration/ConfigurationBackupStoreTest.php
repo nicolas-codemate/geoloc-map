@@ -54,13 +54,6 @@ class ConfigurationBackupStoreTest extends KernelTestCase
         self::bootKernel();
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testWrittenBackupIsListedFoundAndReadBack(): void
     {
         $plainConfigurationJson = $this->buildConfigurationJsonWithSecret();

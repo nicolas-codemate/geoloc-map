@@ -25,13 +25,6 @@ class AdministrationConfigurationExportTest extends WebTestCase
 
     private const string SECRET_API_KEY = 'secret-api-key-7d1e5a';
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testPageShowsTheExportFormAndThePlaintextWarning(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([]);

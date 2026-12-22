@@ -48,13 +48,6 @@ class UniqueGeolocatedObjectNameValidatorTest extends KernelTestCase
         }
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testExistingNameIsRefused(): void
     {
         $this->assertSame(['name' => [self::TAKEN_MESSAGE]], $this->collectUniquenessMessagesByPath('Truck', $this->fleetMapDefinitionId, null));

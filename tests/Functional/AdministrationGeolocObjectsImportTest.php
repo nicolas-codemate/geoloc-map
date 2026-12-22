@@ -51,13 +51,6 @@ class AdministrationGeolocObjectsImportTest extends WebTestCase
 
     private BufferingLogger $logger;
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testEmptyBaseProposesTheImportOfGeolocObjects(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([]);

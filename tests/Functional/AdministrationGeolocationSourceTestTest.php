@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Form\ExpiredFormMessage;
+use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\HttpsByDefaultKernelBrowser;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\ProgrammableHttpClient;
+use App\Tests\Support\RateLimiterCleanupTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\DomCrawler\Crawler;
@@ -18,7 +19,9 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 
 class AdministrationGeolocationSourceTestTest extends WebTestCase
 {
+    use GeolocatedObjectsPoolCleanupTrait;
     use LoggedInAdministrationClientTrait;
+    use RateLimiterCleanupTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string CREATE_BUTTON_LABEL = "Créer l'objet";
@@ -52,16 +55,6 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
     protected function setUp(): void
     {
         $this->requestedUrls = [];
-    }
-
-    protected function tearDown(): void
-    {
-        $this->clearCachePool('cache.rate_limiter');
-        $this->clearCachePool('geolocated_objects');
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
     }
 
     public function testNewObjectFormShowsTheTestButtonWithItsRoute(): void
@@ -447,13 +440,6 @@ class AdministrationGeolocationSourceTestTest extends WebTestCase
         }
 
         return $client->request('POST', $sourceTestUrl, ['geolocated_object' => $submittedValues]);
-    }
-
-    private function clearCachePool(string $poolServiceId): void
-    {
-        $cachePool = static::getContainer()->get($poolServiceId);
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $cachePool);
-        $cachePool->clear();
     }
 
     private function newObjectUrl(string $mapName): string

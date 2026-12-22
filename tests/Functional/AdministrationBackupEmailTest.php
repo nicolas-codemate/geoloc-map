@@ -8,13 +8,14 @@ use App\Enum\BackupDestinationFailure;
 use App\Model\BackupDestinationStatus;
 use App\Model\EmailRecipientDeliveryStatus;
 use App\Service\BackupDestinationStatusStore;
+use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\ProgrammableMailerTransport;
+use App\Tests\Support\RateLimiterCleanupTrait;
 use App\Tests\Support\SlowSmtpServerTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -26,7 +27,9 @@ use Symfony\Component\Mime\Email;
 class AdministrationBackupEmailTest extends WebTestCase
 {
     use ClockSensitiveTrait;
+    use GeolocatedObjectsPoolCleanupTrait;
     use LoggedInAdministrationClientTrait;
+    use RateLimiterCleanupTrait;
     use SlowSmtpServerTrait;
     use TemporarySqliteDatabaseTrait;
 
@@ -53,16 +56,7 @@ class AdministrationBackupEmailTest extends WebTestCase
     {
         $this->stopSlowSmtpServer();
 
-        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
-        $geolocatedObjectsPool->clear();
-        $rateLimiterPool = static::getContainer()->get('cache.rate_limiter');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $rateLimiterPool);
-        $rateLimiterPool->clear();
-
         parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
     }
 
     public function testWithoutRecipientSavingAMapSendsNoEmailAndThePageHasNoEmailBlock(): void

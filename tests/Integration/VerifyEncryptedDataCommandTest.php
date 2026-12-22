@@ -33,13 +33,6 @@ class VerifyEncryptedDataCommandTest extends KernelTestCase
         $this->testSuiteEncryptionKey = $testSuiteEncryptionKey;
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testEveryReadableValueGivesSuccessAndASummary(): void
     {
         $this->storeFleetMapsInDatabaseMode();

@@ -29,13 +29,6 @@ class FileEncrypterTest extends KernelTestCase
         $this->workingDirectory = $this->useTemporarySqliteDatabase('database');
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testBinaryFileIsDecryptedBackToTheSameBytes(): void
     {
         $plainBytes = random_bytes(100_000);

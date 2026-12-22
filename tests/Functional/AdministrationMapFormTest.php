@@ -12,11 +12,11 @@ use App\Model\NewMapStartView;
 use App\Service\ConfigurationBackupRecorder;
 use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
 use App\Tests\Support\ErrorSummaryAssertionsTrait;
+use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\LivePropsExtractionTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\DomCrawler\Crawler;
@@ -26,6 +26,7 @@ class AdministrationMapFormTest extends WebTestCase
 {
     use AdministrationSecurityHeadersAssertionsTrait;
     use ErrorSummaryAssertionsTrait;
+    use GeolocatedObjectsPoolCleanupTrait;
     use InteractsWithLiveComponents;
     use LivePropsExtractionTrait;
     use LoggedInAdministrationClientTrait;
@@ -40,17 +41,6 @@ class AdministrationMapFormTest extends WebTestCase
         'lastKnownPositionMaxAgeInMinutes' => '10',
         'customMessage' => '',
     ];
-
-    protected function tearDown(): void
-    {
-        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
-        $geolocatedObjectsPool->clear();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
 
     public function testCreatingAMapMakesItAvailableOnItsPublicAddressAndOpensItsObjects(): void
     {

@@ -22,13 +22,6 @@ class PrepareSetupAddressCommandTest extends KernelTestCase
 
     private string $dataDirectory;
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testNotConfiguredPrintsTheAddressAndStoresOnlyTheHashOfTheToken(): void
     {
         $this->useDatabaseModeWithServerName('carte.example.com:443, php:80');

@@ -19,13 +19,6 @@ class AdministrationUnknownMapPageTest extends WebTestCase
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     /**
      * @return iterable<string, array{string}>
      */

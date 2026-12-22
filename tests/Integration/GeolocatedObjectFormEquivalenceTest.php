@@ -34,13 +34,6 @@ class GeolocatedObjectFormEquivalenceTest extends WebTestCase
         'longitude_json_path' => 'data.longitude',
     ];
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testObjectEnteredInTheFormIsStoredAndBuiltLikeTheEquivalentJson(): void
     {
         $client = $this->createLoggedInAdministrationClientWithAnEmptyMap();

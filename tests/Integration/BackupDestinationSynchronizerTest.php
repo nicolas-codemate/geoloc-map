@@ -119,8 +119,6 @@ class BackupDestinationSynchronizerTest extends KernelTestCase
         $this->logger->cleanLogs();
 
         parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
     }
 
     public function testNoDestinationLogsNothingAndWritesNeitherStatusNorLockFile(): void

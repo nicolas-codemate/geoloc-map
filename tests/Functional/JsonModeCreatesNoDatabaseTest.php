@@ -11,13 +11,6 @@ class JsonModeCreatesNoDatabaseTest extends WebTestCase
 {
     use TemporarySqliteDatabaseTrait;
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testMapIsServedWithoutCreatingTheDataDirectory(): void
     {
         $temporarySqliteDirectory = $this->useTemporarySqliteDatabase('json');

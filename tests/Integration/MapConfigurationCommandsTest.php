@@ -13,7 +13,6 @@ use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use Psr\Log\LogLevel;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Output\OutputInterface;
-use Symfony\Component\Console\Tester\ExecutionResult;
 use Symfony\Component\ErrorHandler\BufferingLogger;
 
 class MapConfigurationCommandsTest extends KernelTestCase
@@ -32,13 +31,6 @@ class MapConfigurationCommandsTest extends KernelTestCase
     private const string OBJECT_NAME_HOLDING_A_TAG = 'Van <fg=red>A';
 
     private string $dataDirectory;
-
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
 
     public function testExportPrintsOnlyTheJsonOfTheStoredMapsOnStandardOutput(): void
     {

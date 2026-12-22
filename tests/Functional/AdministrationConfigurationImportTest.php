@@ -45,13 +45,6 @@ class AdministrationConfigurationImportTest extends WebTestCase
 
     private const string PREVIEW_PATH = '/admin/configuration/import/preview';
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testPageShowsTheImportForm(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([]);

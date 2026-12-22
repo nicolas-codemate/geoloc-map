@@ -12,13 +12,6 @@ class GenerateEncryptionKeyCommandTest extends KernelTestCase
 {
     use TemporarySqliteDatabaseTrait;
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testPrintsOnlyTheKeyOnStandardOutput(): void
     {
         $executionResult = $this->runCommandOnFreshKernel('app:encryption:generate-key');

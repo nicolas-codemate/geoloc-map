@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Tests\Support\RateLimiterCleanupTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 class AdministratorPasswordFromDatabaseLoginTest extends WebTestCase
 {
+    use RateLimiterCleanupTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string VARIABLE_PASSWORD = 'password of the environment variable';
@@ -23,17 +24,8 @@ class AdministratorPasswordFromDatabaseLoginTest extends WebTestCase
     {
         parent::setUp();
 
-        $this->clearLoginAttempts();
+        $this->clearRateLimiterPool();
         self::ensureKernelShutdown();
-    }
-
-    protected function tearDown(): void
-    {
-        $this->clearLoginAttempts();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
     }
 
     public function testStoredHashOpensTheAdministrationWhenTheVariableIsEmpty(): void
@@ -154,12 +146,5 @@ class AdministratorPasswordFromDatabaseLoginTest extends WebTestCase
 
         $client->request('GET', '/admin');
         self::assertResponseRedirects('/admin/login');
-    }
-
-    private function clearLoginAttempts(): void
-    {
-        $rateLimiterPool = static::getContainer()->get('cache.rate_limiter');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $rateLimiterPool);
-        $rateLimiterPool->clear();
     }
 }

@@ -7,11 +7,11 @@ namespace App\Tests\Functional;
 use App\Enum\ConfigurationBackupReason;
 use App\Model\ConfigurationBackup;
 use App\Service\ConfigurationBackupStore;
+use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\ProgrammableHttpClient;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -26,6 +26,7 @@ use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 class ConfigurationReplacementSourceStatusTest extends WebTestCase
 {
     use ClockSensitiveTrait;
+    use GeolocatedObjectsPoolCleanupTrait;
     use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
@@ -75,17 +76,6 @@ class ConfigurationReplacementSourceStatusTest extends WebTestCase
         'map header sources state' => "Sources\u{202F}: 1 source en échec",
         'map list sources state' => '1 source en échec',
     ];
-
-    protected function tearDown(): void
-    {
-        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
-        $geolocatedObjectsPool->clear();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
 
     public function testAdministrationImportThatTurnsTheObjectIntoASimulationForgetsTheFailureOfItsFormerSource(): void
     {

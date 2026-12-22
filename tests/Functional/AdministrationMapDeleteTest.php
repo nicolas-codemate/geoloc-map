@@ -23,13 +23,6 @@ class AdministrationMapDeleteTest extends WebTestCase
     use LoggedInAdministrationClientTrait;
     use TemporarySqliteDatabaseTrait;
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testConfirmationPageShowsTheNameAndTheCountsAndDeletesNothing(): void
     {
         $client = $this->createLoggedInAdministrationClientWithTwoMaps();

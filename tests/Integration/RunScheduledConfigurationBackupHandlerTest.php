@@ -69,8 +69,6 @@ class RunScheduledConfigurationBackupHandlerTest extends KernelTestCase
         $this->logger->cleanLogs();
 
         parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
     }
 
     public function testFirstRunWritesAScheduledBackupAndStoresItsDateAndResult(): void

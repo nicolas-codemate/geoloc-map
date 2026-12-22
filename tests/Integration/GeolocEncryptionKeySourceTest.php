@@ -19,13 +19,6 @@ class GeolocEncryptionKeySourceTest extends KernelTestCase
 
     private const string KEY_IN_VARIABLE = '6eq6rvLQDpPqXCmmDvLr53q-pAAaQzPvWjvaQacfKW4';
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testDatabaseModeFindsTheKeyFileWhenTheVariableIsRemoved(): void
     {
         $this->useTemporarySqliteDatabase('database');

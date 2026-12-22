@@ -35,7 +35,6 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
 
         (new Filesystem())->remove($this->mountInfoFilePaths);
         $this->mountInfoFilePaths = [];
-        $this->removeTemporarySqliteDatabase();
     }
 
     public function testJsonModePrintsJsonAndDoesNotCreateTheDataDirectory(): void

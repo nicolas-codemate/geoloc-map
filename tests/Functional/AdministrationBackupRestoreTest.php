@@ -18,6 +18,7 @@ use App\Tests\Support\BackupStoreWithUnreadableFilesTrait;
 use App\Tests\Support\ConfigurationBackupIdsTrait;
 use App\Tests\Support\DeliveryVanMapTrait;
 use App\Tests\Support\ErrorSummaryAssertionsTrait;
+use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\PendingConfigurationFileTrait;
@@ -25,7 +26,6 @@ use App\Tests\Support\ProgrammableMailerTransport;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -44,6 +44,7 @@ class AdministrationBackupRestoreTest extends WebTestCase
     use ConfigurationBackupIdsTrait;
     use DeliveryVanMapTrait;
     use ErrorSummaryAssertionsTrait;
+    use GeolocatedObjectsPoolCleanupTrait;
     use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
     use PendingConfigurationFileTrait;
@@ -108,17 +109,6 @@ class AdministrationBackupRestoreTest extends WebTestCase
 
     private const string SFTP_DESTINATION_DSN = 'sftp://geoloc:Sftp-Password-Restore-8c2d@backup.example.com/srv/geoloc';
     private const string SFTP_DESTINATION = 'sftp://backup.example.com:22/srv/geoloc';
-
-    protected function tearDown(): void
-    {
-        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
-        $geolocatedObjectsPool->clear();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
 
     public function testListLinksToTheConfirmationPageWhichPreviewsTheChangesAndRestoresNothing(): void
     {

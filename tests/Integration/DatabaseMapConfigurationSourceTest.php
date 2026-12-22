@@ -46,13 +46,6 @@ class DatabaseMapConfigurationSourceTest extends KernelTestCase
         $this->databaseSource = static::getContainer()->get(DatabaseMapConfigurationSource::class);
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testFindByMapNameReturnsTheMatchingMapConfiguration(): void
     {
         $this->storeMapConfigurations([

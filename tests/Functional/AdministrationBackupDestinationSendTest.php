@@ -8,16 +8,17 @@ use App\Enum\ConfigurationBackupReason;
 use App\Enum\ConfigurationBackupRecordingStatus;
 use App\Service\BackupDestinationFilesystemAdapterFactoryInterface;
 use App\Service\ConfigurationBackupRecorder;
+use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use League\Flysystem\PhpseclibV3\UnableToConnectToSftpHost;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Security\Core\User\InMemoryUser;
 
 class AdministrationBackupDestinationSendTest extends WebTestCase
 {
+    use GeolocatedObjectsPoolCleanupTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string SFTP_DESTINATION_DSN = 'sftp://geoloc:Sftp-Password-Admin-Send-1d7a@backup.example.com/srv/geoloc';
@@ -38,17 +39,6 @@ class AdministrationBackupDestinationSendTest extends WebTestCase
     protected function setUp(): void
     {
         $this->maximumExecutionTimeBeforeTest = (string) ini_get('max_execution_time');
-    }
-
-    protected function tearDown(): void
-    {
-        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
-        $geolocatedObjectsPool->clear();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
     }
 
     public function testAdministrationSavePutsTheBackupOnEachDestinationAfterTheResponse(): void

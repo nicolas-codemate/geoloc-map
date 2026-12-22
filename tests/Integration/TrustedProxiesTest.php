@@ -22,13 +22,6 @@ class TrustedProxiesTest extends KernelTestCase
         $this->removeTrustedProxiesEnvironmentValues();
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testTrustedProxiesGivesTheForwardedClientAddress(): void
     {
         $this->replaceTrustedProxiesEnvironmentValue(self::PROXY_ADDRESS);

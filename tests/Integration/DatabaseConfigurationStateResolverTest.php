@@ -16,13 +16,6 @@ class DatabaseConfigurationStateResolverTest extends KernelTestCase
 
     private const string VALID_KEY = 'dTgcnM0BFjqNDkk24tOKjVdqGC3b7PHXqxdsakH_Vbs';
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testKeyFileAndStoredPasswordHashGiveTheConfiguredState(): void
     {
         $this->useDatabaseModeWithoutKeyVariable();

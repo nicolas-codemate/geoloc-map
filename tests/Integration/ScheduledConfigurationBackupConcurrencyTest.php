@@ -60,13 +60,6 @@ class ScheduledConfigurationBackupConcurrencyTest extends KernelTestCase
         $this->runStore = $runStore;
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testScheduledBackupsDuringImportsOfAnotherProcessOnlyHoldWholeConfigurations(): void
     {
         $importFilePaths = [

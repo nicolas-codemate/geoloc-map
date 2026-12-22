@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
 use App\Tests\Support\ProgrammableHttpClient;
+use App\Tests\Support\RateLimiterCleanupTrait;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -20,8 +21,10 @@ use Symfony\UX\LiveComponent\Test\TestLiveComponent;
 class AdministrationSourceStatesEndpointTest extends WebTestCase
 {
     use ClockSensitiveTrait;
+    use GeolocatedObjectsPoolCleanupTrait;
     use InteractsWithLiveComponents;
     use LoggedInAdministrationClientTrait;
+    use RateLimiterCleanupTrait;
     use TemporarySqliteDatabaseTrait;
 
     private const string QUERY_PARAMETER_VALUE = 'STORED-SECRET-4f9a';
@@ -46,17 +49,6 @@ class AdministrationSourceStatesEndpointTest extends WebTestCase
             ['name' => 'Scooter', 'enable_sandbox' => true],
         ],
     ];
-
-    protected function tearDown(): void
-    {
-        $geolocatedObjectsPool = static::getContainer()->get('geolocated_objects');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $geolocatedObjectsPool);
-        $geolocatedObjectsPool->clear();
-
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
 
     public function testMapEndpointGivesTheHeaderBadgeAndEachObjectStateWithTheMarkerHeader(): void
     {
@@ -242,9 +234,7 @@ class AdministrationSourceStatesEndpointTest extends WebTestCase
         $this->prepareAdministrationDatabaseWithMaps($pivotMapConfigurations);
         $client = static::createClient(server: ['HTTP_ACCEPT' => self::TURBO_FORM_ACCEPT_HEADER]);
 
-        $rateLimiterPool = static::getContainer()->get('cache.rate_limiter');
-        $this->assertInstanceOf(CacheItemPoolInterface::class, $rateLimiterPool);
-        $rateLimiterPool->clear();
+        $this->clearRateLimiterPool();
 
         return $client;
     }

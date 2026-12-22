@@ -31,13 +31,6 @@ class AdministratorPasswordStaysOutOfTheConfigurationTest extends KernelTestCase
         $this->storeAdministratorPasswordHash($this->storedHash);
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-
-        $this->removeTemporarySqliteDatabase();
-    }
-
     public function testImportKeepsTheStoredHash(): void
     {
         $importer = $this->getService(MapConfigurationImporter::class);
