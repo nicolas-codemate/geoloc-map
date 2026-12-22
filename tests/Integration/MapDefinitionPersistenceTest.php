@@ -416,7 +416,7 @@ class MapDefinitionPersistenceTest extends KernelTestCase
         $this->persistMapWithTwoTimeRulesAndTwoGeolocatedObjects('delivery_van');
         $this->entityManager->clear();
         $deliveryVanMapId = $this->fetchMapId('delivery_van');
-        $vanId = (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM geolocated_object_definition WHERE name = ?', ['Van']);
+        $vanId = $this->fetchObjectId('Van');
 
         $this->assertTrue($this->mapDefinitionRepository->existsGeolocatedObjectNamedInMapIgnoringCase($deliveryVanMapId, 'VAN', null));
         $this->assertFalse($this->mapDefinitionRepository->existsGeolocatedObjectNamedInMapIgnoringCase($deliveryVanMapId, 'VAN', $vanId));

@@ -101,7 +101,7 @@ class AdministrationNotFoundPageTest extends WebTestCase
                 ['name' => 'Van', 'enable_sandbox' => true],
             ],
         ]]);
-        $truckId = (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM geolocated_object_definition WHERE name = ?', ['Truck']);
+        $truckId = $this->fetchObjectId('Truck');
 
         $editPageOfFirstTab = $client->request('GET', '/admin/maps/fleet/objects/' . $truckId . '/edit');
         $sourceTestUrl = (string) $editPageOfFirstTab->filter('button[data-geolocation-source-test-url]')->attr('data-geolocation-source-test-url');

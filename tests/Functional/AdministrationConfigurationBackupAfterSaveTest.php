@@ -326,7 +326,7 @@ class AdministrationConfigurationBackupAfterSaveTest extends WebTestCase
 
     private function geolocatedObjectUrl(string $mapName, string $objectName): string
     {
-        $objectId = (int) $this->getDatabaseConnection()->fetchOne('SELECT id FROM geolocated_object_definition WHERE name = ?', [$objectName]);
+        $objectId = $this->fetchObjectId($objectName);
 
         return '/admin/maps/' . $mapName . '/objects/' . $objectId;
     }
