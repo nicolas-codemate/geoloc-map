@@ -363,6 +363,19 @@ class AdministrationMapManualClosureTest extends WebTestCase
         self::assertResponseRedirects('/admin/maps/fleet/edit');
     }
 
+    public function testAReturnTabSentAsAnArrayFallsBackToTheSettings(): void
+    {
+        $client = $this->createClientWithAMapOpenByItsRules();
+
+        $crawler = $client->request('GET', '/admin/maps/fleet/close?returnTab[]=time_rules');
+        self::assertResponseIsSuccessful();
+        $this->assertSame('/admin/maps/fleet/close?returnTab=settings', $crawler->filter('main form')->attr('action'));
+
+        $crawler = $client->request('GET', '/admin/maps/fleet/reopen?returnTab[]=time_rules');
+        self::assertResponseIsSuccessful();
+        $this->assertSame('/admin/maps/fleet/reopen?returnTab=settings', $crawler->filter('main form')->attr('action'));
+    }
+
     public function testClosingWritesNoBackupAndLeavesTheUpdateDateAlone(): void
     {
         $client = $this->createClientWithAMapOpenByItsRules();

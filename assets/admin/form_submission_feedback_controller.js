@@ -32,16 +32,6 @@ export default class extends Controller {
         }
     }
 
-    // Turbo sends a form from its own submit listener, which skips a cancelled event.
-    refuseSubmitWhileBusy(submitEvent) {
-        if (this.element.getAttribute('aria-busy') !== 'true') {
-            return;
-        }
-
-        submitEvent.preventDefault();
-        submitEvent.stopImmediatePropagation();
-    }
-
     retry() {
         this.element.requestSubmit(this.element.querySelector(SAVE_BAR_SUBMIT_BUTTON_SELECTOR));
     }

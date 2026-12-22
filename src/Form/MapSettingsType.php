@@ -75,6 +75,7 @@ final class MapSettingsType extends AbstractType
             ]);
 
         if ($options['is_edit']) {
+            $builder->add('displayedMapId', HiddenIntegerType::class);
             $builder->add('renameConfirmed', CheckboxType::class, [
                 'label' => "Je confirme le renommage : l'ancienne adresse ne répondra plus",
                 'required' => false,

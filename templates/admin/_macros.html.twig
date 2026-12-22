@@ -12,7 +12,6 @@
         'keydown@window->save-shortcut#save',
         'turbo:submit-start->form-submission-feedback#prepareSubmission',
         'turbo:submit-end->form-submission-feedback#showNetworkFailure',
-        'submit->form-submission-feedback#refuseSubmitWhileBusy:capture',
     ] -%}
     {{- form_start(form, {attr: {
         'data-controller': 'unsaved-changes save-shortcut form-submission-feedback',

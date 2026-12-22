@@ -20,6 +20,7 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationMapCloseController extends AbstractController
 {
+    use ReadsQueryParameterTrait;
     use RedirectsWithFlashTrait;
 
     public function __construct(
@@ -36,7 +37,7 @@ class AdministrationMapCloseController extends AbstractController
     {
         $mapDefinition = $this->mapDefinitionRepository->getOneByName($mapName);
         $mapId = $mapDefinition->getStoredId();
-        $returnTab = MapSheetTab::tryFrom($request->query->getString('returnTab')) ?? MapSheetTab::Settings;
+        $returnTab = MapSheetTab::tryFrom($this->readQueryParameterOrEmptyText($request, 'returnTab')) ?? MapSheetTab::Settings;
 
         if (!$request->isMethod(Request::METHOD_POST)) {
             return $this->renderClosePage($mapId, $mapName, $returnTab, '', '', null);

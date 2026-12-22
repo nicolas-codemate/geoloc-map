@@ -33,6 +33,7 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class AdministrationMapTimeRulesController extends AbstractController
 {
+    use ReadsQueryParameterTrait;
     use RecordsConfigurationBackupAfterSaveTrait;
     use RedirectsWithFlashTrait;
 
@@ -76,12 +77,14 @@ class AdministrationMapTimeRulesController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            $isSaved = null !== $timeRulesSettings->timeRulesVersion && $this->mapTimeRulesReplacer->replaceTimeRulesIfUnchanged(
-                $mapSheetHeader->id,
-                $timeRulesSettings->timeRulesVersion,
-                $timeRulesSettings->toTimeRuleValues(),
-                $this->clock->now(),
-            );
+            $isSaved = $timeRulesSettings->displayedMapId === $mapSheetHeader->id
+                && null !== $timeRulesSettings->timeRulesVersion
+                && $this->mapTimeRulesReplacer->replaceTimeRulesIfUnchanged(
+                    $mapSheetHeader->id,
+                    $timeRulesSettings->timeRulesVersion,
+                    $timeRulesSettings->toTimeRuleValues(),
+                    $this->clock->now(),
+                );
 
             if ($isSaved) {
                 $this->recordConfigurationBackupAfterSave(ConfigurationBackupReason::Modification);
@@ -115,7 +118,7 @@ class AdministrationMapTimeRulesController extends AbstractController
             $ruleSummaries = $this->summarizeRules($mapDefinition);
             $shadowedRuleKeys = $this->findShadowedRuleKeys($timeRulesSettings);
             $scheduleStateDescription = $this->describeScheduleState($mapDefinition->getName(), $timeRuleContainer, $manualClosure, $ruleSummaries, $now);
-            $weekNavigation = TimeRulesWeekNavigation::forRequestedDay($request->query->getString(self::SHOWN_WEEK_QUERY_PARAMETER), $now);
+            $weekNavigation = TimeRulesWeekNavigation::forRequestedDay($this->readQueryParameterOrEmptyText($request, self::SHOWN_WEEK_QUERY_PARAMETER), $now);
             $upcomingDays = $this->dayScheduleFormatter->buildGridDays(
                 $this->mapScheduleStateCalculator->calculateDaySchedules($timeRuleContainer, $weekNavigation->mondayOfShownWeek, self::DAYS_IN_GRID),
             );

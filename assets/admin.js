@@ -15,6 +15,7 @@ loadControllersWhenUsed(Application.start(), {
     'map-center-picker': () => import('./admin/map_center_picker_controller.js'),
     'map-rename-confirmation': () => import('./admin/map_rename_confirmation_controller.js'),
     'password-visibility-toggle': () => import('./admin/password_visibility_toggle_controller.js'),
+    'repeated-submission': () => import('./admin/repeated_submission_controller.js'),
     'save-shortcut': () => import('./admin/save_shortcut_controller.js'),
     'source-states': () => import('./admin/source_states_controller.js'),
     'text-download': () => import('./admin/text_download_controller.js'),

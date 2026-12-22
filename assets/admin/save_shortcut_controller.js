@@ -1,15 +1,11 @@
 import { Controller } from '@hotwired/stimulus';
+import { isSaveCombination } from './save_combination.js';
 
 export const SAVE_BAR_SUBMIT_BUTTON_SELECTOR = '.save-bar button.primary[type="submit"]';
 
 export default class extends Controller {
     save(keyboardEvent) {
-        const isSaveCombination =
-            (keyboardEvent.ctrlKey || keyboardEvent.metaKey) &&
-            !keyboardEvent.altKey &&
-            !keyboardEvent.shiftKey &&
-            keyboardEvent.key.toLowerCase() === 's';
-        if (!isSaveCombination) {
+        if (!isSaveCombination(keyboardEvent)) {
             return;
         }
 
