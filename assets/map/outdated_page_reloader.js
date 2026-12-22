@@ -18,6 +18,11 @@ export function readMapPageVersion(pageDocument) {
   return version === '' ? null : version;
 }
 
+// Every version of the map page holds this component, and no error or maintenance page does
+function holdsMap(pageDocument) {
+  return pageDocument.querySelector('[data-live-name-value="MapLive"]') !== null;
+}
+
 // An iframe whose storage is blocked throws as soon as sessionStorage is read
 function openWritableSessionStorage(pageWindow, storageKey) {
   try {
@@ -77,10 +82,10 @@ export class OutdatedPageReloader {
       return false;
     }
 
-    const servedVersion = await this.fetchServedMapPageVersion();
+    const servedPage = await this.fetchServedPage();
     this.lastPageCheckAt = this.pageWindow.performance.now();
 
-    return servedVersion !== null && isPageWorthLoading(outdatedPageReason, servedVersion, this.openPageVersion);
+    return servedPage !== null && holdsMap(servedPage) && isPageWorthLoading(outdatedPageReason, readMapPageVersion(servedPage), this.openPageVersion);
   }
 
   reload() {
@@ -109,14 +114,11 @@ export class OutdatedPageReloader {
     return this.pageWindow.performance.now() - this.lastPageCheckAt >= MINIMUM_DELAY_BETWEEN_PAGE_CHECKS_MS;
   }
 
-  async fetchServedMapPageVersion() {
+  async fetchServedPage() {
     try {
       const html = await fetchWithinDelay(this.pageWindow.location.href, { cache: 'no-store' }, PAGE_CHECK_TIMEOUT_MS, readMapPageAnswer);
-      if (html === null) {
-        return null;
-      }
 
-      return readMapPageVersion(new DOMParser().parseFromString(html, 'text/html'));
+      return html === null ? null : new DOMParser().parseFromString(html, 'text/html');
     } catch {
       return null;
     }

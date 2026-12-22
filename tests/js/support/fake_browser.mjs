@@ -37,8 +37,12 @@ export function createFakeDocument() {
 export class FakeDOMParser {
     parseFromString(html) {
         const version = html.match(/<meta name="geoloc-map-version" content="([^"]*)">/)?.[1];
+        const elementsBySelector = {
+            'meta[name="geoloc-map-version"]': version === undefined ? null : { getAttribute: () => version },
+            '[data-live-name-value="MapLive"]': html.includes('data-live-name-value="MapLive"') ? {} : null,
+        };
 
-        return { querySelector: () => (version === undefined ? null : { getAttribute: () => version }) };
+        return { querySelector: (selector) => elementsBySelector[selector] };
     }
 }
 

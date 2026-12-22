@@ -66,6 +66,7 @@ const answersWithoutPositions = [
     { name: 'two root elements', status: 200, headers: { 'Content-Type': LIVE_CONTENT_TYPE }, body: LIVE_HTML + LIVE_HTML, reason: null },
     { name: 'a root element that is not a live component', status: 200, headers: { 'Content-Type': LIVE_CONTENT_TYPE }, body: '<p>Maintenance</p>', reason: null },
     { name: 'a 400 of the same version', status: 400, headers: { 'X-Geoloc-Map-Version': OPEN_VERSION }, body: '', reason: null },
+    { name: 'a 400 of a server older than the version header', status: 400, headers: {}, body: '', reason: OutdatedPageReason.REFUSED_BY_SERVER },
     { name: 'a 400 of another version', status: 400, headers: { 'X-Geoloc-Map-Version': OTHER_VERSION }, body: '', reason: OutdatedPageReason.ANOTHER_VERSION },
     { name: 'a 204 redirect of the same version', status: 204, headers: { 'X-Live-Redirect': '1', Location: '/demo', 'X-Geoloc-Map-Version': OPEN_VERSION }, reason: OutdatedPageReason.REFUSED_BY_SERVER },
     { name: 'a 204 redirect without a version', status: 204, headers: { 'X-Live-Redirect': '1', Location: '/demo' }, reason: OutdatedPageReason.REFUSED_BY_SERVER },
@@ -125,9 +126,17 @@ const neverEndingAnswers = [
     },
 ];
 
+// The fetch of node shares the global setTimeout and breaks a mocked one: only the timeout of the refresh is shortened
+function shortenRefreshTimeout(testContext) {
+    const realSetTimeout = globalThis.setTimeout;
+    testContext.mock.method(globalThis, 'setTimeout', (callback, delayMs, ...callbackArguments) => (
+        realSetTimeout(callback, delayMs === REFRESH_TIMEOUT_MS ? 100 : delayMs, ...callbackArguments)
+    ));
+}
+
 for (const { name, startAnswer } of neverEndingAnswers) {
     test(`${name} is given up after the timeout, and its connection is closed`, async (testContext) => {
-        testContext.mock.timers.enable({ apis: ['setTimeout'] });
+        shortenRefreshTimeout(testContext);
         const requestReceived = new Promise((resolve) => {
             answerRequest = (request, response) => {
                 startAnswer(response);
@@ -138,11 +147,9 @@ for (const { name, startAnswer } of neverEndingAnswers) {
         const refreshRequest = sendRefresh();
         const pendingResponse = await requestReceived;
         const connectionClosed = once(pendingResponse, 'close');
-        testContext.mock.timers.tick(REFRESH_TIMEOUT_MS - 1);
         await runPendingPromises();
         assert.equal(refreshRequest.isResolved, false);
 
-        testContext.mock.timers.tick(1);
         const answer = await refreshRequest.promise;
         await connectionClosed;
 

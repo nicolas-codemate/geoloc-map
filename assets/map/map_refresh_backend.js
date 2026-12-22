@@ -13,13 +13,18 @@ function hasSingleLiveRoot(html) {
   return template.content.childElementCount === 1 && template.content.firstElementChild.matches('[data-controller~="live"]');
 }
 
-function createFailedAnswer(receivedHeaders) {
+// A server older than the version header refuses the values of the page with a bare 400, e.g. after a rollback
+function isPageRefused(status, receivedHeaders) {
+  return receivedHeaders.has(LIVE_REDIRECT_HEADER) || (status === 400 && !receivedHeaders.has(MAP_PAGE_VERSION_HEADER));
+}
+
+function createFailedAnswer(status = null, receivedHeaders = new Headers()) {
   const headers = new Headers({ 'Content-Type': 'text/plain' });
   const answeringVersion = receivedHeaders.get(MAP_PAGE_VERSION_HEADER);
   if (answeringVersion !== null) {
     headers.set(MAP_PAGE_VERSION_HEADER, answeringVersion);
   }
-  if (receivedHeaders.has(LIVE_REDIRECT_HEADER)) {
+  if (isPageRefused(status, receivedHeaders)) {
     headers.set(REFUSED_MAP_PAGE_HEADER, '1');
   }
 
@@ -31,12 +36,12 @@ async function readRefreshAnswer(response) {
   // Live Component follows the Location header, even without X-Live-Redirect
   const isRedirect = response.headers.has(LIVE_REDIRECT_HEADER) || response.headers.has('Location');
   if (!isLiveComponentAnswer || isRedirect) {
-    return createFailedAnswer(response.headers);
+    return createFailedAnswer(response.status, response.headers);
   }
 
   const body = await response.arrayBuffer();
   if (!hasSingleLiveRoot(new TextDecoder().decode(body))) {
-    return createFailedAnswer(response.headers);
+    return createFailedAnswer(response.status, response.headers);
   }
 
   return new Response(body, { status: response.status, headers: response.headers });
@@ -48,7 +53,7 @@ async function fetchRefreshAnswer(requestBuilder, requestParts) {
 
     return await fetchWithinDelay(url, fetchOptions, REFRESH_TIMEOUT_MS, readRefreshAnswer);
   } catch {
-    return createFailedAnswer(new Headers());
+    return createFailedAnswer();
   }
 }
 

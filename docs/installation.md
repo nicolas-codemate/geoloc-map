@@ -651,7 +651,13 @@ The volume keeps the base and the backups. If you go back to `database` later, t
 
 3. Run `app:encryption:verify` again. If the values are readable before the update and not after, go back to the previous version in `GEOLOC_MAP_VERSION`, or import the export of step 1. Then delete the export.
 
-4. Reload the maps that stayed open during the update, on a screen or in a page that embeds them. When the new version changes the format of the live refresh, a map opened with the previous image shows `Oops! An Error Occurred` and `400 Bad Request` until it is reloaded. Going back to the previous version has the same effect.
+4. Leave the maps open, on a screen or in a page that embeds them: they come back by themselves.
+
+   - During the interruption, a map keeps its last positions and tries again every 30 seconds or so. After two failures, it shows `Connexion perdue`, with the time of the last update of the positions. The message goes away at the first successful refresh.
+   - Once the new version answers, the map reloads its page once, with the same address. The zoom and the closed popups go back to their initial state. If the new page is refused again, the reloads are spaced out, up to 15 minutes apart, and the message stays.
+   - Going back to a previous version has the same effect. When the previous version accepts the requests of the open map, the map goes on without a reload.
+
+   A map opened with a version older than this behavior, `1.0.0` included, still runs the JavaScript of that version. The new version sends it back to its page at its next refresh, but only if every refresh got an answer during the interruption, such as the 502 of a reverse proxy. After a refresh without any answer, that JavaScript asks for nothing more: the map stays on its last positions, without a message. The first time you update from such a version, look at the maps left open and reload the ones that do not move.
 
 The version lives in `.env` only: `compose.yaml` stays the same from one version to the next.
 

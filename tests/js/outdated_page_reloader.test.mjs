@@ -13,7 +13,9 @@ const NEW_VERSION = 'version-b';
 
 const { ANOTHER_VERSION, REFUSED_BY_SERVER, FROZEN_COMPONENT } = OutdatedPageReason;
 
-const answerMapPage = (version) => async () => new Response(`<html><head><meta name="geoloc-map-version" content="${version}"></head></html>`);
+const MAP_COMPONENT = '<div data-live-name-value="MapLive"></div>';
+const answerMapPage = (version) => async () => new Response(`<html><head><meta name="geoloc-map-version" content="${version}"></head><body>${MAP_COMPONENT}</body></html>`);
+const answerMapPageOfAnOlderVersion = async () => new Response(`<html><body>${MAP_COMPONENT}</body></html>`);
 
 beforeEach(() => {
     mock.timers.enable({ apis: ['setTimeout', 'Date'], now: NOW });
@@ -74,8 +76,8 @@ const mapPagesNotToLoad = [
     { name: 'the server is down', answer: () => Promise.reject(new TypeError('Failed to fetch')) },
     { name: 'a proxy answers 502', answer: async () => new Response('<h1>Bad Gateway</h1>', { status: 502 }) },
     { name: 'a maintenance page answers 200', answer: async () => new Response('<h1>Maintenance</h1>') },
-    { name: 'the version of the page is empty', answer: answerMapPage('') },
-    { name: 'an error page holds the version', answer: async () => new Response(`<meta name="geoloc-map-version" content="${NEW_VERSION}">`, { status: 503 }) },
+    { name: 'a page without a map holds the version', answer: async () => new Response(`<meta name="geoloc-map-version" content="${NEW_VERSION}">`) },
+    { name: 'an error page holds a map', answer: async () => new Response(MAP_COMPONENT, { status: 503 }) },
 ];
 
 for (const { name, answer } of mapPagesNotToLoad) {
@@ -112,6 +114,12 @@ test('a page of the same version is worth loading only when the version is not t
     assert.equal(await openPage().reloader.canReload(ANOTHER_VERSION), false);
     assert.equal(await openPage().reloader.canReload(REFUSED_BY_SERVER), true);
     assert.equal(await openPage().reloader.canReload(FROZEN_COMPONENT), true);
+});
+
+test('a page refused after a rollback is reloaded even though the older map page tells no version', async () => {
+    globalThis.fetch.mock.mockImplementation(answerMapPageOfAnOlderVersion);
+
+    assert.equal(await openPage().reloader.canReload(REFUSED_BY_SERVER), true);
 });
 
 test('the map page is not asked again at every refresh of a fast map', async () => {
