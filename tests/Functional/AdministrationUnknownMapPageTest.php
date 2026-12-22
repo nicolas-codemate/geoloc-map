@@ -10,7 +10,9 @@ use Monolog\Handler\TestHandler;
 use Monolog\Level;
 use Monolog\Logger;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\DomCrawler\Crawler;
 
 class AdministrationUnknownMapPageTest extends WebTestCase
 {
@@ -71,18 +73,29 @@ class AdministrationUnknownMapPageTest extends WebTestCase
     public function testFlashMessageWaitingInTheSessionSurvivesTheBackgroundRefreshOfADeletedMap(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet'], ['mapName' => 'trucks']]);
-        $deletionPage = $client->request('GET', '/admin/maps/fleet/delete');
-        $client->submit($deletionPage->selectButton('Supprimer la carte')->form());
+        $client->submit($client->request('GET', '/admin/maps/fleet/delete')->selectButton('Supprimer la carte')->form());
         self::assertResponseRedirects('/admin', 303);
 
-        $client->request('GET', '/admin/maps/fleet/source-states');
+        $client->request('GET', '/admin/maps/fleet/source-states', server: ['HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest']);
         self::assertResponseStatusCodeSame(404);
         self::assertSelectorNotExists('.flash-message');
 
-        $nextPage = $client->request('GET', '/admin/maps/trucks/objects');
-        $flashMessageTexts = $nextPage->filter('.flash-message')->each(static fn ($flashMessageParagraph): string => $flashMessageParagraph->text());
-        $this->assertCount(1, $flashMessageTexts);
-        $this->assertStringStartsWith("La carte «\u{202F}fleet\u{202F}» a été supprimée.", $flashMessageTexts[0]);
+        $client->request('GET', '/admin/maps/trucks/objects');
+        $this->assertOnlyTheDeletionMessageIsShown($client);
+    }
+
+    public function testDeletionSentTwiceShowsItsMessageOnTheUnknownMapPage(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
+        $deletionForm = $client->request('GET', '/admin/maps/fleet/delete')->selectButton('Supprimer la carte')->form();
+        $client->submit($deletionForm);
+        self::assertResponseRedirects('/admin', 303);
+
+        $client->submit($deletionForm);
+
+        self::assertResponseStatusCodeSame(404);
+        self::assertSelectorTextSame('main h1', 'Carte introuvable');
+        $this->assertOnlyTheDeletionMessageIsShown($client);
     }
 
     public function testUnknownMapIsNotLoggedAsAnError(): void
@@ -97,5 +110,12 @@ class AdministrationUnknownMapPageTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(404);
         $this->assertSame([], $requestLogHandler->getRecords());
+    }
+
+    private function assertOnlyTheDeletionMessageIsShown(KernelBrowser $client): void
+    {
+        $flashMessageTexts = $client->getCrawler()->filter('.flash-message')->each(static fn (Crawler $flashMessage): string => $flashMessage->text());
+        $this->assertCount(1, $flashMessageTexts);
+        $this->assertStringStartsWith("La carte «\u{202F}fleet\u{202F}» a été supprimée.", $flashMessageTexts[0]);
     }
 }
