@@ -17,6 +17,7 @@ use App\Validator\DefaultZoomLevelRequirements;
 use App\Validator\LastKnownPositionMaxAgeRequirements;
 use App\Validator\MapNameRequirements;
 use App\Validator\RefreshIntervalRequirements;
+use Symfony\Component\Routing\Exception\InvalidParameterException;
 use Symfony\Component\Routing\Generator\UrlGenerator;
 use Symfony\Component\Routing\RequestContext;
 use Symfony\Component\Routing\Route;
@@ -361,16 +362,21 @@ final readonly class PivotMapSectionValidator
     }
 
     /**
-     * The router writes the text "%2F" of a name as "%2F" in the addresses it generates, then reads it back as "/": the
-     * administration would list such a map with links that open nothing. json mode serves it at the address typed with
-     * "%252F". Asks the router's generator rather than listing such texts.
+     * The router reads the text "%2F" of a name as "/" and refuses to generate an address for it: the administration
+     * could not open such a map. json mode serves it at the address typed with "%252F". Asks the router's generator
+     * rather than listing such texts.
      */
     private static function isOpenedByTheAdministrationAddresses(string $mapName): bool
     {
         /** @var UrlGenerator|null $mapNameSegmentUrlGenerator */
         static $mapNameSegmentUrlGenerator = null;
         $mapNameSegmentUrlGenerator ??= self::createMapNameSegmentUrlGenerator();
-        $generatedPath = $mapNameSegmentUrlGenerator->generate(self::MAP_NAME_SEGMENT_ROUTE_NAME, ['mapName' => $mapName]);
+
+        try {
+            $generatedPath = $mapNameSegmentUrlGenerator->generate(self::MAP_NAME_SEGMENT_ROUTE_NAME, ['mapName' => $mapName]);
+        } catch (InvalidParameterException) {
+            return false;
+        }
 
         return '/' . $mapName === rawurldecode($generatedPath);
     }
