@@ -2,6 +2,12 @@
 
 {% block title %}{{ mapName }}{% endblock %}
 
+{% block meta %}
+    <meta name="geoloc-map-version" content="{{ mapPageVersion }}">
+    {# A page opened before an update comes back here through Turbo, which would keep its old JavaScript #}
+    <meta name="turbo-visit-control" content="reload">
+{% endblock %}
+
 {% block body %}
    <div>
        {{ component('MapLive', {'mapName': mapName, 'height': height}) }}
