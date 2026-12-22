@@ -6,14 +6,12 @@ namespace App\Tests\Unit\Service;
 
 use App\Enum\GeolocationSourceFailure;
 use App\Enum\GeolocationSourceState;
-use App\Model\Coordinates;
 use App\Model\GeolocationSourceStatus;
 use App\Model\SourceStateTextSegment;
 use App\Service\GeolocationSourceStatusDescriber;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\Clock\DatePoint;
 
 class GeolocationSourceStatusDescriberTest extends TestCase
 {
@@ -60,7 +58,7 @@ class GeolocationSourceStatusDescriberTest extends TestCase
         yield 'no entry in the pool' => [null, GeolocationSourceState::NoPositionReceived, 'Aucune position reçue'];
         yield 'entry without any position' => [GeolocationSourceStatus::noPositionReceived(), GeolocationSourceState::NoPositionReceived, 'Aucune position reçue'];
         yield 'position received three minutes ago' => [
-            GeolocationSourceStatus::noPositionReceived()->withReceivedPosition(self::positionReceivedSecondsAgo(180)),
+            GeolocationSourceStatus::noPositionReceived()->withReceivedPosition(self::instantSecondsAgo(180)),
             GeolocationSourceState::Receiving,
             'Position reçue il y a 3 min',
         ];
@@ -76,7 +74,7 @@ class GeolocationSourceStatusDescriberTest extends TestCase
         ];
         yield 'failing with an older position' => [
             GeolocationSourceStatus::noPositionReceived()
-                ->withReceivedPosition(self::positionReceivedSecondsAgo(7200))
+                ->withReceivedPosition(self::instantSecondsAgo(7200))
                 ->withFailure(self::instantSecondsAgo(720), GeolocationSourceFailure::UnreadableResponse, null),
             GeolocationSourceState::Failing,
             'Réponse illisible depuis 12 min, dernière position il y a 2 h',
@@ -105,7 +103,7 @@ class GeolocationSourceStatusDescriberTest extends TestCase
     {
         yield 'no entry in the pool' => [null, [['Aucune position reçue', null]]];
         yield 'position received three minutes ago' => [
-            GeolocationSourceStatus::noPositionReceived()->withReceivedPosition(self::positionReceivedSecondsAgo(180)),
+            GeolocationSourceStatus::noPositionReceived()->withReceivedPosition(self::instantSecondsAgo(180)),
             [['Position reçue il y a ', null], ['3 min', 180]],
         ];
         yield 'unreachable since twelve minutes' => [
@@ -114,7 +112,7 @@ class GeolocationSourceStatusDescriberTest extends TestCase
         ];
         yield 'failing with an older position' => [
             GeolocationSourceStatus::noPositionReceived()
-                ->withReceivedPosition(self::positionReceivedSecondsAgo(7200))
+                ->withReceivedPosition(self::instantSecondsAgo(7200))
                 ->withFailure(self::instantSecondsAgo(720), GeolocationSourceFailure::UnreadableResponse, null),
             [['Réponse illisible depuis ', null], ['12 min', 720], [', dernière position il y a ', null], ['2 h', 7200]],
         ];
@@ -147,10 +145,5 @@ class GeolocationSourceStatusDescriberTest extends TestCase
     private static function instantSecondsAgo(int $seconds): DateTimeImmutable
     {
         return (new DateTimeImmutable(self::NOW))->modify(sprintf('-%d seconds', $seconds));
-    }
-
-    private static function positionReceivedSecondsAgo(int $seconds): Coordinates
-    {
-        return new Coordinates(48.1, 2.1, DatePoint::createFromInterface(self::instantSecondsAgo($seconds)));
     }
 }

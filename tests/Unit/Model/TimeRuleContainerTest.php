@@ -41,8 +41,10 @@ class TimeRuleContainerTest extends TestCase
         // Bastille Day should match first rule (open 10:00-14:00)
         $container = new TimeRuleContainer(
             $this->calculator,
-            $bastilleDayRange,
-            $allHolidaysClosed
+            [
+                $bastilleDayRange,
+                $allHolidaysClosed,
+            ],
         );
 
         $bastilleDayMorning = new DatePoint('2025-07-14 11:00:00');
@@ -62,8 +64,10 @@ class TimeRuleContainerTest extends TestCase
 
         $container = new TimeRuleContainer(
             $this->calculator,
-            $bastilleDayRange,
-            $allHolidaysClosed
+            [
+                $bastilleDayRange,
+                $allHolidaysClosed,
+            ],
         );
 
         // Labor Day (not Bastille Day) should match second rule (closed)
@@ -111,10 +115,12 @@ class TimeRuleContainerTest extends TestCase
 
         $container = new TimeRuleContainer(
             $this->calculator,
-            $bastilleDayRange,
-            $allHolidaysClosed,
-            $weekdaysRange,
-            $weekendClosed
+            [
+                $bastilleDayRange,
+                $allHolidaysClosed,
+                $weekdaysRange,
+                $weekendClosed,
+            ],
         );
 
         // Bastille Day (Monday) 11:00 -> Rule 1 matches -> open
@@ -146,7 +152,7 @@ class TimeRuleContainerTest extends TestCase
             '17:00'
         );
 
-        $container = new TimeRuleContainer($this->calculator, $weekdaysRange);
+        $container = new TimeRuleContainer($this->calculator, [$weekdaysRange]);
 
         // Tuesday does not match Monday rule -> closed
         $tuesday = new DatePoint('2025-05-06 10:00:00');
@@ -163,7 +169,7 @@ class TimeRuleContainerTest extends TestCase
             'open'
         );
 
-        $container = new TimeRuleContainer($this->calculator, $weekendsOpen);
+        $container = new TimeRuleContainer($this->calculator, [$weekendsOpen]);
 
         $saturdayMidnight = new DatePoint('2025-05-03 00:00:00');
         $this->assertTrue($container->matches($saturdayMidnight));
@@ -173,7 +179,7 @@ class TimeRuleContainerTest extends TestCase
     {
         $bastilleDayRange = TimeRule::fromStartTimeAndEndTime([DayMatcher::fromString('bastille_day')], '10:00', '14:00');
         $allHolidaysClosed = TimeRule::fromStartTimeAndEndTime([DayMatcher::fromString('french_holidays')], 'closed');
-        $container = new TimeRuleContainer($this->calculator, $bastilleDayRange, $allHolidaysClosed);
+        $container = new TimeRuleContainer($this->calculator, [$bastilleDayRange, $allHolidaysClosed]);
 
         $this->assertSame($bastilleDayRange, $container->findDecidingTimeRule(new DatePoint('2025-07-14 18:00:00')));
         $this->assertSame($allHolidaysClosed, $container->findDecidingTimeRule(new DatePoint('2025-05-01 10:00:00')));
@@ -182,9 +188,20 @@ class TimeRuleContainerTest extends TestCase
     public function testFindDecidingTimeRuleReturnsNullWhenNoRangeApplies(): void
     {
         $mondayRange = TimeRule::fromStartTimeAndEndTime([DayMatcher::fromString('Monday')], '09:00', '17:00');
-        $container = new TimeRuleContainer($this->calculator, $mondayRange);
+        $container = new TimeRuleContainer($this->calculator, [$mondayRange]);
 
         $this->assertNull($container->findDecidingTimeRule(new DatePoint('2025-05-06 10:00:00')));
         $this->assertNull((new TimeRuleContainer($this->calculator))->findDecidingTimeRule(new DatePoint('2025-05-06 10:00:00')));
+    }
+
+    public function testARuleKeepsItsPositionAfterASkippedRule(): void
+    {
+        $mondayRange = TimeRule::fromStartTimeAndEndTime([DayMatcher::fromString('Monday')], '09:00', '17:00');
+        $container = new TimeRuleContainer($this->calculator, [1 => $mondayRange]);
+
+        $this->assertSame([1 => $mondayRange], $container->getTimeRules());
+        $this->assertSame($mondayRange, $container->findDecidingTimeRule(new DatePoint('2025-05-05 10:00:00')));
+        $this->assertSame(1, $container->findDecidingRulePosition(new DatePoint('2025-05-05 10:00:00')));
+        $this->assertNull($container->findDecidingRulePosition(new DatePoint('2025-05-06 10:00:00')));
     }
 }

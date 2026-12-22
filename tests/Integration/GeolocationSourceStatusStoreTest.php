@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Enum\GeolocationSourceFailure;
-use App\Model\Coordinates;
 use App\Model\GeolocationSourceStatus;
 use App\Service\GeolocationSourceStatusStore;
 use App\Tests\Support\UtcDateTrait;
@@ -13,7 +12,6 @@ use PHPUnit\Framework\TestCase;
 use Psr\Cache\CacheItemPoolInterface;
 use RuntimeException;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
-use Symfony\Component\Clock\DatePoint;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\ErrorHandler\BufferingLogger;
 
@@ -43,15 +41,14 @@ class GeolocationSourceStatusStoreTest extends TestCase
 
     public function testReceivedPositionIsFoundWithItsDate(): void
     {
-        $receivedPosition = new Coordinates(48.1, 2.1, new DatePoint('2026-12-12 10:00:00'));
+        $receivedAt = $this->createUtcDate('2026-12-12 10:00:00');
 
-        $this->store->recordReceivedPosition(self::SOURCE_STATUS_KEY, $receivedPosition);
+        $this->store->recordReceivedPosition(self::SOURCE_STATUS_KEY, $receivedAt);
 
         $status = $this->store->find(self::SOURCE_STATUS_KEY);
         $this->assertInstanceOf(GeolocationSourceStatus::class, $status);
         $this->assertFalse($status->isFailing());
-        $this->assertEquals($receivedPosition, $status->lastReceivedPosition);
-        $this->assertEquals(new DatePoint('2026-12-12 10:00:00'), $status->lastReceivedPosition?->dateTime);
+        $this->assertEquals($receivedAt, $status->lastPositionReceivedAt);
     }
 
     public function testFailureIsFoundWithItsCauseAndItsStartDateKeptByTheNextFailure(): void
@@ -70,30 +67,30 @@ class GeolocationSourceStatusStoreTest extends TestCase
         $this->assertSame(401, $status->lastFailureHttpStatusCode);
     }
 
-    public function testReceivedPositionAfterFailuresClearsThemAndKeepsTheNewPosition(): void
+    public function testReceivedPositionAfterFailuresClearsThemAndKeepsTheNewDate(): void
     {
         $this->store->recordFailure(self::SOURCE_STATUS_KEY, $this->createUtcDate('2026-12-12 10:00:00'), GeolocationSourceFailure::Unreachable, null);
-        $newPosition = new Coordinates(48.2, 2.2, new DatePoint('2026-12-12 10:05:00'));
+        $newlyReceivedAt = $this->createUtcDate('2026-12-12 10:05:00');
 
-        $this->store->recordReceivedPosition(self::SOURCE_STATUS_KEY, $newPosition);
+        $this->store->recordReceivedPosition(self::SOURCE_STATUS_KEY, $newlyReceivedAt);
 
         $status = $this->store->find(self::SOURCE_STATUS_KEY);
         $this->assertInstanceOf(GeolocationSourceStatus::class, $status);
         $this->assertFalse($status->isFailing());
-        $this->assertEquals($newPosition, $status->lastReceivedPosition);
+        $this->assertEquals($newlyReceivedAt, $status->lastPositionReceivedAt);
     }
 
-    public function testFailureAfterAPositionKeepsThePosition(): void
+    public function testFailureAfterAPositionKeepsItsDate(): void
     {
-        $receivedPosition = new Coordinates(48.1, 2.1, new DatePoint('2026-12-12 10:00:00'));
-        $this->store->recordReceivedPosition(self::SOURCE_STATUS_KEY, $receivedPosition);
+        $receivedAt = $this->createUtcDate('2026-12-12 10:00:00');
+        $this->store->recordReceivedPosition(self::SOURCE_STATUS_KEY, $receivedAt);
 
         $this->store->recordFailure(self::SOURCE_STATUS_KEY, $this->createUtcDate('2026-12-12 10:05:00'), GeolocationSourceFailure::Unreachable, null);
 
         $status = $this->store->find(self::SOURCE_STATUS_KEY);
         $this->assertInstanceOf(GeolocationSourceStatus::class, $status);
         $this->assertTrue($status->isFailing());
-        $this->assertEquals($receivedPosition, $status->lastReceivedPosition);
+        $this->assertEquals($receivedAt, $status->lastPositionReceivedAt);
     }
 
     public function testStatusesAreSeparatedBySourceStatusKey(): void
@@ -140,24 +137,24 @@ class GeolocationSourceStatusStoreTest extends TestCase
 
     public function testPositionRecordedAgainWithinAMinuteKeepsTheFirstDate(): void
     {
-        $firstPosition = new Coordinates(48.1, 2.1, new DatePoint('2026-12-12 09:00:00'));
-        $this->store->recordReceivedPosition(self::SOURCE_STATUS_KEY, $firstPosition);
+        $firstReceivedAt = $this->createUtcDate('2026-12-12 09:00:00');
+        $this->store->recordReceivedPosition(self::SOURCE_STATUS_KEY, $firstReceivedAt);
 
         $this->clock->sleep(30);
-        $this->store->recordReceivedPosition(self::SOURCE_STATUS_KEY, new Coordinates(48.1, 2.1, new DatePoint('2026-12-12 09:00:30')));
+        $this->store->recordReceivedPosition(self::SOURCE_STATUS_KEY, $this->createUtcDate('2026-12-12 09:00:30'));
 
-        $this->assertEquals($firstPosition, $this->store->find(self::SOURCE_STATUS_KEY)?->lastReceivedPosition);
+        $this->assertEquals($firstReceivedAt, $this->store->find(self::SOURCE_STATUS_KEY)?->lastPositionReceivedAt);
     }
 
     public function testPositionRecordedAgainAfterAMinuteTakesTheNewDate(): void
     {
-        $this->store->recordReceivedPosition(self::SOURCE_STATUS_KEY, new Coordinates(48.1, 2.1, new DatePoint('2026-12-12 09:00:00')));
+        $this->store->recordReceivedPosition(self::SOURCE_STATUS_KEY, $this->createUtcDate('2026-12-12 09:00:00'));
 
         $this->clock->sleep(60);
-        $secondPosition = new Coordinates(48.1, 2.1, new DatePoint('2026-12-12 09:01:00'));
-        $this->store->recordReceivedPosition(self::SOURCE_STATUS_KEY, $secondPosition);
+        $secondReceivedAt = $this->createUtcDate('2026-12-12 09:01:00');
+        $this->store->recordReceivedPosition(self::SOURCE_STATUS_KEY, $secondReceivedAt);
 
-        $this->assertEquals($secondPosition, $this->store->find(self::SOURCE_STATUS_KEY)?->lastReceivedPosition);
+        $this->assertEquals($secondReceivedAt, $this->store->find(self::SOURCE_STATUS_KEY)?->lastPositionReceivedAt);
     }
 
     public function testSameFailureWithinAMinuteLeavesTheExpiryUnchanged(): void
@@ -206,7 +203,7 @@ class GeolocationSourceStatusStoreTest extends TestCase
 
     public function testFailureRightAfterAPositionIsWritten(): void
     {
-        $this->store->recordReceivedPosition(self::SOURCE_STATUS_KEY, new Coordinates(48.1, 2.1, new DatePoint('2026-12-12 09:00:00')));
+        $this->store->recordReceivedPosition(self::SOURCE_STATUS_KEY, $this->createUtcDate('2026-12-12 09:00:00'));
 
         $this->clock->sleep(5);
         $this->store->recordFailure(self::SOURCE_STATUS_KEY, $this->clock->now(), GeolocationSourceFailure::Unreachable, null);
@@ -219,7 +216,7 @@ class GeolocationSourceStatusStoreTest extends TestCase
         $this->store->recordFailure(self::SOURCE_STATUS_KEY, $this->clock->now(), GeolocationSourceFailure::Unreachable, null);
 
         $this->clock->sleep(5);
-        $this->store->recordReceivedPosition(self::SOURCE_STATUS_KEY, new Coordinates(48.1, 2.1, new DatePoint('2026-12-12 09:00:05')));
+        $this->store->recordReceivedPosition(self::SOURCE_STATUS_KEY, $this->createUtcDate('2026-12-12 09:00:05'));
 
         $this->assertFalse($this->store->find(self::SOURCE_STATUS_KEY)?->isFailing());
     }
@@ -228,7 +225,7 @@ class GeolocationSourceStatusStoreTest extends TestCase
     {
         $store = new GeolocationSourceStatusStore($this->createFailingPool(), $this->logger, $this->clock);
 
-        $store->recordReceivedPosition(self::SOURCE_STATUS_KEY, new Coordinates(48.1, 2.1));
+        $store->recordReceivedPosition(self::SOURCE_STATUS_KEY, $this->createUtcDate('2026-12-12 10:00:00'));
         $store->recordFailure(self::SOURCE_STATUS_KEY, $this->createUtcDate('2026-12-12 10:00:00'), GeolocationSourceFailure::Unreachable, null);
         $statusesBySourceStatusKey = $store->findEach([self::SOURCE_STATUS_KEY]);
 

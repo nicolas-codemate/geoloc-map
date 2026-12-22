@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Enum\GeolocationSourceFailure;
-use App\Model\Coordinates;
 use App\Model\GeolocationSourceStatus;
 use App\Model\StoredGeolocationSourceStatus;
 use App\Security\ThrowableLogDescriber;
@@ -19,13 +18,13 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
 use Throwable;
 
 /**
- * Keeps in the pool of the geolocated objects what the public page learned from each source: the last position received, or since when the source fails and why.
+ * Keeps in the pool of the geolocated objects what the public page learned from each source: when the last position was received, or since when the source fails and why.
  * An entry is keyed by the source status key of the object, which changes with its source: a changed source starts with no state and nothing clears it by hand.
  * Nothing here throws: the public page must keep answering whatever the pool does.
  */
 final readonly class GeolocationSourceStatusStore
 {
-    private const string CACHE_KEY_PREFIX = 'geoloc_source_state_';
+    private const string CACHE_KEY_PREFIX = 'geoloc_source_status_';
 
     public function __construct(
         #[Target('geolocated_objects')]
@@ -35,11 +34,11 @@ final readonly class GeolocationSourceStatusStore
     ) {
     }
 
-    public function recordReceivedPosition(string $sourceStatusKey, Coordinates $receivedPosition): void
+    public function recordReceivedPosition(string $sourceStatusKey, DateTimeImmutable $receivedAt): void
     {
         $this->recordStatus(
             $sourceStatusKey,
-            static fn(GeolocationSourceStatus $status): GeolocationSourceStatus => $status->withReceivedPosition($receivedPosition),
+            static fn(GeolocationSourceStatus $status): GeolocationSourceStatus => $status->withReceivedPosition($receivedAt),
         );
     }
 

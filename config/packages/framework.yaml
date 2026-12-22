@@ -9,6 +9,10 @@ framework:
         cookie_secure: true
         isolate_attributes: true
 
+    # Accept the CSRF token sent in a header, as Turbo form submissions do
+    csrf_protection:
+        check_header: true
+
     #esi: true
     #fragments: true
 

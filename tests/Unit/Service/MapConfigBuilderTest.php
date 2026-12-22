@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service;
 
 use App\Model\MapConfig;
-use App\Model\MapConfigInterface;
 use App\Model\PivotMessages;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapConfigBuilder;
@@ -233,7 +232,7 @@ class MapConfigBuilderTest extends TestCase
         $this->assertCount(1, $logger->cleanLogs());
     }
 
-    public function testAMapOfASourceThatCanChangeIsReadAndLoggedAtEachBuild(): void
+    public function testAMapOfASourceThatCanChangeIsReadAtEachBuildAndItsWarningsAreLoggedOnce(): void
     {
         $mutableSource = new MutableMapConfigurationSource(new JsonMapConfigurationSource([]));
         $mutableSource->replaceMapConfigurations([['mapName' => 'test_map', 'refresh_interval' => '5000', 'objects' => []]]);
@@ -243,13 +242,67 @@ class MapConfigBuilderTest extends TestCase
         $this->assertCount(1, $logger->cleanLogs());
 
         $builder->buildMapConfig('test_map');
-        $this->assertCount(1, $logger->cleanLogs());
+        $this->assertCount(0, $logger->cleanLogs());
 
         $mutableSource->replaceMapConfigurations([['mapName' => 'test_map', 'refresh_interval' => 6000, 'objects' => []]]);
         $changedMapConfig = $builder->buildMapConfig('test_map');
 
         $this->assertSame(6000, $changedMapConfig->refreshInterval);
         $this->assertCount(0, $logger->cleanLogs());
+    }
+
+    public function testAChangedMapOfASourceThatCanChangeLogsOnlyItsNewWarning(): void
+    {
+        $mapWithAFaultyInterval = ['mapName' => 'test_map', 'refresh_interval' => '5000', 'default_zoom_level' => 10, 'objects' => []];
+        $mutableSource = new MutableMapConfigurationSource(new JsonMapConfigurationSource([]));
+        $mutableSource->replaceMapConfigurations([$mapWithAFaultyInterval]);
+        $logger = new BufferingLogger();
+        $builder = MapConfigBuilderFactory::build($mutableSource, logger: $logger);
+        $builder->buildMapConfig('test_map');
+        $this->assertCount(1, $logger->cleanLogs());
+
+        $mutableSource->replaceMapConfigurations([[...$mapWithAFaultyInterval, 'default_zoom_level' => 11]]);
+        $this->assertSame(11, $builder->buildMapConfig('test_map')->defaultZoomLevel);
+        $this->assertCount(0, $logger->cleanLogs());
+
+        $mutableSource->replaceMapConfigurations([[...$mapWithAFaultyInterval, 'default_latitude' => '48.8575']]);
+        $builder->buildMapConfig('test_map');
+        $logs = array_values($logger->cleanLogs());
+        $this->assertCount(1, $logs);
+        $this->assertStringContainsString('default_latitude', $logs[0][1]);
+    }
+
+    public function testTwoMapsWithTheSameFaultEachLogTheirWarning(): void
+    {
+        $mutableSource = new MutableMapConfigurationSource(new JsonMapConfigurationSource([]));
+        $mutableSource->replaceMapConfigurations([
+            ['mapName' => 'first_map', 'refresh_interval' => '5000', 'objects' => []],
+            ['mapName' => 'second_map', 'refresh_interval' => '5000', 'objects' => []],
+        ]);
+        $logger = new BufferingLogger();
+        $builder = MapConfigBuilderFactory::build($mutableSource, logger: $logger);
+
+        $builder->buildMapConfig('first_map');
+        $builder->buildMapConfig('second_map');
+        $builder->buildMapConfig('first_map');
+        $builder->buildMapConfig('second_map');
+
+        $this->assertSame(['first_map', 'second_map'], array_map(static fn(array $log): string => $log[2]['map_name'], array_values($logger->cleanLogs())));
+    }
+
+    public function testARuleThatCannotBeBuiltIsLoggedOnceWhateverReadsIt(): void
+    {
+        $timeRules = [['days' => ['Monday'], 'startTime' => '22:00', 'endTime' => '06:00']];
+        $mutableSource = new MutableMapConfigurationSource(new JsonMapConfigurationSource([]));
+        $mutableSource->replaceMapConfigurations([['mapName' => 'test_map', 'time_ranges' => $timeRules, 'objects' => []]]);
+        $logger = new BufferingLogger();
+        $builder = MapConfigBuilderFactory::build($mutableSource, logger: $logger);
+
+        $builder->buildMapConfig('test_map');
+        $builder->buildMapConfig('test_map');
+        $builder->buildTimeRuleContainer($timeRules, 'test_map');
+
+        $this->assertCount(1, $logger->cleanLogs());
     }
 
     public function testAKeptValueIsSaidToBeCorrectedInTheAdministrationOnlyForASourceThatCanChange(): void
@@ -273,7 +326,7 @@ class MapConfigBuilderTest extends TestCase
 
     /**
      * @param list<array<string, mixed>> $timeRules
-     * @return array{MapConfigInterface, list<array{string, string}>}
+     * @return array{MapConfig, list<array{string, string}>}
      */
     private function buildMapConfigWithTimeRules(array $timeRules): array
     {
@@ -481,7 +534,7 @@ class MapConfigBuilderTest extends TestCase
     ): void {
         $builder = $this->buildBuilderLoggingTo(new NullLogger());
 
-        $timeRules = $builder->buildTimeRules([['days' => ['Monday'], 'startTime' => $startTime, 'endTime' => $endTime]], 'test_map');
+        $timeRules = $builder->buildTimeRuleContainer([['days' => ['Monday'], 'startTime' => $startTime, 'endTime' => $endTime]], 'test_map')->getTimeRules();
 
         $this->assertSame($expectedStateChangeTimes, $timeRules[0]->getStateChangeTimesOfDay());
         foreach ($expectedStateChangeTimes as $stateChangeTime) {
@@ -494,7 +547,7 @@ class MapConfigBuilderTest extends TestCase
     {
         $logger = new BufferingLogger();
 
-        $this->buildBuilderLoggingTo($logger)->buildTimeRules([['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '24:00']], 'test_map');
+        $this->buildBuilderLoggingTo($logger)->buildTimeRuleContainer([['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '24:00']], 'test_map');
 
         $logs = array_values($logger->cleanLogs());
         $this->assertCount(1, $logs);
@@ -506,7 +559,7 @@ class MapConfigBuilderTest extends TestCase
     {
         $logger = new BufferingLogger();
 
-        $timeRules = $this->buildBuilderLoggingTo($logger)->buildTimeRules([['days' => ['Monday'], 'startTime' => '22:00', 'endTime' => '06:00']], 'test_map');
+        $timeRules = $this->buildBuilderLoggingTo($logger)->buildTimeRuleContainer([['days' => ['Monday'], 'startTime' => '22:00', 'endTime' => '06:00']], 'test_map')->getTimeRules();
 
         $this->assertSame([], $timeRules[0]->getStateChangeTimesOfDay());
         $this->assertFalse($timeRules[0]->isOpen(new DatePoint('2025-06-16 23:00')));
@@ -518,7 +571,7 @@ class MapConfigBuilderTest extends TestCase
     {
         $logger = new BufferingLogger();
 
-        $timeRules = $this->buildBuilderLoggingTo($logger)->buildTimeRules([['days' => ['Monday'], 'startTime' => '12:00', 'endTime' => '12:00']], 'test_map');
+        $timeRules = $this->buildBuilderLoggingTo($logger)->buildTimeRuleContainer([['days' => ['Monday'], 'startTime' => '12:00', 'endTime' => '12:00']], 'test_map')->getTimeRules();
 
         $this->assertSame([], $timeRules[0]->getStateChangeTimesOfDay());
         $this->assertFalse($timeRules[0]->isOpen(new DatePoint('2025-06-16 15:00')));
@@ -529,10 +582,10 @@ class MapConfigBuilderTest extends TestCase
 
     public function testDroppedRuleLeavesAHoleInTheIndexesOfTheTimeRules(): void
     {
-        $timeRules = $this->buildBuilderLoggingTo(new NullLogger())->buildTimeRules([
+        $timeRules = $this->buildBuilderLoggingTo(new NullLogger())->buildTimeRuleContainer([
             ['days' => ['Mondy'], 'startTime' => 'closed'],
             ['days' => ['Tuesday'], 'startTime' => 'open'],
-        ], 'test_map');
+        ], 'test_map')->getTimeRules();
 
         $this->assertSame([1], array_keys($timeRules));
     }
@@ -644,7 +697,7 @@ class MapConfigBuilderTest extends TestCase
     }
 
     /**
-     * @return array{MapConfigInterface, list<array{string, string, array<string, mixed>}>}
+     * @return array{MapConfig, list<array{string, string, array<string, mixed>}>}
      */
     private function buildMapConfigWithLastKnownPositionMaxAge(mixed $maxAge): array
     {
@@ -664,7 +717,7 @@ class MapConfigBuilderTest extends TestCase
         return MapConfigBuilderFactory::build(new JsonMapConfigurationSource([]), logger: $logger);
     }
 
-    private function buildExampleMapConfig(string $exampleFileName, string $mapName, LoggerInterface $logger = new NullLogger()): MapConfigInterface
+    private function buildExampleMapConfig(string $exampleFileName, string $mapName, LoggerInterface $logger = new NullLogger()): MapConfig
     {
         $exampleFilePath = dirname(__DIR__, 3) . '/' . $exampleFileName;
         $exampleFileContent = file_get_contents($exampleFilePath);

@@ -7,6 +7,7 @@ namespace App\Tests\Support;
 use App\Service\FrenchHolidayCalculator;
 use App\Service\MapConfigBuilder;
 use App\Service\MapConfigurationSourceInterface;
+use App\Service\MapConfigurationWarningLogger;
 use App\Service\PivotMapConfigurationValidator;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -26,7 +27,7 @@ final class MapConfigBuilderFactory
             $mapConfigurationSource,
             $httpClient,
             new FrenchHolidayCalculator(),
-            $logger,
+            new MapConfigurationWarningLogger($logger),
             new PivotMapConfigurationValidator(Validation::createValidator()),
             new Clock(),
         );

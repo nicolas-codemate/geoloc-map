@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Entity\MapDefinition;
-use App\Model\ManualClosure;
+use App\Enum\MapOpeningState;
 use App\Model\MapGeolocationSourcesSummary;
 use App\Model\MapSheetHeader;
 use App\Repository\MapDefinitionRepository;
@@ -32,17 +32,19 @@ final readonly class MapSheetHeaderBuilder
      */
     public function build(MapDefinition $mapDefinition, ?MapGeolocationSourcesSummary $sourcesSummary = null): MapSheetHeader
     {
-        return $this->buildWithManualClosure(
+        $openingState = $this->mapScheduleStateCalculator->determineOpeningStateForMapDefinition(
             $mapDefinition,
             $this->mapManualClosureRepository->findManualClosureByMapName($mapDefinition->getName()),
-            $sourcesSummary,
+            $this->clock->now(),
         );
+
+        return $this->buildWithOpeningState($mapDefinition, $openingState, $sourcesSummary);
     }
 
     /**
-     * For a page that already read the manual closure of the map.
+     * For a page that already determined the opening state of the map.
      */
-    public function buildWithManualClosure(MapDefinition $mapDefinition, ?ManualClosure $manualClosure, ?MapGeolocationSourcesSummary $sourcesSummary = null): MapSheetHeader
+    public function buildWithOpeningState(MapDefinition $mapDefinition, MapOpeningState $openingState, ?MapGeolocationSourcesSummary $sourcesSummary = null): MapSheetHeader
     {
         $mapSummary = $this->mapDefinitionRepository->getMapSummary($mapDefinition->getStoredId());
 
@@ -53,11 +55,7 @@ final readonly class MapSheetHeaderBuilder
         return new MapSheetHeader(
             id: $mapSummary['id'],
             name: $mapSummary['name'],
-            openingState: $this->mapScheduleStateCalculator->determineOpeningStateForMapDefinition(
-                $mapDefinition,
-                $manualClosure,
-                $this->clock->now(),
-            ),
+            openingState: $openingState,
             publicUrl: $this->mapPublicUrlGenerator->generateOrNull($mapSummary['name']),
             geolocatedObjectCount: $mapSummary['geolocatedObjectCount'],
             timeRuleCount: $mapSummary['timeRuleCount'],

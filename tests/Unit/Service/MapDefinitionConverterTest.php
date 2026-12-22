@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service;
 
-use App\Model\MapConfigInterface;
+use App\Model\MapConfig;
 use App\Service\JsonMapConfigurationSource;
 use App\Service\MapDefinitionConverter;
 use App\Service\PivotMapConfigurationValidator;
@@ -374,7 +374,7 @@ class MapDefinitionConverterTest extends TestCase
     /**
      * @param array<string, mixed> $pivotMapConfiguration
      */
-    private function buildMapConfig(array $pivotMapConfiguration): MapConfigInterface
+    private function buildMapConfig(array $pivotMapConfiguration): MapConfig
     {
         $builder = MapConfigBuilderFactory::build(new JsonMapConfigurationSource([$pivotMapConfiguration]));
 

@@ -139,8 +139,13 @@ class MapLiveManualClosureTest extends KernelTestCase
         $sundayFromHalfPastMidnightToQuarterPastTwo = ['days' => ['Sunday'], 'startTime' => '00:30', 'endTime' => '02:15'];
         $mapLive = $this->buildMapLiveOnMap([$sundayFromHalfPastMidnightToQuarterPastTwo]);
         $this->moveClockTo('2026-10-25 01:00:00');
-        $administrationState = $this->buildMapScheduleStateCalculator(MapConfigBuilderFactory::build($this->mapConfigurationSource))
-            ->calculate([$sundayFromHalfPastMidnightToQuarterPastTwo], self::MAP_NAME, $this->clock->now());
+        $mapConfigBuilder = MapConfigBuilderFactory::build($this->mapConfigurationSource);
+        $administrationState = $this->buildMapScheduleStateCalculator($mapConfigBuilder)->calculate(
+            self::MAP_NAME,
+            $mapConfigBuilder->buildTimeRuleContainer([$sundayFromHalfPastMidnightToQuarterPastTwo], self::MAP_NAME),
+            null,
+            $this->clock->now(),
+        );
         $this->assertTrue($administrationState->isOpen);
 
         $this->clock->sleep(300);

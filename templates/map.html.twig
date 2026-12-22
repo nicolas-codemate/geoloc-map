@@ -4,7 +4,7 @@
 
 {% block meta %}
     <meta name="geoloc-map-version" content="{{ mapPageVersion }}">
-    {# A page opened before an update comes back here through Turbo, which would keep its old JavaScript #}
+    {# Read only by a page opened with a version that still loaded Turbo: it comes back here through Turbo after the update, and must not keep its old JavaScript #}
     <meta name="turbo-visit-control" content="reload">
     <script>
         // Needs no other file: one JavaScript or CSS file lost while the page loads would leave an unattended screen without a map

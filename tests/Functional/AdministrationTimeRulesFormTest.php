@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Service\DatabaseMapConfigurationSource;
+use App\Service\JsonMapConfigurationSource;
+use App\Service\MapConfigBuilder;
+use App\Service\PivotTimeRulesValidator;
 use App\Tests\Support\ErrorSummaryAssertionsTrait;
 use App\Tests\Support\LoggedInAdministrationClientTrait;
+use App\Tests\Support\MapConfigBuilderFactory;
 use App\Tests\Support\TemporarySqliteDatabaseTrait;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -15,6 +19,7 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
 class AdministrationTimeRulesFormTest extends WebTestCase
@@ -248,6 +253,40 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         $this->assertSame("jeu. 01/01, Jour de l'an : 8h à 18h (règle 1)", $exceptionLines[1]);
         $this->assertCount(7, $crawler->filter('.upcoming-day'));
         $this->assertSame("Fuseau horaire : Europe/Paris.", $crawler->filter('[data-upcoming-days] > p')->first()->text());
+    }
+
+    public function testTheRulesAreBuiltOncePerDisplayAndARuleThatCannotBeReadKeepsTheNumberOfTheNextRule(): void
+    {
+        static::mockTime(new DateTimeImmutable('2025-12-22 10:00:00'));
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            [
+                'mapName' => 'fleet',
+                'time_ranges' => [
+                    ['days' => ['not_a_day'], 'startTime' => 'closed'],
+                    ['days' => ['christmas', 'Monday'], 'startTime' => '08:00', 'endTime' => '18:00'],
+                ],
+            ],
+        ], keepKernelBetweenRequests: true);
+        $logger = new BufferingLogger();
+        // A warning is written once per process, so it does not tell how many times the rules are built.
+        $mapConfigBuilder = MapConfigBuilderFactory::build(new JsonMapConfigurationSource([]), logger: $logger);
+        $countedMapConfigBuilder = $this->createMock(MapConfigBuilder::class);
+        $countedMapConfigBuilder->expects($this->once())
+            ->method('buildTimeRuleContainer')
+            ->willReturnCallback($mapConfigBuilder->buildTimeRuleContainer(...));
+        static::getContainer()->set(MapConfigBuilder::class, $countedMapConfigBuilder);
+
+        $crawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+
+        self::assertResponseIsSuccessful();
+        $ignoredRuleWarnings = array_filter(
+            $logger->cleanLogs(),
+            static fn (array $log): bool => str_ends_with($log[1], PivotTimeRulesValidator::TIME_RULE_IGNORED_MESSAGE),
+        );
+        $this->assertCount(1, $ignoredRuleWarnings);
+        $this->assertStringContainsString('règle n° 2', $crawler->filter('[data-schedule-state]')->text());
+        $this->assertSame("jeudi 25/12 (Noël, règle 2) : 8h à 18h", $crawler->filter('[data-upcoming-days-text] li')->eq(3)->text());
+        $this->assertSame("jeu. 25/12, Noël : 8h à 18h (règle 2)", $crawler->filter('[data-particular-days] li')->first()->text());
     }
 
     public function testExceptionLinesAreCappedAtTenAndTheHolidaysClosedFirstReadClosed(): void

@@ -177,24 +177,26 @@ class MapLiveComponentTest extends TestCase
     {
         return new TimeRuleContainer(
             $this->holidayCalculator,
-            TimeRule::fromStartTimeAndEndTime(
-                [
-                    DayMatcher::fromString('Monday'),
-                    DayMatcher::fromString('Tuesday'),
-                    DayMatcher::fromString('Wednesday'),
-                    DayMatcher::fromString('Thursday'),
-                    DayMatcher::fromString('Friday'),
-                ],
-                '08:00',
-                '18:00'
-            ),
-            TimeRule::fromStartTimeAndEndTime(
-                [
-                    DayMatcher::fromString('Saturday'),
-                    DayMatcher::fromString('Sunday'),
-                ],
-                'closed'
-            )
+            [
+                TimeRule::fromStartTimeAndEndTime(
+                    [
+                        DayMatcher::fromString('Monday'),
+                        DayMatcher::fromString('Tuesday'),
+                        DayMatcher::fromString('Wednesday'),
+                        DayMatcher::fromString('Thursday'),
+                        DayMatcher::fromString('Friday'),
+                    ],
+                    '08:00',
+                    '18:00'
+                ),
+                TimeRule::fromStartTimeAndEndTime(
+                    [
+                        DayMatcher::fromString('Saturday'),
+                        DayMatcher::fromString('Sunday'),
+                    ],
+                    'closed'
+                ),
+            ],
         );
     }
 
@@ -202,29 +204,31 @@ class MapLiveComponentTest extends TestCase
     {
         return new TimeRuleContainer(
             $this->holidayCalculator,
-            // Rule 1: Bastille Day open 10:00-14:00
-            TimeRule::fromStartTimeAndEndTime(
-                [DayMatcher::fromString('bastille_day')],
-                '10:00',
-                '14:00'
-            ),
-            // Rule 2: All holidays closed
-            TimeRule::fromStartTimeAndEndTime(
-                [DayMatcher::fromString('french_holidays')],
-                'closed'
-            ),
-            // Rule 3: Weekdays 08:00-18:00
-            TimeRule::fromStartTimeAndEndTime(
-                [
-                    DayMatcher::fromString('Monday'),
-                    DayMatcher::fromString('Tuesday'),
-                    DayMatcher::fromString('Wednesday'),
-                    DayMatcher::fromString('Thursday'),
-                    DayMatcher::fromString('Friday'),
-                ],
-                '08:00',
-                '18:00'
-            )
+            [
+                // Rule 1: Bastille Day open 10:00-14:00
+                TimeRule::fromStartTimeAndEndTime(
+                    [DayMatcher::fromString('bastille_day')],
+                    '10:00',
+                    '14:00'
+                ),
+                // Rule 2: All holidays closed
+                TimeRule::fromStartTimeAndEndTime(
+                    [DayMatcher::fromString('french_holidays')],
+                    'closed'
+                ),
+                // Rule 3: Weekdays 08:00-18:00
+                TimeRule::fromStartTimeAndEndTime(
+                    [
+                        DayMatcher::fromString('Monday'),
+                        DayMatcher::fromString('Tuesday'),
+                        DayMatcher::fromString('Wednesday'),
+                        DayMatcher::fromString('Thursday'),
+                        DayMatcher::fromString('Friday'),
+                    ],
+                    '08:00',
+                    '18:00'
+                ),
+            ],
         );
     }
 }

@@ -14,25 +14,23 @@ use App\Model\DayMatcher;
 use App\Model\GeolocatedObject;
 use App\Model\GeolocatedObjectDefinitionArguments;
 use App\Model\MapConfig;
-use App\Model\MapConfigInterface;
 use App\Model\TimeRule;
 use App\Model\TimeRuleContainer;
 use App\Model\TimeSlot;
 use LogicException;
-use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
- * @phpstan-type MapReading array{normalizedMapConfiguration: array<int|string, mixed>, timeRules: array<int, TimeRule>}
+ * @phpstan-type MapReading array{normalizedMapConfiguration: array<int|string, mixed>, timeRuleContainer: TimeRuleContainer}
  */
 class MapConfigBuilder
 {
     public const int SOURCE_TIMEOUT_IN_SECONDS = 5;
 
     /**
-     * Kept only for a source frozen until restart (json mode): reading such a map again for each visitor and each refresh
-     * would write the same warnings again. A database map is read at each request, so a renamed or deleted map leaves nothing in memory.
+     * Kept only for a source frozen until restart (json mode), to spare the tolerant reading for each visitor and each refresh.
+     * A database map is read at each request, so a renamed or deleted map leaves nothing in memory.
      *
      * @var array<string, MapReading>
      */
@@ -42,13 +40,13 @@ class MapConfigBuilder
         private readonly MapConfigurationSourceInterface $mapConfigurationSource,
         private readonly HttpClientInterface $httpClient,
         private readonly FrenchHolidayCalculator $holidayCalculator,
-        private readonly LoggerInterface $logger,
+        private readonly MapConfigurationWarningLogger $mapConfigurationWarningLogger,
         private readonly PivotMapConfigurationValidator $pivotMapConfigurationValidator,
         private readonly ClockInterface $clock,
     ) {
     }
 
-    public function buildMapConfig(string $mapName): MapConfigInterface
+    public function buildMapConfig(string $mapName): MapConfig
     {
         // Read before the pivot: an answer is then never recorded under a revision newer than the source it came from.
         $sourceRevisionsByObjectName = $this->mapConfigurationSource->findSourceRevisionsByMapName($mapName);
@@ -82,10 +80,7 @@ class MapConfigBuilder
             $normalizedConfig['default_zoom_level'],
             $normalizedConfig['refresh_interval'],
             $normalizedConfig['last_known_position_max_age'],
-            new TimeRuleContainer(
-                $this->holidayCalculator,
-                ...array_values($mapReading['timeRules']),
-            ),
+            $mapReading['timeRuleContainer'],
             $normalizedConfig['custom_message'] ?? null,
             $this->mapConfigurationSource->findManualClosureByMapName($mapName),
             ...$objects,
@@ -94,14 +89,13 @@ class MapConfigBuilder
 
     /**
      * @param mixed $pivotTimeRules the "time_ranges" value of one map in pivot format
-     * @return array<int, TimeRule> keyed by the index of the rule in the pivot format, skipped rules leave a hole
      */
-    public function buildTimeRules(mixed $pivotTimeRules, string $mapName): array
+    public function buildTimeRuleContainer(mixed $pivotTimeRules, string $mapName): TimeRuleContainer
     {
         $readingResult = $this->pivotMapConfigurationValidator->readTimeRulesTolerantly($pivotTimeRules, $mapName);
         $this->logWarnings($readingResult->warnings, $mapName);
 
-        return $this->buildTimeRulesFromNormalizedRules($readingResult->normalizedValue, $mapName);
+        return $this->buildTimeRuleContainerFromNormalizedRules($readingResult->normalizedValue, $mapName);
     }
 
     /**
@@ -135,7 +129,7 @@ class MapConfigBuilder
 
         return [
             'normalizedMapConfiguration' => $normalizedMapConfiguration,
-            'timeRules' => $this->buildTimeRulesFromNormalizedRules($normalizedMapConfiguration['time_ranges'] ?? [], $mapName),
+            'timeRuleContainer' => $this->buildTimeRuleContainerFromNormalizedRules($normalizedMapConfiguration['time_ranges'] ?? [], $mapName),
         ];
     }
 
@@ -145,29 +139,28 @@ class MapConfigBuilder
     private function logWarnings(array $warnings, string $mapName): void
     {
         foreach ($warnings as $warning) {
-            $this->logger->warning(sprintf('Map "%s": configuration warning: %s', $mapName, $warning), ['map_name' => $mapName]);
+            $this->mapConfigurationWarningLogger->logOnce(sprintf('Map "%s": configuration warning: %s', $mapName, $warning), $mapName);
         }
     }
 
     /**
      * @param array<int|string, mixed> $normalizedRules
-     * @return array<int, TimeRule>
      */
-    private function buildTimeRulesFromNormalizedRules(array $normalizedRules, string $mapName): array
+    private function buildTimeRuleContainerFromNormalizedRules(array $normalizedRules, string $mapName): TimeRuleContainer
     {
         $timeRules = [];
         foreach ($normalizedRules as $index => $normalizedRule) {
             try {
                 $timeRules[(int) $index] = $this->buildTimeRule($normalizedRule);
             } catch (InvalidTimeRuleException|InvalidDayMatcherException $exception) {
-                $this->logger->warning(
+                $this->mapConfigurationWarningLogger->logOnce(
                     sprintf('Map "%s": time rule time_ranges[%s] is ignored: %s', $mapName, $index, $exception->getMessage()),
-                    ['map_name' => $mapName],
+                    $mapName,
                 );
             }
         }
 
-        return $timeRules;
+        return new TimeRuleContainer($this->holidayCalculator, $timeRules);
     }
 
     /**

@@ -11,13 +11,13 @@ use InvalidArgumentException;
 final readonly class GeolocationSourceStatus
 {
     /**
-     * @param Coordinates|null $lastReceivedPosition its date is the reception date
+     * @param DateTimeImmutable|null $lastPositionReceivedAt null when no position was received
      * @param DateTimeImmutable|null $failingSince null when the last call succeeded
      * @param GeolocationSourceFailure|null $lastFailure null when $failingSince is null, set otherwise
      * @param int|null $lastFailureHttpStatusCode set only for a failure caused by an HTTP status
      */
     public function __construct(
-        public ?Coordinates $lastReceivedPosition,
+        public ?DateTimeImmutable $lastPositionReceivedAt,
         public ?DateTimeImmutable $failingSince,
         public ?GeolocationSourceFailure $lastFailure,
         public ?int $lastFailureHttpStatusCode,
@@ -34,16 +34,16 @@ final readonly class GeolocationSourceStatus
         return new self(null, null, null, null);
     }
 
-    public function withReceivedPosition(Coordinates $receivedPosition): self
+    public function withReceivedPosition(DateTimeImmutable $receivedAt): self
     {
-        return new self($receivedPosition, null, null, null);
+        return new self($receivedAt, null, null, null);
     }
 
     public function withFailure(DateTimeImmutable $failedAt, GeolocationSourceFailure $failure, ?int $httpStatusCode): self
     {
         $failingSince = $this->failingSince ?? $failedAt;
 
-        return new self($this->lastReceivedPosition, $failingSince, $failure, $httpStatusCode);
+        return new self($this->lastPositionReceivedAt, $failingSince, $failure, $httpStatusCode);
     }
 
     public function isFailing(): bool
@@ -62,6 +62,6 @@ final readonly class GeolocationSourceStatus
                 && $this->lastFailureHttpStatusCode === $otherStatus->lastFailureHttpStatusCode;
         }
 
-        return (null !== $this->lastReceivedPosition) === (null !== $otherStatus->lastReceivedPosition);
+        return (null !== $this->lastPositionReceivedAt) === (null !== $otherStatus->lastPositionReceivedAt);
     }
 }

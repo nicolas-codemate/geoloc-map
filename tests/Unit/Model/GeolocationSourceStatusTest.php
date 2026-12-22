@@ -5,12 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Model;
 
 use App\Enum\GeolocationSourceFailure;
-use App\Model\Coordinates;
 use App\Model\GeolocationSourceStatus;
 use App\Tests\Support\UtcDateTrait;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\Clock\DatePoint;
 
 class GeolocationSourceStatusTest extends TestCase
 {
@@ -20,7 +18,7 @@ class GeolocationSourceStatusTest extends TestCase
     {
         $status = GeolocationSourceStatus::noPositionReceived();
 
-        $this->assertNull($status->lastReceivedPosition);
+        $this->assertNull($status->lastPositionReceivedAt);
         $this->assertNull($status->failingSince);
         $this->assertNull($status->lastFailure);
         $this->assertNull($status->lastFailureHttpStatusCode);
@@ -37,7 +35,7 @@ class GeolocationSourceStatusTest extends TestCase
         $this->assertSame($failedAt, $status->failingSince);
         $this->assertSame(GeolocationSourceFailure::HttpStatus, $status->lastFailure);
         $this->assertSame(401, $status->lastFailureHttpStatusCode);
-        $this->assertNull($status->lastReceivedPosition);
+        $this->assertNull($status->lastPositionReceivedAt);
     }
 
     public function testNextFailureKeepsTheEarlierStartAndTakesTheNewCause(): void
@@ -54,43 +52,47 @@ class GeolocationSourceStatusTest extends TestCase
         $this->assertNull($status->lastFailureHttpStatusCode);
     }
 
-    public function testFailureKeepsTheLastReceivedPosition(): void
+    public function testFailureKeepsTheDateOfTheLastPosition(): void
     {
-        $receivedPosition = new Coordinates(48.1, 2.1, new DatePoint('2026-12-12 09:00:00'));
+        $receivedAt = $this->createUtcDate('2026-12-12 09:00:00');
 
         $status = GeolocationSourceStatus::noPositionReceived()
-            ->withReceivedPosition($receivedPosition)
+            ->withReceivedPosition($receivedAt)
             ->withFailure($this->createUtcDate('2026-12-12 10:00:00'), GeolocationSourceFailure::Unreachable, null);
 
-        $this->assertSame($receivedPosition, $status->lastReceivedPosition);
+        $this->assertSame($receivedAt, $status->lastPositionReceivedAt);
+
+        $statusAfterASecondFailure = $status->withFailure($this->createUtcDate('2026-12-12 10:12:00'), GeolocationSourceFailure::Unreachable, null);
+
+        $this->assertSame($receivedAt, $statusAfterASecondFailure->lastPositionReceivedAt);
     }
 
     public function testReceivedPositionClearsTheFailure(): void
     {
-        $newPosition = new Coordinates(48.2, 2.2, new DatePoint('2026-12-12 11:00:00'));
+        $newlyReceivedAt = $this->createUtcDate('2026-12-12 11:00:00');
 
         $status = GeolocationSourceStatus::noPositionReceived()
             ->withFailure($this->createUtcDate('2026-12-12 10:00:00'), GeolocationSourceFailure::HttpStatus, 500)
-            ->withReceivedPosition($newPosition);
+            ->withReceivedPosition($newlyReceivedAt);
 
         $this->assertFalse($status->isFailing());
         $this->assertNull($status->failingSince);
         $this->assertNull($status->lastFailure);
         $this->assertNull($status->lastFailureHttpStatusCode);
-        $this->assertSame($newPosition, $status->lastReceivedPosition);
+        $this->assertSame($newlyReceivedAt, $status->lastPositionReceivedAt);
     }
 
-    public function testTwoStatusesWithAPositionShowTheSameStateWhateverTheirPositions(): void
+    public function testTwoStatusesWithAPositionShowTheSameStateWhateverTheirDates(): void
     {
-        $firstStatus = GeolocationSourceStatus::noPositionReceived()->withReceivedPosition(new Coordinates(48.1, 2.1, new DatePoint('2026-12-12 09:00:00')));
-        $secondStatus = GeolocationSourceStatus::noPositionReceived()->withReceivedPosition(new Coordinates(49.0, 3.0, new DatePoint('2026-12-12 09:00:30')));
+        $firstStatus = GeolocationSourceStatus::noPositionReceived()->withReceivedPosition($this->createUtcDate('2026-12-12 09:00:00'));
+        $secondStatus = GeolocationSourceStatus::noPositionReceived()->withReceivedPosition($this->createUtcDate('2026-12-12 09:00:30'));
 
         $this->assertTrue($firstStatus->showsTheSameStateAs($secondStatus));
     }
 
     public function testStatusWithAPositionAndStatusWithoutPositionShowAnotherState(): void
     {
-        $statusWithPosition = GeolocationSourceStatus::noPositionReceived()->withReceivedPosition(new Coordinates(48.1, 2.1));
+        $statusWithPosition = GeolocationSourceStatus::noPositionReceived()->withReceivedPosition($this->createUtcDate('2026-12-12 09:00:00'));
 
         $this->assertFalse($statusWithPosition->showsTheSameStateAs(GeolocationSourceStatus::noPositionReceived()));
         $this->assertFalse(GeolocationSourceStatus::noPositionReceived()->showsTheSameStateAs($statusWithPosition));
@@ -119,7 +121,7 @@ class GeolocationSourceStatusTest extends TestCase
     {
         $failingStatus = GeolocationSourceStatus::noPositionReceived()
             ->withFailure($this->createUtcDate('2026-12-12 10:00:00'), GeolocationSourceFailure::Unreachable, null);
-        $statusWithPosition = GeolocationSourceStatus::noPositionReceived()->withReceivedPosition(new Coordinates(48.1, 2.1));
+        $statusWithPosition = GeolocationSourceStatus::noPositionReceived()->withReceivedPosition($this->createUtcDate('2026-12-12 09:00:00'));
 
         $this->assertFalse($failingStatus->showsTheSameStateAs($statusWithPosition));
         $this->assertFalse($statusWithPosition->showsTheSameStateAs($failingStatus));
