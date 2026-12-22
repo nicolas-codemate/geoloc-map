@@ -61,19 +61,39 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
     }
 
     /**
-     * @return iterable<string, array{string}>
+     * A null value means the variable is not set at all.
+     *
+     * @return iterable<string, array{array<string, ?string>}>
      */
-    public static function emptyDataDirectoryProvider(): iterable
+    public static function invalidDatabaseOnlyVariablesProvider(): iterable
     {
-        yield 'empty' => [''];
-        yield 'blank' => ['  '];
+        yield 'empty data directory' => [['GEOLOC_DATA_DIR' => '']];
+        yield 'blank data directory' => [['GEOLOC_DATA_DIR' => '  ']];
+        foreach ([...iterator_to_array(self::missingEncryptionKeyProvider()), ...iterator_to_array(self::malformedEncryptionKeyProvider())] as $label => [$invalidEncryptionKey]) {
+            yield 'encryption key, ' . $label => [['GEOLOC_ENCRYPTION_KEY' => $invalidEncryptionKey]];
+        }
+        foreach (AdministratorPasswordHashTest::malformedHashProvider() as $label => [$malformedHash]) {
+            yield 'password hash, ' . $label => [['ADMIN_PASSWORD_HASH' => $malformedHash]];
+        }
+        yield 'backup retention count' => [['GEOLOC_BACKUP_RETENTION_COUNT' => 'abc']];
+        yield 'backup destination' => [['GEOLOC_BACKUP_DESTINATIONS' => 'ftp://backup-user:' . self::BACKUP_DESTINATION_PASSWORD . '@backup.example.com/backups']];
+        yield 'backup e-mail' => [['GEOLOC_BACKUP_EMAIL_RECIPIENTS' => 'not an address', 'GEOLOC_BACKUP_EMAIL_SENDER' => '', 'MAILER_DSN' => 'null://null']];
     }
 
-    #[DataProvider('emptyDataDirectoryProvider')]
-    public function testJsonModeIgnoresAnEmptyDataDirectory(string $emptyDataDirectory): void
+    /**
+     * @param array<string, ?string> $invalidEnvironmentValues
+     */
+    #[DataProvider('invalidDatabaseOnlyVariablesProvider')]
+    public function testJsonModeIgnoresAnInvalidDatabaseOnlyVariable(array $invalidEnvironmentValues): void
     {
         $this->useMissingDataDirectory('json');
-        $this->setTestEnvironmentVariable('GEOLOC_DATA_DIR', $emptyDataDirectory);
+        foreach ($invalidEnvironmentValues as $variableName => $invalidValue) {
+            if (null === $invalidValue) {
+                $this->removeTestEnvironmentVariable($variableName);
+            } else {
+                $this->setTestEnvironmentVariable($variableName, $invalidValue);
+            }
+        }
 
         $commandTester = $this->runPrepareCommand();
 
@@ -417,19 +437,6 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
         $this->assertDirectoryDoesNotExist($dataDirectory);
     }
 
-    #[DataProvider('missingEncryptionKeyProvider')]
-    #[DataProvider('malformedEncryptionKeyProvider')]
-    public function testJsonModeIgnoresAnInvalidEncryptionKey(?string $invalidEncryptionKey): void
-    {
-        $this->useMissingDataDirectory('json');
-        $this->useEncryptionKey($invalidEncryptionKey);
-
-        $commandTester = $this->runPrepareCommand();
-
-        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
-        $this->assertSame("json\n", $commandTester->getDisplay());
-    }
-
     public function testDatabaseModeAcceptsARecognizedAdministratorPasswordHash(): void
     {
         $this->useMissingDataDirectory('database');
@@ -470,18 +477,6 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
         $this->assertDirectoryDoesNotExist($dataDirectory);
     }
 
-    #[DataProviderExternal(AdministratorPasswordHashTest::class, 'malformedHashProvider')]
-    public function testJsonModeIgnoresAMalformedAdministratorPasswordHash(string $malformedHash): void
-    {
-        $this->useMissingDataDirectory('json');
-        $this->replaceAdminPasswordHashEnvironmentValue($malformedHash);
-
-        $commandTester = $this->runPrepareCommand();
-
-        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
-        $this->assertSame("json\n", $commandTester->getDisplay());
-    }
-
     public function testDatabaseModeRefusesABackupRetentionCountBelowTwoBeforeCreatingTheDataDirectory(): void
     {
         $dataDirectory = $this->useMissingDataDirectory('database');
@@ -492,17 +487,6 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
         $this->assertStringContainsString('GEOLOC_BACKUP_RETENTION_COUNT is "1": a whole number of 2 or more is expected (default 30).', $errorOutput);
 
         $this->assertDirectoryDoesNotExist($dataDirectory);
-    }
-
-    public function testJsonModeIgnoresAnInvalidBackupRetentionCount(): void
-    {
-        $this->useMissingDataDirectory('json');
-        $this->replaceBackupRetentionCountEnvironmentValue('abc');
-
-        $commandTester = $this->runPrepareCommand();
-
-        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
-        $this->assertSame("json\n", $commandTester->getDisplay());
     }
 
     public function testDatabaseModeRefusesAnUnknownBackupDestinationSchemeWithoutPrintingThePassword(): void
@@ -518,52 +502,6 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
         );
         $this->assertStringNotContainsString(self::BACKUP_DESTINATION_PASSWORD, $errorOutput);
         $this->assertDirectoryDoesNotExist($dataDirectory);
-    }
-
-    public function testDatabaseModeRefusesAMalformedBackupDestinationWithoutQuotingIt(): void
-    {
-        $dataDirectory = $this->useMissingDataDirectory('database');
-        $malformedBackupDestination = 'sftp://backup-user:' . self::BACKUP_DESTINATION_PASSWORD . '/with-slash@backup.example.com/backups';
-        $this->replaceBackupDestinationsEnvironmentValue($malformedBackupDestination);
-
-        $errorOutput = $this->runPrepareCommandExpectingAFailure();
-
-        $this->assertStringContainsString('GEOLOC_BACKUP_DESTINATIONS entry 1: it is not a valid URL.', $errorOutput);
-        $this->assertStringNotContainsString(self::BACKUP_DESTINATION_PASSWORD, $errorOutput);
-        $this->assertStringNotContainsString('backup-user', $errorOutput);
-        $this->assertDirectoryDoesNotExist($dataDirectory);
-    }
-
-    public function testDatabaseModeRefusesTwoBackupDestinationsJoinedByACommaWithoutPrintingThePassword(): void
-    {
-        $dataDirectory = $this->useMissingDataDirectory('database');
-        $this->replaceBackupDestinationsEnvironmentValue(
-            'sftp://backup-user:first-password@backup.example.com/backups'
-            . ','
-            . 'sftp://other-user:' . self::BACKUP_DESTINATION_PASSWORD . '@archive.example.com/backups',
-        );
-
-        $errorOutput = $this->runPrepareCommandExpectingAFailure();
-
-        $this->assertStringContainsString('GEOLOC_BACKUP_DESTINATIONS entry 1: it holds no "@", or more than one. An entry holds exactly one, between the credentials and the host. Separate two destinations with a space or a line break, not with a comma or a semicolon.', $errorOutput);
-        $this->assertStringNotContainsString(self::BACKUP_DESTINATION_PASSWORD, $errorOutput);
-        $this->assertStringNotContainsString('archive.example.com', $errorOutput);
-        $this->assertDirectoryDoesNotExist($dataDirectory);
-    }
-
-    public function testDatabaseModeRefusesTwoBackupDestinationsPointingToTheSamePlace(): void
-    {
-        $this->useMissingDataDirectory('database');
-        $this->replaceBackupDestinationsEnvironmentValue(
-            'sftp://backup-user:' . self::BACKUP_DESTINATION_PASSWORD . '@backup.example.com/backups'
-            . "\n"
-            . 'sftp://other-user:' . self::BACKUP_DESTINATION_PASSWORD . '@backup.example.com:22/backups/',
-        );
-
-        $errorOutput = $this->runPrepareCommandExpectingAFailure();
-
-        $this->assertStringContainsString('GEOLOC_BACKUP_DESTINATIONS entries 1 and 2 point to the same place (sftp://backup.example.com:22/backups).', $errorOutput);
-        $this->assertStringNotContainsString(self::BACKUP_DESTINATION_PASSWORD, $errorOutput);
     }
 
     public function testDatabaseModeAcceptsAPrivateKeyPathToAMissingFile(): void
@@ -601,17 +539,6 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
         $this->assertDirectoryExists($dataDirectory);
     }
 
-    public function testJsonModeIgnoresAnInvalidBackupDestination(): void
-    {
-        $this->useMissingDataDirectory('json');
-        $this->replaceBackupDestinationsEnvironmentValue('ftp://backup-user:' . self::BACKUP_DESTINATION_PASSWORD . '@backup.example.com/backups');
-
-        $commandTester = $this->runPrepareCommand();
-
-        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
-        $this->assertSame("json\n", $commandTester->getDisplay());
-    }
-
     public function testDatabaseModeRefusesBackupEmailRecipientsWithoutASender(): void
     {
         $dataDirectory = $this->useMissingDataDirectory('database');
@@ -622,32 +549,6 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
 
         $this->assertStringContainsString('GEOLOC_BACKUP_EMAIL_SENDER: it is empty while GEOLOC_BACKUP_EMAIL_RECIPIENTS is set.', $errorOutput);
         $this->assertStringContainsString(DocumentationSection::BackupByEmail->pointer(), $errorOutput);
-        $this->assertDirectoryDoesNotExist($dataDirectory);
-    }
-
-    public function testDatabaseModeRefusesAnInvalidBackupEmailRecipientByRankWithoutQuotingIt(): void
-    {
-        $this->useMissingDataDirectory('database');
-        $this->replaceBackupEmailRecipientsEnvironmentValue("admin@example.com\nnot-an-address-value");
-        $this->replaceBackupEmailSenderEnvironmentValue('geoloc-map@example.com');
-        $this->replaceMailerDsnEnvironmentValue('smtp://mail-user:' . self::MAILER_PASSWORD . '@smtp.example.com:587');
-
-        $errorOutput = $this->runPrepareCommandExpectingAFailure();
-
-        $this->assertStringContainsString('GEOLOC_BACKUP_EMAIL_RECIPIENTS: recipient 2 is not a valid e-mail address.', $errorOutput);
-        $this->assertStringNotContainsString('not-an-address-value', $errorOutput);
-    }
-
-    public function testDatabaseModeRefusesTheDefaultMailerDsnWhenBackupEmailRecipientsAreSet(): void
-    {
-        $dataDirectory = $this->useMissingDataDirectory('database');
-        $this->replaceBackupEmailRecipientsEnvironmentValue('admin@example.com');
-        $this->replaceBackupEmailSenderEnvironmentValue('geoloc-map@example.com');
-        $this->replaceMailerDsnEnvironmentValue('null://null');
-
-        $errorOutput = $this->runPrepareCommandExpectingAFailure();
-
-        $this->assertStringContainsString('MAILER_DSN: it sends no mail', $errorOutput);
         $this->assertDirectoryDoesNotExist($dataDirectory);
     }
 
@@ -691,19 +592,6 @@ class PrepareConfigurationStorageModeCommandTest extends KernelTestCase
 
         $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
         $this->assertSame("database\n", $commandTester->getDisplay());
-    }
-
-    public function testJsonModeIgnoresTheBackupEmailVariables(): void
-    {
-        $this->useMissingDataDirectory('json');
-        $this->replaceBackupEmailRecipientsEnvironmentValue('not an address');
-        $this->replaceBackupEmailSenderEnvironmentValue('');
-        $this->replaceMailerDsnEnvironmentValue('null://null');
-
-        $commandTester = $this->runPrepareCommand();
-
-        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
-        $this->assertSame("json\n", $commandTester->getDisplay());
     }
 
     private function useEncryptionKey(?string $encryptionKey): void

@@ -91,8 +91,7 @@ trait TemporarySqliteDatabaseTrait
      */
     protected function removeGeolocObjectsEnvironmentValue(): void
     {
-        unset($_ENV['GEOLOC_OBJECTS'], $_SERVER['GEOLOC_OBJECTS']);
-        putenv('GEOLOC_OBJECTS');
+        $this->removeTestEnvironmentVariable('GEOLOC_OBJECTS');
     }
 
     /**
@@ -189,8 +188,7 @@ trait TemporarySqliteDatabaseTrait
      */
     protected function removeEncryptionKeyEnvironmentValue(): void
     {
-        unset($_ENV['GEOLOC_ENCRYPTION_KEY'], $_SERVER['GEOLOC_ENCRYPTION_KEY']);
-        putenv('GEOLOC_ENCRYPTION_KEY');
+        $this->removeTestEnvironmentVariable('GEOLOC_ENCRYPTION_KEY');
     }
 
     /**
@@ -500,6 +498,12 @@ trait TemporarySqliteDatabaseTrait
     {
         $_ENV[$variableName] = $value;
         $_SERVER[$variableName] = $value;
+    }
+
+    private function removeTestEnvironmentVariable(string $variableName): void
+    {
+        unset($_ENV[$variableName], $_SERVER[$variableName]);
+        putenv($variableName);
     }
 
     /**

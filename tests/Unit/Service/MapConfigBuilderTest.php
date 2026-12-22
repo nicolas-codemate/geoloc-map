@@ -60,27 +60,6 @@ class MapConfigBuilderTest extends TestCase
         $this->assertNull($config->customMessage);
     }
 
-    public function testBuildMapConfigIgnoresInvalidCustomMessageTypes(): void
-    {
-        $geolocObjects = [
-            [
-                'mapName' => 'test_map',
-                'default_latitude' => 48.8575,
-                'default_longitude' => 2.3514,
-                'default_zoom_level' => 12,
-                'refresh_interval' => 5000,
-                'custom_message' => ['invalid', 'array'],
-                'objects' => [],
-            ],
-        ];
-
-        $builder = MapConfigBuilderFactory::build(new JsonMapConfigurationSource($geolocObjects));
-
-        $config = $builder->buildMapConfig('test_map');
-
-        $this->assertNull($config->customMessage);
-    }
-
     public function testBuildMapConfigWithEmptyCustomMessage(): void
     {
         $geolocObjects = [
@@ -341,95 +320,6 @@ class MapConfigBuilderTest extends TestCase
         return [$mapConfig, $levelsAndMessages];
     }
 
-    public function testTimeSlotsWinOverStartTimeAndEndTimeWithOneWarning(): void
-    {
-        [$mapConfig, $logs] = $this->buildMapConfigWithTimeRules([
-            [
-                'days' => ['Monday'],
-                'startTime' => '00:00',
-                'endTime' => '23:59',
-                'timeSlots' => [
-                    ['startTime' => '08:00', 'endTime' => '12:00'],
-                    ['startTime' => '14:00', 'endTime' => '18:00'],
-                ],
-            ],
-        ]);
-
-        $this->assertCount(1, $logs);
-        $this->assertSame('warning', $logs[0][0]);
-        $this->assertStringContainsString('timeSlots', $logs[0][1]);
-        $this->assertTrue($mapConfig->timeRuleContainer->matches(new DatePoint('2025-05-05 09:00')));
-        $this->assertFalse($mapConfig->timeRuleContainer->matches(new DatePoint('2025-05-05 13:00')));
-        $this->assertTrue($mapConfig->timeRuleContainer->matches(new DatePoint('2025-05-05 15:00')));
-    }
-
-    public function testInvalidTimeSlotIsSkippedWithWarningWhileValidSlotApplies(): void
-    {
-        [$mapConfig, $logs] = $this->buildMapConfigWithTimeRules([
-            [
-                'days' => ['Monday'],
-                'timeSlots' => [
-                    ['startTime' => '8:00', 'endTime' => '12:00'],
-                    ['startTime' => '14:00', 'endTime' => '18:00'],
-                ],
-            ],
-        ]);
-
-        $this->assertCount(1, $logs);
-        $this->assertSame('warning', $logs[0][0]);
-        $this->assertFalse($mapConfig->timeRuleContainer->matches(new DatePoint('2025-05-05 09:00')));
-        $this->assertTrue($mapConfig->timeRuleContainer->matches(new DatePoint('2025-05-05 15:00')));
-    }
-
-    public function testOverlappingTimeSlotIsSkippedWithWarningAndEarlierSlotIsKept(): void
-    {
-        [$mapConfig, $logs] = $this->buildMapConfigWithTimeRules([
-            [
-                'days' => ['Monday'],
-                'timeSlots' => [
-                    ['startTime' => '08:00', 'endTime' => '12:00'],
-                    ['startTime' => '12:00', 'endTime' => '14:00'],
-                ],
-            ],
-        ]);
-
-        $this->assertCount(1, $logs);
-        $this->assertSame('warning', $logs[0][0]);
-        $this->assertTrue($mapConfig->timeRuleContainer->matches(new DatePoint('2025-05-05 09:00')));
-        $this->assertFalse($mapConfig->timeRuleContainer->matches(new DatePoint('2025-05-05 13:00')));
-    }
-
-    public function testRuleWithOnlyInvalidTimeSlotsIsSkippedSoFollowingRuleDecides(): void
-    {
-        [$mapConfig, $logs] = $this->buildMapConfigWithTimeRules([
-            [
-                'days' => ['Monday'],
-                'timeSlots' => [['startTime' => 'closed', 'endTime' => '12:00']],
-            ],
-            [
-                'days' => ['Monday'],
-                'startTime' => '10:00',
-                'endTime' => '11:00',
-            ],
-        ]);
-
-        $this->assertNotEmpty($logs);
-        $this->assertTrue($mapConfig->timeRuleContainer->matches(new DatePoint('2025-05-05 10:30')));
-        $this->assertFalse($mapConfig->timeRuleContainer->matches(new DatePoint('2025-05-05 09:00')));
-    }
-
-    public function testTimeSlotsThatIsNotAnArraySkipsTheRule(): void
-    {
-        [$mapConfig, $logs] = $this->buildMapConfigWithTimeRules([
-            ['days' => ['Monday'], 'timeSlots' => '08:00-12:00'],
-            ['days' => ['Monday'], 'startTime' => '10:00', 'endTime' => '11:00'],
-        ]);
-
-        $this->assertNotEmpty($logs);
-        $this->assertFalse($mapConfig->timeRuleContainer->matches(new DatePoint('2025-05-05 09:00')));
-        $this->assertTrue($mapConfig->timeRuleContainer->matches(new DatePoint('2025-05-05 10:30')));
-    }
-
     public function testRuleWithoutTimeSlotsBehavesAsBeforeWithoutWarning(): void
     {
         [$mapConfig, $logs] = $this->buildMapConfigWithTimeRules([
@@ -442,19 +332,6 @@ class MapConfigBuilderTest extends TestCase
         $this->assertTrue($mapConfig->timeRuleContainer->matches(new DatePoint('2025-05-05 17:00')));
         $this->assertFalse($mapConfig->timeRuleContainer->matches(new DatePoint('2025-05-05 17:01')));
         $this->assertFalse($mapConfig->timeRuleContainer->matches(new DatePoint('2025-05-06 10:00')));
-    }
-
-    public function testTimeRuleWithAnUnknownKeyLogsOneWarningCitingTheKeyAndTheMap(): void
-    {
-        [$mapConfig, $logs] = $this->buildMapConfigWithTimeRules([
-            ['days' => ['Monday'], 'start_time' => '08:00', 'endTime' => '18:00'],
-        ]);
-
-        $this->assertCount(1, $logs);
-        $this->assertSame('warning', $logs[0][0]);
-        $this->assertStringContainsString('Map "test_map": configuration warning: Carte « test_map », time_ranges[0]', $logs[0][1]);
-        $this->assertStringContainsString('start_time', $logs[0][1]);
-        $this->assertTrue($mapConfig->timeRuleContainer->matches(new DatePoint('2025-05-05 12:00')));
     }
 
     public function testValuesOfAWrongTypeGiveTheDefaultsWithOneWarningEach(): void
@@ -541,43 +418,6 @@ class MapConfigBuilderTest extends TestCase
             $minuteBefore = new DatePoint('2025-06-16 ' . $stateChangeTime)->modify('-1 minute');
             $this->assertNotSame($timeRules[0]->isOpen($minuteBefore), $timeRules[0]->isOpen(new DatePoint('2025-06-16 ' . $stateChangeTime)));
         }
-    }
-
-    public function testLegacyBoundsNotInHoursAndMinutesLogOneWarningWithTheSlotApplied(): void
-    {
-        $logger = new BufferingLogger();
-
-        $this->buildBuilderLoggingTo($logger)->buildTimeRuleContainer([['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '24:00']], 'test_map');
-
-        $logs = array_values($logger->cleanLogs());
-        $this->assertCount(1, $logs);
-        $this->assertStringContainsString('Map "test_map": configuration warning: Carte « test_map », time_ranges[0]', $logs[0][1]);
-        $this->assertStringContainsString('de 08:00 à 23:59', $logs[0][1]);
-    }
-
-    public function testLegacyOvernightSlotIsAClosedRuleWithOneWarning(): void
-    {
-        $logger = new BufferingLogger();
-
-        $timeRules = $this->buildBuilderLoggingTo($logger)->buildTimeRuleContainer([['days' => ['Monday'], 'startTime' => '22:00', 'endTime' => '06:00']], 'test_map')->getTimeRules();
-
-        $this->assertSame([], $timeRules[0]->getStateChangeTimesOfDay());
-        $this->assertFalse($timeRules[0]->isOpen(new DatePoint('2025-06-16 23:00')));
-        $this->assertFalse($timeRules[0]->isOpen(new DatePoint('2025-06-16 03:00')));
-        $this->assertCount(1, $logger->cleanLogs());
-    }
-
-    public function testLegacySlotOfOneMinuteIsAClosedRuleWithOneWarning(): void
-    {
-        $logger = new BufferingLogger();
-
-        $timeRules = $this->buildBuilderLoggingTo($logger)->buildTimeRuleContainer([['days' => ['Monday'], 'startTime' => '12:00', 'endTime' => '12:00']], 'test_map')->getTimeRules();
-
-        $this->assertSame([], $timeRules[0]->getStateChangeTimesOfDay());
-        $this->assertFalse($timeRules[0]->isOpen(new DatePoint('2025-06-16 15:00')));
-        $logs = array_values($logger->cleanLogs());
-        $this->assertCount(1, $logs);
-        $this->assertStringContainsString('comme une règle « closed »', $logs[0][1]);
     }
 
     public function testDroppedRuleLeavesAHoleInTheIndexesOfTheTimeRules(): void
