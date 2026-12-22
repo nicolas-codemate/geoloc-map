@@ -8,7 +8,7 @@ This guide installs geoloc-map on a server from the published Docker image, then
 - [The `config` folder](#the-config-folder), [HTTPS](#https) and the optional [scheduled backups service](#scheduled-backups-service).
 - [Configuration storage mode](#configuration-storage-mode): what happens at each start in `database` mode, where the key and the hash are read, the state [not configured yet](#not-configured-yet), and the [import of `GEOLOC_OBJECTS`](#import-of-geoloc_objects).
 - [Migrate a json deployment](#migrate-a-json-deployment) and [Roll back](#roll-back).
-- [Update](#update): change the version, and [move from `compose.prod.yaml`](#move-from-composeprodyaml).
+- [Update](#update): change the version, also for [a single container in Portainer](#update-a-single-container-in-portainer), and [move from `compose.prod.yaml`](#move-from-composeprodyaml).
 - [Troubleshooting](#troubleshooting).
 
 The backups, the encryption key and the security settings are in the [Operations guide](operations.md), the pages under `/admin` in the [Administration guide](administration.md), and the format of the maps in the [Configuration guide](configuration.md).
@@ -576,20 +576,19 @@ docker image inspect --format '{{index .RepoDigests 0}}' "$(docker inspect --for
 cp -p .env .env.before-database
 ```
 
-Choose a quiet time: from the start of step 2 to the import of step 4, the base is empty and every map answers 404.
+A container created in Portainer with `Add container`, as the guide of the version 1.0.0 described, follows the same steps from the form of the container: see [Update a single container in Portainer](#update-a-single-container-in-portainer).
 
-1. Set `GEOLOC_CONFIG_STORAGE=database` in `.env`, or under `Environment variables` in Portainer, and set `GEOLOC_MAP_VERSION` to a version that proposes the import of `GEOLOC_OBJECTS` at the login (see [Image version](#image-version)). Leave `GEOLOC_OBJECTS` as it is.
+1. Update the version first, still in `json` mode. Set `GEOLOC_MAP_VERSION` to a version that proposes the import of `GEOLOC_OBJECTS` at the login (see [Image version](#image-version)), and follow [Update](#update). Check that the maps answer as before, then reload once each map left open on a screen or in a page that embeds it. From then on, these maps go through the next steps by themselves: they show `Aucune donnée de géolocalisation` while the base is empty, and their positions again after the import. A map still open with the version 1.0.0 can stay still instead.
 
-2. Redeploy: download the image and recreate the container (`restart` keeps the old image and environment). In Portainer, update the stack.
+2. Switch to the `database` mode at a quiet time: from this step to the import of step 4, the base is empty and every map answers 404. Set `GEOLOC_CONFIG_STORAGE=database` in `.env`, or under `Environment variables` in Portainer, and leave `GEOLOC_OBJECTS` as it is. Then recreate the container (`restart` keeps the old environment). In Portainer, update the stack.
 
    ```bash
-   docker compose pull
    docker compose up -d
    ```
 
    The container starts [not configured yet](#not-configured-yet), and writes a setup address in its logs.
 
-3. Configure: open the last setup address of the logs, copy the encryption key outside the server, and set the administrator password, as in step 4 of [With `docker compose`](#with-docker-compose). To keep the key and the hash in variables instead, generate them and add `GEOLOC_ENCRYPTION_KEY` and `ADMIN_PASSWORD_HASH` to `.env` at step 1 (see [With the key and the hash in variables](#with-the-key-and-the-hash-in-variables)): the container then starts configured, and you log in at `https://carte.example.com/admin/login`.
+3. Configure: open the last setup address of the logs, copy the encryption key outside the server, and set the administrator password, as in step 4 of [With `docker compose`](#with-docker-compose). To keep the key and the hash in variables instead, generate them and add `GEOLOC_ENCRYPTION_KEY` and `ADMIN_PASSWORD_HASH` to `.env` at step 2 (see [With the key and the hash in variables](#with-the-key-and-the-hash-in-variables)): the container then starts configured, and you log in at `https://carte.example.com/admin/login`.
 
 4. Import at the login: the page `Cartes` proposes the maps of `GEOLOC_OBJECTS`. Open `Voir l'aperçu de l'import`, read its warnings, then click `Importer les cartes`. Each map answers at once, at the same address as in `json` mode:
 
@@ -662,6 +661,31 @@ The volume keeps the base and the backups. If you go back to `database` later, t
 
 The version lives in `.env` only: `compose.yaml` stays the same from one version to the next.
 
+### Update a single container in Portainer
+
+The guide of the version 1.0.0 created the container with `Add container`, not with a stack. Such a container is updated from its own form, which keeps its ports, its volumes and its variables:
+
+1. In `Containers`, open the container, then `Duplicate/Edit`. Note the value of `Image`, to go back to it if needed.
+
+2. Change the tag of `Image` to the new version, such as `nicolascodemate/geoloc-map:<version>`, and leave `Always pull the image` on. Press `Deploy the container`, then `Replace`.
+
+3. Read the logs of the container. Portainer gives the `/app/var` volume of the previous container to the new one, with the cache of the previous version: the first start logs `The cache comes from another image: compiling it again.`, then `PHP app ready!`. Check that the maps answer, and reload once each map left open since the version 1.0.0 (see step 4 of [Update](#update)).
+
+The button `Recreate` of the container, with `Re-pull image`, does the same for a tag that moves, such as `latest`.
+
+To move this container to the administration, once it runs the new version:
+
+1. In `Volumes`, press `Add volume` and create `geoloc_data`.
+
+2. Open the container, then `Duplicate/Edit`. Under `Advanced container settings`:
+
+   - in `Volumes`, press `map additional volume`, type `/app/var/data` as the container path, and choose `geoloc_data`. Keep the other lines. This volume holds the base, the backups and the key file: without it, they are lost with the container;
+   - in `Env`, press `Add an environment variable`, and add `GEOLOC_CONFIG_STORAGE` with the value `database`. Leave `GEOLOC_OBJECTS` as it is. In this form, a value is written without quotes, and its `$` are kept.
+
+3. Press `Deploy the container`, then `Replace`, and go on from step 3 of [Migrate a json deployment](#migrate-a-json-deployment). Every map answers 404 until the import.
+
+To go back to an image older than this check of the cache, `1.0.0` included, also delete the line `/app/var` in `Volumes` before `Deploy the container`: that image would start with the cache of the newer one, and stop. Keep the line `/app/var/data`.
+
 ### Image version
 
 `latest` names the last release, and moves with each new one. `main` is the development image: it moves with each push to the `main` branch and holds changes not released yet. With either, two servers started a month apart can run different code. For a deployment you keep, pin a version in `GEOLOC_MAP_VERSION`. The CI publishes `X.Y.Z`, `X.Y`, `X` and `latest` for each `v*` git tag. Read the available tags on [Docker Hub](https://hub.docker.com/r/nicolascodemate/geoloc-map/tags). `X.Y.Z` never changes. `X.Y` and `X` follow the latest tag of their line. To pin the exact image, add its digest after the tag: `GEOLOC_MAP_VERSION=1.1.0@sha256:...`.
@@ -733,6 +757,7 @@ The old file kept the certificates in the volumes `caddy_data` and `caddy_config
 | The setup address answers 403 with `Adresse de configuration désactivée` | The address reached the application over HTTP, so it is disabled: serve the site over HTTPS (behind a reverse proxy, set `TRUSTED_PROXIES`, see [Behind a reverse proxy](operations.md#behind-a-reverse-proxy)), then restart the container and use the new address. |
 | The logs show `is not a mount point` | The data directory is not on a volume: an update would lose the base and the key file. See [Data directory](#data-directory). |
 | Every map page answers 500 | `APP_SECRET` is empty: set it, then run `docker compose up -d`. |
+| The container restarts in a loop with `There are no commands defined in the "app:configuration" namespace` | It runs with the cache of another version, kept in its `/app/var` volume. In Portainer, open `Duplicate/Edit`, delete the line `/app/var` in `Volumes`, keep the line `/app/var/data`, and deploy again (see [Update a single container in Portainer](#update-a-single-container-in-portainer)). |
 | The browser warns about the certificate | The DNS record does not point to the server yet, the ports 80 and 443 are closed, or the limit of Let's Encrypt is reached: read `docker compose logs php \| grep -i certificate` (see [HTTPS](#https)). |
 | `docker compose up` answers `port is already allocated` | Another web server uses the ports 80 or 443: stop it, or use [other ports](#other-ports). |
 | A change of `.env` has no effect | `docker compose restart` keeps the old environment: run `docker compose up -d`. |

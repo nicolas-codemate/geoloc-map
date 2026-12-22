@@ -1,6 +1,14 @@
 #!/bin/sh
 set -e
 
+# Portainer gives the /app/var volume of a container to the one that replaces it: the cache compiled by the previous image would then run with the code of this one
+if [ -f image-build-id ] && ! cmp -s image-build-id var/cache/prod/image-build-id; then
+	echo 'The cache comes from another image: compiling it again.' >&2
+	rm -rf var/cache/prod
+	php bin/console cache:warmup > /dev/null
+	cp image-build-id var/cache/prod/
+fi
+
 # The web container runs the migrations: the scheduler only checks its settings, then waits for the next run
 if [ "$1" = 'scheduler' ]; then
 	php bin/console app:configuration:prepare-source > /dev/null
