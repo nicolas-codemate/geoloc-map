@@ -12,7 +12,7 @@ use LogicException;
 /**
  * The messages never quote the entry: it holds a password or a secret.
  */
-class InvalidBackupDestinationException extends InvalidArgumentException
+class InvalidBackupDestinationException extends InvalidArgumentException implements ConfigurationErrorInterface
 {
     private const string EXPECTED_FORMATS = 'Expected formats: "sftp://user:password@host:22/path", "sftp://user@host/path?private_key=/absolute/path/to/key", "s3://access-key-id:secret@bucket/prefix?region=eu-west-3", or "s3://access-key-id:secret@bucket/prefix?endpoint=https://s3.example.com" for an S3-compatible storage.';
 

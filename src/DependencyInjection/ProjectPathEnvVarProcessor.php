@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\DependencyInjection;
 
+use App\Exception\InvalidPathEnvironmentVariableException;
 use Closure;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\EnvVarProcessorInterface;
-use Symfony\Component\DependencyInjection\Exception\RuntimeException;
 use Symfony\Component\Filesystem\Path;
 
 use function is_string;
@@ -31,15 +31,13 @@ final readonly class ProjectPathEnvVarProcessor implements EnvVarProcessorInterf
         $value = $getEnv($name);
 
         if (!is_string($value)) {
-            throw new RuntimeException(
-                sprintf('Environment variable "%s" must be a path, got "%s".', $name, get_debug_type($value))
-            );
+            throw InvalidPathEnvironmentVariableException::notAString($name, $value);
         }
 
         $trimmedValue = trim($value);
 
         if ('' === $trimmedValue) {
-            throw new RuntimeException(sprintf('Environment variable "%s" must be a path, got an empty value.', $name));
+            throw InvalidPathEnvironmentVariableException::emptyValue($name);
         }
 
         return Path::makeAbsolute($trimmedValue, $this->projectDir);

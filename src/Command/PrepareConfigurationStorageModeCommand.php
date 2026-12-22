@@ -8,11 +8,7 @@ use App\Entity\AdministratorPassword;
 use App\Enum\ConfigurationStorageMode;
 use App\Enum\DatabaseConfigurationState;
 use App\Enum\DocumentationSection;
-use App\Exception\InvalidAdministratorPasswordHashException;
-use App\Exception\InvalidBackupDestinationException;
-use App\Exception\InvalidBackupRetentionCountException;
-use App\Exception\InvalidConfigurationStorageModeException;
-use App\Exception\InvalidEncryptionKeyException;
+use App\Exception\ConfigurationErrorInterface;
 use App\Exception\UnreadableDatabaseException;
 use App\Security\AdministratorPasswordHash;
 use App\Service\ConfigurationBackupRetentionCount;
@@ -30,7 +26,6 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
-use Symfony\Component\DependencyInjection\Exception\RuntimeException;
 use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem;
 
@@ -87,16 +82,8 @@ final readonly class PrepareConfigurationStorageModeCommand
                 ConfigurationStorageMode::Json => null,
                 ConfigurationStorageMode::Database => $this->prepareDatabaseStorageMode($errorIo),
             };
-        } catch (
-            InvalidConfigurationStorageModeException
-            |InvalidEncryptionKeyException
-            |InvalidAdministratorPasswordHashException
-            |InvalidBackupRetentionCountException
-            |InvalidBackupDestinationException
-            |UnreadableDatabaseException
-            |RuntimeException $configurationException
-        ) {
-            $errorIo->writeln($configurationException->getMessage(), OutputInterface::OUTPUT_RAW);
+        } catch (ConfigurationErrorInterface|UnreadableDatabaseException $exception) {
+            $errorIo->writeln($exception->getMessage(), OutputInterface::OUTPUT_RAW);
 
             return Command::FAILURE;
         } catch (IOException) {
