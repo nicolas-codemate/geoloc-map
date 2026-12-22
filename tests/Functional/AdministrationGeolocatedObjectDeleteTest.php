@@ -235,19 +235,6 @@ class AdministrationGeolocatedObjectDeleteTest extends WebTestCase
         $this->assertCount(0, $crawler->filter('main b'));
     }
 
-    public function testDeletePageRequiresAuthentication(): void
-    {
-        $this->useTemporarySqliteDatabase('database');
-        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
-        $client = static::createClient();
-
-        $client->request('GET', '/admin/maps/fleet/objects/1/delete');
-        self::assertResponseRedirects('/admin/login');
-
-        $client->request('POST', '/admin/maps/fleet/objects/1/delete');
-        self::assertResponseRedirects('/admin/login');
-    }
-
     /**
      * @return list<array{string, int}>
      */

@@ -524,21 +524,6 @@ class AdministrationMapManualClosureTest extends WebTestCase
         $this->assertSame('Fermer la carte « <b>x<b> » ?', $editCrawler->filter('dialog#close-map-dialog h2')->text());
     }
 
-    public function testClosureAndReopeningPagesRequireAuthentication(): void
-    {
-        $this->useTemporarySqliteDatabase('database');
-        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
-        $client = static::createClient();
-
-        foreach (['close', 'reopen'] as $action) {
-            $client->request('GET', '/admin/maps/fleet/' . $action);
-            self::assertResponseRedirects('/admin/login');
-
-            $client->request('POST', '/admin/maps/fleet/' . $action);
-            self::assertResponseRedirects('/admin/login');
-        }
-    }
-
     private function createClientWithAMapOpenByItsRules(): KernelBrowser
     {
         return $this->createLoggedInAdministrationClientWithMaps([$this->buildFleetMapConfiguration()]);

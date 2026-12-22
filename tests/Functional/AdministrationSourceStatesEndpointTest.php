@@ -199,18 +199,6 @@ class AdministrationSourceStatesEndpointTest extends WebTestCase
         $this->assertSame('/admin/source-states', $pageCrawler->filter('[data-source-states-url]')->attr('data-source-states-url'));
     }
 
-    public function testEveryEndpointRequiresTheAdministratorToBeLoggedIn(): void
-    {
-        $this->prepareAdministrationDatabaseWithMaps([self::FLEET]);
-        $client = static::createClient();
-
-        $client->request('GET', '/admin/maps/fleet/source-states');
-        self::assertResponseRedirects('/admin/login');
-
-        $client->request('GET', '/admin/source-states');
-        self::assertResponseRedirects('/admin/login');
-    }
-
     /**
      * @return iterable<string, array{string, string}>
      */

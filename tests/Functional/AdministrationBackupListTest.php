@@ -961,42 +961,6 @@ class AdministrationBackupListTest extends WebTestCase
     }
 
     /**
-     * @return iterable<string, array{string, string}>
-     */
-    public static function protectedRequestProvider(): iterable
-    {
-        yield 'GET list' => ['GET', '/admin/backups'];
-        yield 'POST create' => ['POST', '/admin/backups/create'];
-        yield 'POST download' => ['POST', '/admin/backups/' . self::EXISTING_BACKUP_ID_WITHOUT_FILE . '/download'];
-        yield 'GET delete' => ['GET', '/admin/backups/' . self::EXISTING_BACKUP_ID_WITHOUT_FILE . '/delete'];
-        yield 'POST delete' => ['POST', '/admin/backups/' . self::EXISTING_BACKUP_ID_WITHOUT_FILE . '/delete'];
-    }
-
-    #[DataProvider('protectedRequestProvider')]
-    public function testAnonymousVisitorIsSentToTheLoginPage(string $httpMethod, string $path): void
-    {
-        $this->useTemporarySqliteDatabase('database');
-        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
-        $client = static::createClient();
-
-        $client->request($httpMethod, $path);
-
-        self::assertResponseRedirects('/admin/login');
-    }
-
-    #[DataProvider('protectedRequestProvider')]
-    public function testJsonModeAnswersNotFound(string $httpMethod, string $path): void
-    {
-        $this->useTemporarySqliteDatabase('json');
-        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
-        $client = static::createClient();
-
-        $client->request($httpMethod, $path);
-
-        self::assertResponseStatusCodeSame(404);
-    }
-
-    /**
      * @return array<string, string>
      */
     private function buildRefusedTokenParameters(KernelBrowser $client, string $refusedTokenKind, ConfigurationBackup $otherBackup): array

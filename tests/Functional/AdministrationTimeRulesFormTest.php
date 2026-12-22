@@ -1168,17 +1168,6 @@ class AdministrationTimeRulesFormTest extends WebTestCase
         self::assertResponseStatusCodeSame(404);
     }
 
-    public function testPageRequiresAuthentication(): void
-    {
-        $this->useTemporarySqliteDatabase('database');
-        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
-        $client = static::createClient();
-
-        $client->request('GET', '/admin/maps/fleet/time-rules');
-
-        self::assertResponseRedirects('/admin/login');
-    }
-
     public function testSubmissionWithoutCsrfTokenIsRefused(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([

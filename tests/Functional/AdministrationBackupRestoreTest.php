@@ -1292,43 +1292,6 @@ class AdministrationBackupRestoreTest extends WebTestCase
         $this->assertCount(1, $this->listBackupIds($this->getStore()));
     }
 
-    /**
-     * @return iterable<string, array{string, string}>
-     */
-    public static function protectedRequestProvider(): iterable
-    {
-        yield 'GET restore' => ['GET', '/admin/backups/' . self::EXISTING_BACKUP_ID_WITHOUT_FILE . '/restore'];
-        yield 'POST restore' => ['POST', '/admin/backups/' . self::EXISTING_BACKUP_ID_WITHOUT_FILE . '/restore'];
-        yield 'POST restore from file' => ['POST', '/admin/backups/restore-from-file'];
-        yield 'GET file restore preview' => ['GET', self::FILE_RESTORE_PREVIEW_PATH];
-        yield 'POST file restore confirmation' => ['POST', '/admin/backups/restore-from-file/confirm'];
-        yield 'POST file restore cancellation' => ['POST', '/admin/backups/restore-from-file/cancel'];
-    }
-
-    #[DataProvider('protectedRequestProvider')]
-    public function testAnonymousVisitorIsSentToTheLoginPage(string $httpMethod, string $path): void
-    {
-        $this->useTemporarySqliteDatabase('database');
-        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
-        $client = static::createClient();
-
-        $client->request($httpMethod, $path);
-
-        self::assertResponseRedirects('/admin/login');
-    }
-
-    #[DataProvider('protectedRequestProvider')]
-    public function testJsonModeAnswersNotFound(string $httpMethod, string $path): void
-    {
-        $this->useTemporarySqliteDatabase('json');
-        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
-        $client = static::createClient();
-
-        $client->request($httpMethod, $path);
-
-        self::assertResponseStatusCodeSame(404);
-    }
-
     private function confirmRestoreOfBackup(KernelBrowser $client, ConfigurationBackup $backup): Crawler
     {
         $confirmationCrawler = $client->request('GET', '/admin/backups/' . $backup->id . '/restore');

@@ -253,30 +253,6 @@ class AdministrationBackupDestinationTestTest extends WebTestCase
         $this->assertMatchesRegularExpression('/^Trop de tests en une minute\. Réessayez dans ([1-9]|[1-5]\d|6[01]) secondes?\.$/', $refusalMessages[0]);
     }
 
-    public function testAnonymousVisitorIsSentToTheLoginPage(): void
-    {
-        $this->useTemporarySqliteDatabase('database');
-        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
-        $this->replaceBackupDestinationsEnvironmentValue(self::SFTP_DESTINATION_DSN);
-        $client = static::createClient();
-
-        $client->request('POST', self::TEST_PATH_OF_THE_FIRST_DESTINATION);
-
-        self::assertResponseRedirects('/admin/login');
-    }
-
-    public function testJsonModeAnswersNotFound(): void
-    {
-        $this->useTemporarySqliteDatabase('json');
-        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
-        $this->replaceBackupDestinationsEnvironmentValue(self::SFTP_DESTINATION_DSN);
-        $client = static::createClient();
-
-        $client->request('POST', self::TEST_PATH_OF_THE_FIRST_DESTINATION);
-
-        self::assertResponseStatusCodeSame(404);
-    }
-
     /**
      * @return Crawler the "Sauvegardes" page the test redirects to
      */

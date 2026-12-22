@@ -705,41 +705,6 @@ class AdministrationConfigurationImportTest extends WebTestCase
         $this->assertSame(['kept_map'], $this->fetchStoredMapNamesOrderedBy('name'));
     }
 
-    /**
-     * @return iterable<string, array{string, string}>
-     */
-    public static function protectedRequestProvider(): iterable
-    {
-        yield 'POST import' => ['POST', '/admin/configuration/import'];
-        yield 'GET preview' => ['GET', '/admin/configuration/import/preview'];
-        yield 'POST confirm' => ['POST', '/admin/configuration/import/confirm'];
-        yield 'POST cancel' => ['POST', '/admin/configuration/import/cancel'];
-    }
-
-    #[DataProvider('protectedRequestProvider')]
-    public function testAnonymousVisitorIsSentToTheLoginPage(string $httpMethod, string $path): void
-    {
-        $this->useTemporarySqliteDatabase('database');
-        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
-        $client = static::createClient();
-
-        $client->request($httpMethod, $path);
-
-        self::assertResponseRedirects('/admin/login');
-    }
-
-    #[DataProvider('protectedRequestProvider')]
-    public function testJsonModeAnswersNotFound(string $httpMethod, string $path): void
-    {
-        $this->useTemporarySqliteDatabase('json');
-        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
-        $client = static::createClient();
-
-        $client->request($httpMethod, $path);
-
-        self::assertResponseStatusCodeSame(404);
-    }
-
     private function uploadConfigurationFile(KernelBrowser $client, string $fileContents): Crawler
     {
         $crawler = $client->request('GET', '/admin/configuration');

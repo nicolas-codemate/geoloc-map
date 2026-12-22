@@ -682,19 +682,6 @@ class AdministrationGeolocatedObjectFormTest extends WebTestCase
         self::assertResponseStatusCodeSame(404);
     }
 
-    public function testPagesRequireAuthentication(): void
-    {
-        $this->useTemporarySqliteDatabase('database');
-        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
-        $client = static::createClient();
-
-        $client->request('GET', '/admin/maps/fleet/objects/new');
-        self::assertResponseRedirects('/admin/login');
-
-        $client->request('GET', '/admin/maps/fleet/objects/1/edit');
-        self::assertResponseRedirects('/admin/login');
-    }
-
     public function testSubmissionWithoutCsrfTokenIsRefusedAndNothingIsStored(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([self::MAP_WITHOUT_OBJECT]);

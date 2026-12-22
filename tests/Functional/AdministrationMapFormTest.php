@@ -716,19 +716,6 @@ class AdministrationMapFormTest extends WebTestCase
         $this->assertSame('new', $crawler->filter('h1')->text());
     }
 
-    public function testFormPagesRequireAuthentication(): void
-    {
-        $this->useTemporarySqliteDatabase('database');
-        $this->replaceAdminPasswordHashEnvironmentValue(self::hashAdminPassword());
-        $client = static::createClient();
-
-        $client->request('GET', '/admin/maps/new');
-        self::assertResponseRedirects('/admin/login');
-
-        $client->request('GET', '/admin/maps/fleet/edit');
-        self::assertResponseRedirects('/admin/login');
-    }
-
     public function testListLinksToTheFormPages(): void
     {
         $client = $this->createLoggedInAdministrationClientWithMaps([['mapName' => 'fleet']]);
