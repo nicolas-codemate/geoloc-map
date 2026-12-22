@@ -45,6 +45,7 @@ by `~/.claude/scripts/backlog-index.sh` — edit the files, not this table.
 | [Ranger les noms des champs du formulaire de fermeture hors de ManualClosureReopeningResult](ranger-les-noms-des-champs-du-formulaire-de-fermeture-hors-d.md) | technical_debt | #84 |
 | [Reconnaître une erreur de configuration par une interface commune dans `prepare-source`](reconnaitre-une-erreur-de-configuration-par-une-interface-co.md) | technical_debt | #87 |
 | [Refuser le mode `json` en un seul endroit pour toutes les commandes de la base](refuser-le-mode-json-en-un-seul-endroit-pour-toutes-les-comm.md) | technical_debt | #87 |
+| [Regrouper les avertissements affichés après un import ou une restauration](regrouper-les-avertissements-affiches-apres-un-import-ou-un.md) | product | #200 |
 | [Relire une carte en mode database réécrit ses avertissements de configuration à chaque requête](relire-une-carte-en-mode-database-reecrit-ses-avertissements.md) | bug | #184 |
 | [Remplacer l'icône Symfony par défaut de la page publique](remplacer-l-icone-symfony-par-defaut-de-la-page-publique.md) | product | #103 |
 | [Renommer les dates annuelles et précises du JavaScript de l'administration](renommer-les-dates-annuelles-et-precises-du-javascript-de-l.md) | technical_debt | #85 |
