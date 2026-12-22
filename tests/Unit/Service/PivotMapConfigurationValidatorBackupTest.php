@@ -219,6 +219,25 @@ class PivotMapConfigurationValidatorBackupTest extends TestCase
         yield 'names that differ by case' => ['my car', 'My Car'];
     }
 
+    public function testAKeptNameUsedTwiceIsWarnedAboutForEachMap(): void
+    {
+        $result = $this->validator->validateBackup([
+            self::validMapConfiguration(['mapName' => 'my car']),
+            self::validMapConfiguration(['mapName' => 'my car']),
+        ]);
+
+        $this->assertSame(['2e carte du fichier, mapName : le nom « my car » est déjà utilisé par la 1re carte du fichier.'], $result->errors);
+        $this->assertSame(
+            [
+                '1re carte du fichier, mapName : Le nom ne peut contenir que des lettres, des chiffres, « _ » et « - ». '
+                    . sprintf(PivotMessages::MAP_NAME_RESTORED_AS_STORED_MESSAGE, 'my car'),
+                '2e carte du fichier, mapName : Le nom ne peut contenir que des lettres, des chiffres, « _ » et « - ». '
+                    . sprintf(PivotMessages::MAP_NAME_RESTORED_AS_STORED_MESSAGE, 'my car'),
+            ],
+            $result->warnings,
+        );
+    }
+
     public function testAnAbsentValueIsWarnedAboutLikeTheImportDoes(): void
     {
         $decodedMapConfigurations = [['mapName' => 'fleet']];

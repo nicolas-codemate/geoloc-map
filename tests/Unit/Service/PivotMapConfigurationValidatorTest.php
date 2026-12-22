@@ -225,6 +225,13 @@ class PivotMapConfigurationValidatorTest extends TestCase
             [self::mapConfigurationWithTimeRule(['days' => ['Monday'], 'startTime' => '08:00', 'endTime' => '18h00'])],
             ['Carte « my_car » (1re du fichier), time_ranges[0] : L\'heure « 18h00 » doit être au format HH:MM, de 00:00 à 23:59.'],
         ];
+        yield 'two times that are not valid in one slot' => [
+            [self::mapConfigurationWithTimeRule(['days' => ['Monday'], 'startTime' => '8:00', 'endTime' => '24:00'])],
+            [
+                'Carte « my_car » (1re du fichier), time_ranges[0] : L\'heure « 8:00 » doit être au format HH:MM, de 00:00 à 23:59.',
+                'Carte « my_car » (1re du fichier), time_ranges[0] : L\'heure « 24:00 » doit être au format HH:MM, de 00:00 à 23:59.',
+            ],
+        ];
         yield 'capitalized keyword' => [
             [self::mapConfigurationWithTimeRule(['days' => ['Monday'], 'startTime' => 'Open', 'endTime' => '18:00'])],
             ['Carte « my_car » (1re du fichier), time_ranges[0] : L\'heure « Open » doit être au format HH:MM, de 00:00 à 23:59.'],
@@ -355,6 +362,13 @@ class PivotMapConfigurationValidatorTest extends TestCase
         yield 'days given as an object' => [
             [self::mapConfigurationWithTimeRule(['days' => ['first' => 'Monday'], 'startTime' => 'closed'])],
             ['Carte « my_car » (1re du fichier), time_ranges[0].days : Les jours doivent être une liste.'],
+        ];
+        yield 'days given as a string next to a time that is not valid' => [
+            [self::mapConfigurationWithTimeRule(['days' => 'Monday', 'startTime' => '25:00', 'endTime' => '18:00'])],
+            [
+                'Carte « my_car » (1re du fichier), time_ranges[0].days : Les jours doivent être une liste.',
+                'Carte « my_car » (1re du fichier), time_ranges[0] : L\'heure « 25:00 » doit être au format HH:MM, de 00:00 à 23:59.',
+            ],
         ];
         yield 'day given as a number' => [
             [self::mapConfigurationWithTimeRule(['days' => [1], 'startTime' => 'closed'])],
@@ -848,6 +862,19 @@ class PivotMapConfigurationValidatorTest extends TestCase
             ],
         ];
 
+        yield 'a time slot that overlaps two others is dropped with one warning naming both' => [
+            self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'timeSlots' => [
+                ['startTime' => '08:00', 'endTime' => '10:00'],
+                ['startTime' => '11:00', 'endTime' => '13:00'],
+                ['startTime' => '09:00', 'endTime' => '12:00'],
+            ]]]]),
+            ['time_ranges' => [['days' => ['Monday'], 'timeSlots' => [
+                ['startTime' => '08:00', 'endTime' => '10:00'],
+                ['startTime' => '11:00', 'endTime' => '13:00'],
+            ]]]],
+            ['Carte « my_car », time_ranges[0].timeSlots[2] : Les créneaux de 08:00 à 10:00 et de 09:00 à 12:00 se chevauchent : les heures de début et de fin sont incluses dans un créneau. Les créneaux de 11:00 à 13:00 et de 09:00 à 12:00 se chevauchent : les heures de début et de fin sont incluses dans un créneau. Le créneau est ignoré.'],
+        ];
+
         yield 'a rule without a valid time slot is dropped' => [
             self::validMapConfiguration(['time_ranges' => [['days' => ['Monday'], 'timeSlots' => [['startTime' => 'closed', 'endTime' => '12:00']]]]]),
             ['time_ranges' => []],
@@ -1108,6 +1135,16 @@ class PivotMapConfigurationValidatorTest extends TestCase
             [
                 "Carte « fleet » (2e du fichier), mapName : le nom « fleet » ne diffère que par les majuscules de « Fleet », le nom de la 1re carte du fichier. Le mode json sert les deux cartes, mais l'administration ne distingue pas les majuscules dans les noms : la carte est ignorée. Créez-la de nouveau dans l'administration sous un autre nom.",
                 "Carte « fleet » (3e du fichier), mapName : le nom « fleet » est déjà utilisé par la 2e carte du fichier. La carte est ignorée : le mode json ne sert que la première carte de ce nom. Donnez-lui un autre nom pour l'importer.",
+            ],
+            [],
+        ];
+
+        yield 'every later copy of a name is said to repeat the first map' => [
+            [['mapName' => 'fleet'], ['mapName' => 'fleet'], ['mapName' => 'fleet']],
+            ['fleet'],
+            [
+                "Carte « fleet » (2e du fichier), mapName : le nom « fleet » est déjà utilisé par la 1re carte du fichier. La carte est ignorée : le mode json ne sert que la première carte de ce nom. Donnez-lui un autre nom pour l'importer.",
+                "Carte « fleet » (3e du fichier), mapName : le nom « fleet » est déjà utilisé par la 1re carte du fichier. La carte est ignorée : le mode json ne sert que la première carte de ce nom. Donnez-lui un autre nom pour l'importer.",
             ],
             [],
         ];
