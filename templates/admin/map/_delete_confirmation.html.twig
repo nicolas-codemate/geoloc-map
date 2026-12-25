@@ -1,0 +1,19 @@
+{% from 'admin/_macros.html.twig' import count_with_noun %}
+<p>
+    {% if mapSummary.geolocatedObjectCount > 0 or mapSummary.timeRuleCount > 0 %}
+        La suppression efface aussi son contenu : {{ count_with_noun(mapSummary.geolocatedObjectCount, 'objet géolocalisé', 'objets géolocalisés') }}
+        et {{ count_with_noun(mapSummary.timeRuleCount, 'règle horaire', 'règles horaires') }}.
+    {% endif %}
+    Son adresse publique /{{ mapSummary.name }} ne fonctionnera plus, y compris sur les sites où la carte est intégrée.
+</p>
+<p>
+    La configuration actuelle est d'abord sauvegardée, sauf si des objets ne peuvent pas être déchiffrés : pour récupérer la carte, restaurez cette sauvegarde depuis <a href="{{ path('admin_backups') }}">Sauvegardes</a>.
+</p>
+
+{{ include('admin/_confirmation_form.html.twig', {
+    action: path('admin_map_delete', {mapName: mapSummary.name}),
+    csrfTokenId: 'delete-map-' ~ mapSummary.id,
+    cancelUrl: path('admin_map_edit', {mapName: mapSummary.name}),
+    submitLabel: 'Supprimer la carte',
+    isInDialog: isInDialog,
+}, with_context = false) }}

@@ -5,6 +5,7 @@
     "default_longitude": 2.3514,
     "default_zoom_level": 12,
     "refresh_interval": 5000,
+    "last_known_position_max_age": 600,
     "objects": [
       {
         "name": "Demo Object 1 (Sandbox)",
@@ -22,6 +23,7 @@
     "default_longitude": 4.835659,
     "default_zoom_level": 15,
     "refresh_interval": 10000,
+    "last_known_position_max_age": 600,
     "custom_message": "Véhicule non disponible",
     "time_ranges": [
       {

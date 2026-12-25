@@ -1,0 +1,128 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service;
+
+use App\Enum\BackupDestinationFailure;
+use App\Exception\BackupDestinationCheckFailedException;
+use App\Security\ThrowableLogDescriber;
+use AsyncAws\Core\Exception\Http\HttpException;
+use AsyncAws\Core\Exception\Http\NetworkException;
+use League\Flysystem\PhpseclibV3\UnableToAuthenticate;
+use League\Flysystem\PhpseclibV3\UnableToConnectToSftpHost;
+use League\Flysystem\PhpseclibV3\UnableToEstablishAuthenticityOfHost;
+use League\Flysystem\PhpseclibV3\UnableToLoadPrivateKey;
+use League\Flysystem\UnableToCreateDirectory;
+use League\Flysystem\UnableToDeleteFile;
+use League\Flysystem\UnableToWriteFile;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
+use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
+use Throwable;
+
+/**
+ * Reads exception classes, AWS error codes and SMTP codes only, never a message: SFTP, S3 and mailer messages can quote a host, a request URL or a server answer.
+ * The one exception is the start of the message Symfony Mailer writes before the server answer, which names the codes it expected and so the SMTP command.
+ */
+final readonly class BackupDestinationFailureClassifier
+{
+    private const array SMTP_AUTHENTICATION_REFUSED_CODES = [530, 534, 535];
+
+    // Symfony Mailer expects these codes after RCPT TO only: each backup e-mail has one recipient, so it is the only step that depends on the recipient.
+    private const string SMTP_RECIPIENT_COMMAND_FAILURE_MESSAGE_START = 'Expected response code "250/251/252" ';
+
+    public function classify(Throwable $throwable): BackupDestinationFailure
+    {
+        $exceptionChain = ThrowableLogDescriber::listExceptionChain($throwable);
+
+        foreach ($exceptionChain as $exception) {
+            $recognisedFailure = $this->recogniseFailure($exception);
+            if (null !== $recognisedFailure) {
+                return $recognisedFailure;
+            }
+        }
+
+        $deepestException = $exceptionChain[array_key_last($exceptionChain)];
+
+        // The SFTP adapter throws these without a cause when the server refuses the operation, for example a write into a read-only directory or a full disk.
+        if ($deepestException instanceof UnableToWriteFile
+            || $deepestException instanceof UnableToDeleteFile
+            || $deepestException instanceof UnableToCreateDirectory
+        ) {
+            return BackupDestinationFailure::PermissionDenied;
+        }
+
+        return BackupDestinationFailure::Unexpected;
+    }
+
+    private function recogniseFailure(Throwable $exception): ?BackupDestinationFailure
+    {
+        if ($exception instanceof BackupDestinationCheckFailedException) {
+            return $exception->failure;
+        }
+
+        if ($exception instanceof UnableToConnectToSftpHost || $exception instanceof NetworkException) {
+            return BackupDestinationFailure::Unreachable;
+        }
+
+        if ($exception instanceof UnableToAuthenticate) {
+            return BackupDestinationFailure::AuthenticationRefused;
+        }
+
+        if ($exception instanceof UnableToLoadPrivateKey) {
+            return BackupDestinationFailure::PrivateKeyUnreadable;
+        }
+
+        if ($exception instanceof UnableToEstablishAuthenticityOfHost) {
+            return BackupDestinationFailure::HostFingerprintMismatch;
+        }
+
+        if ($exception instanceof TransportExceptionInterface) {
+            return $this->recogniseMailFailure($exception);
+        }
+
+        if ($exception instanceof HttpException) {
+            return match ($exception->getAwsCode()) {
+                'NoSuchBucket' => BackupDestinationFailure::BucketNotFound,
+                'InvalidAccessKeyId', 'SignatureDoesNotMatch' => BackupDestinationFailure::AuthenticationRefused,
+                'AccessDenied' => BackupDestinationFailure::PermissionDenied,
+                default => null,
+            };
+        }
+
+        return null;
+    }
+
+    private function recogniseMailFailure(TransportExceptionInterface $exception): ?BackupDestinationFailure
+    {
+        $smtpCode = $exception->getCode();
+
+        if (in_array($smtpCode, self::SMTP_AUTHENTICATION_REFUSED_CODES, true)) {
+            return BackupDestinationFailure::MailAuthenticationRefused;
+        }
+
+        if ($exception instanceof UnexpectedResponseException) {
+            return $this->isPermanentRefusalOfTheRecipient($exception)
+                ? BackupDestinationFailure::RecipientRejected
+                : BackupDestinationFailure::MailRejected;
+        }
+
+        // Without a server answer: host not found, connection refused or timed out.
+        if (0 === $smtpCode) {
+            return BackupDestinationFailure::MailServerUnreachable;
+        }
+
+        return null;
+    }
+
+    /**
+     * A temporary refusal (4xx), such as greylisting or a full mailbox, is not a wrong address: it stays a failure of the whole destination, tried again by the next run.
+     */
+    private function isPermanentRefusalOfTheRecipient(UnexpectedResponseException $exception): bool
+    {
+        $smtpCode = $exception->getCode();
+        $isPermanentRefusal = $smtpCode >= 500 && $smtpCode <= 599;
+
+        return $isPermanentRefusal && str_starts_with($exception->getMessage(), self::SMTP_RECIPIENT_COMMAND_FAILURE_MESSAGE_START);
+    }
+}

@@ -1,0 +1,9 @@
+<form method="post" action="{{ action }}" class="button-row align-end">
+    <input type="hidden" name="_token" value="{{ csrf_token(csrfTokenId) }}">
+    {% if isInDialog %}
+        <button type="button" data-confirmation-dialog-close data-confirmation-dialog-target="closeButton" data-action="click->confirmation-dialog#close" autofocus>Annuler</button>
+    {% else %}
+        <a class="button" href="{{ cancelUrl }}">Annuler</a>
+    {% endif %}
+    <button type="submit" class="{{ submitClass|default('danger') }}">{{ submitLabel }}</button>
+</form>

@@ -1,0 +1,51 @@
+name: Point latest at the last release
+
+on:
+  workflow_dispatch:
+
+env:
+  REGISTRY: docker.io
+  IMAGE_NAME: nicolascodemate/geoloc-map
+
+jobs:
+  point-latest-at-last-release:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+
+    - name: Find the last release
+      id: release
+      run: |
+        last_release_tag=$(git tag --list 'v*' --sort=-version:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1)
+        if [ -z "$last_release_tag" ]; then
+          echo "No vX.Y.Z git tag: latest is left as it is." >&2
+          exit 1
+        fi
+        echo "version=${last_release_tag#v}" >> "$GITHUB_OUTPUT"
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v4
+
+    - name: Login to DockerHub
+      uses: docker/login-action@v4
+      with:
+        registry: ${{ env.REGISTRY }}
+        username: ${{ secrets.DOCKERHUB_USERNAME }}
+        password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+    - name: Copy the release image to latest
+      run: |
+        docker buildx imagetools create \
+          --tag "${REGISTRY}/${IMAGE_NAME}:latest" \
+          "${REGISTRY}/${IMAGE_NAME}:${{ steps.release.outputs.version }}"
+
+    - name: Check that latest is the release image
+      run: |
+        release_digest=$(docker buildx imagetools inspect "${REGISTRY}/${IMAGE_NAME}:${{ steps.release.outputs.version }}" --format '{{json .Manifest.Digest}}')
+        latest_digest=$(docker buildx imagetools inspect "${REGISTRY}/${IMAGE_NAME}:latest" --format '{{json .Manifest.Digest}}')
+        echo "${{ steps.release.outputs.version }}: ${release_digest}, latest: ${latest_digest}"
+        test "${release_digest}" = "${latest_digest}"

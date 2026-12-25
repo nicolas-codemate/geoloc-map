@@ -23,14 +23,14 @@ class FrenchHolidayCalculator
         }
 
         $date = match ($holiday) {
-            FrenchHoliday::NewYear => new DateTimeImmutable("{$year}-01-01"),
-            FrenchHoliday::LaborDay => new DateTimeImmutable("{$year}-05-01"),
-            FrenchHoliday::VictoryDay => new DateTimeImmutable("{$year}-05-08"),
-            FrenchHoliday::BastilleDay => new DateTimeImmutable("{$year}-07-14"),
-            FrenchHoliday::Assumption => new DateTimeImmutable("{$year}-08-15"),
-            FrenchHoliday::AllSaints => new DateTimeImmutable("{$year}-11-01"),
-            FrenchHoliday::Armistice => new DateTimeImmutable("{$year}-11-11"),
-            FrenchHoliday::Christmas => new DateTimeImmutable("{$year}-12-25"),
+            FrenchHoliday::NewYear,
+            FrenchHoliday::LaborDay,
+            FrenchHoliday::VictoryDay,
+            FrenchHoliday::BastilleDay,
+            FrenchHoliday::Assumption,
+            FrenchHoliday::AllSaints,
+            FrenchHoliday::Armistice,
+            FrenchHoliday::Christmas => new DateTimeImmutable("{$year}-{$holiday->getFixedMonthDay()}"),
             FrenchHoliday::EasterMonday => $this->calculateEasterMonday($year),
             FrenchHoliday::Ascension => $this->calculateAscension($year),
             FrenchHoliday::WhitMonday => $this->calculateWhitMonday($year),

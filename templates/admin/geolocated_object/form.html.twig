@@ -1,0 +1,84 @@
+{% extends 'admin/layout.html.twig' %}
+{% from 'admin/_macros.html.twig' import edited_form_start %}
+
+{% set hasEditedForm = true %}
+{% set isEdit = originalObjectName is not null %}
+{% set pageTitle = isEdit ? "Modifier l'objet « " ~ originalObjectName ~ ' » de la carte « ' ~ mapName ~ ' »' : 'Nouvel objet de la carte « ' ~ mapName ~ ' »' %}
+{% set sandboxSourceType = constant('App\\Enum\\GeolocationSourceType::Sandbox').value %}
+{% set isHttpSourceHidden = form.sourceType.vars.value == sandboxSourceType %}
+
+{% block title %}{{ pageTitle }}{% endblock %}
+
+{% block body %}
+    <ol class="breadcrumb" aria-label="Fil d'Ariane">
+        <li><a href="{{ path('admin_map_list') }}">Cartes</a></li>
+        <li><a href="{{ path('admin_map_edit', {mapName: mapName}) }}">{{ mapName }}</a></li>
+        <li><a href="{{ path('admin_map_geolocated_objects', {mapName: mapName}) }}">Objets géolocalisés</a></li>
+        <li>{{ isEdit ? originalObjectName : 'Nouvel objet' }}</li>
+    </ol>
+    <h1>{{ pageTitle }}</h1>
+
+    {{ include('admin/_form_error_summary.html.twig', {form: form, refusalTitle: 'Non enregistré'}, with_context = false) }}
+
+    {{ edited_form_start(form) }}
+        {{ form_errors(form) }}
+
+        <div class="object-form-layout" data-controller="geolocated-object-editor geolocation-source-tester" data-geolocated-object-editor-sandbox-source-type-value="{{ sandboxSourceType }}">
+            <div>
+                <section class="card-section">
+                    <div class="form-stack">
+                        {{ form_row(form.name) }}
+                        {{ form_row(form.sourceType, {row_element: 'fieldset', attr: {class: 'segmented-choice', 'data-action': 'change->geolocated-object-editor#showSourceFields'}}) }}
+                    </div>
+                </section>
+
+                <section class="card-section" data-http-source-fields{% if isHttpSourceHidden %} hidden{% endif %}>
+                    <h2>Appel de la source</h2>
+                    <div class="form-stack">
+                        {{ form_row(form.url) }}
+
+                        <fieldset>
+                            <legend>Paramètres de requête (facultatif)</legend>
+                            {{ form_help(form.queryParameters) }}
+                            {{ form_errors(form.queryParameters) }}
+                            <ol data-query-parameter-list>
+                                {% for parameter in form.queryParameters %}
+                                    {{ include('admin/geolocated_object/_query_parameter.html.twig', {parameter: parameter}, with_context = false) }}
+                                {% endfor %}
+                            </ol>
+                            <template data-query-parameter-prototype>
+                                {{ include('admin/geolocated_object/_query_parameter.html.twig', {parameter: form.queryParameters.vars.prototype}, with_context = false) }}
+                            </template>
+                            <button type="button" class="quiet small" data-query-parameter-action="add" data-action="click->geolocated-object-editor#addParameter">+ Ajouter un paramètre</button>
+                        </fieldset>
+
+                        {% do form.queryParameters.setRendered %}
+                    </div>
+                </section>
+
+                <section class="card-section" data-http-source-fields{% if isHttpSourceHidden %} hidden{% endif %}>
+                    <h2>Lecture de la position</h2>
+                    <div class="field-grid">
+                        {{ form_row(form.latitudeJsonPath) }}
+                        {{ form_row(form.longitudeJsonPath) }}
+                    </div>
+                </section>
+            </div>
+
+            <aside class="card-section source-test-panel" data-http-source-fields{% if isHttpSourceHidden %} hidden{% endif %}>
+                <h2>Tester la source</h2>
+                <p class="field-help">Appelle la source avec les valeurs saisies, sans rien enregistrer.</p>
+                <button type="button" data-geolocation-source-tester-target="testButton" data-action="click->geolocation-source-tester#run" data-geolocation-source-test-url="{{ sourceTestUrl }}" data-expired-form-message="{{ constant('App\\Form\\ExpiredFormMessage::TEXT') }}">Tester la source</button>
+                <div data-geolocation-source-test-result data-geolocation-source-tester-target="result" aria-live="polite"></div>
+            </aside>
+        </div>
+
+        <div class="save-bar">
+            <div>
+                {{ include('admin/_save_bar_status.html.twig', {form: form}, with_context = false) }}
+                <a class="button" href="{{ path('admin_map_geolocated_objects', {mapName: mapName}) }}">Annuler</a>
+                <button type="submit" class="primary">{{ isEdit ? "Enregistrer l'objet" : "Créer l'objet" }}</button>
+            </div>
+        </div>
+    {{ form_end(form) }}
+{% endblock %}

@@ -1,0 +1,293 @@
+{
+    "weekdayLabels": ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"],
+    "timeRuleModes": {"timeSlots": "time_slots", "openAllDay": "open_all_day", "closedAllDay": "closed_all_day"},
+    "summaries": [
+        {
+            "name": "ticket example with slots",
+            "pivotDays": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
+            "mode": "time_slots",
+            "timeSlots": [{"startTime": "08:00", "endTime": "12:00"}, {"startTime": "14:00", "endTime": "18:00"}],
+            "form": {
+                "checkedWeekdays": ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi"],
+                "includesAllFrenchHolidays": false,
+                "holidayNames": [],
+                "dates": [],
+                "timeSlots": [{"startTime": "8h", "endTime": "12h"}, {"startTime": "14h", "endTime": "18h"}]
+            },
+            "summary": "Du lundi au vendredi\u202f: 8h à 12h et 14h à 18h"
+        },
+        {
+            "name": "ticket example with holidays",
+            "pivotDays": ["french_holidays"],
+            "mode": "closed_all_day",
+            "timeSlots": [],
+            "form": {
+                "checkedWeekdays": [],
+                "includesAllFrenchHolidays": true,
+                "holidayNames": [],
+                "dates": [],
+                "timeSlots": []
+            },
+            "summary": "Jours fériés\u202f: fermé"
+        },
+        {
+            "name": "the eleven holiday keywords read as all holidays",
+            "pivotDays": ["new_year", "easter_monday", "labor_day", "victory_day", "ascension", "whit_monday", "bastille_day", "assumption", "all_saints", "armistice", "christmas"],
+            "mode": "closed_all_day",
+            "timeSlots": [],
+            "form": {
+                "checkedWeekdays": [],
+                "includesAllFrenchHolidays": true,
+                "holidayNames": [],
+                "dates": [],
+                "timeSlots": []
+            },
+            "summary": "Jours fériés\u202f: fermé"
+        },
+        {
+            "name": "ten holiday keywords keep their names",
+            "pivotDays": ["new_year", "easter_monday", "labor_day", "victory_day", "ascension", "whit_monday", "bastille_day", "assumption", "all_saints", "armistice"],
+            "mode": "closed_all_day",
+            "timeSlots": [],
+            "form": {
+                "checkedWeekdays": [],
+                "includesAllFrenchHolidays": false,
+                "holidayNames": ["Jour de l'an", "Lundi de Pâques", "Fête du Travail", "Victoire 1945", "Ascension", "Lundi de Pentecôte", "Fête nationale", "Assomption", "Toussaint", "Armistice 1918"],
+                "dates": [],
+                "timeSlots": []
+            },
+            "summary": "Jour de l'an, Lundi de Pâques, Fête du Travail, Victoire 1945, Ascension, Lundi de Pentecôte, Fête nationale, Assomption, Toussaint et Armistice 1918\u202f: fermé"
+        },
+        {
+            "name": "one slot",
+            "pivotDays": ["Saturday"],
+            "mode": "time_slots",
+            "timeSlots": [{"startTime": "09:00", "endTime": "12:30"}],
+            "form": {
+                "checkedWeekdays": ["Samedi"],
+                "includesAllFrenchHolidays": false,
+                "holidayNames": [],
+                "dates": [],
+                "timeSlots": [{"startTime": "9h", "endTime": "12:30"}]
+            },
+            "summary": "Samedi\u202f: 9h à 12h30"
+        },
+        {
+            "name": "open all day",
+            "pivotDays": ["Sunday"],
+            "mode": "open_all_day",
+            "timeSlots": [],
+            "form": {
+                "checkedWeekdays": ["Dimanche"],
+                "includesAllFrenchHolidays": false,
+                "holidayNames": [],
+                "dates": [],
+                "timeSlots": []
+            },
+            "summary": "Dimanche\u202f: ouvert toute la journée"
+        },
+        {
+            "name": "every weekday",
+            "pivotDays": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+            "mode": "open_all_day",
+            "timeSlots": [],
+            "form": {
+                "checkedWeekdays": ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"],
+                "includesAllFrenchHolidays": false,
+                "holidayNames": [],
+                "dates": [],
+                "timeSlots": []
+            },
+            "summary": "Tous les jours\u202f: ouvert toute la journée"
+        },
+        {
+            "name": "two consecutive weekdays are listed",
+            "pivotDays": ["Monday", "Tuesday"],
+            "mode": "closed_all_day",
+            "timeSlots": [],
+            "form": {
+                "checkedWeekdays": ["Lundi", "Mardi"],
+                "includesAllFrenchHolidays": false,
+                "holidayNames": [],
+                "dates": [],
+                "timeSlots": []
+            },
+            "summary": "Lundi et mardi\u202f: fermé"
+        },
+        {
+            "name": "weekdays given in any order are sorted",
+            "pivotDays": ["Friday", "Monday", "Wednesday"],
+            "mode": "closed_all_day",
+            "timeSlots": [],
+            "form": {
+                "checkedWeekdays": ["Lundi", "Mercredi", "Vendredi"],
+                "includesAllFrenchHolidays": false,
+                "holidayNames": [],
+                "dates": [],
+                "timeSlots": []
+            },
+            "summary": "Lundi, mercredi et vendredi\u202f: fermé"
+        },
+        {
+            "name": "a range and a lone day",
+            "pivotDays": ["Monday", "Tuesday", "Wednesday", "Friday"],
+            "mode": "closed_all_day",
+            "timeSlots": [],
+            "form": {
+                "checkedWeekdays": ["Lundi", "Mardi", "Mercredi", "Vendredi"],
+                "includesAllFrenchHolidays": false,
+                "holidayNames": [],
+                "dates": [],
+                "timeSlots": []
+            },
+            "summary": "Du lundi au mercredi et vendredi\u202f: fermé"
+        },
+        {
+            "name": "holiday keywords use their French name",
+            "pivotDays": ["easter_monday", "christmas"],
+            "mode": "closed_all_day",
+            "timeSlots": [],
+            "form": {
+                "checkedWeekdays": [],
+                "includesAllFrenchHolidays": false,
+                "holidayNames": ["Lundi de Pâques", "Noël"],
+                "dates": [],
+                "timeSlots": []
+            },
+            "summary": "Lundi de Pâques et Noël\u202f: fermé"
+        },
+        {
+            "name": "annual and full dates",
+            "pivotDays": ["12-24", "2025-12-24"],
+            "mode": "closed_all_day",
+            "timeSlots": [],
+            "form": {
+                "checkedWeekdays": [],
+                "includesAllFrenchHolidays": false,
+                "holidayNames": [],
+                "dates": ["24/12", "24/12/2025"],
+                "timeSlots": []
+            },
+            "summary": "24/12 et 24/12/2025\u202f: fermé"
+        },
+        {
+            "name": "dates typed without leading zeros",
+            "pivotDays": ["05-01", "2025-12-24"],
+            "mode": "closed_all_day",
+            "timeSlots": [],
+            "form": {
+                "checkedWeekdays": [],
+                "includesAllFrenchHolidays": false,
+                "holidayNames": [],
+                "dates": ["1/5", "24/12/2025"],
+                "timeSlots": []
+            },
+            "summary": "01/05 et 24/12/2025\u202f: fermé"
+        },
+        {
+            "name": "all kinds of days",
+            "pivotDays": ["Saturday", "Sunday", "french_holidays", "labor_day", "05-01", "2025-12-24"],
+            "mode": "closed_all_day",
+            "timeSlots": [],
+            "form": {
+                "checkedWeekdays": ["Samedi", "Dimanche"],
+                "includesAllFrenchHolidays": true,
+                "holidayNames": ["Fête du Travail"],
+                "dates": ["01/05", "24/12/2025"],
+                "timeSlots": []
+            },
+            "summary": "Samedi, dimanche, jours fériés, Fête du Travail, 01/05 et 24/12/2025\u202f: fermé"
+        },
+        {
+            "name": "unparseable day is shown as is",
+            "pivotDays": ["Monday", "someday"],
+            "mode": "closed_all_day",
+            "timeSlots": [],
+            "form": {
+                "checkedWeekdays": ["Lundi"],
+                "includesAllFrenchHolidays": false,
+                "holidayNames": [],
+                "dates": ["someday"],
+                "timeSlots": []
+            },
+            "summary": "Lundi et someday\u202f: fermé"
+        },
+        {
+            "name": "unparseable day is listed after the dates",
+            "pivotDays": ["12-24", "someday"],
+            "mode": "closed_all_day",
+            "timeSlots": [],
+            "form": {
+                "checkedWeekdays": [],
+                "includesAllFrenchHolidays": false,
+                "holidayNames": [],
+                "dates": ["24/12", "someday"],
+                "timeSlots": []
+            },
+            "summary": "24/12 et someday\u202f: fermé"
+        },
+        {
+            "name": "dates typed out of chronological order are sorted",
+            "pivotDays": ["05-01", "12-24"],
+            "mode": "closed_all_day",
+            "timeSlots": [],
+            "form": {
+                "checkedWeekdays": [],
+                "includesAllFrenchHolidays": false,
+                "holidayNames": [],
+                "dates": ["24/12", "1/5"],
+                "timeSlots": []
+            },
+            "summary": "01/05 et 24/12\u202f: fermé"
+        },
+        {
+            "name": "minutes keep their leading zero",
+            "pivotDays": ["Monday"],
+            "mode": "time_slots",
+            "timeSlots": [{"startTime": "08:05", "endTime": "12:00"}],
+            "form": {
+                "checkedWeekdays": ["Lundi"],
+                "includesAllFrenchHolidays": false,
+                "holidayNames": [],
+                "dates": [],
+                "timeSlots": [{"startTime": "8h05", "endTime": "12h"}]
+            },
+            "summary": "Lundi\u202f: 8h05 à 12h"
+        }
+    ],
+    "timeInputs": [
+        {"typed": "8", "normalized": "08:00"},
+        {"typed": "8h", "normalized": "08:00"},
+        {"typed": "8h30", "normalized": "08:30"},
+        {"typed": "8H30", "normalized": "08:30"},
+        {"typed": "08:30", "normalized": "08:30"},
+        {"typed": "830", "normalized": "08:30"},
+        {"typed": "0830", "normalized": "08:30"},
+        {"typed": " 8 h 30 ", "normalized": "08:30"},
+        {"typed": "23h59", "normalized": "23:59"},
+        {"typed": "24h", "normalized": "24h"},
+        {"typed": "8h60", "normalized": "8h60"},
+        {"typed": "abc", "normalized": "abc"}
+    ],
+    "typedDates": [
+        {"typed": "24/12", "exists": true},
+        {"typed": "29/02", "exists": true},
+        {"typed": "30/02", "exists": false},
+        {"typed": "31/04", "exists": false},
+        {"typed": "00/05", "exists": false},
+        {"typed": "01/13", "exists": false},
+        {"typed": "24/12/2025", "exists": true},
+        {"typed": "29/02/2024", "exists": true},
+        {"typed": "29/02/2025", "exists": false},
+        {"typed": "29/02/1900", "exists": false},
+        {"typed": "29/02/2000", "exists": true},
+        {"typed": "31/12/2025", "exists": true},
+        {"typed": "32/01/2025", "exists": false},
+        {"typed": "01/01/0001", "exists": true},
+        {"typed": "31/12/9999", "exists": true},
+        {"typed": "01/01/0000", "exists": false},
+        {"typed": "29/02/0000", "exists": false},
+        {"typed": "00/01/2026", "exists": false},
+        {"typed": "01/00/2026", "exists": false}
+    ]
+}

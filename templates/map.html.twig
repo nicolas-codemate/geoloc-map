@@ -2,6 +2,40 @@
 
 {% block title %}{{ mapName }}{% endblock %}
 
+{% block meta %}
+    <meta name="geoloc-map-version" content="{{ mapPageVersion }}">
+    {# Read only by a page opened with a version that still loaded Turbo: it comes back here through Turbo after the update, and must not keep its old JavaScript #}
+    <meta name="turbo-visit-control" content="reload">
+    <script>
+        // Needs no other file: one JavaScript or CSS file lost while the page loads would leave an unattended screen without a map
+        (function reloadUntilTheMapIsDrawn() {
+            const delayBetweenChecksMs = 60000;
+            const pageAnswerTimeoutMs = 10000;
+
+            setTimeout(async () => {
+                const stylesheetLinks = [...document.querySelectorAll('link[rel="stylesheet"]')];
+                const isMapDrawn = 'mapDrawn' in document.documentElement.dataset && stylesheetLinks.every((link) => link.sheet !== null);
+                if (isMapDrawn) {
+                    return;
+                }
+
+                try {
+                    const response = await fetch(location.href, { cache: 'no-store', signal: AbortSignal.timeout(pageAnswerTimeoutMs) });
+                    if (response.status === 200 && (await response.text()).includes('data-live-name-value="MapLive"')) {
+                        location.reload();
+
+                        return;
+                    }
+                } catch {
+                    // The server does not answer yet: checked again later
+                }
+
+                reloadUntilTheMapIsDrawn();
+            }, delayBetweenChecksMs);
+        })();
+    </script>
+{% endblock %}
+
 {% block body %}
    <div>
        {{ component('MapLive', {'mapName': mapName, 'height': height}) }}

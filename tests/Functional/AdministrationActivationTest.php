@@ -1,0 +1,136 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional;
+
+use App\Tests\Support\AdministrationSecurityHeadersAssertionsTrait;
+use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
+use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Routing\Exception\MethodNotAllowedException;
+use Symfony\Component\Routing\Exception\ResourceNotFoundException;
+use Symfony\Component\Routing\Matcher\RequestMatcherInterface;
+
+class AdministrationActivationTest extends WebTestCase
+{
+    use AdministrationSecurityHeadersAssertionsTrait;
+    use GeolocatedObjectsPoolCleanupTrait;
+    use TemporarySqliteDatabaseTrait;
+
+    private const array ADMINISTRATION_PATHS = ['/admin', '/admin/', '/admin/login', '/%61dmin/login', '/admin/unknown'];
+
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function disabledAdministrationPathProvider(): iterable
+    {
+        $recognizedHash = self::hashAdminPassword();
+        $disabledAdministrationSettings = [
+            'json mode with a recognized hash' => ['json', $recognizedHash],
+            'database mode without hash' => ['database', ''],
+            'database mode with a malformed hash' => ['database', '$2y$13'],
+        ];
+
+        foreach ($disabledAdministrationSettings as $settingsLabel => [$configurationStorageMode, $adminPasswordHash]) {
+            foreach (self::ADMINISTRATION_PATHS as $administrationPath) {
+                yield $settingsLabel . ', ' . $administrationPath => [$configurationStorageMode, $adminPasswordHash, $administrationPath];
+            }
+        }
+    }
+
+    #[DataProvider('disabledAdministrationPathProvider')]
+    public function testDisabledAdministrationAnswersNotFound(string $configurationStorageMode, string $adminPasswordHash, string $administrationPath): void
+    {
+        $this->useTemporarySqliteDatabase($configurationStorageMode);
+        $this->replaceAdminPasswordHashEnvironmentValue($adminPasswordHash);
+        $client = static::createClient();
+
+        foreach (['GET', 'POST'] as $httpMethod) {
+            $client->request($httpMethod, $administrationPath);
+
+            self::assertResponseStatusCodeSame(404, $httpMethod . ' ' . $administrationPath);
+        }
+    }
+
+    public function testJsonModeAnswersNotFoundWithoutCreatingTheDataDirectory(): void
+    {
+        $temporarySqliteDirectory = $this->useTemporarySqliteDatabase('json');
+        rmdir($temporarySqliteDirectory);
+        $client = static::createClient();
+
+        $client->request('GET', '/admin');
+
+        self::assertResponseStatusCodeSame(404);
+        $this->assertDirectoryDoesNotExist($temporarySqliteDirectory);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function encodedAndPlainAdministrationPathProvider(): iterable
+    {
+        yield 'plain path' => ['/admin'];
+        yield 'percent-encoded path' => ['/%61dmin/login'];
+    }
+
+    #[DataProvider('encodedAndPlainAdministrationPathProvider')]
+    public function testNotFoundUnderTheAdministrationCarriesTheSecurityHeaders(string $administrationPath): void
+    {
+        $this->useTemporarySqliteDatabase('json');
+        $client = static::createClient();
+
+        $client->request('GET', $administrationPath);
+
+        self::assertResponseStatusCodeSame(404);
+        self::assertResponseHasAdministrationSecurityHeaders($client);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function reservedMapPathProvider(): iterable
+    {
+        foreach (['GET', 'POST'] as $httpMethod) {
+            yield $httpMethod . ' /admin' => [$httpMethod, '/admin'];
+            yield $httpMethod . ' /admin/' => [$httpMethod, '/admin/'];
+        }
+    }
+
+    #[DataProvider('reservedMapPathProvider')]
+    public function testAdminIsNeverRoutedAsAMapName(string $httpMethod, string $reservedPath): void
+    {
+        self::bootKernel();
+        $router = $this->getService(RequestMatcherInterface::class, 'router');
+
+        try {
+            $matchedRouteName = $router->matchRequest(Request::create($reservedPath, $httpMethod))['_route'] ?? null;
+        } catch (ResourceNotFoundException|MethodNotAllowedException) {
+            $matchedRouteName = null;
+        }
+
+        $this->assertNotSame('map', $matchedRouteName);
+        $this->assertSame('map', $router->matchRequest(Request::create('/administrator', 'GET'))['_route']);
+    }
+
+    public function testMapNamedAdminIsNotServedWhileOtherMapsAre(): void
+    {
+        $this->useDatabaseMode();
+        $sandboxObject = ['name' => 'Sandbox car', 'enable_sandbox' => true];
+        $this->storeMapConfigurations([
+            ['mapName' => 'admin', 'objects' => [$sandboxObject]],
+            ['mapName' => 'fleet', 'objects' => [$sandboxObject]],
+        ]);
+        self::ensureKernelShutdown();
+        $client = static::createClient();
+
+        $client->request('GET', '/admin');
+        self::assertResponseStatusCodeSame(404);
+
+        $client->request('GET', '/fleet');
+        self::assertResponseIsSuccessful();
+        self::assertResponseNotHasHeader('X-Frame-Options');
+    }
+}

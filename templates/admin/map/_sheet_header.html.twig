@@ -1,0 +1,55 @@
+{% set mapSheetTabCounts = {
+    geolocated_objects: mapSheetHeader.geolocatedObjectCount,
+    time_rules: mapSheetHeader.timeRuleCount,
+} %}
+<ol class="breadcrumb" aria-label="Fil d'Ariane">
+    <li><a href="{{ path('admin_map_list') }}">Cartes</a></li>
+    <li>{{ mapSheetHeader.name }}</li>
+</ol>
+<div class="map-sheet-heading">
+    <div>
+        <div class="map-sheet-title">
+            <h1>{{ mapSheetHeader.name }}</h1>
+            <span class="schedule-state {{ mapSheetHeader.openingState.scheduleStateCssClass }}">{{ mapSheetHeader.openingState.headerLabel }}</span>
+            {{ include('admin/map/_sources_state_badge.html.twig', {mapId: mapSheetHeader.id, sourcesSummary: mapSheetHeader.sourcesSummary, isPrefixed: true}, with_context = false) }}
+        </div>
+        <p class="map-sheet-address">
+            {% if mapSheetHeader.publicUrl is null %}
+                Adresse indisponible
+            {% else %}
+                <a href="{{ mapSheetHeader.publicUrl }}" target="_blank" rel="noopener noreferrer">{{ mapSheetHeader.publicUrl }}</a>
+            {% endif %}
+        </p>
+    </div>
+    <div class="button-row">
+        {% if mapSheetHeader.openingState.closedManually %}
+            {% embed 'admin/_confirmation_dialog.html.twig' with {dialogId: 'reopen-map-dialog', confirmationPageUrl: path('admin_map_reopen', {mapName: mapSheetHeader.name, returnTab: currentTab.value}), linkClass: 'button small'} %}
+                {% block link_label %}Rouvrir la carte<span class="visually-hidden"> {{ mapSheetHeader.name }}</span>{% endblock %}
+                {% block dialog_title %}Rouvrir la carte « {{ mapSheetHeader.name }} » ?{% endblock %}
+                {% block confirmation %}{{ include('admin/map/_reopen_confirmation.html.twig', {mapId: mapSheetHeader.id, mapName: mapSheetHeader.name, returnTab: currentTab, isInDialog: true}, with_context = false) }}{% endblock %}
+            {% endembed %}
+        {% else %}
+            {% embed 'admin/_confirmation_dialog.html.twig' with {dialogId: 'close-map-dialog', confirmationPageUrl: path('admin_map_close', {mapName: mapSheetHeader.name, returnTab: currentTab.value}), linkClass: 'button small'} %}
+                {% block link_label %}Fermer la carte<span class="visually-hidden"> {{ mapSheetHeader.name }}</span>{% endblock %}
+                {% block dialog_title %}Fermer la carte « {{ mapSheetHeader.name }} » ?{% endblock %}
+                {% block confirmation %}{{ include('admin/map/_close_confirmation.html.twig', {mapId: mapSheetHeader.id, mapName: mapSheetHeader.name, returnTab: currentTab, isInDialog: true, typedDate: '', typedTime: '', refusal: null}, with_context = false) }}{% endblock %}
+            {% endembed %}
+        {% endif %}
+        {% if mapSheetHeader.publicUrl is not null %}
+            {{ include('admin/map/_embed_code.html.twig', {mapId: mapSheetHeader.id, mapName: mapSheetHeader.name, publicUrl: mapSheetHeader.publicUrl}, with_context = false) }}
+        {% endif %}
+    </div>
+</div>
+<nav aria-label="Pages de la carte {{ mapSheetHeader.name }}">
+    <ul class="map-sheet-tabs">
+        {% for mapSheetTab in enum('App\\Enum\\MapSheetTab').cases() %}
+            <li>
+                <a href="{{ path(mapSheetTab.routeName, {mapName: mapSheetHeader.name}) }}"{% if mapSheetTab == currentTab %} aria-current="page"{% endif %}>
+                    {{ mapSheetTab.label }}
+                    {% set mapSheetTabCount = mapSheetTabCounts[mapSheetTab.value] ?? null %}
+                    {% if mapSheetTabCount is not null %}<span class="tab-count">{{ mapSheetTabCount }}</span>{% endif %}
+                </a>
+            </li>
+        {% endfor %}
+    </ul>
+</nav>

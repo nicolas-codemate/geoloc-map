@@ -2,130 +2,192 @@
 
 declare(strict_types=1);
 
-
 namespace App\Service;
 
+use App\Enum\PivotKeptValueContext;
+use App\Enum\TimeRuleMode;
 use App\Exception\InvalidDayMatcherException;
+use App\Exception\InvalidTimeRuleException;
 use App\Exception\MapConfigNotFoundException;
 use App\Model\Coordinates;
 use App\Model\DayMatcher;
-use App\Model\GeolocatableObject;
+use App\Model\GeolocatedObject;
+use App\Model\GeolocatedObjectDefinitionArguments;
 use App\Model\MapConfig;
-use App\Model\MapConfigInterface;
-use App\Model\TimeRange;
-use App\Model\TimeRangeContainer;
-use Psr\Log\LoggerInterface;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use App\Model\TimeRule;
+use App\Model\TimeRuleContainer;
+use App\Model\TimeSlot;
+use LogicException;
+use Symfony\Component\Clock\ClockInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
-readonly class MapConfigBuilder
+/**
+ * @phpstan-type MapReading array{normalizedMapConfiguration: array<int|string, mixed>, timeRuleContainer: TimeRuleContainer}
+ */
+class MapConfigBuilder
 {
+    public const int SOURCE_TIMEOUT_IN_SECONDS = 5;
+
     /**
-     * @param array<int, mixed> $geolocatableObjects
+     * Kept only for a source frozen until restart (json mode), to spare the tolerant reading for each visitor and each refresh.
+     * A database map is read at each request, so a renamed or deleted map leaves nothing in memory.
+     *
+     * @var array<string, MapReading>
      */
+    private array $mapReadingsOfTheFrozenSourceByMapName = [];
+
     public function __construct(
-        #[Autowire(param: 'geoloc_objects')]
-        private array $geolocatableObjects,
-        private HttpClientInterface $httpClient,
-        private FrenchHolidayCalculator $holidayCalculator,
-        private LoggerInterface $logger,
+        private readonly MapConfigurationSourceInterface $mapConfigurationSource,
+        private readonly HttpClientInterface $httpClient,
+        private readonly FrenchHolidayCalculator $holidayCalculator,
+        private readonly MapConfigurationWarningLogger $mapConfigurationWarningLogger,
+        private readonly PivotMapConfigurationValidator $pivotMapConfigurationValidator,
+        private readonly ClockInterface $clock,
     ) {
     }
 
-    public function buildMapConfig(string $mapName): MapConfigInterface
+    public function buildMapConfig(string $mapName): MapConfig
     {
-        $config = array_find($this->geolocatableObjects, static fn($object) => isset($object['mapName']) && $object['mapName'] === $mapName);
-        if (!$config) {
+        // Read before the pivot: an answer is then never recorded under a revision newer than the source it came from.
+        $sourceRevisionsByObjectName = $this->mapConfigurationSource->findSourceRevisionsByMapName($mapName);
+
+        $config = $this->mapConfigurationSource->findByMapName($mapName);
+        if (null === $config) {
             throw new MapConfigNotFoundException($mapName);
         }
 
+        $mapReading = $this->readMap($mapName, $config);
+        $normalizedConfig = $mapReading['normalizedMapConfiguration'];
+
+        $sourceHttpClient = $this->httpClient->withOptions([
+            'timeout' => self::SOURCE_TIMEOUT_IN_SECONDS,
+            'max_duration' => self::SOURCE_TIMEOUT_IN_SECONDS,
+        ]);
 
         $objects = [];
-        foreach ($config['objects'] ?? [] as $object) {
-            $objects[] = new GeolocatableObject(
-                name: $object['name'] ?? '',
-                url: $object['url'] ?? '',
-                method: 'GET',
-                queryParams: $object['query_params'] ?? [],
-                latitudeJsonPath: $object['latitude_json_path'] ?? '',
-                longitudeJsonPath: $object['longitude_json_path'] ?? '',
-                httpClient: $this->httpClient,
-                sandbox: isset($object['enable_sandbox']) && $object['enable_sandbox']
-            );
+        foreach ($normalizedConfig['objects'] as $object) {
+            $definitionArguments = GeolocatedObjectDefinitionArguments::fromNormalizedPivotObject($object);
+
+            $objects[] = GeolocatedObject::fromDefinition($mapName, $definitionArguments, $sourceHttpClient, $this->clock, $sourceRevisionsByObjectName[$object['name']] ?? null);
         }
-
-        $timeRanges = [];
-        if (isset($config['time_ranges']) && is_array($config['time_ranges'])) {
-            foreach ($config['time_ranges'] as $index => $timeRange) {
-                try {
-                    $dayMatchers = $this->parseDayMatchers($timeRange['days'] ?? []);
-
-                    if (empty($dayMatchers)) {
-                        $this->logger->warning("Time range at index {$index} has no valid days, skipping", [
-                            'map_name' => $mapName,
-                            'time_range' => $timeRange,
-                        ]);
-                        continue;
-                    }
-
-                    $startTime = $timeRange['startTime'] ?? '00:00';
-                    $endTime = $timeRange['endTime'] ?? '23:59';
-
-                    $timeRanges[] = new TimeRange(
-                        dayMatchers: $dayMatchers,
-                        startTime: $startTime,
-                        endTime: $endTime,
-                    );
-                } catch (\Throwable $e) {
-                    $this->logger->error("Failed to parse time range at index {$index}, skipping", [
-                        'map_name' => $mapName,
-                        'time_range' => $timeRange,
-                        'exception' => $e->getMessage(),
-                    ]);
-                }
-            }
-        }
-
-        $customMessage = isset($config['custom_message']) && is_string($config['custom_message'])
-            ? $config['custom_message']
-            : MapConfig::DEFAULT_CUSTOM_MESSAGE;
 
         return new MapConfig(
             $mapName,
             new Coordinates(
-                latitude: $config['default_latitude'] ?? 0.,
-                longitude: $config['default_longitude'] ?? 0.
+                latitude: Coordinates::roundDefaultCoordinate((float) $normalizedConfig['default_latitude']),
+                longitude: Coordinates::roundDefaultCoordinate((float) $normalizedConfig['default_longitude']),
             ),
-            $config['default_zoom_level'] ?? 12,
-            $config['refresh_interval'] ?? 5000,
-            new TimeRangeContainer(
-                $this->holidayCalculator,
-                ...$timeRanges,
-            ),
-            $customMessage,
+            $normalizedConfig['default_zoom_level'],
+            $normalizedConfig['refresh_interval'],
+            $normalizedConfig['last_known_position_max_age'],
+            $mapReading['timeRuleContainer'],
+            $normalizedConfig['custom_message'] ?? null,
+            $this->mapConfigurationSource->findManualClosureByMapName($mapName),
             ...$objects,
         );
     }
 
     /**
-     * @param array<int, string> $days
-     * @return array<int, DayMatcher>
+     * @param mixed $pivotTimeRules the "time_ranges" value of one map in pivot format
      */
-    private function parseDayMatchers(array $days): array
+    public function buildTimeRuleContainer(mixed $pivotTimeRules, string $mapName): TimeRuleContainer
     {
-        $dayMatchers = [];
+        $readingResult = $this->pivotMapConfigurationValidator->readTimeRulesTolerantly($pivotTimeRules, $mapName);
+        $this->logWarnings($readingResult->warnings, $mapName);
 
-        foreach ($days as $day) {
+        return $this->buildTimeRuleContainerFromNormalizedRules($readingResult->normalizedValue, $mapName);
+    }
+
+    /**
+     * @param array<string, mixed> $rawMapConfiguration
+     *
+     * @return MapReading
+     */
+    private function readMap(string $mapName, array $rawMapConfiguration): array
+    {
+        if (!$this->mapConfigurationSource->isFrozenUntilRestart()) {
+            return $this->readMapConfiguration($mapName, $rawMapConfiguration);
+        }
+
+        return $this->mapReadingsOfTheFrozenSourceByMapName[$mapName] ??= $this->readMapConfiguration($mapName, $rawMapConfiguration);
+    }
+
+    /**
+     * @param array<string, mixed> $rawMapConfiguration
+     *
+     * @return MapReading
+     */
+    private function readMapConfiguration(string $mapName, array $rawMapConfiguration): array
+    {
+        // A source frozen until restart is GEOLOC_OBJECTS in json mode; any other one is the base, corrected in the administration.
+        $keptValueContext = $this->mapConfigurationSource->isFrozenUntilRestart()
+            ? PivotKeptValueContext::JsonModeLog
+            : PivotKeptValueContext::DatabaseRead;
+        $readingResult = $this->pivotMapConfigurationValidator->readMapTolerantly($rawMapConfiguration, $mapName, $keptValueContext);
+        $this->logWarnings($readingResult->warnings, $mapName);
+        $normalizedMapConfiguration = $readingResult->normalizedValue;
+
+        return [
+            'normalizedMapConfiguration' => $normalizedMapConfiguration,
+            'timeRuleContainer' => $this->buildTimeRuleContainerFromNormalizedRules($normalizedMapConfiguration['time_ranges'] ?? [], $mapName),
+        ];
+    }
+
+    /**
+     * @param list<string> $warnings
+     */
+    private function logWarnings(array $warnings, string $mapName): void
+    {
+        foreach ($warnings as $warning) {
+            $this->mapConfigurationWarningLogger->logOnce(sprintf('Map "%s": configuration warning: %s', $mapName, $warning), $mapName);
+        }
+    }
+
+    /**
+     * @param array<int|string, mixed> $normalizedRules
+     */
+    private function buildTimeRuleContainerFromNormalizedRules(array $normalizedRules, string $mapName): TimeRuleContainer
+    {
+        $timeRules = [];
+        foreach ($normalizedRules as $index => $normalizedRule) {
             try {
-                $dayMatchers[] = DayMatcher::fromString($day);
-            } catch (InvalidDayMatcherException $e) {
-                $this->logger->warning("Invalid day format: {$day}", [
-                    'exception' => $e->getMessage(),
-                ]);
+                $timeRules[(int) $index] = $this->buildTimeRule($normalizedRule);
+            } catch (InvalidTimeRuleException|InvalidDayMatcherException $exception) {
+                $this->mapConfigurationWarningLogger->logOnce(
+                    sprintf('Map "%s": time rule time_ranges[%s] is ignored: %s', $mapName, $index, $exception->getMessage()),
+                    $mapName,
+                );
             }
         }
 
-        return $dayMatchers;
+        return new TimeRuleContainer($this->holidayCalculator, $timeRules);
     }
 
+    /**
+     * @param array<string, mixed> $normalizedRule
+     */
+    private function buildTimeRule(array $normalizedRule): TimeRule
+    {
+        $dayMatchers = array_map(DayMatcher::fromString(...), $normalizedRule['days']);
+
+        if (array_key_exists('timeSlots', $normalizedRule)) {
+            $timeSlots = array_values(array_map(
+                static fn(array $timeSlot): TimeSlot => new TimeSlot($timeSlot['startTime'], $timeSlot['endTime']),
+                $normalizedRule['timeSlots'],
+            ));
+
+            return TimeRule::fromTimeSlots($dayMatchers, $timeSlots);
+        }
+
+        $startTime = $normalizedRule['startTime'] ?? throw new LogicException('A time rule read by PivotMapConfigurationValidator holds "startTime".');
+
+        return match (TimeRuleMode::fromPivotStartTime($startTime)) {
+            TimeRuleMode::TimeSlots => TimeRule::fromStartTimeAndEndTime(
+                dayMatchers: $dayMatchers,
+                startTime: $startTime,
+                endTime: $normalizedRule['endTime'] ?? throw new LogicException('A time rule read by PivotMapConfigurationValidator holds "endTime".'),
+            ),
+            TimeRuleMode::OpenAllDay, TimeRuleMode::ClosedAllDay => TimeRule::fromStartTimeAndEndTime($dayMatchers, $startTime),
+        };
+    }
 }

@@ -13,8 +13,17 @@
     <php>
         <ini name="display_errors" value="1" />
         <ini name="error_reporting" value="-1" />
+        <!-- The full suite peaks near the container's 128M default and would stop at random; CI runners have no limit. -->
+        <ini name="memory_limit" value="512M" />
+        <!-- Opening hours are evaluated in the server zone set by frankenphp/conf.d/10-app.ini; CI runners default to UTC. -->
+        <ini name="date.timezone" value="Europe/Paris" />
         <server name="APP_ENV" value="test" force="true" />
         <server name="SHELL_VERBOSITY" value="-1" />
+        <server name="DOCTRINE_DEPRECATIONS" value="trigger" />
+        <!-- Doctrine reports each deprecation once per process, so the first call would hide the others. "0", not "false": PHPUnit turns "false" into a boolean that Doctrine ignores. -->
+        <server name="DOCTRINE_DEPRECATIONS_DEDUPLICATION" value="0" />
+        <!-- Test-only key, never used outside the test suite. -->
+        <server name="GEOLOC_ENCRYPTION_KEY" value="gktrZgG6B3EhoHg651MiDBZQnOFcHTv0Ckcp5jI7BYg" />
     </php>
 
     <testsuites>
@@ -23,8 +32,8 @@
         </testsuite>
     </testsuites>
 
+    <!-- Indirect deprecations stay reported: Doctrine triggers them from its own helpers (QueryBuilder, ClassMetadata), so a deprecated call from src/ looks indirect. -->
     <source ignoreSuppressionOfDeprecations="true"
-            ignoreIndirectDeprecations="true"
             restrictNotices="true"
             restrictWarnings="true"
     >
@@ -33,6 +42,8 @@
         </include>
 
         <deprecationTrigger>
+            <method>Doctrine\Deprecations\Deprecation::trigger</method>
+            <method>Doctrine\Deprecations\Deprecation::delegateTriggerToBackend</method>
             <function>trigger_deprecation</function>
         </deprecationTrigger>
     </source>

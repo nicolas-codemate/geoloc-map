@@ -23,14 +23,6 @@ enum FrenchHoliday: string
         return $this->value;
     }
 
-    public function isFixedDate(): bool
-    {
-        return match ($this) {
-            self::EasterMonday, self::Ascension, self::WhitMonday => false,
-            default => true,
-        };
-    }
-
     public function getFixedMonthDay(): ?string
     {
         return match ($this) {
@@ -42,24 +34,42 @@ enum FrenchHoliday: string
             self::AllSaints => '11-01',
             self::Armistice => '11-11',
             self::Christmas => '12-25',
-            default => null,
+            self::EasterMonday,
+            self::Ascension,
+            self::WhitMonday => null,
         };
     }
 
-    public function getName(): string
+    public function getFixedWeekday(): ?Weekday
     {
         return match ($this) {
-            self::NewYear => 'New Year\'s Day',
-            self::EasterMonday => 'Easter Monday',
-            self::LaborDay => 'Labor Day',
-            self::VictoryDay => 'Victory in Europe Day',
-            self::Ascension => 'Ascension Day',
-            self::WhitMonday => 'Whit Monday',
-            self::BastilleDay => 'Bastille Day',
-            self::Assumption => 'Assumption of Mary',
-            self::AllSaints => 'All Saints\' Day',
-            self::Armistice => 'Armistice Day',
-            self::Christmas => 'Christmas',
+            self::EasterMonday, self::WhitMonday => Weekday::Monday,
+            self::Ascension => Weekday::Thursday,
+            self::NewYear,
+            self::LaborDay,
+            self::VictoryDay,
+            self::BastilleDay,
+            self::Assumption,
+            self::AllSaints,
+            self::Armistice,
+            self::Christmas => null,
+        };
+    }
+
+    public function getFrenchLabel(): string
+    {
+        return match ($this) {
+            self::NewYear => 'Jour de l\'an',
+            self::EasterMonday => 'Lundi de Pâques',
+            self::LaborDay => 'Fête du Travail',
+            self::VictoryDay => 'Victoire 1945',
+            self::Ascension => 'Ascension',
+            self::WhitMonday => 'Lundi de Pentecôte',
+            self::BastilleDay => 'Fête nationale',
+            self::Assumption => 'Assomption',
+            self::AllSaints => 'Toussaint',
+            self::Armistice => 'Armistice 1918',
+            self::Christmas => 'Noël',
         };
     }
 
@@ -69,10 +79,23 @@ enum FrenchHoliday: string
     }
 
     /**
-     * @return array<FrenchHoliday>
+     * @param list<FrenchHoliday> $holidays
+     *
+     * @return list<FrenchHoliday>
      */
-    public static function all(): array
+    public static function inCalendarOrder(array $holidays): array
     {
-        return self::cases();
+        return array_values(array_filter(
+            self::cases(),
+            static fn (FrenchHoliday $holiday): bool => in_array($holiday, $holidays, true),
+        ));
+    }
+
+    /**
+     * @param list<FrenchHoliday> $holidays
+     */
+    public static function areAllIncluded(array $holidays): bool
+    {
+        return count(self::inCalendarOrder($holidays)) === count(self::cases());
     }
 }

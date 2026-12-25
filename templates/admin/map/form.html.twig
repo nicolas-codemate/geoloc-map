@@ -1,0 +1,160 @@
+{% extends 'admin/layout.html.twig' %}
+{% from 'admin/_macros.html.twig' import edited_form_start %}
+
+{% set hasEditedForm = true %}
+{% set isEdit = mapSettings.originalName is not null %}
+{% set currentTab = constant('App\\Enum\\MapSheetTab::Settings') %}
+{% set sourceStatesUrl = isEdit ? path('admin_map_source_states', {mapName: mapSheetHeader.name}) : null %}
+{% set pageTitle = isEdit ? 'Réglages de la carte « ' ~ mapSheetHeader.name ~ ' »' : 'Nouvelle carte' %}
+
+{% block title %}{{ pageTitle }}{% endblock %}
+
+{% macro fieldWithUnit(field, unit) %}
+    <div class="field">
+        {{ form_label(field) }}
+        <span class="input-with-unit">
+            {{ form_widget(field) }}
+            <span class="input-unit">{{ unit }}</span>
+        </span>
+        {{ form_help(field) }}
+        {{ form_errors(field) }}
+    </div>
+{% endmacro %}
+
+{% macro roundedStoredValueHelp(storedValue, storedUnit, roundedValue, formUnit) %}
+    <p class="field-help">Valeur enregistrée : {{ storedValue }} {{ storedUnit }}, affichée arrondie à {{ roundedValue }} {{ formUnit }}. Elle sera enregistrée à {{ roundedValue }} {{ formUnit }} si vous validez.</p>
+{% endmacro %}
+
+{% block body %}
+    {% if isEdit %}
+        {{ include('admin/map/_sheet_header.html.twig', {mapSheetHeader: mapSheetHeader, currentTab: currentTab}, with_context = false) }}
+    {% else %}
+        <ol class="breadcrumb" aria-label="Fil d'Ariane">
+            <li><a href="{{ path('admin_map_list') }}">Cartes</a></li>
+            <li>Nouvelle carte</li>
+        </ol>
+        <h1>Nouvelle carte</h1>
+    {% endif %}
+
+    {{ include('admin/_form_error_summary.html.twig', {form: form, refusalTitle: 'Non enregistré'}, with_context = false) }}
+
+    {{ edited_form_start(form) }}
+        {{ form_errors(form) }}
+
+        <section class="card-section">
+            <div class="form-stack" data-controller="map-rename-confirmation" data-map-rename-confirmation-original-name-value="{{ mapSettings.originalName }}">
+                {{ form_row(form.name, {attr: {'data-map-rename-confirmation-target': 'nameField', 'data-action': 'input->map-rename-confirmation#toggle'}}) }}
+                {% if isEdit %}
+                    {% set isRenameConfirmationShown = form.name.vars.value != mapSettings.originalName or form.renameConfirmed.vars.errors|length > 0 %}
+                    <div class="warning" data-map-rename-confirmation-target="confirmation"{% if not isRenameConfirmationShown %} hidden{% endif %}>
+                        <p>{{ mapSettings.describeRenameWarning(mapSettings.originalName) }}</p>
+                        <div class="checkbox-row">
+                            {{ form_widget(form.renameConfirmed) }}
+                            {{ form_label(form.renameConfirmed) }}
+                            {{ form_errors(form.renameConfirmed) }}
+                        </div>
+                    </div>
+                {% endif %}
+            </div>
+        </section>
+
+        <section class="card-section">
+            <h2>Vue de départ</h2>
+            <div class="form-stack">
+                <p class="field-help">Ce que montre la carte publique à l'ouverture, et tant qu'aucun objet n'a de position (carte fermée, source indisponible). Dès qu'un objet est localisé, la carte se recadre sur lui, sans zoomer plus près que ce zoom.</p>
+                <div class="start-view-layout" data-controller="map-center-picker">
+                    <div class="field">
+                        <div class="center-picker" data-map-center-picker data-map-center-picker-target="picker"
+                            data-fallback-latitude="{{ constant('App\\Model\\NewMapStartView::LATITUDE') }}"
+                            data-fallback-longitude="{{ constant('App\\Model\\NewMapStartView::LONGITUDE') }}"
+                            data-fallback-zoom-level="{{ constant('App\\Model\\NewMapStartView::PICKER_FALLBACK_ZOOM_LEVEL') }}">
+                            <p class="center-picker-status" data-map-center-picker-status data-map-center-picker-target="status">Chargement de la carte…</p>
+                            <div class="center-picker-map" data-map-center-picker-target="map"></div>
+                            <span class="center-picker-target" aria-hidden="true"></span>
+                        </div>
+                        <p class="field-help">Déplacez et zoomez la carte : son centre et son zoom remplissent la latitude, la longitude et le zoom.</p>
+                    </div>
+                    <div class="form-stack">
+                        <div class="field-grid">
+                            {{ form_row(form.defaultLatitude, {attr: {'data-map-center-picker-target': 'latitudeField', 'data-action': 'paste->map-center-picker#fillBothFieldsFromPaste change->map-center-picker#followFields'}}) }}
+                            {{ form_row(form.defaultLongitude, {attr: {'data-map-center-picker-target': 'longitudeField', 'data-action': 'paste->map-center-picker#fillBothFieldsFromPaste change->map-center-picker#followFields'}}) }}
+                        </div>
+                        {{ form_row(form.defaultZoomLevel, {attr: {'data-map-center-picker-target': 'zoomLevelField', 'data-action': 'change->map-center-picker#followFields'}}) }}
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="card-section">
+            <h2>Actualisation</h2>
+            <div class="form-stack">
+                {{ _self.fieldWithUnit(form.refreshIntervalInSeconds, 'secondes') }}
+                {% if mapSettings.isStoredRefreshIntervalRounded %}
+                    {{ _self.roundedStoredValueHelp(mapSettings.storedRefreshIntervalInMilliseconds, 'ms', mapSettings.storedRefreshIntervalInSecondsRoundedUp, 's') }}
+                {% endif %}
+                {{ _self.fieldWithUnit(form.lastKnownPositionMaxAgeInMinutes, 'minutes') }}
+                {% if mapSettings.isStoredLastKnownPositionMaxAgeRounded %}
+                    {{ _self.roundedStoredValueHelp(mapSettings.storedLastKnownPositionMaxAgeInSeconds, 's', mapSettings.storedLastKnownPositionMaxAgeInMinutesRoundedUp, 'min') }}
+                {% endif %}
+            </div>
+        </section>
+
+        <section class="card-section">
+            <h2>Message</h2>
+            <div class="form-stack">
+                {{ form_row(form.customMessage) }}
+            </div>
+        </section>
+
+        <div class="save-bar">
+            <div>
+                {{ include('admin/_save_bar_status.html.twig', {form: form}, with_context = false) }}
+                {% if isEdit %}
+                    <a class="button" data-discard-changes data-unsaved-changes-target="discardLink" data-action="click->unsaved-changes#discard" href="{{ path('admin_map_edit', {mapName: mapSheetHeader.name}) }}"{% if not (form.vars.submitted and not form.vars.valid) %} hidden{% endif %}>Annuler les modifications</a>
+                {% else %}
+                    <a class="button" href="{{ path('admin_map_list') }}">Annuler</a>
+                {% endif %}
+                <button type="submit" class="primary">{{ isEdit ? 'Enregistrer' : 'Créer la carte' }}</button>
+            </div>
+        </div>
+    {{ form_end(form) }}
+
+    {% if isEdit and mapSheetHeader.publicUrl is not null %}
+        <section class="card-section" data-embed-code-settings data-controller="embed-code-size" data-action="input->embed-code-size#rebuild change->embed-code-size#rebuildAfterChange pageshow@window->embed-code-size#rebuild">
+            <h2>Intégration</h2>
+            <div class="form-stack">
+                <p class="field-help">Sur un site, la taille de la carte est celle du cadre (iframe) : choisissez-la, puis copiez le code.</p>
+                <fieldset class="embed-size-field">
+                    <legend>Largeur</legend>
+                    <div class="embed-size-choices">
+                        <label class="embed-size-choice"><input type="radio" name="embed-width-mode" value="percent" data-embed-code-size-target="widthMode" checked> 100 %</label>
+                        <label class="embed-size-choice"><input type="radio" name="embed-width-mode" value="pixels" data-embed-code-size-target="widthMode"> En pixels</label>
+                        <span class="input-with-unit">
+                            <input type="number" min="100" step="1" value="600" data-embed-width-pixels data-embed-code-size-target="widthInPixels" aria-label="Largeur en pixels">
+                            <span class="input-unit">px</span>
+                        </span>
+                    </div>
+                </fieldset>
+                <div class="field">
+                    <label for="embed-height">Hauteur</label>
+                    <span class="input-with-unit">
+                        <input type="number" id="embed-height" min="100" step="1" value="400" data-embed-height data-embed-code-size-target="height">
+                        <span class="input-unit">px</span>
+                    </span>
+                </div>
+                {{ include('admin/map/_embed_code.html.twig', {mapId: mapSheetHeader.id, mapName: mapSheetHeader.name, publicUrl: mapSheetHeader.publicUrl, variant: 'settings'}, with_context = false) }}
+            </div>
+        </section>
+    {% endif %}
+
+    {% if isEdit %}
+        <section class="card-section danger-zone">
+            <p>Supprimer la carte, ses objets géolocalisés et ses règles horaires. Son adresse publique ne fonctionnera plus, y compris sur les sites où la carte est intégrée.</p>
+            {% embed 'admin/_confirmation_dialog.html.twig' with {dialogId: 'delete-map-dialog', confirmationPageUrl: path('admin_map_delete', {mapName: mapSheetHeader.name}), linkClass: 'button danger-quiet'} %}
+                {% block link_label %}Supprimer la carte<span class="visually-hidden"> {{ mapSheetHeader.name }}</span>{% endblock %}
+                {% block dialog_title %}Supprimer la carte « {{ mapSheetHeader.name }} » ?{% endblock %}
+                {% block confirmation %}{{ include('admin/map/_delete_confirmation.html.twig', {mapSummary: mapSheetHeader, isInDialog: true}, with_context = false) }}{% endblock %}
+            {% endembed %}
+        </section>
+    {% endif %}
+{% endblock %}

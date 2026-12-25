@@ -1,0 +1,15 @@
+{% extends 'admin/layout.html.twig' %}
+
+{% set backupCreatedAt = backup.formatCreatedAt(timeZone) %}
+
+{% block title %}Supprimer la sauvegarde du {{ backupCreatedAt }}{% endblock %}
+
+{% block body %}
+    <ol class="breadcrumb" aria-label="Fil d'Ariane">
+        <li><a href="{{ path('admin_backups') }}">Sauvegardes</a></li>
+        <li>Suppression</li>
+    </ol>
+    <h1>Supprimer la sauvegarde du {{ backupCreatedAt }} ?</h1>
+
+    {{ include('admin/backup/_delete_confirmation.html.twig', {backup: backup, isInDialog: false}, with_context = false) }}
+{% endblock %}

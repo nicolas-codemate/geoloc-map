@@ -1,0 +1,114 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional;
+
+use App\Enum\ConfigurationBackupReason;
+use App\Enum\ConfigurationBackupRecordingStatus;
+use App\Service\ConfigurationBackupRecorder;
+use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
+use App\Tests\Support\InMemoryBackupDestinationFilesystemAdapterFactory;
+use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use League\Flysystem\PhpseclibV3\UnableToConnectToSftpHost;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Security\Core\User\InMemoryUser;
+
+class AdministrationBackupDestinationSendTest extends WebTestCase
+{
+    use GeolocatedObjectsPoolCleanupTrait;
+    use TemporarySqliteDatabaseTrait;
+
+    private const string SFTP_DESTINATION_DSN = 'sftp://geoloc:Sftp-Password-Admin-Send-1d7a@backup.example.com/srv/geoloc';
+    private const string S3_DESTINATION_DSN = 's3://AKIAADMINSENDTEST:S3-Secret-Admin-Send-5e2c@geoloc-backups/production?region=eu-west-3';
+
+    private const string SFTP_DESTINATION = 'sftp://backup.example.com:22/srv/geoloc';
+    private const string S3_DESTINATION = 's3://s3.eu-west-3.amazonaws.com/geoloc-backups/production';
+
+    private const array FLEET_WITH_A_SANDBOX_OBJECT = [
+        'mapName' => 'fleet',
+        'objects' => [['name' => 'Truck', 'enable_sandbox' => true]],
+    ];
+
+    private string $geolocDataDirectory = '';
+
+    private string $maximumExecutionTimeBeforeTest;
+
+    protected function setUp(): void
+    {
+        $this->maximumExecutionTimeBeforeTest = (string) ini_get('max_execution_time');
+    }
+
+    public function testAdministrationSavePutsTheBackupOnEachDestinationAfterTheResponse(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithTwoDestinations();
+
+        $this->saveFleetZoomLevel($client);
+
+        self::assertResponseStatusCodeSame(303);
+        $backupFileNames = $this->findBackupFileNames();
+        $this->assertCount(1, $backupFileNames);
+        $this->assertSame($backupFileNames, $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->listStoredFileNames(self::SFTP_DESTINATION));
+        $this->assertSame($backupFileNames, $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->listStoredFileNames(self::S3_DESTINATION));
+        $this->assertSame($this->maximumExecutionTimeBeforeTest, ini_get('max_execution_time'), 'The time limit of the send does not outlive the send.');
+    }
+
+    public function testFailingDestinationKeepsTheSuccessMessageAndTheOtherDestinationReceivesTheBackup(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithTwoDestinations();
+        $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->failConnectionsTo(self::SFTP_DESTINATION, UnableToConnectToSftpHost::atHostname('backup.example.com'));
+
+        $this->saveFleetZoomLevel($client);
+
+        self::assertResponseStatusCodeSame(303);
+        $this->assertSame([], $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->listStoredFileNames(self::SFTP_DESTINATION));
+        $this->assertSame($this->findBackupFileNames(), $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->listStoredFileNames(self::S3_DESTINATION));
+        $redirectedCrawler = $client->followRedirect();
+        $this->assertSame('La carte « fleet » a été modifiée.', $redirectedCrawler->filter('p[role="status"]')->text());
+        $this->assertCount(0, $redirectedCrawler->filter('p[role="alert"]'));
+    }
+
+    public function testPublicMapPageSendsNothing(): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithTwoDestinations(withBackupWrittenBeforehand: true);
+        $this->assertCount(1, $this->findBackupFileNames());
+
+        $client->request('GET', '/fleet');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame([], $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->listStoredFileNames(self::SFTP_DESTINATION));
+        $this->assertSame([], $this->getService(InMemoryBackupDestinationFilesystemAdapterFactory::class)->listStoredFileNames(self::S3_DESTINATION));
+        $this->assertFileDoesNotExist($this->geolocDataDirectory . '/backup-destination-status.json');
+    }
+
+    private function saveFleetZoomLevel(KernelBrowser $client): void
+    {
+        $crawler = $client->request('GET', '/admin/maps/fleet/edit');
+        $client->submit($crawler->selectButton('Enregistrer')->form(['map_settings[defaultZoomLevel]' => '15']));
+    }
+
+    /**
+     * The client keeps its kernel between requests, so the destinations kept in memory survive the redirect.
+     */
+    private function createLoggedInAdministrationClientWithTwoDestinations(bool $withBackupWrittenBeforehand = false): KernelBrowser
+    {
+        $this->geolocDataDirectory = $this->useTemporarySqliteDatabase('database');
+        $adminPasswordHash = self::hashAdminPassword();
+        $this->replaceAdminPasswordHashEnvironmentValue($adminPasswordHash);
+        $this->replaceBackupDestinationsEnvironmentValue(self::SFTP_DESTINATION_DSN . ' ' . self::S3_DESTINATION_DSN);
+        $this->createDatabaseSchema(self::bootKernel());
+        $this->storeMapConfigurations([self::FLEET_WITH_A_SANDBOX_OBJECT]);
+        if ($withBackupWrittenBeforehand) {
+            $recordingResult = $this->getService(ConfigurationBackupRecorder::class)->record(ConfigurationBackupReason::Manual);
+            $this->assertSame(ConfigurationBackupRecordingStatus::Created, $recordingResult->status);
+        }
+        self::ensureKernelShutdown();
+
+        $client = static::createClient();
+        $client->disableReboot();
+        $client->loginUser(new InMemoryUser('admin', $adminPasswordHash, ['ROLE_ADMIN']), 'admin');
+
+        return $client;
+    }
+}

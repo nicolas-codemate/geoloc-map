@@ -1,0 +1,59 @@
+[
+    {
+        "mapName": "delivery_fleet",
+        "default_latitude": 48.8575,
+        "default_longitude": 2.3514,
+        "default_zoom_level": 12,
+        "refresh_interval": 1500,
+        "last_known_position_max_age": 90,
+        "time_ranges": [
+            {
+                "days": ["Mondy", "Tuesday"],
+                "startTime": "08:00",
+                "endTime": "24:00"
+            },
+            {
+                "days": ["Wednesday"],
+                "startTime": "Open"
+            }
+        ],
+        "objects": [
+            {
+                "name": "Van",
+                "url": "/api/van",
+                "latitude_json_path": "lat",
+                "longitude_json_path": "lng"
+            },
+            {
+                "name": "Bike",
+                "enable_sandbox": true
+            }
+        ]
+    },
+    "not a map",
+    {
+        "mapName": "delivery_fleet",
+        "default_zoom_level": 3
+    },
+    {
+        "mapName": "Delivery_Fleet"
+    },
+    {
+        "mapName": "my car",
+        "custom_message": "Ouvert le matin",
+        "time_ranges": [
+            {
+                "days": ["Monday"],
+                "startTime": "18h00",
+                "endTime": "20:00"
+            }
+        ]
+    },
+    {
+        "mapName": "Admin",
+        "time_ranges": "always"
+    },
+    {
+        "mapName": "fleet/north"
+    }
+]

@@ -1,0 +1,7 @@
+key_management:
+    clients:
+        geoloc: 'service://app.geoloc_sodium_kms'
+    # The key and the parent type are authenticated with every stored value: changing either makes existing values unreadable.
+    doctrine_dbal:
+        types:
+            geoloc_encrypted_json: { type: json, key: geoloc_master }

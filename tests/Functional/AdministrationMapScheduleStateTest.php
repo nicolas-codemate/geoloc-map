@@ -1,0 +1,72 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional;
+
+use App\Tests\Support\AdministrationPageAssertionsTrait;
+use App\Tests\Support\GeolocatedObjectsPoolCleanupTrait;
+use App\Tests\Support\LoggedInAdministrationClientTrait;
+use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use App\Tests\Support\TimeRulesPageTrait;
+use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
+
+class AdministrationMapScheduleStateTest extends WebTestCase
+{
+    use AdministrationPageAssertionsTrait;
+    use ClockSensitiveTrait;
+    use GeolocatedObjectsPoolCleanupTrait;
+    use InteractsWithLiveComponents;
+    use LoggedInAdministrationClientTrait;
+    use TemporarySqliteDatabaseTrait;
+    use TimeRulesPageTrait;
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function instantsWithExpectedStateProvider(): iterable
+    {
+        yield 'Friday during the opening hours' => ['2025-06-13 17:00:00', true];
+        yield 'Friday on the last open minute' => ['2025-06-13 18:00:00', true];
+        yield 'Friday one minute after the closing hour' => ['2025-06-13 18:01:00', false];
+        yield 'Bastille Day on a Monday' => ['2025-07-14 10:00:00', false];
+        yield 'Saturday without rule' => ['2025-06-14 10:00:00', false];
+    }
+
+    #[DataProvider('instantsWithExpectedStateProvider')]
+    public function testTheAdministrationAndThePublicPageAgreeAtTheSameInstant(string $instant, bool $expectedIsOpen): void
+    {
+        $client = $this->createLoggedInAdministrationClientWithMaps([
+            [
+                'mapName' => 'fleet',
+                'time_ranges' => [
+                    ['days' => ['french_holidays'], 'startTime' => 'closed'],
+                    ['days' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'], 'startTime' => '08:00', 'endTime' => '18:00'],
+                ],
+                'objects' => [
+                    ['name' => 'Truck', 'url' => 'https://api.example.com/truck', 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lng', 'enable_sandbox' => true],
+                ],
+            ],
+        ]);
+        static::mockTime(new DateTimeImmutable($instant));
+
+        $listCrawler = $client->request('GET', '/admin');
+        $isOpenInTheList = 1 === $this->findMapRow($listCrawler, 'fleet')->filter('.schedule-state-open')->count();
+
+        $timeRulesCrawler = $client->request('GET', $this->timeRulesUrl('fleet'));
+        $isOpenInTheSentence = str_starts_with($timeRulesCrawler->filter('[data-schedule-state]')->text(), 'Actuellement ouverte');
+
+        $visitorClient = new KernelBrowser($client->getKernel());
+        $publicPage = $this->createLiveComponent('MapLive', ['mapName' => 'fleet'], $visitorClient);
+        $publicPageShowsObjects = $publicPage->call('refreshMap')->component()->hasMarkers;
+
+        $this->assertSame($expectedIsOpen, $isOpenInTheList);
+        $this->assertSame($expectedIsOpen, $isOpenInTheSentence);
+        $this->assertSame($expectedIsOpen, $publicPageShowsObjects);
+    }
+}

@@ -1,0 +1,60 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Model;
+
+use App\Enum\ConfigurationBackupRecordingStatus;
+use DateTimeImmutable;
+use DateTimeZone;
+use InvalidArgumentException;
+use LogicException;
+
+final readonly class ScheduledConfigurationBackupRun
+{
+    // A run starts on time give or take the worker's polling, so a short delay is not reported as overdue.
+    private const string OVERDUE_TOLERANCE = '-1 hour';
+
+    /**
+     * @param DateTimeImmutable|null $ranAt null when the scheduler service started but has not run yet
+     * @param ConfigurationBackupRecordingStatus|null $status null when $ranAt is null, set otherwise
+     * @param DateTimeImmutable $nextRunAt moved forward by each completed run only, so a stopped scheduler leaves it in the past
+     * @param string $scheduleExpression the cron expression $nextRunAt was computed from
+     */
+    public function __construct(
+        public ?DateTimeImmutable $ranAt,
+        public ?ConfigurationBackupRecordingStatus $status,
+        public DateTimeImmutable $nextRunAt,
+        public string $scheduleExpression,
+    ) {
+        $hasRanAt = null !== $ranAt;
+        $hasStatus = null !== $status;
+        if ($hasRanAt !== $hasStatus) {
+            throw new InvalidArgumentException('A scheduled backup run has both a date and a result, or neither.');
+        }
+    }
+
+    public function isOverdue(DateTimeImmutable $now): bool
+    {
+        return $this->nextRunAt < $now->modify(self::OVERDUE_TOLERANCE);
+    }
+
+    public function formatRanAt(DateTimeZone $timeZone): string
+    {
+        $ranAt = $this->ranAt ?? throw new LogicException('A scheduled backup that has not run yet has no run date.');
+
+        return DisplayedDateTime::formatInTimeZone($ranAt, $timeZone);
+    }
+
+    public function formatNextRunAt(DateTimeZone $timeZone): string
+    {
+        return DisplayedDateTime::formatInTimeZone($this->nextRunAt, $timeZone);
+    }
+
+    public function getFrenchResultLabel(): string
+    {
+        $status = $this->status ?? throw new LogicException('A scheduled backup that has not run yet has no result.');
+
+        return $status->getFrenchLabel();
+    }
+}

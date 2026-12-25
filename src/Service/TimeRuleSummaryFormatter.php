@@ -1,0 +1,160 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service;
+
+use App\Enum\DayMatcherType;
+use App\Enum\FrenchDateFormat;
+use App\Enum\FrenchHoliday;
+use App\Enum\TimeRuleMode;
+use App\Enum\Weekday;
+use App\Exception\InvalidDayMatcherException;
+use App\Model\DayMatcher;
+
+final readonly class TimeRuleSummaryFormatter
+{
+    private const int MINIMUM_CONSECUTIVE_WEEKDAYS_FOR_A_RANGE = 3;
+
+    /**
+     * @param list<string> $pivotDays
+     * @param list<array{startTime: string, endTime: string}> $timeSlots
+     */
+    public function summarize(array $pivotDays, TimeRuleMode $mode, array $timeSlots): string
+    {
+        $summary = sprintf('%s : %s', $this->describeDays($pivotDays), $this->describeMode($mode, $timeSlots));
+
+        return mb_strtoupper(mb_substr($summary, 0, 1)) . mb_substr($summary, 1);
+    }
+
+    /**
+     * @param list<string> $pivotDays
+     */
+    private function describeDays(array $pivotDays): string
+    {
+        $weekdays = [];
+        $includesAllFrenchHolidays = false;
+        $holidays = [];
+        $fixedMonthDays = [];
+        $fullDates = [];
+        $unrecognizedDays = [];
+
+        foreach ($pivotDays as $pivotDay) {
+            try {
+                $dayMatcher = DayMatcher::fromString($pivotDay);
+            } catch (InvalidDayMatcherException) {
+                $unrecognizedDays[] = $pivotDay;
+
+                continue;
+            }
+
+            match ($dayMatcher->getType()) {
+                DayMatcherType::DayOfWeek => $weekdays[$dayMatcher->getWeekday()->value] = $dayMatcher->getWeekday(),
+                DayMatcherType::AllFrenchHolidays => $includesAllFrenchHolidays = true,
+                DayMatcherType::Holiday => $holidays[$dayMatcher->getHoliday()->getKeyword()] = $dayMatcher->getHoliday(),
+                DayMatcherType::FixedMonthDay => $fixedMonthDays[$dayMatcher->getFixedMonthDay()] = FrenchDateFormat::DayAndMonth->formatPivotDate($dayMatcher->getFixedMonthDay()),
+                DayMatcherType::FullDate => $fullDates[$dayMatcher->getFullDate()] = FrenchDateFormat::DayMonthAndYear->formatPivotDate($dayMatcher->getFullDate()),
+            };
+        }
+
+        $parts = $this->describeWeekdays(array_values($weekdays));
+
+        $includesEveryHolidayKeyword = FrenchHoliday::areAllIncluded(array_values($holidays));
+
+        if ($includesAllFrenchHolidays || $includesEveryHolidayKeyword) {
+            $parts[] = 'jours fériés';
+        }
+
+        if (!$includesEveryHolidayKeyword) {
+            foreach (FrenchHoliday::inCalendarOrder(array_values($holidays)) as $holiday) {
+                $parts[] = $holiday->getFrenchLabel();
+            }
+        }
+
+        return FrenchListJoiner::joinWithCommasAndAnd([...$parts, ...array_values($fixedMonthDays), ...array_values($fullDates), ...$unrecognizedDays]);
+    }
+
+    /**
+     * @param list<Weekday> $selectedWeekdays
+     *
+     * @return list<string>
+     */
+    private function describeWeekdays(array $selectedWeekdays): array
+    {
+        if ([] === $selectedWeekdays) {
+            return [];
+        }
+
+        if (count($selectedWeekdays) === count(Weekday::cases())) {
+            return ['tous les jours'];
+        }
+
+        $orderedWeekdays = array_values(array_filter(
+            Weekday::cases(),
+            static fn (Weekday $weekday): bool => in_array($weekday, $selectedWeekdays, true),
+        ));
+
+        $descriptions = [];
+        foreach ($this->groupConsecutiveWeekdays($orderedWeekdays) as $consecutiveWeekdays) {
+            $firstWeekday = $consecutiveWeekdays[0];
+            $lastWeekday = $consecutiveWeekdays[count($consecutiveWeekdays) - 1];
+
+            if (count($consecutiveWeekdays) >= self::MINIMUM_CONSECUTIVE_WEEKDAYS_FOR_A_RANGE) {
+                $descriptions[] = sprintf('du %s au %s', mb_strtolower($firstWeekday->getFrenchLabel()), mb_strtolower($lastWeekday->getFrenchLabel()));
+
+                continue;
+            }
+
+            foreach ($consecutiveWeekdays as $weekday) {
+                $descriptions[] = mb_strtolower($weekday->getFrenchLabel());
+            }
+        }
+
+        return $descriptions;
+    }
+
+    /**
+     * @param list<Weekday> $orderedWeekdays
+     *
+     * @return list<list<Weekday>>
+     */
+    private function groupConsecutiveWeekdays(array $orderedWeekdays): array
+    {
+        $positionByWeekday = array_flip(array_map(static fn (Weekday $weekday): string => $weekday->value, Weekday::cases()));
+
+        $groups = [];
+        $currentGroup = [];
+        $previousPosition = null;
+
+        foreach ($orderedWeekdays as $weekday) {
+            $position = $positionByWeekday[$weekday->value];
+
+            if (null !== $previousPosition && $position !== $previousPosition + 1) {
+                $groups[] = $currentGroup;
+                $currentGroup = [];
+            }
+
+            $currentGroup[] = $weekday;
+            $previousPosition = $position;
+        }
+
+        $groups[] = $currentGroup;
+
+        return $groups;
+    }
+
+    /**
+     * @param list<array{startTime: string, endTime: string}> $timeSlots
+     */
+    private function describeMode(TimeRuleMode $mode, array $timeSlots): string
+    {
+        return match ($mode) {
+            TimeRuleMode::TimeSlots => FrenchListJoiner::joinWithCommasAndAnd(array_map(
+                static fn (array $timeSlot): string => sprintf('%s à %s', FrenchHourFormatter::formatPivotTime($timeSlot['startTime']), FrenchHourFormatter::formatPivotTime($timeSlot['endTime'])),
+                $timeSlots,
+            )),
+            TimeRuleMode::OpenAllDay => 'ouvert toute la journée',
+            TimeRuleMode::ClosedAllDay => 'fermé',
+        };
+    }
+}

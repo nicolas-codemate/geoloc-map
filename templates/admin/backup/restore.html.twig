@@ -1,0 +1,59 @@
+{% extends 'admin/layout.html.twig' %}
+{% from 'admin/_macros.html.twig' import count_with_noun %}
+
+{% block title %}{{ restoreHeading }}{% endblock %}
+
+{% block body %}
+    <ol class="breadcrumb" aria-label="Fil d'Ariane">
+        <li><a href="{{ path('admin_backups') }}">Sauvegardes</a></li>
+        <li>Restauration</li>
+    </ol>
+    <h1>{{ restoreHeading }}</h1>
+
+    <p>Toute la configuration actuelle sera remplacée par celle {{ restoreSource }} ({{ count_with_noun(restoredMapCount, 'carte', 'cartes') }}). La configuration actuelle est d'abord sauvegardée (« Avant restauration ») quand elle contient des cartes ; si elle ne peut pas l'être, la restauration est refusée.</p>
+
+    {% if refusedBackupErrors is not empty %}
+        <div role="alert" data-refused-file-errors>
+            <h2>La sauvegarde a été refusée</h2>
+            <ul>
+                {% for refusedBackupError in refusedBackupErrors %}
+                    <li>{{ refusedBackupError }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+    {% endif %}
+
+    {% if restorePreview is not null %}
+        {{ include('admin/configuration/_preview_maps.html.twig', {preview: restorePreview, warnings: restoreWarnings, warningsIntroduction: "Ces valeurs seront restaurées avec la valeur par défaut indiquée, ignorées ou gardées telles qu'elles étaient enregistrées, comme l'indique chaque avertissement."}, with_context = false) }}
+
+        <section>
+            <form method="post" action="{{ restoreFormAction }}" class="form-stack">
+                <input type="hidden" name="_token" value="{{ csrf_token(restoreTokenId) }}">
+                {% for hiddenFieldName, hiddenFieldValue in restoreHiddenFields %}
+                    <input type="hidden" name="{{ hiddenFieldName }}" value="{{ hiddenFieldValue }}">
+                {% endfor %}
+                {% if restorePreview.holdsUnreadableStoredObjects() %}
+                    <p id="allowRestoreWithoutPriorBackupUnreadableObjects" data-unreadable-stored-objects>{{ constant('App\\Form\\RestoreWithoutPriorBackupOption::UNREADABLE_CURRENT_CONFIGURATION_FORMAT')|format(restorePreview.joinUnreadableStoredObjectLabels()) }} Restaurer sans la sauvegarder les perdrait sans retour possible.</p>
+                    <div class="checkbox-row">
+                        <input type="checkbox" id="allowRestoreWithoutPriorBackup" name="allowRestoreWithoutPriorBackup" value="1" aria-describedby="allowRestoreWithoutPriorBackupUnreadableObjects allowRestoreWithoutPriorBackupConsequence">
+                        <label for="allowRestoreWithoutPriorBackup">{{ constant('App\\Form\\RestoreWithoutPriorBackupOption::LABEL') }}</label>
+                        <p class="help-text" id="allowRestoreWithoutPriorBackupConsequence">{{ constant('App\\Form\\RestoreWithoutPriorBackupOption::CONSEQUENCE') }}</p>
+                    </div>
+                {% endif %}
+                <div class="button-row align-end">
+                    {% if restoreCancelForm is null %}
+                        <a class="button" href="{{ path('admin_backups') }}">Annuler</a>
+                    {% else %}
+                        <button type="submit" form="restoreCancelForm">Annuler</button>
+                    {% endif %}
+                    <button type="submit" class="danger">Restaurer</button>
+                </div>
+            </form>
+            {% if restoreCancelForm is not null %}
+                <form method="post" action="{{ restoreCancelForm.action }}" id="restoreCancelForm" hidden>
+                    <input type="hidden" name="_token" value="{{ csrf_token(restoreCancelForm.tokenId) }}">
+                </form>
+            {% endif %}
+        </section>
+    {% endif %}
+{% endblock %}

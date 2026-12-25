@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    {# Turbo prefetches links on hover and keeps visited pages in its cache, which would show admin pages after logout. #}
+    <meta name="turbo-prefetch" content="false">
+    <meta name="turbo-cache-control" content="no-cache">
+    <title>{% block title %}Administration{% endblock %} — geoloc-map</title>
+    <link rel="icon" href="{{ asset('images/favicon.svg') }}" type="image/svg+xml">
+    {% block importmap %}{{ importmap('admin') }}{% endblock %}
+</head>
+<body data-controller="repeated-submission" data-action="submit->repeated-submission#refuse:capture turbo:submit-end->repeated-submission#waitForTheNextPage">
+{% if app.user %}
+    <header class="app-header">
+        <nav aria-label="Administration">
+            <a class="app-name" href="{{ path('admin_map_list') }}">geoloc-map <span>Administration</span></a>
+            <ul>
+                {% set currentRoute = app.current_route|default('') %}
+                <li><a href="{{ path('admin_map_list') }}"{% if currentRoute starts with 'admin_map_' %} aria-current="page"{% endif %}>Cartes</a></li>
+                <li><a href="{{ path('admin_configuration') }}"{% if currentRoute starts with 'admin_configuration' %} aria-current="page"{% endif %}>Export et import</a></li>
+                <li><a href="{{ path('admin_backups') }}"{% if currentRoute starts with 'admin_backup' %} aria-current="page"{% endif %}>Sauvegardes</a></li>
+            </ul>
+            <form method="post" action="{{ path('_logout_admin') }}" data-turbo="false">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
+                <button type="submit" class="quiet">Déconnexion</button>
+            </form>
+        </nav>
+    </header>
+{% endif %}
+{% if not hidePendingFlashMessages|default(false) %}
+    {% set flashRoleByType = {success: 'status', info: 'status', warning: 'alert', error: 'alert'} %}
+    {% for flashType, flashMessages in app.flashes(flashRoleByType|keys) %}
+        {% for flashMessage in flashMessages %}
+            <p role="{{ flashRoleByType[flashType] }}" class="flash-message" data-flash-type="{{ flashType }}"{% if flashType == 'success' and hasEditedForm|default(false) %} data-controller="flash-message" data-action="unsaved-changes:changed@window->flash-message#hide"{% endif %}>{{ flashMessage }}</p>
+        {% endfor %}
+    {% endfor %}
+{% endif %}
+<main{% if sourceStatesUrl|default is not empty %} data-controller="source-states" data-source-states-url="{{ sourceStatesUrl }}" data-action="visibilitychange@document->source-states#refreshWhenPageBecomesVisible"{% endif %}>
+    {% block body %}{% endblock %}
+</main>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{% from 'admin/_macros.html.twig' import count_with_noun %}
+<p>{{ backup.reason.frenchLabel }}, {{ count_with_noun(backup.mapCount, 'carte', 'cartes') }}.</p>
+
+{{ include('admin/_confirmation_form.html.twig', {
+    action: path('admin_backup_delete', {backupId: backup.id}),
+    csrfTokenId: 'delete-backup-' ~ backup.id,
+    cancelUrl: path('admin_backups'),
+    submitLabel: 'Supprimer définitivement',
+    isInDialog: isInDialog,
+}, with_context = false) }}

@@ -1,0 +1,77 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controller\Admin;
+
+use App\Enum\GeolocObjectsImportProposalStatus;
+use App\Model\GeolocObjectsImportProposal;
+use App\Model\MapConfigurationImportAnalysisResult;
+use App\Service\GeolocObjectsImportPreviewSession;
+use App\Service\GeolocObjectsImportProposalReader;
+use App\Service\MapConfigurationImporter;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+
+class AdministrationGeolocObjectsImportPreviewController extends AbstractController
+{
+    use RedirectsWithFlashTrait;
+
+    public const string BASE_HOLDS_MAPS_MESSAGE = "La base contient déjà des cartes : l'import de GEOLOC_OBJECTS n'est proposé que pour une base vide.";
+
+    private const string NOTHING_TO_IMPORT_MESSAGE = 'GEOLOC_OBJECTS ne contient aucune carte : rien à importer.';
+
+    public function __construct(
+        private readonly GeolocObjectsImportProposalReader $geolocObjectsImportProposalReader,
+        private readonly MapConfigurationImporter $mapConfigurationImporter,
+        private readonly GeolocObjectsImportPreviewSession $geolocObjectsImportPreviewSession,
+    ) {
+    }
+
+    #[Route('/admin/configuration/geoloc-objects', name: 'admin_geoloc_objects_import_preview', methods: ['GET'])]
+    public function __invoke(): Response
+    {
+        $proposal = $this->geolocObjectsImportProposalReader->read();
+
+        return match ($proposal->status) {
+            GeolocObjectsImportProposalStatus::BaseHoldsMaps => $this->redirectWithFlash('error', self::BASE_HOLDS_MAPS_MESSAGE, 'admin_map_list'),
+            GeolocObjectsImportProposalStatus::NothingToImport => $this->redirectWithFlash('info', self::NOTHING_TO_IMPORT_MESSAGE, 'admin_map_list'),
+            // The map list explains why GEOLOC_OBJECTS cannot be read and what to do.
+            GeolocObjectsImportProposalStatus::Unreadable => $this->redirectToRoute('admin_map_list', [], Response::HTTP_SEE_OTHER),
+            GeolocObjectsImportProposalStatus::NoImportableMap => $this->renderNoImportableMap($proposal->getAnalysisResult()),
+            GeolocObjectsImportProposalStatus::Importable => $this->renderImportablePreview($proposal),
+        };
+    }
+
+    private function renderImportablePreview(GeolocObjectsImportProposal $proposal): Response
+    {
+        $tolerantAnalysisResult = $proposal->getAnalysisResult();
+        $configurationFingerprint = $proposal->getConfigurationFingerprint();
+        $importPreview = $this->mapConfigurationImporter->buildPreview($tolerantAnalysisResult);
+
+        // A map stored since the proposal was read: the base is no longer empty, so nothing is proposed any more.
+        if ($importPreview->configurationFingerprint !== $configurationFingerprint) {
+            return $this->redirectWithFlash('error', self::BASE_HOLDS_MAPS_MESSAGE, 'admin_map_list');
+        }
+
+        $this->geolocObjectsImportPreviewSession->remember($proposal->getContentFingerprint(), $configurationFingerprint);
+
+        return $this->render('admin/configuration/geoloc_objects_preview.html.twig', [
+            'importedMapCount' => $tolerantAnalysisResult->countMaps(),
+            'importWarnings' => $tolerantAnalysisResult->warnings,
+            'importPreview' => $importPreview,
+        ]);
+    }
+
+    private function renderNoImportableMap(MapConfigurationImportAnalysisResult $tolerantAnalysisResult): Response
+    {
+        $this->geolocObjectsImportPreviewSession->forget();
+
+        return $this->render('admin/configuration/geoloc_objects_preview.html.twig', [
+            'importErrors' => $tolerantAnalysisResult->errors,
+            'importWarnings' => $tolerantAnalysisResult->warnings,
+            'importPreview' => null,
+        ]);
+    }
+}

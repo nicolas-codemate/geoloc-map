@@ -1,0 +1,136 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Form\Model;
+
+use App\Entity\TimeRuleDefinition;
+use App\Enum\DayMatcherType;
+use App\Enum\FrenchHoliday;
+use App\Enum\TimeRuleMode;
+use App\Enum\Weekday;
+use App\Exception\InvalidDayMatcherException;
+use App\Model\DayMatcher;
+use App\Validator\TimeRuleDaysRequirements;
+use App\Validator\TimeSlotsRequirements;
+use LogicException;
+use Symfony\Component\Validator\Constraints as Assert;
+
+final class TimeRuleSettings
+{
+    /** @var list<Weekday> */
+    public array $weekdays = [];
+
+    public bool $allFrenchHolidays = false;
+
+    /** @var list<FrenchHoliday> */
+    public array $holidays = [];
+
+    /** @var list<string> */
+    public array $dates = [];
+
+    #[Assert\NotNull(message: 'Choisissez un mode.')]
+    public ?TimeRuleMode $mode = TimeRuleMode::TimeSlots;
+
+    /** @var list<TimeSlotSettings> */
+    public array $timeSlots = [];
+
+    public static function fromTimeRuleDefinition(TimeRuleDefinition $timeRuleDefinition): self
+    {
+        $timeRuleSettings = new self();
+        $timeRuleSettings->mode = $timeRuleDefinition->getMode();
+
+        $storedHolidays = [];
+
+        foreach ($timeRuleDefinition->getDays() as $storedDay) {
+            try {
+                $dayMatcher = DayMatcher::fromString($storedDay);
+            } catch (InvalidDayMatcherException) {
+                continue;
+            }
+
+            match ($dayMatcher->getType()) {
+                DayMatcherType::DayOfWeek => $timeRuleSettings->weekdays[] = $dayMatcher->getWeekday(),
+                DayMatcherType::AllFrenchHolidays => $timeRuleSettings->allFrenchHolidays = true,
+                DayMatcherType::Holiday => $storedHolidays[] = $dayMatcher->getHoliday(),
+                DayMatcherType::FixedMonthDay => $timeRuleSettings->dates[] = $dayMatcher->getFixedMonthDay(),
+                DayMatcherType::FullDate => $timeRuleSettings->dates[] = $dayMatcher->getFullDate(),
+            };
+        }
+
+        if ($timeRuleSettings->allFrenchHolidays || FrenchHoliday::areAllIncluded($storedHolidays)) {
+            $timeRuleSettings->allFrenchHolidays = true;
+            $timeRuleSettings->holidays = FrenchHoliday::cases();
+        } else {
+            $timeRuleSettings->holidays = FrenchHoliday::inCalendarOrder($storedHolidays);
+        }
+
+        foreach ($timeRuleDefinition->getTimeSlots() as $storedTimeSlot) {
+            $timeSlotSettings = new TimeSlotSettings();
+            $timeSlotSettings->startTime = $storedTimeSlot['startTime'];
+            $timeSlotSettings->endTime = $storedTimeSlot['endTime'];
+            $timeRuleSettings->timeSlots[] = $timeSlotSettings;
+        }
+
+        return $timeRuleSettings;
+    }
+
+    /**
+     * @return list<string>
+     */
+    #[TimeRuleDaysRequirements(showsDatesInFrench: true)]
+    public function getPivotDays(): array
+    {
+        $pivotDays = [];
+
+        foreach (Weekday::cases() as $weekday) {
+            if (in_array($weekday, $this->weekdays, true)) {
+                $pivotDays[] = $weekday->value;
+            }
+        }
+
+        if ($this->allFrenchHolidays || FrenchHoliday::areAllIncluded($this->holidays)) {
+            $pivotDays[] = DayMatcher::ALL_FRENCH_HOLIDAYS_KEYWORD;
+        } else {
+            foreach (FrenchHoliday::inCalendarOrder($this->holidays) as $holiday) {
+                $pivotDays[] = $holiday->getKeyword();
+            }
+        }
+
+        return [...$pivotDays, ...$this->dates];
+    }
+
+    /**
+     * @return list<array{startTime: string, endTime: string}>|null
+     */
+    #[TimeSlotsRequirements(showsTimesInFrench: true)]
+    public function getPivotTimeSlots(): ?array
+    {
+        if (TimeRuleMode::TimeSlots !== $this->mode) {
+            return null;
+        }
+
+        $pivotTimeSlots = [];
+        foreach ($this->timeSlots as $timeSlot) {
+            $pivotTimeSlots[] = ['startTime' => $timeSlot->startTime ?? '', 'endTime' => $timeSlot->endTime ?? ''];
+        }
+
+        return $pivotTimeSlots;
+    }
+
+    /**
+     * @return array{days: list<string>, mode: TimeRuleMode, timeSlots: list<array{startTime: string, endTime: string}>}
+     */
+    public function toTimeRuleValues(): array
+    {
+        if (null === $this->mode) {
+            throw new LogicException('A time rule without mode cannot be stored.');
+        }
+
+        return [
+            'days' => $this->getPivotDays(),
+            'mode' => $this->mode,
+            'timeSlots' => $this->getPivotTimeSlots() ?? [],
+        ];
+    }
+}

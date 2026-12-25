@@ -1,0 +1,3 @@
+{% for mapId, sourcesSummary in sourcesSummariesByMapId %}
+    {{ include('admin/map/_sources_state_badge.html.twig', {mapId: mapId, sourcesSummary: sourcesSummary, isPrefixed: false}, with_context = false) }}
+{% endfor %}

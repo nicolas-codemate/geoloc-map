@@ -1,0 +1,63 @@
+<section class="card-section upcoming-days" data-upcoming-days data-saved-rules-feedback aria-labelledby="upcoming-days-title">
+    <h2 id="upcoming-days-title">Semaine du {{ (upcomingDays|first).fullName }}</h2>
+    <p class="muted small">Fuseau horaire : {{ timeZoneName }}.</p>
+    <nav class="week-navigation" aria-label="Semaine affichée" data-week-navigation>
+        <div class="button-row">
+            {% if weekNavigation.previousMonday is not null %}
+                <a class="button small" href="{{ path('admin_map_time_rules', {mapName: mapName, (shownWeekQueryParameter): weekNavigation.previousMonday}) }}"><span aria-hidden="true">‹</span><span class="visually-hidden-on-narrow-screens"> Semaine précédente</span></a>
+            {% endif %}
+            {% if not weekNavigation.isCurrentWeek %}
+                <a class="button small" href="{{ path('admin_map_time_rules', {mapName: mapName}) }}">Cette semaine</a>
+            {% endif %}
+            {% if weekNavigation.nextMonday is not null %}
+                <a class="button small" href="{{ path('admin_map_time_rules', {mapName: mapName, (shownWeekQueryParameter): weekNavigation.nextMonday}) }}"><span class="visually-hidden-on-narrow-screens">Semaine suivante </span><span aria-hidden="true">›</span></a>
+            {% endif %}
+        </div>
+        <form method="get" action="{{ path('admin_map_time_rules', {mapName: mapName}) }}" class="week-picker">
+            <label for="week-picker-day">Semaine du jour</label>
+            <input type="date" id="week-picker-day" name="{{ shownWeekQueryParameter }}" value="{{ weekNavigation.shownMonday }}" min="{{ weekNavigation.earliestDay }}" max="{{ weekNavigation.latestDay }}" required>
+            <button type="submit" class="small">Afficher</button>
+        </form>
+    </nav>
+    {% if manualClosureEndDescription is not null %}
+        <p class="small" data-upcoming-days-closure>La carte est fermée manuellement {{ manualClosureEndDescription }}. La grille montre ses règles horaires, qui s'appliquent de nouveau à la réouverture.</p>
+    {% endif %}
+
+    <div class="upcoming-days-grid" aria-hidden="true">
+        <div class="upcoming-days-scale">
+            <div class="upcoming-days-track">
+                {% for hour in [0, 6, 12, 18, 24] %}
+                    <span class="upcoming-days-scale-hour" style="--period-start: {{ hour / 24 * 100 }}%">{{ hour }}h</span>
+                {% endfor %}
+            </div>
+        </div>
+        {% for day in upcomingDays %}
+            <div class="upcoming-day">
+                <span class="upcoming-day-heading">{{ day.heading }}</span>
+                <span class="upcoming-day-marker-slot">
+                    {% if day.particularDayLabel is not null %}
+                        <span class="upcoming-day-marker">{{ day.particularDayLabel }}</span>
+                    {% endif %}
+                </span>
+                <div class="upcoming-days-track">
+                    {% for period in day.periods %}
+                        <span class="upcoming-day-period" style="--period-start: {{ period.startPercent }}%; --period-length: {{ period.lengthPercent }}%"></span>
+                    {% endfor %}
+                </div>
+                <ul class="upcoming-day-hours">
+                    {% for period in day.periods %}
+                        <li>{{ period.label }}</li>
+                    {% else %}
+                        <li>fermé</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        {% endfor %}
+    </div>
+
+    <ul class="upcoming-days-text visually-hidden" data-upcoming-days-text>
+        {% for day in upcomingDays %}
+            <li>{{ day.fullName }}{% if day.particularDayLabel is not null %} ({{ day.particularDayLabel }}){% endif %} : {{ day.periodsDescription }}</li>
+        {% endfor %}
+    </ul>
+</section>

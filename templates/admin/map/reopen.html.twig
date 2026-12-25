@@ -1,0 +1,16 @@
+{% extends 'admin/layout.html.twig' %}
+
+{% block title %}Rouvrir la carte « {{ mapName }} »{% endblock %}
+
+{% block body %}
+    <ol class="breadcrumb" aria-label="Fil d'Ariane">
+        <li><a href="{{ path('admin_map_list') }}">Cartes</a></li>
+        <li><a href="{{ path('admin_map_edit', {mapName: mapName}) }}">{{ mapName }}</a></li>
+        <li>Réouverture</li>
+    </ol>
+    <h1>Rouvrir la carte « {{ mapName }} » ?</h1>
+
+    <section>
+        {{ include('admin/map/_reopen_confirmation.html.twig', {mapId: mapId, mapName: mapName, returnTab: returnTab, isInDialog: false}, with_context = false) }}
+    </section>
+{% endblock %}

@@ -1,0 +1,245 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Integration\BackupDestination;
+
+use App\Enum\BackupDestinationFailure;
+use App\Enum\BackupDestinationSynchronizationTrigger;
+use App\Enum\ConfigurationBackupReason;
+use App\Model\BackupDestinationSynchronizationResult;
+use App\Model\ConfigurationBackup;
+use App\Service\BackupDestinationFilesystemAdapterFactory;
+use App\Service\BackupDestinationStatusStore;
+use App\Service\BackupDestinationSynchronizer;
+use App\Service\ConfigurationBackupStore;
+use App\Service\ConfiguredBackupDestinations;
+use App\Service\DataDirectoryJsonFile;
+use App\Service\FileEncrypter;
+use App\Service\GeolocDataDirectory;
+use App\Service\OwnerOnlyFileWriter;
+use App\Tests\Support\BackupDestinationSynchronizerBuilder;
+use App\Tests\Support\BackupEmailSenderBuilder;
+use App\Tests\Support\BufferedLogMessagesTrait;
+use App\Tests\Support\ConfigurationBackupStoreBuilder;
+use App\Tests\Support\ConfiguredBackupEmailDestinationBuilder;
+use App\Tests\Support\RealBackupDestinationTrait;
+use App\Tests\Support\TemporarySqliteDatabaseTrait;
+use League\Flysystem\Filesystem as FlysystemFilesystem;
+use PHPUnit\Framework\Attributes\Group;
+use Psr\Log\LogLevel;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Clock\NativeClock;
+use Symfony\Component\ErrorHandler\BufferingLogger;
+use Symfony\Component\Filesystem\Filesystem;
+
+#[Group('backup-destinations')]
+class SynchronizerAgainstRealServersTest extends KernelTestCase
+{
+    use BufferedLogMessagesTrait;
+    use RealBackupDestinationTrait;
+    use TemporarySqliteDatabaseTrait;
+
+    private const string FOREIGN_FILE_NAME = 'notes.txt';
+
+    // The fixture of the sftp server holds three backups of January 2020 there, owned by root.
+    private const string OLDEST_UNDELETABLE_BACKUP_FILE_NAME = '20200101T030000.000000Z-scheduled-1maps.json.enc';
+
+    private string $sftpDestinationDsn;
+
+    private string $s3DestinationDsn;
+
+    private string $testDirectoryName;
+
+    private bool $setUpIsComplete = false;
+
+    private BufferingLogger $logger;
+
+    private ConfigurationBackupStore $backupStore;
+
+    private BackupDestinationStatusStore $statusStore;
+
+    protected function setUp(): void
+    {
+        $this->sftpDestinationDsn = $this->readRealDestinationDsnOrSkip(self::SFTP_PASSWORD_DSN_VARIABLE);
+        $this->s3DestinationDsn = $this->readRealDestinationDsnOrSkip(self::S3_DSN_VARIABLE);
+        $this->testDirectoryName = 'geoloc-map-sync-test-' . bin2hex(random_bytes(8));
+
+        $this->useTemporarySqliteDatabase('database');
+        self::bootKernel();
+        $this->logger = new BufferingLogger();
+
+        $geolocDataDirectory = $this->getService(GeolocDataDirectory::class);
+
+        $geolocDataDirectoryProvider = static fn (): GeolocDataDirectory => $geolocDataDirectory;
+        $this->backupStore = ConfigurationBackupStoreBuilder::build($this->getService(FileEncrypter::class), $geolocDataDirectory, new NativeClock());
+        $this->statusStore = new BackupDestinationStatusStore(new DataDirectoryJsonFile(new Filesystem(), new OwnerOnlyFileWriter(new Filesystem())), $geolocDataDirectoryProvider, $this->backupStore);
+        $this->setUpIsComplete = true;
+    }
+
+    protected function tearDown(): void
+    {
+        if ($this->setUpIsComplete) {
+            foreach ([$this->sftpDestinationDsn, $this->s3DestinationDsn] as $destinationDsn) {
+                $this->createRealFilesystem($this->resolveRealDestination($destinationDsn))->deleteDirectory($this->testDirectoryName);
+            }
+        }
+
+        parent::tearDown();
+    }
+
+    public function testSendsTheBackupsToEachServerThenRotatesThemThereLeavingAForeignFile(): void
+    {
+        $sftpTestDirectoryDsn = $this->appendToDsnPath($this->sftpDestinationDsn, $this->testDirectoryName);
+        $s3TestPrefixDsn = $this->appendToDsnPath($this->s3DestinationDsn, $this->testDirectoryName);
+        $this->createRealFilesystem($this->resolveRealDestination($this->sftpDestinationDsn))->createDirectory($this->testDirectoryName);
+        $testDestinationFilesystems = [
+            $this->createRealFilesystem($this->resolveRealDestination($sftpTestDirectoryDsn)),
+            $this->createRealFilesystem($this->resolveRealDestination($s3TestPrefixDsn)),
+        ];
+        foreach ($testDestinationFilesystems as $testDestinationFilesystem) {
+            $testDestinationFilesystem->write(self::FOREIGN_FILE_NAME, 'written by someone else');
+        }
+        $this->writeLocalBackup();
+        $secondLocalBackup = $this->writeLocalBackup();
+        $thirdLocalBackup = $this->writeLocalBackup();
+        $synchronizer = $this->createSynchronizer($sftpTestDirectoryDsn . ' ' . $s3TestPrefixDsn, retentionCount: 2);
+
+        $firstRunResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual)->destinationResults;
+
+        $this->assertSame([[2, 0, null], [2, 0, null]], $this->summarizeResults($firstRunResults));
+        foreach ($testDestinationFilesystems as $testDestinationFilesystem) {
+            $this->assertSame(
+                $this->readLocalBackupContentsByFileName([$secondLocalBackup, $thirdLocalBackup]),
+                $this->readBackupContentsByFileName($testDestinationFilesystem),
+            );
+        }
+
+        $fourthLocalBackup = $this->writeLocalBackup();
+        $secondRunResults = $synchronizer->synchronize(BackupDestinationSynchronizationTrigger::Manual)->destinationResults;
+
+        $this->assertSame([[1, 1, null], [1, 1, null]], $this->summarizeResults($secondRunResults));
+        foreach ($testDestinationFilesystems as $testDestinationFilesystem) {
+            $this->assertSame(
+                $this->readLocalBackupContentsByFileName([$thirdLocalBackup, $fourthLocalBackup]),
+                $this->readBackupContentsByFileName($testDestinationFilesystem),
+            );
+            $this->assertArrayHasKey(self::FOREIGN_FILE_NAME, $this->listFileSizesByPath($testDestinationFilesystem));
+        }
+    }
+
+    public function testADeleteRefusedByTheSftpServerIsPermissionDeniedThroughTheListing(): void
+    {
+        $readOnlyDirectoryDsn = $this->replaceDsnPath($this->sftpDestinationDsn, self::SFTP_READ_ONLY_DIRECTORY);
+
+        $synchronizationResults = $this->createSynchronizer($readOnlyDirectoryDsn, retentionCount: 2)->synchronize(BackupDestinationSynchronizationTrigger::Manual)->destinationResults;
+
+        $this->assertSame([[0, 1, BackupDestinationFailure::PermissionDenied]], $this->summarizeResults($synchronizationResults));
+        $readOnlyDirectoryFilesystem = $this->createRealFilesystem($this->resolveRealDestination($readOnlyDirectoryDsn));
+        $this->assertArrayHasKey(self::OLDEST_UNDELETABLE_BACKUP_FILE_NAME, $this->listFileSizesByPath($readOnlyDirectoryFilesystem));
+        $this->assertSame(
+            ['Backup destination "sftp://sftp:22/read-only" failed: permission_denied (App\Exception\BackupDestinationCheckFailedException)'],
+            $this->cleanLogMessages(LogLevel::ERROR),
+        );
+    }
+
+    public function testAWriteRefusedByTheSftpServerIsPermissionDenied(): void
+    {
+        $this->writeLocalBackup();
+        $readOnlyDirectoryDsn = $this->replaceDsnPath($this->sftpDestinationDsn, self::SFTP_READ_ONLY_DIRECTORY);
+
+        $synchronizationResults = $this->createSynchronizer($readOnlyDirectoryDsn)->synchronize(BackupDestinationSynchronizationTrigger::Manual)->destinationResults;
+
+        $this->assertSame([[0, 0, BackupDestinationFailure::PermissionDenied]], $this->summarizeResults($synchronizationResults));
+        $this->assertSame(
+            ['Backup destination "sftp://sftp:22/read-only" failed: permission_denied (League\Flysystem\UnableToWriteFile)'],
+            $this->cleanLogMessages(LogLevel::ERROR),
+        );
+    }
+
+    private function createSynchronizer(string $configuredDestinations, int $retentionCount = 30): BackupDestinationSynchronizer
+    {
+        return BackupDestinationSynchronizerBuilder::build(
+            static fn (): ConfiguredBackupDestinations => new ConfiguredBackupDestinations($configuredDestinations, ConfiguredBackupEmailDestinationBuilder::buildInactive()),
+            $this->backupStore,
+            $retentionCount,
+            new BackupDestinationFilesystemAdapterFactory(),
+            $this->statusStore,
+            BackupEmailSenderBuilder::build($this->backupStore, new NativeClock()),
+            new NativeClock(),
+            $this->logger,
+        );
+    }
+
+    private function writeLocalBackup(): ConfigurationBackup
+    {
+        $plainConfigurationJson = json_encode([['mapName' => 'delivery_van_' . bin2hex(random_bytes(4))]], JSON_THROW_ON_ERROR);
+
+        return $this->backupStore->runExclusively(fn (): ConfigurationBackup => $this->backupStore->write($plainConfigurationJson, ConfigurationBackupReason::Manual, 1));
+    }
+
+    /**
+     * For example sftp://user:password@sftp:22/upload?host_fingerprint=... becomes sftp://user:password@sftp:22/upload/<directory>?host_fingerprint=...
+     */
+    private function appendToDsnPath(string $destinationDsn, string $directoryName): string
+    {
+        $dsnParts = explode('?', $destinationDsn, 2);
+        $dsnParts[0] = rtrim($dsnParts[0], '/') . '/' . $directoryName;
+
+        return implode('?', $dsnParts);
+    }
+
+    private function replaceDsnPath(string $destinationDsn, string $path): string
+    {
+        $dsnWithReplacedPath = preg_replace('#^([a-z0-9]+://[^/?]+)[^?]*#', '${1}' . $path, $destinationDsn);
+        $this->assertIsString($dsnWithReplacedPath);
+
+        return $dsnWithReplacedPath;
+    }
+
+    /**
+     * @param list<BackupDestinationSynchronizationResult> $synchronizationResults
+     *
+     * @return list<array{int, int, ?BackupDestinationFailure}> sent count, deleted count and failure of each destination
+     */
+    private function summarizeResults(array $synchronizationResults): array
+    {
+        return array_map(
+            static fn (BackupDestinationSynchronizationResult $synchronizationResult): array => [$synchronizationResult->sentCount, $synchronizationResult->deletedCount, $synchronizationResult->failure],
+            $synchronizationResults,
+        );
+    }
+
+    /**
+     * @param list<ConfigurationBackup> $backups
+     *
+     * @return array<string, string> sorted by file name
+     */
+    private function readLocalBackupContentsByFileName(array $backups): array
+    {
+        $contentsByFileName = [];
+        foreach ($backups as $backup) {
+            $fileName = $this->backupStore->buildBackupFileName($backup->id);
+            $contentsByFileName[$fileName] = $this->backupStore->readEncryptedContents($backup->id);
+        }
+        ksort($contentsByFileName);
+
+        return $contentsByFileName;
+    }
+
+    /**
+     * @return array<string, string> sorted by file name
+     */
+    private function readBackupContentsByFileName(FlysystemFilesystem $filesystem): array
+    {
+        $contentsByFileName = [];
+        foreach (array_keys($this->listFileSizesByPath($filesystem)) as $path) {
+            if (null !== $this->backupStore->parseBackupFileName($path)) {
+                $contentsByFileName[$path] = $filesystem->read($path);
+            }
+        }
+        ksort($contentsByFileName);
+
+        return $contentsByFileName;
+    }
+}

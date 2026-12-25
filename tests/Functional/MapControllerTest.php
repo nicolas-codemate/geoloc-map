@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Tests\Support\MutableMapConfigurationSource;
+use App\Tests\Support\ProgrammableHttpClient;
+use App\Tests\Support\TypedServiceTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\HttpClient\Response\MockResponse;
 
 /**
  * Functional tests for MapController HTTP responses.
  *
- * Note: LiveComponent state (isLoading, hasMarkers) is only updated after JavaScript hydration.
- * For testing time range logic, see TimeRangeIntegrationTest which tests the business logic directly.
+ * Note: the first render of the LiveComponent calls no source: positions come with the first refreshMap request of the browser.
+ * For testing time range logic, see TimeRuleContainerTest which tests the business logic directly.
  * These tests verify:
  * - Correct HTTP responses (200/404)
  * - Map configuration loading
@@ -18,6 +23,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  */
 class MapControllerTest extends WebTestCase
 {
+    use TypedServiceTrait;
+
     public function testMapNotFoundReturns404(): void
     {
         $client = static::createClient();
@@ -34,6 +41,19 @@ class MapControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertSelectorExists('[data-controller="live"]');
         self::assertSelectorExists('.map-overlay');
+    }
+
+    public function testMapNamesItsZoomButtonsInFrench(): void
+    {
+        $client = static::createClient();
+        $client->request('GET', '/test_map_always_open');
+
+        self::assertResponseIsSuccessful();
+        $responseContent = (string) $client->getResponse()->getContent();
+        $this->assertStringContainsString('&quot;zoomInTitle&quot;:&quot;Zoomer&quot;', $responseContent);
+        $this->assertStringContainsString('&quot;zoomOutTitle&quot;:&quot;D\u00e9zoomer&quot;', $responseContent);
+        $this->assertStringNotContainsString('Zoom in', $responseContent);
+        $this->assertStringNotContainsString('Zoom out', $responseContent);
     }
 
     public function testMapWeekdaysReturns200(): void
@@ -54,6 +74,64 @@ class MapControllerTest extends WebTestCase
         self::assertSelectorExists('[data-controller="live"]');
     }
 
+    public function testMapWithValuesOfAWrongTypeReturns200WithTheDefaults(): void
+    {
+        $client = static::createClient();
+        $client->disableReboot();
+        $this->getService(MutableMapConfigurationSource::class)->replaceMapConfigurations([[
+            'mapName' => 'wrong_types',
+            'refresh_interval' => '5000',
+            'default_latitude' => '48.8575',
+            'time_ranges' => [],
+            'objects' => [['name' => 42, 'enable_sandbox' => true]],
+        ]]);
+
+        $crawler = $client->request('GET', '/wrong_types');
+
+        self::assertResponseIsSuccessful();
+        $liveProps = json_decode((string) $crawler->filter('[data-live-props-value]')->attr('data-live-props-value'), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(5000, $liveProps['refreshInterval']);
+    }
+
+    public function testMapPageCallsNoSourceAndWaitsForTheFirstRefresh(): void
+    {
+        $client = static::createClient();
+        $client->disableReboot();
+        $this->getService(MutableMapConfigurationSource::class)->replaceMapConfigurations([[
+            'mapName' => 'real_source',
+            'time_ranges' => [],
+            'objects' => [['name' => 'Delivery van', 'url' => 'https://a.test/position', 'latitude_json_path' => 'lat', 'longitude_json_path' => 'lng']],
+        ]]);
+        $sourceCallsCount = 0;
+        $programmableHttpClient = $this->getService(ProgrammableHttpClient::class);
+        $programmableHttpClient->respondWith(static function () use (&$sourceCallsCount): MockResponse {
+            ++$sourceCallsCount;
+
+            return new MockResponse('{"lat": 48.1, "lng": 2.1}');
+        });
+
+        $crawler = $client->request('GET', '/real_source');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame(0, $sourceCallsCount);
+        $liveProps = json_decode((string) $crawler->filter('[data-live-props-value]')->attr('data-live-props-value'), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertTrue($liveProps['isLoading']);
+        $this->assertSame([], $liveProps['map']['markers']);
+        self::assertSelectorTextContains('.map-overlay', 'Chargement en cours');
+    }
+
+    public function testMapPageDeclaresTheMobileViewport(): void
+    {
+        $client = static::createClient();
+        $crawler = $client->request('GET', '/test_map_always_open');
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame(
+            'width=device-width, initial-scale=1',
+            $crawler->filter('head meta[name="viewport"]')->attr('content'),
+        );
+    }
+
     public function testMapContainsLeafletMap(): void
     {
         $client = static::createClient();
@@ -70,12 +148,10 @@ class MapControllerTest extends WebTestCase
         $crawler = $client->request('GET', '/test_map_always_open');
 
         self::assertResponseIsSuccessful();
-        // Check that data-poll attribute is present for auto-refresh
-        self::assertSelectorExists('[data-poll]');
-
-        // Verify the polling action is set to refreshMap
-        $liveComponent = $crawler->filter('[data-controller="live"]');
-        $this->assertStringContainsString('refreshMap', $liveComponent->attr('data-poll'));
+        // The map controller schedules each refreshMap after the previous one ends: the poll of the Live component would queue them
+        self::assertSelectorNotExists('[data-poll]');
+        $liveProps = json_decode((string) $crawler->filter('[data-live-props-value]')->attr('data-live-props-value'), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(5000, $liveProps['refreshInterval']);
     }
 
     public function testMapDefaultHeightIsViewportHeight(): void
@@ -123,6 +199,45 @@ class MapControllerTest extends WebTestCase
         $mapElement = $crawler->filter('[data-controller~="symfony--ux-leaflet-map--map"]');
         $style = $mapElement->attr('style');
         $this->assertStringContainsString('height: 800px', $style);
+    }
+
+    public function testMaximumHeightIsKept(): void
+    {
+        $client = static::createClient();
+        $crawler = $client->request('GET', '/test_map_always_open?height=10000');
+
+        self::assertResponseIsSuccessful();
+        $mapStyle = (string) $crawler->filter('[data-controller~="symfony--ux-leaflet-map--map"]')->attr('style');
+        $this->assertStringContainsString('height: 10000px', $mapStyle);
+    }
+
+    #[DataProvider('invalidHeightQueryStringProvider')]
+    public function testInvalidHeightFallsBackToViewportHeight(string $invalidHeightQueryString): void
+    {
+        $client = static::createClient();
+        $crawler = $client->request('GET', '/test_map_always_open?'.$invalidHeightQueryString);
+
+        self::assertResponseIsSuccessful();
+        $mapStyle = (string) $crawler->filter('[data-controller~="symfony--ux-leaflet-map--map"]')->attr('style');
+        $this->assertStringContainsString('height: 100vh', $mapStyle);
+        $overlayStyle = (string) $crawler->filter('.map-overlay')->attr('style');
+        $this->assertStringContainsString('height: 100vh', $overlayStyle);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function invalidHeightQueryStringProvider(): iterable
+    {
+        yield 'zero' => ['height=0'];
+        yield 'negative' => ['height=-50'];
+        yield 'empty' => ['height='];
+        yield 'not a number' => ['height=abc'];
+        yield 'decimal' => ['height=500.5'];
+        yield 'array' => ['height[]=1'];
+        yield 'above the maximum' => ['height=10001'];
+        yield 'beyond the exact integers of JavaScript' => ['height=9007199254740993'];
+        yield 'beyond the integer range' => ['height=99999999999999999999'];
     }
 }
 

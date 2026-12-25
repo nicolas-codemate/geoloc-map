@@ -1,0 +1,7 @@
+# yaml-language-server: $schema=../schema.json
+# Forms are only used under /admin, which already has a session: the CSRF token of a form is stored in the session
+# and sent as a hidden field, so it works without JavaScript and does not depend on the Origin / Referer headers
+# that a reverse proxy can change.
+framework:
+    form:
+        csrf_protection: true

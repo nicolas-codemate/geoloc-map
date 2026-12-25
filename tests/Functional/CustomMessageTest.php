@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Model\MapConfig;
+use App\Tests\Support\LivePropsExtractionTrait;
 use DateTimeImmutable;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -13,16 +14,18 @@ use Symfony\Component\Clock\Test\ClockSensitiveTrait;
  * Functional tests for custom message display.
  *
  * Tests verify that the correct message is configured when:
- * - Outside of configured time ranges
+ * - Outside of configured time ranges: the closing notice, then the custom message when one is configured
  * - No geolocation data is available
  *
- * Note: LiveComponent renders with initial state (isLoading=true, hasMarkers=true),
- * then updates props after instantiateMap(). We test the final props values
+ * Note: the first render of the LiveComponent calls no source. A map closed by its time rules
+ * or without object gets its final props (isLoading=false, hasMarkers=false) at once; any other
+ * map keeps (isLoading=true, hasMarkers=false) until the first refreshMap. We test the props
  * serialized in data-live-props-value attribute.
  */
 class CustomMessageTest extends WebTestCase
 {
     use ClockSensitiveTrait;
+    use LivePropsExtractionTrait;
 
     public function testDefaultMessageWhenAlwaysClosed(): void
     {
@@ -35,9 +38,13 @@ class CustomMessageTest extends WebTestCase
 
         $this->assertFalse($props['hasMarkers'], 'hasMarkers should be false when always closed');
         $this->assertSame(MapConfig::DEFAULT_CUSTOM_MESSAGE, $props['customMessage']);
+        $this->assertSame('Carte fermée', $props['closingNotice']);
+        self::assertSelectorTextContains('.map-overlay', 'Carte fermée');
+        self::assertSelectorTextNotContains('.map-overlay', MapConfig::DEFAULT_CUSTOM_MESSAGE);
+        self::assertSelectorTextNotContains('.map-overlay', 'Chargement en cours');
     }
 
-    public function testCustomMessageWhenOutsideTimeRangesOnWeekend(): void
+    public function testCustomMessageWhenOutsideTimeRulesOnWeekend(): void
     {
         // Mock time to be on a Saturday (outside weekday hours)
         static::mockTime(new DateTimeImmutable('2025-06-14 10:00:00'));
@@ -51,6 +58,10 @@ class CustomMessageTest extends WebTestCase
 
         $this->assertFalse($props['hasMarkers'], 'hasMarkers should be false on weekend');
         $this->assertSame('Service temporairement indisponible', $props['customMessage']);
+        $this->assertSame('Carte fermée, réouverture lundi à 8h', $props['closingNotice']);
+        self::assertSelectorTextContains('.map-overlay', 'Carte fermée, réouverture lundi à 8h');
+        self::assertSelectorTextContains('.map-overlay', 'Service temporairement indisponible');
+        self::assertSelectorTextNotContains('.map-overlay', 'Chargement en cours');
     }
 
     public function testCustomMessageWhenOutsideBusinessHours(): void
@@ -67,6 +78,7 @@ class CustomMessageTest extends WebTestCase
 
         $this->assertFalse($props['hasMarkers'], 'hasMarkers should be false before business hours');
         $this->assertSame('Service temporairement indisponible', $props['customMessage']);
+        $this->assertSame("Carte fermée, réouverture aujourd'hui à 8h", $props['closingNotice']);
     }
 
     public function testCustomMessageWhenNoObjects(): void
@@ -80,9 +92,12 @@ class CustomMessageTest extends WebTestCase
 
         $this->assertFalse($props['hasMarkers'], 'hasMarkers should be false when no objects');
         $this->assertSame('Aucun véhicule disponible', $props['customMessage']);
+        $this->assertNull($props['closingNotice']);
+        self::assertSelectorTextContains('.map-overlay', 'Aucun véhicule disponible');
+        self::assertSelectorTextNotContains('.map-overlay', 'Carte fermée');
     }
 
-    public function testHasMarkersTrueDuringBusinessHours(): void
+    public function testHasNoMarkerBeforeTheFirstRefreshDuringBusinessHours(): void
     {
         // Mock time to be during business hours
         static::mockTime(new DateTimeImmutable('2025-06-10 10:00:00'));
@@ -94,8 +109,10 @@ class CustomMessageTest extends WebTestCase
 
         $props = $this->extractLiveProps($crawler);
 
-        // During business hours with sandbox objects, hasMarkers should be true
-        $this->assertTrue($props['hasMarkers'], 'hasMarkers should be true during business hours');
+        // The first render waits for the first refresh: no marker is known yet
+        $this->assertFalse($props['hasMarkers'], 'hasMarkers should be false before the first refresh');
+        $this->assertTrue($props['isLoading']);
+        $this->assertNull($props['closingNotice']);
         // Custom message is still set but won't be displayed
         $this->assertSame('Service temporairement indisponible', $props['customMessage']);
     }
@@ -111,24 +128,5 @@ class CustomMessageTest extends WebTestCase
 
         // Default message should be used when custom_message is not in config
         $this->assertSame(MapConfig::DEFAULT_CUSTOM_MESSAGE, $props['customMessage']);
-    }
-
-    /**
-     * Extract LiveComponent props from the data-live-props-value attribute.
-     *
-     * @return array<string, mixed>
-     */
-    private function extractLiveProps(\Symfony\Component\DomCrawler\Crawler $crawler): array
-    {
-        $liveComponent = $crawler->filter('[data-live-props-value]');
-        $this->assertCount(1, $liveComponent, 'Expected exactly one LiveComponent');
-
-        $propsJson = $liveComponent->attr('data-live-props-value');
-        $this->assertNotNull($propsJson, 'data-live-props-value should not be null');
-
-        $props = json_decode($propsJson, true, 512, JSON_THROW_ON_ERROR);
-        $this->assertIsArray($props);
-
-        return $props;
     }
 }

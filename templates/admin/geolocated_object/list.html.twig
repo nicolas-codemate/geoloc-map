@@ -1,0 +1,44 @@
+{% extends 'admin/layout.html.twig' %}
+
+{% set currentTab = constant('App\\Enum\\MapSheetTab::GeolocatedObjects') %}
+{% set sourceStatesUrl = path('admin_map_source_states', {mapName: mapSheetHeader.name}) %}
+
+{% block title %}Objets géolocalisés de la carte « {{ mapSheetHeader.name }} »{% endblock %}
+
+{% block body %}
+    {{ include('admin/map/_sheet_header.html.twig', {mapSheetHeader: mapSheetHeader, currentTab: currentTab}, with_context = false) }}
+
+    <div class="page-heading">
+        <p class="muted small">Un nouvel objet s'ajoute à la fin de la liste. L'état des sources vient des visites de la page publique : sans visite, il n'évolue pas.</p>
+        <a class="button primary" href="{{ path('admin_map_geolocated_object_create', {mapName: mapSheetHeader.name}) }}">Ajouter un objet</a>
+    </div>
+
+    {% if geolocatedObjectRows is empty %}
+        <section>
+            <p>Aucun objet : la page publique affiche le message de la carte pour les données absentes.</p>
+        </section>
+    {% else %}
+        <ol class="object-list card" data-geolocated-object-list>
+            {% for geolocatedObjectRow in geolocatedObjectRows %}
+                <li>
+                    <span class="object-list-position" aria-hidden="true">{{ loop.index }}</span>
+                    <span class="object-list-identity">
+                        <span class="object-list-name" data-geolocated-object-name>{{ geolocatedObjectRow.name }}</span>
+                        <span class="object-list-source">
+                            <span class="tag" data-geolocated-object-source-type>{{ geolocatedObjectRow.sourceTypeLabel }}</span>
+                            {{ include('admin/geolocated_object/_source_state.html.twig', {geolocatedObjectRow: geolocatedObjectRow}, with_context = false) }}
+                        </span>
+                    </span>
+                    <span class="button-row">
+                        <a class="button small" href="{{ path('admin_map_geolocated_object_edit', {mapName: mapSheetHeader.name, objectId: geolocatedObjectRow.id}) }}">Modifier<span class="visually-hidden"> l'objet {{ geolocatedObjectRow.name }}</span></a>
+                        {% embed 'admin/_confirmation_dialog.html.twig' with {dialogId: 'delete-geolocated-object-dialog-' ~ geolocatedObjectRow.id, confirmationPageUrl: path('admin_map_geolocated_object_delete', {mapName: mapSheetHeader.name, objectId: geolocatedObjectRow.id}), linkClass: 'button danger-quiet small'} %}
+                            {% block link_label %}Supprimer<span class="visually-hidden"> l'objet {{ geolocatedObjectRow.name }}</span>{% endblock %}
+                            {% block dialog_title %}Supprimer l'objet « {{ geolocatedObjectRow.name }} » de la carte « {{ mapSheetHeader.name }} » ?{% endblock %}
+                            {% block confirmation %}{{ include('admin/geolocated_object/_delete_confirmation.html.twig', {mapName: mapSheetHeader.name, objectId: geolocatedObjectRow.id, isInDialog: true}, with_context = false) }}{% endblock %}
+                        {% endembed %}
+                    </span>
+                </li>
+            {% endfor %}
+        </ol>
+    {% endif %}
+{% endblock %}

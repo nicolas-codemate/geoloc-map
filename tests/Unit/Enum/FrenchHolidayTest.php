@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Enum;
 
 use App\Enum\FrenchHoliday;
+use App\Enum\Weekday;
 use App\Service\FrenchHolidayCalculator;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class FrenchHolidayTest extends TestCase
@@ -17,25 +19,55 @@ class FrenchHolidayTest extends TestCase
         $this->assertCount(11, array_unique($keywords), 'All holiday keywords must be unique');
     }
 
-    public function testFixedHolidaysAreMarkedCorrectly(): void
+    /**
+     * @return iterable<string, array{FrenchHoliday, string}>
+     */
+    public static function fixedMonthDayProvider(): iterable
     {
-        $this->assertTrue(FrenchHoliday::NewYear->isFixedDate());
-        $this->assertTrue(FrenchHoliday::LaborDay->isFixedDate());
-        $this->assertTrue(FrenchHoliday::BastilleDay->isFixedDate());
-        
-        $this->assertFalse(FrenchHoliday::EasterMonday->isFixedDate());
-        $this->assertFalse(FrenchHoliday::Ascension->isFixedDate());
-        $this->assertFalse(FrenchHoliday::WhitMonday->isFixedDate());
+        yield 'new year' => [FrenchHoliday::NewYear, '01-01'];
+        yield 'labor day' => [FrenchHoliday::LaborDay, '05-01'];
+        yield 'victory day' => [FrenchHoliday::VictoryDay, '05-08'];
+        yield 'bastille day' => [FrenchHoliday::BastilleDay, '07-14'];
+        yield 'assumption' => [FrenchHoliday::Assumption, '08-15'];
+        yield 'all saints' => [FrenchHoliday::AllSaints, '11-01'];
+        yield 'armistice' => [FrenchHoliday::Armistice, '11-11'];
+        yield 'christmas' => [FrenchHoliday::Christmas, '12-25'];
     }
 
-    public function testGetFixedMonthDayReturnsCorrectFormat(): void
+    #[DataProvider('fixedMonthDayProvider')]
+    public function testAFixedHolidayHasAMonthDayAndNoFixedWeekday(FrenchHoliday $holiday, string $expectedMonthDay): void
     {
-        $this->assertEquals('01-01', FrenchHoliday::NewYear->getFixedMonthDay());
-        $this->assertEquals('05-01', FrenchHoliday::LaborDay->getFixedMonthDay());
-        $this->assertEquals('07-14', FrenchHoliday::BastilleDay->getFixedMonthDay());
-        $this->assertEquals('12-25', FrenchHoliday::Christmas->getFixedMonthDay());
-        
+        $this->assertSame($expectedMonthDay, $holiday->getFixedMonthDay());
+        $this->assertNull($holiday->getFixedWeekday());
+    }
+
+    public function testAMovingHolidayHasNoFixedMonthDay(): void
+    {
         $this->assertNull(FrenchHoliday::EasterMonday->getFixedMonthDay());
+        $this->assertNull(FrenchHoliday::Ascension->getFixedMonthDay());
+        $this->assertNull(FrenchHoliday::WhitMonday->getFixedMonthDay());
+    }
+
+    public function testGetFixedWeekdayMatchesTheCalculatedDateOfMobileHolidays(): void
+    {
+        $calculator = new FrenchHolidayCalculator();
+        $expectedWeekdayByMobileHoliday = [
+            [FrenchHoliday::EasterMonday, Weekday::Monday],
+            [FrenchHoliday::WhitMonday, Weekday::Monday],
+            [FrenchHoliday::Ascension, Weekday::Thursday],
+        ];
+
+        foreach ($expectedWeekdayByMobileHoliday as [$holiday, $expectedWeekday]) {
+            $this->assertSame($expectedWeekday, $holiday->getFixedWeekday());
+
+            foreach ([2024, 2025, 2026, 2027, 2030] as $year) {
+                $this->assertSame(
+                    $expectedWeekday->value,
+                    $calculator->getHolidayDate($holiday, $year)->format('l'),
+                    sprintf('%s in %d', $holiday->value, $year),
+                );
+            }
+        }
     }
 
     public function testFromKeywordReturnsCorrectHoliday(): void
@@ -58,18 +90,15 @@ class FrenchHolidayTest extends TestCase
         $this->assertNull(FrenchHoliday::fromKeyword('saint_patrick'));
     }
 
-    public function testGetNameReturnsReadableName(): void
+    public function testEveryHolidayHasADistinctNonEmptyFrenchName(): void
     {
-        $this->assertEquals("New Year's Day", FrenchHoliday::NewYear->getName());
-        $this->assertEquals('Easter Monday', FrenchHoliday::EasterMonday->getName());
-        $this->assertEquals('Labor Day', FrenchHoliday::LaborDay->getName());
-        $this->assertEquals('Bastille Day', FrenchHoliday::BastilleDay->getName());
-    }
+        $frenchNames = array_map(static fn (FrenchHoliday $holiday): string => $holiday->getFrenchLabel(), FrenchHoliday::cases());
 
-    public function testAllReturnsExactly11Holidays(): void
-    {
-        $holidays = FrenchHoliday::all();
-        $this->assertCount(11, $holidays);
-        $this->assertContainsOnlyInstancesOf(FrenchHoliday::class, $holidays);
+        $this->assertCount(11, array_unique($frenchNames));
+        foreach ($frenchNames as $frenchName) {
+            $this->assertNotSame('', $frenchName);
+        }
+        $this->assertSame('Lundi de Pâques', FrenchHoliday::EasterMonday->getFrenchLabel());
+        $this->assertSame('Noël', FrenchHoliday::Christmas->getFrenchLabel());
     }
 }

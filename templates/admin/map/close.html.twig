@@ -1,0 +1,16 @@
+{% extends 'admin/layout.html.twig' %}
+
+{% block title %}Fermer la carte « {{ mapName }} »{% endblock %}
+
+{% block body %}
+    <ol class="breadcrumb" aria-label="Fil d'Ariane">
+        <li><a href="{{ path('admin_map_list') }}">Cartes</a></li>
+        <li><a href="{{ path('admin_map_edit', {mapName: mapName}) }}">{{ mapName }}</a></li>
+        <li>Fermeture</li>
+    </ol>
+    <h1>Fermer la carte « {{ mapName }} » ?</h1>
+
+    <section>
+        {{ include('admin/map/_close_confirmation.html.twig', {mapId: mapId, mapName: mapName, returnTab: returnTab, isInDialog: false, typedDate: typedDate, typedTime: typedTime, refusal: refusal}, with_context = false) }}
+    </section>
+{% endblock %}

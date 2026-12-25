@@ -1,0 +1,135 @@
+{% extends 'admin/layout.html.twig' %}
+
+{% block title %}Sauvegardes{% endblock %}
+
+{% block body %}
+    <div class="page-heading">
+        <h1>Sauvegardes</h1>
+        <form method="post" action="{{ path('admin_backup_create') }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('create-backup') }}">
+            <button type="submit" class="primary">Créer une sauvegarde</button>
+        </form>
+    </div>
+
+    {{ include('admin/_form_error_summary.html.twig', {
+        form: restoreForm,
+        refusalTitle: 'Non restauré',
+    }, with_context = false) }}
+
+    <p>Une sauvegarde chiffrée est créée après chaque modification de la configuration. Les {{ retentionCount }} plus récentes sont conservées.</p>
+
+    {% if lastScheduledBackupRun is null %}
+        <p data-scheduled-backup-run>Exécution planifiée : non activée. Le service « scheduler » enregistre une sauvegarde « Planifiée » selon le calendrier choisi à l'installation, quand la configuration a changé depuis la dernière sauvegarde, et renvoie aux destinations les sauvegardes qui leur manquent. La personne qui a installé l'application peut l'activer.</p>
+    {% else %}
+        {% if lastScheduledBackupRun.isOverdue(now) %}
+            <p class="warning" data-scheduled-backup-run>Exécution planifiée en retard : elle était prévue le {{ lastScheduledBackupRun.formatNextRunAt(timeZone) }}. Vérifiez le service scheduler (<code>docker compose logs scheduler</code>).</p>
+        {% elseif lastScheduledBackupRun.ranAt is null %}
+            <p data-scheduled-backup-run>Exécution planifiée : configurée, première exécution prévue le {{ lastScheduledBackupRun.formatNextRunAt(timeZone) }}.</p>
+        {% endif %}
+        {% if lastScheduledBackupRun.ranAt is not null %}
+            <p data-scheduled-backup-run>Dernière exécution planifiée : {{ lastScheduledBackupRun.formatRanAt(timeZone) }}, {{ lastScheduledBackupRun.frenchResultLabel }}.</p>
+        {% endif %}
+    {% endif %}
+
+    {% if backups is empty %}
+        <p>Aucune sauvegarde pour l'instant.</p>
+    {% else %}
+        <p role="note">Le fichier téléchargé contient les secrets en clair (clés d'API, jetons) : conservez-le en lieu sûr et supprimez-le après usage. Il se restaure avec « Restaurer depuis un fichier », en bas de cette page.</p>
+        <div class="table-card">
+        <table class="backup-list">
+            <caption class="visually-hidden">Sauvegardes de la configuration</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Date</th>
+                    <th scope="col">Motif</th>
+                    <th scope="col">Cartes</th>
+                    <th scope="col">Taille</th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for backup in backups %}
+                    {% set backupCreatedAt = backup.formatCreatedAt(timeZone) %}
+                    <tr>
+                        <th scope="row">{{ backupCreatedAt }}</th>
+                        <td>{{ backup.reason.frenchLabel }}</td>
+                        <td><span class="table-card-label">Cartes : </span>{{ backup.mapCount }}</td>
+                        <td>{{ (backup.sizeInBytes / 1024)|number_format(1, ',', ' ') }} Ko</td>
+                        <td>
+                            <div class="table-actions">
+                                {# A file download is not a page Turbo Drive can render. #}
+                                <form method="post" action="{{ path('admin_backup_download', {backupId: backup.id}) }}" data-turbo="false">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('download-backup-' ~ backup.id) }}">
+                                    <button type="submit" class="small">Télécharger<span class="visually-hidden"> la sauvegarde du {{ backupCreatedAt }}</span></button>
+                                </form>
+                                <a class="button small" href="{{ path('admin_backup_restore', {backupId: backup.id}) }}">Restaurer<span class="visually-hidden"> la sauvegarde du {{ backupCreatedAt }}</span></a>
+                                {% embed 'admin/_confirmation_dialog.html.twig' with {dialogId: 'delete-backup-dialog-' ~ loop.index, confirmationPageUrl: path('admin_backup_delete', {backupId: backup.id}), linkClass: 'button danger-quiet small'} %}
+                                    {% block link_label %}Supprimer<span class="visually-hidden"> la sauvegarde du {{ backupCreatedAt }}</span>{% endblock %}
+                                    {% block dialog_title %}Supprimer la sauvegarde du {{ backupCreatedAt }} ?{% endblock %}
+                                    {% block confirmation %}{{ include('admin/backup/_delete_confirmation.html.twig', {backup: backup, isInDialog: true}, with_context = false) }}{% endblock %}
+                                {% endembed %}
+                            </div>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        </div>
+    {% endif %}
+
+    <section data-backup-copies>
+        <h2>Copies hors du serveur</h2>
+        {% if backupDestinationOverviews is empty %}
+            <p>Aucune copie hors du serveur : les sauvegardes restent uniquement sur ce serveur. La personne qui a installé l'application peut configurer un envoi par SFTP, S3 ou e-mail.</p>
+            <p>Les {{ retentionCount }} sauvegardes les plus récentes sont conservées sur ce serveur.</p>
+        {% else %}
+            {% if lastScheduledBackupRun is null %}
+                <p data-backup-copies-frequency>Envoi après chaque modification.</p>
+            {% elseif lastScheduledBackupRun.isOverdue(now) %}
+                <p class="warning" data-backup-copies-frequency>Envoi après chaque modification. Exécution planifiée en retard : elle était prévue le {{ lastScheduledBackupRun.formatNextRunAt(timeZone) }}.</p>
+            {% elseif scheduledBackupFrequency is not null %}
+                <p data-backup-copies-frequency>Envoi après chaque modification et {{ scheduledBackupFrequency }}.</p>
+            {% else %}
+                <p data-backup-copies-frequency>Envoi après chaque modification et à chaque exécution planifiée, prochaine le {{ lastScheduledBackupRun.formatNextRunAt(timeZone) }}.</p>
+            {% endif %}
+            <p>Les {{ retentionCount }} sauvegardes les plus récentes sont conservées sur ce serveur et sur chaque destination SFTP ou S3 ; une destination e-mail garde tous les envois.</p>
+            {% for backupDestinationOverview in backupDestinationOverviews %}
+                {% set backupDestinationStatus = backupDestinationOverview.status %}
+                <div data-backup-destination>
+                    <h3>{{ backupDestinationOverview.frenchLabel }}</h3>
+                    {% if backupDestinationStatus is null or backupDestinationStatus.lastSucceededAt is null %}
+                        <p>Dernier envoi réussi : jamais</p>
+                    {% else %}
+                        <p>Dernier envoi réussi : {{ backupDestinationStatus.formatLastSucceededAt(timeZone) }}</p>
+                    {% endif %}
+                    {% if backupDestinationStatus is null or backupDestinationStatus.lastFailure is null %}
+                        <p>Dernière erreur : aucune</p>
+                    {% else %}
+                        <p{% if backupDestinationStatus.hasFailedSinceLastSuccess() %} class="warning"{% endif %}>Dernière erreur : {{ backupDestinationStatus.formatLastFailedAt(timeZone) }}. {{ backupDestinationStatus.lastFailure.describeInFrench() }}</p>
+                    {% endif %}
+                    {% set refusedRecipientAddresses = backupDestinationStatus is null ? [] : backupDestinationStatus.listRefusedRecipientAddresses() %}
+                    {% if refusedRecipientAddresses|length == 1 %}
+                        <p class="warning">{{ backupDestinationStatus.describeRefusedRecipientsInFrench() }} Corrigez l'adresse dans GEOLOC_BACKUP_EMAIL_RECIPIENTS : une adresse de nouveau acceptée reçoit les sauvegardes manquées, une nouvelle adresse reçoit la plus récente.</p>
+                    {% elseif refusedRecipientAddresses|length > 1 %}
+                        <p class="warning">{{ backupDestinationStatus.describeRefusedRecipientsInFrench() }} Corrigez les adresses dans GEOLOC_BACKUP_EMAIL_RECIPIENTS : une adresse de nouveau acceptée reçoit les sauvegardes manquées, une nouvelle adresse reçoit la plus récente.</p>
+                    {% endif %}
+                    <form method="post" action="{{ path('admin_backup_destination_test', {position: backupDestinationOverview.position}) }}">
+                        <input type="hidden" name="_token" value="{{ csrf_token('test-backup-destination-' ~ backupDestinationOverview.position) }}">
+                        <button type="submit" class="small">{{ backupDestinationOverview.type.getTestButtonFrenchLabel() }}<span class="visually-hidden"> {{ backupDestinationOverview.frenchLabel }}</span></button>
+                    </form>
+                </div>
+            {% endfor %}
+        {% endif %}
+    </section>
+
+    <section>
+        <h2>Restaurer depuis un fichier</h2>
+        <p>Toute la configuration actuelle sera remplacée par celle du fichier. Un aperçu montre d'abord ce qui change : rien n'est remplacé avant votre confirmation.</p>
+
+        {{ form_start(restoreForm, {attr: {class: 'form-stack'}}) }}
+            {{ form_errors(restoreForm) }}
+            {{ form_row(restoreForm.backupFile) }}
+            <div><button type="submit">Voir l'aperçu</button></div>
+        {{ form_end(restoreForm) }}
+    </section>
+{% endblock %}

@@ -1,0 +1,85 @@
+{% extends 'admin/layout.html.twig' %}
+
+{% block title %}Configuration de l'administration{% endblock %}
+
+{% block body %}
+    <div class="card login-card setup-card">
+        <p class="app-name">geoloc-map <span class="muted">Administration</span></p>
+        <h1>Configuration de l'administration</h1>
+
+        {% if setupNotices is not empty %}
+            <div role="alert" data-setup-notices>
+                {% for setupNotice in setupNotices %}
+                    <p>{{ setupNotice }}</p>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        {{ include('admin/_form_error_summary.html.twig', {
+            form: setupForm,
+            refusalTitle: 'Configuration impossible',
+        }, with_context = false) }}
+
+        {% if not setupFormIsShown %}
+            <div class="setup-section" data-unusable-encryption-key-file>
+                <h2>Clé de chiffrement</h2>
+                <p>Le fichier <code>encryption.key</code> du volume de données existe, mais ne contient pas de clé utilisable : il ne peut pas être lu, son contenu n'est pas une clé, ou c'est un lien vers un fichier absent.</p>
+                <p>Cette page ne remplace jamais ce fichier, qui peut être la seule copie d'une clé. Corrigez-le ou retirez-le du volume de données, puis rechargez cette page.</p>
+            </div>
+        {% else %}
+        {{ form_start(setupForm, {attr: {class: 'form-stack'}}) }}
+            {{ form_errors(setupForm) }}
+
+            {% if generatedEncodedEncryptionKey is not null %}
+                <div class="setup-section" data-generated-encryption-key>
+                    <h2>Clé de chiffrement</h2>
+                    {% if generatedEncryptionKeyIsSaved %}
+                        <p role="note">La clé affichée précédemment est enregistrée : gardez votre copie. Sans elle, les sauvegardes envoyées hors du serveur ne pourront pas être déchiffrées si le volume de données est perdu.</p>
+                    {% else %}
+                        <p>Cette clé chiffre les secrets des cartes (clés d'API, jetons) et les sauvegardes. Elle sera enregistrée dans le volume de données du serveur.</p>
+                        <p role="note">Copiez-la hors du serveur, dans un gestionnaire de mots de passe par exemple : si le volume de données est perdu, les sauvegardes envoyées hors du serveur ne pourront pas être déchiffrées sans cette copie.</p>
+                    {% endif %}
+                    <div class="field" data-controller="copy-text text-download" data-copy-text-copied-label-value="Clé copiée" data-copy-text-selected-label-value="Sélectionnée : copiez avec Ctrl+C" data-copy-text-announcement-value="Clé de chiffrement copiée" data-text-download-file-name-value="geoloc-map-encryption-key.txt">
+                        <label for="generated-encryption-key">Clé de chiffrement</label>
+                        <input type="text" id="generated-encryption-key" class="encryption-key" value="{{ generatedEncodedEncryptionKey }}" readonly autocomplete="off" spellcheck="false" data-copy-text-target="source" data-text-download-target="source">
+                        <div class="button-row">
+                            <button type="button" class="small" data-copy-text-target="button" data-action="click->copy-text#copy"><span data-copy-text-target="label">Copier la clé</span></button>
+                            <button type="button" class="small" data-action="click->text-download#download">Télécharger la clé</button>
+                        </div>
+                        <div class="visually-hidden" role="status" data-copy-text-target="announcement"></div>
+                    </div>
+                    {% if not generatedEncryptionKeyIsSaved %}
+                        <p class="help-text">La clé n'est pas encore enregistrée : elle le sera avec ce formulaire. Si le conteneur redémarre avant, cette page proposera une autre clé.</p>
+                    {% endif %}
+                </div>
+            {% endif %}
+
+            {% if setupForm.existingEncryptionKey is defined %}
+                <div class="setup-section">
+                    <h2>Clé de chiffrement</h2>
+                    <p>Des données de ce serveur sont déjà chiffrées (paramètres de requête des objets ou sauvegardes). Saisissez la clé avec laquelle elles ont été chiffrées : elle est vérifiée sur ces données avant d'être enregistrée.</p>
+                    {{ form_row(setupForm.existingEncryptionKey) }}
+                </div>
+            {% endif %}
+
+            {% if setupForm.encryptionKeyCopied is defined %}
+                <div class="checkbox-row">
+                    {{ form_widget(setupForm.encryptionKeyCopied) }}
+                    {{ form_label(setupForm.encryptionKeyCopied) }}
+                    {{ form_errors(setupForm.encryptionKeyCopied) }}
+                </div>
+            {% endif %}
+
+            {% if setupForm.password is defined %}
+                <div class="setup-section">
+                    <h2>Mot de passe</h2>
+                    {{ form_row(setupForm.password.first) }}
+                    {{ form_row(setupForm.password.second) }}
+                </div>
+            {% endif %}
+
+            <div><button type="submit" class="primary">Enregistrer la configuration</button></div>
+        {{ form_end(setupForm) }}
+        {% endif %}
+    </div>
+{% endblock %}

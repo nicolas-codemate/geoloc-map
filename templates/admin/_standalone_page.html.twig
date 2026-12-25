@@ -1,0 +1,20 @@
+{# Standalone on purpose: the admin layout reads app.user and app.flashes, which would start the session over HTTP. #}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}{% endblock %} — geoloc-map</title>
+    <link rel="icon" href="{{ asset('images/favicon.svg') }}" type="image/svg+xml">
+    {{ importmap('admin') }}
+</head>
+<body>
+<main>
+    <section class="login-card">
+    <h1>{{ block('title') }}</h1>
+
+    {% block body %}{% endblock %}
+    </section>
+</main>
+</body>
+</html>

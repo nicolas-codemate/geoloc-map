@@ -1,0 +1,28 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controller\Admin;
+
+use App\Form\ConfigurationBackupRestoreType;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+
+class AdministrationBackupListController extends AbstractController
+{
+    public function __construct(
+        private readonly BackupListPageVariables $backupListPageVariables,
+    ) {
+    }
+
+    #[Route('/admin/backups', name: 'admin_backups', methods: ['GET'])]
+    public function __invoke(): Response
+    {
+        $restoreForm = $this->createForm(ConfigurationBackupRestoreType::class, null, [
+            'action' => $this->generateUrl('admin_backup_restore_from_file'),
+        ]);
+
+        return $this->render('admin/backup/index.html.twig', $this->backupListPageVariables->build($restoreForm));
+    }
+}

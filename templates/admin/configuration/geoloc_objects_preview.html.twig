@@ -1,0 +1,52 @@
+{% extends 'admin/layout.html.twig' %}
+{% from 'admin/_macros.html.twig' import count_with_noun %}
+
+{% block title %}Aperçu de l'import de GEOLOC_OBJECTS{% endblock %}
+
+{% block body %}
+    <ol class="breadcrumb" aria-label="Fil d'Ariane">
+        <li><a href="{{ path('admin_map_list') }}">Cartes</a></li>
+        <li>Aperçu de l'import de GEOLOC_OBJECTS</li>
+    </ol>
+    <h1>Aperçu de l'import de GEOLOC_OBJECTS</h1>
+
+    {% if importPreview is null %}
+        <p data-geoloc-objects-no-importable-map>Aucune carte de GEOLOC_OBJECTS ne peut être importée : le mode json n'en servait aucune.</p>
+        <ul data-import-errors>
+            {% for importError in importErrors %}
+                <li>{{ importError }}</li>
+            {% endfor %}
+        </ul>
+
+        {{ include('admin/configuration/_import_warnings.html.twig', {warnings: importWarnings, introduction: 'Chaque carte est ignorée pour la raison donnée ci-dessous.'}, with_context = false) }}
+    {% else %}
+        <p role="note">
+            <strong>Ces cartes sont celles que le mode json servait à partir de GEOLOC_OBJECTS.</strong>
+            La base ne contient aucune carte : l'import n'en remplace aucune. Une sauvegarde « Initial » est écrite après l'import.
+        </p>
+        <p>GEOLOC_OBJECTS contient {{ count_with_noun(importedMapCount, 'carte importable', 'cartes importables') }}.</p>
+
+        {{ include('admin/configuration/_preview_maps.html.twig', {
+            preview: importPreview,
+            warnings: importWarnings,
+            warningsIntroduction: "Chaque valeur est importée telle que le mode json la servait : gardée, remplacée ou ignorée, comme l'indique son avertissement. Corrigez-les ensuite dans l'administration : ces avertissements s'afficheront de nouveau après l'import.",
+        }, with_context = false) }}
+    {% endif %}
+
+    <section data-geoloc-objects-retry>
+        <h2>Corriger GEOLOC_OBJECTS avant l'import</h2>
+        <p>Corrigez GEOLOC_OBJECTS, puis rechargez cette page. Un fichier monté est relu à chaque page. Une valeur écrite directement dans la variable n'est relue qu'après le redéploiement du conteneur, par exemple avec « docker compose up -d ».</p>
+    </section>
+
+    <div class="button-row align-end">
+        {% if importPreview is null %}
+            <a class="button" href="{{ path('admin_map_list') }}">Retour</a>
+        {% else %}
+            <a class="button" href="{{ path('admin_map_list') }}">Annuler</a>
+            <form method="post" action="{{ path('admin_geoloc_objects_import_confirm') }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('confirm-geoloc-objects-import') }}">
+                <button type="submit" class="primary">Importer les cartes</button>
+            </form>
+        {% endif %}
+    </div>
+{% endblock %}

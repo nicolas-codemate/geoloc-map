@@ -1,7 +1,7 @@
 #syntax=docker/dockerfile:1
 
 # Versions
-FROM dunglas/frankenphp:1-php8.4 AS frankenphp_upstream
+FROM dunglas/frankenphp:1-php8.6 AS frankenphp_upstream
 
 # The different stages of this Dockerfile are meant to be built into separate images
 # https://docs.docker.com/develop/develop-images/multistage-build/#stop-at-a-specific-build-stage
@@ -27,9 +27,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN set -eux; \
 	install-php-extensions \
 		@composer \
-		apcu \
 		intl \
-		opcache \
+		mbstring \
 		zip \
 	;
 
@@ -62,10 +61,15 @@ ENV FRANKENPHP_WORKER_CONFIG=watch
 
 RUN mv "$PHP_INI_DIR/php.ini-development" "$PHP_INI_DIR/php.ini"
 
+# Xdebug 3.5 (latest on PECL) refuses PHP 8.6. Set the default to 1 once Xdebug 3.6 is published on PECL.
+ARG INSTALL_XDEBUG=0
+
 RUN set -eux; \
-	install-php-extensions \
-		xdebug \
-	;
+	case "$INSTALL_XDEBUG" in \
+		1) install-php-extensions xdebug ;; \
+		0) ;; \
+		*) echo "INSTALL_XDEBUG must be 0 or 1, got '$INSTALL_XDEBUG'" >&2; exit 1 ;; \
+	esac
 
 COPY --link frankenphp/conf.d/20-app.dev.ini $PHP_INI_DIR/app.conf.d/
 
@@ -85,7 +89,7 @@ LABEL org.opencontainers.image.created=${BUILDTIME}
 LABEL org.opencontainers.image.version=${VERSION}
 LABEL org.opencontainers.image.revision=${REVISION}
 LABEL org.opencontainers.image.source="https://github.com/nicolas-codemate/geoloc-map"
-LABEL org.opencontainers.image.documentation="https://github.com/nicolas-codemate/geoloc-map/blob/main/CLIENT-DEPLOYMENT.md"
+LABEL org.opencontainers.image.documentation="https://github.com/nicolas-codemate/geoloc-map/blob/main/docs/installation.md"
 
 ENV APP_ENV=prod
 
@@ -112,4 +116,6 @@ RUN set -eux; \
 	composer dump-autoload --classmap-authoritative --no-dev; \
 	composer dump-env prod; \
 	composer run-script --no-dev post-install-cmd; \
+	cat /proc/sys/kernel/random/uuid > image-build-id; \
+	cp image-build-id var/cache/prod/; \
 	chmod +x bin/console; sync;

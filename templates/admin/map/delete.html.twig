@@ -1,0 +1,16 @@
+{% extends 'admin/layout.html.twig' %}
+
+{% block title %}Supprimer la carte « {{ mapSummary.name }} »{% endblock %}
+
+{% block body %}
+    <ol class="breadcrumb" aria-label="Fil d'Ariane">
+        <li><a href="{{ path('admin_map_list') }}">Cartes</a></li>
+        <li><a href="{{ path('admin_map_edit', {mapName: mapSummary.name}) }}">{{ mapSummary.name }}</a></li>
+        <li>Suppression</li>
+    </ol>
+    <h1>Supprimer la carte « {{ mapSummary.name }} » ?</h1>
+
+    <section>
+        {{ include('admin/map/_delete_confirmation.html.twig', {mapSummary: mapSummary, isInDialog: false}, with_context = false) }}
+    </section>
+{% endblock %}

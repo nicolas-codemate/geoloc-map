@@ -1,0 +1,33 @@
+{% extends 'admin/layout.html.twig' %}
+
+{% block title %}Export et import{% endblock %}
+
+{% block body %}
+    <h1>Export et import</h1>
+
+    {{ include('admin/_form_error_summary.html.twig', {
+        form: importForm,
+        refusalTitle: 'Aperçu impossible',
+    }, with_context = false) }}
+
+    <section>
+        <h2>Exporter la configuration</h2>
+        <p role="note">Le fichier exporté contient les secrets en clair (clés d'API, jetons) : conservez-le en lieu sûr et supprimez-le après usage.</p>
+        {# A file download is not a page Turbo Drive can render. #}
+        <form method="post" action="{{ path('admin_configuration_export') }}" data-turbo="false">
+            <input type="hidden" name="_token" value="{{ csrf_token('export-configuration') }}">
+            <button type="submit" class="primary">Exporter</button>
+        </form>
+    </section>
+
+    <section>
+        <h2>Importer une configuration</h2>
+        <p>L'import remplace toute la configuration actuelle : les cartes absentes du fichier sont supprimées. Un aperçu des changements s'affiche avant la confirmation.</p>
+
+        {{ form_start(importForm, {attr: {class: 'form-stack'}}) }}
+            {{ form_errors(importForm) }}
+            {{ form_row(importForm.configurationFile) }}
+            <div><button type="submit">Voir l'aperçu</button></div>
+        {{ form_end(importForm) }}
+    </section>
+{% endblock %}
