@@ -186,7 +186,7 @@ PHP ...
 `make build-prod` builds the `frankenphp_prod` target of the `Dockerfile` under the tag of the published image, `nicolascodemate/geoloc-map:<version>`. The version is the value of `GEOLOC_MAP_VERSION` in `deploy/.env.example`; `v=` chooses another one:
 
 ```bash
-make build-prod v=1.1.0
+make build-prod v=2.0.0
 ```
 
 The tag differs from the tag of the development image, `geoloc-map:latest`, so the two images never replace each other.

@@ -28,10 +28,10 @@ On a server with Docker Compose, a domain name that points to it, and the ports 
    openssl rand -hex 32
    ```
 
-2. Fill `.env`. `GEOLOC_MAP_VERSION` is the value of `.env.example`, such as `1.1.0`:
+2. Fill `.env`. `GEOLOC_MAP_VERSION` is the value of `.env.example`, such as `2.0.0`:
 
    ```bash
-   GEOLOC_MAP_VERSION=1.1.0
+   GEOLOC_MAP_VERSION=2.0.0
    SERVER_NAME=carte.example.com
    APP_SECRET=the-64-characters-printed-by-openssl
    GEOLOC_CONFIG_STORAGE=database

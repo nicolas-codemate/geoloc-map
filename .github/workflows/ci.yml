@@ -62,6 +62,20 @@ jobs:
       - name: Check Symfony container
         run: php bin/console lint:container
 
+  deploy-files:
+    name: Files of the documented installation
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Check that the example settings start the Compose file
+        working-directory: deploy
+        run: |
+          cp .env.example .env
+          docker compose --profile scheduler config --quiet
+
   coverage:
     name: Coverage (PHP 8.5)
     runs-on: ubuntu-latest

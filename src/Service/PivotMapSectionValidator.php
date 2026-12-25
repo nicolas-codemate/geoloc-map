@@ -51,6 +51,8 @@ final readonly class PivotMapSectionValidator
 
     private const string DEFAULT_VALUE_APPLIED_MESSAGE = 'La valeur par défaut %s%s est appliquée.';
 
+    private const string MAXIMUM_ZOOM_LEVEL_APPLIED_MESSAGE = 'Le niveau de zoom %d est appliqué.';
+
     private const string ABSENT_VALUE_DEFAULT_APPLIED_MESSAGE = 'valeur absente, la valeur par défaut %s%s est appliquée.';
 
     private const string DEFAULT_CUSTOM_MESSAGE_APPLIED_MESSAGE = 'Le message par défaut est appliqué.';
@@ -208,7 +210,7 @@ final readonly class PivotMapSectionValidator
 
         $normalizedMapConfiguration['default_latitude'] = $this->readNumber($knownValues, 'default_latitude', new DefaultLatitudeRequirements(), $mapLabel, $messages, $readingMode);
         $normalizedMapConfiguration['default_longitude'] = $this->readNumber($knownValues, 'default_longitude', new DefaultLongitudeRequirements(), $mapLabel, $messages, $readingMode);
-        $normalizedMapConfiguration['default_zoom_level'] = $this->readNumber($knownValues, 'default_zoom_level', new DefaultZoomLevelRequirements(), $mapLabel, $messages, $readingMode);
+        $normalizedMapConfiguration['default_zoom_level'] = $this->readDefaultZoomLevel($knownValues, $mapLabel, $messages, $readingMode);
         $normalizedMapConfiguration['refresh_interval'] = $this->readWholeNumber(
             $knownValues,
             'refresh_interval',
@@ -290,6 +292,31 @@ final readonly class PivotMapSectionValidator
         );
 
         return $valueIsValid ? $knownValues[$mapKey] : $defaultValue;
+    }
+
+    /**
+     * json mode has always shown a zoom level above the maximum at the maximum, the last level the map tiles have.
+     *
+     * @param array<string, mixed> $knownValues
+     */
+    private function readDefaultZoomLevel(array $knownValues, string $mapLabel, PivotMessages $messages, PivotReadingMode $readingMode): int|float
+    {
+        $zoomLevel = $knownValues['default_zoom_level'] ?? null;
+        $zoomLevelIsLoweredToTheMaximum = match ($readingMode) {
+            PivotReadingMode::Strict => false,
+            PivotReadingMode::Tolerant => is_int($zoomLevel) && $zoomLevel > DefaultZoomLevelRequirements::MAXIMUM,
+        };
+        if (!$zoomLevelIsLoweredToTheMaximum) {
+            return $this->readNumber($knownValues, 'default_zoom_level', new DefaultZoomLevelRequirements(), $mapLabel, $messages, $readingMode);
+        }
+
+        $messages->addWarningWithConsequence(
+            self::mapKeyPath($mapLabel, 'default_zoom_level'),
+            $this->valueChecker->listViolationMessages($zoomLevel, new DefaultZoomLevelRequirements()),
+            sprintf(self::MAXIMUM_ZOOM_LEVEL_APPLIED_MESSAGE, DefaultZoomLevelRequirements::MAXIMUM),
+        );
+
+        return DefaultZoomLevelRequirements::MAXIMUM;
     }
 
     /**
