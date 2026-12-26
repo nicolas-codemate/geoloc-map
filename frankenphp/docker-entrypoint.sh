@@ -5,7 +5,8 @@ set -e
 if [ -f image-build-id ] && ! cmp -s image-build-id var/cache/prod/image-build-id; then
 	echo 'The cache comes from another image: compiling it again.' >&2
 	rm -rf var/cache/prod
-	php bin/console cache:warmup > /dev/null
+	# The warmup reads this path in both storage modes, and an empty value would stop the start. The compiled cache does not hold it.
+	GEOLOC_DATA_DIR=var/data php bin/console cache:warmup > /dev/null
 	cp image-build-id var/cache/prod/
 fi
 

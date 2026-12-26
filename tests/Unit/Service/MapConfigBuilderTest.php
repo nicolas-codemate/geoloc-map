@@ -354,7 +354,7 @@ class MapConfigBuilderTest extends TestCase
 
         $mapConfig = $builder->buildMapConfig('test_map');
 
-        $this->assertSame(12, $mapConfig->defaultZoomLevel);
+        $this->assertSame(19, $mapConfig->defaultZoomLevel);
         $this->assertNull($mapConfig->customMessage);
         $this->assertSame([], $mapConfig->geolocatedObjects);
     }

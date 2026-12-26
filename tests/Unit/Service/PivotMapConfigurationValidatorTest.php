@@ -745,6 +745,18 @@ class PivotMapConfigurationValidatorTest extends TestCase
             ],
         ];
 
+        yield 'a zoom level above the maximum is lowered to the maximum' => [
+            self::validMapConfiguration(['default_zoom_level' => 20]),
+            ['default_zoom_level' => 19],
+            ['Carte « my_car », default_zoom_level : Le niveau de zoom doit être compris entre 0 et 19. Le niveau de zoom 19 est appliqué.'],
+        ];
+
+        yield 'a zoom level below the minimum is the default' => [
+            self::validMapConfiguration(['default_zoom_level' => -1]),
+            ['default_zoom_level' => 12],
+            ['Carte « my_car », default_zoom_level : Le niveau de zoom doit être compris entre 0 et 19. La valeur par défaut 12 est appliquée.'],
+        ];
+
         yield 'a refresh interval that is not a whole number of seconds is kept' => [
             self::validMapConfiguration(['refresh_interval' => 1500]),
             ['refresh_interval' => 1500],

@@ -227,7 +227,8 @@ In `json` mode, the map is read with the rules of the import, and a map is alway
 
 | Deviation | What the `json` mode does |
 |-----------|---------------------------|
-| A map value that is not valid (for example `refresh_interval: "5000"`, `default_latitude: "48.8575"`, `default_zoom_level: 25`) | The default value is applied. A missing value gets its default without a warning. |
+| A map value that is not valid (for example `refresh_interval: "5000"`, `default_latitude: "48.8575"`, `default_zoom_level: -1`) | The default value is applied. A missing value gets its default without a warning. |
+| A `default_zoom_level` above 19, such as `20` | The zoom level 19 is applied. |
 | A `custom_message` that is not a string, or longer than 500 characters | The default message is applied. |
 | An unknown key of a map, a time rule, a slot or an object | The key is ignored. |
 | A `time_ranges` that is not a list | Every time rule is ignored. |

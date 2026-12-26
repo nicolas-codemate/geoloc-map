@@ -8,7 +8,7 @@ This guide installs geoloc-map on a server from the published Docker image, then
 - [The `config` folder](#the-config-folder), [HTTPS](#https) and the optional [scheduled backups service](#scheduled-backups-service).
 - [Configuration storage mode](#configuration-storage-mode): what happens at each start in `database` mode, where the key and the hash are read, the state [not configured yet](#not-configured-yet), and the [import of `GEOLOC_OBJECTS`](#import-of-geoloc_objects).
 - [Migrate a json deployment](#migrate-a-json-deployment) and [Roll back](#roll-back).
-- [Update](#update): change the version, also for [a single container in Portainer](#update-a-single-container-in-portainer), and [move from `compose.prod.yaml`](#move-from-composeprodyaml).
+- [Update](#update): change the version, also for [a single container in Portainer](#update-a-single-container-in-portainer), read the [changes since 1.0.0 in `json` mode](#changes-since-100-in-json-mode), and [move from `compose.prod.yaml`](#move-from-composeprodyaml).
 - [Troubleshooting](#troubleshooting).
 
 The backups, the encryption key and the security settings are in the [Operations guide](operations.md), the pages under `/admin` in the [Administration guide](administration.md), and the format of the maps in the [Configuration guide](configuration.md).
@@ -45,10 +45,10 @@ In the first two ways, the container starts [not configured yet](#not-configured
    openssl rand -hex 32
    ```
 
-2. Fill `.env`. `GEOLOC_MAP_VERSION` is the value of `.env.example`, such as `1.1.0`:
+2. Fill `.env`. `GEOLOC_MAP_VERSION` is the value of `.env.example`, such as `2.0.0`:
 
    ```bash
-   GEOLOC_MAP_VERSION=1.1.0
+   GEOLOC_MAP_VERSION=2.0.0
    SERVER_NAME=carte.example.com
    APP_SECRET=the-64-characters-printed-by-openssl
    GEOLOC_CONFIG_STORAGE=database
@@ -100,7 +100,7 @@ In the first two ways, the container starts [not configured yet](#not-configured
 
    | Name | Value |
    |------|-------|
-   | `GEOLOC_MAP_VERSION` | The value of `GEOLOC_MAP_VERSION` in [`.env.example`](https://raw.githubusercontent.com/nicolas-codemate/geoloc-map/main/deploy/.env.example), such as `1.1.0` |
+   | `GEOLOC_MAP_VERSION` | The value of `GEOLOC_MAP_VERSION` in [`.env.example`](https://raw.githubusercontent.com/nicolas-codemate/geoloc-map/main/deploy/.env.example), such as `2.0.0` |
    | `SERVER_NAME` | The domain name of the site, such as `carte.example.com` |
    | `APP_SECRET` | The random value |
    | `GEOLOC_CONFIG_STORAGE` | `database` |
@@ -115,7 +115,7 @@ In the first two ways, the container starts [not configured yet](#not-configured
 
 The key and the hash are generated before the first start and set in `.env`. The container starts configured, so it writes no setup address.
 
-1. Create a folder, download the two files, and generate the three secrets. `<version>` is the value of `GEOLOC_MAP_VERSION` in `.env.example`, such as `1.1.0`:
+1. Create a folder, download the two files, and generate the three secrets. `<version>` is the value of `GEOLOC_MAP_VERSION` in `.env.example`, such as `2.0.0`:
 
    ```bash
    mkdir geoloc-map && cd geoloc-map
@@ -140,7 +140,7 @@ The key and the hash are generated before the first start and set in `.env`. The
 2. Fill `.env`. The hash goes between single quotes (see [The "$" in the hash](#the--in-the-hash)):
 
    ```bash
-   GEOLOC_MAP_VERSION=1.1.0
+   GEOLOC_MAP_VERSION=2.0.0
    SERVER_NAME=carte.example.com
    APP_SECRET=the-64-characters-printed-by-openssl
    GEOLOC_CONFIG_STORAGE=database
@@ -202,7 +202,7 @@ In `json` mode, the application serves the maps of `GEOLOC_OBJECTS`, read at eac
 2. Fill `.env`:
 
    ```bash
-   GEOLOC_MAP_VERSION=1.1.0
+   GEOLOC_MAP_VERSION=2.0.0
    SERVER_NAME=carte.example.com
    APP_SECRET=the-64-characters-printed-by-openssl
    GEOLOC_CONFIG_STORAGE=json
@@ -233,7 +233,7 @@ Every variable is read when the container starts: after a change in `.env`, recr
 
 | Variable | Default | Read by | Effect |
 |----------|---------|---------|--------|
-| `GEOLOC_MAP_VERSION` | none, required | Compose | Version of the image `nicolascodemate/geoloc-map`, such as `1.1.0`. See [Image version](#image-version). |
+| `GEOLOC_MAP_VERSION` | none, required | Compose | Version of the image `nicolascodemate/geoloc-map`, such as `2.0.0`. See [Image version](#image-version). |
 | `SERVER_NAME` | `localhost` | Caddy, and the e-mails of the backups | Domain name of the site, such as `carte.example.com` (`https://carte.example.com` works too). Caddy obtains the certificate of this name (see [HTTPS](#https)). With `:80` or an `http://` address, `/admin` answers 403. The backup e-mails name the instance after it, and the [setup address](#the-setup-address) is built from it. |
 | `APP_SECRET` | none, required | Both modes | Secret of the application, such as the output of `openssl rand -hex 32`. Empty, the container starts, but every map page answers 500 and the logs show `A non-empty secret is required.` Without the line, the image uses a public value. |
 | `GEOLOC_CONFIG_STORAGE` | `json` | Both modes | `json` or `database`. Any other value stops the container. See [Configuration storage mode](#configuration-storage-mode). |
@@ -659,6 +659,8 @@ The volume keeps the base and the backups. If you go back to `database` later, t
 
    A map opened with a version older than this behavior, `1.0.0` included, still runs the JavaScript of that version. The new version sends it back to its page at its next refresh, but only if every refresh got an answer during the interruption, such as the 502 of a reverse proxy. Until then, such a map can show `Oops! An Error Occurred`: the window goes away with the reload. After a refresh without any answer, that JavaScript asks for nothing more: the map stays on its last positions, without a message. The first time you update from such a version, look at the maps left open and reload the ones that do not move.
 
+From the version 1.0.0, also read [Changes since 1.0.0 in `json` mode](#changes-since-100-in-json-mode).
+
 The version lives in `.env` only: `compose.yaml` stays the same from one version to the next.
 
 ### Update a single container in Portainer
@@ -686,9 +688,36 @@ To move this container to the administration, once it runs the new version:
 
 To go back to an image older than this check of the cache, `1.0.0` included, also delete the line `/app/var` in `Volumes` before `Deploy the container`: that image would start with the cache of the newer one, and stop. Keep the line `/app/var/data`.
 
+### Changes since 1.0.0 in `json` mode
+
+A map of the version 1.0.0 is still served, but some values that this version accepted are now replaced or skipped:
+
+| In `GEOLOC_OBJECTS` | Result with the new version | What to do |
+|---------------------|-----------------------------|------------|
+| `default_zoom_level` above 19, such as `20` | The zoom level 19 is applied, the closest one the map tiles have | Write `19` |
+| `refresh_interval` below `1000` | `5000` is applied | Write `1000` or more |
+| `custom_message` longer than 500 characters | The default message is shown | Shorten the message |
+| `enable_sandbox` that is not `true` or `false`, such as `1` or `"true"` | The object is skipped | Write `true` or `false` |
+| An object without a name | The object is skipped | Name it |
+| Two objects of a map whose names are the same, or differ only by case, such as `Truck` and `truck` | The second one is skipped | Rename one of them |
+
+Each of these values logs a warning, the first time someone opens the map. After the update, open each map, then read the warnings:
+
+```bash
+docker compose logs php | grep "configuration warning"
+```
+
+The other deviations are listed in [Warnings of the `json` mode](configuration.md#warnings-of-the-json-mode).
+
+Three changes need no value in `GEOLOC_OBJECTS`, and log no such warning:
+
+- A source has 5 seconds to answer, and this limit cannot be changed. An object whose source always takes longer never shows, and the logs hold the error of the source. Check the response time of a slow source before the update.
+- When a source fails, the marker stays at its last known position for 10 minutes instead of going away. `"last_known_position_max_age": 0` brings the previous behavior back.
+- Outside its time rules, a map shows when it opens again, such as `Carte fermée, réouverture lundi à 8h`, before its custom message.
+
 ### Image version
 
-`latest` names the last release, and moves with each new one. `main` is the development image: it moves with each push to the `main` branch and holds changes not released yet. With either, two servers started a month apart can run different code. For a deployment you keep, pin a version in `GEOLOC_MAP_VERSION`. The CI publishes `X.Y.Z`, `X.Y`, `X` and `latest` for each `v*` git tag. Read the available tags on [Docker Hub](https://hub.docker.com/r/nicolascodemate/geoloc-map/tags). `X.Y.Z` never changes. `X.Y` and `X` follow the latest tag of their line. To pin the exact image, add its digest after the tag: `GEOLOC_MAP_VERSION=1.1.0@sha256:...`.
+`latest` names the last release, and moves with each new one. `main` is the development image: it moves with each push to the `main` branch and holds changes not released yet. With either, two servers started a month apart can run different code. For a deployment you keep, pin a version in `GEOLOC_MAP_VERSION`. The CI publishes `X.Y.Z`, `X.Y`, `X` and `latest` for each `v*` git tag. Read the available tags on [Docker Hub](https://hub.docker.com/r/nicolascodemate/geoloc-map/tags). `X.Y.Z` never changes. `X.Y` and `X` follow the latest tag of their line. To pin the exact image, add its digest after the tag: `GEOLOC_MAP_VERSION=2.0.0@sha256:...`.
 
 To see which image each service runs:
 

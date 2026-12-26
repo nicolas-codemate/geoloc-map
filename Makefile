@@ -33,7 +33,7 @@ build: ## Builds the Docker images
 	@$(DOCKER_COMP) build --pull --no-cache
 
 build-prod: v ?= $(shell sed -n 's/^GEOLOC_MAP_VERSION=//p' deploy/.env.example)
-build-prod: ## Builds the production image under the published tag, pass the parameter "v=" to choose the version, example: make build-prod v=1.1.0
+build-prod: ## Builds the production image under the published tag, pass the parameter "v=" to choose the version, example: make build-prod v=2.0.0
 	@docker build --pull --target frankenphp_prod --build-arg VERSION=$(v) -t nicolascodemate/geoloc-map:$(v) .
 
 up: ## Start the docker hub in detached mode (no logs)
